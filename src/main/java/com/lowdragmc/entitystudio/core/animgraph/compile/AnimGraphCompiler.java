@@ -60,6 +60,8 @@ public final class AnimGraphCompiler {
     private int layerCacheDepth;
     /** Layer names on the instantiation stack — the recursion check. */
     private final ArrayDeque<String> layerStack = new ArrayDeque<>();
+    /** The first Slot node seen for each slot name. */
+    private final Map<String, UUID> slotOwners = new HashMap<>();
 
     private AnimGraphCompiler() {
         this.builder = new AnimGraphBuilder();
@@ -425,8 +427,9 @@ public final class AnimGraphCompiler {
                     case NodeTypeIds.SLOT -> {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);
                         String slotName = node.stringOption("slotName", "");
-                        yield new SlotNode(
-                                slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName, source, nextStateSlot());
+                        String slot = slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName;
+                        warnDuplicateSlot(node.id(), slot);
+                        yield new SlotNode(slot, source, nextStateSlot());
                     }
                     case NodeTypeIds.ANIM_DYNAMICS -> {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);
@@ -978,6 +981,22 @@ public final class AnimGraphCompiler {
         return SyncRole.parse(node.stringOption("syncRole", ""));
     }
 
+    /**
+     * One Slot node per slot name in a blueprint, as Unreal warns ("SLOTNODE … already exists. Remove duplicates",
+     * {@code FAnimInstanceProxy::RegisterSlotNodeWithAnimInstance}). Two of them both play the slot's montages, so where
+     * both are in the pose a montage counts twice. By node, not by visit: a layer body is compiled once per call site
+     * and once more on its own.
+     */
+    private void warnDuplicateSlot(UUID node, String slot) {
+        UUID first = slotOwners.putIfAbsent(slot, node);
+        if (first != null && !first.equals(node)) {
+            report.warning(
+                    node,
+                    "another Slot node already plays slot '" + slot + "': where both are in the pose, a montage on it"
+                            + " counts twice (an additive one is added twice, its curves summed twice). Keep one");
+        }
+    }
+
     private AnimNode compileLayeredBlend(GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
         int layerCount = node.intOption("layers", 0);
         if (layerCount <= 0) {
@@ -998,7 +1017,9 @@ public final class AnimGraphCompiler {
             weights[i] = valuePin(index, node, "weight" + i, 1f, visited);
             maskIndices[i] = builder.profileSlot(useMasks ? maskAssetSlot(node, i) : branchFilterSlot(node, i));
         }
-        return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, nextStateSlot());
+        // absent on a graph saved before the option existed: Unreal's default, Override
+        CurveBlendOption curveBlend = CurveBlendOption.parse(node.stringOption("curveBlendOption", ""));
+        return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, curveBlend, nextStateSlot());
     }
 
     /** A blend list's blend time when the IR carries none — Unreal's {@code AddPose}, {@code BlendTime.Add(0.1f)}. */

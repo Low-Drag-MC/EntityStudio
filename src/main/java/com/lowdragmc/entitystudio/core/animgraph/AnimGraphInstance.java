@@ -1621,6 +1621,17 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
+     * Overwrites what this update has summed for a curve so far, its value and its shares: for a node that combines
+     * what its own inputs added instead of letting them sum (a Layered Blend Per Bone's curve blend option).
+     */
+    public void replaceCurve(int index, float value, int shares) {
+        if (index >= 0 && index < curveCount) {
+            curveValues[index] = value;
+            curveShares[index] = shares;
+        }
+    }
+
+    /**
      * How many shares this update has for that curve; none means nothing played it this frame, so it has no value
      * rather than a value of nothing. See {@link #curveShares}.
      */

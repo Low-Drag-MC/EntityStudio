@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -14,6 +17,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,6 +60,9 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     public static final String MODE_BLEND_MASK = "BlendMask";
     /** Ours, not Unreal's (its pose arrays are unbounded): the range the ports below and the compiler accept. */
     public static final int MAX_LAYERS = 8;
+
+    private static final List<String> CURVE_BLEND_OPTIONS =
+            Arrays.stream(CurveBlendOption.values()).map(Enum::name).toList();
 
     /** {@link Layer#origin()} of a layer that has just been added and has no pins of its own yet. */
     public static final int NEW_LAYER = -1;
@@ -130,6 +137,20 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                 .withoutConfigurator()
                 .showInInspectorOnly()
                 .build();
+        context.addOption("curveBlendOption", TypeHandles.STRING)
+                .withDisplayName(Component.translatable("es.node.option.curve_blend_option"))
+                .withDefaultValue(CurveBlendOption.DEFAULT.name())
+                .withConfigurable((value, type) -> ChoiceOptions.build(
+                        value,
+                        () -> CURVE_BLEND_OPTIONS,
+                        option -> EnumAccessor.getEnumDisplayKey(CurveBlendOption.parse(option))))
+                .showInInspectorOnly()
+                .build();
+    }
+
+    @Override
+    public List<String> exportedOptions() {
+        return List.of("curveBlendOption");
     }
 
     @Override

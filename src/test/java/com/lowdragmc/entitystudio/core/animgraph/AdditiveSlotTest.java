@@ -5,6 +5,9 @@ import static com.lowdragmc.entitystudio.core.animgraph.SlotNodeTest.frame;
 import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -406,9 +409,9 @@ class AdditiveSlotTest {
 
     /**
      * Two Slot nodes for one slot, each in a branch of a blend, say a montage's own curve once between them: each
-     * contributes its branch's share. Chained one into the other with an additive montage, or as the base and the
-     * layer of a Layered Blend Per Bone, the curve does come out twice: the first applies the additive pose twice as
-     * well, and the second sums every curve its branches share. Those are about the graph's shape, not the slot.
+     * contributes its branch's share. Chained one into the other with an additive montage, the curve does come out
+     * twice, and the additive pose is applied twice as well: the compiler warns about that graph (below), as Unreal
+     * does.
      */
     @Test
     void twoSlotNodesInTheBranchesOfABlendSayAMontagesCurveOnce() {
@@ -429,24 +432,89 @@ class AdditiveSlotTest {
                     .newInstance();
             Clip punch = additive ? additiveSpine("punch", 2f) : spineAt("punch", 2f);
             MontagePlayer player = attach(instance, punch);
-            player.play(new Montage(
-                    "punch_m",
-                    Montage.DEFAULT_GROUP,
-                    List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
-                    Montage.defaultSections(),
-                    new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                    new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
-                    -1f,
-                    false,
-                    "",
-                    0,
-                    Clip.NO_NOTIFIES,
-                    new NotifyTrack[0],
-                    new ClipCurve[] {
-                        new ClipCurve("Hit", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f})
-                    }));
+            player.play(hitMontage(punch));
             frame(player, instance, 0.1f);
             assertEquals(1f, instance.curveValue("Hit"), EPS, "additive " + additive + ": once, not once per slot");
         }
+    }
+
+    /**
+     * The base and the layer of a Layered Blend Per Bone, each a Slot node for the same slot: the layer's Override (the
+     * node's default curve blend, Unreal's) sets the montage's curve rather than adding it to the base's. It used to
+     * sum to 2.
+     */
+    @Test
+    void twoSlotNodesUnderALayeredBlendSayAMontagesCurveOnce() {
+        Skeleton rig = rig();
+        Clip idle = spineAt("idle", 3f);
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode a = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+        IRNode b = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+        IRNode layered = g.add(
+                NodeTypeIds.LAYERED_BLEND_PER_BONE,
+                opts("layers", 1, "layer0.bones", new String[] {"spine"}, "layer0.depths", new int[] {0}));
+        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name())), "pose", a, "source");
+        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name())), "pose", b, "source");
+        g.wire(a, "pose", layered, "base");
+        g.wire(b, "pose", layered, "blend0");
+        g.wire(layered, "pose", out, "result");
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(compileOk(g.build()), rig, resolver(idle)).newInstance();
+        Clip punch = spineAt("punch", 2f);
+        MontagePlayer player = attach(instance, punch);
+        player.play(hitMontage(punch));
+        frame(player, instance, 0.1f);
+
+        assertEquals(2f, spineX(instance), EPS, "the montage plays");
+        assertEquals(1f, instance.curveValue("Hit"), EPS, "once, not once per slot");
+    }
+
+    /** Unreal's "SLOTNODE … already exists. Remove duplicates": on the second Slot node, and only for one name. */
+    @Test
+    void aSecondSlotNodeForTheSameSlotIsWarnedAbout() {
+        for (String second : new String[] {SLOT, "UpperBody"}) {
+            GB g = new GB(IRGraph.ANIMGRAPH);
+            IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+            IRNode a = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+            IRNode b = g.add(NodeTypeIds.SLOT, opts("slotName", second));
+            g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "idle")), "pose", a, "source");
+            g.wire(a, "pose", b, "source");
+            g.wire(b, "pose", out, "result");
+            CompileResult result = AnimGraphCompiler.compile(g.build());
+
+            assertTrue(result.success(), "a warning, not an error");
+            List<CompileMessage> warned = result.report().messages().stream()
+                    .filter(m -> m.text().contains("already plays slot"))
+                    .toList();
+            if (SLOT.equals(second)) {
+                assertEquals(
+                        1, warned.size(), () -> "messages = " + result.report().messages());
+                assertEquals(CompileMessage.Severity.WARNING, warned.getFirst().severity());
+                assertTrue(warned.getFirst().text().contains("'" + SLOT + "'"));
+            } else {
+                assertTrue(
+                        warned.isEmpty(),
+                        () -> "two names, no warning: " + result.report().messages());
+            }
+        }
+    }
+
+    private static Montage hitMontage(Clip clip) {
+        return new Montage(
+                clip.name() + "_m",
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment(clip.name(), 0f, 1f)))),
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                "",
+                0,
+                Clip.NO_NOTIFIES,
+                new NotifyTrack[0],
+                new ClipCurve[] {new ClipCurve("Hit", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f})
+                });
     }
 }
