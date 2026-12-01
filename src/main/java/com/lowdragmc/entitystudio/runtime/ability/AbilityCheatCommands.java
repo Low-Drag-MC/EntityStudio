@@ -52,6 +52,9 @@ public final class AbilityCheatCommands {
     /** Said after every application: a command has nowhere to pass an effect's parameters. */
     private static final String UNSET_PARAMETERS = " — no parameters passed: each it reads is its default, or 0";
 
+    private static final String COMBO_STARTS =
+            "a combo ability starts from a press — use its key, or Try Activate Combo At";
+
     private static final SuggestionProvider<CommandSourceStack> ABILITIES =
             (context, builder) -> SharedSuggestionProvider.suggest(quoted(abilityIds()), builder);
     private static final SuggestionProvider<CommandSourceStack> EFFECTS =
@@ -220,8 +223,17 @@ public final class AbilityCheatCommands {
                             Component.literal("the tag '" + tag.name() + "' matched no ability granted to " + who));
                     continue;
                 }
+                if (carrying.stream().allMatch(spec -> spec.def().settings().hasComboGraph())) {
+                    source.sendFailure(Component.literal("the tag '" + tag.name() + "' matched only combo abilities on "
+                            + who + ": " + COMBO_STARTS));
+                    continue;
+                }
                 String names = String.join(
-                        ", ", carrying.stream().map(spec -> spec.def().id()).toList());
+                        ", ",
+                        carrying.stream()
+                                .filter(spec -> !spec.def().settings().hasComboGraph())
+                                .map(spec -> spec.def().id())
+                                .toList());
                 if (system.tryActivateAbilitiesByTag(tags, true)) {
                     started++;
                     source.sendSuccess(
@@ -240,6 +252,12 @@ public final class AbilityCheatCommands {
                 // per body, as the grant's: what resolves is each body's library
                 source.sendFailure(
                         Component.literal("could not find a gameplay ability by '" + search + "' for " + who));
+                continue;
+            }
+            if (def.settings().hasComboGraph()) {
+                // it would start and cancel itself at once, with nothing to begin from, and read as "started"
+                source.sendFailure(Component.literal(
+                        "'" + def.id() + "' is a combo ability and was not started on " + who + ": " + COMBO_STARTS));
                 continue;
             }
             AbilitySpec granted = system.abilityNamed(def.id());

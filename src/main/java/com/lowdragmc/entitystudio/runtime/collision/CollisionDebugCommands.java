@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import java.util.List;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -30,7 +32,11 @@ public final class CollisionDebugCommands {
         return Commands.literal("collision")
                 .then(Commands.literal("tracetag")
                         .executes(context -> traceTag(context.getSource(), ""))
-                        .then(Commands.argument("tag", StringArgumentType.word())
+                        // the rest of the line, not a word: a word stops at the colon of es:targeting, and a quoted
+                        // string is not what the targeting log tells you to type
+                        .then(Commands.argument("tag", StringArgumentType.greedyString())
+                                .suggests((context, builder) ->
+                                        SharedSuggestionProvider.suggest(List.of(Targeting.TRACE_TAG), builder))
                                 .executes(context ->
                                         traceTag(context.getSource(), StringArgumentType.getString(context, "tag")))))
                 .then(Commands.literal("tracetagall").executes(context -> {

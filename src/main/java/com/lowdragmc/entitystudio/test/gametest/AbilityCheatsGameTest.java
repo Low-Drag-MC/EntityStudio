@@ -38,10 +38,12 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionDebug;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
 import java.util.List;
@@ -514,6 +516,66 @@ public final class AbilityCheatsGameTest {
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "nothing left to remove: said so", anyHolds(said, "found no active gameplay effect"));
         pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * {@code /es ability activate} on a combo ability says it was not started and why — a combo starts from a press,
+     * and with none it cancels itself at once — rather than "started"; granted or not, by name or by its tag. A plain
+     * ability beside it still starts: the control.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void esAbilityActivateRefusesAComboAbilitySayingWhy(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        AbilitySystemComponent system = mountSystem(pig);
+        assertTrue(helper, "the tree built", system != null);
+        AbilityDef combo = idle(
+                "cheatcmd_combo",
+                AbilitySettings.of(GameplayTagContainer.parse("test.cheats.combo"), null, null, null, null, "", "")
+                        .withComboGraph("estest:cheatcmd_combo_graph"));
+        idle("cheatcmd_plain", AbilitySettings.NONE);
+        String who = pig.getStringUUID();
+
+        List<String> said = es(helper, "ability activate " + who + " cheatcmd_combo");
+        assertTrue(
+                helper,
+                "⭐ not granted: refused, saying it starts from a press — " + said,
+                anyHolds(said, "is a combo ability") && !anyHolds(said, "started '"));
+        assertTrue(helper, "and not granted on the way", system.abilityNamed(combo.id()) == null);
+
+        system.grantAbility(combo, 1);
+        said = es(helper, "ability activate " + who + " cheatcmd_combo");
+        assertTrue(
+                helper,
+                "⭐ granted: refused the same — " + said,
+                anyHolds(said, "is a combo ability") && !anyHolds(said, "started '"));
+        said = es(helper, "ability activate " + who + " test.cheats.combo");
+        assertTrue(helper, "⭐ by its tag: refused the same — " + said, anyHolds(said, "matched only combo abilities"));
+
+        said = es(helper, "ability activate " + who + " cheatcmd_plain");
+        assertTrue(helper, "a plain ability still starts: " + said, anyHolds(said, "started '"));
+        pig.discard();
+        helper.succeed();
+    }
+
+    /**
+     * {@code /es collision tracetag} takes a tag with a namespace, as the targeting log tells you to type it — a
+     * single word stopped at the colon — and without one turns drawing off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void esCollisionTracetagTakesANamespacedTag(GameTestHelper helper) {
+        String was = CollisionDebug.traceTag();
+        try {
+            List<String> said = es(helper, "collision tracetag " + Targeting.TRACE_TAG);
+            assertEq(helper, "⭐ the whole tag taken: " + said, Targeting.TRACE_TAG, CollisionDebug.traceTag());
+            es(helper, "collision tracetag");
+            assertEq(helper, "and none without one", "", CollisionDebug.traceTag());
+        } finally {
+            CollisionDebug.setTraceTag(was);
+        }
         helper.succeed();
     }
 
