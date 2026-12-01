@@ -164,7 +164,7 @@ public final class AbilitySystemLibrary {
      *           Gameplay Event Data that set only a magnitude reaches the ability with nobody in it. It also sends
      *           under the call's tag whatever the payload's is.
      */
-    @ScriptCallable(category = "es_effects")
+    @ScriptCallable(category = "es_abilities")
     public static void sendGameplayEventToActor(
             ScriptContext context,
             @ScriptPin(defaultToSelf = true) @Nullable Entity actor,

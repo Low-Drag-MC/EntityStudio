@@ -6163,6 +6163,7 @@
   "es.targeting.sort_distance.nearest_collider.tips": "Measure to the nearest of the body's volumes that block Channel, zero inside one, instead of to where it stands. A body with none is measured where it stands.",
   "es.targeting.sort_distance.channel.tips": "Which volumes count for Distance To Nearest Collider. es:vanilla_aim, which every part blocks, makes it the nearest part.",
   "es_effects": "Effects",
+  "es_attributes": "Attributes",
   "es_movement": "Movement",
   "es_anim": "Animation",
 

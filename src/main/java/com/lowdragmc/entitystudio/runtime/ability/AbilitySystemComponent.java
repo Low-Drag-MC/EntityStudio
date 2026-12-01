@@ -2077,7 +2077,7 @@ public class AbilitySystemComponent extends ESComponent
      *           left as Unreal leaves one its tables do not name; a level below one is skipped as Unreal skips a level
      *           its tables have not got.
      */
-    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(category = "es_attributes", side = ScriptSide.AUTHORITY_ONLY)
     public void initAttributeSetDefaults(int level, boolean initialInit) {
         if (!isAuthority()) {
             return;
@@ -8626,7 +8626,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param attribute the attribute, {@code es:health} style
      * @implNote Unreal's {@code GetFloatAttribute}.
      */
-    @ScriptCallable(pure = true, category = "es_effects")
+    @ScriptCallable(pure = true, category = "es_attributes")
     public float getFloatAttribute(AttributeRef attribute) {
         return attribute == null ? 0f : attributes.current(attribute.id());
     }
@@ -8637,7 +8637,7 @@ public class AbilitySystemComponent extends ESComponent
      * @param attribute the attribute, {@code es:health} style
      * @implNote Unreal's {@code GetFloatAttributeBase}.
      */
-    @ScriptCallable(pure = true, category = "es_effects")
+    @ScriptCallable(pure = true, category = "es_attributes")
     public float getFloatAttributeBase(AttributeRef attribute) {
         return attribute == null ? 0f : attributes.base(attribute.id());
     }

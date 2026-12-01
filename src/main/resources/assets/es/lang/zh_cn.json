@@ -6151,6 +6151,7 @@
   "es.targeting.sort_distance.nearest_collider.tips": "量到身体上阻挡“通道”的体积中最近的那个（在体积内部为零），而不是量到它所站的位置。没有这类体积的身体按所站位置量。",
   "es.targeting.sort_distance.channel.tips": "哪些体积计入“到最近碰撞体的距离”。设为 es:vanilla_aim（所有部位都会阻挡它）即量到最近的部位。",
   "es_effects": "效果",
+  "es_attributes": "属性",
   "es_movement": "移动",
   "es_anim": "动画",
   "es_controller": "控制器",
