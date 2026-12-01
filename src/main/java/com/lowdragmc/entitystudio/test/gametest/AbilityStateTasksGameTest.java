@@ -28,12 +28,20 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.StartAbilityStateTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.VisualizeTargetingTask;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTimers;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnBody;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -54,6 +62,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -659,6 +668,71 @@ public final class AbilityStateTasksGameTest {
         helper.succeed();
     }
 
+    private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("estest", "state_tasks_plain");
+
+    /** A prefab with no Ability System, served beside the pig's own. */
+    private record PlainPrefab(ResourceLocation id) implements AssetSource {
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            return kind == ESAssetKinds.PREFAB && id.toString().equals(ref) ? kind.cast(new ESObject("Plain")) : null;
+        }
+    }
+
+    /**
+     * Spawn Actor's Body, as Spawn Prefab's: Auto stands a prefab with an Ability System on a living body and one
+     * without on a plain body; Living and Non-living say so whatever the prefab has. The node's pin starts at Auto.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void spawnActorsBodyIsLivingAsItSays(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        // the pig's own prefab, with an Ability System, is MoverPrefabs.REF; the plain one is served beside it
+        PrefabInstance mounted =
+                MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, ESAssets.of(new PlainPrefab(PLAIN)), () -> {
+                    ESObject root = new ESObject("state_body");
+                    root.addComponent(new AbilitySystemComponent());
+                    return root;
+                });
+        AbilitySystemComponent system =
+                mounted == null ? null : mounted.root().getComponent(AbilitySystemComponent.class);
+        assertTrue(helper, "the tree built", system != null);
+        AbilityActivation run = running(helper, system);
+        PrefabClass<ESComponent> withSystem = PrefabClass.of(MoverPrefabs.REF);
+        PrefabClass<ESComponent> plain = PrefabClass.of(PLAIN);
+        List<Entity> spawned = new ArrayList<>();
+
+        Entity auto = spawn(helper, run, TargetDataHandle.EMPTY, withSystem, SpawnBody.AUTO, spawned)
+                .tree()
+                .host();
+        Entity autoPlain = spawn(helper, run, TargetDataHandle.EMPTY, plain, SpawnBody.AUTO, spawned)
+                .tree()
+                .host();
+        Entity living = spawn(helper, run, TargetDataHandle.EMPTY, plain, SpawnBody.LIVING, spawned)
+                .tree()
+                .host();
+        Entity nonLiving = spawn(helper, run, TargetDataHandle.EMPTY, withSystem, SpawnBody.NON_LIVING, spawned)
+                .tree()
+                .host();
+        assertTrue(helper, "⭐ Auto, with an Ability System: living", auto instanceof StudioLivingEntity);
+        assertTrue(helper, "⭐ Auto, without: not", autoPlain instanceof StudioEntity);
+        assertTrue(helper, "⭐ Living: living", living instanceof StudioLivingEntity);
+        assertTrue(helper, "⭐ Non-living: not", nonLiving instanceof StudioEntity);
+
+        NodeModel node = GraphAuthoring.addFunction(
+                new EsAbilityGraph().graphModel, SpawnActorTask.class, "spawnActor", new Vector2f(0, 0));
+        var pin = node.getInputsById().get("body");
+        Object initial = pin == null || pin.getEmbeddedValue() == null
+                ? null
+                : pin.getEmbeddedValue().getValue();
+        assertEq(helper, "⭐ the node's Body starts at Auto", "AUTO", String.valueOf(initial));
+        spawned.forEach(Entity::discard);
+        pig.discard();
+        helper.succeed();
+    }
+
     /** What a Spawn Actor of {@code prefab} aimed by {@code aim} hands back, its body written down to be taken away. */
     private static ESObject spawn(
             GameTestHelper helper,
@@ -666,8 +740,18 @@ public final class AbilityStateTasksGameTest {
             TargetDataHandle aim,
             PrefabClass<ESComponent> prefab,
             List<Entity> spawned) {
+        return spawn(helper, run, aim, prefab, SpawnBody.AUTO, spawned);
+    }
+
+    private static ESObject spawn(
+            GameTestHelper helper,
+            AbilityActivation run,
+            TargetDataHandle aim,
+            PrefabClass<ESComponent> prefab,
+            SpawnBody standsOn,
+            List<Entity> spawned) {
         ESObject[] root = new ESObject[1];
-        SpawnActorTask task = SpawnActorTask.spawnActor(run, aim, prefab);
+        SpawnActorTask task = SpawnActorTask.spawnActor(run, aim, prefab, standsOn);
         task.success.add(made -> root[0] = made.spawnedActor());
         run.beginTask(task);
         Entity body = root[0] == null || root[0].tree() == null

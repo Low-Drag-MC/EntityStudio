@@ -12255,6 +12255,7 @@
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.spawnActor.in.targetData": "在哪里——取它的第一条",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.spawnActor.in.prefabClass.name": "类",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.spawnActor.in.prefabClass": "预制体，以及先在它上面设置的值",
+  "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.spawnActor.in.body": "自动：预制体带技能系统组件时为活体。活体或非活体：就是它，不管预制体带什么",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask.spawnActor.out.returnValue": "任务",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.StartAbilityStateTask": "开始技能状态任务",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.StartAbilityStateTask.onStateEnded": "状态结束时",

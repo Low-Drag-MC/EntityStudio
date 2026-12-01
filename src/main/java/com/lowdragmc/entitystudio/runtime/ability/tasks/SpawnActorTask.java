@@ -59,13 +59,17 @@ public final class SpawnActorTask implements AbilityTask {
     @Nullable
     private final PrefabClass<ESComponent> prefabClass;
 
+    private final SpawnBody spawnBody;
+
     private SpawnActorTask(
             AbilityActivation run,
             @Nullable TargetDataHandle targetData,
-            @Nullable PrefabClass<ESComponent> prefabClass) {
+            @Nullable PrefabClass<ESComponent> prefabClass,
+            @Nullable SpawnBody spawnBody) {
         this.run = run;
         this.targetData = targetData == null ? TargetDataHandle.EMPTY : targetData;
         this.prefabClass = prefabClass;
+        this.spawnBody = spawnBody == null ? SpawnBody.AUTO : spawnBody;
     }
 
     /**
@@ -75,14 +79,23 @@ public final class SpawnActorTask implements AbilityTask {
      * @param owningAbility the ability it runs in
      * @param targetData    where — its first entry
      * @param prefabClass   the prefab, and what to set on it first
+     * @param body          Auto: living when the prefab has an Ability System. Living or Non-living: that, whatever it
+     *     has
      * @return the task
      */
     @ScriptCallable
     public static SpawnActorTask spawnActor(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             TargetDataHandle targetData,
-            @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass) {
-        return new SpawnActorTask(owningAbility, targetData, prefabClass);
+            @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass,
+            @ScriptPin(defaultValue = "AUTO") SpawnBody body) {
+        return new SpawnActorTask(owningAbility, targetData, prefabClass, body);
+    }
+
+    /** {@link #spawnActor(AbilityActivation, TargetDataHandle, PrefabClass, SpawnBody)} with Body at Auto. */
+    public static SpawnActorTask spawnActor(
+            AbilityActivation owningAbility, TargetDataHandle targetData, PrefabClass<ESComponent> prefabClass) {
+        return spawnActor(owningAbility, targetData, prefabClass, SpawnBody.AUTO);
     }
 
     @Override
@@ -104,9 +117,7 @@ public final class SpawnActorTask implements AbilityTask {
                     where = targetData.endPoint(0);
                     facing = new Quaternionf(targetData.endPointRotation(0));
                 }
-                // non-living, as it always spawned: whether this task should follow Spawn Prefab's Body is not decided
-                spawned = ESObject.spawnPrefab(
-                        body.level(), prefabClass, where, facing, false, null, SpawnBody.NON_LIVING);
+                spawned = ESObject.spawnPrefab(body.level(), prefabClass, where, facing, false, null, spawnBody);
             }
         }
         if (spawned == null) {
