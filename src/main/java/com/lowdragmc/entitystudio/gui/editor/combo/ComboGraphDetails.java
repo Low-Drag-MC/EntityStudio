@@ -342,9 +342,11 @@ final class ComboGraphDetails {
                 missing.setId("es_combo_link_window_missing");
                 missing.setValue(
                         Component.translatable("es.combo.link.window.missing").withStyle(ChatFormatting.RED));
-                missing.setDisplay(false);
-                // windows added or renamed on the montage while this is up: offered at once, not on the next select
-                missing.addEventListener(UIEvents.TICK, e -> {
+                missing.setDisplay(
+                        !link.window().isEmpty() && !montageWindowNames(from).contains(link.window()));
+                // windows added or renamed on the montage while this is up: offered at once, not on the next select.
+                // Heard on the row, not the label: a hidden element does not tick, so it could never show itself
+                window.addEventListener(UIEvents.TICK, e -> {
                     List<String> now = windowNames(from, link.window());
                     if (!now.equals(windows.get())) {
                         windows.set(now);

@@ -322,6 +322,11 @@ public class ComboGraphEditorScenario implements UIScenario {
                                     "redone",
                                     ctx -> wayOn(ctx) != null
                                             && "next".equals(wayOn(ctx).window()))
+                            // the click that gave the canvas the keys put the way on down: its Details again
+                            .step(
+                                    "select the way on again",
+                                    ctx -> view(ctx).canvas.selectLink(wayOn(ctx)))
+                            .awaitElement("#es_combo_link_window")
                             // a window the montage has not got: said beside the row, as a missing cancel point is
                             .check("no warning while the montage has the window", ctx -> !ctx.el(
                                             "#es_combo_link_window_missing")
