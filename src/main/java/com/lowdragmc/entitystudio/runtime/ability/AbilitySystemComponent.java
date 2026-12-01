@@ -2863,7 +2863,8 @@ public class AbilitySystemComponent extends ESComponent
      * Makes a combo go to a named move now: starts it at that move when it is not going, or jumps the running combo to
      * it. The combo is that of the first granted ability whose asset tags carry all of {@code abilityTags} and whose
      * combo graph has a move named {@code move}. What an AI's brain uses: it picks a move, not a key. A player's press
-     * is a gameplay event, as ever. A move no such graph has, or one on cooldown, is refused before anything starts.
+     * is a gameplay event, as ever. A move no such graph has, one on cooldown or one the body cannot pay for, is
+     * refused before anything starts.
      *
      * <p>A combo not going is started as a trigger starts its ability: only on the side with the network authority to,
      * and its activation checks still have their say. The move goes with the start, so a start that waits for a
@@ -2899,7 +2900,7 @@ public class AbilitySystemComponent extends ESComponent
             if (going != null) {
                 return going.goTo(move);
             }
-            if (ComboRun.onCooldown(this, at) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+            if (!ComboRun.startable(this, spec, at) || !hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
                 return false;
             }
             GameplayEventData start = new GameplayEventData(
@@ -5002,6 +5003,15 @@ public class AbilitySystemComponent extends ESComponent
             addFailTag(optionalRelevantTags, AbilitySystemSettings.activateFailCostTag);
         }
         return affordable;
+    }
+
+    /**
+     * Whether the body could pay {@code cost} for the grant — checked as the grant's own Cost is
+     * ({@link #checkCostEffects}): at its level, from its context, with the numbers {@code cost} hands the effect. A combo
+     * move's cost is asked this way. Nothing to pay is paid; the cheats are the caller's to ask.
+     */
+    public boolean canPayCost(AbilitySpec grant, EffectEntry cost) {
+        return cost.isEmpty() || canPay(resolveCost(cost.effect()), cost, grant.level(), abilityEffectContext(grant));
     }
 
     /**

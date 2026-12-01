@@ -153,7 +153,13 @@ final class ComboGraphDetails {
             group.addConfigurators(name, montage, rate, cancelAt, latePress, finisher, mix, turn);
 
             ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
-            // the cooldown as an ability's is laid out
+            // the cost and the cooldown as an ability's are laid out
+            costs.addConfigurators(EffectEntryRows.entry(
+                    "es.combo.move.cost",
+                    "es.combo.move.cost.tips",
+                    move::cost,
+                    edit(host, "es.combo.undo.edit", move::setCost),
+                    "es_combo_move_cost"));
             costs.addConfigurators(CooldownRows.of(
                             new CooldownRows.Keys(
                                     "es.combo.move.cooldown_seconds",

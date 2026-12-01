@@ -59,6 +59,7 @@ public class ComboGraphEditorScenario implements UIScenario {
     private static final String COOLDOWN_CUSTOM = "#es_combo_move_cooldown_custom";
     private static final String START_EFFECT_ADD = "#es_combo_move_start_effect_add";
     private static final String START_EFFECT_PARAMETER_ADD = "#es_combo_move_start_effect_parameters_add";
+    private static final String COST_PARAMETER_ADD = "#es_combo_move_cost_parameters_add";
     private static final String NAME = "ScenarioCombo";
     private static final String MONTAGE_A = "ScenarioComboSlash";
     private static final String MONTAGE_B = "ScenarioComboThrust";
@@ -216,7 +217,18 @@ public class ComboGraphEditorScenario implements UIScenario {
                                                     .parameters()
                                                     .size()
                                             == 1)
-                            .screenshot("combo_01c_cooldown_and_start_effect");
+                            .screenshot("combo_01c_cooldown_and_start_effect")
+                            .step("bring its cost's numbers into view", ctx -> reveal(ctx, COST_PARAMETER_ADD));
+                    EsUiTest.clickPoint(g, "a number for its cost: +", EsUiTest.at(COST_PARAMETER_ADD));
+                    g.waitUntil(
+                            "⭐ the move's own cost is handed a number",
+                            ctx -> graph(ctx)
+                                            .moves()
+                                            .getFirst()
+                                            .cost()
+                                            .parameters()
+                                            .size()
+                                    == 1);
                     g.step("arm a drag of the second montage", ctx -> armMontage(ctx, PATH_B, MONTAGE_B));
                     EsUiTest.drag(
                             g,

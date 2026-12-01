@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * One move of a combo graph — a box on it (doc 57 §11.3): the montage it plays, and what its play does besides — its
- * cooldown, what it puts on the body as it starts, what it holds while it plays.
+ * cost and cooldown, what it puts on the body as it starts, what it holds while it plays.
  *
  * <p>Everything about the swing itself — its blows, effects, warp, input lock, turn and interrupt windows, its combo
  * windows and its cancel point (a Combo Cancel Point notify, {@code ComboWindows.cancelPoint}) — is on its montage; the
@@ -28,6 +28,7 @@ public final class ComboMove {
     private float playRate = 1f;
     private String cancelPointName = "";
     private ComboLatePress latePress = ComboLatePress.NOTHING;
+    private EffectEntry cost = EffectEntry.EMPTY;
     private String cooldownEffect = "";
     private GameplayTagContainer cooldownTags = new GameplayTagContainer();
     private float cooldownSeconds;
@@ -110,6 +111,19 @@ public final class ComboMove {
 
     public ComboMove setLatePress(@Nullable ComboLatePress latePress) {
         this.latePress = latePress == null ? ComboLatePress.NOTHING : latePress;
+        return this;
+    }
+
+    /**
+     * What it costs — an ability's {@code Cost Gameplay Effect}, for one move, with the numbers it is given: no link goes
+     * to it while the body could not pay it, and it is paid as the move starts. Empty for none.
+     */
+    public EffectEntry cost() {
+        return cost;
+    }
+
+    public ComboMove setCost(@Nullable EffectEntry cost) {
+        this.cost = cost == null ? EffectEntry.EMPTY : cost;
         return this;
     }
 

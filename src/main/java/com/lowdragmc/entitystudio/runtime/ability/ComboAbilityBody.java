@@ -36,6 +36,11 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Nullable
     private ComboRun combo;
+    /**
+     * Whether a whole commit went through since this run last activated — its own code's Commit Ability, before the
+     * combo commits it as the first move starts.
+     */
+    private boolean committed;
 
     ComboAbilityBody(@Nullable AbilityBody inner, String graphRef) {
         this.inner = inner;
@@ -79,9 +84,13 @@ final class ComboAbilityBody implements AbilityBody {
         }
     }
 
-    /** The ability's own body first — its Activate Ability may set up what its move events read — then the combo. */
+    /**
+     * The ability's own body first — its Activate Ability may set up what its move events read — then the combo, which
+     * commits the ability as its first move starts unless that body already has.
+     */
     @Override
     public void onActivate(AbilityActivation run) {
+        committed = false;
         if (inner != null && inner.hasEntry()) {
             inner.onActivate(run);
         }
@@ -101,9 +110,9 @@ final class ComboAbilityBody implements AbilityBody {
         }
         GameplayEventData event = run.event();
         if (event != null && event.optionalObject() instanceof ComboStart start) {
-            combo = ComboRun.startedAt(run, graph, start.move());
+            combo = ComboRun.startedAt(run, graph, start.move(), !committed);
         } else if (event != null && !event.tag().isNone()) {
-            combo = ComboRun.startedBy(run, graph, pressOf(event));
+            combo = ComboRun.startedBy(run, graph, pressOf(event), !committed);
         } else {
             WarnOnce.warn(
                     "combo-no-start-" + run.spec().def().id(),
@@ -129,9 +138,16 @@ final class ComboAbilityBody implements AbilityBody {
     /**
      * Whether {@code input} starts a move from the entry — a link for it, or for a tag above it, may be taken now.
      */
-    static boolean startsSomething(AbilitySystemComponent system, ComboGraph graph, ComboPress input) {
+    static boolean startsSomething(
+            AbilitySystemComponent system, AbilitySpec grant, ComboGraph graph, ComboPress input) {
         return ComboRules.decide(
-                        graph, null, 0f, ComboWindows.NONE, input, link -> ComboRun.takeable(system, graph, link), 0f)
+                        graph,
+                        null,
+                        0f,
+                        ComboWindows.NONE,
+                        input,
+                        link -> ComboRun.takeable(system, grant, graph, link),
+                        0f)
                 .goesOn();
     }
 
@@ -143,7 +159,7 @@ final class ComboAbilityBody implements AbilityBody {
 
     /**
      * An event starts it only when the entry has a way it may take for it now — or, asked to start at a move
-     * ({@link ComboStart}), when the graph has the move and it is off cooldown — and its own body agrees.
+     * ({@link ComboStart}), when the graph has the move and it is off cooldown and affordable — and its own body agrees.
      */
     @Override
     public boolean shouldRespondToEvent(AbilityActivation run, GameplayEventData payload) {
@@ -155,9 +171,9 @@ final class ComboAbilityBody implements AbilityBody {
         boolean starts = false;
         if (payload.optionalObject() instanceof ComboStart start) {
             var move = graph.moveNamed(start.move());
-            starts = move != null && !ComboRun.onCooldown(system, move);
+            starts = move != null && ComboRun.startable(system, run.spec(), move);
         } else {
-            starts = startsSomething(system, graph, pressOf(payload));
+            starts = startsSomething(system, run.spec(), graph, pressOf(payload));
         }
         return starts && (inner == null || inner.shouldRespondToEvent(run, payload));
     }
@@ -256,6 +272,7 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Override
     public void onCommitExecute(AbilityActivation run) {
+        committed = true;
         if (inner != null) {
             inner.onCommitExecute(run);
         }

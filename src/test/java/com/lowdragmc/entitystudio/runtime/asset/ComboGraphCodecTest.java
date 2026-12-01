@@ -33,6 +33,7 @@ class ComboGraphCodecTest {
                 .setPlayRate(1.5f)
                 .setCancelPointName("late")
                 .setLatePress(ComboLatePress.SELF)
+                .setCost(EffectEntry.of("ns:cost").with(GameplayTag.of("es_test.codec.amount"), 12f))
                 .setCooldownEffect("ns:cd")
                 .setCooldownSeconds(4.5f)
                 .setCooldownTags(GameplayTagContainer.ofNames(List.of("es_test.codec.cooling")))
@@ -74,6 +75,15 @@ class ComboGraphCodecTest {
                 back.selfLink(a.id()).id(),
                 "a move's way over again is named alike by every copy of the graph");
         assertEquals(a.id(), back.link(graph.selfLink(a.id()).id()).to());
+        assertEquals(
+                EffectEntry.of("ns:cost").with(GameplayTag.of("es_test.codec.amount"), 12f),
+                readA.cost(),
+                "its cost with the numbers it is given");
+        assertEquals(EffectEntry.EMPTY, back.move(b.id()).cost(), "unset, as in a file from before costs: free");
+        assertTrue(!ComboGraphCodec.write(graph)
+                .getList("moves", 10)
+                .getCompound(1)
+                .contains("cost"));
         assertEquals("ns:cd", readA.cooldownEffect());
         assertEquals(4.5f, readA.cooldownSeconds());
         assertTrue(readA.cooldownTags().hasTagExact(GameplayTag.of("es_test.codec.cooling")));

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.combo;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.NetExecutionPolicy;
@@ -44,7 +45,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>What a move does as it starts, beside playing its montage — in this order: the abilities it cancels go, the
  * ability's own graph hears {@code On Combo Move Starting} (and may lock the play's turning,
  * {@link #setTurnForThisMove}), its montage plays with the move's mix and turn, it takes the tags it holds while it
- * plays, its cooldown and its start effects go on the body, and the graph hears {@code On Combo Move Started}. As it
+ * plays, its cooldown, its cost and its start effects go on the body, and the graph hears {@code On Combo Move Started}.
+ * The first move's start commits the ability itself first — its own Cost and Cooldown, once for the whole combo. As it
  * ends — the next move taking over, the combo ending — it gives back the tags and the graph hears
  * {@code On Combo Move Ended}.
  *
@@ -92,6 +94,8 @@ public final class ComboRun implements AbilityTask {
 
     @Nullable
     private final String startAt;
+    /** Whether it commits the ability as it starts — not when the ability's own code already has ({@link #startedBy}). */
+    private final boolean commits;
 
     @Nullable
     private ComboMove move;
@@ -158,24 +162,37 @@ public final class ComboRun implements AbilityTask {
     private RootMotionTurn turnForThisMove;
 
     private ComboRun(
-            AbilityActivation run, ComboGraph graph, @Nullable ComboPress startedBy, @Nullable String startAt) {
+            AbilityActivation run,
+            ComboGraph graph,
+            @Nullable ComboPress startedBy,
+            @Nullable String startAt,
+            boolean commits) {
         this.run = run;
         this.graph = graph;
         this.startedBy = startedBy;
         this.startAt = startAt;
+        this.commits = commits;
     }
 
     /**
      * A run started by {@code input} — a press, or the release of a charge — at the entry's first link for it that may
      * be taken.
+     *
+     * @param commits whether it commits the ability — its Cost and Cooldown — as its first move starts: false when the
+     *                ability's own code has already made a whole commit on activating, which would otherwise be paid
+     *                twice (and the second refused by the cooldown the first started)
      */
-    public static ComboRun startedBy(AbilityActivation run, ComboGraph graph, ComboPress input) {
-        return new ComboRun(run, graph, input, null);
+    public static ComboRun startedBy(AbilityActivation run, ComboGraph graph, ComboPress input, boolean commits) {
+        return new ComboRun(run, graph, input, null, commits);
     }
 
-    /** A run started at the move named {@code move} — an AI's choice, as its brain picks the move rather than a key. */
-    public static ComboRun startedAt(AbilityActivation run, ComboGraph graph, String move) {
-        return new ComboRun(run, graph, null, move);
+    /**
+     * A run started at the move named {@code move} — an AI's choice, as its brain picks the move rather than a key.
+     *
+     * @param commits as for {@link #startedBy}
+     */
+    public static ComboRun startedAt(AbilityActivation run, ComboGraph graph, String move, boolean commits) {
+        return new ComboRun(run, graph, null, move, commits);
     }
 
     @Override
@@ -203,7 +220,7 @@ public final class ComboRun implements AbilityTask {
                         "the combo of '{}' was asked to start at '{}', which its graph has no move called",
                         run.spec().def().id(),
                         startAt);
-            } else if (onCooldown(first)) {
+            } else if (!startable(first)) {
                 first = null;
             }
         } else {
@@ -214,7 +231,17 @@ public final class ComboRun implements AbilityTask {
             end(true, false);
             return;
         }
-        // in the activation's own window already, on either side
+        // the ability's own Cost and Cooldown, paid once for the whole combo as it starts, as an ability's graph
+        // commits
+        // on activating: in the activation's own window already, on either side. A commit that cannot go through
+        // cancels it, as Commit Ability's false ends an ability
+        if (commits && !run.commitAbility()) {
+            end(true, false);
+            return;
+        }
+        if (!going) {
+            return; // what heard the commit ended it
+        }
         startMove(first, run.activationKey(), false);
     }
 
@@ -410,14 +437,15 @@ public final class ComboRun implements AbilityTask {
 
     /**
      * Goes on to the move named {@code name} now — an AI's choice made while the combo goes, as {@link #startedAt} is
-     * one made before. Not if the move is on cooldown, nor in a player's predicted combo, on either side: the other
+     * one made before. Not if the move is on cooldown or the body cannot pay for it, nor in a player's predicted combo,
+     * on either side: the other
      * side would never hear of it.
      *
      * @return whether it went on
      */
     public boolean goTo(String name) {
         ComboMove next = going && !tellsServer() && !hearsClient() ? graph.moveNamed(name) : null;
-        if (next == null || onCooldown(next)) {
+        if (next == null || !startable(next)) {
             return false;
         }
         pending = null;
@@ -724,17 +752,33 @@ public final class ComboRun implements AbilityTask {
     }
 
     private boolean takeable(ComboLink link) {
-        return takeable(run.system(), graph, link);
+        return takeable(run.system(), run.spec(), graph, link);
     }
 
-    private boolean onCooldown(ComboMove move) {
-        return onCooldown(run.system(), move);
+    private boolean startable(ComboMove move) {
+        return startable(run.system(), run.spec(), move);
     }
 
-    /** Whether a link may be taken on {@code system}'s body: what it holds meets its requirements, its move off cooldown. */
-    public static boolean takeable(AbilitySystemComponent system, ComboGraph graph, ComboLink link) {
+    /**
+     * Whether a link of {@code grant}'s combo may be taken on {@code system}'s body: what it holds meets its
+     * requirements, and its move may start ({@link #startable}).
+     */
+    public static boolean takeable(AbilitySystemComponent system, AbilitySpec grant, ComboGraph graph, ComboLink link) {
         ComboMove to = graph.move(link.to());
-        return to != null && link.requirements().met(system.ownedTags()) && !onCooldown(system, to);
+        return to != null && link.requirements().met(system.ownedTags()) && startable(system, grant, to);
+    }
+
+    /** Whether {@code move} of {@code grant}'s combo may start on {@code system}'s body: off cooldown, its cost affordable. */
+    public static boolean startable(AbilitySystemComponent system, AbilitySpec grant, ComboMove move) {
+        return !onCooldown(system, move) && canPay(system, grant, move);
+    }
+
+    /**
+     * Whether {@code system}'s body could pay the move's cost, checked as an ability's Cost is — always while the cheats
+     * ignore costs, and then it pays nothing (as its cooldown puts none on then).
+     */
+    public static boolean canPay(AbilitySystemComponent system, AbilitySpec grant, ComboMove move) {
+        return AbilitySystemCheats.ignoreCosts || system.canPayCost(grant, move.cost());
     }
 
     /**
@@ -847,7 +891,8 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * What is filed under the move's key: its montage plays, its tags are taken, its cooldown and start effects go on.
+     * What is filed under the move's key: its montage plays, its tags are taken, its cooldown, cost and start effects go
+     * on.
      *
      * @return whether it began and this start is still the run's to go on with
      */
@@ -913,6 +958,16 @@ public final class ComboRun implements AbilityTask {
                     run.level(),
                     1,
                     spec -> AbilitySystemComponent.fillCooldown(spec, next.cooldownSeconds(), next.cooldownTags()));
+            if (!stillStarting(start)) {
+                return false;
+            }
+        }
+        // its cost after its cooldown, as a commit applies them; checked as the link to it was taken (takeable), not
+        // asked again here; none while the cheats ignore costs
+        EffectEntry cost = next.cost();
+        EffectDef costEffect = AbilitySystemCheats.ignoreCosts ? null : effect(cost.effect());
+        if (costEffect != null) {
+            run.applyGameplayEffectToOwner(costEffect, run.level(), 1, cost::giveTo);
             if (!stillStarting(start)) {
                 return false;
             }

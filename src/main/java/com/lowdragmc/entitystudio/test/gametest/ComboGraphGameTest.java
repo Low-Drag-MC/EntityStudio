@@ -5,6 +5,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.*;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
@@ -14,6 +16,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
@@ -72,6 +75,12 @@ public final class ComboGraphGameTest {
     private static final GameplayTag ON_COOLDOWN = GameplayTag.of("estest.combo.cd.skill");
     private static final GameplayTag BUFFED = GameplayTag.of("estest.combo.buffed");
     private static final GameplayTag ALLOWED = GameplayTag.of("estest.combo.allowed");
+    /** Eight stamina, paid at once — the ability's own cost, and a move's. */
+    private static final String COST = "estest:combo_cost";
+    /** The ability's own cooldown, five seconds of {@link #ABILITY_COOLING}. */
+    private static final String ABILITY_COOLDOWN = "estest:combo_ability_cooldown";
+
+    private static final GameplayTag ABILITY_COOLING = GameplayTag.of("estest.combo.cd.ability");
 
     private static Montage montage(String name, float length, NotifyEvent... windows) {
         return ESGameTestHelpers.montageOf(
@@ -214,6 +223,14 @@ public final class ComboGraphGameTest {
                                     .component(new EffectComponents.GrantTagsToTarget(
                                             GameplayTagContainer.ofNames(List.of(BUFFED.name()))))
                                     .build();
+                        case COST ->
+                            EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -8f));
+                        case ABILITY_COOLDOWN ->
+                            EffectDef.builder(ABILITY_COOLDOWN)
+                                    .lasting(5f)
+                                    .component(new EffectComponents.GrantTagsToTarget(
+                                            GameplayTagContainer.ofNames(List.of(ABILITY_COOLING.name()))))
+                                    .build();
                         default -> null;
                     }),
             ref -> GRAPH.equals(ref)
@@ -228,7 +245,25 @@ public final class ComboGraphGameTest {
                                                     ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET
                                                     : ComboGraphGameTest.INPUT_GRAPH.equals(ref)
                                                             ? ComboGraphGameTest.INPUT_GRAPH_ASSET
-                                                            : null);
+                                                            : ComboGraphGameTest.PAID_GRAPH.equals(ref)
+                                                                    ? ComboGraphGameTest.PAID_GRAPH_ASSET
+                                                                    : null);
+
+    /** Jab, free, from the light press; Spend, costing {@link #COST}, from Jab's "next" window or the heavy press. */
+    private static final String PAID_GRAPH = "estest:combo_graph_paid";
+
+    private static ComboGraph paidGraph() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove jab = graph.addMove(new ComboMove().setName("Jab").setMontage("estest:combo_l1"));
+        ComboMove spend = graph.addMove(
+                new ComboMove().setName("Spend").setMontage("estest:combo_l2").setCost(EffectEntry.of(COST)));
+        graph.addLink(new ComboLink(null, jab.id()).setInput(LIGHT));
+        graph.addLink(new ComboLink(jab.id(), spend.id()).setInput(LIGHT).setWindow("next"));
+        graph.addLink(new ComboLink(null, spend.id()).setInput(HEAVY));
+        return graph;
+    }
+
+    private static final ComboGraph PAID_GRAPH_ASSET = paidGraph();
 
     /** What each move of the recovery graph holds through its committed part — to its cancel point. */
     private static final GameplayTag SWINGING = GameplayTag.of("estest.combo.swinging");
@@ -387,9 +422,15 @@ public final class ComboGraphGameTest {
         /** A move this code ends the ability at as it hears it starting, before its montage plays. */
         @Nullable
         String endsStarting;
+        /** Whether this code calls Commit Ability itself as it activates. */
+        boolean commits;
 
         @Override
-        public void onActivate(AbilityActivation run) {}
+        public void onActivate(AbilityActivation run) {
+            if (commits) {
+                run.commitAbility();
+            }
+        }
 
         @Override
         public void onComboMoveNotify(AbilityActivation run, String move, String notify) {
@@ -434,7 +475,17 @@ public final class ComboGraphGameTest {
     }
 
     private static AbilitySystemComponent bare() {
-        AbilitySystemComponent system = new AbilitySystemComponent();
+        return bare(new AbilitySystemComponent());
+    }
+
+    /** A body with twenty stamina, the most it holds. */
+    private static AbilitySystemComponent paying() {
+        AbilitySystemComponent system = bare(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
+        system.attributes().setBase(AttributeSets.STAMINA, 20f);
+        return system;
+    }
+
+    private static AbilitySystemComponent bare(AbilitySystemComponent system) {
         ESObject root = new ESObject();
         root.addComponent(system);
         root.addComponent(new AnimationBlueprintComponent());
@@ -2176,6 +2227,140 @@ public final class ComboGraphGameTest {
         system.abilityInputTagReleased(under);
         system.abilityInputTagPressed(LIGHT);
         assertTrue(helper, "its own tag does: " + playing(system), "Light1".equals(playing(system)));
+        helper.succeed();
+    }
+
+    private static float stamina(AbilitySystemComponent system) {
+        return system.attribute(AttributeSets.STAMINA);
+    }
+
+    /** The combo ability with its own Cost and Cooldown, under {@code name}. */
+    private static AbilityDef paidMoves(String name, Heard heard) {
+        return GameplayAbilities.register(
+                name,
+                new AbilitySettings(
+                                GameplayTagContainer.ofNames(List.of(MOVES_TAG)),
+                                null,
+                                null,
+                                null,
+                                null,
+                                COST,
+                                ABILITY_COOLDOWN,
+                                null,
+                                null)
+                        .withComboGraph(GRAPH),
+                () -> heard);
+    }
+
+    /**
+     * <b>A combo ability pays its own Cost and Cooldown as it starts, once</b>: the first press starts the first move, the
+     * cost spent and the cooldown on; the next move costs nothing more; once it is over, the cooldown keeps a press from
+     * starting it again. A body that cannot pay starts nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboAbilityPaysItsOwnCostAndCooldownAsItStarts(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        system.grantAbility(paidMoves("estest:combo_paid_ability", new Heard()), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "the first press starts the combo: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(helper, "⭐ the ability's own cost paid as it started: " + stamina(system), stamina(system) == 12f);
+        assertTrue(helper, "⭐ and its cooldown on", system.hasTag(ABILITY_COOLING));
+
+        advance(system, 0.5f);
+        press(system, LIGHT);
+        advance(system, 0.15f);
+        assertTrue(helper, "the cooldown does not stop the combo going on", "Light2".equals(playing(system)));
+        assertTrue(helper, "⭐ once for the whole combo: " + stamina(system), stamina(system) == 12f);
+
+        advance(system, 1.1f);
+        assertTrue(helper, "it played out", playing(system).isEmpty());
+        press(system, LIGHT);
+        assertTrue(
+                helper,
+                "⭐ cooling down, a press does not start it again",
+                playing(system).isEmpty() && stamina(system) == 12f);
+
+        AbilitySystemComponent poor = paying();
+        poor.attributes().setBase(AttributeSets.STAMINA, 5f);
+        poor.grantAbility(paidMoves("estest:combo_paid_ability", new Heard()), 1);
+        press(poor, LIGHT);
+        assertTrue(
+                helper,
+                "a body that cannot pay starts nothing",
+                playing(poor).isEmpty() && stamina(poor) == 5f && !poor.hasTag(ABILITY_COOLING));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A combo ability whose own code commits as it activates is not committed again</b>: paid once, and the combo
+     * starts rather than being refused by the cooldown the first commit put on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboAbilityItsCodeCommitsIsNotPaidTwice(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        Heard heard = new Heard();
+        heard.commits = true;
+        system.grantAbility(paidMoves("estest:combo_paid_ability_committing", heard), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ the combo starts: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(helper, "⭐ paid once: " + stamina(system), stamina(system) == 12f);
+        assertTrue(helper, "its cooldown on", system.hasTag(ABILITY_COOLING));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A move's cost is checked before a way to it is taken, and paid as it starts</b>: Spend, costing eight, waits for
+     * Jab's cancel point and is paid only there; with too little left, neither Jab's way on nor the entry's way to it is
+     * taken, and an AI cannot start at it — with enough again, it can, and pays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveCostIsCheckedBeforeItsWayAndPaidAsItStarts(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        int handle = system.grantAbility(
+                GameplayAbilities.register("estest:combo_paid_moves", settings(PAID_GRAPH), Heard::new), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "Jab, free", "Jab".equals(playing(system)) && stamina(system) == 20f);
+        advance(system, 0.5f);
+        press(system, LIGHT);
+        assertTrue(
+                helper,
+                "Spend waits for Jab's cancel point, not paid yet: " + stamina(system),
+                "Spend".equals(pending(system, handle)) && stamina(system) == 20f);
+        advance(system, 0.15f);
+        assertTrue(helper, "Spend started: " + playing(system), "Spend".equals(playing(system)));
+        assertTrue(helper, "⭐ its cost paid as it started: " + stamina(system), stamina(system) == 12f);
+        advance(system, 1.1f);
+        assertTrue(helper, "it played out", playing(system).isEmpty());
+
+        system.attributes().setBase(AttributeSets.STAMINA, 5f);
+        press(system, HEAVY);
+        assertTrue(
+                helper,
+                "⭐ too little left: the entry's way to it is not taken",
+                playing(system).isEmpty());
+        press(system, LIGHT);
+        advance(system, 0.5f);
+        press(system, LIGHT);
+        assertTrue(
+                helper,
+                "⭐ nor Jab's way on to it: " + pending(system, handle),
+                "Jab".equals(playing(system)) && pending(system, handle).isEmpty());
+        advance(system, 0.6f);
+        assertTrue(helper, "Jab played out", playing(system).isEmpty());
+        assertTrue(
+                helper,
+                "⭐ and an AI cannot start at it",
+                !system.tryActivateComboAt(MOVES, "Spend") && playing(system).isEmpty());
+        assertTrue(helper, "nothing was spent meanwhile: " + stamina(system), stamina(system) == 5f);
+
+        system.attributes().setBase(AttributeSets.STAMINA, 20f);
+        assertTrue(
+                helper,
+                "with enough again an AI starts at it, and it pays",
+                system.tryActivateComboAt(MOVES, "Spend") && "Spend".equals(playing(system)) && stamina(system) == 12f);
         helper.succeed();
     }
 }

@@ -83,6 +83,9 @@ public final class ComboGraphCodec {
             tag.putString("cancelPoint", move.cancelPointName());
         }
         tag.putString("latePress", move.latePress().name());
+        if (!move.cost().isEmpty() || !move.cost().parameters().isEmpty()) {
+            tag.put("cost", EffectEntryNbt.write(move.cost()));
+        }
         tag.putString("cooldown", move.cooldownEffect());
         if (!move.cooldownTags().isEmpty()) {
             tag.put("cooldownTags", TagNbt.writeTags(move.cooldownTags()));
@@ -119,6 +122,10 @@ public final class ComboGraphCodec {
                 .setMixMode(enumOf(MoveMixMode.class, tag.getString("mixMode"), MoveMixMode.OVERRIDE_ALL))
                 .setTurn(enumOf(RootMotionTurn.class, tag.getString("turn"), RootMotionTurn.MOVER_SETTING))
                 .setPosition(tag.getFloat("x"), tag.getFloat("y"));
+        // absent from files saved before moves had a cost: free
+        if (tag.contains("cost", Tag.TAG_COMPOUND)) {
+            move.setCost(EffectEntryNbt.read(tag.getCompound("cost")));
+        }
         move.setStartEffects(EffectEntryNbt.readList(tag.getList("startEffects", Tag.TAG_COMPOUND)));
         return move;
     }
