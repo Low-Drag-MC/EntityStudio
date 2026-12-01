@@ -330,15 +330,18 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         float duration = Math.max(1e-4f, state.document.toAsset().duration());
         var consumer = buffers.getBuffer(RenderType.lines());
         var pose = poseStack.last();
-        Vector3f prev = motion.samplePosition(0f, new Vector3f());
+        // the curve is the root joint's own position, a hips root's a metre up: lowered by its first key's height,
+        // so the line starts on the floor and rises only with the clip (a jump)
+        float lift = -motion.startHeight();
+        Vector3f prev = motion.samplePosition(0f, new Vector3f()).add(0f, lift, 0f);
         Vector3f next = new Vector3f();
         for (int i = 1; i <= TRAJECTORY_SEGMENTS; i++) {
-            motion.samplePosition(duration * i / TRAJECTORY_SEGMENTS, next);
+            motion.samplePosition(duration * i / TRAJECTORY_SEGMENTS, next).add(0f, lift, 0f);
             trajectoryVertex(consumer, pose, prev, next, TRAJECTORY_COLOR);
             prev.set(next);
         }
         // where the playhead is on that path, so scrubbing reads as a position and not just a shape
-        motion.samplePosition(state.playhead(), next);
+        motion.samplePosition(state.playhead(), next).add(0f, lift, 0f);
         float tick = 0.06f * Math.max(1f, sceneEditor.scene.getZoom());
         trajectoryVertex(
                 consumer,
