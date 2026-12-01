@@ -156,7 +156,7 @@ public final class PlayMontageAndWaitTask implements AbilityTask {
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             String taskInstanceName,
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
-            @ScriptPin(defaultValue = "1") float rate,
+            @ScriptPin(name = "Play Rate", defaultValue = "1") float rate,
             String startSection,
             @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds,
             float startTimeSeconds,
