@@ -161,7 +161,8 @@ public final class SpawnPrefabGameTest {
                         "location",
                         "rotation",
                         "serverOnly",
-                        "instigator"),
+                        "instigator",
+                        "body"),
                 pins);
         helper.succeed();
     }

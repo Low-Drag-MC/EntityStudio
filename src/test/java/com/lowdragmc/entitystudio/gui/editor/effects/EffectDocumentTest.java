@@ -560,6 +560,7 @@ class EffectDocumentTest {
                 .component(new EffectComponents.Knockup(EffectMagnitude.scalable(2f, linear(1f, 3f, 1f, 2f))))
                 .component(new EffectComponents.UIData("estest.name", "estest.description", "estest:icon"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 2))
+                .component(new EffectComponents.DamageType("minecraft:magic"))
                 .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 3)
                 .stackPolicies(
                         Stacking.DurationPolicy.EXTEND_DURATION,
