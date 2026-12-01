@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,6 +31,11 @@ import java.util.List;
  * subscribing to an attribute-changed multicast so it can re-evaluate itself off the authority. We have no such
  * mechanism, so the flag would gate nothing; it arrives with that machinery or not at all.
  *
+ * <p>The two attribute lists hold an attribute and a side and nothing else: a capture's value kind and snapshot are
+ * dropped on the way in. Both lists only name attributes; how a formula reads one (current, base or bonus, snapshot
+ * or live) is set where it reads it, on its Capture Attribute node. In Unreal the declaration's snapshot also picks
+ * which capture the execution reads; here the node carries both, so a second copy on the declaration did nothing.
+ *
  * @param capture               what the formula may read — see {@link #allows}
  * @param requiresPassedInTags  whether the effect's passed-in tags reach the formula at all
  * @param invalidScopedModifiers attributes an effect may not scope-modify on this formula
@@ -44,9 +51,25 @@ public record CalculationSettings(
             new CalculationSettings(List.of(), false, List.of(), GameplayTagContainer.EMPTY);
 
     public CalculationSettings {
-        capture = capture == null ? List.of() : List.copyOf(capture);
-        invalidScopedModifiers = invalidScopedModifiers == null ? List.of() : List.copyOf(invalidScopedModifiers);
+        capture = attributesOnly(capture);
+        invalidScopedModifiers = attributesOnly(invalidScopedModifiers);
         transientNames = transientNames == null ? GameplayTagContainer.EMPTY : transientNames;
+    }
+
+    /** An attribute and a side, with the value kind and snapshot every declaration ignores at their defaults. */
+    public static AttributeCapture declaration(AttributeRef attribute, AttributeCapture.Side side) {
+        return new AttributeCapture(attribute, side, AttributeCapture.Calculation.MAGNITUDE, false);
+    }
+
+    private static List<AttributeCapture> attributesOnly(List<AttributeCapture> captures) {
+        if (captures == null) {
+            return List.of();
+        }
+        List<AttributeCapture> out = new ArrayList<>(captures.size());
+        for (AttributeCapture capture : captures) {
+            out.add(declaration(capture.attribute(), capture.side()));
+        }
+        return List.copyOf(out);
     }
 
     public boolean isEmpty() {

@@ -6,13 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.junit.jupiter.api.Test;
 
 /** A calculation is a document: a graph and the class defaults beside it (doc 33 §24). */
@@ -44,12 +48,63 @@ class CalculationCodecTest {
                 read.settings().capture().get(1).attribute().id());
         assertEquals(
                 AttributeCapture.Side.SOURCE, read.settings().capture().get(1).side());
-        assertTrue(read.settings().capture().get(1).snapshot());
-        assertFalse(read.settings().capture().getFirst().snapshot());
         assertTrue(read.settings().requiresPassedInTags());
         assertEquals(1, read.settings().invalidScopedModifiers().size());
         assertEquals(1, read.settings().transientNames().explicit().size());
         assertTrue(read.hasGraph());
+        assertEquals(settings.capture(), read.settings().capture());
+    }
+
+    /**
+     * A declaration names an attribute and a side and nothing else: how the formula reads it is its Capture Attribute
+     * node's. A value kind or snapshot handed in is dropped, and the file holds only the two.
+     */
+    @Test
+    void aDeclarationKeepsOnlyItsAttributeAndSide() {
+        AttributeCapture bonus = new AttributeCapture(
+                AttributeRef.of(AttributeSets.ARMOR),
+                AttributeCapture.Side.SOURCE,
+                AttributeCapture.Calculation.BONUS_MAGNITUDE,
+                true);
+        CalculationSettings settings =
+                new CalculationSettings(List.of(bonus), false, List.of(bonus), GameplayTagContainer.EMPTY);
+
+        for (AttributeCapture kept : List.of(
+                settings.capture().getFirst(), settings.invalidScopedModifiers().getFirst())) {
+            assertEquals(AttributeSets.ARMOR, kept.attribute().id());
+            assertEquals(AttributeCapture.Side.SOURCE, kept.side());
+            assertEquals(AttributeCapture.Calculation.MAGNITUDE, kept.calculation());
+            assertFalse(kept.snapshot());
+        }
+
+        CompoundTag row = CalculationCodec.writeSettings(settings)
+                .getList("capture", Tag.TAG_COMPOUND)
+                .getCompound(0);
+        assertEquals(Set.of("attribute", "side"), row.getAllKeys());
+    }
+
+    /** A file saved while the rows still had Capture Value and Snapshot loads, the two read past. */
+    @Test
+    void anOldFileWithValueKindAndSnapshotStillLoads() {
+        CompoundTag old = new CompoundTag();
+        old.putString("attribute", AttributeSets.ATTACK_POWER);
+        old.putString("side", "SOURCE");
+        old.putString("calculation", "BASE_VALUE");
+        old.putBoolean("snapshot", true);
+        ListTag rows = new ListTag();
+        rows.add(old);
+        CompoundTag settingsTag = new CompoundTag();
+        settingsTag.put("capture", rows);
+        settingsTag.put("invalidScoped", rows.copy());
+
+        CalculationSettings read = CalculationCodec.readSettings(settingsTag);
+
+        assertEquals(
+                List.of(CalculationSettings.declaration(
+                        AttributeRef.of(AttributeSets.ATTACK_POWER), AttributeCapture.Side.SOURCE)),
+                read.capture());
+        assertEquals(read.capture(), read.invalidScopedModifiers());
+        assertTrue(read.allows(AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, false)));
     }
 
     /** The graph is handed out as the same instance every time — what a calculation's cache is keyed on. */

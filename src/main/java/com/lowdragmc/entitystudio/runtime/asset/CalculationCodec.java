@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
@@ -81,11 +82,18 @@ public final class CalculationCodec {
                 TagNbt.readTags(tag, "transient"));
     }
 
+    /**
+     * {@code {attribute, side}} per row. Files written before the declarations lost their value kind and snapshot
+     * still carry {@code calculation} and {@code snapshot}; reading ignores them.
+     */
     private static ListTag writeCaptures(List<AttributeCapture> captures) {
         ListTag list = new ListTag();
         for (AttributeCapture capture : captures) {
             if (!capture.isEmpty()) {
-                list.add(EffectCodec.writeCapture(capture));
+                CompoundTag row = new CompoundTag();
+                row.putString("attribute", capture.attribute().id());
+                row.putString("side", capture.side().name());
+                list.add(row);
             }
         }
         return list;
@@ -94,7 +102,9 @@ public final class CalculationCodec {
     private static List<AttributeCapture> readCaptures(ListTag list) {
         List<AttributeCapture> captures = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
-            AttributeCapture capture = EffectCodec.readCapture(list.getCompound(i));
+            CompoundTag row = list.getCompound(i);
+            AttributeCapture capture = CalculationSettings.declaration(
+                    AttributeRef.of(row.getString("attribute")), AttributeCapture.Side.byName(row.getString("side")));
             if (!capture.isEmpty()) {
                 captures.add(capture);
             }

@@ -152,7 +152,8 @@ public class CalculationDocument implements IConfigurable {
         // a legal placeholder, not an empty one: an ArrayConfiguratorGroup re-derives its rows from the source, and
         // a row the source cannot represent does not survive the frame (what made every tag field's Add button look
         // broken, doc 33 §14)
-        rows.setAddDefault(() -> AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.TARGET, true));
+        rows.setAddDefault(() ->
+                CalculationSettings.declaration(AttributeRef.of(AttributeSets.ARMOR), AttributeCapture.Side.TARGET));
         rows.setCanAdd(true);
         rows.setCanRemove(true);
         // written back, as every list here must be: the rows are re-derived from `into` every frame
@@ -165,9 +166,8 @@ public class CalculationDocument implements IConfigurable {
     }
 
     /**
-     * One declared capture: which attribute, whose, which of its values, and frozen or live.
-     *
-     * <p>Four rows, the same four the effect editor shows for a magnitude's capture, so the two do not drift apart.
+     * One declared attribute: which, and whose. No value kind or snapshot: the list only names attributes, and how a
+     * formula reads one is set on its Capture Attribute node ({@link CalculationSettings}).
      *
      * <p>{@link AttributeCapture} is an immutable record, so every row reads the current value and writes a new one
      * back through the setter the array handed it.
@@ -179,51 +179,21 @@ public class CalculationDocument implements IConfigurable {
         group.addConfigurators(new AttributeConfigurator(
                         "es.effect.capture_attribute",
                         () -> get.get().attribute().id(),
-                        id -> write.accept(new AttributeCapture(
-                                AttributeRef.of(id),
-                                get.get().side(),
-                                get.get().calculation(),
-                                get.get().snapshot())),
+                        id -> write.accept(CalculationSettings.declaration(
+                                AttributeRef.of(id), get.get().side())),
                         false,
                         true)
                 .setTips("es.effect.capture_attribute.tips"));
         group.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.capture_side",
                         () -> get.get().side(),
-                        side -> write.accept(new AttributeCapture(
-                                get.get().attribute(),
-                                side == null ? AttributeCapture.Side.TARGET : side,
-                                get.get().calculation(),
-                                get.get().snapshot())),
+                        side -> write.accept(CalculationSettings.declaration(
+                                get.get().attribute(), side == null ? AttributeCapture.Side.TARGET : side)),
                         AttributeCapture.Side.TARGET,
                         true,
                         List.of(AttributeCapture.Side.values()),
                         EnumAccessor::getEnumDisplayKey)
                 .setTips("es.effect.capture_side.tips"));
-        group.addConfigurators(new SelectorConfigurator<>(
-                        "es.effect.capture_calculation",
-                        () -> get.get().calculation(),
-                        value -> write.accept(new AttributeCapture(
-                                get.get().attribute(),
-                                get.get().side(),
-                                value == null ? AttributeCapture.Calculation.MAGNITUDE : value,
-                                get.get().snapshot())),
-                        AttributeCapture.Calculation.MAGNITUDE,
-                        true,
-                        List.of(AttributeCapture.Calculation.values()),
-                        EnumAccessor::getEnumDisplayKey)
-                .setTips("es.effect.capture_calculation.tips"));
-        group.addConfigurators(new BooleanConfigurator(
-                        "es.effect.snapshot",
-                        () -> get.get().snapshot(),
-                        value -> write.accept(new AttributeCapture(
-                                get.get().attribute(),
-                                get.get().side(),
-                                get.get().calculation(),
-                                value)),
-                        true,
-                        true)
-                .setTips("es.effect.snapshot.tips"));
         return group;
     }
 }
