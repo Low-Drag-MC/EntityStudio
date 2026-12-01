@@ -1585,6 +1585,9 @@ public class AbilitySystemComponent extends ESComponent
         // different sets
         setBasesAtLevel(attributeLevel, true);
         AttributeSets.installCeilings(attributes, isAuthority());
+        // now, before a level is gained or the bridge takes Minecraft's ceiling in: the sets' own number
+        setsMaxHealthBase =
+                attributes.has(AttributeSets.MAX_HEALTH) ? attributes.base(AttributeSets.MAX_HEALTH) : Float.NaN;
         // the container never looks an asset up itself, so it stays testable without a library
         effects.setResolver(this::resolveEffect);
         effects.setClock(this::gameTick);
@@ -7625,6 +7628,16 @@ public class AbilitySystemComponent extends ESComponent
     /** {@link #agreedMaxHealthBase}, for {@link VanillaAttributeBridge}. */
     float agreedMaxHealthBase() {
         return agreedMaxHealthBase;
+    }
+
+    /**
+     * {@code es:max_health} as the sets gave it when this loaded, at the authored level: what the body's ceiling follows
+     * from one load to the next ({@code VanillaAttributeBridge.startVitals}). NaN with no max health.
+     */
+    private float setsMaxHealthBase = Float.NaN;
+
+    float setsMaxHealthBase() {
+        return setsMaxHealthBase;
     }
 
     void agreeMaxHealthBase(float base) {

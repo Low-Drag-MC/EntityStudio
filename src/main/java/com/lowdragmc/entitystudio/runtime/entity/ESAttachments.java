@@ -100,6 +100,18 @@ public final class ESAttachments {
                     .build());
 
     /**
+     * The ceiling the sets gave this body when an ability system last loaded on it: the sets' {@code es:max_health} at
+     * the authored level ({@code VanillaAttributeBridge.startVitals}). Minecraft saves the ceiling's base, and that base
+     * also holds what play did to it, a level gained or a permanent change; this tells an author's change to the sets
+     * apart from those, so a set edited or another prefab put on moves the ceiling by its difference and keeps the rest.
+     * Saved, as {@link #VITALS_STARTED} is and with it; not sent.
+     */
+    public static final Supplier<AttachmentType<Float>> VITALS_SETS_MAX_HEALTH =
+            TYPES.register("vitals_sets_max_health", () -> AttachmentType.builder(() -> Float.NaN)
+                    .serialize(Codec.FLOAT, max -> !Float.isNaN(max))
+                    .build());
+
+    /**
      * Whether a player has been through their first join ({@code DefaultPlayerBody}): set then, whatever it decided, so
      * the built-in player is put on once and never again. Saved; {@code copyOnDeath}, or every respawn would be a first
      * join. Not sent.

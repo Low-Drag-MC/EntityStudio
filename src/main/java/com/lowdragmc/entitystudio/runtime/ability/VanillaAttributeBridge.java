@@ -141,20 +141,45 @@ public final class VanillaAttributeBridge {
      *
      * <p>The sets' ceiling is Minecraft's base: what is on the body already — Health Boost, a leader zombie's ×2 to ×5,
      * another mod's charm — goes on counting on top of it, as a modifier does over a base in Unreal.
+     *
+     * <p>Started before, the ceiling still follows the sets: loaded again under sets whose {@code es:max_health} has
+     * changed (the set edited, another prefab put on), Minecraft's base moves by that change, and the health stays,
+     * kept under the new ceiling. By the change rather than to the sets' number, as Minecraft's base also holds what
+     * play did to it, which is the body's to keep: a level gained ({@link AbilitySystemComponent#initAttributeSetDefaults}),
+     * a permanent change of ours. The number to compare is kept on the body ({@link ESAttachments#VITALS_SETS_MAX_HEALTH});
+     * a body started before it was kept takes its sets' number as it is now, and follows from there.
      */
     private static void startVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
         boolean health = attributes.has(AttributeSets.HEALTH);
-        if (!health && !attributes.has(AttributeSets.MAX_HEALTH)
-                || Boolean.TRUE.equals(living.getExistingDataOrNull(ESAttachments.VITALS_STARTED))) {
+        boolean max = attributes.has(AttributeSets.MAX_HEALTH);
+        if (!health && !max) {
             return;
         }
         AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
-        if (ceiling != null && attributes.has(AttributeSets.MAX_HEALTH)) {
+        float sets = system.setsMaxHealthBase();
+        if (Boolean.TRUE.equals(living.getExistingDataOrNull(ESAttachments.VITALS_STARTED))) {
+            if (!max || Float.isNaN(sets)) {
+                return;
+            }
+            Float was = living.getExistingDataOrNull(ESAttachments.VITALS_SETS_MAX_HEALTH);
+            if (ceiling != null && was != null && !Float.isNaN(was) && was != sets) {
+                ceiling.setBaseValue(ceiling.getBaseValue() + (sets - was));
+                if (living.getHealth() > living.getMaxHealth()) {
+                    living.setHealth(living.getMaxHealth());
+                }
+            }
+            living.setData(ESAttachments.VITALS_SETS_MAX_HEALTH, sets);
+            return;
+        }
+        if (ceiling != null && max) {
             ceiling.setBaseValue(attributes.base(AttributeSets.MAX_HEALTH));
         }
         living.setHealth(health ? attributes.base(AttributeSets.HEALTH) : living.getMaxHealth());
         living.setData(ESAttachments.VITALS_STARTED, true);
+        if (max && !Float.isNaN(sets)) {
+            living.setData(ESAttachments.VITALS_SETS_MAX_HEALTH, sets);
+        }
     }
 
     /**
@@ -330,6 +355,10 @@ public final class VanillaAttributeBridge {
             if (event.isWasDeath()
                     && Boolean.TRUE.equals(event.getOriginal().getExistingDataOrNull(ESAttachments.VITALS_STARTED))) {
                 event.getEntity().setData(ESAttachments.VITALS_STARTED, true);
+                Float sets = event.getOriginal().getExistingDataOrNull(ESAttachments.VITALS_SETS_MAX_HEALTH);
+                if (sets != null && !Float.isNaN(sets)) {
+                    event.getEntity().setData(ESAttachments.VITALS_SETS_MAX_HEALTH, sets);
+                }
             }
         }
     }

@@ -270,6 +270,79 @@ public class BodyVitalsGameTest {
     }
 
     /**
+     * A body loaded under sets whose max health has changed since follows them: its ceiling moves by the change, the
+     * permanent hundred it gained in play stays on top, and its health stays — under the new ceiling when that is lower.
+     * The set is one of this test's own, edited between the save and the load as an author would edit it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyLoadedUnderEditedSetsFollowsThem(GameTestHelper helper) {
+        buildFloor(helper);
+        editedSet(400f);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system =
+                system(helper, pig, List.of(EDITED, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        system.applyEffectToSelf(EffectDef.instant(
+                "estest:vitals_raise_before_edit", EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 100f)));
+        pig.setHealth(150f);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "raised, hurt", pig, 150f, 500f);
+
+        editedSet(600f);
+        Pig raised = reload(helper, pig);
+        assertVitals(helper, "⭐ the set raised by 200: so is the ceiling, the health kept", raised, 150f, 700f);
+        assertEq(helper, "on Minecraft's base", 700d, base(raised), EPS);
+
+        editedSet(40f);
+        Pig lowered = reload(helper, raised);
+        assertVitals(helper, "⭐ the set lowered by 560: the health kept under the new ceiling", lowered, 140f, 140f);
+        editedSet(400f);
+        done(helper, lowered);
+    }
+
+    /**
+     * A level gained is the body's to keep: loaded again under unchanged sets, a body at level three keeps its
+     * three hundred rather than going back to the level-one hundred the sets start it at.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLevelGainedOutlivesALoad(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(LEVELLED, AttributeSets.COMBAT));
+        system.initAttributeSetDefaults(3, false);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "level three", pig, 100f, 300f);
+
+        Pig loaded = reload(helper, pig);
+        assertVitals(helper, "⭐ loaded: still level three's ceiling", loaded, 100f, 300f);
+        done(helper, loaded);
+    }
+
+    /** A set of this file's own that a test edits: {@code max} of {@code max}. */
+    private static final String EDITED = "estest:vitals_edited";
+
+    private static void editedSet(float max) {
+        AttributeSets.register(AttributeSetDef.of(
+                EDITED,
+                AttributeDef.of(AttributeSets.MAX_HEALTH, max, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast(AttributeSets.HEALTH, max, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
+    }
+
+    /** {@code pig} saved, taken out and loaded back into the level, as a world does on a reload. */
+    private static Pig reload(GameTestHelper helper, Pig pig) {
+        CompoundTag saved = pig.saveWithoutId(new CompoundTag());
+        pig.discard();
+        Pig loaded = EntityType.PIG.create(helper.getLevel());
+        assertTrue(helper, "a pig to load into", loaded != null);
+        loaded.load(saved);
+        assertTrue(helper, "back in the level", helper.getLevel().addFreshEntity(loaded));
+        ESLevelRuntime.tick(loaded);
+        assertTrue(helper, "its ability system came back with it", AbilitySystems.of(loaded) != null);
+        return loaded;
+    }
+
+    /**
      * A mob that turns into another starts again — a zombie turned drowned has the drowned's bases, so the mark
      * that the zombie started does not go with it: the drowned, which keeps the prefab, starts at the sets' numbers.
      */
