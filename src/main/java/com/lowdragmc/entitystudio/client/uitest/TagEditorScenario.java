@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -59,6 +61,10 @@ public class TagEditorScenario implements UIScenario {
     private static final GameplayTag ADDED = GameplayTag.of("scenario.added");
     /** Never declared anywhere: the picker still offers it once typed. */
     private static final GameplayTag TYPED = GameplayTag.of("scenario.typed.later");
+
+    private static final String CODE_TAG = "scenario.from_code";
+    private static final String CODE_SOURCE = "estest_mod";
+
     /** What {@link #ADDED} is renamed to, so the rename has to leave a redirect behind. */
     private static final GameplayTag RENAMED = GameplayTag.of("scenario.renamed");
 
@@ -85,6 +91,29 @@ public class TagEditorScenario implements UIScenario {
                     TagTableDocument.of(new GameplayTagTable(
                             List.of(new GameplayTagTable.Entry(DECLARED.name(), "the scenario's window")), List.of())));
             ctx.put(TABLE_PATH, path);
+        });
+        // a mod declaring a tag in code: the registered folder lists it, under the mod, read-only
+        s.step("a tag declared in code", ctx -> GameplayTags.define(CODE_TAG, "from code", CODE_SOURCE));
+        s.check("the registered folder holds the tags code declares, as a read-only table", ctx -> {
+            for (var providers : TagTableResource.INSTANCE
+                    .getResourceInstance()
+                    .getBuiltinProviders()
+                    .values()) {
+                for (var provider : providers) {
+                    if (provider instanceof BuiltinResourceProvider<TagTableDocument> folder
+                            && RegistryRefs.FOLDER.equals(folder.getName())) {
+                        folder.checkAndUpdateResourceProvider();
+                        IResourcePath mod = folder.createSubPath(CODE_SOURCE);
+                        TagTableDocument table = folder.getResource(mod);
+                        ctx.log("registered table: "
+                                + (table == null ? null : table.rows().size() + " rows"));
+                        return table != null
+                                && !folder.canEdit(mod)
+                                && table.rows().stream().anyMatch(row -> row.name.equals(CODE_TAG));
+                    }
+                }
+            }
+            return false;
         });
 
         // ---- 1. the table opens in a tab and its tags are registered ----

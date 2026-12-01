@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
@@ -10,9 +12,14 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The gameplay tag table asset ({@code .es_tags.nbt} files): the project's tag vocabulary as something an author
@@ -28,6 +35,47 @@ public class TagTableResource extends Resource<TagTableDocument> {
     public static final TagTableResource INSTANCE = new TagTableResource();
 
     protected TagTableResource() {}
+
+    /**
+     * The {@code registered} folder, as every other kind has: what code declared ({@code GameplayTags.define} with a
+     * mod's id for its source), one read-only table per source, so the standard tags can be read where tables are
+     * and copied into one, not only seen in the picker.
+     */
+    static void addRegisteredFolder() {
+        var instance = INSTANCE.getResourceInstance();
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
+                RegistryRefs.FOLDER,
+                instance,
+                TagTableResource::codeSources,
+                TagTableResource::tableOf,
+                () -> GameplayTags.registered().size()));
+    }
+
+    /** A source code declares under: a mod's id, not a table's path nor the library. */
+    private static boolean isCode(String source) {
+        return !source.isEmpty() && !GameplayTags.LIBRARY_SOURCE.equals(source) && !source.contains("/");
+    }
+
+    private static List<String> codeSources() {
+        Set<String> sources = new LinkedHashSet<>();
+        for (GameplayTag tag : GameplayTags.registered()) {
+            if (isCode(tag.source())) {
+                sources.add(tag.source());
+            }
+        }
+        return List.copyOf(sources);
+    }
+
+    @Nullable
+    private static TagTableDocument tableOf(String source) {
+        List<GameplayTagTable.Entry> entries = new ArrayList<>();
+        for (GameplayTag tag : GameplayTags.registered()) {
+            if (source.equals(tag.source())) {
+                entries.add(new GameplayTagTable.Entry(tag.name(), tag.comment()));
+            }
+        }
+        return entries.isEmpty() ? null : TagTableDocument.of(new GameplayTagTable(entries, List.of()));
+    }
 
     @Override
     public IGuiTexture getIcon() {

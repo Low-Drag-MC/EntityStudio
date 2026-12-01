@@ -366,6 +366,7 @@ public final class EditorAssetBridge {
         // who of the scene plays a sequence player's roles: picked from the scene being edited
         SequencePlayerComponent.installRows(SequencePlayerRows::build);
         RegisteredDescriptions.register();
+        TagTableResource.addRegisteredFolder();
     }
 
     private static IGuiTexture materialPreview(String materialName) {
