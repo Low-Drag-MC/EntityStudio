@@ -529,20 +529,35 @@ public final class EffectComponents {
          * @param ability       the ability
          * @param level         what it is granted at, worked out at the effect's level and taken whole — Unreal's
          *                      {@code LevelScalableFloat}, 1 by default
-         * @param inputId       the input it answers to, or {@code -1}
+         * @param inputId       the input id it answers to, or {@code -1}
+         * @param inputTags     the input tags it answers to — an input action carrying one presses it, as an ability
+         *                      set's row's do
          * @param removalPolicy what becomes of it when the effect sleeps or comes off
+         * @implNote The input tags are ours: Unreal's {@code FGameplayAbilitySpecConfig} binds by input id alone; ours
+         *           binds keys by tag, so an effect without them could grant an ability no key reaches.
          */
-        public record AbilityGrant(String ability, EffectMagnitude level, int inputId, RemovalPolicy removalPolicy) {
+        public record AbilityGrant(
+                String ability,
+                EffectMagnitude level,
+                int inputId,
+                GameplayTagContainer inputTags,
+                RemovalPolicy removalPolicy) {
             public AbilityGrant {
                 ability = ability == null ? "" : ability;
                 level = level == null ? EffectMagnitude.constant(1f) : level;
                 inputId = inputId < 0 ? -1 : inputId;
+                inputTags = inputTags == null ? new GameplayTagContainer() : inputTags.copy();
                 removalPolicy = removalPolicy == null ? RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY : removalPolicy;
+            }
+
+            /** One answering to no input tag. */
+            public AbilityGrant(String ability, EffectMagnitude level, int inputId, RemovalPolicy removalPolicy) {
+                this(ability, level, inputId, null, removalPolicy);
             }
 
             /** {@code ability} at level 1, no input, taken away at once — Unreal's defaults. */
             public static AbilityGrant of(String ability) {
-                return new AbilityGrant(ability, null, -1, null);
+                return new AbilityGrant(ability, null, -1, null, null);
             }
         }
 
@@ -576,7 +591,7 @@ public final class EffectComponents {
                                 null,
                                 target.attributes(),
                                 active.spec().callerMagnitudes());
-                target.grantAbilityFromEffect(grant.ability(), level, grant.inputId(), active);
+                target.grantAbilityFromEffect(grant.ability(), level, grant.inputId(), grant.inputTags(), active);
             }
         }
 

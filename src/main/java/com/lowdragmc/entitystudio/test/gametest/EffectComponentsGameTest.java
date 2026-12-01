@@ -264,6 +264,36 @@ public class EffectComponentsGameTest {
     }
 
     /**
+     * <b>An ability an effect grants with input tags is started by those keys</b> — a weapon buff giving a swing the
+     * player can press, as an ability set's row binds one; a key it does not list starts nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityAnEffectGrantsStartsByItsInputTag(GameTestHelper helper) {
+        Fixture f = fixture(helper);
+        GameplayTag key = GameplayTag.of("input.estest_granted.swing");
+        GameplayTag other = GameplayTag.of("input.estest_granted.other");
+        EffectDef keyed = EffectDef.builder("estest:grant_keyed")
+                .lasting(30f)
+                .component(new GrantAbilities(
+                        List.of(new AbilityGrant(SWING, null, -1, GameplayTagContainer.of(key), null))))
+                .build();
+        f.system.applyEffect(EffectSpec.of(keyed), 0);
+        assertEq(helper, "the effect granted the swing", 1L, f.grants(SWING));
+        assertTrue(
+                helper,
+                "answering to its key",
+                f.grant(SWING).dynamicSpecSourceTags().hasTagExact(key));
+        f.system.abilityInputTagPressed(other);
+        f.system.abilityInputTagReleased(other);
+        assertEq(helper, "a key it does not list starts nothing", 0f, f.runs(), EPS);
+        f.system.abilityInputTagPressed(key);
+        assertEq(helper, "⭐ its own key starts it", 1f, f.runs(), EPS);
+        f.system.abilityInputTagReleased(key);
+        helper.succeed();
+    }
+
+    /**
      * <b>A cure an effect granted, started by the tag a poison grants, takes the poison off as it lands</b> — a ward
      * gives the body a cure whose trigger is {@code state.poisoned}, and the cure runs inside the poison's own
      * application (doc 33 §26.7). The poison comes off whole — neither of its two tags held, the second of which it had

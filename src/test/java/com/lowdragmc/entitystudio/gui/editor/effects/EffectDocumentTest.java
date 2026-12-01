@@ -123,7 +123,7 @@ class EffectDocumentTest {
         assertEquals(9, EffectQuery.class.getRecordComponents().length, "EffectQuery → EffectQueryRow");
         assertEquals(4, EffectCue.class.getRecordComponents().length, "EffectCue → EffectDocument.CueRow");
         assertEquals(
-                4,
+                5,
                 EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
                 "AbilityGrant → EffectComponentRow.GrantRow");
         assertEquals(
@@ -554,6 +554,7 @@ class EffectDocumentTest {
                         "estest:flame",
                         EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)),
                         3,
+                        GameplayTagContainer.parse("input.estest.flame"),
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END))))
                 .component(new EffectComponents.Knockback(
                         EffectMagnitude.setByCaller(AMOUNT).withWhenUnset(0.7f)))

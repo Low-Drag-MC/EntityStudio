@@ -2746,6 +2746,8 @@
   "es.effect.grant_level.tips": "What it is granted at: a number and, under it, a curve by this effect's level. Truncated to a whole level.",
   "es.effect.grant_input_id": "Input ID",
   "es.effect.grant_input_id.tips": "The input it answers to, as Give Ability's Input ID. -1 for none.",
+  "es.effect.grant_input_tags": "Input Tags",
+  "es.effect.grant_input_tags.tips": "The keys that start it: the input tags it answers to, such as input.attack, matched exactly - as an ability set's row lists them. An input action carrying one of them, pressed, starts the ability if it is not running and tells it the press if it is; let go, it tells it the release. A combo ability hears presses only of the tags listed here. Empty, and no key starts it this way.",
   "es.effect.grant_removal_policy": "Removal Policy",
   "es.effect.grant_removal_policy.tips": "When the effect sleeps or comes off. Cancel Ability Immediately: taken away at once, ending it if it runs. Remove Ability On End: taken away once it stops running, so a cast under way finishes. Do Nothing: kept for good.",
   "es.example.gas.ward": "Ward",

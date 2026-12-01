@@ -122,6 +122,9 @@ public class EffectComponentRow {
         public MagnitudeRow level = MagnitudeRow.of(EffectMagnitude.constant(1f));
 
         public int inputId = -1;
+        /** The input tags it answers to, edited in place. */
+        public final GameplayTagContainer inputTags = new GameplayTagContainer();
+
         public EffectComponents.GrantAbilities.RemovalPolicy removalPolicy =
                 EffectComponents.GrantAbilities.RemovalPolicy.CANCEL_ABILITY_IMMEDIATELY;
 
@@ -130,13 +133,14 @@ public class EffectComponentRow {
             row.ability = grant.ability();
             row.level = MagnitudeRow.of(grant.level());
             row.inputId = grant.inputId();
+            row.inputTags.set(grant.inputTags());
             row.removalPolicy = grant.removalPolicy();
             return row;
         }
 
         EffectComponents.GrantAbilities.AbilityGrant toGrant() {
             return new EffectComponents.GrantAbilities.AbilityGrant(
-                    ability, level.toMagnitude(), inputId, removalPolicy);
+                    ability, level.toMagnitude(), inputId, inputTags, removalPolicy);
         }
     }
 
@@ -573,6 +577,9 @@ public class EffectComponentRow {
                         -1,
                         true)
                 .setTips("es.effect.grant_input_id.tips"));
+        row.addConfigurators(GameplayTagContainerConfigurator.of(
+                        "es.effect.grant_input_tags", () -> get.get().inputTags, edited -> set.accept(get.get()), true)
+                .setTips("es.effect.grant_input_tags.tips"));
         row.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.grant_removal_policy",
                         () -> get.get().removalPolicy,

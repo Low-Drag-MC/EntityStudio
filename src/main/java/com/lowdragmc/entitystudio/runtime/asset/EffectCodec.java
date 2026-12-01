@@ -474,6 +474,9 @@ public final class EffectCodec {
                     each.putString("ability", grant.ability());
                     each.put("level", writeMagnitude(grant.level()));
                     each.putInt("inputId", grant.inputId());
+                    if (!grant.inputTags().isEmpty()) {
+                        each.put("inputTags", writeTags(grant.inputTags()));
+                    }
                     each.putString("removalPolicy", grant.removalPolicy().name());
                     grants.add(each);
                 }
@@ -540,6 +543,8 @@ public final class EffectCodec {
                             each.getString("ability"),
                             each.contains("level") ? readMagnitude(each.getCompound("level")) : null,
                             each.contains("inputId") ? each.getInt("inputId") : -1,
+                            // absent from files saved before grants had input tags: none
+                            readTags(each, "inputTags"),
                             removalPolicy(each.getString("removalPolicy"))));
                 }
                 yield new EffectComponents.GrantAbilities(grants);

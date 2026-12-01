@@ -7439,7 +7439,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     @Override
-    public int grantAbilityFromEffect(String abilityRef, int level, int inputId, ActiveEffect source) {
+    public int grantAbilityFromEffect(
+            String abilityRef, int level, int inputId, GameplayTagContainer inputTags, ActiveEffect source) {
         AbilityDef def = abilityRef == null || abilityRef.isEmpty() ? null : resolveAbility(abilityRef);
         if (def == null) {
             ESRpc.warnOnce(
@@ -7455,6 +7456,8 @@ public class AbilitySystemComponent extends ESComponent
                 AbilitySpec.Grant.of(def)
                         .withLevel(level)
                         .withInputId(inputId)
+                        // its keys, as an ability set's row binds them (grantOf)
+                        .withDynamicSpecSourceTags(inputTags)
                         .withSourceObject(source.spec().context().sourceObject())
                         .withSetByCallerTagMagnitudes(
                                 source.spec().callerMagnitudes().byTag()),

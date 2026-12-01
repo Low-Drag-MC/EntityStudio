@@ -152,6 +152,7 @@ class EffectCodecTest {
                                                 "level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 3f
                                                 })),
                                 4,
+                                GameplayTagContainer.parse("input.estest_codec.smite"),
                                 EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END),
                         EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"))))
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
@@ -186,6 +187,7 @@ class EffectCodecTest {
         var smite = grants.getFirst();
         assertEquals("es:smite", smite.ability());
         assertEquals(4, smite.inputId());
+        assertEquals(GameplayTagContainer.parse("input.estest_codec.smite"), smite.inputTags(), "its keys came back");
         assertEquals(EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END, smite.removalPolicy());
         assertEquals(6f, smite.level().compute(5, null, null, null), EPS, "its level curve came back");
         assertEquals(EffectComponents.GrantAbilities.AbilityGrant.of("es:guard"), grants.get(1));
@@ -194,6 +196,7 @@ class EffectCodecTest {
                 grants.get(1).removalPolicy(),
                 "a grant that says nothing is Unreal's default");
         assertEquals(-1, grants.get(1).inputId());
+        assertTrue(grants.get(1).inputTags().isEmpty(), "no key, as in a file saved before grants had them");
     }
 
     /**

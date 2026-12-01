@@ -180,11 +180,13 @@ public interface EffectComponent {
          *
          * @param abilityRef the ability
          * @param level      what it is granted at
-         * @param inputId    what it answers to, or {@code -1}
+         * @param inputId    the input id it answers to, or {@code -1}
+         * @param inputTags  the input tags it answers to
          * @param source     the effect granting it
          * @return the grant's handle, or {@code 0} when nothing was granted
          */
-        default int grantAbilityFromEffect(String abilityRef, int level, int inputId, ActiveEffect source) {
+        default int grantAbilityFromEffect(
+                String abilityRef, int level, int inputId, GameplayTagContainer inputTags, ActiveEffect source) {
             return 0;
         }
 

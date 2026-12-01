@@ -2734,6 +2734,8 @@
   "es.effect.grant_level.tips": "授予时的等级：一个数字，下方还可以给一条按此效果等级取值的曲线。截断为整数等级。",
   "es.effect.grant_input_id": "输入 ID",
   "es.effect.grant_input_id.tips": "它响应的输入，同授予技能的输入 ID。-1 表示没有。",
+  "es.effect.grant_input_tags": "输入 Tags",
+  "es.effect.grant_input_tags.tips": "按哪些键启动它：它认的输入 Tag，比如 input.attack，要完全一样——和技能集的行列的一样。带其中某个 Tag 的输入动作按下时：技能没在跑就启动，在跑就收到「按下」；松开时收到「松开」。连招技能只收得到这里列出的 Tag 的按键。不填，就不会被这种方式按键启动。",
   "es.effect.grant_removal_policy": "移除策略",
   "es.effect.grant_removal_policy.tips": "效果被抑制或移除时怎么办。立即取消技能：马上收回，正在运行就结束它。结束时移除技能：等它不再运行时收回，正在施放的能放完。什么也不做：永久保留。",
   "es.example.gas.ward": "护佑",
