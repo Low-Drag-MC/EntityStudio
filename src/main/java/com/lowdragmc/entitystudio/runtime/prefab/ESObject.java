@@ -12,8 +12,8 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
-import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -531,12 +531,18 @@ public class ESObject implements ESTarget, Destroyable {
      * script runs on the server and on every client that has its body, so gate the spawn on the side that should make
      * it.
      *
+     * <p>The server's body is living or not as Body says: a living one has health and can be hurt and killed, a summoned
+     * monster's; a non-living one is a prop, a projectile, an effect. A living body stands upright: it takes only the
+     * rotation's yaw.
+     *
      * @param context     the run
      * @param prefabClass the prefab, and what to set on it first
      * @param location    where it stands, in the level
      * @param rotation    pitch, yaw and roll in degrees, in the level — the three {@code Set World Rotation} takes
      * @param serverOnly  spawned on the server, told to no player
      * @param instigator  who it is spawned for; unwired, nobody
+     * @param body        Auto: living when the prefab has an Ability System. Living or Non-living: that, whatever it
+     *     has. Only on the server; a client's spawn has no body
      * @return its root; nothing when the class could not be spawned here
      * @implNote Unreal's {@code Spawn Actor from Class}. The server's body is Unreal's actor that replicates, Server
      *     Only its {@code Replicates} off, and a client's spawn stays on that client as Unreal's does.
@@ -549,7 +555,8 @@ public class ESObject implements ESTarget, Destroyable {
             Vector3f location,
             Vector3f rotation,
             boolean serverOnly,
-            @Nullable Entity instigator) {
+            @Nullable Entity instigator,
+            @ScriptPin(defaultValue = "AUTO") SpawnBody body) {
         Level level = context.level();
         if (level == null || prefabClass == null) {
             WarnOnce.warn(
@@ -564,12 +571,18 @@ public class ESObject implements ESTarget, Destroyable {
                 .rotationYXZ((float) Math.toRadians(rotation.y), (float) Math.toRadians(rotation.x), (float)
                         Math.toRadians(rotation.z));
         return spawnPrefab(
-                level, prefabClass, new Vec3(location.x, location.y, location.z), inLevel, serverOnly, instigator);
+                level,
+                prefabClass,
+                new Vec3(location.x, location.y, location.z),
+                inLevel,
+                serverOnly,
+                instigator,
+                body == null ? SpawnBody.AUTO : body);
     }
 
     /**
-     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity)} from Java, at a place and a
-     * rotation in the level — what an ability task that spawns spawns with.
+     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
+     * place and a rotation in the level, on a body living by {@link SpawnBody#AUTO}.
      *
      * @return its root; nothing when the class could not be spawned here
      */
@@ -581,20 +594,37 @@ public class ESObject implements ESTarget, Destroyable {
             Quaternionf inLevel,
             boolean serverOnly,
             @Nullable Entity instigator) {
+        return spawnPrefab(level, prefabClass, where, inLevel, serverOnly, instigator, SpawnBody.AUTO);
+    }
+
+    /**
+     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
+     * place and a rotation in the level — what an ability task that spawns spawns with.
+     *
+     * @param body on the server, whether its body is living; a client's spawn has none
+     * @return its root; nothing when the class could not be spawned here
+     */
+    @Nullable
+    public static ESObject spawnPrefab(
+            Level level,
+            PrefabClass<? extends ESComponent> prefabClass,
+            Vec3 where,
+            Quaternionf inLevel,
+            boolean serverOnly,
+            @Nullable Entity instigator,
+            SpawnBody body) {
         Consumer<PrefabInstance> beforeBeginPlay = spawned -> {
             spawned.setInstigator(instigator);
             SpawnParameters.apply(spawned, prefabClass.parameters());
         };
         PrefabInstance made;
         if (level instanceof ServerLevel server) {
-            StudioEntity body = StudioEntities.spawn(
-                    server,
-                    prefabClass.prefab(),
-                    where,
-                    inLevel,
-                    StudioEntities.Options.DEFAULT.withServerOnly(serverOnly),
-                    beforeBeginPlay);
-            made = body == null ? null : ESEntityRuntime.instance(body, ESMount.BODY);
+            StudioEntities.Options options = StudioEntities.Options.DEFAULT.withServerOnly(serverOnly);
+            boolean living = body.living(SpawnParameters.classTemplate(prefabClass.prefab(), ESAssets.server()));
+            Entity spawned = living
+                    ? StudioEntities.spawnLiving(server, prefabClass.prefab(), where, inLevel, options, beforeBeginPlay)
+                    : StudioEntities.spawn(server, prefabClass.prefab(), where, inLevel, options, beforeBeginPlay);
+            made = spawned == null ? null : ESEntityRuntime.instance(spawned, ESMount.BODY);
         } else {
             made = LocalPrefabs.spawn(level, prefabClass.prefab(), where, inLevel, beforeBeginPlay);
         }
@@ -625,8 +655,9 @@ public class ESObject implements ESTarget, Destroyable {
                     "Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
                             + "Has Authority",
                     owner.prefabRef());
-        } else if (host instanceof StudioEntity body && ESEntityRuntime.instance(body, ESMount.BODY) == owner) {
-            body.discard();
+        } else if (host instanceof StudioBodied && ESEntityRuntime.instance(host, ESMount.BODY) == owner) {
+            // living or not: a body that is its prefab goes with it
+            host.discard();
         } else if (host != null) {
             ESEntityRuntime runtime = ESEntityRuntime.of(host);
             String worn = runtime == null ? "" : runtime.mountIdOf(owner);

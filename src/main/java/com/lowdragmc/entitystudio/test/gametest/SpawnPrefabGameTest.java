@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -12,13 +13,16 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnBody;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -377,6 +381,80 @@ public final class SpawnPrefabGameTest {
     }
 
     private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("estest", "plain");
+    private static final ResourceLocation FIGHTER = ResourceLocation.fromNamespaceAndPath("estest", "fighter");
+
+    /** A prefab carrying an Ability System on a child, and nothing else. */
+    private record Fighter(ResourceLocation id) implements AssetSource {
+
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            if (kind == ESAssetKinds.PREFAB && id.toString().equals(ref)) {
+                ESObject root = new ESObject("Fighter");
+                ESObject child = new ESObject("Abilities");
+                child.addComponent(new AbilitySystemComponent());
+                root.addChild(child);
+                return kind.cast(root);
+            }
+            return null;
+        }
+    }
+
+    /**
+     * Spawn Prefab's Body: Auto stands a prefab with an Ability System on a living body and one without on a plain
+     * body; Living and Non-living say so whatever the prefab has. A living one can be hurt and killed, keeps Server
+     * Only and is not saved, as a plain one; and Destroy Prefab takes it away whole, not just its prefab.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void spawnPrefabsBodyIsLivingAsItSays(GameTestHelper helper) {
+        ESAssets.installServer(ESAssets.of(new Plain(PLAIN), new Fighter(FIGHTER)));
+        ServerLevel level = helper.getLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        List<ESObject> spawned = new ArrayList<>();
+        try {
+            ESObject fighter = ESObject.spawnPrefab(
+                    level, PrefabClass.of(FIGHTER), at, new Quaternionf(), true, null, SpawnBody.AUTO);
+            ESObject plain = ESObject.spawnPrefab(
+                    level, PrefabClass.of(PLAIN), at, new Quaternionf(), false, null, SpawnBody.AUTO);
+            ESObject forcedLiving = ESObject.spawnPrefab(
+                    level, PrefabClass.of(PLAIN), at, new Quaternionf(), false, null, SpawnBody.LIVING);
+            ESObject forcedPlain = ESObject.spawnPrefab(
+                    level, PrefabClass.of(FIGHTER), at, new Quaternionf(), false, null, SpawnBody.NON_LIVING);
+            for (ESObject each : List.of(fighter, plain, forcedLiving, forcedPlain)) {
+                if (each != null) {
+                    spawned.add(each);
+                }
+            }
+            assertEq(helper, "all four spawned", 4, spawned.size());
+            Entity fighterBody = fighter.tree().host();
+            assertTrue(helper, "⭐ Auto, with an Ability System: living", fighterBody instanceof StudioLivingEntity);
+            assertTrue(helper, "⭐ Auto, without: not", plain.tree().host() instanceof StudioEntity);
+            assertTrue(helper, "⭐ Living: living", forcedLiving.tree().host() instanceof StudioLivingEntity);
+            assertTrue(helper, "⭐ Non-living: not", forcedPlain.tree().host() instanceof StudioEntity);
+
+            StudioLivingEntity living = (StudioLivingEntity) fighterBody;
+            assertTrue(helper, "a spawned living body is not saved", !living.shouldBeSaved());
+            assertTrue(helper, "and keeps Server Only", living.isServerOnly());
+            assertTrue(
+                    helper,
+                    "a living one spawned without it does not",
+                    !((StudioLivingEntity) forcedLiving.tree().host()).isServerOnly());
+            living.hurt(level.damageSources().generic(), 1000f);
+            assertTrue(helper, "⭐ it can be killed", living.isDeadOrDying());
+
+            Entity standing = forcedLiving.tree().host();
+            forcedLiving.destroyPrefab();
+            assertTrue(helper, "⭐ Destroy Prefab takes the living body away with it", standing.isRemoved());
+        } finally {
+            for (ESObject each : spawned) {
+                if (each.tree() != null && each.tree().host() != null) {
+                    each.tree().host().discard();
+                }
+            }
+        }
+        helper.succeed();
+    }
 
     /**
      * A body a spawn puts up stands turned as it was told — pitch and roll too — exactly as a tree put in the level by

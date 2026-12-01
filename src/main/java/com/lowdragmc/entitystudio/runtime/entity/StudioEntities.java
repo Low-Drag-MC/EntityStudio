@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -70,15 +71,54 @@ public final class StudioEntities {
         body.setTilt(new Quaternionf().rotationY(-heading).mul(rotation));
         body.setServerOnly(options.serverOnly());
         body.setSaved(options.saved());
-        level.addFreshEntity(body);
+        return finish(level, body, prefab, beforeBeginPlay) ? body : null;
+    }
+
+    /**
+     * {@link #spawn}, on a body that is alive ({@link StudioLivingEntity}): health, a {@code hurt()} that kills it, an
+     * attribute map for an ability system to bridge to. It stands upright: it takes the rotation's heading as its yaw,
+     * body and head, and nothing of a tilt, as a living body turns by its yaw alone and leans by its mover.
+     *
+     * @return the body, or null for a prefab this server has not got — nothing is left standing then
+     */
+    @Nullable
+    public static StudioLivingEntity spawnLiving(
+            ServerLevel level,
+            ResourceLocation prefab,
+            Vec3 position,
+            Quaternionf rotation,
+            Options options,
+            @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+        StudioLivingEntity body = ESEntities.STUDIO_LIVING.get().create(level);
+        if (body == null) {
+            return null;
+        }
+        float yaw = (float) -Math.toDegrees(heading(rotation));
+        body.moveTo(position.x, position.y, position.z, yaw, 0f);
+        // its body and head that way too, as vanilla's own spawning does (EntityType.create)
+        body.setYBodyRot(yaw);
+        body.setYHeadRot(yaw);
+        body.setServerOnly(options.serverOnly());
+        body.setSaved(options.saved());
+        return finish(level, body, prefab, beforeBeginPlay) ? body : null;
+    }
+
+    /** Puts a made body in the level, its prefab on it and into play; false, and the body gone, when it did not build. */
+    private static boolean finish(
+            ServerLevel level,
+            StudioBodied body,
+            ResourceLocation prefab,
+            @Nullable Consumer<PrefabInstance> beforeBeginPlay) {
+        Entity self = body.esSelf();
+        level.addFreshEntity(self);
         // after it is in the level: the prefab is a mount, a synced attachment, and one set on a body in no level yet
         // reaches nobody
         body.setPrefabRef(prefab);
-        ESLevelRuntime.buildNow(body);
-        PrefabInstance tree = ESEntityRuntime.instance(body, ESMount.BODY);
+        ESLevelRuntime.buildNow(self);
+        PrefabInstance tree = ESEntityRuntime.instance(self, ESMount.BODY);
         if (tree == null) {
-            body.discard();
-            return null;
+            self.discard();
+            return false;
         }
         if (beforeBeginPlay != null) {
             beforeBeginPlay.accept(tree);
@@ -86,7 +126,7 @@ public final class StudioEntities {
         // into play before the spawn returns, as Unreal's PostActorConstruction dispatches BeginPlay. A client's copy
         // begins on its first tick once it has arrived, as Unreal's does after its initial properties
         tree.beginPlay();
-        return body;
+        return true;
     }
 
     /**

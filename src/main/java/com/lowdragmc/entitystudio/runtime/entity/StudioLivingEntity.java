@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
@@ -89,6 +90,40 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
     @Override
     public boolean isPickable() {
         return !isRemoved();
+    }
+
+    // ---- what a spawn says about it, as StudioEntity's ----
+
+    /** Sent to no player — see {@link StudioEntity#setServerOnly}. */
+    private boolean serverOnly;
+    /** Written with its chunk — see {@link StudioEntity#setSaved}. */
+    private boolean saved = true;
+
+    public boolean isServerOnly() {
+        return serverOnly;
+    }
+
+    /** Keeps it on the server; set before it is added to the level. */
+    public void setServerOnly(boolean serverOnly) {
+        this.serverOnly = serverOnly;
+    }
+
+    public boolean isSaved() {
+        return saved;
+    }
+
+    public void setSaved(boolean saved) {
+        this.saved = saved;
+    }
+
+    @Override
+    public boolean broadcastToPlayer(ServerPlayer player) {
+        return !serverOnly && super.broadcastToPlayer(player);
+    }
+
+    @Override
+    public boolean shouldBeSaved() {
+        return saved && super.shouldBeSaved();
     }
 
     // ---- LivingEntity's four ----

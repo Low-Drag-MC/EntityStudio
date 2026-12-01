@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnBody;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -103,7 +104,9 @@ public final class SpawnActorTask implements AbilityTask {
                     where = targetData.endPoint(0);
                     facing = new Quaternionf(targetData.endPointRotation(0));
                 }
-                spawned = ESObject.spawnPrefab(body.level(), prefabClass, where, facing, false, null);
+                // non-living, as it always spawned: whether this task should follow Spawn Prefab's Body is not decided
+                spawned = ESObject.spawnPrefab(
+                        body.level(), prefabClass, where, facing, false, null, SpawnBody.NON_LIVING);
             }
         }
         if (spawned == null) {
