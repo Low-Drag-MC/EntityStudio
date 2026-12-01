@@ -48,6 +48,9 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
                 .style(style -> style.backgroundTexture(ESIcons.PHYSICS_ASSET_BG)));
         // canOpen, not canEdit: a built-in is looked at even though it cannot be saved
         setCanOpen(path -> true);
+        // and copied out of the read-only cache: SkeletonProviderContainer's reason — the cache's own "no" is about an
+        // in-place copy, and hid the tab's Create Copy, which asks for a writable library
+        setCanCopy(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }
 

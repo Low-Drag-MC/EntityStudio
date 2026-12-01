@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialDocument;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -106,10 +110,67 @@ public class BuiltinReadOnlyScenario implements UIScenario {
                     ctx.<InputAssetEditorView<?>>get(BUILTIN_TAB).removeSelf();
                 })
                 .waitUntil("closed", ctx -> !ctx.exists("#es_effect_components"));
+
+        // a material from a read-only folder: its provider says it cannot be copied (an in-place copy), which left the
+        // tab's Create Editable Copy doing nothing at all
+        s.teardown("the material copy this made deleted", ctx -> {
+            for (var provider : MaterialResource.INSTANCE.getResourceInstance().listWritableProviders()) {
+                provider.removeResource(provider.createSubPath(MATERIAL_COPY));
+            }
+        });
+        s.step("open the player's registered material, from its folder's page", BuiltinReadOnlyScenario::openMaterial)
+                .timeoutMs(5_000)
+                .waitUntil("its tab, read only", ctx -> materialTab(ctx, false) != null);
+        EsUiTest.clickPoint(s, "Create Editable Copy", EsUiTest.at("#es_input_make_copy"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "asked where the copy goes",
+                        ctx -> ctx.query(".__copy-name-field__").count() == 1)
+                .step("name it", ctx -> ((TextField)
+                                ctx.query(".__copy-name-field__").nth(0).one().element())
+                        .setText(MATERIAL_COPY, true));
+        EsUiTest.clickPoint(s, "confirm", EsUiTest.at(".__confirm-button__"));
+        s.timeoutMs(5_000)
+                .waitUntil("the copy opened in a tab that takes edits", ctx -> materialTab(ctx, true) != null)
+                .step("close both tabs", ctx -> {
+                    materialTab(ctx, true).removeSelf();
+                    materialTab(ctx, false).removeSelf();
+                });
     }
 
     private static final String BUILTIN_TAB = "builtin_read_only_tab";
     private static final String COPY = "builtin_read_only_copy";
+    private static final String MATERIAL_COPY = "builtin_read_only_material_copy";
+
+    /** The player's registered material, opened through the Resources panel's page for its folder. */
+    private static void openMaterial(TestContext ctx) {
+        for (var entry : MaterialResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (entry.provider() instanceof RegisteredFolders.Folder<?>
+                    && MaterialData.PLAYER.equals(entry.getResourceName())) {
+                ctx.require(
+                        "the Resources panel shows the materials' registered folder",
+                        EsUiTest.openResourceType(ctx, MaterialResource.INSTANCE, entry.provider()));
+                var container = EsUiTest.providerContainer(ctx, MaterialResource.INSTANCE, entry.provider());
+                ctx.require("the registered page is there", container != null);
+                container.editResource(entry.path());
+                return;
+            }
+        }
+        throw new IllegalStateException("no registered material " + MaterialData.PLAYER);
+    }
+
+    /** The tab on a material that can or cannot be written; null when there is none. */
+    @Nullable
+    private static InputAssetEditorView<?> materialTab(TestContext ctx, boolean writable) {
+        for (var handle : ctx.query().type(InputAssetEditorView.class).list()) {
+            if (handle.element() instanceof InputAssetEditorView<?> tab
+                    && tab.isWritable() == writable
+                    && tab.working() instanceof MaterialDocument) {
+                return tab;
+            }
+        }
+        return null;
+    }
 
     /** The writable tab on an effect: only the copy, since the built-in's tab is read only. */
     @Nullable

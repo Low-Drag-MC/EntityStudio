@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -13,6 +14,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -30,6 +33,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
@@ -200,7 +204,21 @@ public class ImportPhysicsScenario implements UIScenario {
                             && view.preview().previewedSkeleton() != null;
                 })
                 .settleMs(800)
-                .screenshot("import_physics_01_on_its_model");
+                .screenshot("import_physics_01_on_its_model")
+                // the cache's own "no" to a copy is about copying in place; the tab's Create Copy asks for a writable
+                // library, and did nothing while the container passed that "no" on
+                .check(
+                        "its cache's physics asset may be copied out",
+                        ctx -> copiesOut(
+                                ctx,
+                                PhysicsAssetResource.INSTANCE,
+                                path -> path.equals(new FilePath(ctx.<File>get(FILE)))))
+                .check(
+                        "and so may a material the import made",
+                        ctx -> copiesOut(
+                                ctx,
+                                MaterialResource.INSTANCE,
+                                path -> path instanceof FilePath file && inCacheOf(ctx, file.file)));
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         // by the folder's own listing, so a run that stopped after Import still leaves nothing behind
         s.teardown("the physics asset the dialog wrote deleted", ctx -> {
@@ -217,6 +235,34 @@ public class ImportPhysicsScenario implements UIScenario {
                 setSource(ctx, was.settings());
             }
         });
+    }
+
+    /**
+     * Whether the container a double-click would open the first matching entry through lets it be copied — the
+     * predicate behind both the panel's Copy and the tab's copy button. False when nothing matches.
+     */
+    private static <T> boolean copiesOut(TestContext ctx, Resource<T> resource, Predicate<IResourcePath> which) {
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            if (which.test(entry.path())) {
+                var container = resource.createResourceProviderContainer(entry.provider());
+                Predicate<IResourcePath> canCopy = ctx.getField(container, "canCopy");
+                ctx.log(resource.getName() + " " + entry.path().getPathWithType() + " copies out: "
+                        + canCopy.test(entry.path()));
+                return canCopy.test(entry.path());
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code file} is under mc_man's cache folder, however either path was written. */
+    private static boolean inCacheOf(TestContext ctx, File file) {
+        return file.toPath()
+                .toAbsolutePath()
+                .normalize()
+                .startsWith(SourceCache.cacheDir(source(ctx).uuid())
+                        .toPath()
+                        .toAbsolutePath()
+                        .normalize());
     }
 
     /** What the source's Inspector does when a setting changes: the entry rewritten, the source imported again. */

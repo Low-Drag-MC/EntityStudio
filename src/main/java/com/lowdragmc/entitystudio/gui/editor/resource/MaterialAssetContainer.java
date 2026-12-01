@@ -44,6 +44,9 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
                 })
                 .style(style -> style.backgroundTexture(MaterialResource.previewTexture(provider.getResource(path)))));
         setCanOpen(path -> true);
+        // and copied out of the read-only cache: SkeletonProviderContainer's reason — the cache's own "no" is about an
+        // in-place copy, and hid the tab's Create Editable Copy, which asks for a writable library
+        setCanCopy(path -> true);
         setOnEdit((container, path) -> openForEdit(path));
     }
 
@@ -57,10 +60,18 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
 
     /** Opens the material in an editor tab, or brings the one already open to the front. */
     public void openForEdit(IResourcePath path) {
+        open(resourceProvider, path);
+    }
+
+    /**
+     * {@link #openForEdit} for a material in {@code provider}, which a copy just made from a tab usually is: the
+     * original is imported or built in, and the copy lands in a library this panel does not show.
+     */
+    private void open(IResourceProvider<Material> provider, IResourcePath path) {
         if (bringOpenToFront(path)) {
             return;
         }
-        Material asset = resourceProvider.getResource(path);
+        Material asset = provider.getResource(path);
         Editor editor = getEditor();
         if (asset == null || editor == null) {
             if (editor != null) {
@@ -68,7 +79,7 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
             }
             return;
         }
-        boolean writable = resourceProvider.canEdit(path);
+        boolean writable = provider.canEdit(path);
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
@@ -76,8 +87,8 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
                 MaterialDocument.of(asset),
                 writable,
                 Icons.MATERIAL,
-                edited -> save(pathOf(uuid, pathCache), edited),
-                () -> copyResource(pathOf(uuid, pathCache)));
+                edited -> save(provider, pathOf(uuid, pathCache), edited),
+                () -> copyAndOpen(provider, pathOf(uuid, pathCache)));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
@@ -91,16 +102,41 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         bringToFront(view);
     }
 
-    private boolean save(IResourcePath path, MaterialDocument edited) {
-        if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
+    private boolean save(IResourceProvider<Material> provider, IResourcePath path, MaterialDocument edited) {
+        if (!provider.hasResource(path) || !provider.canEdit(path)) {
             return false;
         }
-        if (!resourceProvider.addResource(path, edited.toMaterial())) {
+        if (!provider.addResource(path, edited.toMaterial())) {
             return false;
         }
-        reloadSpecificResource(path);
+        if (provider == resourceProvider) {
+            reloadSpecificResource(path);
+        }
         MeshRendererBase.notifyMaterialsChanged();
         return true;
+    }
+
+    /**
+     * Create Editable Copy: the panel's own "copy to" prompt, then the copy opened in its tab, as the button says.
+     * The saved material is what is copied, as the panel's Copy does.
+     */
+    private void copyAndOpen(IResourceProvider<Material> provider, IResourcePath path) {
+        Material asset = provider.getResource(path);
+        var targets = resourceProvider.getResourceInstance().listWritableProviders();
+        if (asset == null || targets.isEmpty() || !canCopy.test(path)) {
+            copyResource(path); // which says why there is nowhere to copy to
+            return;
+        }
+        Material copied = MaterialDocument.of(asset).toMaterial();
+        var defaultTarget = targets.contains(provider) ? provider : targets.getFirst();
+        showCopyDialog(targets, defaultTarget, copyNameOf(path), (target, name) -> {
+            String free = NewResourceNames.free(target, name);
+            copyResourceTo(copied, target, free);
+            IResourcePath at = target.createSubPath(free);
+            if (target.hasResource(at)) {
+                open(target, at);
+            }
+        });
     }
 
     /** A rename (and its undo and redo) carries the open tab with it: its title and where its Save writes. */
