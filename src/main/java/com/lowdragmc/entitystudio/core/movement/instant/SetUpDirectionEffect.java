@@ -17,7 +17,12 @@ public final class SetUpDirectionEffect extends InstantMoveEffect {
     public static final InstantMoveEffectType<SetUpDirectionEffect> TYPE =
             InstantMoveEffects.register("es:set_up_direction", SetUpDirectionEffect::new);
 
-    /** Override which way is up for the body; off goes back to the up its gravity implies. */
+    /**
+     * Override which way is up for the body; off goes back to the up its gravity implies. Only up changes, not gravity:
+     * gravity still pulls toward the world's down and the body feels only the part of it along its own down, so up
+     * turned sideways with gravity left alone leaves the body floating. To stand on a wall, use Set Gravity Effect;
+     * up follows it.
+     */
     @ScriptProperty(name = "overrideUpDirection")
     public boolean override;
 

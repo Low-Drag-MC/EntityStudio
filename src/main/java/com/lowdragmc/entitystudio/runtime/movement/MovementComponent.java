@@ -1002,7 +1002,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * How fast the body is moving, blocks per second, world space. The movement's own number, the one its modes and
      * blueprints go by — not the entity's motion per tick, which for a driven body is what is left of what the mover
-     * wrote.
+     * wrote. It is the velocity carried into the next tick: on a ladder, the climb speed it was given (4 by default),
+     * from which a tick of gravity comes off before the body moves, so it climbs about 2.4 blocks a second.
      *
      * @implNote Unreal's {@code GetVelocity}.
      */
@@ -1060,8 +1061,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * included: a body near the rim of a turntable reads the rim's speed. It is what the body takes with it when it
      * jumps off.
      */
+    // titled apart from the library's Get Movement Base Velocity, which is the base's origin and not where the body is
     @ScriptCallable(
             pure = true,
+            displayName = "Get Movement Base Velocity At Body",
             keywords = {"platform speed", "base speed"})
     public Vector3f getMovementBaseVelocity() {
         return movementBaseVelocity(new Vector3f());
@@ -1774,7 +1777,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * Overrides which way is up for this body, or goes back to the up gravity implies — the same way as Set Gravity
-     * Override: on this copy, from its next tick.
+     * Override: on this copy, from its next tick. Only up changes, not gravity: gravity still pulls toward the world's
+     * down and the body feels only the part of it along its own down, so up turned sideways with gravity left alone
+     * leaves the body floating. To stand on a wall, use Set Gravity Override; up follows it.
      *
      * @param overrideUpDirection true to use Up Direction, false to go back to the up gravity implies
      * @param upDirection         which way is up; its length does not matter
