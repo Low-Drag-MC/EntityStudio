@@ -12,6 +12,7 @@ import static com.lowdragmc.entitystudio.runtime.debug.DebugText.shortId;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemReading;
@@ -122,7 +123,14 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
         if (snapshot.effects().isEmpty()) {
             return;
         }
-        lines.add(new DebugLine("Effects  [server only]", HEADING));
+        // who holds a copy of the list, by the body's replication mode
+        lines.add(new DebugLine(
+                switch (snapshot.replication()) {
+                    case FULL -> "Effects";
+                    case MIXED -> "Effects  [server and owner]";
+                    case MINIMAL -> "Effects  [server only]";
+                },
+                HEADING));
         for (AbilityDebugSnapshot.Effect effect : snapshot.effects()) {
             StringBuilder text = new StringBuilder("  " + shortId(effect.id()));
             if (effect.stacks() > 1) {
@@ -200,14 +208,27 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             if (ability.inputId() >= 0) {
                 text.append("  [input ").append(ability.inputId()).append(ability.inputPressed() ? ", held]" : "]");
             }
+            for (String inputTag : ability.inputTags()) {
+                text.append("  [").append(inputTag).append(']');
+            }
             if (ability.grantingEffect() != 0) {
                 AbilityDebugSnapshot.Effect from = snapshot.effectOf(ability.grantingEffect());
                 text.append("  ← ").append(from == null ? "an effect no longer on" : shortId(from.id()));
             }
             lines.add(new DebugLine(text.toString(), colour));
-            for (AbilityDebugSnapshot.Run run : ability.runs()) {
-                lines.add(new DebugLine(
-                        "      run  " + run.mode().toLowerCase(Locale.ROOT).replace('_', ' '), DIM));
+            List<AbilityDebugSnapshot.Run> runs = ability.runs();
+            for (int i = 0; i < runs.size(); i++) {
+                AbilityDebugSnapshot.Run run = runs.get(i);
+                // the reading is the server's, where a run is the authority: its mode is said only when it is not,
+                // and a line of its own only when there is something to tell it from the others by
+                String header = runs.size() > 1 ? "      run " + (i + 1) : "";
+                if (!"AUTHORITY".equals(run.mode())) {
+                    header = (header.isEmpty() ? "      run" : header) + "  "
+                            + run.mode().toLowerCase(Locale.ROOT).replace('_', ' ');
+                }
+                if (!header.isEmpty()) {
+                    lines.add(new DebugLine(header, DIM));
+                }
                 for (String task : run.tasks()) {
                     lines.add(new DebugLine("        " + task, WHITE));
                 }
@@ -225,13 +246,27 @@ public final class AbilitySystemDebugger implements ComponentDebugger<AbilitySys
             if (tag.count() > 1) {
                 text += " ×" + tag.count();
             }
-            // the local layer, where effects grant, does not replicate: these tags the player's own
-            // client has never heard of
-            if (!tag.replicated()) {
+            // the local layer, where effects grant, does not replicate; under Full every client holds the effects and
+            // works their tags out itself, so only a tag no effect grants is the server's alone
+            boolean derived = !tag.replicated()
+                    && snapshot.replication() == EffectReplicationMode.FULL
+                    && grantedByAnEffect(snapshot, tag.name());
+            if (derived) {
+                text += "  (from effects)";
+            } else if (!tag.replicated()) {
                 text += "  [server only]";
             }
-            lines.add(new DebugLine(text, tag.replicated() ? WHITE : SERVER_ONLY));
+            lines.add(new DebugLine(text, tag.replicated() || derived ? WHITE : SERVER_ONLY));
         }
+    }
+
+    private static boolean grantedByAnEffect(AbilityDebugSnapshot snapshot, String tag) {
+        for (AbilityDebugSnapshot.Effect effect : snapshot.effects()) {
+            if (effect.grantedTags().contains(tag)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What may not start, and how many are saying so — Unreal's {@code BlockedAbilityTags} line. */

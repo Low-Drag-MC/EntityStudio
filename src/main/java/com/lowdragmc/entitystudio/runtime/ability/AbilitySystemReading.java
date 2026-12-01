@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReading;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -70,6 +71,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
                         AbilitySystemCheats.ignoreCooldowns,
                         AbilitySystemCheats.ignoreCosts,
                         AbilitySystemCheats.globalAbilityScale),
+                system.replicationMode(),
                 attributes(system),
                 effects(system),
                 abilities(system),
@@ -169,6 +171,13 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
             AbilitySystemComponent.EffectTime cooldown = cooldownOf(system, spec.handle());
             // an input of none is never blocked, as Unreal's index check says
             boolean inputBlocked = spec.inputId() >= 0 && system.isAbilityInputBlocked(spec.inputId());
+            // Input Tags ride among the spec's dynamic source tags, which is where a key press is matched against
+            List<String> inputTags = new ArrayList<>();
+            for (GameplayTag tag : spec.dynamicSpecSourceTags()) {
+                if (tag.matches(EsGameplayTags.INPUT)) {
+                    inputTags.add(tag.name());
+                }
+            }
             read.add(new AbilityDebugSnapshot.Ability(
                     spec.def().id(),
                     spec.level(),
@@ -177,6 +186,7 @@ public final class AbilitySystemReading implements ComponentReading<AbilitySyste
                     spec.inputId(),
                     spec.isInputPressed(),
                     inputBlocked,
+                    inputTags,
                     cooldown.remaining(),
                     cooldown.duration(),
                     spec.gameplayEffectHandle(),

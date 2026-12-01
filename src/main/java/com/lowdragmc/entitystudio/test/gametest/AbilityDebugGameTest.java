@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReport;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import io.netty.buffer.Unpooled;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -265,7 +267,11 @@ public class AbilityDebugGameTest {
     public static void aReadingSaysWhatEachAbilityIsDoing(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
         system.grantAbility(waiting(), 2, 3);
-        system.grantAbility(resting(), 1, 4);
+        // with Input Tags too, as an ability set grants them, beside a source tag that is not an input's
+        GameplayTagContainer sourceTags = GameplayTagContainer.parse("state.test.debug_source");
+        sourceTags.add(EsGameplayTags.INPUT_DODGE);
+        system.grantAbility(
+                AbilitySpec.Grant.of(resting()).withLevel(1).withInputId(4).withDynamicSpecSourceTags(sourceTags));
         system.applyEffectToSelf(EffectDef.builder("estest:debug_cooldown")
                 .lasting(3f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(COOLING)))
@@ -311,6 +317,8 @@ public class AbilityDebugGameTest {
             assertEq(helper, "⭐ and how long it is", 3f, resting.cooldownDuration(), EPS);
             assertTrue(helper, "⭐ its input blocked", resting.inputBlocked());
             assertTrue(helper, "not held", !resting.inputPressed());
+            assertEq(helper, "⭐ its Input Tags, and no other source tag", List.of("input.dodge"), resting.inputTags());
+            assertEq(helper, "none on the one granted without", List.of(), running.inputTags());
 
             assertEq(
                     helper,

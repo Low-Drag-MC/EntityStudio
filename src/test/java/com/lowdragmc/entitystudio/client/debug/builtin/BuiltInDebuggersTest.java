@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.debug.AbilityDebugSnapshot;
 import com.lowdragmc.entitystudio.core.debug.CharacterMoverDebugSnapshot;
@@ -167,6 +168,7 @@ class BuiltInDebuggersTest {
     void anAbilitySystemNamesWhatActsOnANumber() {
         AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(
                 AbilityDebugSnapshot.Cheats.NONE,
+                EffectReplicationMode.FULL,
                 List.of(new AbilityDebugSnapshot.Attribute(
                         "es:max_health",
                         20f,
@@ -179,7 +181,7 @@ class BuiltInDebuggersTest {
                 List.of(new AbilityDebugSnapshot.Effect(
                         3, "estest:buff", 10f, 30f, 0f, 0f, 2, 1, false, -1, List.of(), List.of())),
                 List.of(new AbilityDebugSnapshot.Ability(
-                        "estest:swing", 1, 1, "", -1, false, false, 0f, 0f, 0, List.of())),
+                        "estest:swing", 1, 1, "", -1, false, false, List.of(), 0f, 0f, 0, List.of())),
                 List.of(new AbilityDebugSnapshot.Tag("state.burning", 1, false)),
                 List.of());
         List<DebugLine> lines = new ArrayList<>();
@@ -202,6 +204,7 @@ class BuiltInDebuggersTest {
     void anAbilitySystemSaysWhatUnrealsDebugDisplaySays() {
         AbilityDebugSnapshot snapshot = new AbilityDebugSnapshot(
                 new AbilityDebugSnapshot.Cheats(true, false, 0.5f),
+                EffectReplicationMode.FULL,
                 List.of(),
                 List.of(new AbilityDebugSnapshot.Effect(
                         7,
@@ -225,6 +228,7 @@ class BuiltInDebuggersTest {
                                 3,
                                 true,
                                 false,
+                                List.of("input.attack"),
                                 0f,
                                 0f,
                                 7,
@@ -233,12 +237,25 @@ class BuiltInDebuggersTest {
                                                 "AUTHORITY", List.of("WaitDelay. Time: 2.00. TimeLeft: 1.50")),
                                         new AbilityDebugSnapshot.Run("NON_AUTHORITY", List.of()))),
                         new AbilityDebugSnapshot.Ability(
-                                "estest:sleep", 1, 0, "on cooldown", -1, false, false, -1f, -1f, 0, List.of()),
+                                "estest:sleep",
+                                1,
+                                0,
+                                "on cooldown",
+                                -1,
+                                false,
+                                false,
+                                List.of(),
+                                -1f,
+                                -1f,
+                                0,
+                                List.of()),
                         new AbilityDebugSnapshot.Ability(
-                                "estest:dash", 1, 0, "on cooldown", 4, false, false, 1.5f, 3f, 0, List.of()),
+                                "estest:dash", 1, 0, "on cooldown", 4, false, false, List.of(), 1.5f, 3f, 0, List.of()),
                         new AbilityDebugSnapshot.Ability(
-                                "estest:block", 1, 0, "", 5, false, true, 0f, 0f, 0, List.of())),
-                List.of(),
+                                "estest:block", 1, 0, "", 5, false, true, List.of(), 0f, 0f, 0, List.of())),
+                List.of(
+                        new AbilityDebugSnapshot.Tag("state.frenzied", 1, false),
+                        new AbilityDebugSnapshot.Tag("state.loose", 1, false)),
                 List.of(
                         new AbilityDebugSnapshot.BlockedTag("ability.attack", 2, false),
                         new AbilityDebugSnapshot.BlockedTag("ability.cast", 1, true)));
@@ -247,12 +264,21 @@ class BuiltInDebuggersTest {
         String text = text(lines);
         assertTrue(text.contains("Cheats on the server:  cooldowns ignored  ability scale ×0.50"), text);
         assertTrue(text.contains("estest:frenzy  5s left of 8s  level 3"), text);
-        assertTrue(text.contains("run  non authority"), text);
+        // two runs, told apart by number; the mode said only where it is not the authority every reading's run is
+        assertTrue(text.contains("run 1\n") || text.contains("run 1 "), text);
+        assertTrue(text.contains("run 2  non authority"), text);
+        assertTrue(!text.contains("run 1  authority") && !text.contains("run  authority"), text);
         assertTrue(text.contains("estest:sleep  — on cooldown  cooldown forever"), text);
         assertTrue(text.contains("grants state.frenzied"), text);
         assertTrue(text.contains("es:attack_power  add_base 4"), text);
-        assertTrue(text.contains("estest:swing  level 2  ▶ running ×2  [input 3, held]  ← estest:frenzy"), text);
-        assertTrue(text.contains("run  authority"), text);
+        assertTrue(
+                text.contains("estest:swing  level 2  ▶ running ×2  [input 3, held]  [input.attack]  ← estest:frenzy"),
+                text);
+        // Full: every client holds the effects, so the list is not the server's alone, nor what an effect grants
+        assertTrue(text.contains("Effects\n"), text);
+        assertTrue(!text.contains("Effects  [server only]"), text);
+        assertTrue(text.contains("state.frenzied  (from effects)"), text);
+        assertTrue(text.contains("state.loose  [server only]"), text);
         assertTrue(text.contains("WaitDelay. Time: 2.00. TimeLeft: 1.50"), text);
         assertTrue(text.contains("estest:dash  — on cooldown  cooldown 1.50/3s  [input 4]"), text);
         assertTrue(text.contains("estest:block  — its input is blocked  [input 5]"), text);

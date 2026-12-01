@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.debug;
 
+import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
@@ -20,6 +21,8 @@ import net.minecraft.network.codec.StreamCodec;
  * component shares ({@code ComponentReport}).
  *
  * @param cheats             the server's ability cheats as the reading was taken
+ * @param replication        how much of the effect list reaches clients, so which of what the reading shows a client
+ *                           works out for itself
  * @param attributes         every attribute, with what is acting on it
  * @param effects            every active effect
  * @param abilities          every granted ability
@@ -29,6 +32,7 @@ import net.minecraft.network.codec.StreamCodec;
  */
 public record AbilityDebugSnapshot(
         Cheats cheats,
+        EffectReplicationMode replication,
         List<Attribute> attributes,
         List<Effect> effects,
         List<Ability> abilities,
@@ -240,6 +244,7 @@ public record AbilityDebugSnapshot(
      * @param inputId           the input it is bound to; -1 for none
      * @param inputPressed      whether that input is held — Unreal's {@code InputPressed}
      * @param inputBlocked      whether that input is blocked — Unreal's {@code InputBlocked}
+     * @param inputTags         the {@code input.*} tags it was granted with (its Input Tags), by name
      * @param cooldownRemaining seconds left on its cooldown; 0 for none, negative for one that never runs out
      * @param cooldownDuration  how long that cooldown is
      * @param grantingEffect    the handle of the effect that granted it, 0 for none — the {@code Granting Effect} of
@@ -254,6 +259,7 @@ public record AbilityDebugSnapshot(
             int inputId,
             boolean inputPressed,
             boolean inputBlocked,
+            List<String> inputTags,
             float cooldownRemaining,
             float cooldownDuration,
             int grantingEffect,
@@ -261,8 +267,10 @@ public record AbilityDebugSnapshot(
 
         private static final StreamCodec<RegistryFriendlyByteBuf, List<Run>> RUNS =
                 Run.STREAM_CODEC.apply(ByteBufCodecs.list());
+        private static final StreamCodec<ByteBuf, List<String>> STRINGS =
+                ByteBufCodecs.STRING_UTF8.apply(ByteBufCodecs.list());
 
-        /** By hand, for the reason {@link Attribute#STREAM_CODEC} gives — eleven fields, six allowed. */
+        /** By hand, for the reason {@link Attribute#STREAM_CODEC} gives — twelve fields, six allowed. */
         public static final StreamCodec<RegistryFriendlyByteBuf, Ability> STREAM_CODEC = StreamCodec.of(
                 (buffer, value) -> {
                     buffer.writeUtf(value.id());
@@ -272,6 +280,7 @@ public record AbilityDebugSnapshot(
                     buffer.writeVarInt(value.inputId());
                     buffer.writeBoolean(value.inputPressed());
                     buffer.writeBoolean(value.inputBlocked());
+                    STRINGS.encode(buffer, value.inputTags());
                     buffer.writeFloat(value.cooldownRemaining());
                     buffer.writeFloat(value.cooldownDuration());
                     buffer.writeVarInt(value.grantingEffect());
@@ -285,6 +294,7 @@ public record AbilityDebugSnapshot(
                         buffer.readVarInt(),
                         buffer.readBoolean(),
                         buffer.readBoolean(),
+                        STRINGS.decode(buffer),
                         buffer.readFloat(),
                         buffer.readFloat(),
                         buffer.readVarInt(),
@@ -292,6 +302,7 @@ public record AbilityDebugSnapshot(
 
         public Ability {
             blockedBy = blockedBy == null ? "" : blockedBy;
+            inputTags = inputTags == null ? List.of() : List.copyOf(inputTags);
             runs = runs == null ? List.of() : List.copyOf(runs);
         }
 
@@ -334,23 +345,40 @@ public record AbilityDebugSnapshot(
                 Tag::new);
     }
 
-    public static final StreamCodec<RegistryFriendlyByteBuf, AbilityDebugSnapshot> STREAM_CODEC = StreamCodec.composite(
-            Cheats.STREAM_CODEC,
-            AbilityDebugSnapshot::cheats,
-            Attribute.STREAM_CODEC.apply(ByteBufCodecs.list()),
-            AbilityDebugSnapshot::attributes,
-            Effect.STREAM_CODEC.apply(ByteBufCodecs.list()),
-            AbilityDebugSnapshot::effects,
-            Ability.STREAM_CODEC.apply(ByteBufCodecs.list()),
-            AbilityDebugSnapshot::abilities,
-            Tag.STREAM_CODEC.apply(ByteBufCodecs.list()),
-            AbilityDebugSnapshot::tags,
-            BlockedTag.STREAM_CODEC.apply(ByteBufCodecs.list()),
-            AbilityDebugSnapshot::blockedAbilityTags,
-            AbilityDebugSnapshot::new);
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<Attribute>> ATTRIBUTES =
+            Attribute.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<Effect>> EFFECTS =
+            Effect.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<Ability>> ABILITIES =
+            Ability.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<Tag>> TAGS =
+            Tag.STREAM_CODEC.apply(ByteBufCodecs.list());
+    private static final StreamCodec<RegistryFriendlyByteBuf, List<BlockedTag>> BLOCKED_TAGS =
+            BlockedTag.STREAM_CODEC.apply(ByteBufCodecs.list());
+
+    /** By hand, for the reason {@link Attribute#STREAM_CODEC} gives — seven fields, six allowed. */
+    public static final StreamCodec<RegistryFriendlyByteBuf, AbilityDebugSnapshot> STREAM_CODEC = StreamCodec.of(
+            (buffer, value) -> {
+                Cheats.STREAM_CODEC.encode(buffer, value.cheats());
+                buffer.writeEnum(value.replication());
+                ATTRIBUTES.encode(buffer, value.attributes());
+                EFFECTS.encode(buffer, value.effects());
+                ABILITIES.encode(buffer, value.abilities());
+                TAGS.encode(buffer, value.tags());
+                BLOCKED_TAGS.encode(buffer, value.blockedAbilityTags());
+            },
+            buffer -> new AbilityDebugSnapshot(
+                    Cheats.STREAM_CODEC.decode(buffer),
+                    buffer.readEnum(EffectReplicationMode.class),
+                    ATTRIBUTES.decode(buffer),
+                    EFFECTS.decode(buffer),
+                    ABILITIES.decode(buffer),
+                    TAGS.decode(buffer),
+                    BLOCKED_TAGS.decode(buffer)));
 
     public AbilityDebugSnapshot {
         cheats = cheats == null ? Cheats.NONE : cheats;
+        replication = replication == null ? EffectReplicationMode.FULL : replication;
         attributes = attributes == null ? List.of() : List.copyOf(attributes);
         effects = effects == null ? List.of() : List.copyOf(effects);
         abilities = abilities == null ? List.of() : List.copyOf(abilities);
