@@ -323,6 +323,17 @@ public final class MagnitudeRow {
      */
     public static Configurator scalableConfigurator(
             String nameKey, String tipKey, Supplier<MagnitudeRow> get, Runnable changed, String idPrefix) {
+        return scalableConfigurator(nameKey, tipKey, get, changed, idPrefix, 0f);
+    }
+
+    /** @param whenCleared what the number becomes when its field is emptied: a chance's is 1, always */
+    public static Configurator scalableConfigurator(
+            String nameKey,
+            String tipKey,
+            Supplier<MagnitudeRow> get,
+            Runnable changed,
+            String idPrefix,
+            float whenCleared) {
         // two rows that are one field: no title of their own, as a form's rows have none under its selector
         ConfiguratorGroup rows = new ConfiguratorGroup("", false).hideTitle();
         rows.setId(idPrefix + "_scalable");
@@ -337,7 +348,7 @@ public final class MagnitudeRow {
             get.get().type = MagnitudeType.SCALABLE_FLOAT;
             changed.run();
         };
-        rows.addConfigurator(number(nameKey, get, asScalable, r -> r.value, (r, v) -> r.value = v)
+        rows.addConfigurator(number(nameKey, get, asScalable, r -> r.value, (r, v) -> r.value = v, whenCleared)
                 .setTips(tipKey));
         rows.addConfigurator(
                 levelCurve(get, r -> r.curve, asScalable, idPrefix + "_level_curve", idPrefix + "_curve_add"));
@@ -364,6 +375,7 @@ public final class MagnitudeRow {
                         number("es.effect.coefficient", get, changed, r -> r.coefficient, (r, v) -> r.coefficient = v)
                                 .setTips("es.effect.coefficient.tips"));
                 rows.addConfigurator(levelCurve(
+                        "es.effect.coefficient_level_curve",
                         get,
                         r -> r.coefficientCurve,
                         changed,
@@ -397,6 +409,7 @@ public final class MagnitudeRow {
                 rows.addConfigurator(number("es.effect.pre_add", get, changed, r -> r.preAdd, (r, v) -> r.preAdd = v)
                         .setTips("es.effect.pre_add.tips"));
                 rows.addConfigurator(levelCurve(
+                        "es.effect.pre_add_level_curve",
                         get,
                         r -> r.preAddCurve,
                         changed,
@@ -405,6 +418,7 @@ public final class MagnitudeRow {
                 rows.addConfigurator(number("es.effect.post_add", get, changed, r -> r.postAdd, (r, v) -> r.postAdd = v)
                         .setTips("es.effect.post_add.tips"));
                 rows.addConfigurator(levelCurve(
+                        "es.effect.post_add_level_curve",
                         get,
                         r -> r.postAddCurve,
                         changed,
@@ -551,7 +565,18 @@ public final class MagnitudeRow {
             Runnable changed,
             String groupId,
             String addId) {
-        ConfiguratorGroup group = new ConfiguratorGroup("es.effect.level_curve", true);
+        return levelCurve("es.effect.level_curve", get, which, changed, groupId, addId);
+    }
+
+    /** @param labelKey its title: an attribute-based magnitude's three say whose they are */
+    private static Configurator levelCurve(
+            String labelKey,
+            Supplier<MagnitudeRow> get,
+            Function<MagnitudeRow, CurveRow> which,
+            Runnable changed,
+            String groupId,
+            String addId) {
+        ConfiguratorGroup group = new ConfiguratorGroup(labelKey, true);
         group.setTips("es.effect.level_curve.tips");
         group.setId(groupId);
         group.addConfigurator(curveRows(
@@ -692,6 +717,16 @@ public final class MagnitudeRow {
             Runnable changed,
             Function<MagnitudeRow, Float> read,
             BiConsumer<MagnitudeRow, Float> write) {
+        return number(key, get, changed, read, write, 0f);
+    }
+
+    private static NumberConfigurator number(
+            String key,
+            Supplier<MagnitudeRow> get,
+            Runnable changed,
+            Function<MagnitudeRow, Float> read,
+            BiConsumer<MagnitudeRow, Float> write,
+            float whenCleared) {
         return new NumberConfigurator(
                 key,
                 () -> read.apply(get.get()),
@@ -699,7 +734,7 @@ public final class MagnitudeRow {
                     write.accept(get.get(), value.floatValue());
                     changed.run();
                 },
-                0f,
+                whenCleared,
                 true);
     }
 }

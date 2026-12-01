@@ -390,7 +390,8 @@ public class EffectComponentRow {
                         "es.effect.chance.tips",
                         () -> get.get().chance,
                         () -> set.accept(get.get()),
-                        "es_effect_chance"));
+                        "es_effect_chance",
+                        1f));
             case EffectComponents.Knockback.KIND ->
                 rows.addConfigurator(MagnitudeRow.configurator(
                         "es.effect.knockback_strength",
