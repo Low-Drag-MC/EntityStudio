@@ -17,6 +17,11 @@ public final class AbilitySets {
 
     private AbilitySets() {}
 
+    /**
+     * Registers a set under {@code id}, unless one already is: the first is kept and returned, a later one changes
+     * nothing. The id is matched as written, case and all — unlike effects, Java abilities and attribute sets, whose
+     * registries replace and lower-case.
+     */
     public static AbilitySetDef register(String id, AbilitySetDef set) {
         return REGISTRY.register(id, set);
     }

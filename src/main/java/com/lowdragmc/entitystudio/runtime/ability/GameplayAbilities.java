@@ -33,7 +33,8 @@ public final class GameplayAbilities {
     private GameplayAbilities() {}
 
     /**
-     * Registers one, replacing any earlier registration of the same name.
+     * Registers one, replacing any earlier registration of the same name. The name is lower-cased
+     * ({@link AbilityDef#idOf}). (Ability sets keep the first registration instead, and match the id as written.)
      *
      * @param factory a factory, not an instance, called as the ability's instancing policy says: once per
      *                activation for {@code InstancedPerExecution} (Unreal's default), so an ability may keep

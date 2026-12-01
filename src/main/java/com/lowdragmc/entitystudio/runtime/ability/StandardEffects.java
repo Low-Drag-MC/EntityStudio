@@ -141,7 +141,11 @@ public final class StandardEffects {
 
     private StandardEffects() {}
 
-    /** Registers them all, replacing earlier ones of the same names. After the standard tags are declared. */
+    /**
+     * Registers them all, replacing earlier ones of the same names. After the standard tags are declared. Called from
+     * work EntityStudio's common setup queues, so another mod's own setup body runs before it — see
+     * {@link GameplayEffects} for when they can be asked for.
+     */
     public static void register() {
         CustomMagnitudes.register(KNOCKUP_FLIGHT, new KnockupFlight());
 

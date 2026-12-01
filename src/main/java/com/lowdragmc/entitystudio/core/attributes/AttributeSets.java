@@ -167,7 +167,10 @@ public final class AttributeSets {
 
     private AttributeSets() {}
 
-    /** Registers a set, replacing any earlier one with the same id. */
+    /**
+     * Registers a set, replacing any earlier one with the same id; the id is lower-cased. (Ability sets keep the first
+     * registration instead.)
+     */
     public static AttributeSetDef register(AttributeSetDef set) {
         DEFS.put(set.id(), set);
         return set;

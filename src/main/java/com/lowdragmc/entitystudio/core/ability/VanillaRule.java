@@ -116,8 +116,8 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     }
 
     /**
-     * Registers a rule, replacing any earlier one with the same id, and its attribute in the {@link #SET} attribute set
-     * (built again with it). Register as the mod sets up, before bodies load.
+     * Registers a rule, replacing any earlier one with the same id (lower-cased), and its attribute in the {@link #SET}
+     * attribute set (built again with it). Register as the mod sets up, before bodies load.
      */
     public static VanillaRule register(VanillaRule rule) {
         RULES.put(rule.id(), rule);

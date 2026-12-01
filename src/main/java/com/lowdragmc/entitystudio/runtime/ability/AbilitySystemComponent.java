@@ -2494,6 +2494,10 @@ public class AbilitySystemComponent extends ESComponent
      * Hierarchical for the abilities it triggers and for a listener that is not exact, as Unreal's; an exact listener
      * (Wait Gameplay Event's default) hears its own tag only.
      *
+     * <p>Taken as it is: an event with no instigator or no target is handed on with none. The script node Send
+     * Gameplay Event To Actor fills them first — the sending body as the instigator, the body told as the target
+     * ({@code AbilitySystemLibrary.eventFor}); a Java caller that wants the same sets them itself.
+     *
      * @return how many abilities it started — Unreal's {@code TriggeredCount}; those told are not counted
      */
     public int handleGameplayEvent(GameplayEventData event) {

@@ -19,6 +19,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>An effect is data, so this holds definitions rather than factories — unlike {@code GameplayAbilities}, which
  * takes a {@code Supplier} because an ability has per-cast state.
+ *
+ * <p>When the built-in ones are here: EntityStudio registers them ({@code StandardEffects}), with the standard tags and
+ * teams, in work its common setup queues ({@code FMLCommonSetupEvent.enqueueWork}), not as the setup event runs. Every
+ * mod's setup runs in parallel before any queued work, so another mod's setup body that asks {@link #def} for
+ * {@code es:healing} gets null. Ask from your own queued work, with your mod ordered after {@code es}, or when the
+ * effect is first used.
  */
 public final class GameplayEffects {
 
@@ -27,7 +33,9 @@ public final class GameplayEffects {
     private GameplayEffects() {}
 
     /**
-     * Registers one, replacing any earlier registration of the same name.
+     * Registers one, replacing any earlier registration of the same name. The name is lower-cased ({@link EffectDef#idOf}),
+     * so {@code es:Poison} and {@code es:poison} are one. (Ability sets and the asset kinds registered through their own
+     * classes keep the first registration instead, and match the id as written.)
      *
      * @return the definition, so a caller can register and use it in one expression
      */

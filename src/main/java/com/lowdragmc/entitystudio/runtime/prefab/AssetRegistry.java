@@ -51,6 +51,11 @@ public final class AssetRegistry<T> implements AssetSource {
     }
 
     /**
+     * Registers {@code value} under {@code id} unless something already is: the first registration of an id is kept,
+     * and a later one changes nothing. The id is matched as written, case and all. (Effects, Java abilities, attribute
+     * sets and vanilla rules have registries of their own, which do the opposite: a later registration replaces, and
+     * the id is lower-cased.)
+     *
      * @return what is registered under {@code id} now: {@code value}, or the one registered first
      * @throws IllegalArgumentException for an empty id, one with brackets (it could not be told from a file
      *     reference), or no value
