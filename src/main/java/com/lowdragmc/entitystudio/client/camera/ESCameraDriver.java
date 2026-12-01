@@ -120,18 +120,19 @@ public final class ESCameraDriver {
         event.setYaw(viewPoint.yaw());
         event.setPitch(viewPoint.pitch());
         event.setRoll(viewPoint.roll());
-        publishAim(minecraft, entity, partialTicks);
+        publishAim(minecraft, entity, camera, partialTicks);
     }
 
     /**
      * Where the crosshair is aimed from, for the aim ({@code PlayerViewPoints}): this camera, in third person from
-     * behind on the player's own body — a shoulder camera puts the crosshair off the line from the eyes. First person,
-     * the view from the front (which looks back at the player), and anything else looked through, leave the aim at the
-     * eyes, as before.
+     * behind on the player's own body, while it turns with the view — a shoulder camera puts the crosshair off the line
+     * from the eyes. First person, the view from the front (which looks back at the player), a camera at a fixed angle
+     * (top-down, side-on: its picture's middle is the body, and the body's facing is the aim), and anything else looked
+     * through leave the aim at the eyes, as before.
      */
-    private static void publishAim(Minecraft minecraft, Entity entity, float partialTicks) {
+    private static void publishAim(Minecraft minecraft, Entity entity, CameraComponent camera, float partialTicks) {
         CameraType type = minecraft.options.getCameraType();
-        if (entity != minecraft.player || type.isFirstPerson() || type.isMirrored()) {
+        if (entity != minecraft.player || type.isFirstPerson() || type.isMirrored() || !camera.followsView()) {
             PlayerViewPoints.setLocalCamera(null, null, null, 0f);
             return;
         }

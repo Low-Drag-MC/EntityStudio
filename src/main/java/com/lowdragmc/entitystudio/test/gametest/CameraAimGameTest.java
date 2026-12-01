@@ -511,4 +511,55 @@ public final class CameraAimGameTest {
                 1e-4f);
         helper.succeed();
     }
+
+    /** A camera — on an arm, or with none — in a rig instantiated on a pig, as the game builds it. */
+    private static CameraComponent mountedCamera(GameTestHelper helper, boolean onAnArm) {
+        ESObject root = new ESObject("CameraRig");
+        if (onAnArm) {
+            rig(root, arm(4f), new CameraComponent());
+        } else {
+            ESObject lens = new ESObject("Lens");
+            lens.addComponent(new CameraComponent());
+            root.addChild(lens);
+        }
+        var instance = PrefabInstance.in(ESGameTestHelpers.oneTree(root))
+                .host(ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 2)))
+                .instantiate(ResourceLocation.parse("estest:camera_follows_view"));
+        assertTrue(helper, "the tree was built", instance != null);
+        CameraComponent camera = instance.root().getComponentInChildren(CameraComponent.class);
+        assertTrue(helper, "it carries the camera", camera != null && (camera.arm() != null) == onAnArm);
+        return camera;
+    }
+
+    /**
+     * Which cameras turn with the view, and so are what an aim's crosshair is seen through (the client publishes only
+     * those, {@code ESCameraDriver.publishAim}): an arm following the view in yaw and pitch — the shoulder camera — and
+     * a camera with no arm looking where the player looks. An arm at a fixed angle — top-down, side-on — or one that
+     * keeps its own yaw or pitch, and a fixed camera with no arm, do not: their picture's middle is the body, and an aim
+     * goes the way the body faces.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void onlyACameraTurningWithTheViewIsWhereTheAimIsSeenFrom(GameTestHelper helper) {
+        CameraComponent shoulder = mountedCamera(helper, true);
+        assertTrue(helper, "⭐ an arm following the view: the crosshair's", shoulder.followsView());
+        SpringArmComponent arm = shoulder.arm();
+        arm.followViewRotation = false;
+        assertTrue(helper, "⭐ an arm at a fixed angle: not", !shoulder.followsView());
+        arm.followViewRotation = true;
+        arm.inheritPitch = false;
+        assertTrue(helper, "⭐ an arm keeping its own pitch: not", !shoulder.followsView());
+        arm.inheritPitch = true;
+        arm.inheritYaw = false;
+        assertTrue(helper, "an arm keeping its own yaw: not", !shoulder.followsView());
+        arm.inheritYaw = true;
+        arm.inheritRoll = false;
+        assertTrue(helper, "its own roll changes nothing — the view has none", shoulder.followsView());
+
+        CameraComponent bare = mountedCamera(helper, false);
+        assertTrue(helper, "no arm, looking where the player looks: the crosshair's", bare.followsView());
+        bare.followViewRotation = false;
+        assertTrue(helper, "⭐ no arm, a fixed shot: not", !bare.followsView());
+        helper.succeed();
+    }
 }

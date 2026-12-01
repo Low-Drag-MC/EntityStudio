@@ -378,6 +378,17 @@ public class CameraComponent extends ESComponent {
 
     // ---- where it is ----
 
+    /**
+     * Whether this camera turns with the view — an arm following the view in yaw and pitch, or a camera with no arm
+     * looking where the player looks — so the middle of its picture is where the player aims. Not a fixed angle for a
+     * level (top-down, side-on), whose picture's middle is wherever the body stands: an aim there goes the way the
+     * body faces ({@code PlayerViewPoints}).
+     */
+    public boolean followsView() {
+        SpringArmComponent arm = arm();
+        return arm != null ? arm.followViewRotation && arm.inheritYaw && arm.inheritPitch : followViewRotation;
+    }
+
     /** The spring arm this lens hangs off — on its own object or the nearest above it — or null. */
     @Nullable
     public SpringArmComponent arm() {
