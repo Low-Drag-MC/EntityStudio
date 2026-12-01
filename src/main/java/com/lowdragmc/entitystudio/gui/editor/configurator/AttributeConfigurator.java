@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
-import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
@@ -85,13 +84,22 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
     /** What a list row reads: the id and what it is. Public, as {@link GameplayTagConfigurator#describe} is. */
     public static Component describe(String id) {
         if (id.isEmpty()) {
-            return Component.literal("<none>");
+            return Component.translatable("es.attribute.picker.none");
         }
-        AttributeDef def = AttributeSets.findAttribute(id);
-        if (def == null) {
-            return Component.literal(id + "  (authored, or not declared yet)");
+        // every set that declares it, registered and in the library: a copy of a built-in set may start it elsewhere
+        List<AttributeDef> declared = AuthoredAttributes.declarations(id);
+        if (declared.isEmpty()) {
+            return Component.translatable("es.attribute.picker.undeclared", id);
         }
-        return Component.literal(id + "  — " + (def.meta() ? "meta" : "starts at " + def.base()));
+        AttributeDef first = declared.getFirst();
+        for (AttributeDef other : declared) {
+            if (other.meta() != first.meta() || (!first.meta() && other.base() != first.base())) {
+                return Component.translatable("es.attribute.picker.differs", id);
+            }
+        }
+        return first.meta()
+                ? Component.translatable("es.attribute.picker.meta", id)
+                : Component.translatable("es.attribute.picker.starts_at", id, first.base());
     }
 
     // ---- dropping an attribute set on the field --------------------------------------------
