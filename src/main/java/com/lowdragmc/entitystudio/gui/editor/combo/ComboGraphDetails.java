@@ -83,6 +83,7 @@ final class ComboGraphDetails {
                     1f,
                     true);
             rate.setRange(0.05f, 10f).setWheel(0.05f);
+            rate.setTips("es.combo.move.play_rate.tips");
             // where it goes on to the next: which of its montage's Combo Cancel Points — the markers are set on the
             // montage's timeline, the move picks one by name, as a way on picks a combo window
             AtomicReference<List<String>> points = new AtomicReference<>(cancelPointNames(move));

@@ -25,7 +25,8 @@ import org.jetbrains.annotations.Nullable;
  *       end.</li>
  * </ul>
  *
- * <p>A link takes a press of its own tag or of one under it ({@link #takes}), as a trigger does — the playing move's own
+ * <p>A link takes a press of its own tag — a key's exactly, a gameplay event's or one under it ({@link #takes},
+ * {@link ComboPress#reaches}) — the playing move's own
  * links before the entry's at any depth — and only an input that did what its {@link ComboLink#timing} says: the rules
  * above are a press's. A release or a hold asks less ({@link #decideReleaseOrHold}): the playing move's own links for it
  * with their window open, the entry's for a release while nothing plays, and nothing else — no late press, no other
