@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.client.notify.SoundPickers;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
@@ -33,7 +34,7 @@ import org.joml.Vector3f;
  *
  * <p>Laid out as Unreal's two notify Blueprints are: the tag, which kind, and the moments — the burst one for a
  * {@link GameplayCueNotifyDef.Style#BURST}, the four for a {@link GameplayCueNotifyDef.Style#LOOPING}, each with its
- * FX and its sounds. All five are shown whichever kind it is; the tips say which plays.
+ * FX and its sounds. Only the chosen kind's are shown; the other's lines are kept, for switching back.
  */
 public class GameplayCueDocument implements IConfigurable {
 
@@ -53,7 +54,7 @@ public class GameplayCueDocument implements IConfigurable {
         @Configurable(name = "es.cue.rotation", tips = "es.cue.rotation.tips")
         public Vector3f rotation = new Vector3f();
 
-        @Configurable(name = "es.cue.scale")
+        @Configurable(name = "es.cue.scale", tips = "es.cue.scale.tips")
         public Vector3f scale = new Vector3f(1f);
 
         @Configurable(name = "es.cue.chance_to_play", tips = "es.cue.chance_to_play.tips")
@@ -118,7 +119,7 @@ public class GameplayCueDocument implements IConfigurable {
         @ConfigNumber(range = {0, 4})
         public float volume = 1f;
 
-        @Configurable(name = "es.cue.pitch")
+        @Configurable(name = "es.cue.pitch", tips = "es.cue.pitch.tips")
         @ConfigNumber(range = {0.5, 2})
         public float pitch = 1f;
 
@@ -301,12 +302,17 @@ public class GameplayCueDocument implements IConfigurable {
         father.addConfigurators(
                 new BooleanConfigurator("es.cue.override", () -> isOverride, value -> isOverride = value, true, true)
                         .setTips("es.cue.override.tips"));
-        father.addConfigurators(moment("es.cue.burst", "es.cue.burst.tips", "es_cue_burst", burst));
-        father.addConfigurators(
-                moment("es.cue.application", "es.cue.application.tips", "es_cue_application", application));
-        father.addConfigurators(moment("es.cue.looping", "es.cue.looping.tips", "es_cue_looping", looping));
-        father.addConfigurators(moment("es.cue.recurring", "es.cue.recurring.tips", "es_cue_recurring", recurring));
-        father.addConfigurators(moment("es.cue.removal", "es.cue.removal.tips", "es_cue_removal", removal));
+        // only the moments the chosen kind plays: the other's would be saved and never heard from
+        father.addConfigurators(new ConditionalRowsConfigurator(
+                () -> style == GameplayCueNotifyDef.Style.BURST,
+                rows -> rows.addConfigurators(moment("es.cue.burst", "es.cue.burst.tips", "es_cue_burst", burst))));
+        father.addConfigurators(new ConditionalRowsConfigurator(
+                () -> style == GameplayCueNotifyDef.Style.LOOPING,
+                rows -> rows.addConfigurators(
+                        moment("es.cue.application", "es.cue.application.tips", "es_cue_application", application),
+                        moment("es.cue.looping", "es.cue.looping.tips", "es_cue_looping", looping),
+                        moment("es.cue.recurring", "es.cue.recurring.tips", "es_cue_recurring", recurring),
+                        moment("es.cue.removal", "es.cue.removal.tips", "es_cue_removal", removal))));
     }
 
     /**
