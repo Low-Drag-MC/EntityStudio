@@ -28,8 +28,8 @@ public interface PhasedPlayer {
      * does not loop, already there. Always false for one that loops: its next lap crosses the point, which is what
      * {@link #crossedExitTime} is for.
      *
-     * <p>What a state machine asks of a state it re-entered without restarting it (Unreal's {@code bAlreadyActive}),
-     * see {@code StateMachineNode.State#resumed}.
+     * <p>A state machine's exit time stays open for a player this returns true for, frame after frame, so a rule false
+     * on the crossing frame can still fire later.
      */
     boolean pastExitTime(AnimGraphInstance instance, float exitNorm);
 

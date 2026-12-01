@@ -438,7 +438,7 @@
   "kg.node.es.node.rule_result.option.curve.tooltip": "过渡的曲线形状。线性是匀速的；带缓动的在两端停留更久。",
   "kg.node.es.node.rule_result.option.blendProfile.tooltip": "过渡时每根骨骼的速度，让腿可以比手臂先到位。",
   "kg.node.es.node.rule_result.option.priority.tooltip": "从同一状态出发的多条规则在同一帧都为 true 时，数字小的先检查、先胜出；一样大的按连线顺序。",
-  "kg.node.es.node.rule_result.option.hasExitTime.tooltip": "还要求源动画已到达退出时间——用来表达“只在两次挥砍之间”，而不是挥到一半。",
+  "kg.node.es.node.rule_result.option.hasExitTime.tooltip": "还要求源动画已到达退出时间——用来表达“只在两次挥砍之间”，而不是挥到一半。只播一次的片段过了这一点就一直算到达，之后任何一帧规则成立都能走；循环片段每圈只在经过这一点的那一帧算，规则要在那一帧成立。",
   "kg.node.es.node.rule_result.option.exitTime.tooltip": "源片段播放到多少比例时才允许过渡，范围 0 到 1。",
   "kg.node.es.node.rule_result.option.minTimeBeforeReentry.tooltip": "自上次进入目标状态起，必须经过多少秒，这个过渡才能再次被采用；负数表示没有此限制。治两个状态来回闪烁的良方。",
   "kg.node.es.node.rule_result.option.disabled.tooltip": "关闭此过渡，但不删除它及其规则。",

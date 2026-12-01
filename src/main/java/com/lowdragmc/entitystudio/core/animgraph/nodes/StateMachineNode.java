@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
  * <ul>
  *   <li>The current state's transitions are checked after its subtree advanced this frame, in priority order; the
  *       first satisfied one fires. A rule fires when its program returns true and, with an exit time, the most-relevant
- *       player crossed the exit time (or a loop equivalent of it) this frame.
+ *       player crossed the exit time (or a loop equivalent of it) this frame, or does not loop and stands past it.
  *   <li>Checked mid-blend too, as Unreal's {@code ActiveTransitionArray}: once a transition is taken the machine is in
  *       its target, whose own transitions are asked on every update after, whether the crossfade into it has finished
  *       or not. A new transition is pushed onto the stack of those in flight and blends from what they make together,
@@ -109,17 +109,6 @@ public final class StateMachineNode extends AnimNode {
          */
         boolean[] marks;
         /**
-         * Which states were last entered without being restarted, because they still had weight (Unreal's
-         * {@code bAlreadyActive}).
-         *
-         * <p>An exit time is a crossing here (§6.2), so a state resumed with a non-looping clip already past its exit
-         * point (a Land turned back to before it had faded out) would never cross it again and would hold its last
-         * frame for ever. Unreal's exit rule reads time remaining, a level, and leaves such a state at once; so for a
-         * resumed state, standing past the point counts ({@link PhasedPlayer#pastExitTime}). A state entered fresh
-         * keeps the crossing rule.
-         */
-        boolean[] resumed;
-        /**
          * Each state's pose for the evaluation in progress, or null before it is asked for — Unreal's
          * {@code StateCachedPoses}. Borrowed from the instance's pool and handed back at the end of the same
          * evaluation.
@@ -174,7 +163,6 @@ public final class StateMachineNode extends AnimNode {
         s.stateTime = new float[sm.states.length];
         s.lastEntry = new double[sm.states.length];
         s.marks = new boolean[sm.states.length];
-        s.resumed = new boolean[sm.states.length];
         s.poseCache = new LocalPose[sm.states.length];
         if (usesBlendProfile()) {
             s.boneAlphas = new float[binding.skeleton().jointCount()];
@@ -200,9 +188,6 @@ public final class StateMachineNode extends AnimNode {
         s.started = false;
         s.transitionCount = 0;
         Arrays.fill(s.stateTime, 0f);
-        if (s.resumed != null) {
-            Arrays.fill(s.resumed, false);
-        }
         if (s.lastEntry != null) {
             // far enough in the past that a de-bounce cannot block the first entry into a state: a fresh machine has
             // never been anywhere, and "never" must not read as "just now"
@@ -530,10 +515,13 @@ public final class StateMachineNode extends AnimNode {
             if (tr.minTimeBeforeReentry >= 0f && s.clock - s.lastEntry[tr.target] < tr.minTimeBeforeReentry) {
                 continue;
             }
+            // a looping player opens the exit time on the frame each lap crosses it; one that plays once keeps it open
+            // from the crossing on, so a rule false on that frame ("and the button is pressed") can still fire later,
+            // and a state resumed already past its point (Unreal's bAlreadyActive) still leaves by it
             if (tr.hasExitTime) {
                 if (relevantPlayer == null
                         || !(relevantPlayer.crossedExitTime(instance, tr.exitTime)
-                                || s.resumed[cur] && relevantPlayer.pastExitTime(instance, tr.exitTime))) {
+                                || relevantPlayer.pastExitTime(instance, tr.exitTime))) {
                     continue;
                 }
             }
@@ -583,7 +571,6 @@ public final class StateMachineNode extends AnimNode {
         if (!resumed) {
             sm.states[target].poseRoot.initializeSubtree(instance);
         }
-        s.resumed[target] = resumed;
         s.stateTime[target] = 0f;
         s.lastEntry[target] = s.clock;
         instance.pushEvent(new GraphEvent(GraphEvent.Kind.STATE_ENTER, sm.states[target].name));

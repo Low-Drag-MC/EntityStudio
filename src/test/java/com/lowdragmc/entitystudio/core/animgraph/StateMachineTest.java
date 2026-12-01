@@ -218,6 +218,58 @@ public class StateMachineTest {
         assertFalse(SequencePlayerNode.crossedExit(0.95f, 1.85f, 0.9f, 1f, true));
     }
 
+    /** "At 90% and the button is pressed": pressed after the playhead went by 90% still takes the next attack. */
+    @Test
+    void aPlayOnceStateKeepsItsExitTimeOpenForARuleThatTurnsTrueLater() {
+        IRGraph ir = machine(
+                new String[][] {{"Attack", "attack"}, {"Next", "next"}},
+                new T[] {
+                    new T(
+                            "Attack",
+                            "Next",
+                            varRule("pressed"),
+                            opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))
+                },
+                new Object[][] {{"pressed", VarType.BOOL}});
+        AnimGraphInstance inst =
+                instance(ir, constX("attack", "spine", 1f, 1f, false), constX("next", "spine", 2f, 1f, true));
+
+        inst.update(0.5f);
+        inst.update(0.45f); // 0.5 → 0.95: crosses 0.9 with the button up
+        assertEquals("Attack", inst.activeStateName());
+        inst.update(0.5f); // the clip has ended and holds its last frame
+        assertEquals("Attack", inst.activeStateName());
+
+        inst.setBool(inst.paramIndex("pressed"), true);
+        inst.update(0.05f);
+        assertEquals("Next", inst.activeStateName());
+        assertEquals(2f, spineX(inst), EPS);
+    }
+
+    /** A looping state keeps the crossing rule: a rule true between two laps' crossings waits for the next one. */
+    @Test
+    void aLoopingStateOpensItsExitTimeOnlyOnTheFrameEachLapCrossesIt() {
+        IRGraph ir = machine(
+                new String[][] {{"Idle", "idle"}, {"Walk", "walk"}},
+                new T[] {
+                    new T(
+                            "Idle",
+                            "Walk",
+                            varRule("pressed"),
+                            opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))
+                },
+                new Object[][] {{"pressed", VarType.BOOL}});
+        AnimGraphInstance inst = instance(ir, stateClips());
+
+        inst.update(0.5f);
+        inst.update(0.45f); // crosses 0.9 with the button up
+        inst.setBool(inst.paramIndex("pressed"), true);
+        inst.update(0.5f); // 0.95 → 1.45: no crossing
+        assertEquals("Idle", inst.activeStateName());
+        inst.update(0.5f); // 1.45 → 1.95: the second lap's 1.9
+        assertEquals("Walk", inst.activeStateName());
+    }
+
     @Test
     void priorityOrderPicksLowestNumberFirst() {
         IRGraph ir = machine(

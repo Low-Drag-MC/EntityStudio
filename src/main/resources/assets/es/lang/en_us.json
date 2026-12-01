@@ -450,7 +450,7 @@
   "kg.node.es.node.rule_result.option.curve.tooltip": "The shape of the crossing. Linear is even; the eased ones spend longer near the ends.",
   "kg.node.es.node.rule_result.option.blendProfile.tooltip": "Per-bone speeds for the crossing, so the legs can arrive before the arms do.",
   "kg.node.es.node.rule_result.option.priority.tooltip": "When several rules out of one state are true on the same frame, the lowest number is checked first and wins; equal numbers go in the order they were wired.",
-  "kg.node.es.node.rule_result.option.hasExitTime.tooltip": "Also require the source animation to have reached Exit Time - the way to say 'only between swings', not mid-swing.",
+  "kg.node.es.node.rule_result.option.hasExitTime.tooltip": "Also require the source animation to have reached Exit Time - the way to say 'only between swings', not mid-swing. A clip that plays once stays past it, so the rule may come true on any frame after; a looping clip passes it once a lap, and the rule must be true on that frame.",
   "kg.node.es.node.rule_result.option.exitTime.tooltip": "How far through the source clip the transition becomes allowed, 0 to 1.",
   "kg.node.es.node.rule_result.option.minTimeBeforeReentry.tooltip": "Seconds that must pass after the target state was last entered before this transition may be taken again; negative is no such rule. The cure for two states flickering between each other.",
   "kg.node.es.node.rule_result.option.disabled.tooltip": "Switches the transition off without deleting it or its rule.",
