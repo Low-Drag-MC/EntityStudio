@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -417,6 +418,34 @@ public class LooseGameplayCueGameTest {
         } finally {
             GameplayCueManager.unregister(added);
             GameplayCueManager.unregister(executed);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A cue node run on a client for a body with an Ability System does nothing — its server sends the body's cues —
+     * and says so in the log, once per node, where it used to say nothing. The cue is not played on the copy either.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCueNodeOnAClientsBodyWithAnAbilitySystemSaysItDidNothing(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.lcgt.client_node");
+        Recording notify = new Recording();
+        GameplayCueManager.register(tag, notify);
+        try {
+            Copy client = loaded(new Copy(false));
+            GameplayCueLibrary.executeGameplayCueOnActor(client.owner(), tag, null);
+            GameplayCueLibrary.addGameplayCueOnActor(client.owner(), tag, null);
+            GameplayCueLibrary.removeGameplayCueOnActor(client.owner(), tag, null);
+            assertEq(helper, "nothing played on the client's copy", List.of(), notify.take());
+            for (String node : List.of(
+                    "Execute GameplayCue On Actor (Burst)",
+                    "Add GameplayCue On Actor (Looping)",
+                    "Remove GameplayCue On Actor (Looping)")) {
+                assertTrue(helper, "⭐ said for " + node, WarnOnce.said("cue-on-actor-client-" + node));
+            }
+        } finally {
+            GameplayCueManager.unregister(tag);
         }
         helper.succeed();
     }

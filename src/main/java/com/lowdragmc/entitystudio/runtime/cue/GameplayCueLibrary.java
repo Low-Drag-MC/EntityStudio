@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
@@ -38,7 +39,19 @@ public final class GameplayCueLibrary {
             GameplayCueManager.executeNonReplicated(actor, gameplayCueTag, told);
         } else if (system.isAuthority()) {
             system.executeGameplayCue(gameplayCueTag, told);
+        } else {
+            notOnAClient("Execute GameplayCue On Actor (Burst)", gameplayCueTag);
         }
+    }
+
+    /** Said once per node: a cue asked for on a client, of a body whose cues its server sends. */
+    private static void notOnAClient(String node, @Nullable GameplayTag tag) {
+        WarnOnce.warn(
+                "cue-on-actor-client-" + node,
+                "{} ran on a client for a body with an Ability System ('{}'): it does nothing there. Run it on the "
+                        + "server, which sends the cue to every client",
+                node,
+                tag == null ? "" : tag.name());
     }
 
     /**
@@ -61,6 +74,8 @@ public final class GameplayCueLibrary {
             GameplayCueManager.addNonReplicated(actor, gameplayCueTag, told);
         } else if (system.isAuthority()) {
             system.addGameplayCue(gameplayCueTag, told);
+        } else {
+            notOnAClient("Add GameplayCue On Actor (Looping)", gameplayCueTag);
         }
     }
 
@@ -83,6 +98,8 @@ public final class GameplayCueLibrary {
                     actor, gameplayCueTag, parameters == null ? GameplayCueParameters.NONE : parameters);
         } else if (system.isAuthority()) {
             system.removeGameplayCue(gameplayCueTag);
+        } else {
+            notOnAClient("Remove GameplayCue On Actor (Looping)", gameplayCueTag);
         }
     }
 
