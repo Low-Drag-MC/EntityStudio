@@ -714,6 +714,9 @@ public final class AnimGraphGameTest {
                 Map.entry("filters", "expanded into a per-bone weight table at bind time"),
                 Map.entry("masks", "the same, from named Blend Mask assets"),
                 Map.entry("blendMode", "chooses which of those two tables is built"),
+                Map.entry(
+                        "curveBlendOption",
+                        "baked into the compiled node; Unreal's CurveBlendOption has no pin metadata either"),
                 Map.entry("meshSpace", "decides which compiled node is built"),
                 Map.entry("duration", "a transition's own property, baked into the compiled transition"),
                 Map.entry("hasExitTime", "the same"),
