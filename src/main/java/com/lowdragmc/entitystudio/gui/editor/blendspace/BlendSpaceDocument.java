@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * The edit-time form of a {@link BlendSpace}: mutable, so samples can be dragged around, while the
@@ -62,6 +63,32 @@ public class BlendSpaceDocument {
             smoothingType = axis.smoothing().type();
             dampingRatio = axis.smoothing().dampingRatio();
             maxSpeed = axis.smoothing().maxSpeed();
+        }
+
+        void copyFrom(Axis axis) {
+            name = axis.name;
+            min = axis.min;
+            max = axis.max;
+            divisions = axis.divisions;
+            snap = axis.snap;
+            wrapInput = axis.wrapInput;
+            smoothingTime = axis.smoothingTime;
+            smoothingType = axis.smoothingType;
+            dampingRatio = axis.dampingRatio;
+            maxSpeed = axis.maxSpeed;
+        }
+
+        boolean sameAs(Axis axis) {
+            return Objects.equals(name, axis.name)
+                    && min == axis.min
+                    && max == axis.max
+                    && divisions == axis.divisions
+                    && snap == axis.snap
+                    && wrapInput == axis.wrapInput
+                    && smoothingTime == axis.smoothingTime
+                    && smoothingType == axis.smoothingType
+                    && dampingRatio == axis.dampingRatio
+                    && maxSpeed == axis.maxSpeed;
         }
 
         /** The asset form. The range is repaired here so a half-typed axis cannot throw. */
@@ -202,6 +229,45 @@ public class BlendSpaceDocument {
             document.samples.add(new Sample(sample.clipName(), sample.x(), sample.y()));
         }
         return document;
+    }
+
+    /**
+     * Everything the editor edits, for its undo. Not {@link #toAsset}: that drops a 1D space's vertical axis, which is
+     * kept so switching back to 2D restores it. The preview subject is a view setting and stays out.
+     */
+    public BlendSpaceDocument copy() {
+        BlendSpaceDocument copy = new BlendSpaceDocument(name);
+        copy.restore(this);
+        return copy;
+    }
+
+    /** Takes on what {@link #copy} kept. The samples are new objects. */
+    public void restore(BlendSpaceDocument from) {
+        name = from.name;
+        twoDimensional = from.twoDimensional;
+        axisX.copyFrom(from.axisX);
+        axisY.copyFrom(from.axisY);
+        samples.clear();
+        for (Sample sample : from.samples) {
+            samples.add(new Sample(sample.clipRef, sample.x, sample.y));
+        }
+    }
+
+    public boolean sameAs(BlendSpaceDocument other) {
+        if (!Objects.equals(name, other.name)
+                || twoDimensional != other.twoDimensional
+                || !axisX.sameAs(other.axisX)
+                || !axisY.sameAs(other.axisY)
+                || samples.size() != other.samples.size()) {
+            return false;
+        }
+        for (int i = 0; i < samples.size(); i++) {
+            Sample a = samples.get(i), b = other.samples.get(i);
+            if (!Objects.equals(a.clipRef, b.clipRef) || a.x != b.x || a.y != b.y) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Snapshot for binding/saving. Ranges are repaired here so a half-typed axis cannot throw. */

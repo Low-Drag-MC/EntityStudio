@@ -44,6 +44,26 @@ class BlendSpaceDocumentTest {
         assertEquals(original.sampleCount(), saved.sampleCount());
     }
 
+    /** The editor's undo keeps a copy and restores it: a 1D space's vertical axis included, the samples new objects. */
+    @Test
+    void aCopyRestoresWhatWasEdited() {
+        BlendSpaceDocument document = BlendSpaceDocument.fromAsset(directional());
+        document.setTwoDimensional(false);
+        BlendSpaceDocument before = document.copy();
+        assertTrue(before.sameAs(document));
+        BlendSpaceDocument.Sample moved = document.samples().getFirst();
+        moved.x = 300f;
+        document.axisY().setMaxSpeed(5f);
+        document.addSample("idle", 0f, 0f);
+        assertFalse(before.sameAs(document));
+        document.restore(before);
+        assertTrue(before.sameAs(document));
+        assertEquals(2, document.samples().size());
+        assertEquals(600f, document.samples().getFirst().x, 0f);
+        assertEquals(120f, document.axisY().maxSpeed(), 0f);
+        assertFalse(document.samples().contains(moved));
+    }
+
     @Test
     void editsReachTheSavedAsset() {
         BlendSpaceDocument document = BlendSpaceDocument.fromAsset(directional());

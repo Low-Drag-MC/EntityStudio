@@ -51,6 +51,7 @@
   "es.blendspace.sample_x": "X",
   "es.blendspace.sample_y": "Y",
   "es.blendspace.delete_sample": "Delete Sample",
+  "es.blendspace.history.edit": "Edit Blend Space",
   "es.blendspace.sample.no_clip": "<clip>",
   "es.blendspace.canvas_hint": "Drag: preview point  |  Drag a sample: move it  |  Ctrl: scrub over a sample",
   "es.node.option.blend_space": "Blend Space",

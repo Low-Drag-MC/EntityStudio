@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -38,6 +39,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
@@ -64,6 +66,8 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
@@ -132,6 +136,7 @@ public class BlendSpaceEditorView extends View {
         this.document = document;
         this.onSaved = onSaved;
         this.writable = writable;
+        this.committed = document.copy();
         this.previewBlueprint = buildPreviewBlueprint();
         this.preview = new AnimPreviewPanel(previewBlueprint);
         // the resolver has to be on the component BEFORE its first compile, otherwise the blend
@@ -382,6 +387,7 @@ public class BlendSpaceEditorView extends View {
     // ---- live wiring
 
     private void tick() {
+        commitPendingEdit();
         var driver = preview.driver();
         if (driver == null) {
             return;
@@ -694,27 +700,11 @@ public class BlendSpaceEditorView extends View {
                 ClipResource.INSTANCE,
                 Clip.class,
                 name -> Icons.FILE));
-        group.addConfigurator(new NumberConfigurator(
-                        "es.blendspace.sample_x",
-                        () -> sample.x,
-                        value -> {
-                            sample.x = value.floatValue();
-                            onLayoutEdited();
-                        },
-                        sample.x,
-                        false)
-                .setWheel(0.1f));
+        group.addConfigurator(
+                coordinateRow("es.blendspace.sample_x", () -> sample.x, value -> sample.x = value, document::snapX));
         if (document.isTwoDimensional()) {
-            group.addConfigurator(new NumberConfigurator(
-                            "es.blendspace.sample_y",
-                            () -> sample.y,
-                            value -> {
-                                sample.y = value.floatValue();
-                                onLayoutEdited();
-                            },
-                            sample.y,
-                            false)
-                    .setWheel(0.1f));
+            group.addConfigurator(coordinateRow(
+                    "es.blendspace.sample_y", () -> sample.y, value -> sample.y = value, document::snapY));
         }
         group.addConfigurator(
                 ConfiguratorLayouts.shrinkLabel(new ButtonConfigurator("es.blendspace.delete_sample", click -> {
@@ -775,6 +765,73 @@ public class BlendSpaceEditorView extends View {
                 .show(getModularUI());
     }
 
+    /**
+     * A sample's coordinate typed in: taken as typed while the field has the keys, then put on the axis's range and
+     * grid when it lets go, where a drag on the grid would have put it. Placing it on every keystroke would rewrite
+     * "0." to "0.0" mid-word.
+     */
+    private NumberConfigurator coordinateRow(
+            String key, Supplier<Float> get, Consumer<Float> set, Function<Float, Float> place) {
+        NumberConfigurator row = new NumberConfigurator(
+                key,
+                get::get,
+                value -> {
+                    set.accept(value.floatValue());
+                    onLayoutEdited();
+                },
+                get.get(),
+                false);
+        row.setWheel(0.1f);
+        row.textField.addEventListener(UIEvents.BLUR, e -> {
+            float placed = place.apply(get.get());
+            if (placed != get.get()) {
+                row.textField.setText(String.valueOf(placed), true);
+            }
+        });
+        return row;
+    }
+
+    // ---- history: the whole document before and after each edit, as the clip editor keeps it
+
+    /** The document as of the last history entry. */
+    private BlendSpaceDocument committed;
+
+    /** Something changed since {@link #committed}; recorded once the mouse is up, so a drag is one entry. */
+    private boolean editPending;
+
+    private void commitPendingEdit() {
+        if (!editPending || isMouseDown(0)) {
+            return;
+        }
+        editPending = false;
+        BlendSpaceDocument now = document.copy();
+        if (now.sameAs(committed)) {
+            return;
+        }
+        BlendSpaceDocument before = committed;
+        committed = now;
+        Editor editor = getEditor();
+        if (editor != null) {
+            // execute = false: the edit already happened, this only records how to get back
+            editor.historyView.pushHistory(
+                    Component.translatable("es.blendspace.history.edit"),
+                    EditAction.of(() -> applyState(now), () -> applyState(before)),
+                    null,
+                    false);
+        }
+    }
+
+    private void applyState(BlendSpaceDocument state) {
+        document.restore(state);
+        committed = document.copy();
+        // the samples are new objects, so nothing may keep pointing at an old one
+        selectedSample = null;
+        canvas.selectSample(null);
+        onLayoutEdited();
+        editPending = false;
+        rebuildDetails();
+    }
+
     public void save() {
         if (!writable) {
             return;
@@ -792,6 +849,7 @@ public class BlendSpaceEditorView extends View {
         if (!writable) {
             return;
         }
+        editPending = true;
         dirty = true;
         saveButton.setActive(true);
     }

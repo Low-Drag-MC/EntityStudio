@@ -51,6 +51,7 @@
   "es.blendspace.sample_x": "X",
   "es.blendspace.sample_y": "Y",
   "es.blendspace.delete_sample": "删除样本",
+  "es.blendspace.history.edit": "编辑混合空间",
   "es.blendspace.sample.no_clip": "<片段>",
   "es.blendspace.canvas_hint": "拖动：预览点  |  拖动样本：移动样本  |  Ctrl：在样本上也拖动预览点",
   "es.node.option.blend_space": "混合空间",
