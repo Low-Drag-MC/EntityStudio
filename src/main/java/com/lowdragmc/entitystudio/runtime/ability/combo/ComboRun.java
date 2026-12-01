@@ -231,10 +231,9 @@ public final class ComboRun implements AbilityTask {
             end(true, false);
             return;
         }
-        // the ability's own Cost and Cooldown, paid once for the whole combo as it starts, as an ability's graph
-        // commits
-        // on activating: in the activation's own window already, on either side. A commit that cannot go through
-        // cancels it, as Commit Ability's false ends an ability
+        // the ability's own Cost and Cooldown, paid once for the whole combo as it starts, as an ability's
+        // graph commits on activating: in the activation's own window already, on either side. A commit that
+        // cannot go through cancels it, as Commit Ability's false ends an ability
         if (commits && !run.commitAbility()) {
             end(true, false);
             return;
