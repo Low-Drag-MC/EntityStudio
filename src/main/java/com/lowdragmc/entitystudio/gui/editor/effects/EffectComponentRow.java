@@ -15,14 +15,23 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -435,14 +444,7 @@ public class EffectComponentRow {
                         (r, v) -> r.icon = v);
             }
             case EffectComponents.ApplyVanillaMobEffect.KIND -> {
-                text(
-                        rows,
-                        "es.effect.component_text",
-                        "es.effect.component_text.tips",
-                        get,
-                        set,
-                        r -> r.text,
-                        (r, v) -> r.text = v);
+                rows.addConfigurator(mobEffectPicker(get, set));
                 rows.addConfigurator(new NumberConfigurator(
                                 "es.effect.amplifier",
                                 () -> get.get().amplifier,
@@ -619,6 +621,46 @@ public class EffectComponentRow {
                         },
                         true)
                 .setTips(tipKey));
+    }
+
+    /**
+     * The status effect Apply Vanilla Mob Effect puts on, picked from every one registered (Minecraft's and other
+     * mods'), by its name and its id. Stored as the id, as before; one no longer registered is still shown as itself.
+     */
+    private static Configurator mobEffectPicker(Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
+        // listed here, on the render thread, before the search asks on a thread of its own
+        List<String> ids = BuiltInRegistries.MOB_EFFECT.keySet().stream()
+                .map(ResourceLocation::toString)
+                .sorted()
+                .toList();
+        Map<String, String> names = new HashMap<>();
+        for (String id : ids) {
+            MobEffect effect = BuiltInRegistries.MOB_EFFECT.get(ResourceLocation.parse(id));
+            names.put(id, effect == null ? id : effect.getDisplayName().getString() + "  (" + id + ")");
+        }
+        SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
+                "es.effect.mob_effect",
+                () -> get.get().text,
+                value -> {
+                    get.get().text = value == null ? "" : value;
+                    set.accept(get.get());
+                },
+                "",
+                true,
+                (word, results) -> {
+                    String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
+                    for (String id : ids) {
+                        if (needle.isEmpty()
+                                || names.get(id).toLowerCase(Locale.ROOT).contains(needle)) {
+                            results.accept(id);
+                        }
+                    }
+                },
+                id -> id == null || id.isEmpty() ? "" : names.getOrDefault(id, id),
+                UIElementProvider.text(id -> Component.literal(id == null ? "" : names.getOrDefault(id, id))));
+        picker.searchComponent.getSearchStyle().scrollerViewHeight(120f);
+        picker.setTips("es.effect.mob_effect.tips");
+        return picker;
     }
 
     private static void text(
