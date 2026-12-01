@@ -133,6 +133,9 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     static final class State {
         float prevRaw;
         float raw;
+        /** The last update's play rate was negative: the exit time is measured from the clip's end. */
+        boolean backwards;
+
         float lastWeight;
         boolean justReset;
         Clip clip; // null when the clip is unresolved
@@ -255,6 +258,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         boolean placed = s.justReset;
         s.justReset = false;
         float rate = playRate.eval(instance);
+        s.backwards = rate < 0f;
         float step = dt * rate;
         if (syncGroup >= 0) {
             boolean inStep = s.markerSynced && instance.frame() - s.updatedFrame <= 1;
@@ -289,7 +293,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             }
         }
         float from = s.raw;
-        float prev = placed ? s.raw - 1e-4f : s.raw;
+        // a hair behind the start in the direction of play, so a crossing at the very start is still one
+        float prev = placed ? s.raw - (s.backwards ? -1e-4f : 1e-4f) : s.raw;
         boolean loop = effectiveLoop(instance, clip);
         float raw = s.raw + step;
         if (!loop) {
@@ -560,8 +565,8 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Exit-time window check on this player's raw times: did this frame cross
-     * {@code exitNorm × duration} or a loop-equivalent of it?
+     * Exit-time window check: did this frame cross {@code exitNorm × duration} or a loop-equivalent of it, in time
+     * played — measured from the end for a player running backwards ({@link #played}).
      */
     @Override
     public boolean crossedExitTime(AnimGraphInstance instance, float exitNorm) {
@@ -570,7 +575,13 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (clip == null) {
             return false;
         }
-        return crossedExit(s.prevRaw, s.raw, exitNorm, clip.duration(), effectiveLoop(instance, clip));
+        float duration = clip.duration();
+        return crossedExit(
+                played(s, s.prevRaw, duration),
+                played(s, s.raw, duration),
+                exitNorm,
+                duration,
+                effectiveLoop(instance, clip));
     }
 
     @Override
@@ -580,7 +591,18 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         if (clip == null || effectiveLoop(instance, clip)) {
             return false;
         }
-        return s.raw >= (double) exitNorm * clip.duration();
+        return played(s, s.raw, clip.duration()) >= (double) exitNorm * clip.duration();
+    }
+
+    /**
+     * How far a raw time is through the clip in the direction it plays: the time itself forwards, the time left to its
+     * start backwards — so an exit time of 0.9 on a clip played from its end is reached near its start.
+     *
+     * @implNote Unreal's {@code GetCurrentAssetTimePlayRateAdjusted} ({@code AnimNode_SequencePlayer.cpp:29-38}):
+     *     {@code EffectivePlayrate < 0 ? Length - InternalTimeAccumulator : InternalTimeAccumulator}.
+     */
+    private static float played(State s, float raw, float duration) {
+        return s.backwards ? duration - raw : raw;
     }
 
     public static boolean crossedExit(float prevRaw, float raw, float exitNorm, float duration, boolean loop) {

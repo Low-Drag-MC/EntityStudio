@@ -84,13 +84,19 @@ public class StateMachineTest {
      * transitions, plus variables (name → type).
      */
     private static IRGraph machine(String[][] states, T[] transitions, Object[][] variables) {
+        return machine(states, transitions, variables, Map.of());
+    }
+
+    /** The same, with some states' bodies given whole (by state name) instead of a plain player of their clip. */
+    private static IRGraph machine(
+            String[][] states, T[] transitions, Object[][] variables, Map<String, IRGraph> bodies) {
         GB sm = new GB(IRGraph.STATE_MACHINE);
         IRNode entry = sm.add(NodeTypeIds.ENTRY);
         Map<String, IRNode> stateNodes = new LinkedHashMap<>();
         for (String[] state : states) {
             IRNode node = sm.add(NodeTypeIds.STATE, opts("name", state[0]));
             stateNodes.put(state[0], node);
-            sm.nest(node.id().toString(), clipBody(state[1]));
+            sm.nest(node.id().toString(), bodies.getOrDefault(state[0], clipBody(state[1])));
         }
         sm.wire(entry, "out", stateNodes.get(states[0][0]), "in");
         int ruleKey = 0;
@@ -244,6 +250,35 @@ public class StateMachineTest {
         inst.update(0.05f);
         assertEquals("Next", inst.activeStateName());
         assertEquals(2f, spineX(inst), EPS);
+    }
+
+    /**
+     * A clip played backwards from its end reaches its exit time near its start, as Unreal measures the time played in
+     * the direction of the play rate ({@code GetCurrentAssetTimePlayRateAdjusted}). It used to stand past 0.9 on its
+     * first frame and leave at once, unplayed.
+     */
+    @Test
+    void aPlayOnceStatePlayedBackwardsReachesItsExitTimeNearTheClipsStart() {
+        GB body = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = body.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode player = body.add(
+                NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "sheathe", "pin.playRate", -1f, "startPosition", 1f));
+        body.wire(player, "pose", out, "result");
+        IRGraph ir = machine(
+                new String[][] {{"Sheathe", "sheathe"}, {"Idle", "idle"}},
+                new T[] {new T("Sheathe", "Idle", null, opts("duration", 0f, "hasExitTime", true, "exitTime", 0.9f))},
+                new Object[][] {},
+                Map.of("Sheathe", body.build()));
+        AnimGraphInstance inst =
+                instance(ir, linearX("sheathe", "spine", 0f, 10f, 1f, false), constX("idle", "spine", 1f, 1f, true));
+
+        inst.update(0.05f); // 1.0 → 0.95: a twentieth played
+        assertEquals("Sheathe", inst.activeStateName());
+        assertEquals(9.5f, spineX(inst), EPS, "and playing backwards");
+        inst.update(0.8f); // → 0.15: 0.85 played
+        assertEquals("Sheathe", inst.activeStateName());
+        inst.update(0.1f); // → 0.05: 0.95 played, past 0.9
+        assertEquals("Idle", inst.activeStateName());
     }
 
     /** A looping state keeps the crossing rule: a rule true between two laps' crossings waits for the next one. */
