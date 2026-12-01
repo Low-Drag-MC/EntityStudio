@@ -19,6 +19,7 @@ import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Locale;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
 
@@ -36,8 +37,9 @@ import org.joml.Vector2f;
  * bars where the frame is another shape, because that is the picture the camera fills. Two things beyond Unreal's:
  * <ul>
  *   <li>Third or first person: Minecraft plays in both, and an arm is a third-person thing (a spring arm folds away
- *       in first person, and a camera with no arm hangs off vanilla's own in third). A switch for a camera used for
- *       any perspective, the only kind that looks different in the two; one for a single perspective says which. When
+ *       in first person, and a camera with no arm hangs off vanilla's own in third). A switch for a camera used in
+ *       third person, between behind and in front (the game's second F5, the camera turned round), and for one used
+ *       for any perspective, through all three; one for first person only says so. When
  *       another camera of the prefab is the one looked through in the perspective shown ({@link
  *       CameraComponent#inChargeIn}), a line says so in the picture's place, as the game would never show it.</li>
  *   <li>The field of view says whether it is the camera's or the player's own: a camera with no opinion renders at
@@ -50,7 +52,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
     public static final String KIND = "es.overlay.camera_preview";
     /** The picture, for a test. */
     public static final String PREVIEW_ID = "es_camera_preview";
-    /** The third / first person switch, for a test. */
+    /** The perspective switch, for a test. */
     public static final String PERSPECTIVE_ID = "es_camera_preview_perspective";
     /** The field-of-view caption, for a test. */
     public static final String FOV_ID = "es_camera_preview_fov";
@@ -84,15 +86,17 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
 
     @Override
     public UIElement create(CameraComponent camera, ESObject owner, OverlayContext context) {
-        // the switch's own state, for a camera that serves both perspectives; one for a single perspective shows it
-        boolean[] chosen = {false};
-        BooleanSupplier firstPerson = () -> switch (camera.perspective) {
-            case FIRST_PERSON -> true;
-            case THIRD_PERSON -> false;
-            case ANY -> chosen[0];
-        };
+        // the switch's own state; what the camera is for decides which of it shows (see shownOf)
+        ViewPerspective[] chosen = {ViewPerspective.THIRD_PERSON_BACK};
+        Supplier<ViewPerspective> shownView = () -> shownOf(camera.perspective, chosen[0]);
+        BooleanSupplier firstPerson = () -> shownView.get() == ViewPerspective.FIRST_PERSON;
         CameraView view = new CameraView();
-        ScenePreview picture = new ScenePreview(context, () -> camera.restView(!firstPerson.getAsBoolean(), view))
+        ScenePreview picture = new ScenePreview(
+                        context,
+                        () -> camera.restView(
+                                !firstPerson.getAsBoolean(),
+                                shownView.get() == ViewPerspective.THIRD_PERSON_FRONT,
+                                view))
                 // first person as the game draws it (doc 67): the body's first-person objects, its layer at the
                 // camera's first-person field of view, Minecraft's 70 when that says nothing
                 .lookingOutOfTheBody(
@@ -134,14 +138,11 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         coverLabel.style(style -> style.backgroundTexture(new ColorRectTexture(LETTERBOX)));
         coverLabel.setDisplay(false);
 
-        // a switch only for a camera that serves both perspectives; one for a single perspective just says which
+        // a switch for a camera that looks different in more than one view; one for first person just says so. On in
+        // the game's F5 order: first person, behind, in front
         Button perspective = new Button();
-        perspective.setText(perspectiveKey(firstPerson.getAsBoolean()), true);
-        perspective.setOnClick(e -> {
-            if (camera.perspective == PerspectiveFilter.ANY) {
-                chosen[0] = !chosen[0];
-            }
-        });
+        perspective.setText(perspectiveKey(shownView.get()), true);
+        perspective.setOnClick(e -> chosen[0] = nextOf(camera.perspective, shownView.get()));
         perspective.setId(PERSPECTIVE_ID);
         perspective.layout(l -> {
             l.height(FOOTER);
@@ -198,31 +199,37 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         float[] fitted = {-1f, -1f};
         String[] said = {""};
         String[] covered = {""};
-        boolean[] shown = {!firstPerson.getAsBoolean()};
+        ViewPerspective[] shown = {null};
         Runnable follow = () -> {
             // the camera's perspective can be changed in the inspector while this is up
-            boolean now = firstPerson.getAsBoolean();
-            if (now != shown[0]) {
-                shown[0] = now;
-                perspective.setText(perspectiveKey(now), true);
-                fixedPerspective.setText(perspectiveKey(now), true);
+            ViewPerspective nowView = shownView.get();
+            boolean now = nowView == ViewPerspective.FIRST_PERSON;
+            if (nowView != shown[0]) {
+                shown[0] = nowView;
+                perspective.setText(perspectiveKey(nowView), true);
+                fixedPerspective.setText(perspectiveKey(nowView), true);
             }
-            boolean both = camera.perspective == PerspectiveFilter.ANY;
-            perspective.setDisplay(both);
-            fixedPerspective.setDisplay(!both);
-            String cover = coverText(camera, owner, now);
+            boolean switchable = camera.perspective != PerspectiveFilter.FIRST_PERSON;
+            perspective.setDisplay(switchable);
+            fixedPerspective.setDisplay(!switchable);
+            String cover = coverText(camera, owner, nowView);
             if (!cover.equals(covered[0])) {
                 covered[0] = cover;
                 coverLabel.setText(cover, false);
             }
             stage.setDisplay(cover.isEmpty());
             coverLabel.setDisplay(!cover.isEmpty());
-            float aspect = ScenePreview.gameAspect();
+            float window = ScenePreview.gameAspect();
             float roomWidth = stage.getSizeWidth();
             float roomHeight = stage.getSizeHeight();
             if (roomWidth > 0f && roomHeight > 0f) {
-                float width = Math.min(roomWidth, roomHeight * aspect);
-                float height = width / aspect;
+                float windowWidth = Math.min(roomWidth, roomHeight * window);
+                float windowHeight = windowWidth / window;
+                // a camera constraining its aspect ratio: its film inside the window's shape, the rest bars, as the
+                // game draws it; the lens's angle spans the film's height there too
+                float film = camera.filmAspect();
+                float width = windowWidth * CameraView.pictureWidth(film, window);
+                float height = windowHeight * CameraView.pictureHeight(film, window);
                 if (Math.abs(fitted[0] - width) > 0.5f || Math.abs(fitted[1] - height) > 0.5f) {
                     fitted[0] = width;
                     fitted[1] = height;
@@ -263,8 +270,31 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         return new Vector2f(96f, MIN_HEIGHT + GAP + FOOTER);
     }
 
-    private static String perspectiveKey(boolean firstPerson) {
-        return firstPerson ? "es.overlay.camera_preview.first_person" : "es.overlay.camera_preview.third_person";
+    /** The view shown for what a camera is for: first person only, behind or in front, or any of the three. */
+    private static ViewPerspective shownOf(PerspectiveFilter filter, ViewPerspective chosen) {
+        return switch (filter) {
+            case FIRST_PERSON -> ViewPerspective.FIRST_PERSON;
+            case THIRD_PERSON ->
+                chosen == ViewPerspective.THIRD_PERSON_FRONT ? chosen : ViewPerspective.THIRD_PERSON_BACK;
+            case ANY -> chosen;
+        };
+    }
+
+    private static ViewPerspective nextOf(PerspectiveFilter filter, ViewPerspective now) {
+        return switch (now) {
+            case FIRST_PERSON -> ViewPerspective.THIRD_PERSON_BACK;
+            case THIRD_PERSON_BACK -> ViewPerspective.THIRD_PERSON_FRONT;
+            default ->
+                filter == PerspectiveFilter.ANY ? ViewPerspective.FIRST_PERSON : ViewPerspective.THIRD_PERSON_BACK;
+        };
+    }
+
+    private static String perspectiveKey(ViewPerspective shown) {
+        return switch (shown) {
+            case FIRST_PERSON -> "es.overlay.camera_preview.first_person";
+            case THIRD_PERSON_FRONT -> "es.overlay.camera_preview.third_person_front";
+            default -> "es.overlay.camera_preview.third_person";
+        };
     }
 
     /** Whether the caption fits its box as it is now laid out. */
@@ -293,9 +323,8 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
      * What stands in for the picture when this camera is not the one looked through in the perspective shown — another
      * of the prefab's is — or empty when it is.
      */
-    private static String coverText(CameraComponent camera, ESObject owner, boolean firstPerson) {
-        CameraComponent inCharge = CameraComponent.inChargeIn(
-                owner.root(), firstPerson ? ViewPerspective.FIRST_PERSON : ViewPerspective.THIRD_PERSON_BACK);
+    private static String coverText(CameraComponent camera, ESObject owner, ViewPerspective shown) {
+        CameraComponent inCharge = CameraComponent.inChargeIn(owner.root(), shown);
         // none at all only for the tick a camera is switched off, which closes this overlay: its picture is left up
         ESObject other = inCharge == null || inCharge == camera ? null : inCharge.owner();
         if (other == null) {
@@ -303,7 +332,7 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         }
         return Component.translatable(
                         "es.overlay.camera_preview.not_in_charge",
-                        Component.translatable(perspectiveKey(firstPerson)),
+                        Component.translatable(perspectiveKey(shown)),
                         other.name())
                 .getString();
     }

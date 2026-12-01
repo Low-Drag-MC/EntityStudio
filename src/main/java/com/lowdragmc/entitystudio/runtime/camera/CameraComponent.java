@@ -562,7 +562,14 @@ public class CameraComponent extends ESComponent {
      * actor.
      */
     public CameraView restView(boolean detached, CameraView dest) {
-        return inPrefabSpace(view(restViewer(tree(), detached, this), dest));
+        return restView(detached, false, dest);
+    }
+
+    /** The same, from the front when {@code reversed}: the game's second F5 view. */
+    public CameraView restView(boolean detached, boolean reversed, CameraView dest) {
+        CameraViewer viewer = restViewer(tree(), detached, this);
+        viewer.reversed = reversed;
+        return inPrefabSpace(view(viewer, dest));
     }
 
     /**

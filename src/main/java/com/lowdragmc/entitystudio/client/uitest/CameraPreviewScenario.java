@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.prefab.CameraOverlay;
+import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportOverlays;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
@@ -40,6 +41,7 @@ public class CameraPreviewScenario implements UIScenario {
 
     private static final String PREFAB = "es.cp_prefab";
     private static final String BEFORE = "es.cp_before";
+    private static final String BEHIND = "es.cp_behind";
     private static final String ANY = "AnyCamera";
     private static final String HEAD = "HeadCamera";
 
@@ -107,6 +109,53 @@ public class CameraPreviewScenario implements UIScenario {
                                     && shown(ctx, CameraOverlay.PREVIEW_ID)
                                     && !shown(ctx, CameraOverlay.COVER_ID));
             g.screenshot("cp_01_any_third_person");
+            // Constrain Aspect Ratio: the film's shape inside the window's, bars around it, as the game draws it
+            g.step("constrain it to a square film", ctx -> {
+                CameraComponent any = camera(ctx, ANY);
+                any.constrainAspectRatio = true;
+                any.sensorWidth = 14f;
+                any.sensorHeight = 14f;
+            });
+            g.timeoutMs(3_000).waitUntil("⭐ its picture square", ctx -> {
+                UIElement picture = one(ctx, CameraOverlay.PREVIEW_ID);
+                ctx.log("picture " + picture.getSizeWidth() + " x " + picture.getSizeHeight());
+                return picture.getSizeHeight() > 0f
+                        && Math.abs(picture.getSizeWidth() / picture.getSizeHeight() - 1f) < 0.05f;
+            });
+            g.screenshot("cp_01a_any_square_film");
+            g.step("its own shape again", ctx -> {
+                CameraComponent any = camera(ctx, ANY);
+                any.constrainAspectRatio = false;
+                any.sensorWidth = 24.89f;
+            });
+            g.timeoutMs(3_000).waitUntil("the window's shape again", ctx -> {
+                UIElement picture = one(ctx, CameraOverlay.PREVIEW_ID);
+                return picture.getSizeHeight() > 0f
+                        && Math.abs(picture.getSizeWidth() / picture.getSizeHeight() - ScenePreview.gameAspect())
+                                < 0.05f;
+            });
+            // on in the game's F5 order: behind, in front, first person
+            g.step(
+                    "note the picture from behind",
+                    ctx -> ctx.put(BEHIND, EsUiTest.pixelSnapshot(one(ctx, CameraOverlay.PREVIEW_ID))));
+            g.click("#" + CameraOverlay.PERSPECTIVE_ID);
+            g.timeoutMs(3_000)
+                    .waitUntil(
+                            "in front: its own picture, and the switch says so",
+                            ctx -> shown(ctx, CameraOverlay.PREVIEW_ID)
+                                    && !shown(ctx, CameraOverlay.COVER_ID)
+                                    && EsUiTest.textOf(one(ctx, CameraOverlay.PERSPECTIVE_ID))
+                                            .contains(Component.translatable(
+                                                            "es.overlay.camera_preview.third_person_front")
+                                                    .getString()))
+                    .settleMs(300)
+                    .check("⭐ looking another way than from behind", ctx -> {
+                        int differing = EsUiTest.pixelsDiffering(
+                                ctx.get(BEHIND), EsUiTest.pixelSnapshot(one(ctx, CameraOverlay.PREVIEW_ID)), 24);
+                        ctx.log(differing + " pixels differ from the picture from behind");
+                        return differing > 500;
+                    });
+            g.screenshot("cp_01b_any_third_person_front");
             g.click("#" + CameraOverlay.PERSPECTIVE_ID);
             g.timeoutMs(3_000)
                     .waitUntil(
@@ -194,6 +243,8 @@ public class CameraPreviewScenario implements UIScenario {
                 .waitUntil("its preview is up, with the switch", ctx -> shown(ctx, CameraOverlay.PERSPECTIVE_ID))
                 .check("nor over the switch", ctx -> captionInside(ctx, CameraOverlay.PERSPECTIVE_ID))
                 .screenshot("cp_05_narrow_third_person");
+        // behind, in front, then first person
+        s.click("#" + CameraOverlay.PERSPECTIVE_ID);
         s.click("#" + CameraOverlay.PERSPECTIVE_ID);
         s.timeoutMs(3_000)
                 .waitUntil(

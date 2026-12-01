@@ -72,7 +72,11 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         RenderBufferUtils.drawEdges(pose, buffer, marker(), colour);
         if (context.selected()) {
             RenderBufferUtils.drawEdges(
-                    pose, buffer, frustum(ScenePreview.lensFov(view), ScenePreview.gameAspect()), colour);
+                    pose,
+                    buffer,
+                    // a constrained camera's film, else the game window's shape
+                    frustum(ScenePreview.lensFov(view), view.aspect > 0f ? view.aspect : ScenePreview.gameAspect()),
+                    colour);
         }
         pose.popPose();
         pose.popPose();
