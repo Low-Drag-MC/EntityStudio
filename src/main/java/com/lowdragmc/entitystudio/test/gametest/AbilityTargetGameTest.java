@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitOverlapTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
@@ -648,6 +649,75 @@ public class AbilityTargetGameTest {
         caster.system.endAbility(handle, false);
         gone(caster, inside);
         helper.succeed();
+    }
+
+    /**
+     * A later combo move whose trace meets nothing marks nobody. Each notify runs the graph again in the same
+     * activation, which keeps what its nodes published for the whole run; a trace that met nothing publishes no
+     * blocking hit, and the read used to get the first move's, so a miss landed on whoever the first move struck,
+     * wherever they had gone. Needs KilaGraph 21.1.0.17.1, whose exec flush drops an output published as null.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLaterNotifyWhoseTraceMissesMarksNobody(GameTestHelper helper) {
+        buildFloor(helper);
+        // a constant pin is a float, a whole block apart up to fifteen million blocks out where a test runs: the line
+        // goes along a whole-block z, and the target stands across it
+        Vec3 start = helper.absoluteVec(new Vec3(2.5, 2.5, 2));
+        Vec3 end = helper.absoluteVec(new Vec3(7.5, 2.5, 2));
+        Body caster = body(
+                helper,
+                new BlockPos(1, 2, 1),
+                traceOnNotifyGraph(start, end),
+                AbilitySettings.of(null, null, null, null, null, "", ""),
+                false);
+        Body target = body(helper, new BlockPos(4, 2, 1));
+        Vec3 across = helper.absoluteVec(new Vec3(4.5, 2, 2));
+        target.pig.teleportTo(across.x, across.y, across.z);
+        ticks(2, caster.pig, target.pig);
+        int handle =
+                caster.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, caster.system, ABILITY_REF), 1);
+        assertTrue(helper, "it starts", caster.system.tryActivateAbility(handle));
+        AbilityActivation run = caster.system.activation(handle);
+        assertTrue(helper, "it keeps running after its activation", !run.hasEnded());
+        run.comboMoveNotify("Light1", "hit");
+        assertEq(helper, "the first move's trace meets the target", 1f, marks(target), EPS);
+
+        Vec3 away = helper.absoluteVec(new Vec3(4.5, 2, 5.5));
+        target.pig.teleportTo(away.x, away.y, away.z);
+        ticks(1, caster.pig, target.pig);
+        assertTrue(helper, "still running", !run.hasEnded());
+        run.comboMoveNotify("Light2", "hit");
+        assertEq(helper, "⭐ the second move's trace misses and marks nobody", 1f, marks(target), EPS);
+        assertEq(helper, "nor the caster", 0f, marks(caster), EPS);
+        caster.system.endAbility(handle, false);
+        gone(caster, target);
+        helper.succeed();
+    }
+
+    /**
+     * {@code Activate}; {@code Combo Move Notify → Line Trace By Channel(start, end) → Apply Effect To Target(mark,
+     * Ability Target Data From Hit Result(Blocking Hit))}: the target data straight off the trace, nothing checking
+     * whether it hit.
+     */
+    private static CompoundTag traceOnNotifyGraph(Vec3 start, Vec3 end) {
+        EsAbilityGraph graph = new EsAbilityGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
+        NodeModel notify = addNode(model, EsAbilityGraphNodes.OnComboMoveNotify.class, new Vector2f(0, 200));
+        NodeModel trace = addFunction(model, CollisionLibrary.class, "lineTraceByChannel", new Vector2f(200, 200));
+        setInputConstant(trace, "start", new Vector3f((float) start.x, (float) start.y, (float) start.z));
+        setInputConstant(trace, "end", new Vector3f((float) end.x, (float) end.y, (float) end.z));
+        wire(model, notify, "next", trace, "trigger");
+        NodeModel data = addFunction(
+                model, AbilitySystemLibrary.class, "abilityTargetDataFromHitResult", new Vector2f(400, 400));
+        wire(model, trace, "blockingHit", data, "hitResult");
+        NodeModel mark =
+                addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(600, 200));
+        setInputConstant(mark, EFFECT_CLASS_PIN, MARK);
+        wire(model, trace, "next", mark, "trigger");
+        wire(model, data, MemberNodes.RESULT, mark, "targetData");
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     /** Wait Target Data's class parameter, which the node picks. */
