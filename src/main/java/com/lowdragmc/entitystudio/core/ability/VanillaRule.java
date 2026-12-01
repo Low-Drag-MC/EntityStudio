@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -12,8 +14,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>The unit is not always a fraction: {@link #HURT_COOLDOWN} is in ticks and defaults to 20, so {@link #defaultValue}
  * is part of the rule.
  *
- * <p>{@link #register} takes a rule from anywhere: an add-on declares one, grants the attribute, and reads
- * {@code AbilitySystemComponent.vanillaFactor(rule)} in its own event handler.
+ * <p>{@link #register} takes a rule from anywhere: an add-on registers one as it sets up, which puts its attribute in
+ * the {@link #SET} attribute set (given to every body by default), and reads
+ * {@code AbilitySystemComponent.vanillaFactor(rule)} in its own event handler. A body that loaded before the rule was
+ * registered keeps the set it was given.
  *
  * @param attribute    the attribute that carries the number
  * @param defaultValue what the number means "as Minecraft does it" — 1 for a fraction, 20 for the cooldown's ticks
@@ -87,6 +91,12 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
 
     private static final Map<String, VanillaRule> RULES = new ConcurrentHashMap<>();
 
+    /**
+     * Whether the built-ins are in. They are registered before {@code AttributeSets} builds the set from them, so they do
+     * not rebuild it themselves: that would start the two classes' initialisation from inside each other.
+     */
+    private static boolean builtInsRegistered;
+
     static {
         for (VanillaRule rule : List.of(
                 ARMOR,
@@ -102,11 +112,18 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
                 HURT_SOUND)) {
             register(rule);
         }
+        builtInsRegistered = true;
     }
 
-    /** Registers a rule, replacing any earlier one with the same id. */
+    /**
+     * Registers a rule, replacing any earlier one with the same id, and its attribute in the {@link #SET} attribute set
+     * (built again with it). Register as the mod sets up, before bodies load.
+     */
     public static VanillaRule register(VanillaRule rule) {
         RULES.put(rule.id(), rule);
+        if (builtInsRegistered) {
+            AttributeSets.register(AttributeSetDef.of(SET, defs().toArray(AttributeDef[]::new)));
+        }
         return rule;
     }
 
