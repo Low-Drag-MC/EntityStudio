@@ -1565,7 +1565,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     public List<Integer> applyGameplayEffectToTarget(
             ScriptContext context,
             TargetDataHandle targetData,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
             @ScriptPin(defaultValue = "1") int stacks) {
         List<Integer> handles = new ArrayList<>(2);
@@ -1597,7 +1597,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable
     public int applyGameplayEffectToOwner(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @ScriptPin(defaultValue = "1") int gameplayEffectLevel,
             @ScriptPin(defaultValue = "1") int stacks) {
         if (refusedAsClass("Apply Gameplay Effect To Owner")) {
@@ -1628,7 +1628,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     @ScriptCallable(pure = true)
     public EffectSpec makeOutgoingGameplayEffectSpec(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @ScriptPin(defaultValue = "1") int level) {
         EffectDef effect = effectNamed(gameplayEffectClass, "Make Outgoing Spec");
         return effect == null

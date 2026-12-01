@@ -39,7 +39,7 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
     @ScriptClass(threadSafe = true)
     public record Applied(
             @ScriptProperty @Nullable Entity source,
-            @ScriptProperty EffectSpec specHandle,
+            @ScriptProperty(displayName = "Spec") @ScriptPin(name = "Spec") EffectSpec specHandle,
             @ScriptProperty int activeHandle) {}
 
     /** An effect that passed the filters was applied to the body. */
@@ -100,7 +100,7 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
             GameplayTagRequirements assetTagRequirements,
             GameplayTagRequirements grantedTagRequirements,
             boolean triggerOnce,
-            @Nullable Entity optionalExternalOwner,
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner,
             boolean listenForPeriodicEffect) {
         return new WaitGameplayEffectAppliedToSelfTask(
                 owningAbility,
@@ -142,7 +142,7 @@ public final class WaitGameplayEffectAppliedToSelfTask extends WaitGameplayEffec
             GameplayTagQuery assetTagQuery,
             GameplayTagQuery grantedTagQuery,
             boolean triggerOnce,
-            @Nullable Entity optionalExternalOwner,
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner,
             boolean listenForPeriodicEffect) {
         return new WaitGameplayEffectAppliedToSelfTask(
                 owningAbility,

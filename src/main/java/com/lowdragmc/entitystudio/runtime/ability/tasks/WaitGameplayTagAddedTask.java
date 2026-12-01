@@ -39,7 +39,7 @@ public final class WaitGameplayTagAddedTask extends WaitGameplayTagTask {
     public static WaitGameplayTagAddedTask waitGameplayTagAdd(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             GameplayTag tag,
-            @Nullable Entity inOptionalExternalTarget,
+            @ScriptPin(name = "Optional External Target") @Nullable Entity inOptionalExternalTarget,
             boolean onlyTriggerOnce) {
         return new WaitGameplayTagAddedTask(owningAbility, tag, inOptionalExternalTarget, onlyTriggerOnce);
     }

@@ -77,7 +77,7 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
     public static WaitGameplayTagCountChangedTask waitGameplayTagCountChange(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             GameplayTag tag,
-            @Nullable Entity inOptionalExternalTarget) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity inOptionalExternalTarget) {
         return new WaitGameplayTagCountChangedTask(owningAbility, tag, inOptionalExternalTarget);
     }
 

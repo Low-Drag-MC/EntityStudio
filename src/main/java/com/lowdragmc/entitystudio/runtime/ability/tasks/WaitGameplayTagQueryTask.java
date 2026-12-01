@@ -102,7 +102,7 @@ public final class WaitGameplayTagQueryTask implements AbilityTask {
     public static WaitGameplayTagQueryTask waitGameplayTagQuery(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             GameplayTagQuery tagQuery,
-            @Nullable Entity inOptionalExternalTarget,
+            @ScriptPin(name = "Optional External Target") @Nullable Entity inOptionalExternalTarget,
             @ScriptPin(defaultValue = "when_true") TriggerCondition triggerCondition,
             boolean onlyTriggerOnce) {
         return new WaitGameplayTagQueryTask(

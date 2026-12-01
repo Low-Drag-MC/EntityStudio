@@ -65,7 +65,7 @@ public final class WaitGameplayEffectRemovedTask implements AbilityTask {
     public static WaitGameplayEffectRemovedTask waitForGameplayEffectRemoved(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             int handle,
-            @Nullable Entity optionalExternalOwner) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner) {
         return new WaitGameplayEffectRemovedTask(owningAbility, handle, optionalExternalOwner);
     }
 

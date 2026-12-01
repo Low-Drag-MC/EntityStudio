@@ -123,10 +123,10 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     public static WaitAttributeChangeTask waitForAttributeChange(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             AttributeRef attribute,
-            GameplayTag withSrcTag,
-            GameplayTag withoutSrcTag,
+            @ScriptPin(name = "With Tag") GameplayTag withSrcTag,
+            @ScriptPin(name = "Without Tag") GameplayTag withoutSrcTag,
             @ScriptPin(defaultValue = "true") boolean triggerOnce,
-            @Nullable Entity optionalExternalOwner) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner) {
         return new WaitAttributeChangeTask(
                 owningAbility,
                 attribute,
@@ -140,7 +140,7 @@ public final class WaitAttributeChangeTask implements AbilityTask {
 
     /**
      * Waits until an attribute moves to pass a test. The source tags are asked of the effect whose execution moved it:
-     * with In With Tag set, a change no execution made — a lasting effect coming on or off, a clamp — is not heard.
+     * with With Tag set, a change no execution made — a lasting effect coming on or off, a clamp — is not heard.
      *
      * @param owningAbility         the ability it waits in
      * @param inAttribute           the attribute
@@ -155,13 +155,13 @@ public final class WaitAttributeChangeTask implements AbilityTask {
     @ScriptCallable
     public static WaitAttributeChangeTask waitForAttributeChangeWithComparison(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
-            AttributeRef inAttribute,
-            GameplayTag inWithTag,
-            GameplayTag inWithoutTag,
-            Comparison inComparisonType,
-            float inComparisonValue,
+            @ScriptPin(name = "Attribute") AttributeRef inAttribute,
+            @ScriptPin(name = "With Tag") GameplayTag inWithTag,
+            @ScriptPin(name = "Without Tag") GameplayTag inWithoutTag,
+            @ScriptPin(name = "Comparison Type") Comparison inComparisonType,
+            @ScriptPin(name = "Comparison Value") float inComparisonValue,
             @ScriptPin(defaultValue = "true") boolean triggerOnce,
-            @Nullable Entity optionalExternalOwner) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner) {
         return new WaitAttributeChangeTask(
                 owningAbility,
                 inAttribute,

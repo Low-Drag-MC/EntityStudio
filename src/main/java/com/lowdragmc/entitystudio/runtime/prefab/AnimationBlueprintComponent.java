@@ -1268,9 +1268,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public float montagePlay(
             ScriptContext context,
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageToPlay,
-            @ScriptPin(defaultValue = "1") float inPlayRate,
+            @ScriptPin(name = "Play Rate", defaultValue = "1") float inPlayRate,
             MontagePlayReturnType returnValueType,
-            float inTimeToStartMontageAt,
+            @ScriptPin(name = "Start Time") float inTimeToStartMontageAt,
             @ScriptPin(defaultValue = "true") boolean stopAllMontages) {
         var played = MontagePlays.play(
                 context,
@@ -1300,7 +1300,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @ScriptCallable(category = "es_montage")
     public void montageStop(
-            @ScriptPin(defaultValue = "-1") float inBlendOutTime,
+            @ScriptPin(name = "Blend Out Time", defaultValue = "-1") float inBlendOutTime,
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Stop");
         if (which.valid()) {

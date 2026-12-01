@@ -63,7 +63,7 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
     public static WaitGameplayEffectStackChangeTask waitForGameplayEffectStackChange(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             int handle,
-            @Nullable Entity optionalExternalOwner) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner) {
         return new WaitGameplayEffectStackChangeTask(owningAbility, handle, optionalExternalOwner);
     }
 

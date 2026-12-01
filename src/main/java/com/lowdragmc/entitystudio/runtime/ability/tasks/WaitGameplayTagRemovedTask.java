@@ -45,7 +45,7 @@ public final class WaitGameplayTagRemovedTask extends WaitGameplayTagTask {
     public static WaitGameplayTagRemovedTask waitGameplayTagRemove(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             GameplayTag tag,
-            @Nullable Entity inOptionalExternalTarget,
+            @ScriptPin(name = "Optional External Target") @Nullable Entity inOptionalExternalTarget,
             boolean onlyTriggerOnce) {
         return new WaitGameplayTagRemovedTask(owningAbility, tag, inOptionalExternalTarget, onlyTriggerOnce);
     }

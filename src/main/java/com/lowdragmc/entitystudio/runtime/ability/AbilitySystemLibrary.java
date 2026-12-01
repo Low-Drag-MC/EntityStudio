@@ -229,7 +229,7 @@ public final class AbilitySystemLibrary {
     @Nullable
     @ScriptCallable(category = "es_effects", displayName = "Set Effect Parameter", keywords = "set by caller")
     public static EffectSpec assignTagSetByCallerMagnitude(
-            @Nullable EffectSpec specHandle, GameplayTag dataTag, float magnitude) {
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, GameplayTag dataTag, float magnitude) {
         if (specHandle != null && dataTag.isValid()) {
             specHandle.setByCaller(dataTag, magnitude);
         } else if (specHandle != null) {
@@ -253,7 +253,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec addGrantedTag(@Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
+    public static EffectSpec addGrantedTag(
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
         if (specHandle != null && newGameplayTag.isValid()) {
             specHandle.addDynamicGrantedTags(GameplayTagContainer.of(newGameplayTag));
         }
@@ -270,7 +271,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec addGrantedTags(@Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
+    public static EffectSpec addGrantedTags(
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
         if (specHandle != null) {
             specHandle.addDynamicGrantedTags(newGameplayTags);
         }
@@ -285,7 +287,7 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code GetGrantedTags}.
      */
     @ScriptCallable(category = "es_effects")
-    public static GameplayTagContainer getGrantedTags(@Nullable EffectSpec specHandle) {
+    public static GameplayTagContainer getGrantedTags(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle) {
         return specHandle == null ? new GameplayTagContainer() : specHandle.allGrantedTags();
     }
 
@@ -300,7 +302,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec addAssetTag(@Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
+    public static EffectSpec addAssetTag(
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, GameplayTag newGameplayTag) {
         if (specHandle != null && newGameplayTag.isValid()) {
             specHandle.addDynamicAssetTags(GameplayTagContainer.of(newGameplayTag));
         }
@@ -317,7 +320,8 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec addAssetTags(@Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
+    public static EffectSpec addAssetTags(
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, GameplayTagContainer newGameplayTags) {
         if (specHandle != null) {
             specHandle.addDynamicAssetTags(newGameplayTags);
         }
@@ -332,7 +336,7 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code GetAssetTags}.
      */
     @ScriptCallable(category = "es_effects")
-    public static GameplayTagContainer getAssetTags(@Nullable EffectSpec specHandle) {
+    public static GameplayTagContainer getAssetTags(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle) {
         return specHandle == null ? new GameplayTagContainer() : specHandle.allAssetTags();
     }
 
@@ -347,7 +351,7 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec setDuration(@Nullable EffectSpec specHandle, float duration) {
+    public static EffectSpec setDuration(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, float duration) {
         if (specHandle != null) {
             specHandle.setDuration(duration);
         }
@@ -365,7 +369,7 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec setStackCount(@Nullable EffectSpec specHandle, int stackCount) {
+    public static EffectSpec setStackCount(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, int stackCount) {
         if (specHandle != null) {
             specHandle.withStacks(stackCount);
         }
@@ -381,7 +385,7 @@ public final class AbilitySystemLibrary {
      */
     @Nullable
     @ScriptCallable(category = "es_effects")
-    public static EffectSpec setStackCountToMax(@Nullable EffectSpec specHandle) {
+    public static EffectSpec setStackCountToMax(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle) {
         if (specHandle != null && specHandle.def().stackLimit() > 0) {
             specHandle.withStacks(specHandle.def().stackLimit());
         }
@@ -396,7 +400,7 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code GetEffectContext}.
      */
     @ScriptCallable(category = "es_effects")
-    public static EffectContext getEffectContext(@Nullable EffectSpec specHandle) {
+    public static EffectContext getEffectContext(@ScriptPin(name = "Spec") @Nullable EffectSpec specHandle) {
         return specHandle == null ? EffectContext.NONE : specHandle.context();
     }
 
@@ -888,7 +892,7 @@ public final class AbilitySystemLibrary {
     @Nullable
     @ScriptCallable(category = "es_effects", displayName = "Set Effect Parameter By Name", keywords = "set by caller")
     public static EffectSpec assignSetByCallerMagnitude(
-            @Nullable EffectSpec specHandle, String dataName, float magnitude) {
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle, String dataName, float magnitude) {
         if (specHandle != null && dataName != null && !dataName.isEmpty()) {
             specHandle.setByCallerName(dataName, magnitude);
         }

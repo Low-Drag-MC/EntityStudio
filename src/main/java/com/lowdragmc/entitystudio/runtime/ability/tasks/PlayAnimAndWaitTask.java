@@ -113,14 +113,14 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
     public static PlayAnimAndWaitTask playAnimAndWait(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             String taskInstanceName,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String animSequence,
+            @ScriptPin(name = "Clip To Play", kind = "asset:" + ESAssetKinds.CLIP_ID) String animSequence,
             @ScriptPin(defaultValue = MontageSlotTrack.DEFAULT_SLOT) String slotName,
             @ScriptPin(defaultValue = "0.25") float blendInTime,
             @ScriptPin(defaultValue = "0.25") float blendOutTime,
-            @ScriptPin(defaultValue = "1") float inPlayRate,
+            @ScriptPin(name = "Play Rate", defaultValue = "1") float inPlayRate,
             float startTimeSeconds,
             @ScriptPin(defaultValue = "true") boolean stopWhenAbilityEnds,
-            @ScriptPin(defaultValue = "1") float inPlayCount) {
+            @ScriptPin(name = "Play Count", defaultValue = "1") float inPlayCount) {
         return new PlayAnimAndWaitTask(
                 owningAbility,
                 taskInstanceName,

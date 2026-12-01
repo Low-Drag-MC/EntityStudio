@@ -3239,7 +3239,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public EffectComponents.UIData getGameplayEffectUIData(
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass) {
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass) {
         EffectDef def = gameplayEffectClass == null || gameplayEffectClass.isEmpty()
                 ? null
                 : resolveEffect(gameplayEffectClass);
@@ -8077,7 +8077,7 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToSelf(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @ScriptPin(defaultValue = "1") int level,
             @ScriptPin(defaultValue = "1") int stacks) {
         return applyFromScript(context, gameplayEffectClass, this, level, stacks, "Apply Gameplay Effect To Self");
@@ -8101,7 +8101,7 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(displayName = "Apply Gameplay Effect To Entity", category = "es_effects")
     public int applyGameplayEffectToTarget(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @Nullable Entity targetEntity,
             @ScriptPin(defaultValue = "1") int level,
             @ScriptPin(defaultValue = "1") int stacks) {
@@ -8134,7 +8134,7 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(category = "es_effects")
     public int applyGameplayEffectToTargets(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             List<Entity> targets,
             @ScriptPin(defaultValue = "1") int level,
             @ScriptPin(defaultValue = "1") int stacks) {
@@ -8168,7 +8168,7 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable(name = "makeOutgoingSpec", pure = true, category = "es_effects")
     public EffectSpec makeOutgoingSpecFromScript(
             ScriptContext context,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @ScriptPin(defaultValue = "1") int level) {
         if (gameplayEffectClass == null || gameplayEffectClass.isEmpty()) {
             return null;
@@ -8192,7 +8192,8 @@ public class AbilitySystemComponent extends ESComponent
      * @implNote Unreal's {@code ApplyGameplayEffectSpecToSelf}.
      */
     @ScriptCallable(category = "es_effects")
-    public int applyGameplayEffectSpecToSelf(ScriptContext context, @Nullable EffectSpec specHandle) {
+    public int applyGameplayEffectSpecToSelf(
+            ScriptContext context, @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle) {
         return specHandle == null
                 ? -1
                 : applySpecFromScript(context, specHandle, this, "Apply Gameplay Effect Spec To Self");
@@ -8210,7 +8211,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(displayName = "Apply Gameplay Effect Spec To Entity", category = "es_effects")
     public int applyGameplayEffectSpecToTarget(
-            ScriptContext context, @Nullable EffectSpec specHandle, @Nullable Entity targetEntity) {
+            ScriptContext context,
+            @ScriptPin(name = "Spec") @Nullable EffectSpec specHandle,
+            @Nullable Entity targetEntity) {
         AbilitySystemComponent receiver =
                 specHandle == null ? null : receiverOf(context, targetEntity, "Apply Gameplay Effect Spec To Entity");
         return receiver == null
@@ -8589,7 +8592,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     @ScriptCallable(pure = true, category = "es_effects")
     public int getGameplayEffectCount(
-            @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String sourceGameplayEffect) {
+            @ScriptPin(name = "Effect", kind = "asset:" + ESAssetKinds.EFFECT_ID) String sourceGameplayEffect) {
         return sourceGameplayEffect == null || sourceGameplayEffect.isEmpty() ? 0 : effectStacks(sourceGameplayEffect);
     }
 

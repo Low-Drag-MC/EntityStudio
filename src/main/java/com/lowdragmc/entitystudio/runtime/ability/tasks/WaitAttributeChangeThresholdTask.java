@@ -90,7 +90,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
             WaitAttributeChangeTask.Comparison comparisonType,
             float comparisonValue,
             boolean triggerOnce,
-            @Nullable Entity optionalExternalOwner) {
+            @ScriptPin(name = "Optional External Target") @Nullable Entity optionalExternalOwner) {
         return new WaitAttributeChangeThresholdTask(
                 owningAbility, attribute, comparisonType, comparisonValue, triggerOnce, optionalExternalOwner);
     }
