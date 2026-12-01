@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenInput;
 import com.lowdragmc.entitystudio.gui.editor.example.GroundReticle;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -22,11 +24,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -36,7 +40,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>What only this run can say: the aim crosses a real network (the driver's copy sends where it put the circle,
  * {@code server_set_replicated_target_data}, and a dedicated server decodes it and runs its own copy on to the
- * damage), and the circle is the aiming player's alone (Unreal's reticle does not replicate).
+ * damage), the circle is the aiming player's alone (Unreal's reticle does not replicate), and the crosshair it is aimed
+ * by is her shoulder camera's, which the driver's client tells the server of ({@code update_camera}): the server's view
+ * of the driver goes through the spot the crosshair is on.
  *
  * <p>It needs the seeded library: the prefab is {@code es_ares_wither_queen}'s, built out of an imported model, so it
  * has to be in each run directory already, after a run of {@code es_ares_wither_queen} wrote it there:
@@ -140,15 +146,20 @@ public class MpGroundAoeScenario implements MPScenario {
                             });
                 }));
 
-        // third person: the circle is aimed along the view, and her controls are third-person only
+        // third person: the circle is aimed along the crosshair, and her controls are third-person only. Her camera
+        // hangs off a shoulder arm, so the crosshair is not on the eyes' line: the view is turned until it is on the
+        // spot
         s.client(EsMpStage.DRIVER, "the driver aims a circle", b -> b.step(
                         "behind the shoulder", EsMpClient::thirdPerson)
                 .settleMs(400)
                 .timeoutMs(25_000)
                 .waitUntil("its mover is the one predicting", ctx -> EsMpClient.ownMover(ctx) != null)
-                .step(
-                        "look where it should go",
-                        ctx -> EsMpClient.lookAtPoint(ctx, EsMpStage.X, EsMpStage.Y, EsMpStage.Z + AIM))
+                .waitUntil(
+                        "the crosshair is seen through her shoulder camera",
+                        ctx -> PlayerViewPoints.localCamera() != null)
+                .waitUntil(
+                        "put the crosshair where it should go",
+                        ctx -> EsMpClient.aimCrosshairAt(ctx, EsMpStage.X, EsMpStage.Y, EsMpStage.Z + AIM) < 0.05)
                 // a settle is the wait after the next step: G held past the hold's threshold before it is let go
                 .settleMs((int) (AresWitherQueenInput.HOLD_SECONDS * 1000) + 300)
                 .step("hold G", ctx -> EsMpClient.hold(ctx, AresWitherQueenInput.SKILL_KEY))
@@ -169,6 +180,21 @@ public class MpGroundAoeScenario implements MPScenario {
                 })
                 .screenshot("90_the_circle"));
         s.serverWaitUntil("the server runs the ultimate too, waiting for where it is put", sc -> anyActive(sc));
+        // The driver's client told the server where its camera is (ControllerComponent.serverUpdateCamera): the
+        // server's
+        // own view of the driver goes through the same spot as the crosshair, where its eyes' line alone would not
+        s.timeoutMs(5_000)
+                .serverWaitUntil(
+                        "⭐ the server's view of the driver goes through the camera its client told it of",
+                        sc -> serverMiss(sc, true) < 0.3);
+        s.server("⭐ and on the spot the crosshair is, not along the eyes' line", sc -> {
+            double through = serverMiss(sc, true);
+            double eyes = serverMiss(sc, false);
+            sc.check(
+                    "through the camera " + String.format(Locale.ROOT, "%.2f", through)
+                            + " from the spot, the eyes' line " + String.format(Locale.ROOT, "%.2f", eyes),
+                    through < 0.3 && eyes > through + 0.25);
+        });
         // The circle is the aiming player's alone, as Unreal's reticle is: nothing is sent to anybody else
         s.client(
                 EsMpStage.WATCHER,
@@ -199,15 +225,48 @@ public class MpGroundAoeScenario implements MPScenario {
                 })
                 .screenshot("91_the_watcher"));
         s.timeoutMs(30_000).serverWaitUntil("the ultimate is over", sc -> !anyActive(sc));
-        s.server("take the pigs away, and the character", sc -> {
+        // after a pass, a failure or an abort alike: a driver left holding G, aiming a circle or wearing her made the
+        // next
+        // scenario fail
+        s.teardownClient(EsMpStage.DRIVER, "give the keyboard back, put down any aim, first person", b -> b.step(
+                        "release", EsMpClient::release)
+                .step("cancel what it runs", EsMpClient::cancelOwnAbilities)
+                .step("first person", EsMpClient::firstPerson));
+        s.teardownServer("cancel what she runs, take the pigs away and the character off", sc -> {
+            AbilitySystemComponent system = system(sc);
+            if (system != null) {
+                system.cancelAllAbilities(null);
+            }
             for (int id : pigs) {
                 Entity pig = sc.server().overworld().getEntity(id);
                 if (pig != null) {
                     pig.discard();
                 }
             }
+            pigs.clear();
             EsMpStage.unmount(sc, MOUNT);
+            EsMpStage.creative(sc);
         });
+    }
+
+    /**
+     * How far the server's view of the driver passes from the spot the crosshair was put on: through the camera the
+     * driver's client told it of ({@code PlayerViewPoints}), or along the eyes' line alone. Infinite with no camera told.
+     */
+    private static double serverMiss(ServerContext sc, boolean throughTheCamera) {
+        ControllerComponent controller = EsMpStage.driverController(sc);
+        if (controller == null || controller.clientCamera() == null) {
+            return Double.POSITIVE_INFINITY;
+        }
+        ServerPlayer driver = sc.player(EsMpStage.DRIVER);
+        PlayerViewPoints.ViewPoint view = throughTheCamera
+                ? PlayerViewPoints.of(driver)
+                : new PlayerViewPoints.ViewPoint(driver.getEyePosition(), driver.getLookAngle());
+        Vec3 to = new Vec3(EsMpStage.X, EsMpStage.Y, EsMpStage.Z + AIM).subtract(view.origin());
+        double along = to.dot(view.direction());
+        return along <= 0
+                ? to.length()
+                : to.subtract(view.direction().scale(along)).length();
     }
 
     private boolean lostHealth(ServerContext sc, int i) {

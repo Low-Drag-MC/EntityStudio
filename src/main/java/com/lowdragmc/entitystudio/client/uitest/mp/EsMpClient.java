@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.client.uitest.HUDScenario;
 import com.lowdragmc.entitystudio.client.uitest.HeldKeys;
 import com.lowdragmc.entitystudio.client.uitest.WorldUIPixels;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.ability.target.TraceTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -35,6 +36,7 @@ import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -252,7 +254,8 @@ public final class EsMpClient {
     }
 
     /**
-     * Aims this client's crosshair at a point in the world.
+     * Turns this client's eyes to look at a point in the world — the crosshair too in first person; behind a shoulder
+     * camera the crosshair is off the eyes' line, and {@link #aimCrosshairAt} is what puts it on the point.
      *
      * <p>⚠️ <b>Here rather than in the scenario</b>, and that is not tidiness. A dedicated server
      * scans every {@code MPScenario} class to register it, and a scenario whose bytecode names
@@ -277,6 +280,71 @@ public final class EsMpClient {
         viewer.yBodyRot = viewer.getYRot();
         // so the pick uses the new angles on this very frame rather than interpolating from the old
         viewer.setOldPosAndRot();
+    }
+
+    /**
+     * Turns this client's view so the crosshair — the middle of the picture, along the camera's centre ray as this
+     * client last drew it ({@code PlayerViewPoints}) — passes through a point, as a player puts it on a spot. Behind a
+     * shoulder camera that is not the look {@link #lookAtPoint} gives, and the camera swings round with the view, so the
+     * look is solved a few times over. With no camera of ours, or in first person, the crosshair is the eyes' line.
+     *
+     * @return how far the crosshair's line passed from the point before this turn, blocks: the camera follows a frame
+     *         later, so a wait asks again until this is small
+     */
+    public static double aimCrosshairAt(TestContext ctx, double x, double y, double z) {
+        LocalPlayer viewer = ctx.mc().player;
+        if (viewer == null) {
+            return Double.POSITIVE_INFINITY;
+        }
+        Vec3 point = new Vec3(x, y, z);
+        Vec3 eyes = viewer.getEyePosition();
+        PlayerViewPoints.LocalCamera camera = PlayerViewPoints.localCamera();
+        float yaw = viewer.getYRot();
+        float pitch = viewer.getXRot();
+        double missed = miss(PlayerViewPoints.at(eyes, yaw, pitch, camera), point);
+        for (int i = 0; i < 8; i++) {
+            PlayerViewPoints.ViewPoint view = PlayerViewPoints.at(eyes, yaw, pitch, camera);
+            Vec3 wanted = point.subtract(view.origin());
+            yaw += Mth.wrapDegrees(yawOf(wanted) - yawOf(view.direction()));
+            pitch = Mth.clamp(pitch + pitchOf(wanted) - pitchOf(view.direction()), -90f, 90f);
+        }
+        viewer.setYRot(yaw);
+        viewer.setXRot(pitch);
+        viewer.setYHeadRot(yaw);
+        viewer.yBodyRot = yaw;
+        viewer.setOldPosAndRot();
+        return missed;
+    }
+
+    /** How far {@code view}'s line passes from {@code point}, blocks — from its origin when the point is behind it. */
+    public static double miss(PlayerViewPoints.ViewPoint view, Vec3 point) {
+        Vec3 to = point.subtract(view.origin());
+        double along = to.dot(view.direction());
+        return along <= 0
+                ? to.length()
+                : to.subtract(view.direction().scale(along)).length();
+    }
+
+    /** Minecraft's degrees for a direction, as {@link #lookAtPoint} works them out. */
+    private static float yawOf(Vec3 direction) {
+        return (float) (Math.toDegrees(Math.atan2(direction.z, direction.x)) - 90.0);
+    }
+
+    private static float pitchOf(Vec3 direction) {
+        return (float) -Math.toDegrees(
+                Math.atan2(direction.y, Math.sqrt(direction.x * direction.x + direction.z * direction.z)));
+    }
+
+    /**
+     * Cancels whatever this client's own player is running — an aim left up, a hold not let go — so a scenario that
+     * stopped half-way does not hand the next one a player still targeting. A predicted run's cancel is told to the
+     * server, as any is.
+     */
+    public static void cancelOwnAbilities(TestContext ctx) {
+        var system = AbilitySystems.of(ctx.mc().player);
+        if (system != null) {
+            system.cancelAllAbilities(null);
+        }
     }
 
     /**
