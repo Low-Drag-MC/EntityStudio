@@ -7,12 +7,17 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -220,8 +225,26 @@ public final class VectorEditorNodes {
             context.addOption("fn", TypeHandles.STRING)
                     .withDefaultValue("")
                     .withDisplayName(Component.translatable("es.node.option.fn"))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            functionPicker(() -> value.getValue() instanceof String fn ? fn : "", value::setValue))))
                     .showInInspectorOnly()
                     .build();
+        }
+
+        /**
+         * Picked from what is registered rather than typed: a name nothing registered compiles to nothing. A name
+         * already saved that is no longer registered stays listed, so opening the node does not quietly change it.
+         */
+        private static SelectorConfigurator<String> functionPicker(Supplier<String> current, Consumer<String> set) {
+            List<String> names = new ArrayList<>();
+            names.add("");
+            NativeFunctions.all().stream().map(NativeFunction::name).sorted().forEach(names::add);
+            String saved = current.get();
+            if (!names.contains(saved)) {
+                names.add(saved);
+            }
+            return new SelectorConfigurator<>(
+                    "", current, set, "", true, names, name -> name.isEmpty() ? "es.node.option.fn.none" : name);
         }
 
         /** Which function, in the title — the setting that says so is a Details row now. */

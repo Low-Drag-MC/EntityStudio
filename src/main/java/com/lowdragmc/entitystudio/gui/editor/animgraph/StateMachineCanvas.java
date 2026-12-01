@@ -367,7 +367,8 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                             value -> AnimEditorNode.writeOption(resultModel, "priority", value.intValue()),
                             0,
                             false)
-                    .setWheel(1));
+                    .setWheel(1)
+                    .setTips("es.transition.priority.tips"));
             // when this transition may fire at all
             // Unreal's bDisabled: not compiled at all
             var disabled = new BooleanConfigurator(
