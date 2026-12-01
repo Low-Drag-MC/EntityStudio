@@ -23,6 +23,8 @@ public final class ComboWindowNotify extends LooseTagWindowNotify implements Com
     public static final String ID = "es:combo_window";
     public static final NotifyType<ComboWindowNotify> TYPE =
             NotifyTypes.register(NotifyType.builder(ID, NotifyKind.STATE, ComboWindowNotify::new)
+                    // the combo reads only its montage's own tracks (ComboWindows); one on a clip is never seen
+                    .montageOnly()
                     .color(0xFFB07FE0)
                     .build());
 

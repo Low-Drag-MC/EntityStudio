@@ -1526,8 +1526,9 @@ public final class MoveWindowsGameTest {
     // ---- where they are offered ----
 
     /**
-     * The editor's Add Notify offers all four on a montage, and on a clip all but the interruptible window — which is
-     * read off a montage's own track only (a clip is played by several moves).
+     * The editor's Add Notify offers all four on a montage, and on a clip all but the interruptible and the combo
+     * windows — which are read off a montage's own track only (a clip is played by several moves). A tag over part of
+     * a clip is a Tag Window.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1546,10 +1547,13 @@ public final class MoveWindowsGameTest {
                         contextWindow)));
         assertTrue(
                 helper,
-                "a clip the lock, the turn, the combo and the input context",
-                onClip.containsAll(List.of(
-                        InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, ComboWindowNotify.TYPE, contextWindow)));
+                "a clip the lock, the turn and the input context",
+                onClip.containsAll(List.of(InputLockWindowNotify.TYPE, TurnWindowNotify.TYPE, contextWindow)));
         assertTrue(helper, "⭐ but not the interruptible window", !onClip.contains(InterruptWindowNotify.TYPE));
+        assertTrue(
+                helper,
+                "⭐ nor the combo window, which no combo would see there",
+                !onClip.contains(ComboWindowNotify.TYPE));
         var cancelPoint = ComboCancelPointNotify.TYPE;
         assertTrue(
                 helper,
