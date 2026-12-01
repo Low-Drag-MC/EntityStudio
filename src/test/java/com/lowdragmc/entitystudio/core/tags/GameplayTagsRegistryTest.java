@@ -46,6 +46,22 @@ class GameplayTagsRegistryTest {
         assertEquals(2, GameplayTags.registered().size(), "state, state.dead — no duplicate");
     }
 
+    /** The editor's library reads a table without its path, the start-up read with it: either order, the path shows. */
+    @Test
+    void aTablesPathTakesThePlaceOfTheLibrarySourceInEitherOrder() {
+        GameplayTags.define("state.read.editor_first", "", GameplayTags.LIBRARY_SOURCE);
+        GameplayTags.define("state.read.editor_first", "", "es/tags/base.es_tag_table");
+        GameplayTags.define("state.read.path_first", "", "es/tags/base.es_tag_table");
+        GameplayTags.define("state.read.path_first", "", GameplayTags.LIBRARY_SOURCE);
+        assertEquals(
+                "es/tags/base.es_tag_table",
+                GameplayTag.of("state.read.editor_first").source());
+        assertEquals(
+                "es/tags/base.es_tag_table",
+                GameplayTag.of("state.read.path_first").source());
+        assertEquals("es/tags/base.es_tag_table", GameplayTag.of("state.read").source(), "and its parent's");
+    }
+
     @Test
     void theEmptyTagCannotBeDefined() {
         assertThrows(IllegalArgumentException.class, () -> GameplayTags.define(""));

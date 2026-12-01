@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
+import com.lowdragmc.entitystudio.core.tags.GameplayTags;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
@@ -53,7 +54,7 @@ public class TagTableResource extends Resource<TagTableDocument> {
     @Override
     public Tag serializeResource(TagTableDocument value, HolderLookup.Provider provider) {
         GameplayTagTable table = value.toTable();
-        table.applyTo("library");
+        table.applyTo(GameplayTags.LIBRARY_SOURCE);
         // After the table, not before: a row renamed since the last write turns into a redirect inside toTable(),
         // and this is the moment its new name becomes the one the next rename is measured against. Stamping first
         // would mean no rename is ever seen.
@@ -72,7 +73,7 @@ public class TagTableResource extends Resource<TagTableDocument> {
             return new TagTableDocument();
         }
         GameplayTagTable table = TagTableCodec.read(tag);
-        table.applyTo("library");
+        table.applyTo(GameplayTags.LIBRARY_SOURCE);
         return TagTableDocument.of(table);
     }
 }

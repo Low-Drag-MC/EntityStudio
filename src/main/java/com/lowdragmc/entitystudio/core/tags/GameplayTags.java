@@ -98,7 +98,9 @@ public final class GameplayTags {
      * initialiser, which is where a mod should declare the tags its code names.
      *
      * @param comment what the tag is for, shown in the picker; may be empty
-     * @param source  who declared it — a table's path, a mod id — shown beside it
+     * @param source  who declared it — a table's path, a mod id — shown beside it. The first one stays, except that a
+     *                table's path takes the place of {@link #LIBRARY_SOURCE}, so which of the two reads of a table came
+     *                first does not decide what the picker says
      * @return the tag
      */
     public static synchronized GameplayTag define(String name, String comment, String source) {
@@ -116,10 +118,10 @@ public final class GameplayTags {
                 if (comment != null && !comment.isEmpty()) {
                     each.comment = comment;
                 }
-                if (source != null && !source.isEmpty() && each.source.isEmpty()) {
+                if (source != null && !source.isEmpty() && takesSource(each.source, source)) {
                     each.source = source;
                 }
-            } else if (each.source.isEmpty() && source != null) {
+            } else if (source != null && takesSource(each.source, source)) {
                 each.source = source;
             }
         }
@@ -127,6 +129,16 @@ public final class GameplayTags {
             rebuildRegistered();
         }
         return tag;
+    }
+
+    /**
+     * The source of a table the editor's library read, which does not say its file: any table's path is more exact,
+     * and takes its place.
+     */
+    public static final String LIBRARY_SOURCE = "library";
+
+    private static boolean takesSource(String held, String offered) {
+        return held.isEmpty() || (LIBRARY_SOURCE.equals(held) && !offered.isEmpty() && !LIBRARY_SOURCE.equals(offered));
     }
 
     /** {@link #define} with no comment and no source. */
