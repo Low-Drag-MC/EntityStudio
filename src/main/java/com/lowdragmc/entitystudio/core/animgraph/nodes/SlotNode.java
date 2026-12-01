@@ -227,7 +227,11 @@ public final class SlotNode extends AnimNode {
                         if (montage.curve(clip.curve(c).name()) != null) {
                             continue; // the montage overrides this one — Combine, not accumulate
                         }
-                        instance.accumulateCurve(bound.curveSlots[c], share * bound.cursors.sampleCurve(clip, c, time));
+                        // an additive segment's curves are deltas, as its pose is and as a Sequence Player's are
+                        float value = bound.additive != null
+                                ? bound.additive.curveDelta(c, time, bound.cursors)
+                                : bound.cursors.sampleCurve(clip, c, time);
+                        instance.accumulateCurve(bound.curveSlots[c], share * value);
                     }
                 }
             }

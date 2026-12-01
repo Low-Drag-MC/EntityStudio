@@ -9,8 +9,11 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.clip.AdditiveBasePose;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSettings;
+import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
@@ -20,6 +23,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontagePose;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -369,5 +373,80 @@ class AdditiveSlotTest {
         MontagePose.evaluate(player, rig, RootMotionMode.IGNORE_ROOT_MOTION, out, new MontagePose.Cache());
 
         assertEquals(0f, out.tx(0), EPS, "the root is not in the clip and not in the bind pose either");
+    }
+
+    // ============================================================ curves
+
+    /**
+     * An additive segment's curves are deltas, as its pose is and as a Sequence Player's are: a curve reading 0.2 on
+     * the base frame and 0.6 now contributes 0.4. Sampled as plain values it said 0.6.
+     */
+    @Test
+    void anAdditiveMontagesCurvesAreDeltasAgainstItsBase() {
+        Skeleton rig = rig();
+        AnimGraphInstance instance = instance(rig, spineAt("idle", 3f));
+        Clip punch = new Clip(
+                        "punch",
+                        1f,
+                        false,
+                        new Track[] {held("spine", 2f)},
+                        Clip.NO_NOTIFIES,
+                        new ClipCurve[] {
+                            new ClipCurve("Recoil", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {0.2f, 1f})
+                        },
+                        null)
+                .withAdditive(new AdditiveSettings(AdditiveType.LOCAL_SPACE, AdditiveBasePose.LOCAL_ANIM_FRAME, "", 0));
+        MontagePlayer player = attach(instance, punch);
+
+        player.play(montage(punch));
+        frame(player, instance, 0.5f);
+
+        assertEquals(0.4f, instance.curveValue("Recoil"), EPS, "0.6 now − 0.2 on the base frame");
+    }
+
+    /**
+     * Two Slot nodes for one slot, each in a branch of a blend, say a montage's own curve once between them: each
+     * contributes its branch's share. Chained one into the other with an additive montage, or as the base and the
+     * layer of a Layered Blend Per Bone, the curve does come out twice: the first applies the additive pose twice as
+     * well, and the second sums every curve its branches share. Those are about the graph's shape, not the slot.
+     */
+    @Test
+    void twoSlotNodesInTheBranchesOfABlendSayAMontagesCurveOnce() {
+        Skeleton rig = rig();
+        for (boolean additive : new boolean[] {false, true}) {
+            Clip idle = spineAt("idle", 3f);
+            GB g = new GB(IRGraph.ANIMGRAPH);
+            IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+            IRNode a = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+            IRNode b = g.add(NodeTypeIds.SLOT, opts("slotName", SLOT));
+            IRNode blend = g.add(NodeTypeIds.BLEND, opts("pin.alpha", 0.5f));
+            g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name())), "pose", a, "source");
+            g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", idle.name())), "pose", b, "source");
+            g.wire(a, "pose", blend, "a");
+            g.wire(b, "pose", blend, "b");
+            g.wire(blend, "pose", out, "result");
+            AnimGraphInstance instance = AnimGraphBinding.bind(compileOk(g.build()), rig, resolver(idle))
+                    .newInstance();
+            Clip punch = additive ? additiveSpine("punch", 2f) : spineAt("punch", 2f);
+            MontagePlayer player = attach(instance, punch);
+            player.play(new Montage(
+                    "punch_m",
+                    Montage.DEFAULT_GROUP,
+                    List.of(new MontageSlotTrack(SLOT, List.of(new MontageSegment("punch", 0f, 1f)))),
+                    Montage.defaultSections(),
+                    new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                    new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                    -1f,
+                    false,
+                    "",
+                    0,
+                    Clip.NO_NOTIFIES,
+                    new NotifyTrack[0],
+                    new ClipCurve[] {
+                        new ClipCurve("Hit", Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {1f, 1f})
+                    }));
+            frame(player, instance, 0.1f);
+            assertEquals(1f, instance.curveValue("Hit"), EPS, "additive " + additive + ": once, not once per slot");
+        }
     }
 }
