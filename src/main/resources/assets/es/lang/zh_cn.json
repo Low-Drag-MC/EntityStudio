@@ -7228,7 +7228,7 @@
   "es.combo.details.title": "细节",
   "es.combo.move": "招式",
   "es.combo.move.name": "名字",
-  "es.combo.move.name.tips": "AI 按这个名字从这一招开始或接到这一招（Try Activate Combo At），技能自己的图在“连招招式开始时 / 结束时”收到的也是它。图里别重名。",
+  "es.combo.move.name.tips": "AI 按这个名字从这一招开始或接到这一招（Try Activate Combo At），技能自己的图在“连招招式开始时 / 结束时”收到的也是它。图里不能重名：填了别的招式的名字会变红、不生效。",
   "es.combo.move.montage": "蒙太奇",
   "es.combo.move.montage.tips": "这一招播的蒙太奇。从这一招出去的接法，指的就是它上面的连招窗口。",
   "es.combo.move.play_rate": "播放速率",

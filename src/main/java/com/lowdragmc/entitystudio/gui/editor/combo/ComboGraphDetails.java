@@ -67,6 +67,9 @@ final class ComboGraphDetails {
                     false);
             name.setTips("es.combo.move.name.tips");
             name.textField.setId("es_combo_move_name");
+            // another move's name shows red and is not taken: a start by name finds only the first of two
+            name.textField.setTextValidator(
+                    text -> text == null || text.isBlank() || nameFree(host.graph(), move, text.strip()));
             var montage = AssetPickers.row(
                     "es.combo.move.montage",
                     ESAssetKinds.MONTAGE,
@@ -235,6 +238,12 @@ final class ComboGraphDetails {
             names.add(move.cancelPointName());
         }
         return names;
+    }
+
+    /** Whether {@code move} may be called {@code name}: no other move of the graph is. */
+    static boolean nameFree(ComboGraph graph, ComboMove move, String name) {
+        ComboMove holder = graph.moveNamed(name);
+        return holder == null || holder == move;
     }
 
     /** Ways on of its own, or the entry's way to it: the keys After Its Windows is about (ComboRules.decide). */

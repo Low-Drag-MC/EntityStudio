@@ -7244,7 +7244,7 @@
   "es.combo.details.title": "Details",
   "es.combo.move": "Move",
   "es.combo.move.name": "Name",
-  "es.combo.move.name.tips": "What an AI starts or goes on to this move by (Try Activate Combo At), and what the ability's own graph hears in On Combo Move Started / Ended. Keep it unique in the graph.",
+  "es.combo.move.name.tips": "What an AI starts or goes on to this move by (Try Activate Combo At), and what the ability's own graph hears in On Combo Move Started / Ended. Unique in the graph: another move's name shows red and is not taken.",
   "es.combo.move.montage": "Montage",
   "es.combo.move.montage.tips": "What the move plays. Its Combo Windows are what the ways on from this move name.",
   "es.combo.move.play_rate": "Play Rate",

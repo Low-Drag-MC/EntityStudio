@@ -327,8 +327,14 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         if (move == null) {
             return;
         }
+        // a name another move has is refused, as the Details row refuses it: moves are started and told apart by name
         Dialog.stringEditorDialog(
-                        "es.combo.menu.rename_move", move.name(), name -> name != null && !name.isBlank(), name -> {
+                        "es.combo.menu.rename_move",
+                        move.name(),
+                        name -> name != null
+                                && !name.isBlank()
+                                && ComboGraphDetails.nameFree(graph(), move, name.strip()),
+                        name -> {
                             ComboMove current = graph().move(node);
                             if (current != null) {
                                 current.setName(name.trim());
