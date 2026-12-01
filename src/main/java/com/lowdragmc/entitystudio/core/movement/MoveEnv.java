@@ -95,6 +95,16 @@ public final class MoveEnv {
     /** Depth of the fluid the mover is in, in blocks; 0 when dry. */
     public float fluidHeight;
 
+    /**
+     * For a body out of the fluid: how far below its feet the surface of a fluid under it lies, in blocks, looked for
+     * within {@link #FLUID_BELOW_REACH}; infinite when there is none that near, and while in a fluid. What lets a
+     * swimmer bobbing out of the water stay a swimmer (see {@link #immersionDepth}).
+     */
+    public float fluidBelow = Float.POSITIVE_INFINITY;
+
+    /** How far under a body out of the fluid {@link #fluidBelow} looks, blocks. */
+    public static final float FLUID_BELOW_REACH = 1f;
+
     /** True when the fluid is lava rather than water — they have different drag in vanilla. */
     public boolean inLava;
 
@@ -422,6 +432,7 @@ public final class MoveEnv {
         groundLoaded = true;
         stepHeight = 0f;
         fluidHeight = 0f;
+        fluidBelow = Float.POSITIVE_INFINITY;
         inLava = false;
         climbable = false;
         scaffolding = false;
@@ -442,6 +453,14 @@ public final class MoveEnv {
 
     public boolean inFluid() {
         return fluidHeight > 0f;
+    }
+
+    /**
+     * How deep in a fluid the body is, in blocks: {@link #fluidHeight} in it, and below zero out of it, by how far its
+     * feet are above the surface under it ({@link #fluidBelow}). Unreal's immersion depth, measured from the feet.
+     */
+    public float immersionDepth() {
+        return inFluid() ? fluidHeight : -fluidBelow;
     }
 
     /**
@@ -487,6 +506,7 @@ public final class MoveEnv {
         groundLoaded = other.groundLoaded;
         stepHeight = other.stepHeight;
         fluidHeight = other.fluidHeight;
+        fluidBelow = other.fluidBelow;
         inLava = other.inLava;
         climbable = other.climbable;
         scaffolding = other.scaffolding;

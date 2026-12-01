@@ -64,18 +64,22 @@ public final class MoveEnvSampler {
      * <p>The arithmetic is vanilla's {@code updateFluidHeightAndDoFluidPushing}: the highest fluid surface overlapping
      * the box, measured from its bottom. Only the measurement is copied; the pushing, splash and fall-distance reset
      * would fire once per replayed tick.
+     *
+     * <p>The same pass looks {@link MoveEnv#FLUID_BELOW_REACH} under the box for a surface the feet are above
+     * ({@link MoveEnv#fluidBelow}): one more layer of blocks, not a second walk.
      */
     private static void sampleFluid(Entity entity, MoveEnv env) {
         AABB box = entity.getBoundingBox().deflate(0.001);
         int minX = Mth.floor(box.minX);
         int maxX = Mth.ceil(box.maxX);
-        int minY = Mth.floor(box.minY);
+        int minY = Mth.floor(box.minY - MoveEnv.FLUID_BELOW_REACH);
         int maxY = Mth.ceil(box.maxY);
         int minZ = Mth.floor(box.minZ);
         int maxZ = Mth.ceil(box.maxZ);
 
         double water = 0.0;
         double lava = 0.0;
+        double below = Double.POSITIVE_INFINITY;
         BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
         for (int x = minX; x < maxX; x++) {
             for (int y = minY; y < maxY; y++) {
@@ -87,6 +91,10 @@ public final class MoveEnvSampler {
                     }
                     double surface = y + fluid.getHeight(entity.level(), at);
                     if (surface < box.minY) {
+                        double gap = box.minY - surface;
+                        if (gap <= MoveEnv.FLUID_BELOW_REACH) {
+                            below = Math.min(below, gap);
+                        }
                         continue;
                     }
                     double depth = surface - box.minY;
@@ -100,6 +108,7 @@ public final class MoveEnvSampler {
         }
         env.fluidHeight = (float) Math.max(water, lava);
         env.inLava = lava > 0.0;
+        env.fluidBelow = env.fluidHeight > 0f ? Float.POSITIVE_INFINITY : (float) below;
     }
 
     /**

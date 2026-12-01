@@ -173,6 +173,11 @@ public class SwimmingMode implements MovementMode {
             out.velocity.z = out.velocity.z * shed + targetZ * pull;
             out.velocity.y = out.velocity.y * shed + targetY * pull;
         }
+        if (!env.inFluid()) {
+            // bobbed up out of it and still swimming (SwimmingSettings.stopImmersionDepth): nothing to push against or
+            // be held up by, so up and down are a falling body's, as they were in the air mode this used to leave for
+            out.velocity.y = state.velocity.y - env.gravityFor(state.velocity.y) * input.dt;
+        }
 
         out.delta.set(out.velocity).mul(input.dt);
     }
@@ -196,7 +201,10 @@ public class SwimmingMode implements MovementMode {
 
         if (scratch.horizontalCollision) {
             MovementUtils.adoptSweptVelocity(state.velocity, scratch.moved, input.dt);
-            climbOut(state, input, settings.get(SwimmingSettings.TYPE), executor, scratch);
+            // in it, as vanilla's water branch: bobbing above the surface is not a climb
+            if (env.inFluid()) {
+                climbOut(state, input, settings.get(SwimmingSettings.TYPE), executor, scratch);
+            }
         }
         MovementUtils.stopAtCeiling(state.velocity, scratch.verticalCollision);
 
@@ -213,7 +221,7 @@ public class SwimmingMode implements MovementMode {
 
         // the fluid ended. LeaveFluidTransition asks before the move; asked again here for a body a layered move's
         // preferred mode put here mid-slice, whose transitions wait for the next slice
-        if (!env.inFluid()) {
+        if (LeaveFluidTransition.leftFluid(state, env, settings)) {
             proposed.requestMode(settings.airMode(), 0f);
         }
     }

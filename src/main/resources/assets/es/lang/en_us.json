@@ -2453,6 +2453,8 @@
   "es.movement.lava_factor.tips": "Everything about swimming, multiplied by this while the fluid is lava.",
   "es.movement.swim_depth": "Swim Depth",
   "es.movement.swim_depth.tips": "Fluid overlapping the body, in blocks, above which it swims. Measured against the body's own box, so ankle-deep on something tall and waist-deep on something short are the same number.",
+  "es.movement.swim_stop_depth": "Stop Swimming Depth",
+  "es.movement.swim_stop_depth.tips": "How deep in the fluid a swimming body has to stay to go on swimming, in blocks, measured from the feet as Swim Depth is. Below zero, how far its feet may come up out of the fluid and still swim: a body holding Jump at the surface bobs out and back, and stays swimming through it (falling meanwhile, as in the air) instead of flipping to falling and back, which would make an animation that follows the swim flicker. Keep it under Swim Depth. Standing on something out of the fluid ends the swim at once.",
   "es.movement.out_of_water_speed": "Out of Water Speed",
   "es.movement.out_of_water_speed.tips": "How fast a swimmer climbs out onto a bank, blocks per second up. Pushed against something with room 0.6 higher and out of the water, it is given this speed up every tick it is still pushed — enough to get onto a bank level with the water, not one a block higher. 6 is vanilla's speed. Zero never climbs out.",
   "es.movement.climb_speed": "Climb Speed",

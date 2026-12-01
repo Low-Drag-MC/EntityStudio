@@ -143,6 +143,23 @@ class MoveTransitionTest {
     }
 
     /**
+     * Bobbing out of the water, the feet within the stop depth (half a block by default) of the surface under them,
+     * it is still swimming; further up, or standing on something there, it is not.
+     */
+    @Test
+    void aSwimmerBobbingJustOutOfTheWaterStaysOne() {
+        MoveEnv bob = new MoveEnv();
+        bob.fluidBelow = 0.2f;
+        assertEquals(MovementModes.SWIMMING, stepFrom(MovementModes.SWIMMING, swimmer(), bob));
+
+        MoveEnv clear = new MoveEnv();
+        clear.fluidBelow = 0.7f;
+        assertEquals(MovementModes.FALLING, stepFrom(MovementModes.SWIMMING, swimmer(), clear));
+
+        assertNotEquals(MovementModes.SWIMMING, stepFrom(MovementModes.SWIMMING, swimmer(), bob, FLOOR));
+    }
+
+    /**
      * Entering water ends the time in the air.
      *
      * <p>Through {@code onEnter} on the mode, which the solver runs on a transition-driven switch

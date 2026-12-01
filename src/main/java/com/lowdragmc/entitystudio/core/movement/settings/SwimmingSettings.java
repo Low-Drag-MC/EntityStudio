@@ -93,6 +93,24 @@ public class SwimmingSettings implements MovementSettings {
     public float startImmersionDepth = 0.6f;
 
     /**
+     * How deep in the fluid a swimming body has to stay to go on swimming, blocks; below zero, how far its feet may come
+     * up out of it. Kept under the start depth, and the gap between the two is what stops a body at the surface
+     * flipping between swimming and falling: held at Jump it bobs out of the water and back, and below zero it stays a
+     * swimmer through each bob (falling meanwhile, as it would in the air), so an animation that follows "is swimming"
+     * does not flicker. A body standing on something out of the fluid stops swimming at once.
+     *
+     * @implNote Unreal's {@code SwimmingStopImmersionDepth} (declared in its {@code UCommonLegacyMovementSettings};
+     * Chaos Mover's {@code UChaosCharacterWaterCheck} leaves the swim below its stop depth). Unreal's is positive, a
+     * body leaving while still in the water; its bobbing keeps a swimmer under the surface, ours does not.
+     */
+    @Configurable(name = "es.movement.swim_stop_depth", tips = "es.movement.swim_stop_depth.tips")
+    @ConfigNumber(
+            range = {-1, 3},
+            wheel = 0.05)
+    @ScriptProperty
+    public float stopImmersionDepth = -0.5f;
+
+    /**
      * How fast a swimmer climbs out onto a bank, blocks per second up — vanilla's 0.3 a tick; zero, it never does.
      *
      * <p>A swimmer pushed against something, with room for it 0.6 higher and out of the water there, is given
@@ -131,6 +149,7 @@ public class SwimmingSettings implements MovementSettings {
         waterDrag = from.waterDrag;
         lavaFactor = from.lavaFactor;
         startImmersionDepth = from.startImmersionDepth;
+        stopImmersionDepth = from.stopImmersionDepth;
         outOfWaterSpeed = from.outOfWaterSpeed;
     }
 }

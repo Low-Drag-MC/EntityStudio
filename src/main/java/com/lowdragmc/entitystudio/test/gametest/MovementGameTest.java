@@ -146,6 +146,76 @@ public final class MovementGameTest {
     }
 
     /**
+     * Jump held at the surface of a deep pool: the body bobs out of the water and back, and stays a swimmer through
+     * each bob ({@code SwimmingSettings.stopImmersionDepth}), so an animation following "is swimming" does not flicker.
+     * It used to fall every time its feet left the water, until it was the start depth deep again: 8 mode changes in
+     * 100 ticks, 20 of them falling. Thrown well clear of the water, it still leaves the swim.
+     */
+    @GameTest(template = "empty", batch = "swim_surface")
+    @PrefixGameTestTemplate(false)
+    public static void aSwimmerHoldingJumpAtTheSurfaceStaysSwimming(GameTestHelper helper) {
+        InputProducerGameTest.registerTestTypes();
+        ESGameTestHelpers.buildFloor(helper);
+        // a pool four deep (y 2..5) at x, z 1..3, walled a block above its top
+        var stone = Blocks.STONE.defaultBlockState();
+        for (int y = 2; y <= 6; y++) {
+            for (int i = 0; i <= 4; i++) {
+                helper.setBlock(new BlockPos(i, y, 0), stone);
+                helper.setBlock(new BlockPos(i, y, 4), stone);
+                helper.setBlock(new BlockPos(0, y, i), stone);
+                helper.setBlock(new BlockPos(4, y, i), stone);
+            }
+        }
+        fill(helper, 1, 2, 1, 3, 5, 3, Blocks.WATER.defaultBlockState());
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 3, 2));
+        MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Swimmer");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new InputProducerGameTest.ScriptedProducer().asking(0f, 0f, MoveFlags.JUMP));
+            return root;
+        });
+        CharacterMovementComponent movement = body.movement();
+        for (int i = 0; i < 60; i++) {
+            ESGameTestHelpers.tick(body);
+        }
+        // a water source's top is 8/9 of its block
+        double surface = helper.absolutePos(new BlockPos(0, 5, 0)).getY() + 8.0 / 9.0;
+        String last = movement.modeId();
+        int changes = 0;
+        int notSwimming = 0;
+        int out = 0;
+        for (int i = 0; i < 100; i++) {
+            ESGameTestHelpers.tick(body);
+            String mode = movement.modeId();
+            if (!mode.equals(last)) {
+                changes++;
+            }
+            if (!MovementModes.SWIMMING.equals(mode)) {
+                notSwimming++;
+            }
+            if (body.getY() > surface) {
+                out++;
+            }
+            last = mode;
+        }
+        assertTrue(helper, "the feet came out of the water now and then: " + out + " of 100 ticks", out > 0);
+        assertTrue(
+                helper,
+                "and it swam through it: " + changes + " mode changes, " + notSwimming + " ticks not swimming",
+                changes < 2 && notSwimming == 0);
+
+        movement.setVelocity(0f, 12f, 0f);
+        boolean left = false;
+        for (int i = 0; i < 10 && !left; i++) {
+            ESGameTestHelpers.tick(body);
+            left = !MovementModes.SWIMMING.equals(movement.modeId());
+        }
+        assertTrue(helper, "thrown out of the water, it falls: " + movement.modeId(), left);
+        body.discard();
+        helper.succeed();
+    }
+
+    /**
      * A swimmer climbs out onto a bank level with the water, and not onto one a block higher (doc 50 §4.10 ②).
      * Vanilla's climb out ({@code LivingEntity.travel}), which this mover once lacked: a body that went into a pond
      * could not leave it, and navigation could plan no way out of water but a beach.
