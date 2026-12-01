@@ -90,6 +90,29 @@ public final class LinkedAnimLayerNode extends AnimNode {
         return link == null ? null : link.impl;
     }
 
+    /**
+     * Starts the linked body over with the call site — a state coming back into a list that resets what comes in, a
+     * state machine entering the state — as the Self body is: that one is reached through {@link #visitChildren}, the
+     * linked one only from here. Without it a weapon's landing or jump played once and then sat on its last frame.
+     *
+     * @implNote Unreal's {@code FAnimNode_LinkedAnimGraph::Initialize_AnyThread}, which initialises the linked root.
+     */
+    @Override
+    protected void reset(AnimGraphInstance instance) {
+        Link link = state(instance);
+        AnimGraphInstance impl = link == null ? null : link.impl;
+        AnimNode root = impl == null || link.busy ? null : impl.layerRoot(layerName);
+        if (root == null) {
+            return;
+        }
+        link.busy = true;
+        try {
+            root.initializeSubtree(impl);
+        } finally {
+            link.busy = false;
+        }
+    }
+
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         Link link = state(instance);
