@@ -1391,13 +1391,22 @@ public final class MovementGameTest {
         for (int i = 0; i < 3; i++) {
             ESGameTestHelpers.tick(hit);
             ESGameTestHelpers.tick(control);
+            if (i == 0) {
+                // compared while still braking: by the third tick the walking deceleration has stopped both, and
+                // stopped bodies compare equal whatever the hit did
+                assertTrue(
+                        helper,
+                        "the one nobody hit is braking, not stopped: " + controlMover.horizontalSpeed(),
+                        controlMover.horizontalSpeed() > 0.1f);
+                assertEq(
+                        helper,
+                        "and the one hit is braking alike",
+                        controlMover.horizontalSpeed(),
+                        hitMover.horizontalSpeed(),
+                        1e-4f);
+            }
         }
 
-        assertTrue(
-                helper,
-                "the one nobody hit is still moving, or the comparison below means nothing: "
-                        + controlMover.horizontalSpeed(),
-                controlMover.horizontalSpeed() > 0.1f);
         assertEq(helper, "no move was queued", 0, hitMover.state().layered.size());
         assertEq(
                 helper,
