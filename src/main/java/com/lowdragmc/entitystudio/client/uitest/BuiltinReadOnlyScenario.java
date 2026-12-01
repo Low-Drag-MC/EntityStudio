@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -79,16 +80,74 @@ public class BuiltinReadOnlyScenario implements UIScenario {
                 .check("its dropdown did not drop", ctx -> !kind(ctx).isOpen())
                 .check("the asset is as it was", ctx -> written(ctx).equals(ctx.get(BEFORE)))
                 .check("nothing to save", ctx -> !view(ctx).isDirty())
-                .step("close the tab", ctx -> view(ctx).removeSelf())
+                .step("remember its tab", ctx -> ctx.put(BUILTIN_TAB, view(ctx)));
+
+        // the button's tip says the copy is what gets edited: the copy opens in its own tab
+        s.teardown("the copy this made deleted", ctx -> {
+            var provider = copyProvider();
+            if (provider != null) {
+                provider.removeResource(provider.createSubPath(COPY));
+            }
+        });
+        EsUiTest.clickPoint(s, "Create Editable Copy", EsUiTest.at("#es_input_make_copy"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "asked where the copy goes",
+                        ctx -> ctx.query(".__copy-name-field__").count() == 1)
+                .step("name it", ctx -> ((TextField)
+                                ctx.query(".__copy-name-field__").nth(0).one().element())
+                        .setText(COPY, true));
+        EsUiTest.clickPoint(s, "confirm", EsUiTest.at(".__confirm-button__"));
+        s.timeoutMs(5_000)
+                .waitUntil("the copy opened in a tab of its own, one that takes edits", ctx -> copyTab(ctx) != null)
+                .check("and the copy is in a library that is written to", ctx -> copyProvider() != null)
+                .step("close both tabs", ctx -> {
+                    copyTab(ctx).removeSelf();
+                    ctx.<InputAssetEditorView<?>>get(BUILTIN_TAB).removeSelf();
+                })
                 .waitUntil("closed", ctx -> !ctx.exists("#es_effect_components"));
     }
 
-    /** ⚠️ A built-in is in the built-in provider: opened through the writable library's container, nothing opens. */
+    private static final String BUILTIN_TAB = "builtin_read_only_tab";
+    private static final String COPY = "builtin_read_only_copy";
+
+    /** The writable tab on an effect: only the copy, since the built-in's tab is read only. */
+    @Nullable
+    private static InputAssetEditorView<?> copyTab(TestContext ctx) {
+        for (var handle : ctx.query().type(InputAssetEditorView.class).list()) {
+            if (handle.element() instanceof InputAssetEditorView<?> tab
+                    && tab.isWritable()
+                    && tab.working() instanceof EffectDocument) {
+                return tab;
+            }
+        }
+        return null;
+    }
+
+    /** The library the copy was written into; null when none holds it. */
+    @Nullable
+    private static IResourceProvider<?> copyProvider() {
+        for (var provider : EffectResource.INSTANCE.getResourceInstance().listWritableProviders()) {
+            if (provider.hasResource(provider.createSubPath(COPY))) {
+                return provider;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * ⚠️ A built-in is in the built-in provider: opened through the writable library's container, nothing opens. And
+     * through the Resources panel's own page for it, since the copy prompt is shown on the container that opened the
+     * tab: one the panel does not show has nowhere to show it.
+     */
     private static void openBuiltin(TestContext ctx) {
         for (var entry : EffectResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (entry.path() instanceof BuiltinPath && StandardEffects.CC_IMMUNE.equals(entry.getResourceName())) {
-                var container = EffectResource.INSTANCE.createResourceProviderContainer(entry.provider());
-                container.setEditor(EsUiTest.editor(ctx));
+                ctx.require(
+                        "the Resources panel shows the effects' built-in page",
+                        EsUiTest.openResourceType(ctx, EffectResource.INSTANCE, entry.provider()));
+                var container = EsUiTest.providerContainer(ctx, EffectResource.INSTANCE, entry.provider());
+                ctx.require("the built-in page is there", container != null);
                 container.editResource(entry.path());
                 return;
             }

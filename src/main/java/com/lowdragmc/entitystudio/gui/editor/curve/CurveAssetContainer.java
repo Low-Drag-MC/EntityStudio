@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -47,10 +48,18 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
 
     /** Opens the curve in an editor tab, or brings the one already open to the front. */
     public void openForEdit(IResourcePath path) {
+        open(resourceProvider, path);
+    }
+
+    /**
+     * {@link #openForEdit} for a curve in {@code provider}, which a copy just made from a tab usually is: the original
+     * is a built-in, and the copy lands in a library this panel does not show.
+     */
+    private void open(IResourceProvider<CurveFloat> provider, IResourcePath path) {
         if (bringOpenToFront(path)) {
             return;
         }
-        CurveFloat asset = resourceProvider.getResource(path);
+        CurveFloat asset = provider.getResource(path);
         Editor editor = getEditor();
         if (asset == null || editor == null) {
             if (editor != null) {
@@ -58,15 +67,15 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
             }
             return;
         }
-        boolean writable = resourceProvider.canEdit(path);
+        boolean writable = provider.canEdit(path);
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         CurveAssetEditorView view = new CurveAssetEditorView(
                 asset.copy(),
                 writable,
-                saved -> save(pathOf(uuid, pathCache), saved),
-                () -> copyResource(pathOf(uuid, pathCache)));
+                saved -> save(provider, pathOf(uuid, pathCache), saved),
+                () -> copyAndOpen(provider, pathOf(uuid, pathCache)));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
@@ -81,15 +90,40 @@ public class CurveAssetContainer extends ResourceProviderContainer<CurveFloat> {
     }
 
     /** The tab's copy, copied again, put under the path it was opened at; false when that did not happen. */
-    private boolean save(IResourcePath path, CurveFloat edited) {
-        if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
+    private boolean save(IResourceProvider<CurveFloat> provider, IResourcePath path, CurveFloat edited) {
+        if (!provider.hasResource(path) || !provider.canEdit(path)) {
             return false;
         }
-        if (!resourceProvider.addResource(path, edited.copy())) {
+        if (!provider.addResource(path, edited.copy())) {
             return false;
         }
-        reloadSpecificResource(path);
+        if (provider == resourceProvider) {
+            reloadSpecificResource(path);
+        }
         return true;
+    }
+
+    /**
+     * Create Editable Copy: the panel's own "copy to" prompt, then the copy opened in its tab, as the button says.
+     * The saved curve is what is copied, as the panel's Copy does.
+     */
+    private void copyAndOpen(IResourceProvider<CurveFloat> provider, IResourcePath path) {
+        CurveFloat asset = provider.getResource(path);
+        var targets = resourceProvider.getResourceInstance().listWritableProviders();
+        if (asset == null || targets.isEmpty() || !canCopy.test(path)) {
+            copyResource(path); // which says why there is nowhere to copy to
+            return;
+        }
+        CurveFloat copied = asset.copy();
+        var defaultTarget = targets.contains(provider) ? provider : targets.getFirst();
+        showCopyDialog(targets, defaultTarget, copyNameOf(path), (target, name) -> {
+            String free = NewResourceNames.free(target, name);
+            copyResourceTo(copied, target, free);
+            IResourcePath at = target.createSubPath(free);
+            if (target.hasResource(at)) {
+                open(target, at);
+            }
+        });
     }
 
     /** A rename — and its undo and redo — carries the open tab with it: its title and where its Save writes. */

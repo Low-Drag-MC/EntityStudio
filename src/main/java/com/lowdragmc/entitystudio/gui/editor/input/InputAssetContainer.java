@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.input;
 
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -108,10 +109,18 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
 
     /** Opens the asset in an editor tab, or brings the one already open to the front. */
     public void openForEdit(IResourcePath path) {
+        open(resourceProvider, path);
+    }
+
+    /**
+     * {@link #openForEdit} for an asset in {@code provider}, which a copy just made from a tab usually is: the original
+     * is a built-in, and the copy lands in a library this panel does not show.
+     */
+    private void open(IResourceProvider<T> provider, IResourcePath path) {
         if (bringOpenToFront(path)) {
             return;
         }
-        T asset = resourceProvider.getResource(path);
+        T asset = provider.getResource(path);
         Editor editor = getEditor();
         if (asset == null || editor == null) {
             // headless (the uitest fixtures build the library with no panel), or a path this
@@ -125,7 +134,7 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         // the copy is the point: the library's object is what the running game reads (a built-in by identity), so the
         // tab must not be handed it, or "close without saving" would already have happened
         T working = copy.apply(asset);
-        boolean writable = resourceProvider.canEdit(path);
+        boolean writable = provider.canEdit(path);
 
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
@@ -134,8 +143,8 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
                 working,
                 writable,
                 icon,
-                saved -> save(pathOf(uuid, pathCache), saved),
-                () -> copyResource(pathOf(uuid, pathCache)));
+                saved -> save(provider, pathOf(uuid, pathCache), saved),
+                () -> copyAndOpen(provider, pathOf(uuid, pathCache)));
         view.setAssetPath(path);
         if (tabTitles != null) {
             view.setTitles(tabTitles);
@@ -160,11 +169,11 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
      *
      * @return true when it reached the library; the view keeps its dirty flag when it did not
      */
-    private boolean save(IResourcePath path, T edited) {
-        if (!resourceProvider.hasResource(path) || !resourceProvider.canEdit(path)) {
+    private boolean save(IResourceProvider<T> provider, IResourcePath path, T edited) {
+        if (!provider.hasResource(path) || !provider.canEdit(path)) {
             return false; // renamed, removed, or read-only after all
         }
-        if (!resourceProvider.addResource(path, copy.apply(edited))) {
+        if (!provider.addResource(path, copy.apply(edited))) {
             return false;
         }
         // the copy is what the resource serializes, so a document that needs to know it was written cannot learn it
@@ -173,11 +182,36 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         if (edited instanceof Written written) {
             written.markSaved();
         }
-        reloadSpecificResource(path);
+        if (provider == resourceProvider) {
+            reloadSpecificResource(path);
+        }
         if (afterSave != null) {
             afterSave.accept(path, edited);
         }
         return true;
+    }
+
+    /**
+     * Create Editable Copy: the panel's own "copy to" prompt, then the copy opened in its tab, as the button says.
+     * The saved asset is what is copied, as the panel's Copy does.
+     */
+    private void copyAndOpen(IResourceProvider<T> provider, IResourcePath path) {
+        T asset = provider.getResource(path);
+        var targets = resourceProvider.getResourceInstance().listWritableProviders();
+        if (asset == null || targets.isEmpty() || !canCopy.test(path)) {
+            copyResource(path); // which says why there is nowhere to copy to
+            return;
+        }
+        T copied = copy.apply(asset);
+        var defaultTarget = targets.contains(provider) ? provider : targets.getFirst();
+        showCopyDialog(targets, defaultTarget, copyNameOf(path), (target, name) -> {
+            String free = NewResourceNames.free(target, name);
+            copyResourceTo(copied, target, free);
+            IResourcePath at = target.createSubPath(free);
+            if (target.hasResource(at)) {
+                open(target, at);
+            }
+        });
     }
 
     /**
