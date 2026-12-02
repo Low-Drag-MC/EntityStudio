@@ -7602,18 +7602,27 @@ public class AbilitySystemComponent extends ESComponent
      * {@code es:health} becomes a mirror of what Minecraft decided, which may be less than asked for, or nothing.
      *
      * <p>Anything else — a {@code StudioEntity}, a body in a test — writes {@code es:health}, which is its health,
-     * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: refused by a
+     * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: refused by
+     * the entity itself ({@code isInvulnerableTo}: its Invulnerable flag, a fire-immune kind against burning), a
      * teammate's side ({@code TeamDamageGate}) or {@code state.invulnerable}, then its On Damage Incoming's Set Damage /
      * Cancel, then Minecraft's armour curve over its {@code es:armor} and {@code es:armor_toughness} (scaled by
      * {@code es:vanilla_armor}), then {@code es:damage_taken}, then its Incoming Damage Effect — the last two, and the
      * invulnerability, not for a hit typed as the void's or {@code /kill}'s ({@link VanillaDamageBridge#pastTheBodysSay}).
-     * One sword hits a prop and a zombie in the same armour for the same, and a teammate's hits neither.
+     * And then what got through is told as a living body's is after its health moved: On Point Damage, On Any Damage,
+     * the attacker's On Instigated Any Damage. One sword hits a prop and a zombie in the same armour for the same, and a
+     * teammate's hits neither.
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
         Entity host = hostEntity();
         if (!(host instanceof LivingEntity living) || living.level() == null) {
-            EffectComponent.EffectTarget.super.damage(unlivingDamage(host, amount, spec), spec);
+            DamageSource source = host == null || host.level() == null ? null : EsDamage.effectSource(host, spec, null);
+            float dealt = unlivingDamage(host, source, amount);
+            EffectComponent.EffectTarget.super.damage(dealt, spec);
+            if (source != null && dealt > 0f) {
+                // VanillaDamageBridge.onDamaged's, which a body with no hurt() never reaches
+                DamageEvents.publishDamaged(DamageEvents.Info.of(host, source, dealt));
+            }
             return;
         }
         // the formula's raw number: Minecraft's armour, resistance and enchantments reduce it inside hurt(), once, as
@@ -7624,13 +7633,13 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** What an effect's {@code amount} comes to on a body with no {@code hurt()} — see {@link #damage}. */
-    private float unlivingDamage(@Nullable Entity host, float amount, EffectSpec spec) {
+    private float unlivingDamage(@Nullable Entity host, @Nullable DamageSource source, float amount) {
         if (!(amount > 0f)) {
             return amount;
         }
-        DamageSource source = host == null || host.level() == null ? null : EsDamage.effectSource(host, spec, null);
-        // the refusals in the living order, the team's first (TeamDamageGate, onIncomingDamageInvulnerable)
-        if (source != null && TeamDamageGate.refuses(source, host)) {
+        // the refusals in the living order: the entity's own, as hurt() asks first, then the team's
+        // (TeamDamageGate), then state.invulnerable (onIncomingDamageInvulnerable)
+        if (source != null && (host.isInvulnerableTo(source) || TeamDamageGate.refuses(source, host))) {
             return 0f;
         }
         boolean pastItsSay = VanillaDamageBridge.pastTheBodysSay(source);

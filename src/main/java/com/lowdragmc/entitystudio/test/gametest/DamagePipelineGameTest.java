@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
@@ -382,6 +383,27 @@ public class DamagePipelineGameTest {
 
     private static final Hit FLAT_HIT =
             (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), FLAT_BLOW, 20f));
+    /** An effect's 10, read as what the body's On Any Damage was told of it. */
+    private static final Hit HEARD = (bench, t) -> {
+        float[] heard = {0f};
+        try (Subscription ignored = Body.of(t.entity()).onAnyDamage(info -> heard[0] += info.amount())) {
+            effectHit(bench.swordsman(), t.entity(), BLOW, 10f);
+        }
+        return heard[0];
+    };
+    /** The same, read as what the swordsman's On Instigated Any Damage was told of it. */
+    private static final Hit HEARD_BY_THE_ATTACKER = (bench, t) -> {
+        float[] heard = {0f};
+        try (Subscription ignored = Body.of(bench.swordsman().pig()).onInstigatedAnyDamage(info -> {
+            if (info.victim() == t.entity()) {
+                heard[0] += info.amount();
+            }
+        })) {
+            effectHit(bench.swordsman(), t.entity(), BLOW, 10f);
+        }
+        return heard[0];
+    };
+
     private static final Hit EFFECT_50 =
             (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), BLOW, 50f));
     private static final Hit EFFECT_100 =
@@ -491,6 +513,18 @@ public class DamagePipelineGameTest {
                 row("an effect's 10, no damage type", "put on itself", NOTHING, ON_ITSELF, 6f, NA, 6f),
                 // an effect's hit leaves the hurt cooldown as it found it
                 row("a mob's 3 the tick an effect's 10 landed", "nothing", NOTHING, EFFECT_THEN_MOB, 1.38f, 1.14f, NA),
+                // what got through is told, a prop's as a living body's
+                row("an effect's 10, as On Any Damage heard it", "nothing", NOTHING, HEARD, 6f, 5.2f, 6f),
+                row(
+                        "an effect's 10, as On Instigated Any Damage heard it",
+                        "nothing",
+                        NOTHING,
+                        HEARD_BY_THE_ATTACKER,
+                        6f,
+                        5.2f,
+                        6f),
+                // the entity's own refusal: Minecraft's Invulnerable flag, a prop's too
+                row("an effect's 10", "Invulnerable", t -> t.entity().setInvulnerable(true), EFFECT, 0f, 0f, 0f),
                 // a lasting es:invulnerable, a plain body's and a prop's too
                 row("an effect's 10", "es:invulnerable", invulnerable, EFFECT, 0f, 0f, 0f),
                 row("a mob's 3", "es:invulnerable", invulnerable, MOB, 0f, 0f, NA),
