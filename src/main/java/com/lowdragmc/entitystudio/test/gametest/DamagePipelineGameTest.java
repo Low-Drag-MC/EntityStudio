@@ -36,13 +36,17 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -62,6 +66,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.Tags;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -868,5 +873,39 @@ public class DamagePipelineGameTest {
             assertTrue(helper, "and nothing parked on it", PlainBodyEffects.of(zombie) == null);
             helper.succeed();
         });
+    }
+
+    /**
+     * A hit with no damage type that no living body dealt — a trap's Apply Damage, or nobody's — pushes nobody, as
+     * Minecraft's generic does not: {@code es:generic} carries generic's tags but the armour one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTrapsTypelessHitPushesNobody(GameTestHelper helper) {
+        buildFloor(helper);
+        Holder<DamageType> generic = helper.getLevel()
+                .registryAccess()
+                .registryOrThrow(Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(EsDamage.GENERIC);
+        assertTrue(helper, "⭐ es:generic is no_knockback", generic.is(DamageTypeTags.NO_KNOCKBACK));
+        assertTrue(helper, "and physical", generic.is(Tags.DamageTypes.IS_PHYSICAL));
+        assertTrue(helper, "but the armour takes it", !generic.is(DamageTypeTags.BYPASSES_ARMOR));
+        assertTrue(helper, "and a shield", !generic.is(DamageTypeTags.BYPASSES_SHIELD));
+
+        Prop trap = prop(helper, new BlockPos(1, 2, 4), 0f);
+        for (Entity from : Arrays.asList(trap.prop(), null)) {
+            String whose = from == null ? "nobody's" : "a trap's";
+            Zombie zombie = zombie(helper, new BlockPos(4, 2, 1), false).zombie();
+            try {
+                still(zombie);
+                float before = zombie.getHealth();
+                EsDamage.apply(zombie, 4f, from, null, null);
+                assertEq(helper, whose + " hit lands", 4f, before - zombie.getHealth(), EPS);
+                assertTrue(helper, "⭐ and " + whose + " pushes nothing: " + moved(zombie), moved(zombie) < 1e-4f);
+            } finally {
+                zombie.discard();
+            }
+        }
+        helper.succeed();
     }
 }

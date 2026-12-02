@@ -66,7 +66,9 @@ public final class EsDamage {
     /**
      * What an empty damage type is when no living body dealt the hit — one a body put on itself, a trap's, nobody's.
      * Not {@code minecraft:generic}: that one is tagged {@code bypasses_armor}, so who applied an effect decided whether
-     * armour counted. Data in {@code data/es/damage_type}, with vanilla's generic death message.
+     * armour counted. Data in {@code data/es/damage_type}, with vanilla's generic death message, and in generic's
+     * other tags — {@code no_knockback} (a trap's hit pushes nobody, as before) and {@code neoforge:is_physical} — but
+     * not {@code bypasses_armor}, nor so {@code bypasses_shield}, which takes it in.
      */
     public static final ResourceKey<DamageType> GENERIC = ResourceKey.create(
             Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "generic"));
