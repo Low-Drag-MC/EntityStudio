@@ -1621,9 +1621,10 @@ public final class ComposableExtensionGameTest {
     /** What a client watching {@code from} is sent of it, read into {@code to}. */
     private static void tellNet(ESComponent from, ESComponent to) {
         var schema = from.stateSchema();
+        long mask = from.watcherMask(schema);
         ESStateBytes bytes = new ESStateBytes();
-        schema.write(from, schema.netMask(), bytes);
-        schema.read(to, schema.netMask(), ESStateBytes.reading(bytes.toByteArray()));
+        schema.write(from, mask, bytes);
+        schema.read(to, mask, ESStateBytes.reading(bytes.toByteArray()));
     }
 
     private static NodeModel readMain(

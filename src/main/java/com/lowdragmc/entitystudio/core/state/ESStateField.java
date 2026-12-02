@@ -4,7 +4,10 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * One replicated value: how to write it, how to read it back, and how to tell whether it changed.
@@ -31,6 +34,12 @@ public abstract class ESStateField<T> {
      * Takes precedence over {@link #NET}: a field flagged both goes to the owner alone.
      */
     public static final int OWNER = 4;
+    /**
+     * Sent to watching clients, but only for an instance that says so ({@code ESComponent.isReplicated()}) — Unreal's
+     * {@code bReplicates} on a component: the class declares what could go, each placed one whether it does. Not in
+     * {@link ESStateSchema#netMask()}; see {@link ESStateSchema#optInMask()}.
+     */
+    public static final int OPT_IN = 8;
 
     final String name;
     final int flags;
@@ -593,6 +602,230 @@ public abstract class ESStateField<T> {
             into[offset] = value.x;
             into[offset + 1] = value.y;
             into[offset + 2] = value.z;
+        }
+    }
+
+    /** {@link F32QField} three times, read back through a setter — see {@link ESStateSchema.Builder#vec3q}. */
+    static final class Vec3QField<T> extends ESStateField<T> {
+        private final Function<T, Vector3fc> getter;
+        private final ESStateSchema.Vec3Setter<T> setter;
+        private final float scale;
+
+        Vec3QField(
+                String name,
+                int flags,
+                float scale,
+                Function<T, Vector3fc> getter,
+                ESStateSchema.Vec3Setter<T> setter) {
+            super(name, flags);
+            this.getter = getter;
+            this.setter = setter;
+            this.scale = scale;
+        }
+
+        @Override
+        void write(T target, ESStateOut out) {
+            Vector3fc value = getter.apply(target);
+            out.varInt(zigZag(Math.round(value.x() * scale)));
+            out.varInt(zigZag(Math.round(value.y() * scale)));
+            out.varInt(zigZag(Math.round(value.z() * scale)));
+        }
+
+        @Override
+        void read(T target, ESStateIn in) {
+            float x = unZigZag(in.varInt()) / scale;
+            float y = unZigZag(in.varInt()) / scale;
+            float z = unZigZag(in.varInt()) / scale;
+            setter.set(target, x, y, z);
+        }
+
+        /** The real value, as {@link F32QField} saves it. */
+        @Override
+        void save(T target, ESStateValues values) {
+            Vector3fc value = getter.apply(target);
+            values.putVec3(name, value.x(), value.y(), value.z());
+        }
+
+        @Override
+        void load(T target, ESStateValues values) {
+            Vector3f value = new Vector3f(getter.apply(target));
+            if (values.getVec3(name, value)) {
+                setter.set(target, value.x, value.y, value.z);
+            }
+        }
+
+        @Override
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
+            Vector3fc value = getter.apply(target);
+            int x = Math.round(value.x() * scale);
+            int y = Math.round(value.y() * scale);
+            int z = Math.round(value.z() * scale);
+            boolean changed = !shadow.isKnown(index)
+                    || shadow.prim(primBase) != x
+                    || shadow.prim(primBase + 1) != y
+                    || shadow.prim(primBase + 2) != z;
+            if (changed) {
+                shadow.prim(primBase, x);
+                shadow.prim(primBase + 1, y);
+                shadow.prim(primBase + 2, z);
+                shadow.markKnown(index);
+            }
+            return changed;
+        }
+
+        @Override
+        int primSlots() {
+            return 3;
+        }
+
+        @Override
+        char tag() {
+            return 'w';
+        }
+
+        @Override
+        public int numericWidth() {
+            return 3;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            Vector3fc value = getter.apply(target);
+            into[offset] = value.x();
+            into[offset + 1] = value.y();
+            into[offset + 2] = value.z();
+        }
+    }
+
+    /**
+     * A rotation in one int: two bits naming the quaternion's largest component, then the other three at ten bits each.
+     * The largest is rebuilt from the rest, made positive first since {@code q} and {@code -q} are the same turn, so
+     * the other three are at most √½ and ten bits put them within a third of a degree. Zero is kept exact, so an
+     * object that has not turned comes back not turned.
+     *
+     * @implNote Unreal's {@code FQuat} net serialisation is the same smallest-three idea; its default for a moving
+     *           actor's rotation is a byte per Euler angle, 1.4°.
+     */
+    static final class RotationField<T> extends ESStateField<T> {
+        private static final int HALF = 511;
+        private static final float RANGE = (float) Math.sqrt(0.5);
+
+        private final Function<T, Quaternionfc> getter;
+        private final ESStateSchema.RefSetter<T, Quaternionf> setter;
+
+        RotationField(
+                String name,
+                int flags,
+                Function<T, Quaternionfc> getter,
+                ESStateSchema.RefSetter<T, Quaternionf> setter) {
+            super(name, flags);
+            this.getter = getter;
+            this.setter = setter;
+        }
+
+        static int pack(Quaternionfc rotation) {
+            float x = rotation.x();
+            float y = rotation.y();
+            float z = rotation.z();
+            float w = rotation.w();
+            float length = (float) Math.sqrt(x * x + y * y + z * z + w * w);
+            if (!(length > 1e-6f)) {
+                // nothing, or NaN: the identity rather than a direction made of noise
+                return (3 << 30) | (HALF << 20) | (HALF << 10) | HALF;
+            }
+            int largest = 0;
+            float max = Math.abs(x);
+            if (Math.abs(y) > max) {
+                largest = 1;
+                max = Math.abs(y);
+            }
+            if (Math.abs(z) > max) {
+                largest = 2;
+                max = Math.abs(z);
+            }
+            if (Math.abs(w) > max) {
+                largest = 3;
+            }
+            float big = largest == 0 ? x : largest == 1 ? y : largest == 2 ? z : w;
+            float sign = (big < 0f ? -1f : 1f) / length;
+            float a = largest == 0 ? y : x;
+            float b = largest <= 1 ? z : y;
+            float c = largest <= 2 ? w : z;
+            return (largest << 30) | (quantise(a * sign) << 20) | (quantise(b * sign) << 10) | quantise(c * sign);
+        }
+
+        private static int quantise(float component) {
+            return Math.clamp(Math.round(component * (HALF / RANGE)), -HALF, HALF) + HALF;
+        }
+
+        private static float restore(int bits) {
+            return ((bits & 1023) - HALF) * (RANGE / HALF);
+        }
+
+        static Quaternionf unpack(int packed, Quaternionf into) {
+            int largest = packed >>> 30;
+            float a = restore(packed >>> 20);
+            float b = restore(packed >>> 10);
+            float c = restore(packed);
+            float big = (float) Math.sqrt(Math.max(0f, 1f - a * a - b * b - c * c));
+            switch (largest) {
+                case 0 -> into.set(big, a, b, c);
+                case 1 -> into.set(a, big, b, c);
+                case 2 -> into.set(a, b, big, c);
+                default -> into.set(a, b, c, big);
+            }
+            return into.normalize();
+        }
+
+        @Override
+        void write(T target, ESStateOut out) {
+            out.i32(pack(getter.apply(target)));
+        }
+
+        @Override
+        void read(T target, ESStateIn in) {
+            setter.set(target, unpack(in.i32(), new Quaternionf()));
+        }
+
+        @Override
+        void save(T target, ESStateValues values) {
+            Quaternionfc value = getter.apply(target);
+            values.putVec3(name, value.x(), value.y(), value.z());
+            values.putFloat(name + ".w", value.w());
+        }
+
+        @Override
+        void load(T target, ESStateValues values) {
+            Vector3f xyz = new Vector3f();
+            if (values.getVec3(name, xyz)) {
+                setter.set(target, new Quaternionf(xyz.x, xyz.y, xyz.z, values.getFloat(name + ".w", 1f)));
+            }
+        }
+
+        @Override
+        boolean captureIfChanged(
+                T target, ESStateShadow shadow, int index, int primBase, int refBase, ESStateBytes scratch) {
+            return capturePrim(shadow, index, primBase, pack(getter.apply(target)));
+        }
+
+        @Override
+        char tag() {
+            return 'r';
+        }
+
+        @Override
+        public int numericWidth() {
+            return 4;
+        }
+
+        @Override
+        public void readNumeric(T target, float[] into, int offset) {
+            Quaternionfc value = getter.apply(target);
+            into[offset] = value.x();
+            into[offset + 1] = value.y();
+            into[offset + 2] = value.z();
+            into[offset + 3] = value.w();
         }
     }
 

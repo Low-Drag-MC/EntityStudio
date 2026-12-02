@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -191,6 +192,110 @@ class ESStateSchemaTest {
                 0b001L,
                 schema.capture(subject, schema.netMask(), shadow, scratch),
                 "and the watchers' field was never touched by the forgetting");
+    }
+
+    /** An opt-in field is out of the watchers' mask: whether it goes is the instance's to say, not the class's. */
+    @Test
+    void anOptInFieldIsKeptOutOfTheWatchersMask() {
+        ESStateSchema<Subject> schema = ESStateSchema.<Subject>builder()
+                .bool("flag", ESStateField.OPT_IN, s -> s.flag, (s, v) -> s.flag = v)
+                .varInt("count", ESStateField.NET, s -> s.count, (s, v) -> s.count = v)
+                .build();
+        assertEquals(0b10L, schema.netMask());
+        assertEquals(0b01L, schema.optInMask());
+        assertEquals(0L, schema.ownerMask() | schema.saveMask());
+    }
+
+    /** A place and the turn a replicated object sends, read back through setters, as they travel. */
+    private static final class Placed {
+        final Vector3f position = new Vector3f();
+        final Quaternionf rotation = new Quaternionf();
+        int writes;
+    }
+
+    private static ESStateSchema<Placed> placed() {
+        return ESStateSchema.<Placed>builder()
+                .vec3q("position", ESStateField.NET, 1024f, p -> p.position, (p, x, y, z) -> {
+                    p.position.set(x, y, z);
+                    p.writes++;
+                })
+                .rotation("rotation", ESStateField.NET, p -> p.rotation, (p, q) -> {
+                    p.rotation.set(q);
+                    p.writes++;
+                })
+                .build();
+    }
+
+    /** A position to 1/1024 in a few bytes, compared as sent, and handed to its holder through the setter. */
+    @Test
+    void aQuantisedPositionIsSmallAndIgnoresItsNoise() {
+        ESStateSchema<Placed> schema = placed();
+        Placed sent = new Placed();
+        sent.position.set(0.25f, 0f, -1.5f);
+        long position = 1L << indexOf(schema, "position");
+        ESStateBytes wire = new ESStateBytes();
+        schema.write(sent, position, wire);
+        assertEquals(5, wire.size(), "two, one and two bytes");
+        Placed received = new Placed();
+        schema.read(received, position, ESStateBytes.reading(wire.toByteArray()));
+        assertEquals(1, received.writes, "through the setter, once");
+        assertTrue(received.position.distance(sent.position) < 1f / 2048f);
+
+        ESStateShadow shadow = schema.newShadow();
+        ESStateBytes scratch = new ESStateBytes();
+        schema.capture(sent, position, shadow, scratch);
+        sent.position.x += 0.0003f;
+        assertEquals(0L, schema.capture(sent, position, shadow, scratch), "under the quantum");
+        sent.position.x += 0.002f;
+        assertEquals(position, schema.capture(sent, position, shadow, scratch));
+    }
+
+    /**
+     * A rotation in four bytes, within a third of a degree of every turn; the identity exact; {@code q} and {@code -q},
+     * the same turn, the same bytes; nothing at all, the identity rather than noise.
+     */
+    @Test
+    void aRotationIsFourBytesAndCloseEverywhere() {
+        ESStateSchema<Placed> schema = placed();
+        long rotation = 1L << indexOf(schema, "rotation");
+        java.util.Random random = new java.util.Random(7);
+        float worst = 0f;
+        for (int i = 0; i < 2000; i++) {
+            Placed sent = new Placed();
+            sent.rotation
+                    .set(
+                            (float) random.nextGaussian(),
+                            (float) random.nextGaussian(),
+                            (float) random.nextGaussian(),
+                            (float) random.nextGaussian())
+                    .normalize();
+            ESStateBytes wire = new ESStateBytes();
+            schema.write(sent, rotation, wire);
+            assertEquals(4, wire.size());
+            Placed received = new Placed();
+            schema.read(received, rotation, ESStateBytes.reading(wire.toByteArray()));
+            worst = Math.max(worst, degreesBetween(sent.rotation, received.rotation));
+        }
+        assertTrue(worst < 1f / 3f, "worst " + worst + "°");
+
+        assertEquals(
+                new Quaternionf(),
+                ESStateField.RotationField.unpack(
+                        ESStateField.RotationField.pack(new Quaternionf()), new Quaternionf()),
+                "no turn comes back as no turn");
+        Quaternionf turn = new Quaternionf().rotateYXZ(0.4f, -1.1f, 0.2f);
+        assertEquals(
+                ESStateField.RotationField.pack(turn), ESStateField.RotationField.pack(new Quaternionf(turn).mul(-1f)));
+        assertEquals(
+                ESStateField.RotationField.pack(new Quaternionf()),
+                ESStateField.RotationField.pack(new Quaternionf(0f, 0f, 0f, 0f)));
+        assertEquals(
+                ESStateField.RotationField.pack(new Quaternionf()),
+                ESStateField.RotationField.pack(new Quaternionf(Float.NaN, 0f, 0f, 1f)));
+    }
+
+    private static float degreesBetween(Quaternionf a, Quaternionf b) {
+        return (float) Math.toDegrees(2.0 * Math.acos(Math.min(1f, Math.abs(a.dot(b)))));
     }
 
     /** Appending never renumbers, so a mask captured against the shorter schema still means it. */

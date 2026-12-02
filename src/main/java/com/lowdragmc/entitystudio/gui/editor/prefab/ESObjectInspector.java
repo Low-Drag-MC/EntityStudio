@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
@@ -127,11 +128,18 @@ public class ESObjectInspector implements IConfigurable {
                 new BooleanConfigurator("es.object.enabled", object::isEnabled, object::setEnabled, true, true);
         var visibleRow =
                 new BooleanConfigurator("es.object.visible", object::isVisible, object::setVisible, true, true);
+        var replicatesRow = new BooleanConfigurator(
+                "es.object.replicates", object::isReplicated, object::setReplicated, false, true);
+        enabledRow.setTips(Component.translatable("es.object.enabled.tips"));
+        visibleRow.setTips(Component.translatable("es.object.visible.tips"));
+        replicatesRow.setTips(Component.translatable("es.object.replicates.tips"));
         enabledRow.setId("es_own_enabled");
         visibleRow.setId("es_own_visible");
-        father.addConfigurators(enabledRow, visibleRow);
+        replicatesRow.setId("es_own_replicates");
+        father.addConfigurators(enabledRow, visibleRow, replicatesRow);
         ownRows.put(enabledRow, List.of("enabled"));
         ownRows.put(visibleRow, List.of("visible"));
+        ownRows.put(replicatesRow, List.of("replicates"));
         // the document's root: how the prefab is worn when nobody says (/es mount without flags, Play as Player)
         if (object.parent() == null) {
             var wornAsRow = new SelectorConfigurator<>(
@@ -173,6 +181,10 @@ public class ESObjectInspector implements IConfigurable {
                     note.setId("es_component_note_" + componentIdKey(component));
                     group.addConfigurators(note);
                 }
+            }
+            // a stand-in writes back the bytes it read, so a switch set on it would not be kept
+            if (!(component instanceof UnknownComponent)) {
+                group.addConfigurators(replicatesRow(component));
             }
             decorateComponentBar(group, component);
             // a group the user opened stays open across a rebuild — a refresh (a script saved over,
@@ -813,6 +825,36 @@ public class ESObjectInspector implements IConfigurable {
             }
         }
         return ordinal == 0 ? component.type() : component.type() + "_" + (ordinal + 1);
+    }
+
+    /** {@code ESComponent.replicates}, so its row is marked and reverted like a field row. */
+    @Nullable
+    private static final Field REPLICATES = replicatesField();
+
+    @Nullable
+    private static Field replicatesField() {
+        try {
+            return ESComponent.class.getDeclaredField("replicates");
+        } catch (NoSuchFieldException e) {
+            return null;
+        }
+    }
+
+    /**
+     * The Replicates switch every component has, last in its group: Unreal's Component Replicates sits under the
+     * properties too. Not on the bar beside the on-off switch, where a second unlabelled toggle would read as the same.
+     */
+    private static Configurator replicatesRow(ESComponent component) {
+        var row = new BooleanConfigurator(
+                "es.component.replicates",
+                component::isReplicated,
+                component::setReplicated,
+                component.replicatesByDefault(),
+                true);
+        row.setTips(Component.translatable("es.component.replicates.tips"));
+        row.setSourceField(REPLICATES);
+        row.setId("es_component_replicates_" + componentIdKey(component));
+        return row;
     }
 
     private static void stopFoldingTheGroup(UIElement element) {

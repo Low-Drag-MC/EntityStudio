@@ -121,12 +121,14 @@ class ESStateSaveTest {
     @Test
     void appendingAFieldLeavesAnOlderSaveReadable() {
         reset();
-        CompoundTag old = ESStateSync.capture(List.of(new Grower("saved", 0)));
+        Grower saver = new Grower("saved", 0);
+        int before = saver.stateSchema().size();
+        CompoundTag old = ESStateSync.capture(List.of(saver));
 
         Grower.extended = true;
         ESStateSchema.invalidate();
         Grower restored = new Grower("", 7);
-        assertEquals(2, restored.stateSchema().size(), "the schema really did grow");
+        assertEquals(before + 1, restored.stateSchema().size(), "the schema really did grow");
         assertTrue(ESStateSync.restore(List.of(restored), old));
         assertEquals("saved", restored.first, "the field that existed then still reads");
         assertEquals(7, restored.second, "and the one that did not keeps its default");

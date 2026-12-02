@@ -88,6 +88,16 @@ public class ESObject implements ESTarget, Destroyable {
      * it in the game too; the eye belongs to the editing session ({@code gui/editor/prefab/EditorVisibility}).
      */
     private boolean visible = true;
+    /**
+     * Whether what the server changes about this object reaches clients: its two switches and its local position,
+     * rotation and scale. Saved; off by default, since a prefab and the scripts in it set an object up the same way on
+     * both sides. Unreal's {@code bReplicates} on a scene component. Not the parent: re-parenting changes what the
+     * entity's state is numbered by.
+     */
+    private boolean replicates;
+    /** The slot {@link #replicates} sends through, made the first time it is asked for. */
+    @Nullable
+    private ESObjectState replicatedState;
     /** Set when a nested prefab placed this object (editor trees and templates only); neither saved nor copied. */
     @Nullable
     private PrefabLink prefabLink;
@@ -185,6 +195,7 @@ public class ESObject implements ESTarget, Destroyable {
             return;
         }
         this.enabled = enabled;
+        stateChanged();
         refreshActiveSubtree();
     }
 
@@ -219,7 +230,46 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     public void setVisible(boolean visible) {
-        this.visible = visible;
+        if (this.visible != visible) {
+            this.visible = visible;
+            stateChanged();
+        }
+    }
+
+    /** Whether this object sends its own state — see {@link #replicates}. */
+    public boolean isReplicated() {
+        return replicates;
+    }
+
+    /**
+     * Switches {@link #replicates}. Part of what the tree is, as adding a component is — see
+     * {@link ESComponent#setReplicated}: set it the same on both sides, in the prefab or before the tree runs.
+     */
+    public void setReplicated(boolean replicates) {
+        if (this.replicates != replicates) {
+            this.replicates = replicates;
+            stateChanged();
+            noteShapeChanged();
+        }
+    }
+
+    /** The slot this object's own state goes through, or null while it does not replicate. */
+    @Nullable
+    public ESComponent replicatedState() {
+        if (!replicates) {
+            return null;
+        }
+        if (replicatedState == null) {
+            replicatedState = new ESObjectState(this);
+        }
+        return replicatedState;
+    }
+
+    /** Something {@link #replicatedState()} sends changed: its switches, or its transform. */
+    void stateChanged() {
+        if (replicatedState != null) {
+            replicatedState.markStateDirty();
+        }
     }
 
     /**
@@ -1498,6 +1548,9 @@ public class ESObject implements ESTarget, Destroyable {
         tag.putString("name", name);
         tag.putBoolean("enabled", enabled);
         tag.putBoolean("visible", visible);
+        if (replicates) {
+            tag.putBoolean("replicates", true);
+        }
         if (unitHeight > 0f) {
             tag.putFloat("unitHeight", unitHeight);
         }
@@ -1513,6 +1566,7 @@ public class ESObject implements ESTarget, Destroyable {
         setName(tag.getString("name"));
         setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
         setVisible(!tag.contains("visible") || tag.getBoolean("visible"));
+        setReplicated(tag.getBoolean("replicates"));
         setUnitHeight(tag.getFloat("unitHeight"));
         setWornAs(tag.contains("wornAs") ? tag.getInt("wornAs") : WORN_AS_AUTO);
         transform.readFrom(tag);
@@ -1524,6 +1578,7 @@ public class ESObject implements ESTarget, Destroyable {
         // absent switches mean on
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
         visible = !tag.contains("visible") || tag.getBoolean("visible");
+        replicates = tag.getBoolean("replicates");
         unitHeight = tag.getFloat("unitHeight");
         wornAs = tag.contains("wornAs") ? Math.max(WORN_AS_AUTO, tag.getInt("wornAs")) : WORN_AS_AUTO;
         transform.readFrom(tag);

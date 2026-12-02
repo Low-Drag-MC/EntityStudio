@@ -410,7 +410,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * The scripted weights replicate and persist (doc 31 §3.3): an expression a script sets on the server has to show
-     * on every client, and a world that forgets it reloads a character mid-blink.
+     * on every client, and a world that forgets it reloads a character mid-blink. The mesh goes too while Replicates is
+     * on; its materials do not, as in Unreal.
      */
     @Override
     protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
@@ -420,7 +421,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                         "morphs",
                         ESStateField.NET | ESStateField.SAVE,
                         MeshRendererBase::writeMorphs,
-                        MeshRendererBase::readMorphs);
+                        MeshRendererBase::readMorphs)
+                .utf("mesh", ESStateField.OPT_IN, c -> c.mesh.ref(), MeshRendererBase::setMeshName);
     }
 
     public void setMeshName(String meshName) {
@@ -435,6 +437,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         this.mesh = next;
         invalidate();
+        markStateDirty();
         // the material rows are one per slot of this mesh, so the inspector is rebuilt. Here rather than in the row's
         // callback: the row is generated from the annotation, and every write path has the same consequence
         InspectorRefresh.request();

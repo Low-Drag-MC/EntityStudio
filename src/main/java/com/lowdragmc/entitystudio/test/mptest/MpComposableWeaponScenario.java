@@ -53,6 +53,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -65,7 +67,10 @@ import java.util.List;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A weapon worn beside the built-in player, over the network (doc 76): the driver wears {@code es:player} and, on a
@@ -80,6 +85,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>The server alone points the worn overlay elsewhere and back, and switches it off and on: both clients
  *       follow.</li>
  *   <li>The server alone gives the body an attribute set from code and takes it back: both clients follow.</li>
+ *   <li>The server alone moves, turns and hides an object on the weapon, swaps the item it shows and switches that
+ *       off — both ticked Replicates: both clients follow.</li>
  *   <li>Taken off, the overlay and the ammunition go on both clients and the ability from the driver's ability
  *       system.</li>
  * </ol>
@@ -201,6 +208,29 @@ public class MpComposableWeaponScenario implements MPScenario {
                 .removeAttributeSet(bonusGrant));
         bothSee(s, "it go", entity -> Float.isNaN(bonus(entity)));
 
+        s.server("the server alone moves, turns and hides the weapon's tassel", sc -> {
+            ESObject tassel = tassel(sc.player(EsMpStage.DRIVER));
+            tassel.transform().localPosition(0f, 0.5f, 0.25f);
+            tassel.transform().setLocalRotationDegrees(new Vector3f(0f, 45f, 0f));
+            tassel.setVisible(false);
+        });
+        bothSee(s, "the tassel moved, turned and hidden", entity -> {
+            ESObject tassel = tassel(entity);
+            return tassel != null
+                    && tassel.transform().localPosition().distance(0f, 0.5f, 0.25f) < 1f / 1024f
+                    && Math.abs(ESTransform.degrees(tassel.transform().localRotation()).y - 45f) < 0.5f
+                    && !tassel.isVisible();
+        });
+        s.server("and swaps the item it shows, then switches that off", sc -> {
+            ItemRendererComponent charm = charm(sc.player(EsMpStage.DRIVER));
+            charm.setStack(new ItemStack(Items.GOLD_NUGGET));
+            charm.setEnabled(false);
+        });
+        bothSee(s, "the gold nugget, switched off", entity -> {
+            ItemRendererComponent charm = charm(entity);
+            return charm != null && charm.stack().is(Items.GOLD_NUGGET) && !charm.isEnabled();
+        });
+
         s.server("take the weapon off", sc -> EsMpStage.unmount(sc, HAND));
         s.serverWaitUntil("⭐ its ability went with it", sc -> {
             AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
@@ -298,8 +328,30 @@ public class MpComposableWeaponScenario implements MPScenario {
             InputContextComponent controls = new InputContextComponent();
             controls.setContextRef(KEYS);
             root.addComponent(controls);
+            // what the server alone moves and swaps, both ticked Replicates
+            ESObject tassel = new ESObject("Tassel");
+            tassel.setReplicated(true);
+            ItemRendererComponent charm = new ItemRendererComponent();
+            charm.setStack(new ItemStack(Items.IRON_NUGGET));
+            charm.setReplicated(true);
+            tassel.addComponent(charm);
+            root.addChild(tassel);
             return root;
         });
+    }
+
+    @Nullable
+    private static ESObject tassel(@Nullable Entity entity) {
+        PrefabInstance tree = entity == null ? null : ESEntityRuntime.instance(entity, HAND);
+        return tree == null || tree.root().childObjects().isEmpty()
+                ? null
+                : tree.root().childObjects().getFirst();
+    }
+
+    @Nullable
+    private static ItemRendererComponent charm(@Nullable Entity entity) {
+        ESObject tassel = tassel(entity);
+        return tassel == null ? null : tassel.getComponent(ItemRendererComponent.class);
     }
 
     @Nullable

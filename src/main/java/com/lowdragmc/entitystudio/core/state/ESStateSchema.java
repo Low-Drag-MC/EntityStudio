@@ -4,7 +4,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * What one kind of thing replicates, declared once.
@@ -81,6 +84,7 @@ public final class ESStateSchema<T> {
     private final int primSlots;
     private final int refSlots;
     private final long netMask;
+    private final long optInMask;
     private final long ownerMask;
     private final long saveMask;
     private final long allMask;
@@ -96,6 +100,7 @@ public final class ESStateSchema<T> {
         int prims = 0;
         int refs = 0;
         long net = 0L;
+        long optIn = 0L;
         long owner = 0L;
         long save = 0L;
         long all = 0L;
@@ -111,6 +116,8 @@ public final class ESStateSchema<T> {
             all |= bit;
             if ((field.flags() & ESStateField.OWNER) != 0) {
                 owner |= bit;
+            } else if ((field.flags() & ESStateField.OPT_IN) != 0) {
+                optIn |= bit;
             } else if ((field.flags() & ESStateField.NET) != 0) {
                 net |= bit;
             }
@@ -127,6 +134,7 @@ public final class ESStateSchema<T> {
         this.primSlots = prims;
         this.refSlots = refs;
         this.netMask = net;
+        this.optInMask = optIn;
         this.ownerMask = owner;
         this.saveMask = save;
         this.allMask = all;
@@ -148,6 +156,11 @@ public final class ESStateSchema<T> {
     /** Fields that go to watching clients. */
     public long netMask() {
         return netMask;
+    }
+
+    /** Fields that go to watching clients for an instance that opts in — see {@link ESStateField#OPT_IN}. */
+    public long optInMask() {
+        return optInMask;
     }
 
     /** Fields that go to the owning player's client and nobody else's — see {@link ESStateField#OWNER}. */
@@ -324,6 +337,10 @@ public final class ESStateSchema<T> {
         void set(T target, V value);
     }
 
+    public interface Vec3Setter<T> {
+        void set(T target, float x, float y, float z);
+    }
+
     public interface CustomWriter<T> {
         void write(T target, ESStateOut out);
     }
@@ -416,6 +433,24 @@ public final class ESStateSchema<T> {
         /** Three floats at full precision, for a vector a replay has to reproduce exactly. */
         public Builder<T> vec3f(String name, int flags, Function<T, Vector3f> accessor) {
             return add(new ESStateField.Vec3Field<>(name, flags, accessor));
+        }
+
+        /**
+         * Three floats rounded to {@code 1/scale}, each a zig-zag varint, compared as sent; read back through the setter
+         * rather than in place, for a vector whose holder has to hear it moved.
+         */
+        public Builder<T> vec3q(
+                String name, int flags, float scale, Function<T, Vector3fc> getter, Vec3Setter<T> setter) {
+            return add(new ESStateField.Vec3QField<>(name, flags, scale, getter, setter));
+        }
+
+        /**
+         * A rotation in four bytes: the three smallest components of the unit quaternion at ten bits each, and which
+         * one was left out — within a third of a degree. Compared as sent.
+         */
+        public Builder<T> rotation(
+                String name, int flags, Function<T, Quaternionfc> getter, RefSetter<T, Quaternionf> setter) {
+            return add(new ESStateField.RotationField<>(name, flags, getter, setter));
         }
 
         /** The escape hatch — see {@link ESStateField.CustomField}. */

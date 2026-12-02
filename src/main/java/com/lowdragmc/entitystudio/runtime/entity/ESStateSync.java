@@ -164,7 +164,7 @@ public final class ESStateSync {
             component.settleState();
             ESStateSchema<ESComponent> schema = component.stateSchema();
             ESStateShadow shadow = component.stateShadow(schema);
-            long changed = schema.capture(component, schema.netMask(), shadow, scratch);
+            long changed = schema.capture(component, component.watcherMask(schema), shadow, scratch);
             // only while somebody owns it: an unowned change stays unsent, and whoever comes to own
             // it is told everything anyway (stateOwner)
             long ownedChanged = owner == null ? 0L : schema.capture(component, schema.ownerMask(), shadow, scratch);
@@ -401,7 +401,7 @@ public final class ESStateSync {
         boolean any = false;
         boolean anyOwned = false;
         for (int i = 0; i < slots.size(); i++) {
-            masks[i] = slots.get(i).stateSchema().netMask();
+            masks[i] = slots.get(i).watcherMask(slots.get(i).stateSchema());
             any |= masks[i] != 0L;
             if (owner) {
                 ownerMasks[i] = slots.get(i).stateSchema().ownerMask();

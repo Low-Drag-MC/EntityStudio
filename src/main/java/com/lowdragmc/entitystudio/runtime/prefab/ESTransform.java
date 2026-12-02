@@ -122,6 +122,7 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     public void localPosition(float x, float y, float z) {
         localPosition.set(x, y, z);
+        owner.stateChanged();
     }
 
     /**
@@ -135,16 +136,19 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ScriptCallable(name = "setLocalPosition", keywords = "relative location")
     public void localPosition(Vector3f position) {
         localPosition.set(position);
+        owner.stateChanged();
     }
 
     @Override
     @ConfigSetter(field = "localRotation")
     public void localRotation(Quaternionf value) {
         localRotation.set(value);
+        owner.stateChanged();
     }
 
     public void localScale(float x, float y, float z) {
         localScale.set(x, y, z);
+        owner.stateChanged();
     }
 
     /**
@@ -162,6 +166,7 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ScriptCallable(name = "setLocalScale", keywords = "relative scale 3d")
     public void localScale(Vector3f scale) {
         localScale.set(scale);
+        owner.stateChanged();
     }
 
     /**
@@ -183,6 +188,7 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ScriptCallable(name = "setLocalRotation", keywords = "relative rotation")
     public void setLocalRotationDegrees(Vector3f rotation) {
         localRotation.set(fromDegrees(rotation));
+        owner.stateChanged();
     }
 
     // ---- in the level (doc 47: what a script calls "world") ----
@@ -463,6 +469,7 @@ public final class ESTransform implements ITransform, IConfigurable {
     public void setWorldPosition(float x, float y, float z) {
         Vector3f local = AffineInverse.invert(parentSpace(new Matrix4f())).transformPosition(new Vector3f(x, y, z));
         localPosition.set(local);
+        owner.stateChanged();
     }
 
     // ---- ITransform: what a scene editor's gizmo drags ----
@@ -504,6 +511,7 @@ public final class ESTransform implements ITransform, IConfigurable {
         Quaternionf parent =
                 Rotations.of(parentSpace(new Matrix4f()), new Quaternionf()).normalize();
         localRotation.set(parent.invert().mul(rotation));
+        owner.stateChanged();
     }
 
     // ---- copying and serialization ----
@@ -512,6 +520,7 @@ public final class ESTransform implements ITransform, IConfigurable {
         localPosition.set(other.localPosition);
         localRotation.set(other.localRotation);
         localScale.set(other.localScale);
+        owner.stateChanged();
     }
 
     /**
@@ -540,6 +549,7 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (s.length == 3) {
             localScale.set(s[0], s[1], s[2]);
         }
+        owner.stateChanged();
     }
 
     @Override

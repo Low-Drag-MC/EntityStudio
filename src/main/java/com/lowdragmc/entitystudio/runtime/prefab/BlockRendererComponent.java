@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
@@ -20,7 +23,7 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
 
     /**
      * The block state it draws, which way it is turned included; none draws nothing, as air would. Set on the copy it
-     * is called on: nothing here replicates.
+     * is called on, and sent to clients from the server while Replicates is on.
      */
     // null until an author picks one, so a fresh component draws nothing; null rather than
     // Blocks.AIR.defaultBlockState() (see ESComponent's note on field initialisers)
@@ -67,5 +70,18 @@ public class BlockRendererComponent extends ESComponent implements BoundedRender
 
     public void setBlockState(@Nullable BlockState blockState) {
         this.blockState = blockState;
+        markStateDirty();
+    }
+
+    /** The state, by its id, while Replicates is on; 0 for none. */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(BlockRendererComponent.class)
+                .varInt(
+                        "block",
+                        ESStateField.OPT_IN,
+                        c -> c.blockState == null ? 0 : Block.getId(c.blockState) + 1,
+                        (c, id) -> c.setBlockState(id <= 0 ? null : Block.stateById(id - 1)));
     }
 }

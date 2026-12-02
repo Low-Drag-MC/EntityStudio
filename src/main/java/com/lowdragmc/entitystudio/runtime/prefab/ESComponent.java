@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
@@ -120,6 +121,17 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      */
     @Persisted
     private boolean enabled = true;
+
+    /**
+     * Whether what the server changes about this component's base state reaches clients: whether it is on, and for a
+     * kind that shows something, which thing ({@code ESStateField.OPT_IN}). Off by default — most components are set up
+     * the same way on both sides, by the prefab and by scripts, which run on both. Unreal's {@code bReplicates} on a
+     * component.
+     *
+     * <p>Only that layer: a value a component declares {@code NET} goes whatever this says.
+     */
+    @Persisted
+    private boolean replicates = replicatesByDefault();
 
     /**
      * Whether this component is running — the pushed answer {@link #isActive()} reads, and equally "has
@@ -319,9 +331,56 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
             return;
         }
         this.enabled = enabled;
-        // for a component that sends whether it is on (AnimLayerOverlayComponent); nothing for one that does not
         markStateDirty();
         setTreeActive(owner != null && owner.isActiveInTree());
+    }
+
+    /** Whether this component sends its base state — see {@link #replicates}. */
+    public final boolean isReplicated() {
+        return replicates;
+    }
+
+    /**
+     * Switches {@link #replicates}. Part of what the tree is, as adding a component is: it decides which components the
+     * entity's state is numbered by, so set it the same on both sides — in the prefab, or before the tree runs. A
+     * server switching it alone on a running tree leaves the two sides numbering differently, and the entity's state
+     * stops arriving.
+     */
+    public final void setReplicated(boolean replicates) {
+        if (this.replicates == replicates) {
+            return;
+        }
+        this.replicates = replicates;
+        markStateDirty();
+        if (owner != null) {
+            owner.noteShapeChanged();
+        }
+    }
+
+    /**
+     * What {@link #replicates} starts as — true for a kind that only works when it is on, as Unreal's
+     * {@code SetIsReplicatedByDefault}. Called from the field initialiser, so return a constant.
+     */
+    public boolean replicatesByDefault() {
+        return false;
+    }
+
+    /** Whether this is a component with a switch of its own — false only for {@link ESObjectState}, an object's. */
+    boolean hasSwitch() {
+        return true;
+    }
+
+    /**
+     * The two switches every component has, for a stand-in that keeps a component's saved bytes without its class
+     * ({@link UnknownComponent}): its slot has to say on and off as the real one's does on the other side.
+     */
+    final void readSwitches(CompoundTag data) {
+        if (data.contains("enabled")) {
+            enabled = data.getBoolean("enabled");
+        }
+        if (data.contains("replicates")) {
+            replicates = data.getBoolean("replicates");
+        }
     }
 
     /**
@@ -909,6 +968,10 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         CachedSchema cached = SCHEMAS.get(getClass());
         if (cached == null || cached.generation() != generation) {
             ESStateSchema.Builder<ESComponent> builder = ESStateSchema.builder();
+            if (hasSwitch()) {
+                // first, so it is the same field on a stand-in that has no class (UnknownComponent)
+                builder.bool("enabled", ESStateField.OPT_IN, ESComponent::isEnabled, ESComponent::setEnabled);
+            }
             defineState(builder);
             cached = new CachedSchema(generation, builder.build());
             SCHEMAS.put(getClass(), cached);
@@ -932,10 +995,18 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return stateShadow;
     }
 
+    /**
+     * What this component sends its watchers: the fields its class declares {@code NET}, and while {@link #replicates}
+     * is on its {@code OPT_IN} ones.
+     */
+    public final long watcherMask(ESStateSchema<ESComponent> schema) {
+        return replicates ? schema.netMask() | schema.optInMask() : schema.netMask();
+    }
+
     /** Whether anything at all is sent about this component — to its watchers or to its owner. */
     public final boolean replicatesState() {
         ESStateSchema<ESComponent> schema = stateSchema();
-        return (schema.netMask() | schema.ownerMask()) != 0L;
+        return (watcherMask(schema) | schema.ownerMask()) != 0L;
     }
 
     /** Whether anything at all about this component is written to the entity's save data. */

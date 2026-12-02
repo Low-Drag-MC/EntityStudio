@@ -39,5 +39,7 @@ public final class UnknownComponent extends ESComponent {
     @Override
     public void deserialize(CompoundTag tag) {
         payload = tag.copy();
+        // a server's stand-in for a client-only kind holds the client's slot, and says on and off as it does
+        readSwitches(tag);
     }
 }

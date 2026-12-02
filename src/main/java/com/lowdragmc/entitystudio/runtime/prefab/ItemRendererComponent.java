@@ -1,6 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -8,11 +13,17 @@ import com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.ByteBufUtil;
+import io.netty.buffer.Unpooled;
 import java.lang.reflect.Field;
 import java.util.List;
 import lombok.NonNull;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -53,6 +64,7 @@ public class ItemRendererComponent extends ItemRendererBase {
 
     public void setStack(@NonNull ItemStack stack) {
         this.stack = stack;
+        markStateDirty();
     }
 
     /** The item it draws as a script reads it: a copy, so a graph holding it cannot change what is drawn. */
@@ -61,7 +73,39 @@ public class ItemRendererComponent extends ItemRendererBase {
     }
 
     public void setItemCopy(@Nullable ItemStack item) {
-        this.stack = item == null ? ItemStack.EMPTY : item.copy();
+        setStack(item == null ? ItemStack.EMPTY : item.copy());
+    }
+
+    /** The item, data components and all, while Replicates is on. */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(ItemRendererComponent.class)
+                .custom("item", ESStateField.OPT_IN, ItemRendererComponent::writeItem, ItemRendererComponent::readItem);
+    }
+
+    /** The item's network form, against this side's registries: an enchantment is a holder of a datapack registry. */
+    private void writeItem(ESStateOut out) {
+        ByteBuf raw = Unpooled.buffer();
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(new RegistryFriendlyByteBuf(raw, registries()), stack);
+        byte[] bytes = ByteBufUtil.getBytes(raw);
+        out.bytes(bytes, 0, bytes.length);
+    }
+
+    private void readItem(ESStateIn in) {
+        byte[] bytes = in.bytes();
+        try {
+            setStack(ItemStack.OPTIONAL_STREAM_CODEC.decode(
+                    new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(bytes), registries())));
+        } catch (RuntimeException e) {
+            // an item this side does not have: keep drawing the last one rather than lose the rest of the message
+            WarnOnce.warn("replicated-item", e, "An item renderer was sent an item it cannot read");
+        }
+    }
+
+    private RegistryAccess registries() {
+        Level level = level();
+        return level != null ? level.registryAccess() : ESRegistries.lookup();
     }
 
     @Override

@@ -174,13 +174,26 @@ public final class ScriptVariableReplicationGameTest {
         return runner != null && runner.variable(name) instanceof Number number ? number.floatValue() : Float.NaN;
     }
 
-    /** The watchers' slots are fields 0 to 7, the owner's 8 to 15; within a channel, by the variables' names. */
+    /**
+     * The watchers' slots are the fields {@code vars.0} to {@code vars.7}, the owner's {@code ownerVars.0} to
+     * {@code ownerVars.7}, after whatever every component declares first; within a channel, by the variables' names.
+     */
     private static long watcherSlot(int slot) {
-        return 1L << slot;
+        return fieldBit("vars." + slot);
     }
 
     private static long ownerSlot(int slot) {
-        return 1L << (8 + slot);
+        return fieldBit("ownerVars." + slot);
+    }
+
+    private static long fieldBit(String name) {
+        var schema = new ScriptComponent().stateSchema();
+        for (int i = 0; i < schema.size(); i++) {
+            if (schema.field(i).name().equals(name)) {
+                return 1L << i;
+            }
+        }
+        throw new IllegalArgumentException(name);
     }
 
     /**
@@ -717,7 +730,7 @@ public final class ScriptVariableReplicationGameTest {
         runner.setVariable("Tint", new Vector4f(0.1f, 0.2f, 0.3f, 0.4f));
         runner.setVariable("Turn", turn);
         long moved = changed(server, server.stateSchema().allMask());
-        assertEq(helper, "each moved its own slot", 0b111111L, moved);
+        assertEq(helper, "each moved its own slot", 0b111111L * watcherSlot(0), moved);
         // a count, the layout's digest, the value's length, its form and twelve bytes of floats
         assertEq(helper, "a Vector3 travels as its three floats", 17, message(server, watcherSlot(0)).length);
 
