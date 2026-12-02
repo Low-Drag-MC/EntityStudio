@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -732,15 +733,19 @@ public final class EsDamage {
      * <p>And the client is told at once, as a hit's push is ({@code markHurt}): a push nobody sends reaches a player's
      * own client only when something else moves them.
      *
+     * <p>A body in super armour ({@code state.super_armor}) is not pushed, as by any knockback
+     * ({@code VanillaDamageBridge.onKnockBack}).
+     *
      * @return whether anything was pushed: false for a body that is not living, a server that is not
-     *         this one, or a strength of nothing
+     *         this one, a strength of nothing, or a body in super armour
      */
     public static boolean knockBack(@Nullable Entity target, float strength, @Nullable Vec3 from) {
         if (!(target instanceof LivingEntity living)
                 || from == null
                 || !(strength > 0f)
                 || target.level().isClientSide()
-                || !target.isAlive()) {
+                || !target.isAlive()
+                || BodyTags.has(target, EsGameplayTags.STATE_SUPER_ARMOR)) {
             return false;
         }
         // towards what it is pushed away from — Minecraft's argument order; one standing exactly on top of

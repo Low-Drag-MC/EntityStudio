@@ -131,12 +131,14 @@ public final class EsGameplayTags {
     /**
      * Super armour: every built-in crowd control and {@code es:knockback} is refused by a body holding it, whatever put
      * it there, and the knock components on any effect leave it where it is — the rest of that effect, its damage, still
-     * lands. Read by the built-in effects and the knock components; a project's own control, force or move checks it
+     * lands. No knockback of Minecraft's moves it either: a mob's blow, an arrow's Punch, a script's push. Read by the
+     * built-in effects, the knock components and the knockback handler; a project's own control, force or move checks it
      * itself.
      */
     public static final GameplayTag STATE_SUPER_ARMOR = tag(
             "state.super_armor",
-            "Super armour — takes damage, but no built-in crowd control lands and no effect knocks it back or up");
+            "Super armour — takes damage, but no built-in crowd control lands, nothing knocks it back and no effect "
+                    + "knocks it up");
     /**
      * Immune to crowd control: every built-in crowd control is refused by a body holding it, as by super armour —
      * whatever put it there. Read by the built-in effects, not by the framework.

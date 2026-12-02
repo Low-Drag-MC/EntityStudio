@@ -19,7 +19,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -114,7 +113,7 @@ public final class CombatLibrary {
      *                        attack from the instigator, otherwise a plain hit that armour still reduces
      * @param knockback       a push on top of the damage's own, given only when some damage got through: taking damage
      *                        already pushes about 0.4 away from the attacker in vanilla, unless the damage type is
-     *                        tagged {@code minecraft:no_knockback}
+     *                        tagged {@code minecraft:no_knockback}. Neither moves a body in super armour
      * @param bypassCooldown  ignore Minecraft's ten-tick invulnerability window
      * @param hitAllies       hurt the instigator's teammates too; off, a teammate takes nothing unless the team lets its
      *                        members hurt each other, or this is the body an attack told to strike allies struck
@@ -166,9 +165,10 @@ public final class CombatLibrary {
         float actual = hit != null && hit.target() == victim
                 ? EsDamage.applyPoint(hit, baseDamage, blame, damageCauser, damageType, hitAllies)
                 : EsDamage.apply(victim, baseDamage, blame, damageCauser, damageType, hitAllies);
-        if (actual > 0f && knockback > 0f && blame != null && victim instanceof LivingEntity living) {
-            // vanilla's own direction: from the attacker to the victim, flattened
-            living.knockback(knockback, blame.getX() - victim.getX(), blame.getZ() - victim.getZ());
+        if (actual > 0f && knockback > 0f && blame != null) {
+            // vanilla's own direction, away from the attacker along the ground — and refused by super armour, as any
+            // push
+            EsDamage.knockBack(victim, knockback, blame.position());
         }
         return actual;
     }
@@ -725,7 +725,7 @@ public final class CombatLibrary {
      * Knocks a body back — Minecraft's own knockback, the push a hit gives, away from From along the ground: a guard
      * pushing back whoever struck it, say. The body's knockback resistance and its ability system's
      * {@code es:vanilla_knockback} apply, as to any other push; a body a mover drives is pushed the same way, the mover
-     * taking the push up as a move of its own.
+     * taking the push up as a move of its own. A body in super armour ({@code state.super_armor}) is not moved.
      *
      * <p>Server only, as damage is: a push on a client would be undone by the next position the server sends.
      *
@@ -734,7 +734,8 @@ public final class CombatLibrary {
      * @param strength Minecraft's units: a hit's own push is 0.4, a raised shield's 0.5
      * @param from     what it is pushed away from; unwired, this body — or where a prefab put in the level by itself
      *                 stands
-     * @return false for a body that is not living, on a client, or for a strength of nothing
+     * @return false for a body that is not living, on a client, for a strength of nothing, or for a body in super
+     *         armour
      */
     @ScriptCallable(keywords = {"push", "knockback"})
     public static boolean knockBack(

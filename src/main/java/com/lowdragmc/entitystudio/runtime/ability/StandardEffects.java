@@ -75,8 +75,9 @@ public final class StandardEffects {
     /**
      * {@code state.super_armor}: the blow taken, not the control — every built-in crowd control and
      * {@link #KNOCKBACK} refused, and the knock components on any effect leave the body where it is, the rest of that
-     * effect landing ({@code AbilitySystemComponent} and {@code PlainBodyTarget} skip the push). The framework's own
-     * effects only: a project's own control, force, launch or move checks the tag itself.
+     * effect landing ({@code AbilitySystemComponent} and {@code PlainBodyTarget} skip the push). Every knockback of
+     * Minecraft's is refused too — a mob's blow, an arrow's Punch, a script's Apply Damage or Knock Back
+     * ({@code VanillaDamageBridge.onKnockBack}). A project's own control, force, launch or move checks the tag itself.
      */
     public static final String SUPER_ARMOR = "es:super_armor";
 

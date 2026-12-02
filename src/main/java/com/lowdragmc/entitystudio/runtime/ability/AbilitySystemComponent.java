@@ -7793,8 +7793,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Super armour: the blow taken, the push not — an effect's shove or throw skipped while the effect itself lands, its
-     * damage with it. Not part of {@link #refusesDisplacement}, which turns a knock-up effect away whole. Only the knock
-     * components ask; a force or a move a project queues itself checks the tag itself.
+     * damage with it. Not part of {@link #refusesDisplacement}, which turns a knock-up effect away whole. The knock
+     * components ask; every knockback of Minecraft's is refused too ({@link VanillaDamageBridge#onKnockBack}), a mob's
+     * blow and a script's push with it; a force or a move a project queues itself checks the tag itself.
      */
     private boolean standsFirm() {
         return hasTag(EsGameplayTags.STATE_SUPER_ARMOR);
