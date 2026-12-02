@@ -725,8 +725,8 @@ public final class SwordCharacterExample {
 
     /**
      * What a swing is: one row naming the formula that ships. No modifiers and no components — the number is on each
-     * window. That is the split the whole layer is for: this asset says "a hit is attack power against armour", and
-     * the montage says how hard each swing hits.
+     * window. That is the split the whole layer is for: this asset says "a hit is as hard as the swing says, and the
+     * armour takes its share", and the montage says how hard each swing hits.
      */
     static EffectDocument swingDamage() {
         var document = new EffectDocument();

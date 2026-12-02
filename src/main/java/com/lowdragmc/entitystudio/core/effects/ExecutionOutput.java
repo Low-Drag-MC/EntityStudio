@@ -110,8 +110,8 @@ public final class ExecutionOutput {
 
     /**
      * Whether the effect row's "and also apply these" happens. They happen unless the formula turns them off. Turn
-     * them off for a fully blocked hit: when armour is at or above the damage, "and also set them on fire" off a hit
-     * that did nothing makes the armour look broken.
+     * them off for a hit the formula decided does nothing — a dodge, a parry of its own: "and also set them on fire"
+     * off a hit that did nothing makes it look broken.
      *
      * @param shouldTrigger whether they follow
      * @implNote Unreal's {@code MarkConditionalGameplayEffectsToTrigger}, with the opposite starting value. Unreal's

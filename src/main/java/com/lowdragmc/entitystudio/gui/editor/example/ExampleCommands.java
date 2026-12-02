@@ -457,8 +457,8 @@ public final class ExampleCommands {
             } else if (which == Which.JAVA_GAS) {
                 prefab = JavaGasExample.install("JavaGas").toString();
                 next = List.of(
-                        "worn, press {k:K}: each press spends 2 of {n:esjava:vigour} and takes attack power minus "
-                                + "armour off your health — and NONE of that is a file",
+                        "worn, press {k:K}: each press spends 2 of {n:esjava:vigour} and takes your attack power, less "
+                                + "what your armour stops, off your health — and NONE of that is a file",
                         "{c:/es attr @s} shows the attribute set and the ability, both registered from Java, and the "
                                 + "standard {n:ability.attack} tag the swing carries",
                         "open the {n:Resources} panel and look: no es_effect, no es_ability, no es_calculation and no "
