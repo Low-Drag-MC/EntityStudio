@@ -7605,8 +7605,9 @@ public class AbilitySystemComponent extends ESComponent
      * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: refused by a
      * teammate's side ({@code TeamDamageGate}) or {@code state.invulnerable}, then its On Damage Incoming's Set Damage /
      * Cancel, then Minecraft's armour curve over its {@code es:armor} and {@code es:armor_toughness} (scaled by
-     * {@code es:vanilla_armor}), then {@code es:damage_taken}, then its Incoming Damage Effect. One sword hits a prop
-     * and a zombie in the same armour for the same, and a teammate's hits neither.
+     * {@code es:vanilla_armor}), then {@code es:damage_taken}, then its Incoming Damage Effect — the last two, and the
+     * invulnerability, not for a hit typed as the void's or {@code /kill}'s ({@link VanillaDamageBridge#pastTheBodysSay}).
+     * One sword hits a prop and a zombie in the same armour for the same, and a teammate's hits neither.
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
@@ -7632,8 +7633,8 @@ public class AbilitySystemComponent extends ESComponent
         if (source != null && TeamDamageGate.refuses(source, host)) {
             return 0f;
         }
-        if (hasTag(EsGameplayTags.STATE_INVULNERABLE)
-                && (source == null || !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY))) {
+        boolean pastItsSay = VanillaDamageBridge.pastTheBodysSay(source);
+        if (hasTag(EsGameplayTags.STATE_INVULNERABLE) && !pastItsSay) {
             return 0f;
         }
         float dealt = amount;
@@ -7662,6 +7663,9 @@ public class AbilitySystemComponent extends ESComponent
             // in whole points, as LivingEntity.getArmorValue gives them
             float after = EsDamage.afterArmor(host, dealt, source, (float) Math.floor(armour), toughness);
             dealt -= (dealt - after) * Math.max(0f, vanillaFactor(VanillaRule.ARMOR));
+        }
+        if (pastItsSay) {
+            return Math.max(0f, dealt);
         }
         dealt *= VanillaDamageBridge.damageTaken(attributes);
         // a hit never heals, whatever an incoming effect that did not run (missing, or writing no damage) left of it

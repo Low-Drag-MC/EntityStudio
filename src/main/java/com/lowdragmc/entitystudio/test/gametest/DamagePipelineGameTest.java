@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -873,6 +874,52 @@ public class DamagePipelineGameTest {
             assertTrue(helper, "and nothing parked on it", PlainBodyEffects.of(zombie) == null);
             helper.succeed();
         });
+    }
+
+    private static final EffectDef KILL_BLOW = EffectDef.builder("estest:pipeline_kill_blow")
+            .execution(DamageExecution.ID)
+            .component(new EffectComponents.DamageType("minecraft:generic_kill"))
+            .build();
+
+    private static final EffectDef UNHARMED = EffectDef.builder("estest:pipeline_unharmed")
+            .lasting(60f)
+            .modifier(EffectModifier.of(AttributeSets.DAMAGE_TAKEN, ModOp.ADD_BASE, -1f))
+            .build();
+
+    /**
+     * What a body holds against its hits — {@code es:damage_taken} 0, {@code es:vanilla_damage_taken} 0, an incoming
+     * effect that turns every hit to nothing — keeps a blow off, and not the void or {@code /kill}, as
+     * {@code state.invulnerable} does not: on a body with an ability system, a plain zombie and a prop.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void nothingABodyHoldsOutlastsTheVoidOrKill(GameTestHelper helper) {
+        buildFloor(helper);
+        Bench bench = new Bench(ascBody(helper, new BlockPos(6, 2, 5), false), prop(helper, new BlockPos(4, 2, 5), 0f));
+        Consumer<Target> unharmed = t -> {
+            t.wear(UNHARMED);
+            if (t.system() != null) {
+                t.system().attributes().setBase(VanillaRule.DAMAGE_TAKEN.attribute(), 0f);
+                t.system().setIncomingDamageEffect(NEGATING_EFFECT);
+            }
+        };
+        for (Column column : Column.values()) {
+            Target target = column.make(helper);
+            unharmed.accept(target);
+            assertEq(helper, "an effect's 10 does nothing to the " + column, 0f, EFFECT.land(bench, target), EPS);
+            if (target.entity() instanceof LivingEntity living) {
+                living.invulnerableTime = 0;
+                float before = target.health();
+                living.hurt(living.damageSources().fellOutOfWorld(), 4f);
+                assertEq(helper, "⭐ the void takes its 4 off the " + column, 4f, before - target.health(), EPS);
+                living.kill();
+                assertTrue(helper, "⭐ and /kill kills the " + column, living.isDeadOrDying());
+            } else {
+                effectHit(bench.swordsman(), target.entity(), KILL_BLOW, 1000f);
+                assertTrue(helper, "⭐ an effect typed as /kill's takes the prop to nothing", target.health() <= 0f);
+            }
+        }
+        helper.succeed();
     }
 
     /**

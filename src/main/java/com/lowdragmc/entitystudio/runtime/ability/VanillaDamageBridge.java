@@ -97,6 +97,16 @@ public final class VanillaDamageBridge {
     }
 
     /**
+     * Whether {@code source} goes past the body's own say on its hits — the void, {@code /kill}: what Minecraft lets
+     * through creative mode ({@code bypasses_invulnerability}) is let past {@code state.invulnerable},
+     * {@code es:damage_taken}, {@code es:vanilla_damage_taken} and the Incoming Damage Effect too, so that nothing a body
+     * holds can keep it in the void, or alive through {@code /kill}.
+     */
+    public static boolean pastTheBodysSay(@Nullable DamageSource source) {
+        return source != null && source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
+    }
+
+    /**
      * A body holding {@code state.invulnerable} takes no hit — Lyra's {@code Gameplay.DamageImmunity}, which its health
      * set reads before the damage lands. Every hit, an effect's included (an effect's damage reaches the body through
      * {@code hurt()} too), except one that goes through invulnerability as Minecraft's own creative mode lets it: the
@@ -105,7 +115,7 @@ public final class VanillaDamageBridge {
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onIncomingDamageInvulnerable(LivingIncomingDamageEvent event) {
-        if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+        if (pastTheBodysSay(event.getSource())) {
             return;
         }
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
@@ -140,7 +150,8 @@ public final class VanillaDamageBridge {
     /**
      * The body's dials on Minecraft's mitigations, for every hit — how much of Minecraft's armour applies is the
      * body's, not the hit's — and {@code es:vanilla_damage_taken} on a hit our own code did not deal, before the armour
-     * works on it. {@link EventPriority#LOW}, so mods that merely adjust the incoming number have spoken first.
+     * works on it — not on the void or {@code /kill} ({@link #pastTheBodysSay}). {@link EventPriority#LOW}, so mods
+     * that merely adjust the incoming number have spoken first.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
@@ -155,7 +166,7 @@ public final class VanillaDamageBridge {
         scale(container, DamageContainer.Reduction.ABSORPTION, system, VanillaRule.ABSORPTION);
         container.setPostAttackInvulnerabilityTicks(
                 Math.max(0, Math.round(system.vanillaFactor(VanillaRule.HURT_COOLDOWN))));
-        if (!(container.getSource() instanceof EsDamageSource)) {
+        if (!(container.getSource() instanceof EsDamageSource) && !pastTheBodysSay(container.getSource())) {
             container.setNewDamage(container.getNewDamage() * system.vanillaFactor(VanillaRule.DAMAGE_TAKEN));
         }
     }
@@ -171,13 +182,14 @@ public final class VanillaDamageBridge {
     /**
      * What got through the armour, resistance and enchantments, then: × {@code es:damage_taken}, and then the body's
      * Incoming Damage Effect — every hit, before absorption hearts. A body with no ability system has its
-     * {@code es:damage_taken} from a lasting effect parked on it, and no incoming effect. {@link EventPriority#LOW}, so
-     * a mod's own change to the number is what these work on.
+     * {@code es:damage_taken} from a lasting effect parked on it, and no incoming effect. Neither has the void or
+     * {@code /kill} ({@link #pastTheBodysSay}). {@link EventPriority#LOW}, so a mod's own change to the number is what
+     * these work on.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onDamagePre(LivingDamageEvent.Pre event) {
         LivingEntity body = event.getEntity();
-        if (body.level().isClientSide()) {
+        if (body.level().isClientSide() || pastTheBodysSay(event.getSource())) {
             return;
         }
         AbilitySystemComponent system = AbilitySystems.of(body);
