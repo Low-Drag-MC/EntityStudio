@@ -1646,6 +1646,17 @@ public class AbilitySystemComponent extends ESComponent
                 breakPoise();
             }
         });
+        // super armour holds Minecraft's knockback resistance from the moment it comes to the moment it goes: told by
+        // each layer itself, as the outer listeners would hook every body for one tag
+        GameplayTagCountContainer.Listener firm = (tag, now, was) -> {
+            if (attributeBridgeInstalled && hostEntity() instanceof LivingEntity living) {
+                VanillaAttributeBridge.reconcileFirm(this, living);
+            }
+        };
+        for (GameplayTagCountContainer layer : tagLayers.values()) {
+            layer.addListener(EsGameplayTags.STATE_SUPER_ARMOR, EventType.NEW_OR_REMOVED, firm);
+        }
+        moverTags.addListener(EsGameplayTags.STATE_SUPER_ARMOR, EventType.NEW_OR_REMOVED, firm);
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
@@ -7219,6 +7230,8 @@ public class AbilitySystemComponent extends ESComponent
             VanillaAttributeBridge.reconcileVitals(this, living);
             VanillaAttributeBridge.reconcileTotals(this, living);
             VanillaAttributeBridge.reconcileJump(this, living);
+            // what takes the resistance to 1 follows another mod's modifiers; and off on a body that died holding it
+            VanillaAttributeBridge.reconcileFirm(this, living);
         }
     }
 
@@ -7814,8 +7827,9 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Super armour: the blow taken, the push not — an effect's shove or throw skipped while the effect itself lands, its
      * damage with it. Not part of {@link #refusesDisplacement}, which turns a knock-up effect away whole. The knock
-     * components ask; every knockback of Minecraft's is refused too ({@link VanillaDamageBridge#onKnockBack}), a mob's
-     * blow and a script's push with it; a force or a move a project queues itself checks the tag itself.
+     * components ask; every push of Minecraft's that counts knockback resistance is refused too
+     * ({@link VanillaAttributeBridge#holdFirm}), a mob's blow, a Punch arrow and a script's push with it; a force or a
+     * move a project queues itself checks the tag itself.
      */
     private boolean standsFirm() {
         return hasTag(EsGameplayTags.STATE_SUPER_ARMOR);

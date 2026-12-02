@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.movement.JumpHeights;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -48,8 +49,16 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class VanillaAttributeBridge {
 
-    /** The one modifier we own on any of Minecraft's attributes. */
+    /** The one modifier our attributes push onto any of Minecraft's. */
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gas");
+
+    /**
+     * Super armour's own modifier on Minecraft's knockback resistance ({@link #holdFirm}) — apart from {@link #ID}, so it
+     * is no part of {@code es:knockback_resistance}'s push, and {@link #withoutOurs} leaves it out of what a plain body's
+     * {@code es:knockback_resistance} is read as.
+     */
+    public static final ResourceLocation SUPER_ARMOR_ID =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "super_armor");
 
     /** One of our attributes driving one of Minecraft's, read as {@code unit}. */
     public record Link(String ours, Holder<Attribute> theirs, Unit unit) {}
@@ -163,7 +172,73 @@ public final class VanillaAttributeBridge {
             }
             push(system.attributes(), living, link);
         }
+        reconcileFirm(system, living);
         return true;
+    }
+
+    /**
+     * Super armour on Minecraft's knockback resistance as {@code system} holds it now ({@link #holdFirm}) — on the
+     * authority, which is where knockback is worked out; Minecraft does not send knockback resistance to clients.
+     */
+    public static void reconcileFirm(AbilitySystemComponent system, LivingEntity living) {
+        if (system.isAuthority()) {
+            holdFirm(living, system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR) && living.isAlive());
+        }
+    }
+
+    /**
+     * Super armour ({@code state.super_armor}) on Minecraft's knockback resistance: while {@code firm} a modifier of its
+     * own ({@link #SUPER_ARMOR_ID}) takes the total to Minecraft's whole 1, so nothing that counts knockback resistance
+     * moves the body — {@code LivingEntity.knockback} (a blow, an arrow's hit, a script's push, any mod's), a Punch
+     * bow's extra push, a warden's sonic boom, an iron golem's toss, a hoglin's throw, a mace's smash — none of which
+     * has an event to refuse it by. A push that ignores knockback resistance still moves it: an explosion (its own
+     * {@code EXPLOSION_KNOCKBACK_RESISTANCE}, left alone), a ravager's roar.
+     *
+     * <p>Worth what takes the total to 1 over everything else on the attribute, at least 1 — a mod's negative modifier
+     * or our own {@code es:knockback_resistance} taken below its base does not leave the body pushable — and worked out
+     * again each call, so a caller re-asking every tick follows the others. Transient, so never in a save. Taken off at
+     * once when not {@code firm}.
+     */
+    public static void holdFirm(LivingEntity living, boolean firm) {
+        AttributeInstance resistance = living.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
+        if (resistance == null) {
+            return;
+        }
+        if (!firm) {
+            resistance.removeModifier(SUPER_ARMOR_ID);
+            return;
+        }
+        double amount = firmAmount(resistance);
+        AttributeModifier held = resistance.getModifier(SUPER_ARMOR_ID);
+        // the same again is left alone: a change marks the attribute changed, and this is asked every tick
+        if (held != null && held.amount() == amount && held.operation() == AttributeModifier.Operation.ADD_VALUE) {
+            return;
+        }
+        resistance.addOrUpdateTransientModifier(
+                new AttributeModifier(SUPER_ARMOR_ID, amount, AttributeModifier.Operation.ADD_VALUE));
+    }
+
+    /**
+     * What, added to the rest, takes {@code resistance} to 1: Minecraft works out {@code (sum) × (1 + Σ base ×) ×
+     * Π(1 + total ×)} ({@code AttributeInstance.calculateValue}), so {@code 1 / scale − sum}. A modifier multiplying it
+     * by nothing leaves nothing that can; 1 then.
+     */
+    private static double firmAmount(AttributeInstance resistance) {
+        double sum = resistance.getBaseValue();
+        double scale = 1.0;
+        double product = 1.0;
+        for (AttributeModifier modifier : resistance.getModifiers()) {
+            if (SUPER_ARMOR_ID.equals(modifier.id())) {
+                continue;
+            }
+            switch (modifier.operation()) {
+                case ADD_VALUE -> sum += modifier.amount();
+                case ADD_MULTIPLIED_BASE -> scale += modifier.amount();
+                case ADD_MULTIPLIED_TOTAL -> product *= 1.0 + modifier.amount();
+            }
+        }
+        double factor = scale * product;
+        return factor > 1e-6 ? Math.max(1.0, 1.0 / factor - sum) : 1.0;
     }
 
     /**
@@ -181,6 +256,9 @@ public final class VanillaAttributeBridge {
                 instance.removeModifier(ID);
             }
         }
+        if (system.isAuthority()) {
+            holdFirm(living, false);
+        }
     }
 
     /**
@@ -196,7 +274,7 @@ public final class VanillaAttributeBridge {
         }
     }
 
-    /** Ours off every attribute of {@code living} a link drives — {@link #pushAll}'s undoing. */
+    /** Ours off every attribute of {@code living} a link drives — {@link #pushAll}'s undoing — and super armour's. */
     public static void withdraw(LivingEntity living) {
         for (Link link : LINKS) {
             AttributeInstance instance = living.getAttribute(link.theirs());
@@ -204,6 +282,7 @@ public final class VanillaAttributeBridge {
                 instance.removeModifier(ID);
             }
         }
+        holdFirm(living, false);
     }
 
     /**
@@ -428,14 +507,15 @@ public final class VanillaAttributeBridge {
      * What everybody but us makes {@code instance} — the kind's own base, what the body wears, a potion, another mod —
      * worked out as {@code AttributeInstance.calculateValue} works it out with our modifier left out, rather than by
      * taking ours off and putting it back, which marks the attribute changed twice every call. Held to the attribute's
-     * floor and not its ceiling: armour past Minecraft's 30 still counts in our number (see the class).
+     * floor and not its ceiling: armour past Minecraft's 30 still counts in our number (see the class). Super armour's
+     * ({@link #SUPER_ARMOR_ID}) is ours too.
      */
     public static float withoutOurs(AttributeInstance instance) {
         double sum = instance.getBaseValue();
         double scale = 1.0;
         double product = 1.0;
         for (AttributeModifier modifier : instance.getModifiers()) {
-            if (ID.equals(modifier.id())) {
+            if (ID.equals(modifier.id()) || SUPER_ARMOR_ID.equals(modifier.id())) {
                 continue;
             }
             switch (modifier.operation()) {

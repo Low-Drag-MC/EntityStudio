@@ -42,8 +42,9 @@ import org.jetbrains.annotations.Nullable;
  * {@link #apply}'s, not the caller's: a lasting spec handed to a throwaway parks itself.
  *
  * <p>The parked one stands for the body as an ability system would: what its effects make of the attributes is pushed
- * onto Minecraft's ({@link VanillaAttributeBridge}), its {@code state.invulnerable} refuses hits and its
- * {@code state.super_armor} pushes ({@code VanillaDamageBridge}, through {@link BodyTags}), its
+ * onto Minecraft's ({@link VanillaAttributeBridge}), its {@code state.invulnerable} refuses hits
+ * ({@code VanillaDamageBridge}, through {@link BodyTags}) and its {@code state.super_armor} pushes
+ * ({@link VanillaAttributeBridge#holdFirm}), its
  * {@code es:damage_taken} scales what gets through the armour, and taking the last of its health is a death.
  *
  * <p>What it still cannot do: cancel abilities (it has none), or survive a restart — nothing here is saved, and nothing
@@ -81,7 +82,18 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             // slower
             attributes.addListener(
                     (owner, def, before, now) -> VanillaAttributeBridge.onChanged(attributes, body, def.id(), true));
+            // and its super armour holds Minecraft's knockback resistance from the moment it comes to the moment it
+            // goes
+            tags.addListener(
+                    EsGameplayTags.STATE_SUPER_ARMOR,
+                    GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
+                    (tag, count, was) -> holdFirm());
         }
+    }
+
+    /** {@link VanillaAttributeBridge#holdFirm} as this holds super armour now. */
+    private void holdFirm() {
+        VanillaAttributeBridge.holdFirm(body, tags.hasTag(EsGameplayTags.STATE_SUPER_ARMOR) && isAlive());
     }
 
     /**
@@ -162,6 +174,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     void tick(float seconds) {
         reseed();
         VanillaAttributeBridge.pushAll(attributes, body);
+        holdFirm();
         effects.tick(seconds);
     }
 
@@ -175,7 +188,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return effects.list().isEmpty() && tags.isEmpty();
     }
 
-    /** The parked entry is going: what its effects pushed onto Minecraft's attributes goes with it. */
+    /** The parked entry is going: what its effects pushed onto Minecraft's attributes goes with it, super armour's too. */
     void release() {
         VanillaAttributeBridge.withdraw(body);
     }

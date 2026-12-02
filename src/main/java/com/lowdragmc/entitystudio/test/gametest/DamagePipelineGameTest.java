@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.Entity;
@@ -46,12 +47,15 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
@@ -582,6 +586,120 @@ public class DamagePipelineGameTest {
                     firm ? moved(body.entity()) < 1e-3f : moved(body.entity()) > 0.1f);
         }
         helper.succeed();
+    }
+
+    /**
+     * An arrow flown into {@code body} from 1.5 blocks along x, out of {@code bow}: Minecraft's own flight, hit, hurt
+     * knockback and — from a Punch bow — {@code AbstractArrow.doKnockback}'s extra push, which has no event.
+     *
+     * @return how far it was set moving along the ground
+     */
+    private static float arrowInto(GameTestHelper helper, Entity body, ItemStack bow) {
+        still(body);
+        if (body instanceof LivingEntity living) {
+            living.invulnerableTime = 0;
+        }
+        Arrow arrow = new Arrow(
+                helper.getLevel(),
+                body.getX() - 1.5,
+                body.getY() + body.getBbHeight() / 2,
+                body.getZ(),
+                new ItemStack(Items.ARROW),
+                bow);
+        arrow.setDeltaMovement(1.5, 0.0, 0.0);
+        for (int i = 0; i < 4 && !arrow.isRemoved(); i++) {
+            arrow.tick();
+        }
+        return moved(body);
+    }
+
+    private static ItemStack bow(GameTestHelper helper, int punch) {
+        ItemStack bow = new ItemStack(Items.BOW);
+        if (punch > 0) {
+            bow.enchant(
+                    helper.getLevel()
+                            .registryAccess()
+                            .lookupOrThrow(Registries.ENCHANTMENT)
+                            .getOrThrow(Enchantments.PUNCH),
+                    punch);
+        }
+        return bow;
+    }
+
+    @Nullable
+    private static AttributeModifier firmModifier(LivingEntity body) {
+        return body.getAttribute(Attributes.KNOCKBACK_RESISTANCE).getModifier(VanillaAttributeBridge.SUPER_ARMOR_ID);
+    }
+
+    /**
+     * A Punch II arrow's extra push, which comes with no event, moves no body in super armour — an ability system's,
+     * or a plain zombie's from a lasting effect — as its knockback resistance is held at 1 by a modifier of its own,
+     * not shown as {@code es:knockback_resistance}. Out of the same bow the same arrow pushes a body without it further
+     * than a plain arrow does, so the push is there to stop. Once super armour is over, the modifier is gone and the
+     * Punch arrow pushes again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 80)
+    @PrefixGameTestTemplate(false)
+    public static void aPunchArrowDoesNotMoveSuperArmour(GameTestHelper helper) {
+        buildFloor(helper);
+        ItemStack plain = bow(helper, 0);
+        ItemStack punch = bow(helper, 2);
+        Pig bare = pig(helper, new BlockPos(4, 2, 0));
+        Pig punched = pig(helper, new BlockPos(4, 2, 2));
+        AscBody firm = ascBody(helper, new BlockPos(4, 2, 4), false);
+        Zombie zombie = zombie(helper, new BlockPos(4, 2, 6), false).zombie();
+        EffectDef superArmour = standard(StandardEffects.SUPER_ARMOR);
+        firm.wear(superArmour);
+        PlainBodyTarget.of(zombie, null).apply(EffectSpec.of(superArmour), 0);
+
+        for (LivingEntity body : List.of(firm.pig(), zombie)) {
+            String which = body == zombie ? "the zombie" : "the ability system's body";
+            assertTrue(helper, "⭐ super armour holds " + which + "'s knockback resistance", firmModifier(body) != null);
+            assertEq(helper, "at 1", 1f, (float) body.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE), EPS);
+        }
+        assertEq(
+                helper,
+                "⭐ which is not es:knockback_resistance",
+                0f,
+                firm.system().attribute(AttributeSets.KNOCKBACK_RESISTANCE),
+                EPS);
+        assertTrue(
+                helper,
+                "nor the zombie's",
+                PlainBodyEffects.of(zombie).attributes().current(AttributeSets.KNOCKBACK_RESISTANCE) < 0.1f);
+
+        float hurtOnly = arrowInto(helper, bare, plain);
+        float withPunch = arrowInto(helper, punched, punch);
+        assertTrue(helper, "a plain arrow pushes a bare body: " + hurtOnly, hurtOnly > 0.1f);
+        assertTrue(
+                helper,
+                "⭐ and a Punch II arrow further: " + withPunch + " against " + hurtOnly,
+                withPunch > hurtOnly + 0.5f);
+        for (LivingEntity body : List.of(firm.pig(), zombie)) {
+            String which = body == zombie ? "the zombie" : "the ability system's body";
+            float before = body.getHealth();
+            float moved = arrowInto(helper, body, punch);
+            assertTrue(helper, "the Punch arrow hits " + which, before - body.getHealth() > 0f);
+            assertTrue(helper, "⭐ and moves " + which + " not at all: " + moved, moved < 1e-3f);
+        }
+
+        // es:super_armor's own second
+        helper.runAfterDelay(30, () -> {
+            for (LivingEntity body : List.of(firm.pig(), zombie)) {
+                String which = body == zombie ? "the zombie's" : "the ability system's body's";
+                assertTrue(helper, "⭐ super armour over: " + which + " modifier gone", firmModifier(body) == null);
+                assertEq(
+                        helper,
+                        "and its knockback resistance its own again",
+                        0f,
+                        (float) body.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE),
+                        0.06f);
+            }
+            assertTrue(helper, "nothing parked on the zombie", PlainBodyEffects.of(zombie) == null);
+            float moved = arrowInto(helper, firm.pig(), punch);
+            assertTrue(helper, "⭐ and the Punch arrow pushes it again: " + moved, moved > hurtOnly + 0.5f);
+            helper.succeed();
+        });
     }
 
     /**

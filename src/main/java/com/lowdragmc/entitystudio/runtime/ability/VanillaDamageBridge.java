@@ -224,12 +224,17 @@ public final class VanillaDamageBridge {
     /**
      * {@code event.kill} to the killer of a body with no ability system: the one a body has tells its own killer
      * ({@code AbilitySystemComponent.onBodyDied}). Last to hear, as {@code BodyDeaths}: a death another mod refused is no
-     * kill.
+     * kill. And any body's super armour lets go of Minecraft's knockback resistance as it dies, whatever it still holds
+     * ({@link VanillaAttributeBridge#holdFirm}; a dead body is not held again).
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         LivingEntity body = event.getEntity();
-        if (body.level().isClientSide() || AbilitySystems.of(body) != null) {
+        if (body.level().isClientSide()) {
+            return;
+        }
+        VanillaAttributeBridge.holdFirm(body, false);
+        if (AbilitySystems.of(body) != null) {
             return;
         }
         DamageSource source = event.getSource();
@@ -274,20 +279,14 @@ public final class VanillaDamageBridge {
     }
 
     /**
-     * Knockback. A body in super armour ({@code state.super_armor}) is not moved at all — a mob's blow, an arrow's
-     * hit, a script's push: the hit lands and the push does not. Not a Punch bow's extra push, which
-     * {@code AbstractArrow.doKnockback} gives with {@code push} and never reaches this event (nor does the dial below
-     * reach it). Otherwise scaled: 0 is immovable — the opposite of
-     * Minecraft's {@code KNOCKBACK_RESISTANCE}, deliberately: every rule in this family reads "how much of it applies to
-     * me". Minecraft's own resistance is applied by {@code LivingEntity.knockback} after this event returns, so the two
-     * multiply.
+     * Knockback, scaled: 0 is immovable — the opposite of Minecraft's {@code KNOCKBACK_RESISTANCE}, deliberately: every
+     * rule in this family reads "how much of it applies to me". Minecraft's own resistance is applied by
+     * {@code LivingEntity.knockback} after this event returns, so the two multiply. Not every push comes here — a Punch
+     * bow's extra push, a warden's sonic boom do not — which is why super armour is Minecraft's knockback resistance
+     * held at 1 ({@link VanillaAttributeBridge#holdFirm}) and not a refusal here.
      */
     @SubscribeEvent
     public static void onKnockBack(LivingKnockBackEvent event) {
-        if (BodyTags.has(event.getEntity(), EsGameplayTags.STATE_SUPER_ARMOR)) {
-            event.setCanceled(true);
-            return;
-        }
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system == null || !system.isAuthority()) {
             return;

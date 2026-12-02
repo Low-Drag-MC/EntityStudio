@@ -734,7 +734,7 @@ public final class EsDamage {
      * own client only when something else moves them.
      *
      * <p>A body in super armour ({@code state.super_armor}) is not pushed, as by any knockback
-     * ({@code VanillaDamageBridge.onKnockBack}).
+     * ({@code VanillaAttributeBridge.holdFirm}), and this says so.
      *
      * @return whether anything was pushed: false for a body that is not living, a server that is not
      *         this one, a strength of nothing, or a body in super armour
