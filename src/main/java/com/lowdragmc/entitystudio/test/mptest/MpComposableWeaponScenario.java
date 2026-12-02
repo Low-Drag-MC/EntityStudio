@@ -62,6 +62,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -71,11 +72,14 @@ import org.jetbrains.annotations.Nullable;
  * mount of its own, a weapon prefab carrying an overlay, an ability grant and an input context; the watcher looks on.
  *
  * <ol>
- *   <li>Both clients link the weapon's overlay into the driver's body — nothing about it is sent but the mount.</li>
+ *   <li>Both clients link the weapon's overlay into the driver's body, gathered from the mount on each side.</li>
  *   <li>The weapon's ability set brings an attribute (its ammunition) to the body on every side, at the server's
  *       value.</li>
  *   <li>The driver's key starts the granted ability, which plays its montage on the body's upper-body slot, on the
  *       driver and on the watcher.</li>
+ *   <li>The server alone points the worn overlay elsewhere and back, and switches it off and on: both clients
+ *       follow.</li>
+ *   <li>The server alone gives the body an attribute set from code and takes it back: both clients follow.</li>
  *   <li>Taken off, the overlay and the ammunition go on both clients and the ability from the driver's ability
  *       system.</li>
  * </ol>
@@ -99,11 +103,16 @@ public class MpComposableWeaponScenario implements MPScenario {
     private static final String KIT = "estest:mp_weapon_kit";
     private static final String AMMO_SET = "estest:mp_weapon_ammo_set";
     private static final String AMMO = "estest:mp_weapon_ammo";
+    private static final String BONUS_SET = "estest:mp_weapon_bonus_set";
+    private static final String BONUS = "estest:mp_weapon_bonus";
     private static final GameplayTag THRUST_INPUT = GameplayTag.of("input.estest.mp_weapon_thrust");
     private static final String THRUST_KEY = "key.keyboard.r";
 
     /** The watcher's: whether the thrust started on the driver's body as it sees it. */
     private static volatile boolean watcherSawThrust;
+
+    /** The server's: the attribute set it gave from code, to take back by. */
+    private static AbilitySystemComponent.AttributeGrant bonusGrant = AbilitySystemComponent.AttributeGrant.NONE;
 
     @Override
     public void configure(MPScenarioOptions options) {
@@ -169,6 +178,28 @@ public class MpComposableWeaponScenario implements MPScenario {
 
         s.client(EsMpStage.WATCHER, "the watcher saw the thrust", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ played on the driver's body here", ctx -> watcherSawThrust));
+
+        s.server("the server points the worn overlay at nothing", sc -> overlay(sc.player(EsMpStage.DRIVER))
+                .setBlueprintRef(""));
+        bothSee(s, "the stance go", MpComposableWeaponScenario::unlinksStance);
+        s.server("and back at the stance", sc -> overlay(sc.player(EsMpStage.DRIVER))
+                .setBlueprintRef(STANCE));
+        bothSee(s, "the stance come back", MpComposableWeaponScenario::linksStance);
+        s.server("the server switches the overlay off", sc -> overlay(sc.player(EsMpStage.DRIVER))
+                .setEnabled(false));
+        bothSee(s, "the stance go", MpComposableWeaponScenario::unlinksStance);
+        s.server("and on again", sc -> overlay(sc.player(EsMpStage.DRIVER)).setEnabled(true));
+        bothSee(s, "the stance come back", MpComposableWeaponScenario::linksStance);
+
+        s.server("the server alone gives the body an attribute set, from code", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+            bonusGrant = system.grantAttributeSet(AttributeSets.get(BONUS_SET));
+            system.attributes().setBase(BONUS, 3f);
+        });
+        bothSee(s, "it at the server's value", entity -> bonus(entity) == 3f);
+        s.server("and takes it back", sc -> AbilitySystems.of(sc.player(EsMpStage.DRIVER))
+                .removeAttributeSet(bonusGrant));
+        bothSee(s, "it go", entity -> Float.isNaN(bonus(entity)));
 
         s.server("take the weapon off", sc -> EsMpStage.unmount(sc, HAND));
         s.serverWaitUntil("⭐ its ability went with it", sc -> {
@@ -254,6 +285,7 @@ public class MpComposableWeaponScenario implements MPScenario {
         keys.bind(new InputBinding(KeySpec.raw(THRUST_KEY), new InputMappingDef(THRUST)));
         InputContexts.register(KEYS, keys);
         AttributeSets.register(AttributeSetDef.of(AMMO_SET, AttributeDef.atLeast(AMMO, 6f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(BONUS_SET, AttributeDef.atLeast(BONUS, 1f, 0f)));
         AbilitySets.register(
                 KIT,
                 new AbilitySetDef(
@@ -282,10 +314,30 @@ public class MpComposableWeaponScenario implements MPScenario {
 
     /** The weapon's ammunition on {@code entity} as this side has it; NaN while it has none. */
     private static float ammo(@Nullable Entity entity) {
+        return base(entity, AMMO);
+    }
+
+    private static float bonus(@Nullable Entity entity) {
+        return base(entity, BONUS);
+    }
+
+    private static float base(@Nullable Entity entity, String attribute) {
         AbilitySystemComponent system = entity == null ? null : AbilitySystems.of(entity);
-        return system != null && system.attributes().has(AMMO)
-                ? system.attributes().base(AMMO)
+        return system != null && system.attributes().has(attribute)
+                ? system.attributes().base(attribute)
                 : Float.NaN;
+    }
+
+    private static AnimLayerOverlayComponent overlay(Entity driver) {
+        return ESEntityRuntime.instance(driver, HAND).root().getComponent(AnimLayerOverlayComponent.class);
+    }
+
+    /** The driver, then the watcher, wait until each sees {@code what} on the driver. */
+    private static void bothSee(MPScenarioBuilder s, String what, Predicate<Entity> seen) {
+        s.client(EsMpStage.DRIVER, "the driver sees " + what, b -> b.timeoutMs(10_000)
+                .waitUntil("⭐ on its own body", ctx -> seen.test(self(ctx))));
+        s.client(EsMpStage.WATCHER, "the watcher sees " + what, b -> b.timeoutMs(10_000)
+                .waitUntil("⭐ on the driver's body here", ctx -> seen.test(driverSeenBy(ctx))));
     }
 
     @Nullable

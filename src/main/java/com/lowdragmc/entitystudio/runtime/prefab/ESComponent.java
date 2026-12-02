@@ -319,6 +319,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
             return;
         }
         this.enabled = enabled;
+        // for a component that sends whether it is on (AnimLayerOverlayComponent); nothing for one that does not
+        markStateDirty();
         setTreeActive(owner != null && owner.isActiveInTree());
     }
 

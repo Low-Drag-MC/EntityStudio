@@ -28,9 +28,8 @@ import org.jetbrains.annotations.Nullable;
  * else the entity's. Watched, not found once: the body may arrive after this prefab, or be replaced while it is worn,
  * and the grants follow it.
  *
- * <p>Abilities and the effects of ability sets are given by the server, as every grant is; the owner's client is sent
- * them. Attribute sets are given on both sides, as a body's own are: a copy takes the server's numbers only for the
- * attributes it has.
+ * <p>Everything is given by the server, as every grant is, and the clients are sent it by the ability system: the
+ * attribute sets to every client, the abilities to the owner's. Changed while it runs, it gives again.
  *
  * @implNote Lyra's equipment granting its ability sets on equip, and {@code GameFeatureAction_AddAbilities} (abilities,
  *           attribute sets, ability sets), as a component of the prefab that is the equipment. Attributes go first,
@@ -61,7 +60,7 @@ public class AbilityGrantComponent extends ESComponent {
     @Nullable
     private transient AbilitySystemComponent target;
 
-    private final transient List<List<String>> grantedAttributes = new ArrayList<>(0);
+    private final transient List<AbilitySystemComponent.AttributeGrant> grantedAttributes = new ArrayList<>(0);
     private final transient List<AbilitySystemComponent.AbilitySetHandles> grantedSets = new ArrayList<>(0);
     private final transient List<Integer> grantedAbilities = new ArrayList<>(0);
 
@@ -81,6 +80,7 @@ public class AbilityGrantComponent extends ESComponent {
 
     public void setAttributeSetRefs(List<String> refs) {
         attributeSets = wrap(refs);
+        grantAgain();
     }
 
     public List<String> abilitySetRefs() {
@@ -89,6 +89,7 @@ public class AbilityGrantComponent extends ESComponent {
 
     public void setAbilitySetRefs(List<String> refs) {
         abilitySetRefs = wrap(refs);
+        grantAgain();
     }
 
     public List<AbilitySetDef.Entry> abilityEntries() {
@@ -105,6 +106,16 @@ public class AbilityGrantComponent extends ESComponent {
         abilityRows = new ArrayList<>(entries.size());
         for (AbilitySetDef.Entry entry : entries) {
             abilityRows.add(AbilityGrantRow.of(entry));
+        }
+        grantAgain();
+    }
+
+    /** What is given changed while it is: taken back and given again, so the old rows do not stay behind. */
+    private void grantAgain() {
+        AbilitySystemComponent system = target;
+        if (system != null && !system.isDestroyed()) {
+            revoke();
+            grant(system);
         }
     }
 
@@ -177,6 +188,9 @@ public class AbilityGrantComponent extends ESComponent {
 
     private void grant(AbilitySystemComponent system) {
         target = system;
+        if (!system.isAuthority()) {
+            return;
+        }
         for (String ref : attributeSetRefs()) {
             AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, ref);
             if (set == null) {
@@ -198,9 +212,6 @@ public class AbilityGrantComponent extends ESComponent {
                 continue;
             }
             grantedSets.add(system.giveAbilities(set));
-        }
-        if (!system.isAuthority()) {
-            return;
         }
         for (AbilitySetDef.Entry entry : abilityEntries()) {
             if (entry.ability().isEmpty()) {
@@ -242,8 +253,8 @@ public class AbilityGrantComponent extends ESComponent {
             for (int handle : grantedAbilities) {
                 system.clearAbility(handle);
             }
-            for (List<String> ids : grantedAttributes) {
-                system.removeAttributes(ids);
+            for (AbilitySystemComponent.AttributeGrant grant : grantedAttributes) {
+                system.removeAttributeSet(grant);
             }
         }
         grantedSets.clear();

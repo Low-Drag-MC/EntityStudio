@@ -63,6 +63,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySets;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.AttributeGrant;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
@@ -317,6 +318,44 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "⭐ switched off: gone, no mount having changed", 0f, poseX(host, body, SPINE), EPS);
             overlay.setEnabled(true);
             assertEq(helper, "and back", 9f, poseX(host, body, SPINE), EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * A worn overlay pointed elsewhere or switched off by the server says so, and a copy sent its state follows: the
+     * other blueprint linked, then nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWornOverlayChangedByTheServerIsSentToItsCopies(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig worn = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(worn).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(worn).addESMount(new ESMount("weapon", LOW, ESMountFlags.ADDITIVE));
+            Pig seen = pig(helper, new BlockPos(5, 2, 2));
+            IESEntity.of(seen).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(seen).addESMount(new ESMount("weapon", LOW, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(worn);
+            AnimationBlueprintComponent copyBody = bodyBlueprint(seen);
+            assertEq(helper, "the copy runs the worn overlay", 2f, poseX(seen, copyBody, SPINE), EPS);
+            AnimLayerOverlayComponent authority =
+                    ESEntityRuntime.instance(worn, "weapon").root().getComponent(AnimLayerOverlayComponent.class);
+            AnimLayerOverlayComponent copy =
+                    ESEntityRuntime.instance(seen, "weapon").root().getComponent(AnimLayerOverlayComponent.class);
+
+            authority.clearStateDirty();
+            authority.setBlueprintRef(HIGH_BP);
+            assertTrue(helper, "⭐ pointed elsewhere: it says so", authority.isStateDirty());
+            tellNet(authority, copy);
+            assertEq(helper, "⭐ the copy links the other", 9f, poseX(seen, copyBody, SPINE), EPS);
+
+            authority.clearStateDirty();
+            authority.setEnabled(false);
+            assertTrue(helper, "⭐ switched off: it says so", authority.isStateDirty());
+            tellNet(authority, copy);
+            assertTrue(helper, "⭐ the copy switched off too", !copy.isEnabled());
+            assertEq(helper, "and links nothing", List.of(), copyBody.linkedLayerRefs());
         });
         helper.succeed();
     }
@@ -693,35 +732,38 @@ public final class ComposableExtensionGameTest {
         AbilitySystemComponent asc = AbilitySystems.of(host);
         assertTrue(helper, "the built-in player's ability system", asc != null);
 
-        List<String> first = asc.grantAttributeSet(chargeSet);
-        List<String> second = asc.grantAttributeSet(chargeSet);
-        assertEq(helper, "both grants hold it", List.of(charge), second);
-        asc.removeAttributes(first);
+        AttributeGrant first = asc.grantAttributeSet(chargeSet);
+        AttributeGrant second = asc.grantAttributeSet(chargeSet);
+        assertEq(helper, "both grants hold it", List.of(charge), second.attributes());
+        asc.removeAttributeSet(first);
         assertTrue(
                 helper,
                 "⭐ one given back: the other still holds it",
                 asc.attributes().has(charge));
-        asc.removeAttributes(second);
+        assertEq(helper, "and the set is still given", List.of(chargeSet.id()), asc.grantedAttributeSets());
+        asc.removeAttributeSet(second);
         assertTrue(helper, "⭐ gone with the last", !asc.attributes().has(charge));
+        assertEq(helper, "and so is the set", List.of(), asc.grantedAttributeSets());
 
-        List<String> ceiling = asc.grantAttributeSet(ceilingSet);
-        assertEq(helper, "⭐ the body's own health is not held by a grant", List.of(maxCharge), ceiling);
-        asc.removeAttributes(List.of(AttributeSets.HEALTH));
-        assertTrue(helper, "⭐ and is not taken", asc.attributes().has(AttributeSets.HEALTH));
+        AttributeGrant ceiling = asc.grantAttributeSet(ceilingSet);
+        assertEq(helper, "⭐ the body's own health is not held by a grant", List.of(maxCharge), ceiling.attributes());
+        asc.removeAttributeSet(ceiling);
+        assertTrue(helper, "⭐ and is not taken with it", asc.attributes().has(AttributeSets.HEALTH));
 
-        List<String> held = asc.grantAttributeSet(chargeSet);
+        ceiling = asc.grantAttributeSet(ceilingSet);
+        AttributeGrant held = asc.grantAttributeSet(chargeSet);
         for (int i = 0; i < 3; i++) {
-            asc.removeAttributes(ceiling);
+            asc.removeAttributeSet(ceiling);
             ceiling = asc.grantAttributeSet(ceilingSet);
         }
         asc.attributes().setBase(charge, 80f);
         assertEq(helper, "under its ceiling", 50f, asc.attribute(charge), EPS);
         asc.attributes().setBase(maxCharge, 30f);
         assertEq(helper, "⭐ pulled down as the ceiling comes down", 30f, asc.attribute(charge), EPS);
-        asc.removeAttributes(ceiling);
+        asc.removeAttributeSet(ceiling);
         asc.attributes().setBase(charge, 70f);
         assertEq(helper, "⭐ the ceiling given back bounds nothing", 70f, asc.attribute(charge), EPS);
-        asc.removeAttributes(held);
+        asc.removeAttributeSet(held);
         helper.succeed();
     }
 
@@ -753,7 +795,11 @@ public final class ComposableExtensionGameTest {
             assertTrue(helper, "⭐ the body's own health stays", asc.attributes().has(AttributeSets.HEALTH));
 
             AbilitySystemComponent.AbilitySetHandles handles = asc.giveAbilities(k.set);
-            assertEq(helper, "⭐ given from code, the handles hold it", List.of(AMMO), handles.attributes());
+            assertEq(
+                    helper,
+                    "⭐ given from code, the handles hold it",
+                    List.of(AMMO),
+                    handles.attributes().getFirst().attributes());
             asc.takeAbilitySet(handles);
             assertTrue(
                     helper, "and taking them back takes it", !asc.attributes().has(AMMO));
@@ -782,10 +828,12 @@ public final class ComposableExtensionGameTest {
             AbilitySystemComponent asc = AbilitySystems.of(host);
             assertTrue(helper, "⭐ its set's attribute", asc.attributes().has(AMMO));
             assertEq(helper, "with its set's effect on it", 10f, asc.attribute(AMMO), EPS);
-            asc.removeAttributes(List.of(AMMO));
+            assertEq(helper, "⭐ its own, not a grant: none sent as given", List.of(), asc.grantedAttributeSets());
+            AttributeGrant another = asc.grantAttributeSet(AttributeSets.get(AMMO_SET));
+            asc.removeAttributeSet(another);
             assertTrue(
                     helper,
-                    "⭐ held by no grant, so not given back",
+                    "⭐ held by no grant, so not given back with one",
                     asc.attributes().has(AMMO));
         } finally {
             Prefabs.unregister(body);
@@ -795,20 +843,20 @@ public final class ComposableExtensionGameTest {
     }
 
     /**
-     * A copy sent a granted attribute's value before it was granted it (a client that comes into range while the weapon
-     * is worn) takes the value it was sent when the grant comes, not the attribute's base.
+     * An attribute set the server alone gives from code reaches a copy with the server's value — one coming into range
+     * late included — and goes from it when the last grant of it is taken back. The copy's own attributes stay.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aValueSentBeforeItsGrantIsTakenWhenTheGrantComes(GameTestHelper helper) {
+    public static void aSetGivenOnTheServerAloneReachesItsCopies(GameTestHelper helper) {
         Kit k = kit();
         try {
             Pig worn = pig(helper, new BlockPos(2, 2, 2));
             IESEntity.of(worn).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
-            IESEntity.of(worn).addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
-            ESLevelRuntime.tick(worn);
             ESLevelRuntime.tick(worn);
             AbilitySystemComponent authority = AbilitySystems.of(worn);
+            AbilitySystemComponent.AbilitySetHandles first = authority.giveAbilities(k.set);
+            AttributeGrant second = authority.grantAttributeSet(AttributeSets.get(AMMO_SET));
             authority.attributes().setBase(AMMO, 2f);
 
             Pig seen = pig(helper, new BlockPos(5, 2, 2));
@@ -816,17 +864,63 @@ public final class ComposableExtensionGameTest {
             ESLevelRuntime.tick(seen);
             AbilitySystemComponent copy = AbilitySystems.of(seen);
             tellNet(authority, copy);
-            assertTrue(helper, "sent before it has it", !copy.attributes().has(AMMO));
-
-            IESEntity.of(seen).addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
-            ESLevelRuntime.tick(seen);
-            ESLevelRuntime.tick(seen);
             assertEq(
                     helper,
-                    "⭐ granted: the value it was sent, not the base",
+                    "⭐ the copy has it, at the server's value",
                     2f,
                     copy.attributes().base(AMMO),
                     EPS);
+            assertEq(helper, "and lists it once", List.of(AMMO_SET), copy.grantedAttributeSets());
+
+            authority.takeAbilitySet(first);
+            tellNet(authority, copy);
+            assertTrue(
+                    helper,
+                    "⭐ one grant taken back: the other still holds it",
+                    copy.attributes().has(AMMO));
+
+            authority.removeAttributeSet(second);
+            tellNet(authority, copy);
+            assertTrue(
+                    helper,
+                    "⭐ the last taken back: gone from the copy",
+                    !copy.attributes().has(AMMO));
+            assertTrue(helper, "and its own health stays", copy.attributes().has(AttributeSets.HEALTH));
+            assertEq(helper, "nothing listed", List.of(), copy.grantedAttributeSets());
+        } finally {
+            k.close();
+        }
+        helper.succeed();
+    }
+
+    /** An ability grant changed while it gives gives again: what it gave before goes, what it names now comes. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityGrantChangedWhileItGivesGivesAgain(GameTestHelper helper) {
+        Kit k = kit();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            AbilityGrantComponent grant =
+                    ESEntityRuntime.instance(host, "weapon").root().getComponent(AbilityGrantComponent.class);
+            assertTrue(helper, "the set's attribute", asc.attributes().has(AMMO));
+
+            grant.setAbilitySetRefs(List.of());
+            assertTrue(
+                    helper, "⭐ emptied: the attribute goes", !asc.attributes().has(AMMO));
+            assertEq(
+                    helper,
+                    "⭐ and the set's effect",
+                    0,
+                    asc.getActiveEffects(null).size());
+
+            grant.setAbilitySetRefs(List.of(k.set.id()));
+            assertEq(helper, "⭐ named again: it comes back, with its effect", 10f, asc.attribute(AMMO), EPS);
         } finally {
             k.close();
         }
@@ -1598,6 +1692,7 @@ public final class ComposableExtensionGameTest {
     }
 
     private static final String AMMO = "estest:cx_ammo";
+    private static final String AMMO_SET = "estest:cx_ammo_set";
 
     private record Kit(AbilitySetDef set, ResourceLocation weapon) {
         void close() {
@@ -1611,9 +1706,7 @@ public final class ComposableExtensionGameTest {
      */
     private static Kit kit() {
         AttributeSets.register(AttributeSetDef.of(
-                "estest:cx_ammo_set",
-                AttributeDef.atLeast(AMMO, 6f, 0f),
-                AttributeDef.atLeast(AttributeSets.HEALTH, 99f, 0f)));
+                AMMO_SET, AttributeDef.atLeast(AMMO, 6f, 0f), AttributeDef.atLeast(AttributeSets.HEALTH, 99f, 0f)));
         EffectDef loaded = GameplayEffects.register(EffectDef.builder("estest:cx_loaded")
                 .infinite()
                 .modifier(EffectModifier.of(AMMO, ModOp.ADD_BASE, 4f))
@@ -1624,7 +1717,7 @@ public final class ComposableExtensionGameTest {
                         "estest:cx_kit",
                         List.of(),
                         List.of(new EffectEntry(loaded.id(), List.of())),
-                        List.of("estest:cx_ammo_set")));
+                        List.of(AMMO_SET)));
         ResourceLocation weapon = id("cx_kit_weapon");
         Prefabs.unregister(weapon);
         Prefabs.register(weapon, () -> {

@@ -402,14 +402,14 @@ public class AbilitySystemComponent extends ESComponent
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
 
-    /** How many {@link #grantAttributeSet} grants hold each attribute they added; at none it goes. */
+    /** How many attribute set grants hold each attribute they added; at none it goes. */
     private final Map<String, Integer> grantedAttributeHolds = new HashMap<>(0);
 
-    /**
-     * A copy's last numbers for attributes the authority has and it has not been granted yet, as base then current:
-     * a grant arriving after the state would otherwise start at its level's base until the authority next changes it.
-     */
-    private final Map<String, float[]> unclaimedAttributes = new HashMap<>(0);
+    /** The authority's: how many {@link #grantAttributeSet} grants there are of each set, in the order they came. */
+    private final Map<String, Integer> grantedAttributeSets = new LinkedHashMap<>(0);
+
+    /** A copy's: what it holds for each set the authority was last heard to have granted. */
+    private final Map<String, AttributeGrant> copiedAttributeSets = new LinkedHashMap<>(0);
 
     {
         effects.setListener(new EffectEvents());
@@ -2029,12 +2029,26 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * What giving a set made, to take it back by ({@link #takeAbilitySet}) — Lyra's
      * {@code FLyraAbilitySet_GrantedHandles}: the grants' handles, the handles of the lasting effects it put on, and
-     * the attributes it holds ({@link #grantAttributeSet}).
+     * its attribute sets' grants ({@link #grantAttributeSet}).
      */
-    public record AbilitySetHandles(List<Integer> abilities, List<Integer> effects, List<String> attributes) {
+    public record AbilitySetHandles(List<Integer> abilities, List<Integer> effects, List<AttributeGrant> attributes) {
+        public static final AbilitySetHandles NONE = new AbilitySetHandles(List.of(), List.of(), List.of());
+
         public AbilitySetHandles {
             abilities = List.copyOf(abilities);
             effects = List.copyOf(effects);
+            attributes = List.copyOf(attributes);
+        }
+    }
+
+    /**
+     * One {@link #grantAttributeSet}, to give back by ({@link #removeAttributeSet}): the set, and the attributes this
+     * grant holds — those it added, and those another grant had added — not one the body had of its own.
+     */
+    public record AttributeGrant(String set, List<String> attributes) {
+        public static final AttributeGrant NONE = new AttributeGrant("", List.of());
+
+        public AttributeGrant {
             attributes = List.copyOf(attributes);
         }
     }
@@ -2046,13 +2060,19 @@ public class AbilitySystemComponent extends ESComponent
      * effects put on with the numbers its row hands it. A row the library lacks is skipped with a warning, where Unreal
      * skips one with no class silently.
      *
-     * <p>Both sides: a copy only adds the attributes, so it can take the authority's values for them; the abilities
-     * and effects are the authority's, and reach the copy by replication.
+     * <p>The authority's, as every grant is: the clients are sent the attribute sets, abilities and effects it made.
      *
-     * @return what was made, to take back by
+     * @return what was made, to take back by; {@link AbilitySetHandles#NONE} on a client
      */
     public AbilitySetHandles giveAbilities(AbilitySetDef set) {
-        List<String> held = new ArrayList<>();
+        if (!isAuthority()) {
+            WarnOnce.warn(
+                    "ability-set-on-copy-" + set.id(),
+                    "ability set '%s' given on a client — the server gives it, and its clients are sent what it gave",
+                    set.id());
+            return AbilitySetHandles.NONE;
+        }
+        List<AttributeGrant> held = new ArrayList<>();
         for (String ref : set.attributeSets()) {
             AttributeSetDef attributeSet = assets().get(ESAssetKinds.ATTRIBUTE_SET, ref);
             if (attributeSet == null) {
@@ -2063,12 +2083,12 @@ public class AbilitySystemComponent extends ESComponent
                         ref);
                 continue;
             }
-            held.addAll(grantAttributeSet(attributeSet));
+            held.add(grantAttributeSet(attributeSet));
         }
-        return isAuthority() ? giveAbilitiesAndEffects(set, held) : new AbilitySetHandles(List.of(), List.of(), held);
+        return giveAbilitiesAndEffects(set, held);
     }
 
-    private AbilitySetHandles giveAbilitiesAndEffects(AbilitySetDef set, List<String> attributes) {
+    private AbilitySetHandles giveAbilitiesAndEffects(AbilitySetDef set, List<AttributeGrant> attributes) {
         List<Integer> granted = new ArrayList<>(set.abilities().size());
         for (AbilitySetDef.Entry entry : set.abilities()) {
             AbilityDef ability = resolveAbility(entry.ability());
@@ -2119,26 +2139,73 @@ public class AbilitySystemComponent extends ESComponent
         for (int handle : handles.effects()) {
             removeActiveGameplayEffect(handle);
         }
-        removeAttributes(handles.attributes());
+        for (AttributeGrant grant : handles.attributes()) {
+            removeAttributeSet(grant);
+        }
     }
 
     /**
      * Gives this body an attribute set for a while — what a prefab worn beside it brings ({@code AbilityGrantComponent}).
      * Only the attributes it has not got are added, at their bases for the current {@link #attributeLevel()}, under
-     * their ceilings. Both sides, as the sets it loads with are granted: a copy takes the authority's values only for
-     * attributes it has ({@link #readAttributes}).
+     * their ceilings.
      *
      * <p>Two grants of one attribute share it: it goes when the last of them is given back. One the body had of its
      * own is never held, and never goes.
      *
-     * @return the attributes this grant holds — what to hand {@link #removeAttributes} to give it back
+     * <p>The authority's: its clients are sent which sets it holds and add them themselves, finding each by its id —
+     * so a set given here has to be one they can find, an asset or registered on both sides.
+     *
+     * @return what this grant holds — what to hand {@link #removeAttributeSet} to give it back; {@link
+     *         AttributeGrant#NONE} on a client
      * @implNote Unreal's {@code UAbilitySystemComponent::AddSpawnedAttribute}, which Lyra's equipment and
-     *           {@code GameFeatureAction_AddAbilities} use for their {@code GrantedAttributes}.
+     *           {@code GameFeatureAction_AddAbilities} use for their {@code GrantedAttributes}; its
+     *           {@code SpawnedAttributes} reach the clients as this list does.
      */
-    public List<String> grantAttributeSet(@Nullable AttributeSetDef set) {
+    public AttributeGrant grantAttributeSet(@Nullable AttributeSetDef set) {
         if (set == null) {
-            return List.of();
+            return AttributeGrant.NONE;
         }
+        if (!isAuthority()) {
+            WarnOnce.warn(
+                    "attribute-set-on-copy-" + set.id(),
+                    "attribute set '%s' given on a client — the server gives it, and its clients are sent it",
+                    set.id());
+            return AttributeGrant.NONE;
+        }
+        if (assets().get(ESAssetKinds.ATTRIBUTE_SET, set.id()) == null) {
+            WarnOnce.warn(
+                    "attribute-set-unfindable-" + set.id(),
+                    "attribute set '%s' given here is neither an asset nor registered — clients cannot find it, and "
+                            + "will not have its attributes",
+                    set.id());
+        }
+        grantedAttributeSets.merge(set.id(), 1, Integer::sum);
+        markStateDirty();
+        return new AttributeGrant(set.id(), holdAttributes(set));
+    }
+
+    /**
+     * Gives back one {@link #grantAttributeSet}: each attribute it holds goes, with whatever modifies it, unless another
+     * grant still holds it.
+     *
+     * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}.
+     */
+    public void removeAttributeSet(AttributeGrant grant) {
+        Integer grants = grantedAttributeSets.get(grant.set());
+        if (grants == null) {
+            return;
+        }
+        if (grants > 1) {
+            grantedAttributeSets.put(grant.set(), grants - 1);
+        } else {
+            grantedAttributeSets.remove(grant.set());
+            markStateDirty();
+        }
+        releaseAttributes(grant.attributes());
+    }
+
+    /** Adds what {@code set} has that this body has not, and holds them; returns what it holds. */
+    private List<String> holdAttributes(AttributeSetDef set) {
         List<String> added = attributes.grantNew(set);
         List<String> held = new ArrayList<>(set.defs().size());
         for (AttributeDef def : set.defs()) {
@@ -2154,24 +2221,12 @@ public class AbilitySystemComponent extends ESComponent
         if (!added.isEmpty()) {
             setBasesAtLevel(added, true);
             AttributeSets.installCeilings(attributes, isAuthority());
-            for (String id : added) {
-                float[] sent = unclaimedAttributes.remove(id);
-                if (sent != null) {
-                    attributes.setFromReplication(id, sent[0], sent[1]);
-                }
-            }
             markStateDirty();
         }
         return held;
     }
 
-    /**
-     * Gives back what one {@link #grantAttributeSet} holds: each attribute goes, with whatever modifies it, unless
-     * another grant still holds it.
-     *
-     * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}.
-     */
-    public void removeAttributes(List<String> ids) {
+    private void releaseAttributes(List<String> ids) {
         boolean any = false;
         for (String id : ids) {
             Integer holds = grantedAttributeHolds.get(id);
@@ -2188,6 +2243,22 @@ public class AbilitySystemComponent extends ESComponent
         if (any) {
             markStateDirty();
         }
+    }
+
+    /**
+     * The attribute sets given to this body for a while ({@link #grantAttributeSet}), each once, in the order they
+     * came: the authority's own, or on a client what it was last sent. Not the ones it loads with.
+     *
+     * @implNote Unreal's {@code UAbilitySystemComponent::GetSpawnedAttributes}.
+     */
+    public List<String> grantedAttributeSets() {
+        List<String> sets = new ArrayList<>(grantedAttributeSets.keySet());
+        for (String set : copiedAttributeSets.keySet()) {
+            if (!sets.contains(set)) {
+                sets.add(set);
+            }
+        }
+        return sets;
     }
 
     /** Which attribute sets this body will be given — same, for a prefab built in code. */
@@ -11020,6 +11091,12 @@ public class AbilitySystemComponent extends ESComponent
         super.defineState(builder);
         builder.as(AbilitySystemComponent.class)
                 .custom("tags", ESStateField.NET, AbilitySystemComponent::writeTags, AbilitySystemComponent::readTags)
+                // Unreal's SpawnedAttributes (COND_None); before the values, so a set's arrive after it is added
+                .custom(
+                        "attributeSets",
+                        ESStateField.NET,
+                        AbilitySystemComponent::writeAttributeSets,
+                        AbilitySystemComponent::readAttributeSets)
                 .custom(
                         "attributes",
                         ESStateField.NET,
@@ -11306,10 +11383,48 @@ public class AbilitySystemComponent extends ESComponent
             float current = in.f32();
             if (attributes.has(id)) {
                 attributes.setFromReplication(id, base, current);
-            } else {
-                float[] kept = unclaimedAttributes.computeIfAbsent(id, unused -> new float[2]);
-                kept[0] = base;
-                kept[1] = current;
+            }
+        }
+    }
+
+    private void writeAttributeSets(ESStateOut out) {
+        out.varInt(grantedAttributeSets.size());
+        for (String set : grantedAttributeSets.keySet()) {
+            out.utf(set);
+        }
+    }
+
+    /**
+     * Holds what the authority was sent holding: the sets new to this copy added first, so an attribute moving from a
+     * set taken back to one given stays, then the ones it no longer has given back. Unreal's
+     * {@code OnRep_SpawnedAttributes}.
+     */
+    private void readAttributeSets(ESStateIn in) {
+        int count = in.varInt();
+        List<String> sent = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            sent.add(in.utf());
+        }
+        for (String ref : sent) {
+            if (copiedAttributeSets.containsKey(ref)) {
+                continue;
+            }
+            AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, ref);
+            if (set == null) {
+                WarnOnce.warn(
+                        "attribute-set-sent-" + ref,
+                        "the server gave attribute set '%s', which this client cannot find — register it on both sides",
+                        ref);
+                continue;
+            }
+            copiedAttributeSets.put(ref, new AttributeGrant(ref, holdAttributes(set)));
+        }
+        var held = copiedAttributeSets.entrySet().iterator();
+        while (held.hasNext()) {
+            var entry = held.next();
+            if (!sent.contains(entry.getKey())) {
+                releaseAttributes(entry.getValue().attributes());
+                held.remove();
             }
         }
     }
