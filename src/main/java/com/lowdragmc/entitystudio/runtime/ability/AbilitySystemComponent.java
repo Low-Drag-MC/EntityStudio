@@ -7691,8 +7691,9 @@ public class AbilitySystemComponent extends ESComponent
      * body.
      *
      * <p>{@code setHealth} and not {@code hurt} ({@link EffectComponent.EffectTarget#writeBase}): changing the number is
-     * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), with no totem to
-     * save the body: Minecraft's totem answers a hit.
+     * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), the kill the
+     * writing effect's instigator's ({@link EsDamage#creditKill}), with no totem to save the body: Minecraft's totem
+     * answers a hit, and {@code /kill} passes it by the same way.
      *
      * <p>Writing {@code es:max_health}'s base moves Minecraft's ceiling with it at once — a permanent change to the
      * ceiling is the body's (doc 52 §4.18.3 item 4).
@@ -7712,6 +7713,7 @@ public class AbilitySystemComponent extends ESComponent
                         ? living.damageSources().generic()
                         : EsDamage.effectSource(living, writing.spec(), null);
                 recordDamageTaken(source, before - value);
+                EsDamage.creditKill(living, source);
                 living.die(source);
             }
             return;

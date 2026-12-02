@@ -42,9 +42,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -53,6 +55,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -756,9 +759,12 @@ public class DamagePipelineGameTest {
         });
     }
 
+    private static final EffectDef UNMAKE = EffectDef.instant(
+            "estest:pipeline_unmake", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1000f));
+
     /**
-     * A plain zombie an effect writes to no health dies as a hit would kill it: Minecraft's death event, its drops, and
-     * {@code event.kill} to the body that applied the effect, once.
+     * A plain zombie an effect writes to no health dies as a hit would kill it: Minecraft's death event, the kill the
+     * body's that applied the effect, as its blow's would be, and {@code event.kill} to that body, once.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -766,9 +772,6 @@ public class DamagePipelineGameTest {
         buildFloor(helper);
         AscBody killer = ascBody(helper, new BlockPos(6, 2, 5), false);
         Zombie zombie = zombie(helper, new BlockPos(2, 2, 2), true).zombie();
-        // past 1 it drops whatever killed it and however
-        zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BLAZE_ROD));
-        zombie.setDropChance(EquipmentSlot.MAINHAND, 2f);
         List<GameplayEventData> kills = new ArrayList<>();
         killer.system().addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
         List<LivingEntity> deaths = new ArrayList<>();
@@ -779,12 +782,7 @@ public class DamagePipelineGameTest {
         };
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDeathEvent.class, spy);
         try {
-            effectHit(
-                    killer,
-                    zombie,
-                    EffectDef.instant(
-                            "estest:pipeline_unmake", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1000f)),
-                    0f);
+            effectHit(killer, zombie, UNMAKE, 0f);
         } finally {
             NeoForge.EVENT_BUS.unregister(spy);
         }
@@ -793,15 +791,59 @@ public class DamagePipelineGameTest {
         assertEq(helper, "⭐ Minecraft was told of its death once", 1, deaths.size());
         assertTrue(
                 helper,
-                "⭐ and it dropped what it held",
-                !helper.getLevel()
-                        .getEntitiesOfClass(
-                                ItemEntity.class, zombie.getBoundingBox().inflate(3), item -> item.getItem()
-                                        .is(Items.BLAZE_ROD))
-                        .isEmpty());
+                "⭐ Minecraft's kill is the pig's, as its blow's would be",
+                zombie.getKillCredit() == killer.pig());
         assertEq(helper, "⭐ its killer was told once", 1, kills.size());
         assertTrue(helper, "by itself", kills.get(0).instigator() == killer.pig());
         assertTrue(helper, "about the zombie", kills.get(0).target() == zombie);
+        helper.succeed();
+    }
+
+    private static boolean dropped(GameTestHelper helper, LivingEntity body, Item what) {
+        return !helper.getLevel()
+                .getEntitiesOfClass(ItemEntity.class, body.getBoundingBox().inflate(3), item -> item.getItem()
+                        .is(what))
+                .isEmpty();
+    }
+
+    private static boolean droppedExperience(GameTestHelper helper, LivingEntity body) {
+        return !helper.getLevel()
+                .getEntitiesOfClass(ExperienceOrb.class, body.getBoundingBox().inflate(3))
+                .isEmpty();
+    }
+
+    /**
+     * A player's effect writing a body's health to nothing is the player's kill, as the player's blow would be: what
+     * only a player's kill drops — experience, and the equipment a mob drops only then (a chance of 1, not past it) —
+     * on a plain zombie and on a pig with an ability system alike.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPlayersEffectTakingABodyToNothingIsThePlayersKill(GameTestHelper helper) {
+        buildFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(helper.absoluteVec(new Vec3(4, 2, 8)));
+            Zombie zombie = zombie(helper, new BlockPos(2, 2, 2), false).zombie();
+            zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BLAZE_ROD));
+            zombie.setDropChance(EquipmentSlot.MAINHAND, 1f);
+            AscBody pig = ascBody(helper, new BlockPos(6, 2, 2), false);
+
+            PlainBodyTarget.of(zombie, player)
+                    .apply(new EffectSpec(UNMAKE, 1, EffectContext.from(player, player), null), player.getId());
+            pig.system()
+                    .applyEffect(new EffectSpec(UNMAKE, 1, EffectContext.from(player, player), null), player.getId());
+
+            assertTrue(helper, "the zombie is dead", zombie.isDeadOrDying());
+            assertTrue(helper, "⭐ the player's kill", zombie.getKillCredit() == player);
+            assertTrue(helper, "⭐ it dropped its experience", droppedExperience(helper, zombie));
+            assertTrue(helper, "⭐ and what it held", dropped(helper, zombie, Items.BLAZE_ROD));
+            assertTrue(helper, "the pig is dead", pig.pig().isDeadOrDying());
+            assertTrue(helper, "⭐ the player's kill too", pig.pig().getKillCredit() == player);
+            assertTrue(helper, "⭐ it dropped its experience too", droppedExperience(helper, pig.pig()));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 

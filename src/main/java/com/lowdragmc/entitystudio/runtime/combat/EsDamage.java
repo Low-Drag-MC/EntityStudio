@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
@@ -32,6 +33,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -568,6 +570,30 @@ public final class EsDamage {
         } finally {
             target.invulnerableTime = timer;
             body.entitystudio$setLastHurt(lastHurt);
+        }
+    }
+
+    /**
+     * Whose kill a death with no hit is — the last of a body's health written by an effect — noted as Minecraft's
+     * {@code LivingEntity.hurt} notes a hit's attacker: the mob the body is angry at, and the player (or a tame
+     * animal's owner) whose kill it is for the next 100 ticks, which experience, a player-kill-only drop, the killer's
+     * statistics and advancements all read ({@code getKillCredit}, {@code dropAllDeathLoot}). Before {@code die}.
+     */
+    public static void creditKill(LivingEntity body, DamageSource source) {
+        Entity attacker = source.getEntity();
+        if (attacker instanceof LivingEntity angry
+                && !source.is(DamageTypeTags.NO_ANGER)
+                && (!source.is(DamageTypes.WIND_CHARGE)
+                        || !body.getType().is(EntityTypeTags.NO_ANGER_FROM_WIND_CHARGE))) {
+            body.setLastHurtByMob(angry);
+        }
+        LivingEntityInvoker credit = (LivingEntityInvoker) body;
+        if (attacker instanceof Player player) {
+            credit.entitystudio$setLastHurtByPlayerTime(100);
+            credit.entitystudio$setLastHurtByPlayer(player);
+        } else if (attacker instanceof TamableAnimal tame && tame.isTame()) {
+            credit.entitystudio$setLastHurtByPlayerTime(100);
+            credit.entitystudio$setLastHurtByPlayer(tame.getOwner() instanceof Player owner ? owner : null);
         }
     }
 

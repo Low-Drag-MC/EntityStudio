@@ -5669,7 +5669,7 @@
   "es.attribute.es.max_health": "Max Health",
   "es.attribute.es.max_health.desc": "The most health the body can have. Kept the same as Minecraft's max health.",
   "es.attribute.es.health": "Health",
-  "es.attribute.es.health.desc": "How much the body has left; at 0 it dies. Kept the same as Minecraft's health. Usually not changed directly: damage goes through es:damage and healing through es:healing. A modifier that writes es:health itself skips the whole damage sequence - no armour, es:damage_taken, Incoming Damage Effect, invulnerability or absorption hearts - and taking the last of it is still a death.",
+  "es.attribute.es.health.desc": "How much the body has left; at 0 it dies. Kept the same as Minecraft's health. Usually not changed directly: damage goes through es:damage and healing through es:healing. A modifier that writes es:health itself skips the whole damage sequence - no armour, es:damage_taken, Incoming Damage Effect, invulnerability or absorption hearts - and taking the last of it is still a death, the kill going to whoever applied the effect. Writing the number is not a hit, so a Totem of Undying does not save the body, as with /kill.",
   "es.attribute.es.max_stamina": "Max Stamina",
   "es.attribute.es.max_stamina.desc": "The most stamina the body can have.",
   "es.attribute.es.stamina": "Stamina",

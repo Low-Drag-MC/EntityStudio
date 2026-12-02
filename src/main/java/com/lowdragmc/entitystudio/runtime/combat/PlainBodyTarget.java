@@ -395,7 +395,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /**
      * Writing {@code es:health} writes the health bar, as it does for one of ours — and taking the last of it is a
      * death as it is there: Minecraft's {@code setHealth(0)} alone dies without dying, with no death event, no loot and
-     * no kill for whoever did it, the body gone a second later. From the effect writing it, when one is.
+     * no kill for whoever did it, the body gone a second later. From the effect writing it, when one is, and the kill
+     * its instigator's ({@link EsDamage#creditKill}). No totem saves it: writing the number is not a hit, as
+     * {@code /kill} is not.
      */
     @Override
     public void writeBase(String attributeId, float value) {
@@ -409,6 +411,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
                         ? body.damageSources().generic()
                         : EsDamage.effectSource(body, writing.spec(), attacker);
                 VanillaDamageBridge.recordPlainBlow(source, before - body.getHealth());
+                EsDamage.creditKill(body, source);
                 body.die(source);
             }
             return;
