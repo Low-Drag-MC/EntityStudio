@@ -8,7 +8,7 @@ import java.util.List;
  * The damage formula that ships — the one execution a project gets without writing one.
  *
  * <pre>
- *   dealt = max(0, raw × multiplier − armour)
+ *   dealt = max(0, raw × multiplier)
  * </pre>
  *
  * <ul>
@@ -16,11 +16,14 @@ import java.util.List;
  *       {@link AttributeSets#ATTACK_POWER} as it was when the spec was made: a hit is as strong as the swing that
  *       threw it.</li>
  *   <li>multiplier — a transient ({@value #MULTIPLIER}) a head shot, a crit or a finisher sets. Unset means 1.</li>
- *   <li>armour — the victim's {@link AttributeSets#ARMOR}, read live.</li>
  * </ul>
  *
+ * <p>No armour here: the number is what the hit is worth before the victim's defences, and Minecraft's own armour,
+ * resistance and enchantments reduce it afterwards, once, as they reduce every other blow — a sword's, an arrow's, a
+ * script's. A formula that took armour off as well would count it twice.
+ *
  * <p>The output is {@link AttributeSets#DAMAGE}, a meta attribute, not health — see {@link AttributeSets#consumeMeta}.
- * Fully blocked is not a hit: 0 turns the row's {@linkplain ConditionalEffect conditional effects} off.
+ * Nothing at all is not a hit: 0 turns the row's {@linkplain ConditionalEffect conditional effects} off.
  *
  * <p>The shape follows Lyra's {@code LyraDamageExecution} (doc 33 §4.3), cited from documentation — Lyra's source is
  * not installed here.
@@ -48,9 +51,8 @@ public final class DamageExecution implements Executions.Execution {
     public void run(ExecutionContext context, ExecutionOutput output) {
         float raw = context.setByCaller(DAMAGE_CALLER, context.captureSource(AttributeSets.ATTACK_POWER));
         float multiplier = context.transientValue(MULTIPLIER, 1f);
-        float armour = context.captureTarget(AttributeSets.ARMOR);
 
-        float dealt = Math.max(0f, raw * multiplier - armour);
+        float dealt = Math.max(0f, raw * multiplier);
         output.add(AttributeSets.DAMAGE, dealt);
         if (dealt <= 0f) {
             output.setTriggerConditionalEffects(false);

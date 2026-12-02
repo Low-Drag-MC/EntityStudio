@@ -70,7 +70,11 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
      * {@code LivingHealEvent} does not say where it came from.
      */
     public static final VanillaRule HEALING = fraction("es:vanilla.healing", "es:vanilla_healing");
-    /** A flat multiplier on every hit this body takes, after Minecraft's mitigations. */
+    /**
+     * A multiplier on every hit this body takes that our own code did not deal — a fall, lava, a mob's blow, another
+     * mod's — before Minecraft's mitigations. Ours (an effect's damage, a script's) is not scaled; {@code es:damage_taken}
+     * scales every hit, after them.
+     */
     public static final VanillaRule DAMAGE_TAKEN = fraction("es:vanilla.damage_taken", "es:vanilla_damage_taken");
     /**
      * Ticks, not a fraction: Minecraft's hurt cooldown (20), its rate limit for its own melee. A body paced by

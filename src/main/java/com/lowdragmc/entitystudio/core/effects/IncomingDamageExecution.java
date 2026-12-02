@@ -4,13 +4,12 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import java.util.List;
 
 /**
- * The hit is worth what Minecraft said it was worth — the identity, and the default an incoming hit runs through once
- * {@code INCOMING_DAMAGE} is taken over. What it changes is which system the hit belongs to: a zombie's punch becomes a
- * gameplay effect like any other, with its tags, conditional effects and cues.
+ * The hit is worth what it arrived as — the identity, and the default of an ability system's Incoming Damage Effect,
+ * which every hit on the body runs through. What it changes is which system the hit belongs to: a zombie's punch becomes
+ * a gameplay effect like any other, with its tags, conditional effects and cues.
  *
- * <p>Deliberately not armour-aware: taking the number over and taking armour over are two switches, and an identity
- * that subtracted {@code es:armor} would reduce twice for everyone who left Minecraft's armour on. With {@code ARMOR}
- * taken over too, use {@link VanillaArmorExecution} (Minecraft's curve) or {@link DamageExecution} (the flat one).
+ * <p>Not armour-aware: the incoming effect runs after Minecraft's armour, resistance and enchantments have reduced the
+ * hit, so taking {@code es:armor} off here would count it twice.
  */
 public final class IncomingDamageExecution implements Executions.Execution {
 

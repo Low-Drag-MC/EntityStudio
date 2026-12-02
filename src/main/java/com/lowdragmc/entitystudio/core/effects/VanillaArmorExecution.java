@@ -4,8 +4,9 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import java.util.List;
 
 /**
- * Minecraft's own armour curve, computed from our attributes — the formula to pick when taking armour over should keep
- * the game feeling the same.
+ * Minecraft's own armour curve, computed from our attributes — for a body whose {@code es:vanilla_armor} is 0: one that
+ * has turned Minecraft's armour step off and wants the same curve in its formula instead. On any other body Minecraft
+ * reduces every hit by this curve already, after the formula, and the armour would count twice.
  *
  * <pre>
  *   f     = 2 + toughness / 4
@@ -17,9 +18,8 @@ import java.util.List;
  * — {@code MAX_ARMOR 20}, {@code ARMOR_PROTECTION_DIVIDER 25}, {@code BASE_ARMOR_TOUGHNESS 2},
  * {@code MIN_ARMOR_RATIO 0.2}.
  *
- * <p>{@link DamageExecution} is ours, a flat subtraction a designer can reason about; this is Minecraft's, with
- * diminishing returns and a toughness term. Shipping only the simple one would make "take over vanilla armour" change
- * every damage number in the game.
+ * <p>{@code es:armor} is the body's whole armour — what it wears included — so this reads the same number Minecraft's
+ * own step would have.
  *
  * <p>Not reproduced: the weapon-item hook vanilla runs on the armour ratio
  * ({@code EnchantmentHelper.modifyArmorEffectiveness} — armour-piercing enchantments), which needs a level, an item and
