@@ -368,8 +368,8 @@ public final class SwordCharacterExample {
                 writeSingleMontage(name + SHEATHE, clips.require(set.sheathe(), SHEATHE), UPPER_BODY_SLOT, 0.1f, 0.2f);
         // The swing's damage is an effect named in each window's actions, not nodes in the script (where the amount
         // was once typed twice, into the window's payload and into an Apply Damage). The hit is the gameplay effect:
-        // the shipped formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set By
-        // Caller rows arrive in its spec, and the graph is not involved.
+        // the shipped formula reads the attacker's es:attack_power, the victim's armour reduces it as it reduces every
+        // hit, the window's Set By Caller rows arrive in its spec, and the graph is not involved.
         String damageRef = writeAsset(EffectResource.INSTANCE, name + "SwingDamage", swingDamage());
         String lightRef = writeLightMontage(name, set, clips, damageRef);
         boolean heavy = set.hasHeavy() && clips.has(set.heavy());

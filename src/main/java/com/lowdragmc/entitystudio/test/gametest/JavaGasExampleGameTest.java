@@ -74,18 +74,17 @@ public class JavaGasExampleGameTest {
         assertTrue(helper, "and the Java ability was granted by reference", spec != null);
 
         f.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
-        f.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         float health = f.system.attribute(AttributeSets.HEALTH);
 
         assertTrue(helper, "it activates", f.system.tryActivateAbility(spec.handle()));
 
-        // The formula is power - armour = 4, a lambda in JavaGasExample. The shipped formula reads the same two
-        // attributes, so this reading does not tell them apart; the burn bonus does
+        // The formula is power = 6, a lambda in JavaGasExample, on a pig with no armour. The shipped formula reads the
+        // same attribute, so this reading does not tell them apart; the burn bonus does
         // (theBurningBonusIsTheFormulaSayingItIsItsOwn).
         assertEq(
                 helper,
                 "the Java formula's answer reached the health bar",
-                4f,
+                6f,
                 health - f.system.attribute(AttributeSets.HEALTH),
                 EPS);
         // The cost is a reference too, resolved through GameplayEffects.
@@ -122,7 +121,7 @@ public class JavaGasExampleGameTest {
 
     /**
      * The formula really is the Java one. The two tests above would both pass for a body that had quietly fallen
-     * through to {@code es:damage_execution}, which reads the same two attributes. The burn's {@code +2} is the term
+     * through to {@code es:damage_execution}, which reads the same attack power. The burn's {@code +2} is the term
      * only this formula has, so a second swing while burning has to take more than the first.
      */
     @GameTest(template = "empty")
@@ -131,7 +130,6 @@ public class JavaGasExampleGameTest {
         Fixture f = body(helper);
         var spec = f.system.abilityNamed(JavaGasExample.ABILITY);
         f.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
-        f.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         // Enough to pay for two swings, or the cost refuses the second and the reading below is 0 for a reason that
         // has nothing to do with the formula.
         f.system.attributes().setBase(JavaGasExample.VIGOUR, 10f);
@@ -144,8 +142,8 @@ public class JavaGasExampleGameTest {
         assertTrue(helper, "and the second", f.system.tryActivateAbility(spec.handle()));
         float second = between - f.system.attribute(AttributeSets.HEALTH);
 
-        assertEq(helper, "the first took power minus armour", 4f, first, EPS);
-        assertEq(helper, "and the second took two more, because it was burning by then", 6f, second, EPS);
+        assertEq(helper, "the first took the attack power", 6f, first, EPS);
+        assertEq(helper, "and the second took two more, because it was burning by then", 8f, second, EPS);
         helper.succeed();
     }
 }

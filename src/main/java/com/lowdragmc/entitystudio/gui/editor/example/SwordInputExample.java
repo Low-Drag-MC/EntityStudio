@@ -917,11 +917,10 @@ public final class SwordInputExample {
         // ---- the hit's damage (doc 32 / doc 33 §21) is not here
         //
         // The window names an effect (SwordCharacterExample.swingDamage), so the hit is the gameplay effect: the
-        // shipped formula reads the attacker's es:attack_power and the victim's es:armor, the window's Set By Caller
-        // rows arrive in its spec, and the authority check, the invulnerability bypass and the knockback all come with
-        // it. As a payload read and an Apply Damage here, the amount was typed twice, could not read armour or be
-        // changed by a buff, and the 0.4 knockback added here doubled vanilla's: LivingEntity.hurt applies 0.4 of its
-        // own to every hit.
+        // shipped formula reads the attacker's es:attack_power, the window's Set By Caller rows arrive in its spec,
+        // and the authority check, the invulnerability bypass and the knockback all come with it. As a payload read and
+        // an Apply Damage here, the amount was typed twice and could not be changed by a buff, and the 0.4 knockback
+        // added here doubled vanilla's: LivingEntity.hurt applies 0.4 of its own to every hit.
         // Apply Damage (Unreal's UGameplayStatics::ApplyDamage) is still the tool for a hit that is not a gameplay
         // effect — a trap, a falling rock.
 

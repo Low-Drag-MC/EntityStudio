@@ -136,13 +136,13 @@ public final class JavaGasExample {
         // a set of the project's own, which Unreal cannot do without a C++ class and a recompile
         AttributeSets.register(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
 
-        // The formula: attack power against armour, plus a flat bonus while the body is burning. The same shape
-        // es_calculation draws, in the language the engine's own are written in.
+        // The formula: attack power, plus a flat bonus while the body is burning. The same shape es_calculation draws,
+        // in the language the engine's own are written in. No armour: the target's armour reduces what this deals
+        // afterwards, as it reduces every hit.
         Executions.register(FORMULA, (context, output) -> {
             float power = context.captureSource(AttributeSets.ATTACK_POWER);
-            float armour = context.captureTarget(AttributeSets.ARMOR);
             float bonus = context.targetTags().hasTag(GameplayTag.of(BURNING_TAG)) ? 2f : 0f;
-            output.add(AttributeSets.DAMAGE, Math.max(0f, power - armour) + bonus);
+            output.add(AttributeSets.DAMAGE, Math.max(0f, power) + bonus);
         });
 
         // a cost is an effect like any other, and this is the reference an ability's settings name; before
