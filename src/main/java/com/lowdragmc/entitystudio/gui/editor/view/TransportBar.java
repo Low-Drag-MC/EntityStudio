@@ -5,12 +5,10 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.List;
@@ -147,10 +145,8 @@ public final class TransportBar extends UIElement {
                         target.setPlayRate(value);
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? "---" : rateLabel(candidate)));
+                .setCandidateUIProvider(UIElementProvider.text(
+                        candidate -> Component.literal(candidate == null ? "---" : rateLabel(candidate))));
         rate.setId(idPrefix + "_rate");
         rate.layout(l -> {
             l.width(40);

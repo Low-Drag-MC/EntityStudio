@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.SearchComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -73,10 +74,7 @@ public final class SimulationControls extends UIElement {
                         simulation.pickMode(picked);
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(label(candidate)));
+                .setCandidateUIProvider(UIElementProvider.text(this::label));
         mode.setId("es_simulation_mode");
         mode.layout(l -> {
             // "Play as Player (Recommended)" whole
@@ -96,13 +94,9 @@ public final class SimulationControls extends UIElement {
                         simulation.pickStage(picked);
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(
-                                candidate == null
-                                        ? Component.literal("---")
-                                        : Component.translatable(candidate.translationKey())));
+                .setCandidateUIProvider(UIElementProvider.text(candidate -> candidate == null
+                        ? Component.literal("---")
+                        : Component.translatable(candidate.translationKey())));
         stage.setId("es_simulation_stage");
         stage.layout(l -> {
             l.width(90);
@@ -178,13 +172,9 @@ public final class SimulationControls extends UIElement {
                         simulation.pickSceneStart(picked);
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(
-                                candidate == null
-                                        ? Component.literal("---")
-                                        : Component.translatable(candidate.translationKey())));
+                .setCandidateUIProvider(UIElementProvider.text(candidate -> candidate == null
+                        ? Component.literal("---")
+                        : Component.translatable(candidate.translationKey())));
         start.setId("es_simulation_scene_start");
         start.layout(l -> {
             l.width(110);
@@ -203,10 +193,7 @@ public final class SimulationControls extends UIElement {
                         simulation.pickWornAs(picked);
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(wornAsLabel(candidate)));
+                .setCandidateUIProvider(UIElementProvider.text(SimulationControls::wornAsLabel));
         wornAs.setId("es_simulation_worn_as");
         wornAs.layout(l -> {
             l.width(110);

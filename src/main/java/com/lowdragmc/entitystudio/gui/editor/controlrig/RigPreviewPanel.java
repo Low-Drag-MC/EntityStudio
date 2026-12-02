@@ -47,11 +47,9 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -433,14 +431,11 @@ public class RigPreviewPanel extends UIElement {
         return selector.setCandidates(List.of(Mode.values()))
                 .setValue(mode, false)
                 .setOnValueChanged(this::setMode)
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(
-                                candidate == null
-                                        ? "---"
-                                        : "es.control_rig.preview.mode."
-                                                + candidate.name().toLowerCase(Locale.ROOT)))
+                .setCandidateUIProvider(UIElementProvider.text(candidate -> Component.translatable(
+                        candidate == null
+                                ? "---"
+                                : "es.control_rig.preview.mode."
+                                        + candidate.name().toLowerCase(Locale.ROOT))))
                 .setId(MODE_ID)
                 .layout(l -> l.width(78).height(14))
                 .style(style -> style.tooltips(Component.translatable("es.control_rig.preview.mode.tips")))

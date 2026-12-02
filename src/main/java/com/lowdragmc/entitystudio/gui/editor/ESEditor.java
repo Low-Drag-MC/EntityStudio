@@ -63,17 +63,15 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -894,13 +892,9 @@ public class ESEditor extends Editor {
                         inspectRunning(runtime.selectedRow());
                     }
                 })
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(
-                                candidate == null
-                                        ? Component.literal("---")
-                                        : Component.translatable(candidate.translationKey())));
+                .setCandidateUIProvider(UIElementProvider.text(candidate -> candidate == null
+                        ? Component.literal("---")
+                        : Component.translatable(candidate.translationKey())));
         copy.setId("es_runtime_copy");
         copy.layout(l -> l.height(14).flexShrink(0));
         copy.style(style -> style.tooltips(Component.translatable("es.simulation.copy.tips")))

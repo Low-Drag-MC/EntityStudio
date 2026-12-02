@@ -5,12 +5,10 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.ref.WeakReference;
@@ -137,10 +135,8 @@ final class QuickTools extends UIElement {
             BiConsumer<SimulationSettings.Context, T> change) {
         Selector<T> selector = new Selector<T>()
                 .setCandidates(candidates)
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? Component.literal("---") : label.apply(candidate)));
+                .setCandidateUIProvider(UIElementProvider.text(
+                        candidate -> candidate == null ? Component.literal("---") : label.apply(candidate)));
         selector.setOnValueChanged(picked -> {
             if (picked != null) {
                 write(context -> change.accept(context, picked));

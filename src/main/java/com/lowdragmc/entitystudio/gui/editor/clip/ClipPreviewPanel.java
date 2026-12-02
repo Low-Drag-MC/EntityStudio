@@ -23,12 +23,12 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -274,10 +274,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
                 .setCandidates(List.of(RootMotionPreview.Process.values()))
                 .setValue(state.rootMotionProcess(), false)
                 .setOnValueChanged(state::setRootMotionProcess)
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setCandidateUIProvider(UIElementProvider.text(
+                        candidate -> Component.translatable(candidate == null ? "---" : candidate.translationKey())))
                 .setId("es_clip_root_motion_process")
                 .layout(l -> l.width(62).height(14))
                 .style(style -> style.tooltips(Component.translatable("es.clip.root_motion.process.tips")))
@@ -289,10 +287,8 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
                 .setCandidates(List.of(RootMotionPreview.Visualize.values()))
                 .setValue(state.rootMotionShow(), false)
                 .setOnValueChanged(state::setRootMotionShow)
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setCandidateUIProvider(UIElementProvider.text(
+                        candidate -> Component.translatable(candidate == null ? "---" : candidate.translationKey())))
                 .setId("es_clip_root_motion_show")
                 .layout(l -> l.width(62).height(14))
                 .style(style -> style.tooltips(Component.translatable("es.clip.root_motion.show.tips")))

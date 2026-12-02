@@ -24,11 +24,9 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
-import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -211,10 +209,8 @@ public class AnimPreviewPanel extends UIElement {
                 .setCandidates(List.of(RootMotionPreview.Process.values()))
                 .setValue(rootMotionProcess, false)
                 .setOnValueChanged(this::setRootMotionProcess)
-                .setCandidateUIProvider(candidate -> new Label()
-                        .textStyle(style ->
-                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
-                        .setText(candidate == null ? "---" : candidate.translationKey()))
+                .setCandidateUIProvider(UIElementProvider.text(
+                        candidate -> Component.translatable(candidate == null ? "---" : candidate.translationKey())))
                 .setId("es_abp_root_motion_process")
                 .layout(l -> l.width(62).height(14))
                 .style(style -> style.tooltips(Component.translatable("es.clip.root_motion.process.tips")))
