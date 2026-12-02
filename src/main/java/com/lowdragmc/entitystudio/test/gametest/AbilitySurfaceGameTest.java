@@ -69,7 +69,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.phys.Vec3;
@@ -1072,7 +1072,8 @@ public final class AbilitySurfaceGameTest {
                 helper,
                 "⭐ a body's own effect is no attack by it",
                 itself.getEntity() == null && itself.getDirectEntity() == null);
-        assertTrue(helper, "but plain damage", itself.is(DamageTypes.GENERIC));
+        assertTrue(helper, "but plain damage", itself.is(EsDamage.GENERIC));
+        assertTrue(helper, "⭐ which the armour still reduces", !itself.is(DamageTypeTags.BYPASSES_ARMOR));
         EffectSpec theirs = new EffectSpec(STAIN, 1, EffectContext.from(other, other), null);
         assertTrue(
                 helper,

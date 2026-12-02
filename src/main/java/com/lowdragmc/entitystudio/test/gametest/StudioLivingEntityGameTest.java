@@ -107,17 +107,17 @@ public class StudioLivingEntityGameTest {
 
         assertEq(helper, "our reading is a view of its real health", 20f, system.attribute(AttributeSets.HEALTH), EPS);
 
-        // Both sides, because the shipped formula is power minus armour and a body hitting
-        // itself reads both off the same container — five against two is three, and three is a
-        // number neither input could produce on its own.
+        // Both numbers, because the shipped formula is the power and Minecraft's curve takes off what the body's own
+        // armour stops — even from a hit it put on itself, which has no damage type and nobody behind it: five through
+        // two points is 5 × (1 − 0.4 / 25), a number neither input could produce on its own.
         system.attributes().setBase(AttributeSets.ATTACK_POWER, 5f);
         system.attributes().setBase(AttributeSets.ARMOR, 2f);
         system.applyEffectToSelf(EffectDef.builder("estest:living_strike")
                 .execution(DamageExecution.ID)
                 .build());
 
-        assertEq(helper, "the formula's answer reached the health bar", 17f, body.getHealth(), EPS);
-        assertEq(helper, "and our reading followed it", 17f, system.attribute(AttributeSets.HEALTH), EPS);
+        assertEq(helper, "the formula's answer reached the health bar", 15.08f, body.getHealth(), 1e-3f);
+        assertEq(helper, "and our reading followed it", 15.08f, system.attribute(AttributeSets.HEALTH), 1e-3f);
         helper.succeed();
     }
 

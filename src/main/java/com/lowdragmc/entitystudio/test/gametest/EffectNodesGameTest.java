@@ -879,12 +879,12 @@ public class EffectNodesGameTest {
     // ---- executions (M3a) ---------------------------------------------------------------------
 
     /**
-     * <b>The number is computed, not written down.</b> Attack power 5 against armour 2 takes 3 — and
-     * the only place the 3 exists is inside the formula.
+     * <b>The number is computed, not written down.</b> Attack power 5 through armour 2 takes 4.92 —
+     * Minecraft's curve, {@code 5 × (1 − 0.4 / 25)}, over the formula's 5.
      *
-     * <p><b>Two bodies, for the reason the test above it gives.</b> An execution reads the attacker
-     * on one side and the victim on the other, and on a single body those are the same container — so
-     * a formula that read armour off the <i>attacker</i> would be right by accident in every
+     * <p><b>Two bodies, for the reason the test above it gives.</b> The power is read off the attacker
+     * and the armour off the victim, and on a single body those are the same container — so armour
+     * read off the <i>attacker</i> (99, which takes four fifths) would be right by accident in every
      * single-body test.
      */
     @GameTest(template = "empty")
@@ -905,7 +905,7 @@ public class EffectNodesGameTest {
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
         float victimHealth = ((LivingEntity) victim.pig).getHealth();
-        assertEq(helper, "the pig really lost power minus its own armour", 3f, before - victimHealth, EPS);
+        assertEq(helper, "the pig really lost power through its own armour", 4.92f, before - victimHealth, 1e-3f);
         assertEq(
                 helper, "and our reading mirrors it", victimHealth, victim.system.attribute(AttributeSets.HEALTH), EPS);
         assertEq(helper, "and the attacker is untouched", 20f, attacker.system.attribute(AttributeSets.HEALTH), EPS);
@@ -913,14 +913,15 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * Armour above the damage blocks it — and must not turn the hit into healing.
+     * Armour above the damage reduces it by Minecraft's curve and no further: 3 through 9 points takes
+     * 2.1, never nothing — and never a heal.
      *
-     * <p>The victim starts hurt: at full health the max-health clamp swallows a heal, and a formula
-     * that adds six would pass.
+     * <p>The victim starts hurt: at full health the max-health clamp swallows a heal, and a hit that
+     * turned into one would pass.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void armourOverTheDamageBlocksTheHitInTheWorldToo(GameTestHelper helper) {
+    public static void armourOverTheDamageReducesTheHitByTheCurve(GameTestHelper helper) {
         Fixture attacker = fixture(helper, strikeScript(EXECUTION_REF));
         Fixture victim = victim(helper);
         var body = (LivingEntity) victim.pig;
@@ -931,7 +932,7 @@ public class EffectNodesGameTest {
         assertEq(helper, "the pig starts hurt, with room to be healed", 10f, body.getHealth(), EPS);
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));
-        assertEq(helper, "the pig is no better and no worse", 10f, body.getHealth(), EPS);
+        assertEq(helper, "the pig lost what the curve lets through", 7.9f, body.getHealth(), 1e-3f);
         helper.succeed();
     }
 
@@ -956,17 +957,18 @@ public class EffectNodesGameTest {
     }
 
     /**
-     * And the blocked hit brings nothing with it. This is the pair that makes the previous test
-     * mean something: without it, a build that ignored {@code shouldTriggerConditionalEffects}
-     * entirely would pass every other execution test in the project.
+     * And a hit the formula found worth nothing brings nothing with it. This is the pair that makes
+     * the previous test mean something: without it, a build that ignored
+     * {@code shouldTriggerConditionalEffects} entirely would pass every other execution test in the
+     * project. Nothing, because armour no longer can: the formula takes none off, and Minecraft's curve
+     * reduces a hit after the formula has decided.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBlockedHitDoesNotSetThemAlight(GameTestHelper helper) {
+    public static void aHitWorthNothingDoesNotSetThemAlight(GameTestHelper helper) {
         Fixture attacker = fixture(helper, strikeScript(FIRE_STRIKE_REF));
         Fixture victim = victim(helper);
-        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 3f);
-        victim.system.attributes().setBase(AttributeSets.ARMOR, 9f);
+        attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 0f);
         ticks(attacker.pig, 2);
 
         assertTrue(helper, "the strike went through", attacker.script.callCustomScriptEvent(STRIKE_EVENT, victim.pig));

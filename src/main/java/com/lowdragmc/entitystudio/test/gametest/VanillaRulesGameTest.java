@@ -248,18 +248,18 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * A hit we worked out ourselves is not worked out twice. Our own damage path runs an execution and then hands the
-     * answer to {@code hurt()}, which arrives at the very same bridge.
+     * And so is a hit of our own: an effect's damage reaches {@code hurt()} as its formula's raw number, and the body's
+     * incoming effect has it once, like every other hit.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aHitWeWorkedOutOurselvesIsNotWorkedOutTwice(GameTestHelper helper) {
+    public static void anIncomingEffectDecidesWhatOurOwnHitIsWorthToo(GameTestHelper helper) {
         Fixture f = body(helper, HALVING_EFFECT);
         float before = f.health();
 
         f.system.damage(8f, EffectSpec.of(EffectDef.instant("estest:direct")));
 
-        assertEq(helper, "all eight landed, not four", 8f, before - f.health(), EPS);
+        assertEq(helper, "halved once: four", 4f, before - f.health(), EPS);
         helper.succeed();
     }
 

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.*;
@@ -338,6 +339,9 @@ public class CalculationGraphGameTest {
     /**
      * A formula nobody wrote in Java decides what a hit is worth: attack power 7 against armour 2 takes 5, and the
      * only place that subtraction exists is in a graph held in an asset.
+     *
+     * <p>The victim's {@code es:vanilla_armor} at 0, as a project doing its own armour maths sets it: Minecraft's curve
+     * reduces every hit after its formula, and would take the armour off a second time.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -347,6 +351,7 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 7f);
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 99f); // the attacker's is irrelevant
         victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
+        victim.system.attributes().setBase(VanillaRule.ARMOR.attribute(), 0f);
         ticks(attacker.pig, 2);
         float before = ((LivingEntity) victim.pig).getHealth();
 
@@ -367,7 +372,7 @@ public class CalculationGraphGameTest {
      * so this one moves the numbers so the two readings cannot agree.
      *
      * <p>Attacker armour 0, victim armour 4, power 7 ⇒ ours says 3. A formula reading its own
-     * armour would say 7.
+     * armour would say 7. Minecraft's curve off, as above.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -377,6 +382,7 @@ public class CalculationGraphGameTest {
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 7f);
         attacker.system.attributes().setBase(AttributeSets.ARMOR, 0f);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 4f);
+        victim.system.attributes().setBase(VanillaRule.ARMOR.attribute(), 0f);
         ticks(attacker.pig, 2);
         float before = ((LivingEntity) victim.pig).getHealth();
 
@@ -439,7 +445,6 @@ public class CalculationGraphGameTest {
         Fixture attacker = attacker(helper, DamageExecution.ID, false);
         Fixture victim = victim(helper);
         attacker.system.attributes().setBase(AttributeSets.ATTACK_POWER, 6f);
-        victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         ticks(attacker.pig, 2);
         float before = ((LivingEntity) victim.pig).getHealth();
 
@@ -448,7 +453,7 @@ public class CalculationGraphGameTest {
         assertEq(
                 helper,
                 "the shipped formula ran, not the impostor",
-                4f,
+                6f,
                 before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
         helper.succeed();

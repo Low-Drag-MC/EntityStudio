@@ -616,14 +616,18 @@ class ExecutionsTest {
 
     // ---- the built-in damage formula --------------------------------------------------------
 
+    /**
+     * The attacker's power, and none of the victim's armour: the armour is Minecraft's curve's, inside {@code hurt()},
+     * once for every hit.
+     */
     @Test
-    void theDamageFormulaTakesArmourOffTheAttackersPower() {
+    void theDamageFormulaIsTheAttackersPowerAndTakesNoArmour() {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 5f);
         Body victim = new Body().with(AttributeSets.ARMOR, 2f);
 
         victim.effects.apply(strike(attacker), 0);
 
-        assertEquals(17f, victim.health(), EPS, "20 − (5 − 2)");
+        assertEquals(15f, victim.health(), EPS, "20 − 5");
     }
 
     @Test
@@ -633,33 +637,33 @@ class ExecutionsTest {
 
         victim.effects.apply(strike(attacker).setByCaller(DamageExecution.DAMAGE_CALLER, 12f), 0);
 
-        assertEquals(10f, victim.health(), EPS, "20 − (12 − 2)");
+        assertEquals(8f, victim.health(), EPS, "20 − 12");
     }
 
     /**
-     * Armour over the damage is a blocked hit, not a heal.
+     * A number below nothing is no hit, not a heal.
      *
      * <p>The victim starts hurt on purpose: at full health the max-health clamp catches the heal, and the assertion
-     * passes on a formula that is adding six. A clamp is not a test.
+     * passes on a formula that is adding three. A clamp is not a test.
      */
     @Test
-    void armourAboveTheDamageBlocksItRatherThanHealing() {
+    void aNegativeNumberIsNoHitRatherThanAHeal() {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 3f);
-        Body victim = new Body().with(AttributeSets.ARMOR, 9f).with(AttributeSets.HEALTH, 10f);
+        Body victim = new Body().with(AttributeSets.HEALTH, 10f);
 
-        victim.effects.apply(strike(attacker), 0);
+        victim.effects.apply(strike(attacker).setByCaller(DamageExecution.DAMAGE_CALLER, -3f), 0);
 
         assertEquals(10f, victim.health(), EPS);
     }
 
     /**
-     * And a fully blocked hit takes its conditional effects with it — otherwise "and also set them on fire" fires off a
-     * hit that did nothing, which is what makes a player say the armour is not working.
+     * And a hit worth nothing takes its conditional effects with it — otherwise "and also set them on fire" fires off a
+     * hit that did nothing.
      */
     @Test
-    void aFullyBlockedHitDoesNotBringItsConditionalEffects() {
-        Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 3f);
-        Body victim = new Body().with(AttributeSets.ARMOR, 9f);
+    void aHitWorthNothingDoesNotBringItsConditionalEffects() {
+        Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 0f);
+        Body victim = new Body();
         victim.library.put(
                 "es:ignite",
                 EffectDef.builder("es:ignite")
@@ -679,7 +683,7 @@ class ExecutionsTest {
 
     /** The multiplier is what a head shot or a finisher sets, without needing its own effect asset. */
     @Test
-    void theMultiplierScalesTheDamageBeforeArmour() {
+    void theMultiplierScalesTheDamage() {
         Body attacker = new Body().with(AttributeSets.ATTACK_POWER, 5f);
         Body victim = new Body().with(AttributeSets.ARMOR, 2f);
 
@@ -693,7 +697,7 @@ class ExecutionsTest {
                 EffectDef.builder("es:head_shot").execution(def).build(), 1, EffectContext.NONE, attacker.attributes);
         victim.effects.apply(spec, 0);
 
-        assertEquals(12f, victim.health(), EPS, "20 − (5×2 − 2)");
+        assertEquals(10f, victim.health(), EPS, "20 − 5×2");
     }
 
     /**

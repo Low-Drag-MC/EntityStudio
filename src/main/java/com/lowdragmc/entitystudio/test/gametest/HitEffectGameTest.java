@@ -262,7 +262,6 @@ public class HitEffectGameTest {
     public static void aWindowThatNamesAnEffectAppliesIt(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
-        victim.system.attributes().setBase(AttributeSets.ARMOR, 2f);
         float before = ((LivingEntity) victim.pig).getHealth();
 
         // damage=7 comes off the attack, which is how one effect asset serves a light swing and a heavy one: the
@@ -271,8 +270,8 @@ public class HitEffectGameTest {
 
         assertEq(
                 helper,
-                "seven minus the victim's armour reached the health bar",
-                5f,
+                "the attack's seven reached the health bar",
+                7f,
                 before - ((LivingEntity) victim.pig).getHealth(),
                 EPS);
         helper.succeed();
@@ -495,8 +494,8 @@ public class HitEffectGameTest {
      * A zombie takes it too. Almost nothing a character fights in Minecraft has an ability system, so an effect-on-hit
      * that only worked against other authored characters would look broken the first time anybody swings at something.
      *
-     * <p>And the formula reads the vanilla body's real numbers: this pig is wearing armour, and the shipped formula's
-     * {@code es:armor} capture has to find it rather than a default of zero (see {@code PlainBodyTarget}).
+     * <p>And its own armour reduces it as it reduces any hit: this pig wears three points, and Minecraft's curve takes
+     * nine to {@code 9 × (1 − 0.6 / 25)} — once, inside {@code hurt()}; the shipped formula takes none off.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -508,7 +507,7 @@ public class HitEffectGameTest {
 
         land(hit(attacker, plain, doing(STRIKE, 9f)));
 
-        assertEq(helper, "nine minus the zombie's own three", 6f, before - plain.getHealth(), EPS);
+        assertEq(helper, "nine through the zombie's own three", 8.784f, before - plain.getHealth(), 1e-3f);
         helper.succeed();
     }
 
@@ -991,10 +990,11 @@ public class HitEffectGameTest {
             dealt.close();
             taken.close();
         }
+        // seven through two points of armour: Minecraft's curve, 7 × (1 − 0.4 / 25)
         assertEq(
                 helper,
-                "the victim heard it arrive, then the attacker heard it dealt — the same five",
-                List.of("took 5.0 from " + attacker.pig.getId(), "dealt 5.0 to " + victim.pig.getId()),
+                "the victim heard it arrive, then the attacker heard it dealt — the same 6.888",
+                List.of("took 6.888 from " + attacker.pig.getId(), "dealt 6.888 to " + victim.pig.getId()),
                 heard);
         helper.succeed();
     }

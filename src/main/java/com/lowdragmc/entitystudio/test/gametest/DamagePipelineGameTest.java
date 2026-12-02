@@ -1,0 +1,628 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.BuiltInEffects;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
+import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * One damage pipeline for every body and every kind of hit, as a table.
+ *
+ * <p>The same iron armour on three bodies: a pig with an ability system (15 points), a plain zombie (15 and its own 2)
+ * and a {@code StudioEntity} prop with an ability system and {@code es:armor} 15, which has no {@code hurt()} of its
+ * own. Each row lands one kind of hit under one condition on a fresh copy of each, and reads what its health lost.
+ * Every reading is taken before the table fails, so a broken step shows as the whole column it breaks.
+ *
+ * <p>The numbers are Minecraft's armour curve, {@code d × (1 − clamp(a − d/2, a/5, 20) / 25)} for toughness 0, worked
+ * out by hand: an effect's 10 through 15 points is 6, through 17 is 5.2; a mob's 3 through 15 is 1.38, through 17 is
+ * 1.14. NaN where a row does not apply: a plain body has no dials and no incoming effect, and a prop is never hit by
+ * {@code hurt()}.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public class DamagePipelineGameTest {
+
+    private static final float EPS = 1e-3f;
+    private static final float NA = Float.NaN;
+
+    private static final String HALVE = "estest:pipeline_halve";
+    private static final String FLAT = "estest:pipeline_flat";
+    private static final String HALVING_EFFECT = "estest:pipeline_incoming_halved";
+
+    /**
+     * Whether each run of the halving incoming effect carried {@code effect.damage.vanilla}, in order — cleared before
+     * each hit. Static, as an execution is a registration; the table runs in one call, on the server thread.
+     */
+    private static final List<Boolean> SAW_VANILLA = new ArrayList<>();
+
+    static {
+        Executions.register(HALVE, (context, output) -> {
+            SAW_VANILLA.add(context.spec().allAssetTags().hasTag(BuiltInEffects.VANILLA_DAMAGE));
+            output.add(AttributeSets.DAMAGE, context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f) * 0.5f);
+        });
+        // a project's own armour maths: flat subtraction of the whole armour number, with Minecraft's curve dialled off
+        Executions.register(
+                FLAT,
+                (context, output) -> output.add(
+                        AttributeSets.DAMAGE,
+                        Math.max(
+                                0f,
+                                context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f)
+                                        - context.captureTarget(AttributeSets.ARMOR))));
+    }
+
+    private static final EffectDef HALVING =
+            EffectDef.builder(HALVING_EFFECT).execution(HALVE).build();
+    /** The shipped formula, worth what the caller sets. No damage type. */
+    private static final EffectDef BLOW = EffectDef.builder("estest:pipeline_blow")
+            .execution(DamageExecution.ID)
+            .build();
+
+    private static final EffectDef FLAT_BLOW =
+            EffectDef.builder("estest:pipeline_flat_blow").execution(FLAT).build();
+
+    private static final EffectDef FRAGILE = EffectDef.builder("estest:pipeline_fragile")
+            .lasting(60f)
+            .modifier(EffectModifier.of(AttributeSets.DAMAGE_TAKEN, ModOp.ADD_BASE, 0.5f))
+            .build();
+
+    private static EffectDef armour(float by, float seconds) {
+        return EffectDef.builder("estest:pipeline_armour")
+                .lasting(seconds)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, by))
+                .build();
+    }
+
+    private static EffectDef standard(String id) {
+        EffectDef def = GameplayEffects.def(id);
+        if (def == null) {
+            throw new IllegalStateException(id + " is not registered");
+        }
+        return def;
+    }
+
+    // ---- bodies ----
+
+    /** A body in the table. */
+    private interface Target {
+        Entity entity();
+
+        /** Its ability system, null for a body with none. */
+        @Nullable
+        AbilitySystemComponent system();
+
+        float health();
+
+        /** A lasting effect on it: through its ability system, or parked on it as on any mob. */
+        void wear(EffectDef lasting);
+    }
+
+    private record AscBody(Pig pig, AbilitySystemComponent system) implements Target {
+        @Override
+        public Entity entity() {
+            return pig;
+        }
+
+        @Override
+        public float health() {
+            return pig.getHealth();
+        }
+
+        @Override
+        public void wear(EffectDef lasting) {
+            system.applyEffect(EffectSpec.of(lasting), 0);
+        }
+    }
+
+    private record PlainBody(Zombie zombie) implements Target {
+        @Override
+        public Entity entity() {
+            return zombie;
+        }
+
+        @Override
+        @Nullable
+        public AbilitySystemComponent system() {
+            return null;
+        }
+
+        @Override
+        public float health() {
+            return zombie.getHealth();
+        }
+
+        @Override
+        public void wear(EffectDef lasting) {
+            PlainBodyTarget.of(zombie, null).apply(EffectSpec.of(lasting), 0);
+        }
+    }
+
+    private record Prop(StudioEntity prop, AbilitySystemComponent system) implements Target {
+        @Override
+        public Entity entity() {
+            return prop;
+        }
+
+        @Override
+        public float health() {
+            return system.attribute(AttributeSets.HEALTH);
+        }
+
+        @Override
+        public void wear(EffectDef lasting) {
+            system.applyEffect(EffectSpec.of(lasting), 0);
+        }
+    }
+
+    private static ESAssets library() {
+        return withEffects(clipLibrary(ref -> null, ref -> null), ref -> HALVING_EFFECT.equals(ref) ? HALVING : null);
+    }
+
+    private static void wearIron(Mob mob) {
+        mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        mob.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        mob.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        mob.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.IRON_BOOTS));
+    }
+
+    /** A hundred health, so that no row's hits come near a death. */
+    private static void withHundredHealth(LivingEntity living) {
+        living.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100d);
+        living.setHealth(100f);
+    }
+
+    /**
+     * A pig with an ability system. Ticked once with its armour on: Minecraft puts worn armour's points on as the body
+     * ticks, and the ability system takes Minecraft's number into {@code es:armor} as it installs on that same tick.
+     */
+    private static AscBody ascBody(GameTestHelper helper, BlockPos at, boolean iron) {
+        Pig pig = pig(helper, at);
+        if (iron) {
+            wearIron(pig);
+        }
+        withHundredHealth(pig);
+        var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), library(), root -> {
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+            root.addComponent(system);
+        });
+        frameThenTick(pig);
+        return new AscBody(pig, component.owner().getComponent(AbilitySystemComponent.class));
+    }
+
+    /** A zombie with no ability system, its goals taken out so that it stands still. */
+    private static PlainBody zombie(GameTestHelper helper, BlockPos at, boolean iron) {
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, at);
+        zombie.goalSelector.removeAllGoals(goal -> true);
+        zombie.targetSelector.removeAllGoals(goal -> true);
+        if (iron) {
+            wearIron(zombie);
+        }
+        withHundredHealth(zombie);
+        tick(zombie);
+        return new PlainBody(zombie);
+    }
+
+    private static Prop prop(GameTestHelper helper, BlockPos at, float armour) {
+        StudioEntity prop = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        PrefabInstance tree = MoverPrefabs.giveBody(prop, ESMountFlags.CONTROL_ONLY, library(), () -> {
+            ESObject root = new ESObject();
+            AbilitySystemComponent system = new AbilitySystemComponent();
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+            root.addComponent(system);
+            return root;
+        });
+        AbilitySystemComponent system = tree.root().getComponent(AbilitySystemComponent.class);
+        system.attributes().setBase(AttributeSets.ARMOR, armour);
+        return new Prop(prop, system);
+    }
+
+    /** Who swings: a pig with an ability system, and a prop with one — something that is not alive. */
+    private record Bench(AscBody swordsman, Prop prop) {}
+
+    private enum Column {
+        ABILITY_SYSTEM,
+        ZOMBIE,
+        PROP;
+
+        Target make(GameTestHelper helper) {
+            return switch (this) {
+                case ABILITY_SYSTEM -> ascBody(helper, new BlockPos(1, 2, 1), true);
+                case ZOMBIE -> zombie(helper, new BlockPos(4, 2, 1), true);
+                case PROP -> prop(helper, new BlockPos(1, 2, 4), 15f);
+            };
+        }
+    }
+
+    // ---- hits ----
+
+    @FunctionalInterface
+    private interface Hit {
+        /** Lands on {@code target}, and answers what its health lost. */
+        float land(Bench bench, Target target);
+    }
+
+    private static float lost(Target target, Runnable hit) {
+        float before = target.health();
+        hit.run();
+        return before - target.health();
+    }
+
+    /** {@code def} worth {@code raw}, from {@code by}'s ability system — an effect's damage. */
+    private static void effectHit(Target by, Entity target, EffectDef def, float raw) {
+        AbilitySystemComponent system = by.system();
+        system.applySpecToTargets(
+                TargetDataHandle.fromActor(target),
+                system.makeOutgoingSpec(def, 1, EffectContext.from(by.entity(), by.entity()))
+                        .setByCaller(DamageExecution.DAMAGE_CALLER, raw),
+                null);
+    }
+
+    private static LivingEntity living(Target target) {
+        return (LivingEntity) target.entity();
+    }
+
+    private static void mobHit(Bench bench, Target target) {
+        living(target)
+                .hurt(
+                        target.entity()
+                                .damageSources()
+                                .mobAttack(bench.swordsman().pig()),
+                        3f);
+    }
+
+    private static final Hit EFFECT = (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), BLOW, 10f));
+    /** A mob's blow, past the hurt cooldown an earlier row's hit might have left. */
+    private static final Hit MOB = (bench, t) -> lost(t, () -> {
+        living(t).invulnerableTime = 0;
+        mobHit(bench, t);
+    });
+    /** A script's Apply Damage, with its damage type left empty. */
+    private static final Hit SCRIPT = (bench, t) -> lost(t, () -> {
+        living(t).invulnerableTime = 0;
+        EsDamage.apply(t.entity(), 10f, bench.swordsman().pig(), null, null);
+    });
+
+    private static final Hit FLAT_HIT =
+            (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), FLAT_BLOW, 20f));
+    private static final Hit FROM_A_PROP = (bench, t) -> lost(t, () -> effectHit(bench.prop(), t.entity(), BLOW, 10f));
+    private static final Hit ON_ITSELF = (bench, t) -> lost(t, () -> effectHit(t, t.entity(), BLOW, 10f));
+    /** An effect's 10, then in the same tick a mob's 3 with no cooldown cleared: the reading is the 3's. */
+    private static final Hit EFFECT_THEN_MOB = (bench, t) -> {
+        effectHit(bench.swordsman(), t.entity(), BLOW, 10f);
+        return lost(t, () -> mobHit(bench, t));
+    };
+
+    // ---- the table ----
+
+    private record Row(
+            String hit,
+            String under,
+            Consumer<Target> setup,
+            Hit how,
+            float abilitySystem,
+            float zombie,
+            float prop,
+            @Nullable Boolean tagged) {
+        float expected(Column column) {
+            return switch (column) {
+                case ABILITY_SYSTEM -> abilitySystem;
+                case ZOMBIE -> zombie;
+                case PROP -> prop;
+            };
+        }
+    }
+
+    private static Row row(
+            String hit, String under, Consumer<Target> setup, Hit how, float asc, float zombie, float prop) {
+        return new Row(hit, under, setup, how, asc, zombie, prop, null);
+    }
+
+    private static Row tagged(
+            String hit, String under, Consumer<Target> setup, Hit how, float asc, float prop, boolean vanilla) {
+        return new Row(hit, under, setup, how, asc, NA, prop, vanilla);
+    }
+
+    private static final Consumer<Target> NOTHING = t -> {};
+
+    private static Consumer<Target> wearing(EffectDef lasting) {
+        return t -> t.wear(lasting);
+    }
+
+    private static Consumer<Target> dial(VanillaRule rule, float value) {
+        return t -> t.system().attributes().setBase(rule.attribute(), value);
+    }
+
+    private static final Consumer<Target> HALVING_INCOMING = t -> t.system().setIncomingDamageEffect(HALVING_EFFECT);
+
+    private static List<Row> table() {
+        Consumer<Target> weaker = wearing(armour(-8f, 60f));
+        Consumer<Target> stronger = wearing(armour(8f, 60f));
+        Consumer<Target> fragile = wearing(FRAGILE);
+        Consumer<Target> vanillaTaken = dial(VanillaRule.DAMAGE_TAKEN, 2f);
+        Consumer<Target> invulnerable = wearing(standard(StandardEffects.INVULNERABLE));
+        return List.of(
+                // the curve, once, for every kind of hit
+                row("an effect's 10", "nothing", NOTHING, EFFECT, 6f, 5.2f, 6f),
+                row("a mob's 3", "nothing", NOTHING, MOB, 1.38f, 1.14f, NA),
+                row("a script's 10", "nothing", NOTHING, SCRIPT, 6f, 5.2f, NA),
+                // a lasting armour change reaches the one armour number: 7 / 9 points, 23 / 25
+                row("an effect's 10", "8 armour taken", weaker, EFFECT, 9.2f, 8.4f, 9.2f),
+                row("a mob's 3", "8 armour taken", weaker, MOB, 2.34f, 2.1f, NA),
+                row("an effect's 10", "8 armour given", stronger, EFFECT, 2.8f, 2f, 2.8f),
+                row("a mob's 3", "8 armour given", stronger, MOB, 0.6f, 0.6f, NA),
+                // es:damage_taken 1.5, after the armour, for every kind
+                row("an effect's 10", "es:damage_taken 1.5", fragile, EFFECT, 9f, 7.8f, 9f),
+                row("a mob's 3", "es:damage_taken 1.5", fragile, MOB, 2.07f, 1.71f, NA),
+                row("a script's 10", "es:damage_taken 1.5", fragile, SCRIPT, 9f, 7.8f, NA),
+                // es:vanilla_damage_taken 2: a hit ES did not deal only, before the armour (6 through 15 is 3.12)
+                row("an effect's 10", "es:vanilla_damage_taken 2", vanillaTaken, EFFECT, 6f, NA, 6f),
+                row("a mob's 3", "es:vanilla_damage_taken 2", vanillaTaken, MOB, 3.12f, NA, NA),
+                row("a script's 10", "es:vanilla_damage_taken 2", vanillaTaken, SCRIPT, 6f, NA, NA),
+                // the incoming effect has every hit, and only Minecraft's carries effect.damage.vanilla
+                tagged("an effect's 10", "a halving incoming effect", HALVING_INCOMING, EFFECT, 3f, 3f, false),
+                tagged("a mob's 3", "a halving incoming effect", HALVING_INCOMING, MOB, 0.69f, NA, true),
+                tagged("a script's 10", "a halving incoming effect", HALVING_INCOMING, SCRIPT, 3f, NA, false),
+                // a project's own armour maths: the curve dialled off, 20 − the whole armour
+                row("a flat 20 − es:armor", "es:vanilla_armor 0", dial(VanillaRule.ARMOR, 0f), FLAT_HIT, 5f, NA, 5f),
+                // no damage type and nobody alive behind it: still through the armour
+                row("an effect's 10, no damage type", "from a prop", NOTHING, FROM_A_PROP, 6f, 5.2f, 6f),
+                row("an effect's 10, no damage type", "put on itself", NOTHING, ON_ITSELF, 6f, NA, 6f),
+                // an effect's hit leaves the hurt cooldown as it found it
+                row("a mob's 3 the tick an effect's 10 landed", "nothing", NOTHING, EFFECT_THEN_MOB, 1.38f, 1.14f, NA),
+                // a lasting es:invulnerable, a plain body's too
+                row("an effect's 10", "es:invulnerable", invulnerable, EFFECT, 0f, 0f, NA),
+                row("a mob's 3", "es:invulnerable", invulnerable, MOB, 0f, 0f, NA));
+    }
+
+    /**
+     * The table. First that the three bodies wear what the table says: Minecraft's number is the whole armour, and an
+     * ability system's {@code es:armor} is the same number.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void everyHitTakesOneRouteOnEveryBody(GameTestHelper helper) {
+        buildFloor(helper);
+        Bench bench = new Bench(ascBody(helper, new BlockPos(6, 2, 5), false), prop(helper, new BlockPos(4, 2, 5), 0f));
+
+        AscBody asc = (AscBody) Column.ABILITY_SYSTEM.make(helper);
+        PlainBody plain = (PlainBody) Column.ZOMBIE.make(helper);
+        assertEq(helper, "the pig wears 15", 15, asc.pig().getArmorValue());
+        assertEq(helper, "⭐ which is its es:armor", 15f, asc.system().attribute(AttributeSets.ARMOR), EPS);
+        assertEq(helper, "the zombie wears 17", 17, plain.zombie().getArmorValue());
+        asc.pig().discard();
+        plain.zombie().discard();
+
+        List<String> wrong = new ArrayList<>();
+        int read = 0;
+        for (Row row : table()) {
+            for (Column column : Column.values()) {
+                float expected = row.expected(column);
+                if (Float.isNaN(expected)) {
+                    continue;
+                }
+                Target target = column.make(helper);
+                try {
+                    row.setup().accept(target);
+                    SAW_VANILLA.clear();
+                    float lost = row.how().land(bench, target);
+                    read++;
+                    String what = row.hit() + " under " + row.under() + " on " + column;
+                    if (!(Math.abs(lost - expected) <= EPS)) {
+                        wrong.add(what + ": expected " + expected + ", lost " + lost);
+                    }
+                    if (row.tagged() != null && target.system() != null && !SAW_VANILLA.equals(List.of(row.tagged()))) {
+                        wrong.add(what + ": the incoming effect ran " + SAW_VANILLA
+                                + " (effect.damage.vanilla per run), expected [" + row.tagged() + "]");
+                    }
+                } finally {
+                    target.entity().discard();
+                }
+            }
+        }
+        if (!wrong.isEmpty()) {
+            helper.fail(wrong.size() + " of " + read + " readings wrong:\n" + String.join("\n", wrong));
+        }
+        helper.succeed();
+    }
+
+    // ---- what is not a number ----
+
+    private static void still(Entity body) {
+        body.setDeltaMovement(Vec3.ZERO);
+        body.hasImpulse = false;
+    }
+
+    private static float moved(Entity body) {
+        return (float) body.getDeltaMovement().horizontalDistance();
+    }
+
+    /**
+     * Super armour, on a body with an ability system and on a plain zombie holding it from a lasting effect: a zombie's
+     * blow and a script's Apply Damage with knockback move neither, and both hits land in full. The same two without it
+     * move both.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void superArmourIsMovedByNoKnockbackAndStillTakesTheHit(GameTestHelper helper) {
+        buildFloor(helper);
+        AscBody swordsman = ascBody(helper, new BlockPos(6, 2, 5), false);
+        Zombie brute = zombie(helper, new BlockPos(7, 2, 2), false).zombie();
+        EffectDef superArmour = standard(StandardEffects.SUPER_ARMOR);
+
+        List<Target> bodies = List.of(
+                ascBody(helper, new BlockPos(1, 2, 1), true),
+                zombie(helper, new BlockPos(4, 2, 1), true),
+                ascBody(helper, new BlockPos(1, 2, 4), true),
+                zombie(helper, new BlockPos(4, 2, 4), true));
+        float[] blow = {1.38f, 1.14f, 1.38f, 1.14f};
+        float[] script = {6f, 5.2f, 6f, 5.2f};
+        for (int i = 0; i < 2; i++) {
+            bodies.get(i).wear(superArmour);
+        }
+        assertTrue(
+                helper,
+                "a plain zombie in super armour",
+                PlainBodyEffects.hasTag(bodies.get(1).entity(), EsGameplayTags.STATE_SUPER_ARMOR));
+
+        for (int i = 0; i < bodies.size(); i++) {
+            Target body = bodies.get(i);
+            boolean firm = i < 2;
+            String which = (firm ? "in super armour, " : "out of it, ") + (i % 2 == 0 ? "ability system" : "zombie");
+
+            still(body.entity());
+            living(body).invulnerableTime = 0;
+            float before = body.health();
+            assertTrue(helper, "the zombie's blow lands on " + which, brute.doHurtTarget(body.entity()));
+            assertEq(helper, "⭐ and takes all of it, " + which, blow[i], before - body.health(), EPS);
+            assertTrue(
+                    helper,
+                    (firm ? "⭐ the blow moves nothing " : "the blow moves the body ") + which + ": "
+                            + moved(body.entity()),
+                    firm ? moved(body.entity()) < 1e-3f : moved(body.entity()) > 0.1f);
+
+            still(body.entity());
+            living(body).invulnerableTime = 0;
+            before = body.health();
+            CombatLibrary.applyDamage(
+                    ScriptContext.of(null, null, 0f, null),
+                    body.entity(),
+                    10f,
+                    swordsman.pig(),
+                    null,
+                    "",
+                    1f,
+                    true,
+                    false);
+            assertEq(helper, "⭐ Apply Damage takes all of it, " + which, script[i], before - body.health(), EPS);
+            assertTrue(
+                    helper,
+                    (firm ? "⭐ and its knockback moves nothing " : "and its knockback moves the body ") + which + ": "
+                            + moved(body.entity()),
+                    firm ? moved(body.entity()) < 1e-3f : moved(body.entity()) > 0.1f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A plain zombie an effect writes to no health dies as a hit would kill it: Minecraft's death event, its drops, and
+     * {@code event.kill} to the body that applied the effect, once.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aZombieAnEffectTakesToNothingDies(GameTestHelper helper) {
+        buildFloor(helper);
+        AscBody killer = ascBody(helper, new BlockPos(6, 2, 5), false);
+        Zombie zombie = zombie(helper, new BlockPos(2, 2, 2), true).zombie();
+        // past 1 it drops whatever killed it and however
+        zombie.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BLAZE_ROD));
+        zombie.setDropChance(EquipmentSlot.MAINHAND, 2f);
+        List<GameplayEventData> kills = new ArrayList<>();
+        killer.system().addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
+        List<LivingEntity> deaths = new ArrayList<>();
+        Consumer<LivingDeathEvent> spy = event -> {
+            if (event.getEntity() == zombie) {
+                deaths.add(event.getEntity());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDeathEvent.class, spy);
+        try {
+            effectHit(
+                    killer,
+                    zombie,
+                    EffectDef.instant(
+                            "estest:pipeline_unmake", EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1000f)),
+                    0f);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(spy);
+        }
+
+        assertTrue(helper, "it is dead", zombie.isDeadOrDying());
+        assertEq(helper, "⭐ Minecraft was told of its death once", 1, deaths.size());
+        assertTrue(
+                helper,
+                "⭐ and it dropped what it held",
+                !helper.getLevel()
+                        .getEntitiesOfClass(
+                                ItemEntity.class, zombie.getBoundingBox().inflate(3), item -> item.getItem()
+                                        .is(Items.BLAZE_ROD))
+                        .isEmpty());
+        assertEq(helper, "⭐ its killer was told once", 1, kills.size());
+        assertTrue(helper, "by itself", kills.get(0).instigator() == killer.pig());
+        assertTrue(helper, "about the zombie", kills.get(0).target() == zombie);
+        helper.succeed();
+    }
+
+    /**
+     * What a lasting effect on a plain zombie did to Minecraft's armour goes when the effect does, and so does the
+     * zombie's entry: nothing of ours is left on it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aZombiesLastingEffectGivesItsArmourBack(GameTestHelper helper) {
+        buildFloor(helper);
+        Zombie zombie = zombie(helper, new BlockPos(2, 2, 2), true).zombie();
+        PlainBodyTarget.of(zombie, null).apply(EffectSpec.of(armour(-8f, 0.25f)), 0);
+        assertEq(helper, "⭐ Minecraft sees the 8 taken", 9, zombie.getArmorValue());
+
+        helper.runAfterDelay(15, () -> {
+            assertEq(helper, "⭐ and its 17 again once the effect is over", 17, zombie.getArmorValue());
+            assertTrue(
+                    helper,
+                    "with nothing of ours on it",
+                    !zombie.getAttribute(Attributes.ARMOR).hasModifier(VanillaAttributeBridge.ID));
+            assertTrue(helper, "and nothing parked on it", PlainBodyEffects.of(zombie) == null);
+            helper.succeed();
+        });
+    }
+}
