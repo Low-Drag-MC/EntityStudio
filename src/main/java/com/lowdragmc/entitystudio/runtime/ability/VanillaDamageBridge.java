@@ -272,7 +272,9 @@ public final class VanillaDamageBridge {
 
     /**
      * Knockback. A body in super armour ({@code state.super_armor}) is not moved at all — a mob's blow, an arrow's
-     * Punch, a script's push: the hit lands and the push does not. Otherwise scaled: 0 is immovable — the opposite of
+     * hit, a script's push: the hit lands and the push does not. Not a Punch bow's extra push, which
+     * {@code AbstractArrow.doKnockback} gives with {@code push} and never reaches this event (nor does the dial below
+     * reach it). Otherwise scaled: 0 is immovable — the opposite of
      * Minecraft's {@code KNOCKBACK_RESISTANCE}, deliberately: every rule in this family reads "how much of it applies to
      * me". Minecraft's own resistance is applied by {@code LivingEntity.knockback} after this event returns, so the two
      * multiply.
