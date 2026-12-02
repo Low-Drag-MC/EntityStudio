@@ -7,11 +7,14 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.Holder;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -33,9 +36,15 @@ import org.jetbrains.annotations.Nullable;
  * the target gets the zombie's real armour, and the answer goes back out through {@code hurt()}, where Minecraft's
  * armour reduces it as it reduces any hit on any body.
  *
- * <p>Two lifetimes. {@link #of} builds the throwaway one, for an instant hit. {@link #parked} builds the one
- * {@link PlainBodyEffects} keeps and ticks, because a duration needs an active list, a clock and somewhere to live.
- * Routing is {@link #apply}'s, not the caller's: a lasting spec handed to a throwaway parks itself.
+ * <p>Two lifetimes. {@link #parked} builds the one {@link PlainBodyEffects} keeps and ticks, because a duration needs
+ * an active list, a clock and somewhere to live; {@link #of} hands that one out while the body has it, so an instant hit
+ * sees what the lasting effects made of the body, and otherwise builds a throwaway for the one hit. Routing is
+ * {@link #apply}'s, not the caller's: a lasting spec handed to a throwaway parks itself.
+ *
+ * <p>The parked one stands for the body as an ability system would: what its effects make of the attributes is pushed
+ * onto Minecraft's ({@link VanillaAttributeBridge}), its {@code state.invulnerable} refuses hits and its
+ * {@code state.super_armor} pushes ({@code VanillaDamageBridge}, through {@link BodyTags}), its
+ * {@code es:damage_taken} scales what gets through the armour, and taking the last of its health is a death.
  *
  * <p>What it still cannot do: cancel abilities (it has none), or survive a restart — nothing here is saved, and nothing
  * here is replicated (see {@link PlainBodyEffects}).
@@ -66,27 +75,43 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
         reseed();
+        if (parked) {
+            // what its lasting effects make of it is Minecraft's too while they last, as on a body with an ability
+            // system: a zombie an effect took armour from has less armour against a sword, and a slowed one walks
+            // slower
+            attributes.addListener(
+                    (owner, def, before, now) -> VanillaAttributeBridge.onChanged(attributes, body, def.id(), true));
+        }
     }
 
     /**
      * Read from Minecraft, not from our own defaults, because these are the numbers a formula is about to capture —
-     * seeding them from ours would give every zombie in the game a player's armour.
+     * seeding them from ours would give every zombie in the game a player's armour. What everybody but us makes them
+     * ({@link VanillaAttributeBridge#withoutOurs}): a parked body's own effects are on Minecraft's numbers too, and
+     * reading them back into the base would count them twice.
      */
     private void reseed() {
-        seed(AttributeSets.MAX_HEALTH, body.getMaxHealth());
+        seed(AttributeSets.MAX_HEALTH, read(Attributes.MAX_HEALTH));
         seed(AttributeSets.HEALTH, body.getHealth());
-        seed(AttributeSets.ARMOR, (float) body.getArmorValue());
+        seed(AttributeSets.ARMOR, read(Attributes.ARMOR));
         seed(AttributeSets.ARMOR_TOUGHNESS, read(Attributes.ARMOR_TOUGHNESS));
         seed(AttributeSets.ATTACK_POWER, read(Attributes.ATTACK_DAMAGE));
         seed(AttributeSets.KNOCKBACK_RESISTANCE, read(Attributes.KNOCKBACK_RESISTANCE));
     }
 
-    /** @return null when there is no plain body here — it is one of ours, or not alive */
+    /**
+     * The body's lasting effects when it has some — so an instant hit sees what they made of it, the armour a debuff
+     * took and the tags they hold — or else a throwaway for this one hit.
+     *
+     * @return null when there is no plain body here — it is one of ours, or not alive
+     */
     @Nullable
     public static PlainBodyTarget of(@Nullable Entity victim, @Nullable Entity attacker) {
-        return victim instanceof LivingEntity living && living.isAlive()
-                ? new PlainBodyTarget(living, attacker, false)
-                : null;
+        if (!(victim instanceof LivingEntity living) || !living.isAlive()) {
+            return null;
+        }
+        PlainBodyTarget parked = PlainBodyEffects.of(living);
+        return parked != null ? parked : new PlainBodyTarget(living, attacker, false);
     }
 
     /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
@@ -116,6 +141,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             }
             return holder.apply(spec, sourceId);
         }
+        if (parked) {
+            // the numbers as they are now, for the formula about to capture them — not as they were at the last tick
+            reseed();
+        }
         return effects.apply(spec, sourceId) >= 0;
     }
 
@@ -126,9 +155,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * lives for one hit; a parked body outlives the hit that made it, and a periodic formula that captures
      * {@code es:health} would otherwise go on reading the health the mob had when the plague landed — so a poison would
      * compute its bite against a full health bar for its whole duration.
+     *
+     * <p>And ours pushed again, every one: a change of Minecraft's that leaves our number where it was (armour put on
+     * under an effect holding it at 0) tells nobody, and the push has to follow it.
      */
     void tick(float seconds) {
         reseed();
+        VanillaAttributeBridge.pushAll(attributes, body);
         effects.tick(seconds);
     }
 
@@ -142,9 +175,14 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return effects.list().isEmpty() && tags.isEmpty();
     }
 
+    /** The parked entry is going: what its effects pushed onto Minecraft's attributes goes with it. */
+    void release() {
+        VanillaAttributeBridge.withdraw(body);
+    }
+
     private float read(Holder<Attribute> attribute) {
         var instance = body.getAttribute(attribute);
-        return instance == null ? 0f : (float) instance.getValue();
+        return instance == null ? 0f : VanillaAttributeBridge.withoutOurs(instance);
     }
 
     private void seed(String id, float value) {
@@ -324,9 +362,12 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         }
     }
 
+    /** As an ability system's: a body kept from harm, or one holding {@code state.invulnerable}. */
     @Override
     public boolean refusesDisplacement() {
-        return Knockups.keptFromHarm(body);
+        return Knockups.keptFromHarm(body)
+                || ownedTags().hasTag(EsGameplayTags.STATE_INVULNERABLE)
+                || PlainBodyEffects.hasTag(body, EsGameplayTags.STATE_INVULNERABLE);
     }
 
     /**
@@ -338,12 +379,25 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
                 || PlainBodyEffects.hasTag(body, EsGameplayTags.STATE_SUPER_ARMOR);
     }
 
-    /** Writing {@code es:health} writes the health bar, as it does for one of ours. */
+    /**
+     * Writing {@code es:health} writes the health bar, as it does for one of ours — and taking the last of it is a
+     * death as it is there: Minecraft's {@code setHealth(0)} alone dies without dying, with no death event, no loot and
+     * no kill for whoever did it, the body gone a second later. From the effect writing it, when one is.
+     */
     @Override
     public void writeBase(String attributeId, float value) {
         if (AttributeSets.HEALTH.equals(attributeId)) {
+            float before = body.getHealth();
             body.setHealth(value);
             seed(AttributeSets.HEALTH, body.getHealth());
+            if (before > 0f && body.isDeadOrDying() && !body.level().isClientSide()) {
+                ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
+                DamageSource source = writing == null
+                        ? body.damageSources().generic()
+                        : EsDamage.effectSource(body, writing.spec(), attacker);
+                VanillaDamageBridge.recordPlainBlow(source, before - body.getHealth());
+                body.die(source);
+            }
             return;
         }
         EffectComponent.EffectTarget.super.writeBase(attributeId, value);

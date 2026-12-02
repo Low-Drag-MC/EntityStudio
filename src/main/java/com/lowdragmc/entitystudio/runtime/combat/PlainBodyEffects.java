@@ -111,11 +111,13 @@ public final class PlainBodyEffects {
             PlainBodyTarget parked = it.next().getValue();
             if (!parked.isAlive()) {
                 it.remove();
+                parked.release();
                 continue;
             }
             parked.tick(ESUpdateList.TICK_SECONDS);
             if (parked.holdsNothing()) {
                 it.remove();
+                parked.release();
             }
         }
         if (bodies.isEmpty()) {

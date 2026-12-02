@@ -76,6 +76,15 @@ public final class VanillaDamageBridge {
     private static float plainBlow;
 
     /**
+     * The blow a body with no ability system is about to die of when it came with no hit — the last of its health
+     * written by an effect ({@code PlainBodyTarget.writeBase}) — so its killer is told what the kill took.
+     */
+    public static void recordPlainBlow(DamageSource source, float blow) {
+        plainBlowSource = new WeakReference<>(source);
+        plainBlow = blow;
+    }
+
+    /**
      * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
      * body with none. What the client's hurt sound is scaled by ({@link VanillaRule#HURT_SOUND}).
      */
