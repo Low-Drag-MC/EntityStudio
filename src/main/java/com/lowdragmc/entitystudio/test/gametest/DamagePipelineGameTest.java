@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Executions;
@@ -1121,5 +1122,50 @@ public class DamagePipelineGameTest {
             }
         }
         helper.succeed();
+    }
+
+    /**
+     * A plain zombie invulnerable through a lasting effect refuses an effect's shove and throw, as an ability system's
+     * body does; the same effect shoves and throws a zombie without it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aZombieWearingInvulnerabilityIsNeitherShovedNorThrown(GameTestHelper helper) {
+        buildFloor(helper);
+        PlainBody guarded = zombie(helper, new BlockPos(1, 2, 1), false);
+        PlainBody open = zombie(helper, new BlockPos(5, 2, 5), false);
+        guarded.wear(standard(StandardEffects.INVULNERABLE));
+        // apart: a knock-up turns a body that refuses it away from the whole effect (Knockup.canApply), which would
+        // keep the shove beside it from ever being asked
+        EffectDef shove = EffectDef.builder("estest:pipeline_shove")
+                .component(new EffectComponents.Knockback(EffectMagnitude.constant(1.2f)))
+                .build();
+        EffectDef throwUp = EffectDef.builder("estest:pipeline_throw")
+                .component(new EffectComponents.Knockup(EffectMagnitude.constant(2f)))
+                .build();
+        double guardedGround = guarded.zombie().getY();
+        double openGround = open.zombie().getY();
+        still(guarded.zombie());
+        still(open.zombie());
+        guarded.wear(shove);
+        open.wear(shove);
+        assertTrue(helper, "the shove moves an open zombie: " + moved(open.zombie()), moved(open.zombie()) > 0.5f);
+        assertTrue(
+                helper,
+                "⭐ not one wearing invulnerability: " + moved(guarded.zombie()),
+                moved(guarded.zombie()) < 0.05f);
+        guarded.wear(throwUp);
+        open.wear(throwUp);
+        helper.runAfterDelay(6, () -> {
+            assertTrue(
+                    helper,
+                    "the throw lifts an open zombie: " + open.zombie().getY(),
+                    open.zombie().getY() > openGround + 1);
+            assertTrue(
+                    helper,
+                    "⭐ not one wearing invulnerability: " + guarded.zombie().getY(),
+                    guarded.zombie().getY() < guardedGround + 0.3);
+            helper.succeed();
+        });
     }
 }

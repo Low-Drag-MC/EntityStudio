@@ -357,13 +357,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * The only shove a plain body gets from an effect: an effect's damage is dealt unshoved
      * ({@link EsDamageSource#is}). That rule lives on the source rather than in a knockback handler because this body
      * has no ability system to keep one — when it did, a beam that strikes five times a second pushed what it struck
-     * out of its own far end. Not a body Minecraft keeps from harm ({@link Knockups#keptFromHarm}), nor one in super
-     * armour ({@link #standsFirm}).
+     * out of its own far end. Not a body that refuses it as an ability system's would ({@link #refusesDisplacement}:
+     * kept from harm, or invulnerable through a lasting effect), nor one in super armour ({@link #standsFirm}).
      */
     @Override
     public void knockback(float amount, EffectSpec spec) {
         Level level = body.level();
-        if (level == null || amount <= 0f || Knockups.keptFromHarm(body) || standsFirm()) {
+        if (level == null || amount <= 0f || refusesDisplacement() || standsFirm()) {
             return;
         }
         Entity from = spec == null ? null : spec.context().instigator(level);
