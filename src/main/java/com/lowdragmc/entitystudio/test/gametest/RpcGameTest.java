@@ -181,8 +181,12 @@ public final class RpcGameTest {
 
     /** Any entity, not only ours: {@code EntityMixin} makes every entity an {@link IESEntity}. */
     private static <T extends Entity> T mountTree(T entity, @Nullable CompoundTag script) {
+        return mountTree(entity, script, ESMountFlags.CONTROL_ONLY);
+    }
+
+    private static <T extends Entity> T mountTree(T entity, @Nullable CompoundTag script, int flags) {
         ESAssets.installServer(ESAssets.of(new Library(script)));
-        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, flags));
         ESLevelRuntime.tick(entity);
         return entity;
     }
@@ -358,6 +362,39 @@ public final class RpcGameTest {
             // as in the drop test above: the mock player and anything held for these ids go with it
             ESRpc.clearPending(false);
             helper.getLevel().getServer().getPlayerList().remove(driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Owning the body is the whole gate: a mount that only looks like it — a skin, as the built-in player is — takes
+     * its owner's calls as well as one that drives it. A stranger's call on it is still dropped.
+     */
+    @GameTest(template = "empty", batch = "esMockPlayer")
+    @PrefixGameTestTemplate(false)
+    public static void aServerCallOnAMountThatDoesNotDriveTheBodyIsAccepted(GameTestHelper helper) {
+        prepare(helper);
+        var driver = helper.makeMockServerPlayerInLevel();
+        var stranger = helper.makeMockServerPlayerInLevel();
+        try {
+            Boat boat = mountTree(helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2)), null, ESMountFlags.SKIN);
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            PingComponent ping = ESEntityRuntime.find(boat, PingComponent.class);
+            assertTrue(helper, "the tree built on the boat", ping != null);
+            assertTrue(
+                    helper,
+                    "and it does not drive the boat",
+                    !ping.owner().tree().controlsHost());
+
+            byte[] message = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {4});
+            ESRpc.receiveOnServer(message, stranger);
+            assertTrue(helper, "a stranger's call ran nothing: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+            ESRpc.receiveOnServer(message, driver);
+            assertEq(helper, "⭐ the owner's call ran, as remote", List.of("ping:4:remote"), PingComponent.CALLS);
+        } finally {
+            ESRpc.clearPending(false);
+            helper.getLevel().getServer().getPlayerList().remove(driver);
+            helper.getLevel().getServer().getPlayerList().remove(stranger);
         }
         helper.succeed();
     }

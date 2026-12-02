@@ -57,7 +57,7 @@ import org.joml.Vector3f;
  * A hit the steering player's client reports, checked on the server (doc 32 §10) — the server's half, against
  * real bodies in a real level. The reports go in through the component's own call ({@code server_attack_reports}),
  * made on the server, where it runs on the spot: its arguments through the call's codec and the report's own wire form
- * there and back, but not the owner-and-{@code CONTROL} gate a client's call meets on arrival — that gate is
+ * there and back, but not the owner gate a client's call meets on arrival — that gate is
  * {@code RpcGameTest}'s, and the call from a real client is {@code es_snow_sword}'s and {@code es_mp_attack_reports}'.
  *
  * <h2>The fixture</h2>
@@ -160,8 +160,14 @@ public final class AttackReportGameTest {
      * exists, so nobody is watching it yet.
      */
     private static Attacker attacker(GameTestHelper helper, double x, double z, Consumer<AttackNotify> configure) {
+        return attacker(helper, x, z, configure, true);
+    }
+
+    /** @param drives whether the prefab drives the boat, as a {@code CONTROL} mount does, or only rides it as a skin */
+    private static Attacker attacker(
+            GameTestHelper helper, double x, double z, Consumer<AttackNotify> configure, boolean drives) {
         Boat boat = helper.spawn(EntityType.BOAT, new Vec3(x, 2, z));
-        Attacker attacker = attacker(helper, boat, configure);
+        Attacker attacker = attacker(helper, boat, configure, drives);
         ServerPlayer driver = helper.makeMockServerPlayerInLevel();
         assertTrue(helper, "the player took the helm", driver.startRiding(boat, true));
         assertTrue(
@@ -174,6 +180,11 @@ public final class AttackReportGameTest {
 
     /** The same prefab on {@code body} — a mob, which nobody steers. */
     private static Attacker attacker(GameTestHelper helper, Entity body, Consumer<AttackNotify> configure) {
+        return attacker(helper, body, configure, true);
+    }
+
+    private static Attacker attacker(
+            GameTestHelper helper, Entity body, Consumer<AttackNotify> configure, boolean drives) {
         AttackNotify notify = new AttackNotify("Slash");
         configure.accept(notify);
         Clip clip = rise();
@@ -197,7 +208,7 @@ public final class AttackReportGameTest {
                         ref -> null,
                         ref -> MONTAGE_REF.equals(ref) ? montage : null))
                 .host(body)
-                .controlledBy(() -> true)
+                .controlledBy(() -> drives)
                 .adopt(instance.root());
         animation.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         Attacker attacker = new Attacker(body, animation, montage);
@@ -453,6 +464,34 @@ public final class AttackReportGameTest {
         report(helper, attacker, pig, part(pig, "Chest"), chestFacing(pig));
         ticks(attacker, 2);
         assertEq(helper, "and the report lands", 1, hits.size());
+        done(helper, attacker, told);
+    }
+
+    /**
+     * A prefab that rides the body without driving it — a skin, as the built-in player is — takes its player's reports
+     * as one that drives it does: its owner may call it, and the player steering the body is who the reports are from.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSkinsWindowTakesReportsToo(GameTestHelper helper) {
+        if (skip(helper)) {
+            return;
+        }
+        Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
+        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {}, false);
+        assertTrue(
+                helper,
+                "the prefab does not drive the boat",
+                !attacker.animation.owner().tree().controlsHost());
+        List<Hit> hits = new ArrayList<>();
+        AutoCloseable told = taken(pig, attacker, hits);
+        play(helper, attacker, KEY);
+        ticks(attacker, 6);
+        assertEq(helper, "⭐ its window takes reports", Boolean.TRUE, takes(attacker));
+        report(helper, attacker, pig, part(pig, "Chest"), chestFacing(pig));
+        ticks(attacker, 2);
+        assertEq(helper, "and the report lands", 1, hits.size());
+        assertTrue(helper, "as a report", hits.get(0).reported());
         done(helper, attacker, told);
     }
 

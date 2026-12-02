@@ -456,7 +456,7 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         }
         // a body a player steers, on a montage that player's client plays too: what the player sees land, lands
         // (doc 32 §10)
-        AttackReports reports = reported(ctx, tree, host);
+        AttackReports reports = reported(ctx, host);
         AttackReports.Outbox outbox = null;
         if (reports != null) {
             if (host.level().isClientSide()) {
@@ -492,16 +492,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
      *       {@code InternalTryActivateAbility}, {@code ClientActivateAbilitySucceedWithEventData}). A play only the
      *       server runs is the server's to decide, as a ServerOnly ability has no client run; a clip's window has no
      *       play to name at all;</li>
-     *   <li>on a body a player steers, through a mount with {@code CONTROL} — the reports travel by a server call,
-     *       which only such a mount may make;</li>
+     *   <li>on a body a player steers, through any of its mounts — the reports travel by a server call, which the
+     *       owning player may make on any of them;</li>
      *   <li>and this is the steering client, or the server: a watcher's copy reports nothing.</li>
      * </ul>
      */
     @Nullable
-    private AttackReports reported(NotifyContext ctx, PrefabInstance tree, Entity host) {
+    private AttackReports reported(NotifyContext ctx, Entity host) {
         if (rules.produceHitsOnServer
                 || ctx.montageInstanceId() == 0
-                || !tree.controlsHost()
                 || ESEntityRuntime.controllingPlayer(host) == null) {
             return null;
         }

@@ -320,8 +320,9 @@ public final class ESRpc {
 
     /**
      * A call that came up from a client. Accepted only from the player who owns the entity
-     * ({@link ESEntityRuntime#owningPlayer}), on a component whose mount controls the host; everything else is dropped
-     * with one warning.
+     * ({@link ESEntityRuntime#owningPlayer}), on a component of any of its mounts; everything else is dropped with one
+     * warning. Unreal's rule: a client may call a server RPC on any actor it owns, and on its components. Which mount
+     * drives the body is not asked — a skin's ability system (the built-in player's) takes its owner's calls too.
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
         receiveOnServer(message, sender, PENDING_ATTEMPTS);
@@ -359,16 +360,6 @@ public final class ESRpc {
                     "{} sent a {} rpc '{}' to the server; only server rpcs go up",
                     sender.getGameProfile().getName(),
                     target.definition.kind(),
-                    target.definition.name());
-            return;
-        }
-        ESObject owner = target.component.owner();
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        if (tree == null || !tree.controlsHost()) {
-            warnOnce(
-                    "rpc-no-control:" + target.definition.name(),
-                    "{} called server rpc '{}' on a mount without CONTROL; dropped",
-                    sender.getGameProfile().getName(),
                     target.definition.name());
             return;
         }
