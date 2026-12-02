@@ -84,8 +84,12 @@ public class DamagePipelineGameTest {
     private static final float NA = Float.NaN;
 
     private static final String HALVE = "estest:pipeline_halve";
+    private static final String NEGATE = "estest:pipeline_negate";
     private static final String FLAT = "estest:pipeline_flat";
     private static final String HALVING_EFFECT = "estest:pipeline_incoming_halved";
+    private static final String NEGATING_EFFECT = "estest:pipeline_incoming_negated";
+    /** An incoming effect that writes no damage at all — a mistake the body warns of and leaves the number alone. */
+    private static final String MUTE_EFFECT = "estest:pipeline_incoming_mute";
 
     /**
      * Whether each run of the halving incoming effect carried {@code effect.damage.vanilla}, in order — cleared before
@@ -98,6 +102,10 @@ public class DamagePipelineGameTest {
             SAW_VANILLA.add(context.spec().allAssetTags().hasTag(BuiltInEffects.VANILLA_DAMAGE));
             output.add(AttributeSets.DAMAGE, context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f) * 0.5f);
         });
+        Executions.register(
+                NEGATE,
+                (context, output) ->
+                        output.add(AttributeSets.DAMAGE, -context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f)));
         // a project's own armour maths: flat subtraction of the whole armour number, with Minecraft's curve dialled off
         Executions.register(
                 FLAT,
@@ -111,6 +119,9 @@ public class DamagePipelineGameTest {
 
     private static final EffectDef HALVING =
             EffectDef.builder(HALVING_EFFECT).execution(HALVE).build();
+    private static final EffectDef NEGATING =
+            EffectDef.builder(NEGATING_EFFECT).execution(NEGATE).build();
+    private static final EffectDef MUTE = EffectDef.builder(MUTE_EFFECT).build();
     /** The shipped formula, worth what the caller sets. No damage type. */
     private static final EffectDef BLOW = EffectDef.builder("estest:pipeline_blow")
             .execution(DamageExecution.ID)
@@ -128,6 +139,13 @@ public class DamagePipelineGameTest {
         return EffectDef.builder("estest:pipeline_armour")
                 .lasting(seconds)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, by))
+                .build();
+    }
+
+    private static EffectDef toughness(float by, float seconds) {
+        return EffectDef.builder("estest:pipeline_toughness")
+                .lasting(seconds)
+                .modifier(EffectModifier.of(AttributeSets.ARMOR_TOUGHNESS, ModOp.ADD_BASE, by))
                 .build();
     }
 
@@ -213,7 +231,12 @@ public class DamagePipelineGameTest {
     }
 
     private static ESAssets library() {
-        return withEffects(clipLibrary(ref -> null, ref -> null), ref -> HALVING_EFFECT.equals(ref) ? HALVING : null);
+        return withEffects(clipLibrary(ref -> null, ref -> null), ref -> switch (ref) {
+            case HALVING_EFFECT -> HALVING;
+            case NEGATING_EFFECT -> NEGATING;
+            case MUTE_EFFECT -> MUTE;
+            default -> null;
+        });
     }
 
     private static void wearIron(Mob mob) {
@@ -272,6 +295,9 @@ public class DamagePipelineGameTest {
         });
         AbilitySystemComponent system = tree.root().getComponent(AbilitySystemComponent.class);
         system.attributes().setBase(AttributeSets.ARMOR, armour);
+        // a hundred, as the living bodies have
+        system.attributes().setBase(AttributeSets.MAX_HEALTH, 100f);
+        system.attributes().setBase(AttributeSets.HEALTH, 100f);
         return new Prop(prop, system);
     }
 
@@ -343,6 +369,10 @@ public class DamagePipelineGameTest {
 
     private static final Hit FLAT_HIT =
             (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), FLAT_BLOW, 20f));
+    private static final Hit EFFECT_50 =
+            (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), BLOW, 50f));
+    private static final Hit EFFECT_100 =
+            (bench, t) -> lost(t, () -> effectHit(bench.swordsman(), t.entity(), BLOW, 100f));
     private static final Hit FROM_A_PROP = (bench, t) -> lost(t, () -> effectHit(bench.prop(), t.entity(), BLOW, 10f));
     private static final Hit ON_ITSELF = (bench, t) -> lost(t, () -> effectHit(t, t.entity(), BLOW, 10f));
     /** An effect's 10, then in the same tick a mob's 3 with no cooldown cleared: the reading is the 3's. */
@@ -407,6 +437,8 @@ public class DamagePipelineGameTest {
     }
 
     private static final Consumer<Target> HALVING_INCOMING = t -> t.system().setIncomingDamageEffect(HALVING_EFFECT);
+    private static final Consumer<Target> NEGATING_INCOMING = t -> t.system().setIncomingDamageEffect(NEGATING_EFFECT);
+    private static final Consumer<Target> MUTE_INCOMING = t -> t.system().setIncomingDamageEffect(MUTE_EFFECT);
 
     private static List<Row> table() {
         Consumer<Target> weaker = wearing(armour(-8f, 60f));
@@ -416,6 +448,7 @@ public class DamagePipelineGameTest {
         Consumer<Target> invulnerable = wearing(standard(StandardEffects.INVULNERABLE));
         Consumer<Target> doubling = t -> Body.of(t.entity()).onDamageIncoming(in -> in.setAmount(in.amount() * 2f));
         Consumer<Target> refusing = t -> Body.of(t.entity()).onDamageIncoming(DamageEvents.Incoming::cancel);
+        Consumer<Target> belowNothing = t -> Body.of(t.entity()).onDamageIncoming(in -> in.setAmount(-5f));
         return List.of(
                 // the curve, once, for every kind of hit
                 row("an effect's 10", "nothing", NOTHING, EFFECT, 6f, 5.2f, 6f),
@@ -456,7 +489,28 @@ public class DamagePipelineGameTest {
                 row("an effect's 10", "On Damage Incoming doubling it", doubling, EFFECT, 16f, 14.4f, 16f),
                 row("a mob's 3", "On Damage Incoming doubling it", doubling, MOB, 3.12f, 2.64f, NA),
                 row("an effect's 10", "On Damage Incoming cancelling it", refusing, EFFECT, 0f, 0f, 0f),
-                row("a mob's 3", "On Damage Incoming cancelling it", refusing, MOB, 0f, 0f, NA));
+                row("a mob's 3", "On Damage Incoming cancelling it", refusing, MOB, 0f, 0f, NA),
+                // armour past Minecraft's 30 is 30 on every body (50 through 30: the floor, 6 points, 24% — 38; 100:
+                // 76),
+                // toughness past 20 is 20 (50 through 15 and 20 is 34.29, through 17 is 30.29)
+                row("an effect's 50", "25 armour given (40)", wearing(armour(25f, 60f)), EFFECT_50, 38f, 38f, 38f),
+                row("an effect's 100", "185 armour given (200)", wearing(armour(185f, 60f)), EFFECT_100, 76f, 76f, 76f),
+                row(
+                        "an effect's 50",
+                        "50 toughness given",
+                        wearing(toughness(50f, 60f)),
+                        EFFECT_50,
+                        34.2857f,
+                        30.2857f,
+                        34.2857f),
+                // a hit never heals: a Set Damage below nothing, an incoming effect that turns it below nothing, or
+                // one that writes no damage and leaves the number as it was
+                row("an effect's 10", "On Damage Incoming setting −5", belowNothing, EFFECT, 0f, 0f, 0f),
+                row("a mob's 3", "On Damage Incoming setting −5", belowNothing, MOB, 0f, 0f, NA),
+                row("an effect's 10", "a negating incoming effect", NEGATING_INCOMING, EFFECT, 0f, NA, 0f),
+                row("a mob's 3", "a negating incoming effect", NEGATING_INCOMING, MOB, 0f, NA, NA),
+                row("an effect's 10", "an incoming effect writing no damage", MUTE_INCOMING, EFFECT, 6f, NA, 6f),
+                row("a mob's 3", "an incoming effect writing no damage", MUTE_INCOMING, MOB, 1.38f, NA, NA));
     }
 
     /**

@@ -115,6 +115,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -7648,17 +7649,23 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         if (source == null || !source.is(DamageTypeTags.BYPASSES_ARMOR)) {
-            // Minecraft's armour step reads the whole points (LivingEntity.getArmorValue)
-            float after = EsDamage.afterArmor(
-                    host,
-                    dealt,
-                    source,
-                    (float) Math.floor(attributes.current(AttributeSets.ARMOR)),
-                    attributes.current(AttributeSets.ARMOR_TOUGHNESS));
+            float armour = attributes.current(AttributeSets.ARMOR);
+            float toughness = attributes.current(AttributeSets.ARMOR_TOUGHNESS);
+            if (host != null) {
+                // the numbers Minecraft's armour step reads off a living body: its attributes, held to their ranges
+                // (30 armour, 20 toughness, or whatever a mod made them) — past 100 armour the curve's floor passes its
+                // ceiling, and a heavier blow would be reduced more. Read off Minecraft's attributes only with a body
+                // in a world: one with none (a unit test) has no registries to read them from
+                armour = (float) Attributes.ARMOR.value().sanitizeValue(armour);
+                toughness = (float) Attributes.ARMOR_TOUGHNESS.value().sanitizeValue(toughness);
+            }
+            // in whole points, as LivingEntity.getArmorValue gives them
+            float after = EsDamage.afterArmor(host, dealt, source, (float) Math.floor(armour), toughness);
             dealt -= (dealt - after) * Math.max(0f, vanillaFactor(VanillaRule.ARMOR));
         }
         dealt *= VanillaDamageBridge.damageTaken(attributes);
-        return incomingDamage(source == null ? null : source.getEntity(), dealt, false);
+        // a hit never heals, whatever an incoming effect that did not run (missing, or writing no damage) left of it
+        return Math.max(0f, incomingDamage(source == null ? null : source.getEntity(), dealt, false));
     }
 
     /** The same, upwards — {@code heal()} so regeneration events and mods see it. */

@@ -132,7 +132,8 @@ public final class VanillaDamageBridge {
         if (DamageEvents.publishIncoming(incoming)) {
             event.setCanceled(true);
         } else if (incoming.changed()) {
-            event.setAmount(incoming.amount());
+            // never below nothing, as a script's Set Damage is not: a negative blow would heal
+            event.setAmount(Math.max(0f, incoming.amount()));
         }
     }
 
@@ -181,16 +182,20 @@ public final class VanillaDamageBridge {
         }
         AbilitySystemComponent system = AbilitySystems.of(body);
         if (system != null) {
-            if (!system.isAuthority()) {
-                return;
+            if (system.isAuthority()) {
+                float taken = event.getNewDamage() * damageTaken(system.attributes());
+                event.setNewDamage(system.incomingDamage(event.getSource(), taken));
             }
-            float taken = event.getNewDamage() * damageTaken(system.attributes());
-            event.setNewDamage(system.incomingDamage(event.getSource(), taken));
-            return;
+        } else {
+            PlainBodyTarget parked = PlainBodyEffects.of(body);
+            if (parked != null) {
+                event.setNewDamage(event.getNewDamage() * damageTaken(parked.attributes()));
+            }
         }
-        PlainBodyTarget parked = PlainBodyEffects.of(body);
-        if (parked != null) {
-            event.setNewDamage(event.getNewDamage() * damageTaken(parked.attributes()));
+        // a hit never heals: Minecraft takes a negative number off the health as readily as a positive one
+        // (actuallyHurt), and an incoming effect that did not run hands back what it was given
+        if (event.getNewDamage() < 0f) {
+            event.setNewDamage(0f);
         }
     }
 
