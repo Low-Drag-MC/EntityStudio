@@ -286,10 +286,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         if (body.level() == null) {
             return;
         }
-        body.invulnerableTime = 0;
         // the spec's instigator first: a parked body is shared by everything that has poisoned it, so the attacker
         // field names whoever landed the FIRST bite and the kill credit would go to them for ever
-        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker));
+        EsDamage.dealPastCooldown(body, amount, EsDamage.effectSource(body, spec, attacker));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
 

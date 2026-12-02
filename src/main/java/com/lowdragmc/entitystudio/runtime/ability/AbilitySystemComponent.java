@@ -7595,15 +7595,10 @@ public class AbilitySystemComponent extends ESComponent
             EffectComponent.EffectTarget.super.damage(amount, spec);
             return;
         }
-        // past the melee cooldown: Minecraft's ten ticks of invulnerability are vanilla melee's rate limit, and an
-        // effect already has its own (an ability's cooldown, an effect's period, an attack's re-hit time) — left on, a
-        // poison ticking faster than twice a second is silently eaten. doc 33 §4.7: zeroing the timer is our answer in
-        // place of a bypassCooldown flag, as the Apply Damage node does
-        living.invulnerableTime = 0;
         // the formula's raw number: Minecraft's armour, resistance and enchantments reduce it inside hurt(), once, as
         // they reduce every hit (VanillaDamageBridge). The source carries the effect, its origin and the hit on this
-        // body that applied it, if any
-        EsDamage.deal(living, amount, EsDamage.effectSource(living, spec, null));
+        // body that applied it, if any. Past the hurt cooldown, which is left as it was (dealPastCooldown)
+        EsDamage.dealPastCooldown(living, amount, EsDamage.effectSource(living, spec, null));
         mirrorVanillaHealth(living);
     }
 

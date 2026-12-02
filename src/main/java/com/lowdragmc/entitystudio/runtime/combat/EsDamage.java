@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.mixin.LivingEntityInvoker;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
@@ -542,6 +543,27 @@ public final class EsDamage {
             return source.dealt();
         }
         return took ? amount : 0f;
+    }
+
+    /**
+     * {@link #deal}, past the hurt cooldown and leaving it as it found it — how an effect's damage lands. Minecraft's
+     * ten ticks of invulnerability are vanilla melee's rate limit, and an effect already has its own (an ability's
+     * cooldown, an effect's period, an attack's re-hit time): left on, a poison ticking faster than twice a second is
+     * silently eaten (doc 33 §4.7). Put back afterwards, the timer and the blow the next one is compared against, so the
+     * effect opens no window of its own either: a zombie's punch the same tick lands whole, as it would have without
+     * the effect.
+     */
+    public static float dealPastCooldown(LivingEntity target, float amount, EsDamageSource source) {
+        LivingEntityInvoker body = (LivingEntityInvoker) target;
+        int timer = target.invulnerableTime;
+        float lastHurt = body.entitystudio$lastHurt();
+        target.invulnerableTime = 0;
+        try {
+            return deal(target, amount, source);
+        } finally {
+            target.invulnerableTime = timer;
+            body.entitystudio$setLastHurt(lastHurt);
+        }
     }
 
     // ---- reading it ----
