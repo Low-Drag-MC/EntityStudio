@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.simulation.PreMounts;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -23,6 +24,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.KeyState;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.lang.ref.WeakReference;
+import java.util.List;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -30,6 +33,7 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -75,6 +79,13 @@ public final class ClientSimulation {
     private static Screen deferred;
 
     private static WeakReference<ESEditor> deferredFrom = new WeakReference<>(null);
+    /**
+     * The Pre-mounts the running simulation started without (doc 76 §9.20), told over the editor it was started from
+     * once that is back on screen: the chat is under it.
+     */
+    private static List<PreMounts.Issue> leftOut = List.of();
+
+    private static WeakReference<ESEditor> leftOutFor = new WeakReference<>(null);
     private static boolean parking;
     private static int seen;
     /** The perspective to give back when the simulation ends; null outside one. */
@@ -320,6 +331,33 @@ public final class ClientSimulation {
             returnWhenClear = false;
             backToEditor();
         }
+        if (!leftOut.isEmpty()) {
+            ESEditor editor = leftOutFor.get();
+            if (editor == null) {
+                tellLeftOutInChat(leftOut);
+                leftOut = List.of();
+            } else if (editor.isOnScreen() && editor.getModularUI() != null) {
+                StringBuilder all = new StringBuilder();
+                for (PreMounts.Issue issue : leftOut) {
+                    if (!all.isEmpty()) {
+                        all.append('\n');
+                    }
+                    all.append(issue.describe().getString());
+                }
+                Dialog.showNotification("es.simulation.title", all.toString(), null)
+                        .show(editor.getModularUI());
+                leftOut = List.of();
+            }
+        }
+    }
+
+    private static void tellLeftOutInChat(List<PreMounts.Issue> issues) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) {
+            for (PreMounts.Issue issue : issues) {
+                player.displayClientMessage(issue.describe().copy().withStyle(ChatFormatting.YELLOW), false);
+            }
+        }
     }
 
     private static void onState(SimulationPayloads.State state) {
@@ -354,6 +392,11 @@ public final class ClientSimulation {
             if (asked != null) {
                 simulatingIn = new WeakReference<>(asked);
             }
+            if (!state.leftOut().isEmpty()) {
+                // a simulation started by a command has no editor to tell over
+                leftOut = state.leftOut();
+                leftOutFor = new WeakReference<>(asked);
+            }
             EditorWindow window = asked == null ? null : asked.getWindow();
             if (window != null && window.isInOsWindow()) {
                 // it stays on its own monitor, showing the game; the game window is where it is played
@@ -363,6 +406,7 @@ public final class ClientSimulation {
                 returnWhenClear = true;
             }
         } else {
+            leftOut = List.of();
             if (FreeCamera.onTrip()) {
                 // back into the scene with Edit Mode on: it gives back the pre-simulation perspective on exit
                 if (cameraBefore != null) {

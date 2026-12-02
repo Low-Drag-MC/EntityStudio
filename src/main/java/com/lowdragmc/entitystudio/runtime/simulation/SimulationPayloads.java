@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import io.netty.buffer.ByteBuf;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -242,7 +243,9 @@ public final class SimulationPayloads {
 
     /**
      * @param scene   the scene a {@link SimulationStage#SCENE_FILE} stage is made of
-     * @param refusal the lang key of why a request was turned down, empty when none was
+     * @param refusal  the lang key of why a request was turned down, empty when none was
+     * @param leftOut  the prefab's Pre-mounts the simulation just started without, and why (doc 76 §9.20); empty but
+     *                 on the start
      */
     public record State(
             boolean active,
@@ -251,17 +254,20 @@ public final class SimulationPayloads {
             SimulationStage stage,
             Optional<ResourceLocation> scene,
             String refusal,
-            String refusalArg)
+            String refusalArg,
+            List<PreMounts.Issue> leftOut)
             implements CustomPacketPayload {
 
-        public static final State INACTIVE =
-                new State(false, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, Optional.empty(), "", "");
+        public static final State INACTIVE = new State(
+                false, NO_PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, Optional.empty(), "", "", List.of());
 
         public static final Type<State> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_state"));
 
         private static final StreamCodec<ByteBuf, Optional<ResourceLocation>> SCENE =
                 ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC);
+        private static final StreamCodec<ByteBuf, List<PreMounts.Issue>> ISSUES =
+                PreMounts.Issue.STREAM_CODEC.apply(ByteBufCodecs.list());
 
         // by hand: more fields than StreamCodec.composite takes
         public static final StreamCodec<ByteBuf, State> STREAM_CODEC = StreamCodec.of(
@@ -273,6 +279,7 @@ public final class SimulationPayloads {
                     SCENE.encode(buffer, state.scene);
                     ByteBufCodecs.STRING_UTF8.encode(buffer, state.refusal);
                     ByteBufCodecs.STRING_UTF8.encode(buffer, state.refusalArg);
+                    ISSUES.encode(buffer, state.leftOut);
                 },
                 buffer -> new State(
                         ByteBufCodecs.BOOL.decode(buffer),
@@ -281,14 +288,20 @@ public final class SimulationPayloads {
                         SimulationStage.STREAM_CODEC.decode(buffer),
                         SCENE.decode(buffer),
                         ByteBufCodecs.STRING_UTF8.decode(buffer),
-                        ByteBufCodecs.STRING_UTF8.decode(buffer)));
+                        ByteBufCodecs.STRING_UTF8.decode(buffer),
+                        ISSUES.decode(buffer)));
 
         static State of(SimulationSnapshot snapshot) {
-            return new State(true, snapshot.prefab(), snapshot.mode(), snapshot.stage(), snapshot.scene(), "", "");
+            return new State(
+                    true, snapshot.prefab(), snapshot.mode(), snapshot.stage(), snapshot.scene(), "", "", List.of());
+        }
+
+        State leavingOut(List<PreMounts.Issue> issues) {
+            return new State(active, prefab, mode, stage, scene, refusal, refusalArg, List.copyOf(issues));
         }
 
         State refusing(String key, String arg) {
-            return new State(active, prefab, mode, stage, scene, key, arg);
+            return new State(active, prefab, mode, stage, scene, key, arg, List.of());
         }
 
         public boolean refused() {

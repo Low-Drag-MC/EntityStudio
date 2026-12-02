@@ -82,8 +82,8 @@ import org.joml.Vector3f;
  *       value.</li>
  *   <li>The driver's key starts the granted ability, which plays its montage on the body's upper-body slot, on the
  *       driver and on the watcher.</li>
- *   <li>The server alone points the worn overlay elsewhere and back, and switches it off and on: both clients
- *       follow.</li>
+ *   <li>The server alone points the worn overlay elsewhere and back, and switches it off and on — it is ticked
+ *       Replicates: both clients follow.</li>
  *   <li>The server alone gives the body an attribute set from code and takes it back: both clients follow.</li>
  *   <li>The server alone moves, turns and hides an object on the weapon, swaps the item it shows and switches that
  *       off — both ticked Replicates: both clients follow.</li>
@@ -323,7 +323,10 @@ public class MpComposableWeaponScenario implements MPScenario {
         Prefabs.unregister(WEAPON);
         Prefabs.register(WEAPON, () -> {
             ESObject root = new ESObject("Weapon");
-            root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(STANCE);
+            // ticked: the server alone points it elsewhere and switches it off below
+            AnimLayerOverlayComponent overlay = root.addComponent(new AnimLayerOverlayComponent());
+            overlay.setBlueprintRef(STANCE);
+            overlay.setReplicated(true);
             root.addComponent(new AbilityGrantComponent()).setAbilitySetRefs(List.of(KIT));
             InputContextComponent controls = new InputContextComponent();
             controls.setContextRef(KEYS);

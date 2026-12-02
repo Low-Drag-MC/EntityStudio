@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -207,18 +208,21 @@ public final class Simulations {
             Sandboxes.close(sandbox);
             return null;
         }
+        List<PreMounts.Issue> leftOut = new ArrayList<>();
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
             if (playedAs != null && canRead(playedAs)) {
-                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, playedAs, playFlags(playedAs, options.wornAs())));
+                for (ESMount mount : played(playedAs, options.wornAs(), leftOut)) {
+                    IESEntity.of(player).addESMount(mount);
+                }
             }
         } else {
             player.setGameMode(GameType.SPECTATOR);
             if (!edited && mode != SimulationMode.WATCH) {
-                place(sandbox, prefab, mode == SimulationMode.PLACE_LIVING);
+                place(sandbox, placed(prefab, leftOut), mode == SimulationMode.PLACE_LIVING);
             }
         }
-        SimulationNetwork.tell(player, snapshot);
+        SimulationNetwork.tellStarted(player, snapshot, leftOut);
         return sandbox;
     }
 
@@ -341,7 +345,51 @@ public final class Simulations {
         return asked != ESObject.WORN_AS_AUTO ? asked : ESMountFlags.unasked(read(prefab));
     }
 
-    static Entity place(SandboxLevel sandbox, ResourceLocation prefab, boolean alive) {
+    /**
+     * What Play as Player puts on the player for {@code prefab} (doc 76 §9.20): its Pre-mounts that hold, in order,
+     * then it under its own id, worn as {@link #playFlags} says. Each left out is added to {@code leftOut}.
+     */
+    private static List<ESMount> played(ResourceLocation prefab, int asked, List<PreMounts.Issue> leftOut) {
+        PreMounts.Plan plan = preMounts(prefab);
+        leftOut.addAll(plan.issues());
+        List<ESMount> mounts = new ArrayList<>(plan.first());
+        mounts.add(new ESMount(plan.ownId(), prefab, playFlags(prefab, asked)));
+        return mounts;
+    }
+
+    /**
+     * What a placed body wears for {@code prefab}: the prefab as the body, as it always was, and over it its Pre-mounts
+     * that hold — unless one of them is the body: then the prefab goes on after them under its own id, worn as it says
+     * it is (the Worn As picked for a run is Play's).
+     */
+    private static List<ESMount> placed(ResourceLocation prefab, List<PreMounts.Issue> leftOut) {
+        PreMounts.Plan plan = preMounts(prefab);
+        boolean bodyWorn = plan.first().stream().anyMatch(mount -> ESMount.BODY.equals(mount.id()));
+        List<ESMount> mounts = new ArrayList<>();
+        for (PreMounts.Issue issue : plan.issues()) {
+            // as the body, the prefab goes on under no id of its own: one that is not one changes nothing
+            if (bodyWorn || issue.index() != PreMounts.OWN) {
+                leftOut.add(issue);
+            }
+        }
+        if (!bodyWorn) {
+            mounts.add(ESMount.body(prefab));
+        }
+        mounts.addAll(plan.first());
+        if (bodyWorn) {
+            mounts.add(new ESMount(plan.ownId(), prefab, playFlags(prefab, ESObject.WORN_AS_AUTO)));
+        }
+        return mounts;
+    }
+
+    private static PreMounts.Plan preMounts(ResourceLocation prefab) {
+        ESObject root = read(prefab);
+        return root == null
+                ? new PreMounts.Plan(List.of(), MOUNT_ID, List.of())
+                : PreMounts.resolve(prefab, root.preMounts(), root.preMountedAs(), Simulations::canRead);
+    }
+
+    static Entity place(SandboxLevel sandbox, List<ESMount> mounts, boolean alive) {
         Vec3 start = sandbox.start();
         Vec3 forward = Vec3.directionFromRotation(0f, sandbox.startYaw());
         BlockPos at = ground(
@@ -349,7 +397,7 @@ public final class Simulations {
                 BlockPos.containing(
                         start.x + forward.x * PLACE_DISTANCE, start.y, start.z + forward.z * PLACE_DISTANCE),
                 16);
-        return put(sandbox, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f, ESMount.body(prefab));
+        return put(sandbox, alive, Vec3.atBottomCenterOf(at), sandbox.startYaw() + 180f, mounts);
     }
 
     /**
@@ -364,7 +412,7 @@ public final class Simulations {
                 recommend(mount.prefab()) != SimulationMode.PLACE_PROP,
                 new Vec3(at.x, floor.getY(), at.z),
                 facing(at, viewer),
-                mount);
+                List.of(mount));
     }
 
     /** A type the editor may put down: any a command may summon — never a player. */
@@ -515,7 +563,7 @@ public final class Simulations {
         return mover != null ? mover.state().pitch : entity.getXRot();
     }
 
-    private static Entity put(SandboxLevel sandbox, boolean alive, Vec3 at, float facing, ESMount mount) {
+    private static Entity put(SandboxLevel sandbox, boolean alive, Vec3 at, float facing, List<ESMount> mounts) {
         StudioBodied body = alive
                 ? ESEntities.STUDIO_LIVING.get().create(sandbox)
                 : ESEntities.STUDIO_ENTITY.get().create(sandbox);
@@ -530,7 +578,9 @@ public final class Simulations {
         }
         sandbox.addFreshEntity(self);
         // after it is in the world: a mount is a synced attachment, and one set before reaches nobody
-        IESEntity.of(self).addESMount(mount);
+        for (ESMount mount : mounts) {
+            IESEntity.of(self).addESMount(mount);
+        }
         return self;
     }
 

@@ -343,6 +343,9 @@ public final class ComposableExtensionGameTest {
                     ESEntityRuntime.instance(worn, "weapon").root().getComponent(AnimLayerOverlayComponent.class);
             AnimLayerOverlayComponent copy =
                     ESEntityRuntime.instance(seen, "weapon").root().getComponent(AnimLayerOverlayComponent.class);
+            // Replicates ticked, as its prefab would have it for a server changing it alone; both sides alike
+            authority.setReplicated(true);
+            copy.setReplicated(true);
 
             authority.clearStateDirty();
             authority.setBlueprintRef(HIGH_BP);

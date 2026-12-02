@@ -185,9 +185,11 @@ public final class MountDialog {
 
     /**
      * How a prefab is worn, as rows: the preset, then the switches it stands for — a switch changed by hand makes
-     * it Custom unless they then match another. For the dialog, and the running mount's Inspector.
+     * it Custom unless they then match another. For the dialog, the running mount's Inspector and a prefab's
+     * Pre-mounts.
      */
-    static List<Configurator> wornRows(IntSupplier flags, IntConsumer set, BooleanSupplier editable, String idPrefix) {
+    public static List<Configurator> wornRows(
+            IntSupplier flags, IntConsumer set, BooleanSupplier editable, String idPrefix) {
         List<Configurator> rows = new ArrayList<>();
         var preset = new SelectorConfigurator<>(
                 "es.simulation.mount.preset",

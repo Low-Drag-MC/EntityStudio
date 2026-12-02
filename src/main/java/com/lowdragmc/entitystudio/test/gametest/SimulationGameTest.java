@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -792,6 +793,135 @@ public final class SimulationGameTest {
                     Sandboxes.all(server).stream()
                             .noneMatch(level -> level.owner().equals(player.getUUID())));
         });
+    }
+
+    private static final ResourceLocation HELD = ResourceLocation.fromNamespaceAndPath("estest", "sim_held");
+
+    /**
+     * A weapon worn over a body (doc 76 §9.20): its Pre-mounts, the body and a hat, then itself on the main hand; one
+     * that names no prefab there is is left out.
+     */
+    private static void registerHeld() {
+        register();
+        Prefabs.register(HELD, () -> {
+            ESObject root = new ESObject("Held");
+            root.setPreMounts(List.of(
+                    new PreMount(ESMount.BODY, EMPTY.toString(), ESMountFlags.SKIN),
+                    new PreMount("lost", "estest:sim_nobody", ESMountFlags.ADDITIVE),
+                    new PreMount("head", EMPTY.toString(), ESMountFlags.ADDITIVE)));
+            root.setPreMountedAs("mainhand");
+            return root;
+        });
+    }
+
+    private static final List<ESMount> HELD_WORN = List.of(
+            new ESMount(ESMount.BODY, EMPTY, ESMountFlags.SKIN),
+            new ESMount("head", EMPTY, ESMountFlags.ADDITIVE),
+            new ESMount("mainhand", HELD, ESMountFlags.ADDITIVE));
+
+    /** Played, a prefab's Pre-mounts go on first, in order, then it on its own mount; what they wore comes back. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void playingPutsThePreMountsOnFirst(GameTestHelper helper) {
+        registerHeld();
+        ServerPlayer player = player(helper);
+        IESEntity.of(player).addESMount(new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE));
+        SandboxLevel sandbox = Simulations.start(player, HELD, SimulationMode.PLAY, SimulationStage.FLAT);
+        try {
+            assertEq(
+                    helper,
+                    "⭐ the body and the hat, then the weapon on the main hand; the one with no prefab left out",
+                    HELD_WORN,
+                    IESEntity.of(player).esMounts());
+            Simulations.stop(player);
+            assertEq(
+                    helper,
+                    "what they wore is back, alone",
+                    List.of(new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)),
+                    IESEntity.of(player).esMounts());
+        } finally {
+            leave(helper, player);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * Placed, with one of its Pre-mounts the body, the body put down wears them and the prefab on its own mount, worn
+     * as the prefab says: the Worn As picked for a run is Play's.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void placingPutsThePreMountsOnTheBody(GameTestHelper helper) {
+        registerHeld();
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(
+                player,
+                HELD,
+                SimulationMode.PLACE_PROP,
+                SimulationStage.FLAT,
+                new SimulationStage.Options(Optional.empty(), Optional.empty(), ESMountFlags.SKIN));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "one prop placed",
+                        1,
+                        placed(sandbox, StudioEntity.class).size()))
+                .thenExecute(() -> {
+                    try {
+                        assertEq(
+                                helper,
+                                "⭐ wearing them all, in order",
+                                HELD_WORN,
+                                IESEntity.of(placed(sandbox, StudioEntity.class).getFirst())
+                                        .esMounts());
+                        Simulations.stop(player);
+                    } finally {
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
+    }
+
+    private static final ResourceLocation HATTED = ResourceLocation.fromNamespaceAndPath("estest", "sim_hatted");
+
+    /**
+     * Placed, with none of its Pre-mounts the body, the prefab is the body as it always was — a mob's brain and mover
+     * drive only from there — and they are worn over it; its own id, not one, goes unused.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void placingWithNoPreMountOnTheBodyKeepsThePrefabTheBody(GameTestHelper helper) {
+        register();
+        Prefabs.register(HATTED, () -> {
+            ESObject root = new ESObject("Hatted");
+            root.setPreMounts(List.of(new PreMount("head", EMPTY.toString(), ESMountFlags.ADDITIVE)));
+            root.setPreMountedAs("not one ");
+            return root;
+        });
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, HATTED, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertEq(
+                        helper,
+                        "one prop placed",
+                        1,
+                        placed(sandbox, StudioEntity.class).size()))
+                .thenExecute(() -> {
+                    try {
+                        assertEq(
+                                helper,
+                                "⭐ it the body, the hat over it",
+                                List.of(ESMount.body(HATTED), new ESMount("head", EMPTY, ESMountFlags.ADDITIVE)),
+                                IESEntity.of(placed(sandbox, StudioEntity.class).getFirst())
+                                        .esMounts());
+                        Simulations.stop(player);
+                    } finally {
+                        leave(helper, player);
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, sandbox.dimension()))
+                .thenSucceed();
     }
 
     /** Respawned the way the death screen's button does it: at the sandbox's start, still simulating. */

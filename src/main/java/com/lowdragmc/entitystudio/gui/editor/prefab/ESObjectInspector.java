@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountPreset;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
@@ -11,11 +12,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.entitystudio.runtime.simulation.PreMounts;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurableHistory;
@@ -30,7 +33,9 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
@@ -38,6 +43,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -156,6 +162,9 @@ public class ESObjectInspector implements IConfigurable {
             wornAsRow.setId("es_own_worn_as");
             father.addConfigurators(wornAsRow);
             ownRows.put(wornAsRow, List.of("wornAs"));
+            Configurator preMountsRow = preMountsRow();
+            father.addConfigurators(preMountsRow);
+            ownRows.put(preMountsRow, List.of(PreMount.KEY));
         }
         if (proxy != null) {
             int before = father.getConfigurators().size();
@@ -838,6 +847,87 @@ public class ESObjectInspector implements IConfigurable {
         } catch (NoSuchFieldException e) {
             return null;
         }
+    }
+
+    /**
+     * The root's Pre-mounts (doc 76 §9.20) as one line — what is worn first, and where this prefab then goes — and a
+     * button opening them in their own dialog, and in yellow how many of them would be left out.
+     */
+    private Configurator preMountsRow() {
+        Configurator row = new Configurator("es.prefab.pre_mounts");
+        row.setTips(Component.translatable("es.prefab.pre_mounts.tips"));
+        row.setId("es_own_pre_mounts");
+        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        Label summary = new Label();
+        summary.setId("es_own_pre_mounts_summary");
+        summary.setOverflowVisible(false);
+        summary.textStyle(style ->
+                style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
+        summary.layout(l -> l.flex(1).minWidth(0).heightPercent(100));
+        Label skipped = new Label();
+        skipped.setId("es_own_pre_mounts_skipped");
+        skipped.textStyle(style ->
+                style.textColor(ColorPattern.YELLOW.color).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
+        skipped.layout(l -> l.heightPercent(100));
+        // worked out again only when the list or the id is set anew: whether a prefab exists reads the library
+        Object[] shownFor = {null, null};
+        Runnable refresh = () -> {
+            if (shownFor[0] == object.preMounts() && object.preMountedAs().equals(shownFor[1])) {
+                return;
+            }
+            shownFor[0] = object.preMounts();
+            shownFor[1] = object.preMountedAs();
+            if (object.preMounts().isEmpty() && object.preMountedAs().isEmpty()) {
+                summary.setText(Component.translatable("es.prefab.pre_mounts.none"));
+                skipped.setDisplay(false);
+                return;
+            }
+            PreMounts.Plan plan = PreMountsDialog.plan(
+                    preMountsSelf(), object.preMounts(), object.preMountedAs(), PreMountsDialog.installed());
+            summary.setText(preMountsSummary(object, plan.ownId()));
+            // an own id that is not one leaves nothing out: the summary says the id used instead
+            long left = plan.issues().stream()
+                    .filter(issue -> issue.index() != PreMounts.OWN)
+                    .count();
+            skipped.setText(Component.translatable("es.prefab.pre_mounts.skipped", left));
+            skipped.setDisplay(left > 0);
+        };
+        refresh.run();
+        summary.addEventListener(UIEvents.TICK, e -> refresh.run());
+        Button edit = new Button();
+        edit.setText("es.prefab.pre_mounts.edit");
+        edit.setId("es_own_pre_mounts_edit");
+        edit.setOnClick(e -> PreMountsDialog.show(row, object, preMountsSelf(), (mounts, as) -> {
+            remember();
+            object.setPreMounts(mounts);
+            object.setPreMountedAs(as);
+            row.notifyChanges();
+        }));
+        row.inlineContainer.addChildren(summary, skipped, edit);
+        return row;
+    }
+
+    /** The prefab this root is the root of, when it is the open document's: not to be worn under itself. */
+    @Nullable
+    private ResourceLocation preMountsSelf() {
+        ESEditor editor = ESEditor.current();
+        return editor != null && editor.prefabRoot() == object ? editor.prefabId() : null;
+    }
+
+    /** @param as the id the prefab goes on under, as worked out: the simulation's when its own is none or not one */
+    private static Component preMountsSummary(ESObject root, String as) {
+        StringBuilder worn = new StringBuilder();
+        for (PreMount mount : root.preMounts()) {
+            if (!worn.isEmpty()) {
+                worn.append(", ");
+            }
+            worn.append(mount.prefab().isEmpty() ? "?" : mount.prefab())
+                    .append('@')
+                    .append(mount.id());
+        }
+        return worn.isEmpty()
+                ? Component.translatable("es.prefab.pre_mounts.summary.alone", as)
+                : Component.translatable("es.prefab.pre_mounts.summary", worn.toString(), as);
     }
 
     /**

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
@@ -86,7 +87,8 @@ class SimulationPayloadsTest {
                 SimulationStage.SCENE_FILE,
                 Optional.of(SCENE),
                 "es.simulation.refused.scene",
-                SCENE.toString());
+                SCENE.toString(),
+                List.of());
         assertEquals(onScene, roundTrip(SimulationPayloads.State.STREAM_CODEC, onScene));
         assertEquals(
                 SimulationPayloads.State.INACTIVE,

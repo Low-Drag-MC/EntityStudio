@@ -764,13 +764,15 @@ public final class ExampleCommands {
         var built = ComposableWeaponExample.install("Weapon");
         String mount = ComposableWeaponExample.MOUNT;
         say(source, "built {n:" + built.prefab() + "}");
-        // with CONTROL as well as skin for now: the keys start abilities on the body's ability system, and a call from
-        // the client is only taken from a mount with CONTROL (doc 76 §9.12, open)
         point(
                 source,
-                "wear the built-in player with control: {c:/es mount @s body " + PlayerPrefab.ID_STRING
-                        + " control+hide_host_render} — worn as a plain skin the keys would do nothing yet");
+                "wear the built-in player, unless you already do: {c:/es mount @s body " + PlayerPrefab.ID_STRING
+                        + "}");
         point(source, "then wear the weapon beside it: {c:/es mount @s " + mount + " " + built.prefab() + "}");
+        point(
+                source,
+                "or open it in the editor, pick {n:Play as Player} beside Play and press Play: its Pre-mounts put the "
+                        + "built-in player on first, and it on " + mount);
         say(source, "then, in third person ({k:F5}):");
         point(
                 source,

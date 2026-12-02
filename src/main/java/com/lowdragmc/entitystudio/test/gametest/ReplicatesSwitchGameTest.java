@@ -450,21 +450,21 @@ public final class ReplicatesSwitchGameTest {
         helper.succeed();
     }
 
-    /** An overlay is a kind that only works replicated: on unless unticked, and off it sends nothing of itself. */
+    /** An overlay is off like any other kind, sending nothing; ticked, its switch and its blueprint. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void anOverlayReplicatesUnlessTickedOff(GameTestHelper helper) {
+    public static void anOverlayReplicatesOnlyWhenTicked(GameTestHelper helper) {
         AnimLayerOverlayComponent overlay = new AnimLayerOverlayComponent();
         ESStateSchema<ESComponent> schema = overlay.stateSchema();
-        assertTrue(helper, "⭐ on by default", overlay.isReplicated());
+        assertTrue(helper, "⭐ off by default", !overlay.isReplicated());
+        assertEq(helper, "sending nothing", 0L, overlay.watcherMask(schema));
+        assertTrue(helper, "and no slot", !overlay.replicatesState());
+        overlay.setReplicated(true);
         assertEq(
                 helper,
-                "sending its switch and its blueprint",
+                "⭐ ticked, its switch and its blueprint",
                 bit(overlay, "enabled") | bit(overlay, "blueprint"),
                 overlay.watcherMask(schema));
-        overlay.setReplicated(false);
-        assertEq(helper, "⭐ ticked off, nothing", 0L, overlay.watcherMask(schema));
-        assertTrue(helper, "and no slot", !overlay.replicatesState());
         helper.succeed();
     }
 }

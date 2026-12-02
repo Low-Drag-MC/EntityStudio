@@ -105,6 +105,10 @@ public class ESObject implements ESTarget, Destroyable {
     private float unitHeight;
     /** Root-only: see {@link #wornAs()}. */
     private int wornAs = WORN_AS_AUTO;
+    /** Root-only: see {@link #preMounts()}. */
+    private List<PreMount> preMounts = List.of();
+    /** Root-only: see {@link #preMountedAs()}. */
+    private String preMountedAs = "";
 
     /** {@link #wornAs()} left to whoever wears it. */
     public static final int WORN_AS_AUTO = -1;
@@ -335,6 +339,32 @@ public class ESObject implements ESTarget, Destroyable {
 
     public void setWornAs(int wornAs) {
         this.wornAs = wornAs < 0 ? WORN_AS_AUTO : wornAs;
+    }
+
+    /**
+     * Root-only, for the editor: the prefabs put on a body before this one when it is simulated, in order — what a
+     * weapon is tried on (the built-in player) — each under its own mount id and worn its own way. This one then goes
+     * on under {@link #preMountedAs()}. Nothing outside the editor reads it: a prefab worn in the game is worn on
+     * whatever it is put on.
+     */
+    public List<PreMount> preMounts() {
+        return preMounts;
+    }
+
+    public void setPreMounts(List<PreMount> preMounts) {
+        this.preMounts = preMounts == null ? List.of() : List.copyOf(preMounts);
+    }
+
+    /**
+     * Root-only, for the editor: the mount id this prefab goes on under when it is simulated ({@code mainhand} for a
+     * weapon worn over {@link #preMounts()}); blank for the simulation's own.
+     */
+    public String preMountedAs() {
+        return preMountedAs;
+    }
+
+    public void setPreMountedAs(String id) {
+        this.preMountedAs = id == null ? "" : id;
     }
 
     // ---- the tree this belongs to ----
@@ -1557,6 +1587,9 @@ public class ESObject implements ESTarget, Destroyable {
         if (wornAs != WORN_AS_AUTO) {
             tag.putInt("wornAs", wornAs);
         }
+        if (!preMounts.isEmpty() || !preMountedAs.isEmpty()) {
+            tag.put(PreMount.KEY, PreMount.writeAll(preMounts, preMountedAs));
+        }
         transform.writeInto(tag);
         return tag;
     }
@@ -1569,6 +1602,9 @@ public class ESObject implements ESTarget, Destroyable {
         setReplicated(tag.getBoolean("replicates"));
         setUnitHeight(tag.getFloat("unitHeight"));
         setWornAs(tag.contains("wornAs") ? tag.getInt("wornAs") : WORN_AS_AUTO);
+        CompoundTag pre = tag.getCompound(PreMount.KEY);
+        setPreMounts(PreMount.readAll(pre));
+        setPreMountedAs(PreMount.readOwnId(pre));
         transform.readFrom(tag);
     }
 
@@ -1581,6 +1617,9 @@ public class ESObject implements ESTarget, Destroyable {
         replicates = tag.getBoolean("replicates");
         unitHeight = tag.getFloat("unitHeight");
         wornAs = tag.contains("wornAs") ? Math.max(WORN_AS_AUTO, tag.getInt("wornAs")) : WORN_AS_AUTO;
+        CompoundTag pre = tag.getCompound(PreMount.KEY);
+        preMounts = PreMount.readAll(pre);
+        preMountedAs = PreMount.readOwnId(pre);
         transform.readFrom(tag);
     }
 

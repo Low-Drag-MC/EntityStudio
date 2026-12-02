@@ -17,11 +17,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * <p>Nothing is pushed into the blueprint: the blueprint gathers these itself
  * ({@code AnimationBlueprintComponent.gatherOverlayComponents}), on every side that has the mount, whatever order the
  * mounts arrive in. A server runs no graph, so there it is only listed ({@code linkedLayerRefs}), never linked. Which
- * blueprint, and whether it is switched on, the server sends while Replicates is on, which it is unless unticked:
- * changed there while it is worn, the clients follow. Neither is saved — the prefab says what it is when it loads.
+ * blueprint, and whether it is switched on, the server sends once Replicates is ticked: changed there alone while it
+ * is worn, the clients follow. Off by default like any component's, since the prefab already says both on every side.
+ * Neither is saved — the prefab says what it is when it loads.
  *
  * @implNote Unreal's equipment linking its layers on equip ({@code LinkAnimClassLayers}) and unlinking on unequip,
- *           as a component of the prefab that is the equipment.
+ *           as a component of the prefab that is the equipment. Unreal sends no linking at all: each side links from
+ *           the equipment it was sent.
  */
 public class AnimLayerOverlayComponent extends ESComponent {
 
@@ -36,12 +38,6 @@ public class AnimLayerOverlayComponent extends ESComponent {
                         ESStateField.OPT_IN,
                         AnimLayerOverlayComponent::blueprintRef,
                         AnimLayerOverlayComponent::setBlueprintRef);
-    }
-
-    /** A weapon the server swaps or switches off has to change on every client, or its holder's pose is wrong there. */
-    @Override
-    public boolean replicatesByDefault() {
-        return true;
     }
 
     @Configurable(name = "es.anim_layer_overlay.blueprint", tips = "es.anim_layer_overlay.blueprint.tip")

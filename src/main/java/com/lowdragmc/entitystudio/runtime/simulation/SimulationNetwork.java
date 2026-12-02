@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
+import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -273,6 +274,11 @@ public final class SimulationNetwork {
 
     static void tell(ServerPlayer player, @Nullable SimulationSnapshot snapshot) {
         ESPackets.sendTo(player, state(snapshot));
+    }
+
+    /** The start, with the Pre-mounts it was made without: told over the editor, as a refusal is. */
+    static void tellStarted(ServerPlayer player, SimulationSnapshot snapshot, List<PreMounts.Issue> leftOut) {
+        ESPackets.sendTo(player, state(snapshot).leavingOut(leftOut));
     }
 
     private static void refuse(ServerPlayer player, String key, String arg) {

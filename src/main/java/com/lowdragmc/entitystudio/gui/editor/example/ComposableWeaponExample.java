@@ -33,6 +33,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -48,6 +50,7 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
@@ -69,7 +72,8 @@ import org.joml.Vector2f;
  * </ul>
  *
  * <p>Everything here is the player's own animation, put to other uses: the example is about the joins, not the moves.
- * The abilities are registered from Java ({@link #register}): what they do is play a montage, a line each.
+ * The abilities are registered from Java ({@link #register}): what they do is play a montage, a line each. Its
+ * Pre-mounts put the built-in player on before it, so Play in the editor tries it held, on {@link #MOUNT}.
  */
 public final class ComposableWeaponExample {
 
@@ -153,6 +157,9 @@ public final class ComposableWeaponExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(keys);
         root.addComponent(controls);
+        // simulated in the editor, it is held by the built-in player, as it is worn in the game
+        root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
+        root.setPreMountedAs(MOUNT);
         return new Built(writePrefab(name, root), stance, thrust, spin, keys);
     }
 
