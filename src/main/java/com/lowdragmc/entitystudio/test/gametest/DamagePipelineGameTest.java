@@ -46,6 +46,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageType;
@@ -65,6 +66,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
@@ -941,6 +944,53 @@ public class DamagePipelineGameTest {
                 "⭐ with nothing of ours pushed under it",
                 !nothing.pig().getAttribute(Attributes.ARMOR).hasModifier(VanillaAttributeBridge.ID));
         helper.succeed();
+    }
+
+    private static final EffectDef MORE_ARMOUR = EffectDef.builder("estest:pipeline_more_armour")
+            .lasting(30f)
+            .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
+            .build();
+
+    /**
+     * A player with no ability system keeps its lasting effects through a portal: its one entry goes with it to the
+     * other dimension, another effect there lands in that same entry, and Minecraft's armour is what both give — with
+     * nothing left in the dimension it came from pushing what the first gave over it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayersLastingEffectsGoThroughAPortalWithIt(GameTestHelper helper) {
+        ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
+        if (nether == null) {
+            helper.fail("no Nether on this server: a change of dimension cannot be driven");
+            return;
+        }
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(helper.absoluteVec(new Vec3(2, 2, 2)));
+            PlainBodyTarget.of(player, null).apply(EffectSpec.of(armour(8f, 30f)), 0);
+            PlainBodyTarget parked = PlainBodyEffects.of(player);
+            assertTrue(helper, "parked", parked != null);
+            assertEq(helper, "8 armour given", 8, player.getArmorValue());
+
+            player.changeDimension(new DimensionTransition(
+                    nether, new Vec3(0.5, 130, 0.5), Vec3.ZERO, 0f, 0f, DimensionTransition.DO_NOTHING));
+            assertTrue(helper, "in the Nether", player.level() == nether);
+            assertTrue(helper, "⭐ its entry went with it", PlainBodyEffects.of(player) == parked);
+            PlainBodyTarget.of(player, null).apply(EffectSpec.of(MORE_ARMOUR), 0);
+            assertTrue(helper, "⭐ and another effect there lands in it", PlainBodyEffects.of(player) == parked);
+            assertEq(helper, "12 armour", 12, player.getArmorValue());
+        } catch (RuntimeException e) {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            throw e;
+        }
+        helper.runAfterDelay(10, () -> {
+            try {
+                assertEq(helper, "⭐ still 12 ten ticks on", 12, player.getArmorValue());
+            } finally {
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            }
+            helper.succeed();
+        });
     }
 
     private static final EffectDef KILL_BLOW = EffectDef.builder("estest:pipeline_kill_blow")

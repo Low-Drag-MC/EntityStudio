@@ -2,10 +2,9 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
-import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
-import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import java.util.Iterator;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -36,19 +35,24 @@ import org.jetbrains.annotations.Nullable;
  *   <li>the level going away — {@link #unload}, which is the one that stands between this static table and a retained
  *       world.</li>
  * </ul>
+ *
+ * <p>A body that changes level keeps its entry, which goes with it: a player stepping through a portal is the same
+ * object in the other dimension, and its poison, its armour taken and its tags come along — ticked by the level it is
+ * in now, and by no other. A mob going through is a new object (Minecraft copies it over), which starts with nothing
+ * parked, as before.
  */
 public final class PlainBodyEffects {
 
     private PlainBodyEffects() {}
 
     /**
-     * level -> entity id -> the body's parked effects.
+     * entity UUID -> the body's parked effects, whatever level it is on: by UUID and not by level and entity id, so a
+     * player that changes dimension finds its one entry there.
      *
-     * <p>Holds the {@link Level} strongly, for the reason {@code ESLevelRuntime} spells out: the value reaches the key
-     * ({@code PlainBodyTarget → LivingEntity → level}), so a weak key would buy nothing. {@link #unload} is what makes
-     * it correct, and {@link #count} is how a missed one would be noticed.
+     * <p>Holds the bodies, and so their levels, strongly: {@link #unload} is what lets a level go, and {@link #count} is
+     * how a missed one would be noticed.
      */
-    private static final Map<Level, Int2ObjectMap<PlainBodyTarget>> LEVELS = new ConcurrentHashMap<>();
+    private static final Map<UUID, PlainBodyTarget> PARKED = new ConcurrentHashMap<>();
 
     /**
      * The parked effects of {@code victim}, made if this is the first one.
@@ -65,8 +69,18 @@ public final class PlainBodyEffects {
         if (level == null || level.isClientSide) {
             return null;
         }
-        return LEVELS.computeIfAbsent(level, ignored -> new Int2ObjectOpenHashMap<>())
-                .computeIfAbsent(living.getId(), ignored -> PlainBodyTarget.parked(living, attacker));
+        PlainBodyTarget kept = PARKED.get(living.getUUID());
+        if (kept != null && kept.body() == living) {
+            return kept;
+        }
+        PlainBodyTarget made = PlainBodyTarget.parked(living, attacker);
+        PlainBodyTarget was = PARKED.put(living.getUUID(), made);
+        // one of an object this body replaced — a respawned player's old self, a mob's copy before it went through a
+        // portal — that its level's tick has not swept yet
+        if (was != null) {
+            was.release();
+        }
+        return made;
     }
 
     /**
@@ -77,11 +91,11 @@ public final class PlainBodyEffects {
      */
     @Nullable
     public static PlainBodyTarget of(@Nullable Entity victim) {
-        if (victim == null || victim.level() == null) {
+        if (victim == null || PARKED.isEmpty()) {
             return null;
         }
-        Int2ObjectMap<PlainBodyTarget> bodies = LEVELS.get(victim.level());
-        return bodies == null ? null : bodies.get(victim.getId());
+        PlainBodyTarget parked = PARKED.get(victim.getUUID());
+        return parked != null && parked.body() == victim ? parked : null;
     }
 
     /** Whether {@code victim} is carrying {@code tag} from a parked effect. */
@@ -98,17 +112,17 @@ public final class PlainBodyEffects {
      * permanently marked by a plague that is over.
      */
     public static void tick(@Nullable Level level) {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide || PARKED.isEmpty()) {
             return;
         }
-        Int2ObjectMap<PlainBodyTarget> bodies = LEVELS.get(level);
-        if (bodies == null || bodies.isEmpty()) {
-            return;
-        }
-        ObjectIterator<Int2ObjectMap.Entry<PlainBodyTarget>> it =
-                bodies.int2ObjectEntrySet().iterator();
+        // removing as it goes, and a tick may park or let go of another body (a death it causes): a concurrent map's
+        // iterator sees either and never throws
+        Iterator<PlainBodyTarget> it = PARKED.values().iterator();
         while (it.hasNext()) {
-            PlainBodyTarget parked = it.next().getValue();
+            PlainBodyTarget parked = it.next();
+            if (parked.body().level() != level) {
+                continue;
+            }
             if (!parked.isAlive()) {
                 it.remove();
                 parked.release();
@@ -120,15 +134,12 @@ public final class PlainBodyEffects {
                 parked.release();
             }
         }
-        if (bodies.isEmpty()) {
-            LEVELS.remove(level);
-        }
     }
 
-    /** A level that unloaded takes its parked bodies with it — ids mean nothing once it is gone. */
+    /** A level that unloaded takes the parked bodies on it with it. */
     public static void unload(@Nullable Level level) {
         if (level != null) {
-            LEVELS.remove(level);
+            PARKED.values().removeIf(parked -> parked.body().level() == level);
         }
     }
 
@@ -139,7 +150,15 @@ public final class PlainBodyEffects {
      * of them stopped running.
      */
     public static int count(@Nullable Level level) {
-        Int2ObjectMap<PlainBodyTarget> bodies = level == null ? null : LEVELS.get(level);
-        return bodies == null ? 0 : bodies.size();
+        if (level == null) {
+            return 0;
+        }
+        int count = 0;
+        for (PlainBodyTarget parked : PARKED.values()) {
+            if (parked.body().level() == level) {
+                count++;
+            }
+        }
+        return count;
     }
 }

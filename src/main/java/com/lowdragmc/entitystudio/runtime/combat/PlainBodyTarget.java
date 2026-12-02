@@ -178,6 +178,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         effects.tick(seconds);
     }
 
+    LivingEntity body() {
+        return body;
+    }
+
     /** Whether the body is still somewhere this can reach. */
     boolean isAlive() {
         return body.isAlive() && !body.isRemoved();
