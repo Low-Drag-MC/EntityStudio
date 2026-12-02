@@ -1785,7 +1785,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Every overlay this graph's layers are linked to now, earliest first: a layer two of them implement runs the later
      * one's. What {@link #linkAnimClassLayers} and the {@link AnimLayerOverlayComponent}s on the entity add, after the
-     * Layer Overlays set on this component.
+     * Layer Overlays set on this component; {@link #LIVE_OVERLAY} last while an overlay's document is open.
      */
     public List<String> linkedLayerRefs() {
         // a link pass gathers them only where a graph runs, which a server never does
@@ -2349,7 +2349,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         var tree = owner.tree();
         // Get Owning Movement: this tree's mover, else the one driving the entity from another mount (Unreal's pawn
         // has one movement component, whichever of our prefabs carries it). Not an observing mover elsewhere: what
-        // it describes is its own prefab, and asking for the driving one costs a flag per mount, every frame.
+        // it describes is its own prefab.
         MovementView mover = owner.getComponentInParent(MovementView.class);
         if (mover == null && tree != null && tree.entity() != null) {
             mover = tree.entity().drivingMover();

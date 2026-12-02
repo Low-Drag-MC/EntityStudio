@@ -146,7 +146,10 @@ public final class ESStateWire {
             } else {
                 int limit = in.pushLimit(length);
                 ESStateSchema<ESComponent> schema = taken(component, full, in, slotIndex);
-                if (schema != null) {
+                if (schema != null && !component.acceptsState()) {
+                    // the switch is first, so it is read alone and the rest left to the frame
+                    schema.read(component, in.varLong() & component.takenWhileRefusing(), in);
+                } else if (schema != null) {
                     long mask = in.varLong();
                     if (schema.onRepMask() == 0L) {
                         schema.read(component, mask, in);
@@ -239,7 +242,7 @@ public final class ESStateWire {
     @Nullable
     private static ESStateSchema<ESComponent> taken(
             ESComponent component, boolean full, ESStateBytes in, int slotIndex) {
-        if (!component.acceptsState()) {
+        if (!component.acceptsState() && component.takenWhileRefusing() == 0L) {
             // predicting these values itself (ESComponent.acceptsState); stepped over by its frame
             return null;
         }

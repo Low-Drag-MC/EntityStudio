@@ -611,6 +611,8 @@ public final class ClientSimulation {
         ESEditor.open().forEach(ESEditor::letGoOfRunning);
         seen = SimulationState.generation();
         requester = new WeakReference<>(null);
+        leftOut = List.of();
+        leftOutFor = new WeakReference<>(null);
         simulatingIn = new WeakReference<>(null);
         parked = new WeakReference<>(null);
         parkedIn = null;

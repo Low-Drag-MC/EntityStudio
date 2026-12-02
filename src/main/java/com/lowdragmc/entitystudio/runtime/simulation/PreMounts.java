@@ -30,7 +30,7 @@ public final class PreMounts {
         NO_PREFAB,
         /** A prefab there is none of. */
         MISSING_PREFAB,
-        /** The prefab being simulated, which goes on after them anyway. */
+        /** The prefab being simulated, which is worn anyway. */
         ITSELF,
         /** Not a mount id ({@link Simulations#isMountId}). */
         BAD_ID,

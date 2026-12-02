@@ -116,6 +116,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -318,6 +319,18 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "⭐ switched off: gone, no mount having changed", 0f, poseX(host, body, SPINE), EPS);
             overlay.setEnabled(true);
             assertEq(helper, "and back", 9f, poseX(host, body, SPINE), EPS);
+
+            es.updateESMount(new ESMount("weapon", ARMED_WEAPON, ESMountFlags.CONTROL));
+            ESLevelRuntime.tick(host);
+            assertTrue(
+                    helper,
+                    "the same tree, worn as the controls",
+                    ESEntityRuntime.instance(host, "weapon") == weaponTree);
+            assertTrue(
+                    helper,
+                    "⭐ its blueprint now the entity's: the overlay goes to it",
+                    weapon.linkedLayerRefs().contains(overlay.blueprintRef()));
+            assertEq(helper, "⭐ and leaves the body's", 0f, poseX(host, body, SPINE), EPS);
         });
         helper.succeed();
     }
@@ -359,6 +372,7 @@ public final class ComposableExtensionGameTest {
             tellNet(authority, copy);
             assertTrue(helper, "⭐ the copy switched off too", !copy.isEnabled());
             assertEq(helper, "and links nothing", List.of(), copyBody.linkedLayerRefs());
+            assertEq(helper, "⭐ its pose the body's own again", 0f, poseX(seen, copyBody, SPINE), EPS);
         });
         helper.succeed();
     }
@@ -706,9 +720,85 @@ public final class ComposableExtensionGameTest {
             assertTrue(helper, "⭐ the grants followed it", grant.grantedTo() == second);
             assertTrue(helper, "⭐ the ability is there", findSpec(second, g.rowAbility) != null);
             assertTrue(helper, "and the attribute", second.attributes().has(STAMINA));
-            assertTrue(helper, "nothing granted is left on the old one", findSpec(first, g.rowAbility) == null);
+            assertTrue(
+                    helper,
+                    "⭐ nothing was taken off the old one: it went with its body",
+                    first.attributes().has(STAMINA));
         } finally {
             g.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The whole body going at once — despawned, unloaded, its player logged out — takes nothing back first, whichever
+     * mount is released first: what was given goes with it, and taking it off would run its removal on a body that is
+     * going.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyGoingAwayIsNotTakenFromFirst(GameTestHelper helper) {
+        Grants g = grants();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount("weapon", g.weapon, ESMountFlags.ADDITIVE));
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(
+                    helper, "given to the body", asc != null && asc.attributes().has(STAMINA));
+            host.discard();
+            assertTrue(helper, "the body went", asc.isDestroyed());
+            assertTrue(
+                    helper,
+                    "⭐ the weapon, released before it, took nothing off it",
+                    asc.attributes().has(STAMINA));
+        } finally {
+            g.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An attribute a grant added and took back leaves Minecraft's as it was: armour a set gave is the body's own again
+     * once the set is taken back, and the set's once more when it is given again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAttributeTakenBackLeavesMinecraftsAsItWas(GameTestHelper helper) {
+        ResourceLocation body = id("cx_vitals_body");
+        Prefabs.unregister(body);
+        Prefabs.register(body, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new AbilitySystemComponent()).setAttributeSets(List.of(AttributeSets.VITALS));
+            return root;
+        });
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, body, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(helper, "no armour of its own", !asc.attributes().has(AttributeSets.ARMOR));
+            AttributeSetDef armour =
+                    AttributeSetDef.of("estest:cx_armour_set", AttributeDef.atLeast(AttributeSets.ARMOR, 7f, 0f));
+            for (int i = 0; i < 2; i++) {
+                AttributeGrant grant = asc.grantAttributeSet(armour);
+                ESLevelRuntime.tick(host);
+                assertEq(
+                        helper, "⭐ given: the set's armour", 7f, (float) host.getAttributeValue(Attributes.ARMOR), EPS);
+                asc.removeAttributeSet(grant);
+                ESLevelRuntime.tick(host);
+                assertEq(
+                        helper,
+                        "⭐ taken back: the body's own again",
+                        0f,
+                        (float) host.getAttributeValue(Attributes.ARMOR),
+                        EPS);
+            }
+        } finally {
+            Prefabs.unregister(body);
         }
         helper.succeed();
     }
@@ -892,6 +982,52 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "nothing listed", List.of(), copy.grantedAttributeSets());
         } finally {
             k.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A grant switched off takes back what it gave and gives it again switched on; the ability system it gives to
+     * switched off is let go, and given to again within a second of coming back — no mount changed to notice it by.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGrantOrItsTargetSwitchedOffAndOnGivesAgain(GameTestHelper helper) {
+        Grants g = grants();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", g.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            AbilityGrantComponent grant =
+                    ESEntityRuntime.instance(host, "weapon").root().getComponent(AbilityGrantComponent.class);
+            assertTrue(
+                    helper,
+                    "given",
+                    grant.grantedTo() == asc && asc.attributes().has(STAMINA));
+
+            grant.setEnabled(false);
+            assertTrue(helper, "⭐ the grant switched off: given to nothing", grant.grantedTo() == null);
+            assertTrue(helper, "⭐ and all of it taken back", !asc.attributes().has(STAMINA));
+            assertTrue(helper, "the ability too", findSpec(asc, g.rowAbility) == null);
+            grant.setEnabled(true);
+            assertTrue(helper, "⭐ on again: given again", grant.grantedTo() == asc);
+            assertTrue(helper, "all of it", asc.attributes().has(STAMINA) && findSpec(asc, g.rowAbility) != null);
+
+            asc.setEnabled(false);
+            ESLevelRuntime.tick(host);
+            assertTrue(helper, "⭐ its ability system switched off: let go", grant.grantedTo() == null);
+            asc.setEnabled(true);
+            for (int i = 0; i < 20; i++) {
+                ESLevelRuntime.tick(host);
+            }
+            assertTrue(helper, "⭐ back on: given to again within a second", grant.grantedTo() == asc);
+            assertTrue(helper, "all of it", asc.attributes().has(STAMINA) && findSpec(asc, g.rowAbility) != null);
+        } finally {
+            g.close();
         }
         helper.succeed();
     }

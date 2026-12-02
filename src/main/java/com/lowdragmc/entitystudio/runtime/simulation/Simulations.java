@@ -221,15 +221,16 @@ public final class Simulations {
         List<PreMounts.Issue> leftOut = new ArrayList<>();
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
-            if (playedAs != null && canRead(playedAs)) {
-                for (ESMount mount : played(playedAs, options.wornAs(), leftOut)) {
+            ESObject root = playedAs == null ? null : read(playedAs);
+            if (root != null) {
+                for (ESMount mount : played(playedAs, root, options.wornAs(), leftOut)) {
                     IESEntity.of(player).addESMount(mount);
                 }
             }
         } else {
             player.setGameMode(GameType.SPECTATOR);
             if (!edited && mode != SimulationMode.WATCH) {
-                place(sandbox, placed(prefab, leftOut), mode == SimulationMode.PLACE_LIVING);
+                place(sandbox, placed(prefab, read(prefab), leftOut), mode == SimulationMode.PLACE_LIVING);
             }
         }
         SimulationNetwork.tellStarted(player, snapshot, leftOut);
@@ -348,22 +349,17 @@ public final class Simulations {
     }
 
     /**
-     * How Play as Player wears {@code prefab}: as the editor asked for this run, else as {@code /es mount} without
-     * flags would ({@link ESMountFlags#unasked}).
-     */
-    private static int playFlags(ResourceLocation prefab, int asked) {
-        return asked != ESObject.WORN_AS_AUTO ? asked : ESMountFlags.unasked(read(prefab));
-    }
-
-    /**
      * What Play as Player puts on the player for {@code prefab} (doc 76 §9.20): its Pre-mounts that hold, in order,
-     * then it under its own id, worn as {@link #playFlags} says. Each left out is added to {@code leftOut}.
+     * then it under its own id, worn as the editor asked for this run, else as {@code /es mount} without flags would
+     * ({@link ESMountFlags#unasked}). Each left out is added to {@code leftOut}.
      */
-    private static List<ESMount> played(ResourceLocation prefab, int asked, List<PreMounts.Issue> leftOut) {
-        PreMounts.Plan plan = preMounts(prefab);
+    private static List<ESMount> played(
+            ResourceLocation prefab, ESObject root, int asked, List<PreMounts.Issue> leftOut) {
+        PreMounts.Plan plan = preMounts(prefab, root);
         leftOut.addAll(plan.issues());
         List<ESMount> mounts = new ArrayList<>(plan.first());
-        mounts.add(new ESMount(plan.ownId(), prefab, playFlags(prefab, asked)));
+        mounts.add(
+                new ESMount(plan.ownId(), prefab, asked != ESObject.WORN_AS_AUTO ? asked : ESMountFlags.unasked(root)));
         return mounts;
     }
 
@@ -372,8 +368,9 @@ public final class Simulations {
      * that hold — unless one of them is the body: then the prefab goes on after them under its own id, worn as it says
      * it is (the Worn As picked for a run is Play's).
      */
-    private static List<ESMount> placed(ResourceLocation prefab, List<PreMounts.Issue> leftOut) {
-        PreMounts.Plan plan = preMounts(prefab);
+    public static List<ESMount> placed(
+            ResourceLocation prefab, @Nullable ESObject root, List<PreMounts.Issue> leftOut) {
+        PreMounts.Plan plan = preMounts(prefab, root);
         boolean bodyWorn = plan.first().stream().anyMatch(mount -> ESMount.BODY.equals(mount.id()));
         List<ESMount> mounts = new ArrayList<>();
         for (PreMounts.Issue issue : plan.issues()) {
@@ -387,13 +384,12 @@ public final class Simulations {
         }
         mounts.addAll(plan.first());
         if (bodyWorn) {
-            mounts.add(new ESMount(plan.ownId(), prefab, playFlags(prefab, ESObject.WORN_AS_AUTO)));
+            mounts.add(new ESMount(plan.ownId(), prefab, ESMountFlags.unasked(root)));
         }
         return mounts;
     }
 
-    private static PreMounts.Plan preMounts(ResourceLocation prefab) {
-        ESObject root = read(prefab);
+    private static PreMounts.Plan preMounts(ResourceLocation prefab, @Nullable ESObject root) {
         return root == null
                 ? new PreMounts.Plan(List.of(), MOUNT_ID, List.of())
                 : PreMounts.resolve(prefab, root.preMounts(), root.preMountedAs(), Simulations::canRead);

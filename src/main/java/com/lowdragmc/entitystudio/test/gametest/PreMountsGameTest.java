@@ -161,11 +161,7 @@ public final class PreMountsGameTest {
                         .getCompound(0)
                         .getList("flags", Tag.TAG_STRING)
                         .size());
-        assertEq(
-                helper,
-                "⭐ the own id under the same key: a variant overrides them as one",
-                "mainhand",
-                saved.getString("as"));
+        assertEq(helper, "⭐ the own id under the same key", "mainhand", saved.getString("as"));
         ESObject copy = root.copy();
         assertEq(helper, "⭐ a copy keeps them, the one that does not hold too", mounts, copy.preMounts());
         assertEq(helper, "and the own id", "mainhand", copy.preMountedAs());

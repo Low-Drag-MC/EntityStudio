@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateWire;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -27,6 +29,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -424,6 +427,34 @@ public final class ReplicatesSwitchGameTest {
                     helper, "back in", handle.replicating().contains(body.prop().replicatedState()));
         } finally {
             body.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A copy predicting its own mover takes none of what the server sends of it but whether it runs: the server
+     * switching off the mover a player drives reaches that player too.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPredictingCopyStillTakesItsSwitch(GameTestHelper helper) {
+        Pig server = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig copy = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
+        MovementComponent authority = MoverPrefabs.give(server, mover -> mover.setReplicated(true));
+        MovementComponent predicting = MoverPrefabs.give(copy, mover -> mover.setReplicated(true));
+        assertTrue(helper, "both move", authority != null && predicting != null);
+        try {
+            predicting.assumeRole(MovementRole.AUTONOMOUS);
+            assertTrue(helper, "predicting, it refuses the server's values", !predicting.acceptsState());
+            settle(server);
+            authority.setEnabled(false);
+            publish(server);
+            deliver(ESStateSync.queued(server), false, copy);
+            assertTrue(helper, "⭐ switched off all the same", !predicting.isEnabled());
+        } finally {
+            ESStateSync.flush(server.level());
+            server.discard();
+            copy.discard();
         }
         helper.succeed();
     }

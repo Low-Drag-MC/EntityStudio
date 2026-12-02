@@ -669,12 +669,18 @@ public final class ESEntityRuntime {
     /** The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked. */
     void build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
+        boolean flagsChanged = false;
 
         for (ESMount declared : mounts.mounts()) {
             ESMount mount = effective(declared);
             ESMount had = builtFrom.get(mount.id());
             if (mount.buildsLike(had)) {
-                continue; // already built from exactly this reference, changed the same way
+                // the same tree, worn another way: which mount describes the entity may have moved
+                if (mount.flags() != had.flags()) {
+                    builtFrom.put(mount.id(), mount);
+                    flagsChanged = true;
+                }
+                continue;
             }
             if (had != null) {
                 release(mount.id()); // repointed at a different prefab, or its values changed
@@ -719,6 +725,8 @@ public final class ESEntityRuntime {
         if (treesChanged) {
             ticking.clear();
             builtShape = Integer.MIN_VALUE;
+        }
+        if (treesChanged || flagsChanged) {
             // a tree is enabled before it joins the entity, and has left it before it is disabled: its movers and the
             // watchers in other mounts never met
             for (MoverWatcher watcher : findAll(MoverWatcher.class, new ArrayList<>(1))) {
@@ -844,6 +852,16 @@ public final class ESEntityRuntime {
         instanceTrees = instances.values().toArray(NO_TREES);
     }
 
+    private boolean releasingAll;
+
+    /**
+     * Whether every tree is being dropped at once ({@link #releaseAll}, a reload), in no particular order: a component
+     * of one leaving need not undo what it did to another, which goes too.
+     */
+    public boolean isReleasingAll() {
+        return releasingAll;
+    }
+
     /** Everything this entity was carrying, dropped — despawn, or the level going away. */
     void releaseAll() {
         if (!entity.level().isClientSide()) {
@@ -863,8 +881,13 @@ public final class ESEntityRuntime {
     }
 
     private void releaseTrees() {
-        for (String id : instances.keySet().toArray(EMPTY_IDS)) {
-            release(id);
+        releasingAll = true;
+        try {
+            for (String id : instances.keySet().toArray(EMPTY_IDS)) {
+                release(id);
+            }
+        } finally {
+            releasingAll = false;
         }
         retries.clear();
         failedFrom.clear();

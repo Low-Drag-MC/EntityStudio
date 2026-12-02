@@ -18,8 +18,8 @@ import org.jetbrains.annotations.Nullable;
  * lists and types its pin by ({@link EsEventNodes.GetMainVariable}). The variables of the Java updates it runs are among
  * them: the editor declares those on the blueprint.
  *
- * <p>Read off the compiled graph of whichever side has the asset, and cached by that tag's identity, so a re-save is
- * seen on the next ask.
+ * <p>Read off the variable list of the graph's IR, on whichever side has the asset, and cached by that tag's identity,
+ * so a re-save is seen on the next ask. A blueprint made in Java has no IR and lists nothing.
  */
 public final class BlueprintVariables {
 

@@ -1134,15 +1134,14 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * signature lives on {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer} only, so the two cannot disagree
      * about what "same signature" means. A layer whose Output Pose has nothing wired to it is declared but empty — one
      * of an interface the author has not filled — and linking leaves the call site to whatever ran it, rather than
-     * putting the reference pose there.
+     * putting the reference pose there. Empty compiles to the reference pose standing in (AnimGraphCompiler's
+     * {@code poseInput}), which no node an author wires produces.
      *
      * @implNote The emptiness is Unreal's {@code FAnimBlueprintFunction::bImplemented}: the function's root has no
      *           linked input ({@code AnimBlueprintGeneratedClass.cpp}), and {@code LinkAnimClassLayers} skips it.
      */
     public boolean implementsLayer(String layerName, String[] inputNames) {
         var declared = binding.graph().layer(layerName);
-        // an Output Pose with nothing wired into it compiles to the reference pose standing in (AnimGraphCompiler's
-        // poseInput); there is no node an author wires the reference pose with, so that is what "empty" looks like
         return declared != null
                 && declared.matches(IRLayer.of(layerName, inputNames))
                 && !(binding.graph().root(layerName) instanceof OutputPoseNode out

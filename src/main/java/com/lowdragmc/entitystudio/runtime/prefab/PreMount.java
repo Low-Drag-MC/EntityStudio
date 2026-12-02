@@ -9,7 +9,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * A prefab the editor puts on a body before the prefab it simulates, and how: one of a prefab's Pre-mounts
+ * A prefab a simulation puts on a body before the prefab it simulates, and how: one of a prefab's Pre-mounts
  * ({@link ESObject#preMounts()}). What a weapon needs under it to be tried — the built-in player it is held by.
  *
  * <p>Kept as typed, an empty reference or an id that is not one included: what holds is only decided where it is used
@@ -51,8 +51,8 @@ public record PreMount(String id, String prefab, int flags) {
     }
 
     /**
-     * The own-property key a prefab keeps its Pre-mounts and its own mount id under: one key, so a variant overrides
-     * and reverts them as one, as the dialog sets them.
+     * The own-property key a prefab keeps its Pre-mounts and its own mount id under: one key, so a variant marks,
+     * reverts and applies them together, as the dialog sets them.
      */
     public static final String KEY = "preMounts";
 

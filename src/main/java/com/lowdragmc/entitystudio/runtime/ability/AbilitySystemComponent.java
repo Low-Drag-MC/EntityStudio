@@ -402,7 +402,7 @@ public class AbilitySystemComponent extends ESComponent
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
 
-    /** How many attribute set grants hold each attribute they added; at none it goes. */
+    /** How many attribute set grants hold each attribute a grant added; at none it goes. */
     private final Map<String, Integer> grantedAttributeHolds = new HashMap<>(0);
 
     /** The authority's: how many {@link #grantAttributeSet} grants there are of each set, in the order they came. */
@@ -2130,7 +2130,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Takes back what {@link #giveAbilities} gave — Lyra's {@code TakeFromAbilitySystem}: each grant cleared, each
      * lasting effect it put on removed, then its attributes given back. An instant effect it put on happened and stays
-     * happened. On the side it was given on, as it was given.
+     * happened. On the authority: a client's handles hold nothing.
      */
     public void takeAbilitySet(AbilitySetHandles handles) {
         for (int handle : handles.abilities()) {
@@ -2186,9 +2186,11 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Gives back one {@link #grantAttributeSet}: each attribute it holds goes, with whatever modifies it, unless another
-     * grant still holds it.
+     * grant still holds it. An effect still on the body keeps none of what it did to one that went, should the
+     * attribute come back.
      *
-     * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}.
+     * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}; it drops the aggregator alike
+     *           ({@code CleanupAttributeAggregator}).
      */
     public void removeAttributeSet(AttributeGrant grant) {
         Integer grants = grantedAttributeSets.get(grant.set());
@@ -2219,7 +2221,7 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         if (!added.isEmpty()) {
-            setBasesAtLevel(added, true);
+            totals.forget(setBasesAtLevel(added, true));
             AttributeSets.installCeilings(attributes, isAuthority());
             markStateDirty();
         }
@@ -2227,7 +2229,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private void releaseAttributes(List<String> ids) {
-        boolean any = false;
+        List<String> removed = new ArrayList<>(0);
         for (String id : ids) {
             Integer holds = grantedAttributeHolds.get(id);
             if (holds == null) {
@@ -2237,11 +2239,17 @@ public class AbilitySystemComponent extends ESComponent
                 grantedAttributeHolds.put(id, holds - 1);
             } else {
                 grantedAttributeHolds.remove(id);
-                any |= attributes.remove(id);
+                if (attributes.remove(id)) {
+                    removed.add(id);
+                }
             }
         }
-        if (any) {
+        if (!removed.isEmpty()) {
             markStateDirty();
+            // a removed attribute tells no listener: what it pushed onto Minecraft's would stay
+            if (attributeBridgeInstalled) {
+                VanillaAttributeBridge.released(this, removed);
+            }
         }
     }
 

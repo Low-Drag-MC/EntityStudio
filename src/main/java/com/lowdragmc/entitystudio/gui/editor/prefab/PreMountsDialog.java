@@ -281,7 +281,7 @@ public final class PreMountsDialog {
         return plan(self, entries.stream().map(Entry::toMount).toList(), own, installed);
     }
 
-    /** How a prefab is worn when nobody says ({@code /es mount} without flags): its own Worn As. */
+    /** How a prefab is worn when nobody says, as {@code /es mount} without flags wears it. */
     private static int wornAsOf(String prefab, Set<ResourceLocation> installed) {
         ResourceLocation id = ResourceLocation.tryParse(prefab);
         if (id == null || !installed.contains(id)) {

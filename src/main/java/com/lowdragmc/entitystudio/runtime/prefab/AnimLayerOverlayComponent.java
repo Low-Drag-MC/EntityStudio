@@ -14,9 +14,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * layer back. Prefabs meant to be worn together keep to different layers; one meant to replace another goes on the
  * same mount, as a held item replaces the last.
  *
- * <p>Nothing is pushed into the blueprint: the blueprint gathers these itself
- * ({@code AnimationBlueprintComponent.gatherOverlayComponents}), on every side that has the mount, whatever order the
- * mounts arrive in. A server runs no graph, so there it is only listed ({@code linkedLayerRefs}), never linked. Which
+ * <p>The blueprint gathers these itself ({@code AnimationBlueprintComponent.gatherOverlayComponents}), on every side
+ * that has the mount, whatever order the mounts arrive in; this only tells it to look again. A server runs no graph, so there it is only listed ({@code linkedLayerRefs}), never linked. Which
  * blueprint, and whether it is switched on, the server sends once Replicates is ticked: changed there alone while it
  * is worn, the clients follow. Off by default like any component's, since the prefab already says both on every side.
  * Neither is saved — the prefab says what it is when it loads.

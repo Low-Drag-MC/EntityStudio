@@ -700,8 +700,8 @@ public abstract class ESStateField<T> {
 
     /**
      * A rotation in one int: two bits naming the quaternion's largest component, then the other three at ten bits each.
-     * The largest is rebuilt from the rest, made positive first since {@code q} and {@code -q} are the same turn, so
-     * the other three are at most √½ and ten bits put them within a third of a degree. Zero is kept exact, so an
+     * The largest is rebuilt from the rest, made positive first since {@code q} and {@code -q} are the same turn; being
+     * the largest, it leaves the other three at most √½, and ten bits put them within a third of a degree. Zero is kept exact, so an
      * object that has not turned comes back not turned.
      *
      * @implNote Unreal's {@code FQuat} net serialisation is the same smallest-three idea; its default for a moving

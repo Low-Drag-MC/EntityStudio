@@ -12,13 +12,16 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
  * nothing that walks components — ticking, drawing, the Inspector, saving the prefab — meets it.
  *
  * <p>Position and scale at 1/1024 of a block, the rotation in four bytes, each compared as sent: a change smaller than
- * that sends nothing, and an object that does not move costs nothing at all, since only a setter marks it.
+ * that sends nothing, and an object that does not move costs nothing but the sync's spot-check, since only a setter
+ * marks it.
  */
 public final class ESObjectState extends ESComponent {
 
     public static final String TYPE = "object_state";
 
-    /** A millimetre, near enough; a position within a prefab is a byte or two per axis at this. */
+    /**
+     * A millimetre, near enough, and a thousandth of the size; a position within a prefab is a byte or two per axis.
+     */
     private static final float QUANTUM = 1024f;
 
     ESObjectState(ESObject object) {

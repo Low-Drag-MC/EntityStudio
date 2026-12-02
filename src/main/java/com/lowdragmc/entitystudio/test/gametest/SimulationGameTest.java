@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettin
 import com.lowdragmc.entitystudio.mixin.ChunkMapAccessor;
 import com.lowdragmc.entitystudio.mixin.PersistentEntitySectionManagerAccessor;
 import com.lowdragmc.entitystudio.mixin.ServerLevelEntitiesAccessor;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
@@ -28,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
+import com.lowdragmc.entitystudio.runtime.simulation.PreMounts;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
@@ -2015,6 +2017,35 @@ public final class SimulationGameTest {
         ESObject brain = new ESObject("brain");
         brain.addComponent(new AIControllerComponent());
         assertTrue(helper, "a brain: living", Simulations.placedAlive(brain));
+        ESObject abilities = new ESObject("abilities");
+        abilities.addComponent(new AbilitySystemComponent());
+        assertTrue(helper, "abilities alone: living", Simulations.placedAlive(abilities));
+        helper.succeed();
+    }
+
+    /**
+     * Placed, the prefab's own mount id is used only when one of its Pre-mounts is the body: only then is one that is
+     * not an id said to be left out.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPlacedBodyMindsItsOwnIdOnlyUnderAnother(GameTestHelper helper) {
+        register();
+        ESObject hatted = new ESObject("Hatted");
+        hatted.setPreMounts(List.of(new PreMount("head", EMPTY.toString(), ESMountFlags.ADDITIVE)));
+        hatted.setPreMountedAs("not one ");
+        List<PreMounts.Issue> leftOut = new ArrayList<>();
+        Simulations.placed(HATTED, hatted, leftOut);
+        assertEq(helper, "⭐ the body itself: its own id unused, nothing said", List.of(), leftOut);
+        ESObject held = new ESObject("Held");
+        held.setPreMounts(List.of(new PreMount(ESMount.BODY, EMPTY.toString(), ESMountFlags.SKIN)));
+        held.setPreMountedAs("not one ");
+        Simulations.placed(HELD, held, leftOut);
+        assertEq(
+                helper,
+                "⭐ over another body: said",
+                List.of(new PreMounts.Issue(PreMounts.OWN, PreMounts.Problem.BAD_ID, "not one ")),
+                leftOut);
         helper.succeed();
     }
 

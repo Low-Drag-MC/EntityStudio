@@ -76,8 +76,8 @@ public final class AttributeContainer {
     }
 
     /**
-     * {@link #grant}, saying which attributes it added: what giving a set back for a while ({@link #remove}) has to take
-     * away, and nothing that was there before it.
+     * {@link #grant}, saying which attributes it added: what taking the set back again ({@link #remove}) may take away —
+     * never one that was there before it.
      */
     public List<String> grantNew(AttributeSetDef set) {
         if (set == null) {

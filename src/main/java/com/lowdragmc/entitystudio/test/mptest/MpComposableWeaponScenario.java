@@ -206,7 +206,7 @@ public class MpComposableWeaponScenario implements MPScenario {
         bothSee(s, "it at the server's value", entity -> bonus(entity) == 3f);
         s.server("and takes it back", sc -> AbilitySystems.of(sc.player(EsMpStage.DRIVER))
                 .removeAttributeSet(bonusGrant));
-        bothSee(s, "it go", entity -> Float.isNaN(bonus(entity)));
+        bothSee(s, "it go", entity -> lacks(entity, BONUS));
 
         s.server("the server alone moves, turns and hides the weapon's tassel", sc -> {
             ESObject tassel = tassel(sc.player(EsMpStage.DRIVER));
@@ -239,7 +239,7 @@ public class MpComposableWeaponScenario implements MPScenario {
         s.client(EsMpStage.WATCHER, "the watcher sees the stance go", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ unlinked here", ctx -> unlinksStance(driverSeenBy(ctx)))
                 .timeoutMs(10_000)
-                .waitUntil("⭐ and the ammunition", ctx -> Float.isNaN(ammo(driverSeenBy(ctx)))));
+                .waitUntil("⭐ and the ammunition", ctx -> lacks(driverSeenBy(ctx), AMMO)));
         s.client(EsMpStage.DRIVER, "and so does the driver", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ unlinked from its own body", ctx -> unlinksStance(self(ctx)))
                 .timeoutMs(10_000)
@@ -247,7 +247,7 @@ public class MpComposableWeaponScenario implements MPScenario {
                         "⭐ and its ability system lost the ability",
                         ctx -> AbilitySystems.of(self(ctx)) != null && thrust(AbilitySystems.of(self(ctx))) == null)
                 .timeoutMs(10_000)
-                .waitUntil("⭐ and the ammunition", ctx -> Float.isNaN(ammo(self(ctx)))));
+                .waitUntil("⭐ and the ammunition", ctx -> lacks(self(ctx), AMMO)));
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("undress the driver", sc -> {
@@ -383,6 +383,12 @@ public class MpComposableWeaponScenario implements MPScenario {
                 : Float.NaN;
     }
 
+    /** The body is here, and has not got {@code attribute}. */
+    private static boolean lacks(@Nullable Entity entity, String attribute) {
+        AbilitySystemComponent system = entity == null ? null : AbilitySystems.of(entity);
+        return system != null && !system.attributes().has(attribute);
+    }
+
     private static AnimLayerOverlayComponent overlay(Entity driver) {
         return ESEntityRuntime.instance(driver, HAND).root().getComponent(AnimLayerOverlayComponent.class);
     }
@@ -414,7 +420,8 @@ public class MpComposableWeaponScenario implements MPScenario {
         AnimationBlueprintComponent body = body(entity);
         return body != null
                 && !body.linkedLayerRefs().contains(STANCE)
-                && (body.instance() == null || body.instance().linkedImplementation(PlayerAnimLayers.IDLE) == null);
+                && body.instance() != null
+                && body.instance().linkedImplementation(PlayerAnimLayers.IDLE) == null;
     }
 
     private static boolean plays(@Nullable Entity entity) {

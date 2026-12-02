@@ -919,6 +919,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     }
 
     /**
+     * The fields a copy {@linkplain #acceptsState() refusing} the rest still takes: whether it runs. Predicting its
+     * values is not predicting its switch — the server turning off the mover a player drives must reach that player.
+     */
+    public final long takenWhileRefusing() {
+        return hasSwitch() ? 1L : 0L;
+    }
+
+    /**
      * A replicated message was just read into this component, and the server frame it is true at — client side,
      * straight after the read. For state a copy shows on the timeline watched bodies are drawn on
      * ({@code ProxyTimeline}) rather than when it arrives: a mover files the state under its frame and draws it when

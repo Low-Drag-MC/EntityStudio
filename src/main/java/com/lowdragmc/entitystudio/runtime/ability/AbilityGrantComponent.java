@@ -56,7 +56,7 @@ public class AbilityGrantComponent extends ESComponent {
     @ConfigList(configuratorMethod = "grantRow", addDefaultMethod = "newGrantRow", canReorder = false)
     private List<AbilityGrantRow> abilityRows = new ArrayList<>();
 
-    /** The component everything below was given to; null while nothing is. */
+    /** The component everything below is for, null while there is none; on a client nothing is given to it. */
     @Nullable
     private transient AbilitySystemComponent target;
 
@@ -119,7 +119,7 @@ public class AbilityGrantComponent extends ESComponent {
         }
     }
 
-    /** The component these grants are on now, or null. */
+    /** The component these grants are for now, or null — given to on the authority alone. */
     @Nullable
     public AbilitySystemComponent grantedTo() {
         return target;
@@ -244,14 +244,15 @@ public class AbilityGrantComponent extends ESComponent {
             return;
         }
         target = null;
-        // a body taken away took everything on it: a destroyed component no longer knows its side, and taking an
-        // effect off it would still run the effect's removal (cues, events) on a body that is gone
-        if (!system.isDestroyed()) {
-            for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
-                system.takeAbilitySet(handles);
-            }
+        // a body taken away takes everything on it: a destroyed component no longer knows its side, and taking an
+        // effect off it would still run the effect's removal (cues, events) on a body that is going. Given in reverse,
+        // so an ability ending can still reach the attributes it was given with
+        if (!goesToo(system)) {
             for (int handle : grantedAbilities) {
                 system.clearAbility(handle);
+            }
+            for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
+                system.takeAbilitySet(handles);
             }
             for (AbilitySystemComponent.AttributeGrant grant : grantedAttributes) {
                 system.removeAttributeSet(grant);
@@ -260,6 +261,19 @@ public class AbilityGrantComponent extends ESComponent {
         grantedSets.clear();
         grantedAbilities.clear();
         grantedAttributes.clear();
+    }
+
+    /** Whether {@code system} is being torn down too: its own tree, or the whole entity. */
+    private static boolean goesToo(AbilitySystemComponent system) {
+        if (system.isDestroyed()) {
+            return true;
+        }
+        PrefabInstance tree = system.owner() == null ? null : system.owner().tree();
+        if (tree == null || tree.isDestroyed()) {
+            return true;
+        }
+        ESEntityRuntime entity = tree.entity();
+        return entity != null && entity.isReleasingAll();
     }
 
     private static List<String> refs(List<AssetRef> refs) {

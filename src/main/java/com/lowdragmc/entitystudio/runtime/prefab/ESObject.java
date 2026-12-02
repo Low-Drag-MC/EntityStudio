@@ -342,10 +342,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Root-only, for the editor: the prefabs put on a body before this one when it is simulated, in order — what a
-     * weapon is tried on (the built-in player) — each under its own mount id and worn its own way. This one then goes
-     * on under {@link #preMountedAs()}. Nothing outside the editor reads it: a prefab worn in the game is worn on
-     * whatever it is put on.
+     * Root-only: the prefabs put on a body before this one when it is simulated, in order — what a weapon is tried on
+     * (the built-in player) — each under its own mount id and worn its own way. This one then goes on under
+     * {@link #preMountedAs()}. Only a simulation reads it: a prefab worn in the game is worn on whatever it is put on.
      */
     public List<PreMount> preMounts() {
         return preMounts;
@@ -356,7 +355,7 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Root-only, for the editor: the mount id this prefab goes on under when it is simulated ({@code mainhand} for a
+     * Root-only: the mount id this prefab goes on under when it is simulated ({@code mainhand} for a
      * weapon worn over {@link #preMounts()}); blank for the simulation's own.
      */
     public String preMountedAs() {

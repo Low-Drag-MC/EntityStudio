@@ -381,6 +381,20 @@ public final class VanillaAttributeBridge {
         }
     }
 
+    /** Ours off what {@code ids} drove, as {@code system} stops having them ({@code removeAttributeSet}). */
+    public static void released(AbilitySystemComponent system, Collection<String> ids) {
+        if (!(system.hostEntity() instanceof LivingEntity living)) {
+            return;
+        }
+        system.totals().forget(ids);
+        for (Link link : LINKS) {
+            AttributeInstance instance = living.getAttribute(link.theirs());
+            if (instance != null && ids.contains(link.ours()) && (link.unit() != Unit.TOTAL || system.isAuthority())) {
+                instance.removeModifier(ID);
+            }
+        }
+    }
+
     /**
      * Pushes every link from {@code attributes} onto {@code living} — the lasting effects on a body with no ability
      * system ({@code PlainBodyTarget}), whose bases are Minecraft's side as it stands ({@link #withoutOurs}).
