@@ -20,6 +20,7 @@ import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Our attributes, seen by Minecraft: for each pairing below one of our numbers drives one of Minecraft's, with no
@@ -105,14 +106,26 @@ public final class VanillaAttributeBridge {
      */
     public static final class Totals {
 
-        private final float[] agreed = new float[LINKS.size()];
+        /**
+         * Made the first time a body reconciles, not with the component: sizing it reads {@link #LINKS}, which are
+         * Minecraft's attributes, and an ability system is built where there are none (a unit test, a menu).
+         */
+        @Nullable
+        private float[] agreed;
 
-        public Totals() {
-            Arrays.fill(agreed, Float.NaN);
+        float[] agreed() {
+            if (agreed == null) {
+                agreed = new float[LINKS.size()];
+                Arrays.fill(agreed, Float.NaN);
+            }
+            return agreed;
         }
 
         /** Our bases of {@code ids} were set afresh — the sets', a level's — and hold none of Minecraft's side now. */
         public void forget(Collection<String> ids) {
+            if (agreed == null) {
+                return;
+            }
             for (int i = 0; i < agreed.length; i++) {
                 if (ids.contains(LINKS.get(i).ours())) {
                     agreed[i] = Float.NaN;
@@ -390,7 +403,7 @@ public final class VanillaAttributeBridge {
      */
     public static void reconcileTotals(AbilitySystemComponent system, LivingEntity living) {
         AttributeContainer attributes = system.attributes();
-        float[] agreed = system.totals().agreed;
+        float[] agreed = system.totals().agreed();
         for (int i = 0; i < LINKS.size(); i++) {
             Link link = LINKS.get(i);
             if (link.unit() != Unit.TOTAL || !attributes.has(link.ours())) {
