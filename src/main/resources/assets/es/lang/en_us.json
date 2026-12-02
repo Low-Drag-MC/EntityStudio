@@ -2773,7 +2773,7 @@
   "es.effect.amplifier": "Amplifier",
   "es.effect.amplifier.tips": "The mob effect's level, counted from 0 as vanilla counts them.",
   "es.effect.damage_type": "Damage Type",
-  "es.effect.damage_type.tips": "The Minecraft damage type this effect's damage is dealt as, each tick of a periodic one included: a registered id such as minecraft:magic or es:burning. Its tags decide what Minecraft does with the hit: whether armour reduces it, whether fire resistance refuses it, the death message. The applier is still the attacker. Empty: the applier's own kind of attack, a player's or a mob's.",
+  "es.effect.damage_type.tips": "The Minecraft damage type this effect's damage is dealt as, each tick of a periodic one included: a registered id such as minecraft:magic or es:burning. Its tags decide what Minecraft does with the hit: whether armour reduces it, whether fire resistance refuses it, the death message. The applier is still the attacker. Empty: the applier's own kind of attack, a player's or a mob's; with neither, a plain hit that armour still reduces.",
   "es.effect.stacking": "Stacking",
   "es.effect.stacking.tips": "What a second application does to one that is already here. The default is that there is no such thing - every application is its own instance, and five poisons are five poisons.",
   "es.effect.stacking_type": "Stack",

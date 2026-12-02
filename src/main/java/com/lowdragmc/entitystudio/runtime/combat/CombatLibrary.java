@@ -110,8 +110,8 @@ public final class CombatLibrary {
      *                        effect's, which a formula has already mitigated
      * @param eventInstigator who is responsible; unwired, this body — or, answering its own swing, the swing's attacker
      * @param damageCauser    what did it — a thrown axe; unwired, the instigator
-     * @param damageType      a registered damage type id ({@code minecraft:magic}); empty picks player, mob or generic
-     *                        from the instigator
+     * @param damageType      a registered damage type id ({@code minecraft:magic}); empty picks a player's or a mob's
+     *                        attack from the instigator, otherwise a plain hit that armour still reduces
      * @param knockback       a push on top of the damage's own, given only when some damage got through: taking damage
      *                        already pushes about 0.4 away from the attacker in vanilla, unless the damage type is
      *                        tagged {@code minecraft:no_knockback}

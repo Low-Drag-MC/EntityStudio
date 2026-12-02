@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -44,7 +45,7 @@ import org.joml.Vector3f;
  *
  * <p>The damage type is Minecraft's own registry ({@code minecraft:magic}, a mod's), not a class as in Unreal:
  * data-driven, and every vanilla rule already reads its tags ({@code bypasses_armor} …). Empty picks the attacker's own
- * kind — a player's {@code player_attack}, a mob's {@code mob_attack}, otherwise {@code generic}.
+ * kind — a player's {@code player_attack}, a mob's {@code mob_attack}, otherwise {@link #GENERIC}.
  *
  * <p>Server only, as Unreal's are {@code BlueprintAuthorityOnly}: health is the server's, and a call on a client is
  * said once and does nothing.
@@ -53,6 +54,14 @@ public final class EsDamage {
 
     /** Unreal's nudge when a blast goes off exactly on a part's centre (0.01 cm), so the trace has a length. */
     private static final double NUDGE = 1.0E-4;
+
+    /**
+     * What an empty damage type is when no living body dealt the hit — one a body put on itself, a trap's, nobody's.
+     * Not {@code minecraft:generic}: that one is tagged {@code bypasses_armor}, so who applied an effect decided whether
+     * armour counted. Data in {@code data/es/damage_type}, with vanilla's generic death message.
+     */
+    public static final ResourceKey<DamageType> GENERIC = ResourceKey.create(
+            Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "generic"));
 
     private EsDamage() {}
 
@@ -81,7 +90,7 @@ public final class EsDamage {
         }
         ResourceKey<DamageType> own = attacker instanceof Player
                 ? DamageTypes.PLAYER_ATTACK
-                : attacker instanceof LivingEntity ? DamageTypes.MOB_ATTACK : DamageTypes.GENERIC;
+                : attacker instanceof LivingEntity ? DamageTypes.MOB_ATTACK : GENERIC;
         return registry.getHolderOrThrow(own);
     }
 
