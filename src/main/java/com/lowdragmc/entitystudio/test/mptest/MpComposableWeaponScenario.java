@@ -122,10 +122,8 @@ public class MpComposableWeaponScenario implements MPScenario {
         s.server("dress the driver: the built-in player, then the weapon beside it", sc -> {
             EsMpStage.resetDriver(sc);
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
-            // worn with CONTROL as well as skin: a server call from the driver (its ability's activation) is only
-            // taken from a mount with CONTROL (ESRpc), and es:player is a skin. Which way that is settled is open
-            // (doc 76 §9.12); this scenario wears it so until then, so the rest of the path is under test
-            EsMpStage.mount(sc, BODY, PlayerPrefab.ID, "control+hide_host_render");
+            // as a skin, as DefaultPlayerBody wears it: the driver's activation reaches its ability system all the same
+            EsMpStage.mount(sc, BODY, PlayerPrefab.ID, "skin");
             EsMpStage.mount(sc, HAND, WEAPON, "additive");
         });
         s.serverWaitUntil("⭐ the server gave the weapon's ability to the body's ability system", sc -> {
