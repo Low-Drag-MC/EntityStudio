@@ -106,8 +106,8 @@ public final class CombatLibrary {
      * server run).
      *
      * @param damagedActor    who to hurt; unwired, the other side of the hit this run is answering
-     * @param baseDamage      the author's raw number: Minecraft's armour and enchantments apply to it, unlike an
-     *                        effect's, which a formula has already mitigated
+     * @param baseDamage      the author's raw number: Minecraft's armour, resistance and enchantments reduce it, as they
+     *                        reduce an effect's, and the target's damage taken multiplies it
      * @param eventInstigator who is responsible; unwired, this body — or, answering its own swing, the swing's attacker
      * @param damageCauser    what did it — a thrown axe; unwired, the instigator
      * @param damageType      a registered damage type id ({@code minecraft:magic}); empty picks a player's or a mob's

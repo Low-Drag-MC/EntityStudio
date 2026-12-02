@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.Holder;
-import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -31,7 +30,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A throwaway {@link EffectComponent.EffectTarget} over a vanilla {@code LivingEntity}: its attributes are read out
  * of Minecraft's — armour, toughness, health, attack damage — so a damage formula that captures {@code es:armor} off
- * the target gets the zombie's real armour, and the answer goes back out through {@code hurt()}.
+ * the target gets the zombie's real armour, and the answer goes back out through {@code hurt()}, where Minecraft's
+ * armour reduces it as it reduces any hit on any body.
  *
  * <p>Two lifetimes. {@link #of} builds the throwaway one, for an instant hit. {@link #parked} builds the one
  * {@link PlainBodyEffects} keeps and ticks, because a duration needs an active list, a clock and somewhere to live.
@@ -79,24 +79,6 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         seed(AttributeSets.ARMOR_TOUGHNESS, read(Attributes.ARMOR_TOUGHNESS));
         seed(AttributeSets.ATTACK_POWER, read(Attributes.ATTACK_DAMAGE));
         seed(AttributeSets.KNOCKBACK_RESISTANCE, read(Attributes.KNOCKBACK_RESISTANCE));
-    }
-
-    /**
-     * Whether this hit is one we worked out ourselves, on a body with no ability system.
-     *
-     * <p>Minecraft's mitigations stand down for it because this class seeded the formula with Minecraft's own numbers.
-     * A zombie's {@code es:armor} is its real armour value, read out of its attribute map a moment ago — so a formula
-     * that captured it has already taken the armour off, and letting {@code actuallyHurt} take it off again reduces
-     * the same hit twice. Measured: nine damage against three armour came out as 5.856 instead of 6.
-     *
-     * <p>On a body that has an ability system this is a choice rather than a bug — both armour systems are on by
-     * default and {@code es:vanilla_armor} is the dial that turns Minecraft's off. A plain body has no dials, so the
-     * framework has to pick, and the only defensible pick is "the formula that just ran with your numbers is the
-     * answer".
-     */
-    public static boolean isOurComputedHit(@Nullable DamageSource source) {
-        // one marker for the whole project, on the source itself — see EsDamageSource#computed
-        return EsDamage.isComputed(source);
     }
 
     /** @return null when there is no plain body here — it is one of ours, or not alive */

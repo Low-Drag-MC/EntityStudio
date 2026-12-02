@@ -1,12 +1,11 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 
 /**
- * The effects a project gets without authoring one — the defaults the vanilla takeover uses when the author has not
- * named an asset. Real {@link EffectDef}s rather than a special case in the bridge, so an incoming hit has one shape
- * whether it came from here or from a file.
+ * The effects a project gets without authoring one — the incoming damage and healing effects a body with an ability
+ * system runs when the author has not named an asset. Real {@link EffectDef}s rather than a special case in the bridge,
+ * so an incoming hit has one shape whether it came from here or from a file.
  */
 public final class BuiltInEffects {
 
@@ -16,9 +15,10 @@ public final class BuiltInEffects {
     public static final String INCOMING_HEALING = "es:incoming_healing";
 
     /**
-     * What the two are, as asset tags: every one of Minecraft's own hits and heals on a body with an ability
-     * system is one of these applied, and everything that hears effects applied hears them — a Wait Gameplay Effect
-     * Applied with no filter finishes on a regeneration tick. These are what it filters them out by.
+     * What a hit or heal our own code did not make is, as an asset tag of that one application of the incoming effect
+     * (a dynamic asset tag, whichever effect it is): every hit and heal on a body with an ability system is its incoming
+     * effect applied, and everything that hears effects applied hears them — a Wait Gameplay Effect Applied with no
+     * filter finishes on a regeneration tick. These are what it filters Minecraft's out by.
      *
      * <p>Under {@code effect.damage} and {@code effect.healing}: Minecraft's fall, lava or arrow is damage like any
      * other to a query that asks for damage — an immunity to {@code effect.damage} takes them too.
@@ -29,16 +29,14 @@ public final class BuiltInEffects {
 
     private static final EffectDef DAMAGE = EffectDef.builder(INCOMING_DAMAGE)
             .execution(IncomingDamageExecution.ID)
-            .component(new EffectComponents.AssetTags(GameplayTagContainer.of(VANILLA_DAMAGE)))
             .build();
     private static final EffectDef HEALING = EffectDef.builder(INCOMING_HEALING)
             .execution(IncomingHealingExecution.ID)
-            .component(new EffectComponents.AssetTags(GameplayTagContainer.of(VANILLA_HEALING)))
             .build();
 
     private BuiltInEffects() {}
 
-    /** Minecraft's number, routed through the effect system and otherwise unchanged. */
+    /** The hit's number, routed through the effect system and otherwise unchanged. */
     public static EffectDef incomingDamage() {
         return DAMAGE;
     }

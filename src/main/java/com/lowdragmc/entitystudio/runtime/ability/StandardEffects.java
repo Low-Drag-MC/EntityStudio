@@ -378,8 +378,8 @@ public final class StandardEffects {
 
     /**
      * Damage every second for {@code data.duration} — {@code data.damage} a tick, 1 when the applier passes none. Into
-     * the damage meta attribute rather than through the damage formula: a tick of one against flat armour would be
-     * nothing at all; a hurt it still is, with its attacker, its flash and its events.
+     * the damage meta attribute rather than through the damage formula: the formula would read the applier's attack
+     * power when no number is passed; a hurt it still is, with its attacker, its flash and its events.
      *
      * <p>The first tick as it lands, so it does not look like nothing happened for a second, then one every second up to
      * and including the one it runs out on: four seconds of burning bite five times, six of poison seven.

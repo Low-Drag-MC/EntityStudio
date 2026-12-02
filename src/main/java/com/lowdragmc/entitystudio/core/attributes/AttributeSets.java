@@ -81,6 +81,12 @@ public final class AttributeSets {
     public static final String KNOCKBACK_RESISTANCE = "es:knockback_resistance";
     /** Attacks per second. Minecraft's own unit for this one. */
     public static final String ATTACK_SPEED = "es:attack_speed";
+    /**
+     * A multiplier on every hit the body takes — an effect's, a script's, Minecraft's — after armour, resistance and
+     * enchantments and before absorption hearts: 1.5 takes half as much again, 0 nothing. Where a vulnerability or a
+     * damage reduction goes, as it scales what got through the armour rather than what the armour works on.
+     */
+    public static final String DAMAGE_TAKEN = "es:damage_taken";
 
     /**
      * Meta: how much damage is being dealt inside one execution — never stored, never sent, never modifiable by a
@@ -161,6 +167,7 @@ public final class AttributeSets {
                 AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
                 AttributeDef.atLeast(MOVE_SPEED, 1f, 0f),
                 AttributeDef.atLeast(JUMP_HEIGHT_SCALE, 1f, 0f),
+                AttributeDef.atLeast(DAMAGE_TAKEN, 1f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));
         register(AttributeSetDef.of(

@@ -304,9 +304,13 @@ public final class EsGameplayTags {
     // ---- what an effect is ----
 
     public static final GameplayTag EFFECT_DAMAGE = tag("effect.damage", "Deals damage");
-    /** Every one of Minecraft's own hits, as the effect it arrives through. Written by the framework. */
+    /**
+     * Every hit our own code did not deal, on the incoming damage effect it arrives through, whichever effect that is.
+     * Written by the framework.
+     */
     public static final GameplayTag EFFECT_DAMAGE_VANILLA = tag(
-            BuiltInEffects.VANILLA_DAMAGE, "Minecraft's own hit, as the effect a body with an ability system takes");
+            BuiltInEffects.VANILLA_DAMAGE,
+            "A hit no effect or script dealt, on the incoming damage effect a body with an ability system takes");
 
     public static final GameplayTag EFFECT_DAMAGE_UNBLOCKABLE =
             tag("effect.damage.unblockable", "Damage a guard does not stop");

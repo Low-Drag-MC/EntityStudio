@@ -2,8 +2,12 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.lang.ref.WeakReference;
@@ -28,34 +32,34 @@ import org.jetbrains.annotations.Nullable;
  * Minecraft's damage sequence, as numbers the ability system owns — the other direction from
  * {@code AbilitySystemComponent#damage}, and what makes the framework the authority rather than one more participant.
  *
- * <p>Every behaviour is scaled, not switched: each of Minecraft's mitigations is multiplied by a {@link VanillaRule}'s
- * attribute — one is "as Minecraft does it" (the default), zero is "it does not happen", anything else a dial an effect
- * can turn (see {@link VanillaRule}).
- *
- * <p>The sequence, and where each dial lands — from {@code DamageContainer}'s class note, checked against
- * {@code LivingEntity} (1.21.1 / NeoForge 21.1.219):
+ * <p>One sequence for every hit on a living body, whoever dealt it — an effect's, a script's, Minecraft's — and
+ * whether the body has an ability system or not:
  *
  * <ol>
- *   <li>{@code hurt()} → {@code isInvulnerableTo}</li>
- *   <li>{@link LivingIncomingDamageEvent} — cancellable, the amount is writable, and the only point early enough to
- *       reach the reductions that come later. Everything this class does to the numbers is registered here.</li>
+ *   <li>{@code hurt()}: difficulty scaling (a player's), {@code isInvulnerableTo}</li>
+ *   <li>{@link LivingIncomingDamageEvent} — cancellable, the amount writable, and the only point early enough to reach
+ *       the reductions that come later. Refused here: a teammate's ({@code TeamDamageGate}), an invulnerable body's
+ *       ({@link #onIncomingDamageInvulnerable}); then On Damage Incoming's Set Damage / Cancel
+ *       ({@link #onIncomingDamageEvents}); then {@code es:vanilla_damage_taken} on a hit our own code did not deal, and
+ *       every mitigation's dial registered ({@link #onIncomingDamage})</li>
  *   <li>{@link LivingShieldBlockEvent}</li>
- *   <li>armour → enchantments → mob effects, each via {@code setReduction}</li>
- *   <li>{@link LivingDamageEvent.Pre} — the last word on the number, but too late to reach armour</li>
+ *   <li>armour → mob effects → enchantments, each via {@code setReduction} — the armour is the body's one armour
+ *       number ({@code es:armor}, {@code VanillaAttributeBridge.Unit.TOTAL}), counted here and nowhere else</li>
+ *   <li>{@link LivingDamageEvent.Pre}: {@code es:damage_taken}, then the body's Incoming Damage Effect
+ *       ({@link #onDamagePre})</li>
  *   <li>absorption, then health, then {@link LivingDamageEvent.Post}</li>
  * </ol>
  *
- * <p>The mechanism is {@link DamageContainer#addModifier}: vanilla runs every registered function over its own
- * reduction before subtracting it, so {@code (c, r) -> r * factor} scales that one mitigation — no mixin, and other
- * mods' functions still run.
- *
- * <p>The factor is read when the reduction happens, not when it is registered: the lambdas capture the component, as
+ * <p>Every mitigation is scaled, not switched: each is multiplied by a {@link VanillaRule}'s attribute — one is "as
+ * Minecraft does it" (the default), zero is "it does not happen", anything else a dial an effect can turn. The
+ * mechanism is {@link DamageContainer#addModifier}: vanilla runs every registered function over its own reduction before
+ * subtracting it, so {@code (c, r) -> r * factor} scales that one mitigation — no mixin, and other mods' functions still
+ * run. The factor is read when the reduction happens, not when it is registered: the lambdas capture the component, as
  * the body may be handed an effect between this event and {@code actuallyHurt} (a shield that broke, a retaliation).
  *
- * <p>Re-entrancy: our own damage path calls {@code hurt()} with a number an execution already worked out, which
- * lands back here. Its {@link DamageSource} — an {@link EsDamageSource} marked computed
- * ({@code AbilitySystemComponent#isOwnComputedHit}) — says so, and it is left alone; otherwise the victim's
- * mitigations would come off twice.
+ * <p>An effect's damage is the raw number its formula worked out ({@code DamageExecution} takes no armour off), so it
+ * goes through all of this like any other hit — the sequence never has to tell one of ours from Minecraft's, except for
+ * {@code es:vanilla_damage_taken}, which is Minecraft's hits' dial alone.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaDamageBridge {
@@ -84,7 +88,8 @@ public final class VanillaDamageBridge {
      * A body holding {@code state.invulnerable} takes no hit — Lyra's {@code Gameplay.DamageImmunity}, which its health
      * set reads before the damage lands. Every hit, an effect's included (an effect's damage reaches the body through
      * {@code hurt()} too), except one that goes through invulnerability as Minecraft's own creative mode lets it: the
-     * void, {@code /kill}. {@link EventPriority#HIGH}: refused before anything is told of it or works its number out.
+     * void, {@code /kill}. A body with no ability system holds it from a lasting effect parked on it
+     * ({@link BodyTags}). {@link EventPriority#HIGH}: refused before anything is told of it or works its number out.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void onIncomingDamageInvulnerable(LivingIncomingDamageEvent event) {
@@ -92,7 +97,10 @@ public final class VanillaDamageBridge {
             return;
         }
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
-        if (system != null && system.isAuthority() && system.hasTag(EsGameplayTags.STATE_INVULNERABLE)) {
+        if (system != null && !system.isAuthority()) {
+            return;
+        }
+        if (BodyTags.has(event.getEntity(), EsGameplayTags.STATE_INVULNERABLE)) {
             event.setCanceled(true);
         }
     }
@@ -102,8 +110,8 @@ public final class VanillaDamageBridge {
      *
      * <p>A separate handler from {@link #onIncomingDamage}, at NORMAL priority, so the refusal is decided before the LOW
      * one mitigates a hit about to be cancelled, and a body with no ability system is still told (a hit reaction is not
-     * a GAS feature). Before the formula too, so a headshot's doubled blow is what the formula and the armour work on —
-     * see {@link DamageEvents}.
+     * a GAS feature). Before the armour, so a headshot's doubled blow is what the armour works on — for every hit, an
+     * effect's included: its formula worked out the raw number and took no armour off — see {@link DamageEvents}.
      */
     @SubscribeEvent
     public static void onIncomingDamageEvents(LivingIncomingDamageEvent event) {
@@ -117,35 +125,26 @@ public final class VanillaDamageBridge {
     }
 
     /**
-     * {@link EventPriority#LOW}, so mods that merely adjust the incoming number have spoken before the author's
-     * formula, which is the last word on what a hit is worth.
+     * The body's dials on Minecraft's mitigations, for every hit — how much of Minecraft's armour applies is the
+     * body's, not the hit's — and {@code es:vanilla_damage_taken} on a hit our own code did not deal, before the armour
+     * works on it. {@link EventPriority#LOW}, so mods that merely adjust the incoming number have spoken first.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
         DamageContainer container = event.getContainer();
         AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
         if (system == null || !system.isAuthority()) {
-            // if we worked this hit out, the formula already took this body's mitigations off
-            // (PlainBodyTarget#isOurComputedHit)
-            if (PlainBodyTarget.isOurComputedHit(container.getSource())) {
-                standDown(container);
-            }
             return;
         }
-
-        // scaled for every hit, ours included: how much of Minecraft's armour applies is the body's, not the hit's
         scale(container, DamageContainer.Reduction.ARMOR, system, VanillaRule.ARMOR);
         scale(container, DamageContainer.Reduction.ENCHANTMENTS, system, VanillaRule.PROTECTION);
         scale(container, DamageContainer.Reduction.MOB_EFFECTS, system, VanillaRule.RESISTANCE);
         scale(container, DamageContainer.Reduction.ABSORPTION, system, VanillaRule.ABSORPTION);
         container.setPostAttackInvulnerabilityTicks(
                 Math.max(0, Math.round(system.vanillaFactor(VanillaRule.HURT_COOLDOWN))));
-
-        if (system.isOwnComputedHit(container.getSource())) {
-            return;
+        if (!(container.getSource() instanceof EsDamageSource)) {
+            container.setNewDamage(container.getNewDamage() * system.vanillaFactor(VanillaRule.DAMAGE_TAKEN));
         }
-        float raw = container.getNewDamage() * system.vanillaFactor(VanillaRule.DAMAGE_TAKEN);
-        container.setNewDamage(system.incomingDamage(container.getSource().getEntity(), raw));
     }
 
     private static void scale(
@@ -156,11 +155,36 @@ public final class VanillaDamageBridge {
         container.addModifier(reduction, (c, amount) -> amount * system.vanillaFactor(rule));
     }
 
-    /** Every reduction off, for a hit whose number is already the answer. */
-    private static void standDown(DamageContainer container) {
-        for (DamageContainer.Reduction reduction : DamageContainer.Reduction.values()) {
-            container.addModifier(reduction, (c, amount) -> 0f);
+    /**
+     * What got through the armour, resistance and enchantments, then: × {@code es:damage_taken}, and then the body's
+     * Incoming Damage Effect — every hit, before absorption hearts. A body with no ability system has its
+     * {@code es:damage_taken} from a lasting effect parked on it, and no incoming effect. {@link EventPriority#LOW}, so
+     * a mod's own change to the number is what these work on.
+     */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onDamagePre(LivingDamageEvent.Pre event) {
+        LivingEntity body = event.getEntity();
+        if (body.level().isClientSide()) {
+            return;
         }
+        AbilitySystemComponent system = AbilitySystems.of(body);
+        if (system != null) {
+            if (!system.isAuthority()) {
+                return;
+            }
+            float taken = event.getNewDamage() * damageTaken(system.attributes());
+            event.setNewDamage(system.incomingDamage(event.getSource(), taken));
+            return;
+        }
+        PlainBodyTarget parked = PlainBodyEffects.of(body);
+        if (parked != null) {
+            event.setNewDamage(event.getNewDamage() * damageTaken(parked.attributes()));
+        }
+    }
+
+    /** {@code es:damage_taken}, one for a body that has not got it. */
+    public static float damageTaken(AttributeContainer attributes) {
+        return attributes.has(AttributeSets.DAMAGE_TAKEN) ? attributes.current(AttributeSets.DAMAGE_TAKEN) : 1f;
     }
 
     /**

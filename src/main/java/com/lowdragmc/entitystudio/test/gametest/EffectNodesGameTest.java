@@ -22,7 +22,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
-import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -345,41 +344,6 @@ public class EffectNodesGameTest {
                 "and the next one is the world's again",
                 "VANILLA",
                 f.script.runner().variable("lastOrigin"));
-        helper.succeed();
-    }
-
-    /**
-     * <b>"Already computed" is about ONE hit, and it is on the hit.</b>
-     *
-     * <p>A formula that has read this body's own armour hands Minecraft a final number, and the
-     * incoming pipeline must let that one through untouched or the mitigations come off twice (nine
-     * damage against three armour arrived as 5.856 instead of 6). Other damage — thorns reflected from
-     * inside that {@code hurt()}, a graph hitting a third body — has been computed by nobody.
-     *
-     * <p>And the level's {@code generic()} source is one shared instance: the per-thread context this
-     * replaced compared sources by identity, so any generic damage arriving while ours was open — a
-     * {@code /kill}, another mod's — was waved through as ours (doc 41 §2.4).
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void onlyTheHitWeComputedCountsAsComputed(GameTestHelper helper) {
-        Fixture f = fixture(helper, damageScript(false));
-        var generic = f.pig.level().damageSources().generic();
-        var ours = EsDamageSource.builder(generic.typeHolder())
-                .origin(EsDamageSource.Origin.EFFECT)
-                .computed(true)
-                .build();
-
-        assertTrue(helper, "the hit we worked out is let through untouched", EsDamage.isComputed(ours));
-        assertTrue(
-                helper,
-                "⚠️ and the level's own generic() is not, though it is the same type",
-                !EsDamage.isComputed(generic));
-        assertTrue(
-                helper,
-                "nor a hit of ours nobody worked out — Apply Damage's raw number",
-                !EsDamage.isComputed(
-                        EsDamageSource.builder(generic.typeHolder()).build()));
         helper.succeed();
     }
 

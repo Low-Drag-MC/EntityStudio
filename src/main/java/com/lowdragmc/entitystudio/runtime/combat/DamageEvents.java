@@ -35,9 +35,11 @@ import org.jetbrains.annotations.Nullable;
  * single one would make a reaction that plays a sound either fire for damage that was then cancelled, or arrive too
  * late to stop anything.
  *
- * <p>Changing the amount is not a second armour. A body's own formula ({@code incomingDamage}) and Minecraft's
- * mitigations still work on whatever arrives, later in the same sequence; what an incoming listener changes is what
- * arrives — a headshot doubles the blow, the armour then takes its share of the doubled one.
+ * <p>Changing the amount is not a second armour. Minecraft's mitigations, {@code es:damage_taken} and a body's own
+ * incoming effect ({@code incomingDamage}) still work on whatever arrives, later in the same sequence; what an incoming
+ * listener changes is what arrives — a headshot doubles the blow, the armour then takes its share of the doubled one.
+ * The same for every hit: an effect's formula has worked out the raw number before it arrives here and taken no armour
+ * off it.
  *
  * <p>Where the hit is: on the {@link DamageSource} ({@link EsDamageSource}) for ours, and remembered from vanilla's
  * own aiming for an arrow or a player's swing — {@link EsDamage#hitOf} reads both. The rest of the world listens on
@@ -168,8 +170,8 @@ public final class DamageEvents {
         /**
          * Changes the damage being offered: a headshot doubling the blow, a guard halving it.
          *
-         * <p>Not a second armour: this body's own formula and Minecraft's mitigations still work on the new number,
-         * after this. Never below zero — a negative blow would heal.
+         * <p>Not a second armour: Minecraft's mitigations, this body's damage taken and its own incoming effect still
+         * work on the new number, after this. Never below zero — a negative blow would heal.
          *
          * @param amount what arrives instead. Read the entry's Amount to scale it
          */

@@ -456,8 +456,8 @@ public class AbilitySystemComponent extends ESComponent
     private final VanillaAttributeBridge.Totals totals = new VanillaAttributeBridge.Totals();
 
     /**
-     * The effect every hit on this body is run through, or empty to leave Minecraft's number as
-     * Minecraft worked it out.
+     * The effect every hit on this body is run through, ours and Minecraft's, once the armour has had it
+     * ({@link #incomingDamage}) — or empty to leave the number as it is.
      */
     @Configurable(
             name = "es.ability_system.incoming_damage_effect",
@@ -6555,9 +6555,9 @@ public class AbilitySystemComponent extends ESComponent
      * new lasting one, a stack; after the effects it brought with it. Where the application is made — never for a
      * client's copy of the authority's, as in Unreal.
      *
-     * <p>Minecraft's own hits and heals are applications too
-     * ({@link com.lowdragmc.entitystudio.core.effects.BuiltInEffects}), with the asset tag {@code effect.damage.vanilla}
-     * or {@code effect.healing.vanilla}.
+     * <p>Every hit is an application too, of the body's incoming damage effect ({@link #incomingDamage}), and so is every
+     * heal of Minecraft's; one our own code did not make carries the asset tag {@code effect.damage.vanilla} or
+     * {@code effect.healing.vanilla}.
      */
     public MulticastDelegate<EffectApplied> onGameplayEffectAppliedToSelf() {
         return appliedToSelf;
@@ -7600,9 +7600,9 @@ public class AbilitySystemComponent extends ESComponent
         // poison ticking faster than twice a second is silently eaten. doc 33 §4.7: zeroing the timer is our answer in
         // place of a bypassCooldown flag, as the Apply Damage node does
         living.invulnerableTime = 0;
-        // this number is final: an execution already weighed attacker, victim and armour, so the incoming-damage
-        // bridge must let it through rather than subtract armour again. The source says so itself (computed), and
-        // carries the effect, its origin and the hit on this body that applied it, if any
+        // the formula's raw number: Minecraft's armour, resistance and enchantments reduce it inside hurt(), once, as
+        // they reduce every hit (VanillaDamageBridge). The source carries the effect, its origin and the hit on this
+        // body that applied it, if any
         EsDamage.deal(living, amount, EsDamage.effectSource(living, spec, null));
         mirrorVanillaHealth(living);
     }
@@ -7726,18 +7726,11 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- taking Minecraft's damage sequence over (doc 33 §18) ---------------------------------
 
-    /** The same for healing, where there is no source object to be identified by. */
-    private boolean computedHeal;
-
     /**
-     * @return whether {@code source} carries a number some effect pipeline has already worked out — this
-     *         component's or any other's: the marker is on the source ({@link EsDamage#isComputed}). The incoming
-     *         pipeline must then let it through untouched.
+     * Whether this component is delivering a heal an effect worked out — a heal has no source object to say so, as a
+     * hit's {@link EsDamageSource} does.
      */
-    public boolean isOwnComputedHit(DamageSource source) {
-        // one marker for the whole project, on the source itself — see EsDamageSource
-        return EsDamage.isComputed(source);
-    }
+    private boolean computedHeal;
 
     /** @return whether this component is in the middle of delivering a heal it already worked out */
     public boolean isOwnComputedHeal() {
@@ -7787,14 +7780,25 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * What an incoming hit is worth, according to this body's own effect. Run with a
-     * {@linkplain ActiveEffects#applyInto sink}: Minecraft is already inside {@code hurt()}, so the effect does
-     * everything except move the health, and the number comes back for the {@code DamageContainer}.
+     * What an incoming hit is worth, according to this body's own effect — every hit, ours and Minecraft's, once the
+     * armour, resistance and enchantments and {@code es:damage_taken} have had it ({@link VanillaDamageBridge#onDamagePre}),
+     * before absorption hearts. Run with a {@linkplain ActiveEffects#applyInto sink}: Minecraft is already inside
+     * {@code hurt()}, so the effect does everything except move the health, and the number comes back for the
+     * {@code DamageContainer}.
      *
-     * @param raw what Minecraft says the hit is worth before this body has had a say
+     * <p>A hit our own code did not deal — {@code source} no {@link EsDamageSource} — carries
+     * {@link BuiltInEffects#VANILLA_DAMAGE} as an asset tag of this one application, whatever the effect is: a
+     * listener can tell a zombie's punch from a sword's effect under an effect the author named too.
+     *
+     * @param raw what the hit is worth before this body's effect has had a say
      * @return what it is worth after; {@code raw} unchanged when there is no usable effect
      */
-    public float incomingDamage(@Nullable Entity attacker, float raw) {
+    public float incomingDamage(@Nullable DamageSource source, float raw) {
+        return incomingDamage(source == null ? null : source.getEntity(), raw, !(source instanceof EsDamageSource));
+    }
+
+    /** The same, for a hit with no {@code DamageSource} — an effect's on a body that is not living. */
+    private float incomingDamage(@Nullable Entity attacker, float raw, boolean vanilla) {
         return runIncoming(
                 incomingDamageEffect.ref(),
                 BuiltInEffects.incomingDamage(),
@@ -7802,11 +7806,13 @@ public class AbilitySystemComponent extends ESComponent
                 DamageExecution.DAMAGE_CALLER,
                 attacker,
                 raw,
-                true);
+                true,
+                vanilla ? BuiltInEffects.VANILLA_DAMAGE : null);
     }
 
     /**
-     * What an incoming heal is worth — {@link #incomingDamage}'s twin.
+     * What an incoming heal is worth — {@link #incomingDamage}'s twin. Only Minecraft's heals come here (an effect's
+     * is delivered past it, {@link #isOwnComputedHeal}), so every one carries {@link BuiltInEffects#VANILLA_HEALING}.
      */
     public float incomingHealing(float raw) {
         return runIncoming(
@@ -7816,14 +7822,16 @@ public class AbilitySystemComponent extends ESComponent
                 IncomingHealingExecution.HEALING_CALLER,
                 null,
                 raw,
-                false);
+                false,
+                BuiltInEffects.VANILLA_HEALING);
     }
 
     /**
-     * One pass of "Minecraft handed us a number, what is it worth here".
+     * One pass of "a hit or heal arrived, what is it worth here".
      *
      * @param damage whether the sink's damage or its healing is the answer — the other is subtracted, so an
      *               incoming-damage effect that also heals nets out
+     * @param vanilla the asset tag saying our own code did not make it, or null when it did
      */
     private float runIncoming(
             String ref,
@@ -7832,7 +7840,8 @@ public class AbilitySystemComponent extends ESComponent
             GameplayTag caller,
             @Nullable Entity attacker,
             float raw,
-            boolean damage) {
+            boolean damage,
+            @Nullable GameplayTag vanilla) {
         EffectDef def = ref.isBlank() ? builtIn : resolveEffect(ref);
         if (def == null) {
             WarnOnce.warn(
@@ -7860,6 +7869,9 @@ public class AbilitySystemComponent extends ESComponent
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(from == null ? null : from.ownedTags())
                 .setByCaller(caller, raw);
+        if (vanilla != null) {
+            spec.addDynamicAssetTags(GameplayTagContainer.of(vanilla));
+        }
         float[] result = {0f};
         effects.applyInto(spec, attacker == null ? 0 : attacker.getId(), new ActiveEffects.MetaSink() {
             @Override

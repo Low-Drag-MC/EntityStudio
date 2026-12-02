@@ -59,7 +59,6 @@ public class EsDamageSource extends DamageSource {
     @Nullable
     private final RadialDamage radial;
 
-    private final boolean computed;
     private final boolean hitsAllies;
     /** What got through the last time this was dealt — {@link EsDamage#deal} reads it back. */
     private float dealt;
@@ -72,7 +71,6 @@ public class EsDamageSource extends DamageSource {
         this.attack = builder.attack;
         this.spec = builder.spec;
         this.radial = builder.radial;
-        this.computed = builder.computed;
         this.hitsAllies = builder.hitsAllies;
     }
 
@@ -126,15 +124,6 @@ public class EsDamageSource extends DamageSource {
     }
 
     /**
-     * Whether the number is already the answer, worked out by an effect formula that has read the victim's own armour
-     * — so Minecraft's mitigations must stand aside for it or they come off twice (nine against three armour arrived as
-     * 5.856 instead of 6).
-     */
-    public boolean computed() {
-        return computed;
-    }
-
-    /**
      * Whether this blow was meant to hurt allies too — a damage node's Hit Allies: it gets through to somebody on the
      * instigator's own team even while the team keeps friendly fire off ({@code TeamDamageGate}).
      */
@@ -160,7 +149,7 @@ public class EsDamageSource extends DamageSource {
         return "EsDamageSource[" + getMsgId() + " " + origin
                 + (hit == null ? "" : " at " + (hit.partName().isEmpty() ? "body" : hit.partName()))
                 + (attack == null ? "" : " by " + attack.name())
-                + (radial == null ? "" : " radial") + (computed ? " computed" : "") + "]";
+                + (radial == null ? "" : " radial") + "]";
     }
 
     /** Everything a source can say, set once. */
@@ -195,7 +184,6 @@ public class EsDamageSource extends DamageSource {
         @Nullable
         private RadialDamage radial;
 
-        private boolean computed;
         private boolean hitsAllies;
 
         private Builder(Holder<DamageType> type) {
@@ -251,11 +239,6 @@ public class EsDamageSource extends DamageSource {
 
         public Builder radial(@Nullable RadialDamage radial) {
             this.radial = radial;
-            return this;
-        }
-
-        public Builder computed(boolean computed) {
-            this.computed = computed;
             return this;
         }
 

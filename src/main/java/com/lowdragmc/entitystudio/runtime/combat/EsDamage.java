@@ -461,10 +461,11 @@ public final class EsDamage {
     }
 
     /**
-     * The source an effect's damage is dealt with: the effect's instigator and causer, already worked out
-     * ({@link EsDamageSource#computed()}), the damage type the effect names ({@link EffectComponents.DamageType}; else
-     * the instigator's kind), and — when the effect was applied by a hit on this very body — that hit, so
-     * the victim's events say which part and which attack. It does not shove ({@link EsDamageSource#is}).
+     * The source an effect's damage is dealt with: the effect's instigator and causer, the damage type the effect names
+     * ({@link EffectComponents.DamageType}; else the instigator's kind), and — when the effect was applied by a hit on
+     * this very body — that hit, so the victim's events say which part and which attack. It does not shove
+     * ({@link EsDamageSource#is}). The number dealt with it is the formula's raw one: the victim's armour, resistance and
+     * enchantments reduce it in {@code hurt()} as they reduce any hit.
      *
      * <p>The hit rides the effect's context for as long as the effect lives, as Unreal's
      * {@code FGameplayEffectContext::HitResult} does: every bite of a poison a blade applied to the head names the
@@ -497,8 +498,7 @@ public final class EsDamage {
                 .instigator(instigator)
                 .causer(causer == null ? instigator : causer)
                 .origin(EsDamageSource.Origin.EFFECT)
-                .spec(spec)
-                .computed(true);
+                .spec(spec);
         KeptHit kept = spec == null ? null : spec.context().hit();
         if (kept != null && kept.isOn(victim)) {
             // rebuilt with whoever is still there — the context keeps ids, not bodies (KeptHit)
@@ -708,14 +708,6 @@ public final class EsDamage {
     @Nullable
     public static RadialDamage radialOf(@Nullable DamageSource source) {
         return source instanceof EsDamageSource ours ? ours.radial() : null;
-    }
-
-    /**
-     * Whether the number on {@code source} is already the answer, so Minecraft's mitigations must let
-     * it through untouched — see {@link EsDamageSource#computed()}.
-     */
-    public static boolean isComputed(@Nullable DamageSource source) {
-        return source instanceof EsDamageSource ours && ours.computed();
     }
 
     /** Along the query that found it; from the attacker when it had no length (an overlap). */
