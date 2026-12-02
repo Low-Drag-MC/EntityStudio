@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -33,6 +34,7 @@ import org.jetbrains.annotations.Nullable;
 public class OverlayPreviewScenario implements UIScenario {
 
     private static final String ASSET = "es_uitest_overlay_preview";
+    private static final String NOWHERE = "estest:no_such_main_blueprint";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -72,7 +74,14 @@ public class OverlayPreviewScenario implements UIScenario {
                                 == null)
                 .check(
                         "⭐ its own variables are the ones its graphs read",
-                        ctx -> view(ctx).debugInstance().paramIndex(VanillaPlayerAnimUpdate.SPEED) >= 0);
+                        ctx -> view(ctx).debugInstance().paramIndex(VanillaPlayerAnimUpdate.SPEED) >= 0)
+                .check("nothing is said over the viewport", ctx -> notice(ctx).isEmpty());
+
+        s.step(
+                        "name a main blueprint that is nowhere",
+                        ctx -> view(ctx).blueprint().setPreviewMainBlueprint(NOWHERE))
+                .timeoutMs(10_000)
+                .waitUntil("⭐ the viewport says so", ctx -> notice(ctx).contains(NOWHERE));
 
         s.step("name no main blueprint", ctx -> view(ctx).blueprint().setPreviewMainBlueprint(""))
                 .timeoutMs(20_000)
@@ -83,7 +92,8 @@ public class OverlayPreviewScenario implements UIScenario {
                     return main != null
                             && view.debugInstance() == main
                             && driver.linkedInstances().isEmpty();
-                });
+                })
+                .check("and nothing is said over it", ctx -> notice(ctx).isEmpty());
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the blueprint back out of the library", ctx -> {
@@ -99,6 +109,14 @@ public class OverlayPreviewScenario implements UIScenario {
             }
             doomed.forEach(provider::removeResource);
         });
+    }
+
+    /** What the preview says over its viewport about its main blueprint. */
+    private static String notice(TestContext ctx) {
+        var found = ctx.query().select("#es_abp_preview_main_missing").list();
+        return !found.isEmpty() && found.getFirst().element() instanceof Label label
+                ? label.getText().getString()
+                : "";
     }
 
     @Nullable

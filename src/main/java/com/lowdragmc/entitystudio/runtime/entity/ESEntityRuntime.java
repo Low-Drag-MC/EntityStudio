@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -722,6 +723,10 @@ public final class ESEntityRuntime {
             // watchers in other mounts never met
             for (MoverWatcher watcher : findAll(MoverWatcher.class, new ArrayList<>(1))) {
                 watcher.moversChanged(null);
+            }
+            for (AnimationBlueprintComponent blueprint :
+                    findAll(AnimationBlueprintComponent.class, new ArrayList<>(1))) {
+                blueprint.gatherOverlaysAgain();
             }
             if (entity instanceof StudioEntity) {
                 // its box is its trees' to decide — a mover came or went (StudioEntity.getDimensions)

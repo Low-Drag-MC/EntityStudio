@@ -45,19 +45,19 @@ public class AnimLayerOverlayComponent extends ESComponent {
         AssetRef next = value == null ? AssetRef.EMPTY : value;
         if (!next.equals(blueprint)) {
             blueprint = next;
-            AnimationBlueprintComponent.overlaysChanged();
+            AnimationBlueprintComponent.overlaysChanged(this);
         }
     }
 
     @Override
     public void onEnable() {
         super.onEnable();
-        AnimationBlueprintComponent.overlaysChanged();
+        AnimationBlueprintComponent.overlaysChanged(this);
     }
 
     @Override
     public void onDisable() {
-        AnimationBlueprintComponent.overlaysChanged();
+        AnimationBlueprintComponent.overlaysChanged(this);
         super.onDisable();
     }
 }

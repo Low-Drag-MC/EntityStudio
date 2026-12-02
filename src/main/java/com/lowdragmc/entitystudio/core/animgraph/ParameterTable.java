@@ -173,6 +173,11 @@ public final class ParameterTable {
         return index < 0 ? -1 : refOffsets[index];
     }
 
+    /** @return a variable's index into the reference lane, by variable index; {@code -1} when it is a number */
+    public int refIndexOf(int variableIndex) {
+        return refOffsets[variableIndex];
+    }
+
     /**
      * The asset a reference lane was declared pointing at, or {@code null} — what {@code AnimGraphInstance} seeds its
      * lane from, so a Clip variable's default is in place before the first update.

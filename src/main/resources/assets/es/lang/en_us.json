@@ -1952,6 +1952,7 @@
   "es.rig.check.bone_missing": "%s names a bone this rig does not have: %s — the node does nothing until it names one the rig has",
   "es.abp.preview_main": "Preview Main Blueprint",
   "es.abp.preview_main.tip": "For a blueprint made to fill another's layers, such as a weapon's for the built-in player: the preview plays that blueprint and links this one over it, as it is linked in the game, so its layers are seen where they are called. Edits show at once, before saving. Leave empty to preview this blueprint by itself.",
+  "es.abp.preview_main.missing": "Preview Main Blueprint '%s' was not found, so there is nothing to preview this blueprint on.",
   "es.abp.target_skeleton": "Target Skeleton",
   "es.abp.target_skeleton.tip": "The rig this blueprint is authored against: the preview plays on it and blend profile names are read off it. Leave empty to use the one the Preview Subject brings. Point this at a copied skeleton to use the blend profiles you added to it.",
   "es.transport.to_start.tips": "To front: the first frame. Playing or paused stays as it was.",

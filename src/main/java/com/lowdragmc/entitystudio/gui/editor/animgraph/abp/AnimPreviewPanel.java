@@ -16,21 +16,31 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.view.*;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -92,6 +102,10 @@ public class AnimPreviewPanel extends UIElement {
     private String builtFrom = NEVER_BUILT;
     /** Whether the document runs as an overlay on {@link AnimationBlueprint#previewMainBlueprint}. */
     private boolean onMain;
+    /** Said over the viewport while the main blueprint named for it is nowhere: a blank preview says nothing. */
+    private String mainMissing = "";
+
+    private int mainCheckCooldown;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
     private int framesPending;
     /** Object count the framing last saw, so a tree that is still assembling re-arms it. */
@@ -192,6 +206,7 @@ public class AnimPreviewPanel extends UIElement {
         // no Hierarchy here, so nothing is ever selected: draw the gizmos that are switched on rather than
         // none (PrefabSceneAdapter.setSelectionDriven)
         adapter.setSelectionDriven(false);
+        sceneEditor.scene.addChild(mainMissingLabel());
         addChild(sceneEditor);
         if (withTransport) {
             addChild(new TransportBar(transport, "es_abp_preview").layout(l -> {
@@ -205,6 +220,25 @@ public class AnimPreviewPanel extends UIElement {
     }
 
     // ---- the viewport's controls
+
+    private UIElement mainMissingLabel() {
+        Label label = new Label();
+        label.setId("es_abp_preview_main_missing");
+        label.bindDataSource(SupplierDataSource.of(() -> Component.literal(mainMissing)));
+        label.textStyle(style -> style.textColor(ColorPattern.YELLOW.color)
+                .textAlignHorizontal(Horizontal.CENTER)
+                .textAlignVertical(Vertical.CENTER)
+                .textWrap(TextWrap.WRAP));
+        label.layout(l -> {
+            l.positionType(TaffyPosition.ABSOLUTE);
+            l.left(8);
+            l.right(8);
+            l.topPercent(45);
+            l.height(24);
+        });
+        label.setAllowHitTest(false);
+        return label;
+    }
 
     /** Persona's Process Root Motion radio group, as the selector the clip editor already has. */
     private UIElement rootMotionProcessSelector() {
@@ -307,7 +341,12 @@ public class AnimPreviewPanel extends UIElement {
                 + blueprint.previewMainBlueprint();
         if (!subject.equals(builtFrom)) {
             builtFrom = subject;
+            mainCheckCooldown = 0;
             rebuildPreview(blueprint.previewSubject());
+        }
+        if (--mainCheckCooldown <= 0) {
+            mainCheckCooldown = 20;
+            mainMissing = mainMissing();
         }
         AnimationBlueprintComponent current = driver;
         if (current != null) {
@@ -545,6 +584,17 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;
+    }
+
+    /** What to say over the viewport about the main blueprint it previews on: nothing, or that it is nowhere. */
+    private String mainMissing() {
+        String main = blueprint.previewMainBlueprint();
+        if (!onMain
+                || AnimBlueprints.get(main) != null
+                || ESAssets.client().get(ESAssetKinds.BLUEPRINT, main) != null) {
+            return "";
+        }
+        return Component.translatable("es.abp.preview_main.missing", main).getString();
     }
 
     /**

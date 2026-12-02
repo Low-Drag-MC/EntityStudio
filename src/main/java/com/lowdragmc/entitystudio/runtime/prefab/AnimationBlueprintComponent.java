@@ -87,7 +87,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
@@ -977,15 +976,42 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private String lastFailureSignature;
 
     /**
-     * Bumped whenever something that decides which overlays a blueprint takes switches on or off: an
-     * {@link AnimLayerOverlayComponent}, or a blueprint (which one is the entity's may change). The structure of the
-     * trees is covered by {@code ESEntityRuntime.shapeEpoch()}; neither sees a component switched off, so this does.
-     * One counter for every entity: these change rarely, and a spurious re-gather is one walk.
+     * Something that decides which overlays a blueprint takes switched: an {@link AnimLayerOverlayComponent} on or off
+     * or pointed elsewhere, or a blueprint on or off (which one is the entity's may change). The structure of the trees
+     * is {@code ESEntityRuntime.shapeEpoch()}'s, which sees neither. Only the blueprints of {@code source}'s own entity
+     * gather again — of its own tree when it is on none — so a mob coming into view costs nobody else anything.
      */
-    private static final AtomicInteger OVERLAY_GENERATION = new AtomicInteger();
+    static void overlaysChanged(ESComponent source) {
+        ESObject object = source.owner();
+        PrefabInstance tree = object == null ? null : object.tree();
+        if (tree == null) {
+            return;
+        }
+        ESEntityRuntime entity = tree.entity();
+        if (entity == null) {
+            markOverlaysStale(tree);
+            return;
+        }
+        for (PrefabInstance mounted : entity.all()) {
+            markOverlaysStale(mounted);
+        }
+    }
 
-    static void overlaysChanged() {
-        OVERLAY_GENERATION.incrementAndGet();
+    private static void markOverlaysStale(PrefabInstance tree) {
+        List<AnimationBlueprintComponent> blueprints = new ArrayList<>(1);
+        tree.root().getComponentsInChildren(AnimationBlueprintComponent.class, blueprints);
+        for (AnimationBlueprintComponent blueprint : blueprints) {
+            blueprint.gatherOverlaysAgain();
+        }
+    }
+
+    /**
+     * Gathers the overlay components again before the next frame — for a tree that joined or left the entity: its
+     * components were switched on before it joined, and a mount repointed at a prefab of the same shape leaves
+     * {@code shapeEpoch()} where it was.
+     */
+    public void gatherOverlaysAgain() {
+        overlaysStale = true;
     }
 
     /** Overlays linked from code ({@link #linkAnimClassLayers}), oldest first. Replicated, never saved. */
@@ -996,7 +1022,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private transient List<String> overlayComponentRefs = List.of();
 
     private transient int overlaysGatheredShape = Integer.MIN_VALUE;
-    private transient int overlaysGatheredGeneration = -1;
+    private transient boolean overlaysStale = true;
 
     /** Set when the layer set changed; applied on the next frame without rebuilding the base. */
     private boolean layersDirty;
@@ -1797,11 +1823,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return refs;
     }
 
-    private static void addLatest(List<String> refs, String ref) {
-        if (!ref.isEmpty()) {
-            refs.remove(ref);
-            refs.add(ref);
+    private void addLatest(List<String> refs, String ref) {
+        if (ref.isEmpty()) {
+            return;
         }
+        if (ref.equals(blueprintRef())) {
+            // it would build a second instance of itself and run every layer and update twice
+            WarnOnce.warn("overlay-self-" + ref, "blueprint '%s' is linked over itself as an overlay; left out", ref);
+            return;
+        }
+        refs.remove(ref);
+        refs.add(ref);
     }
 
     /**
@@ -2168,7 +2200,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void onEnable() {
         super.onEnable();
         // which blueprint is the entity's may have changed, and with it who takes the overlay components
-        overlaysChanged();
+        overlaysChanged(this);
         EntityAnimator current = animator;
         if (current == null) {
             return;
@@ -2512,12 +2544,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         int shape = entity != null
                 ? entity.shapeEpoch()
                 : tree == null ? 0 : tree.root().structureEpoch();
-        int generation = OVERLAY_GENERATION.get();
-        if (shape == overlaysGatheredShape && generation == overlaysGatheredGeneration) {
+        if (shape == overlaysGatheredShape && !overlaysStale) {
             return;
         }
         overlaysGatheredShape = shape;
-        overlaysGatheredGeneration = generation;
+        overlaysStale = false;
         List<String> next = overlayComponentRefs(tree, entity);
         if (!next.equals(overlayComponentRefs)) {
             overlayComponentRefs = next;
@@ -2951,7 +2982,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         frameDispatchPending = false;
         retireEventGraphs();
         releaseNodes();
-        overlaysChanged();
+        overlaysChanged(this);
         super.onDisable();
     }
 

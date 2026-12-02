@@ -322,6 +322,55 @@ public final class ComposableExtensionGameTest {
     }
 
     /**
+     * A weapon swapped for another built the same way, on the same mount, brings its own overlay: its components were
+     * switched on before its tree joined the body, and the trees' shape is what it was.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWeaponSwappedForOneBuiltTheSameWayBringsItsOverlay(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", LOW, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            assertEq(helper, "the first weapon's overlay", 2f, poseX(host, abp, SPINE), EPS);
+
+            es.addESMount(new ESMount("weapon", HIGH, ESMountFlags.ADDITIVE));
+            assertEq(helper, "⭐ the second one's", 9f, poseX(host, abp, SPINE), EPS);
+            assertEq(helper, "and only it", List.of(HIGH_BP), abp.linkedLayerRefs());
+        });
+        helper.succeed();
+    }
+
+    /** An overlay naming the body's own blueprint is left out: it would run every layer and update a second time. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBodysOwnBlueprintIsNotLinkedOverItself(GameTestHelper helper) {
+        ResourceLocation self = id("cx_self_overlay");
+        Prefabs.register(self, () -> overlayPrefab("Self", MAIN_BP));
+        try {
+            withLayerFixture(() -> {
+                Pig host = pig(helper, new BlockPos(2, 2, 2));
+                IESEntity es = IESEntity.of(host);
+                es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+                es.addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+                es.addESMount(new ESMount("self", self, ESMountFlags.ADDITIVE));
+                AnimationBlueprintComponent abp = bodyBlueprint(host);
+                assertEq(helper, "the other overlay still runs the layer", 2f, poseX(host, abp, SPINE), EPS);
+                assertEq(helper, "⭐ the body's own blueprint is left out", List.of(LOW_BP), abp.linkedLayerRefs());
+                assertTrue(
+                        helper,
+                        "and no second instance of it was built",
+                        !abp.linkedInstances().containsKey(MAIN_BP));
+            });
+        } finally {
+            Prefabs.unregister(self);
+        }
+        helper.succeed();
+    }
+
+    /**
      * Which blueprint is the body's does not hang on the order the trees were built in: a weapon with a blueprint of
      * its own worn before the body, or the body worn again after it, and the body's still takes the overlays.
      */
@@ -478,6 +527,52 @@ public final class ComposableExtensionGameTest {
                     0f,
                     overlay.getParam(overlay.paramIndex("OutMissingFound")),
                     EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * Run under a main blueprint whose variable of that name is of another type — a vector where the reader was written
+     * for a number — the read is not found and gives the pin's zero, not the vector's first component.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMainVariableOfAnotherTypeIsNotFound(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Skeleton skeleton = skeleton();
+            AnimGraphInstance main = instance(mainIr(VarType.VECTOR), skeleton);
+            main.setEventGraph((inst, dt) -> {
+                int speed = inst.paramIndex("MoveSpeed");
+                inst.setParamRaw(speed, 6.25f);
+                inst.setParamRaw(speed + 1, 7f);
+                inst.setParamRaw(speed + 2, 8f);
+            });
+
+            EsEventGraph graph = new EsEventGraph(true);
+            graph.setVariableTypes(name -> switch (name) {
+                case "OutSpeed" -> VarType.FLOAT;
+                case "OutMissingFound" -> VarType.BOOL;
+                default -> null;
+            });
+            var model = graph.graphModel;
+            NodeModel entry = GraphAuthoring.require(model, EsEventNodes.Entry.class);
+            NodeModel speed = readMain(model, "MoveSpeed", 0f);
+            NodeModel setSpeed = GraphAuthoring.addNode(model, EsEventNodes.SetVariable.class, new Vector2f(400, 0));
+            GraphAuthoring.setOption(setSpeed, "var", "OutSpeed");
+            GraphAuthoring.wire(model, entry, "next", setSpeed, "trigger");
+            GraphAuthoring.wire(model, speed, "out", setSpeed, "value");
+            // a bool that starts true, so the write of "not found" is seen
+            NodeModel setFound = GraphAuthoring.addNode(model, EsEventNodes.SetVariable.class, new Vector2f(600, 0));
+            GraphAuthoring.setOption(setFound, "var", "OutMissingFound");
+            GraphAuthoring.wire(model, setSpeed, "next", setFound, "trigger");
+            GraphAuthoring.wire(model, speed, "found", setFound, "value");
+
+            AnimGraphInstance overlay = instance(overlayIr(null, true), skeleton);
+            overlay.setEventGraph(EventGraphExecution.create(graph, true));
+            assertEq(helper, "linked", 1, main.linkLayers(overlay));
+            main.update(1f / 60f);
+            assertEq(helper, "⭐ not found", 0f, overlay.getParam(overlay.paramIndex("OutMissingFound")), EPS);
+            assertEq(helper, "and the pin's zero", 0f, overlay.getParam(overlay.paramIndex("OutSpeed")), EPS);
         });
         helper.succeed();
     }
@@ -1253,6 +1348,11 @@ public final class ComposableExtensionGameTest {
 
     /** The body's blueprint: the walk, then the {@code Upper} layer, with the variables an overlay reads. */
     private static IRGraph mainIr() {
+        return mainIr(VarType.FLOAT);
+    }
+
+    /** @param speedType what {@code MoveSpeed} is declared as — a float in the blueprint the readers are written for */
+    private static IRGraph mainIr(VarType speedType) {
         List<IRNode> nodes = new ArrayList<>();
         IRNode walk = node(nodes, NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "walk"));
         IRNode call = node(nodes, NodeTypeIds.LINKED_ANIM_LAYER, Map.of("layer", "Upper"));
@@ -1265,7 +1365,7 @@ public final class ComposableExtensionGameTest {
                         new IRWire(walk.id(), "pose", call.id(), "in0"),
                         new IRWire(call.id(), "pose", out.id(), "result")),
                 List.of(
-                        new IRVariable("MoveSpeed", VarType.FLOAT, 0f),
+                        new IRVariable("MoveSpeed", speedType, speedType.defaults()),
                         new IRVariable("Facing", VarType.VECTOR, VarType.VECTOR.defaults()),
                         new IRVariable("IsArmed", VarType.BOOL, 0f),
                         IRVariable.reference("Weapon", STRING_REF)),

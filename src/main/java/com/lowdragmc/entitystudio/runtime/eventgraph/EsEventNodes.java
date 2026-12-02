@@ -2,9 +2,11 @@ package com.lowdragmc.entitystudio.runtime.eventgraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -369,42 +371,39 @@ public final class EsEventNodes {
         public void evaluate(EvalContext ctx) {
             String name = ctx.getOption("var", String.class, "");
             AnimGraphInstance instance = instanceOf(ctx);
-            if (instance == null || !publish(ctx, instance, name)) {
+            if (instance == null
+                    || !publish(
+                            ctx, instance, instance.binding().graph().params().indexOf(name))) {
                 ctx.setOutput("out", 0f);
             }
         }
     }
 
     /**
-     * Publishes a variable on {@code out}, shaped as its pin carries it; false, publishing nothing, when the blueprint
-     * does not declare it. The reference lane first: a reference has no parameter slot, so asking for one would fall
-     * through to "unknown variable" and publish a float where an object was declared. A number goes out as a primitive:
-     * this is read every frame, and boxing it is an allocation per read.
+     * Publishes a variable, by its index in the instance's table, on {@code out}, shaped as its pin carries it; false,
+     * publishing nothing, for {@code -1}. A reference goes out of its own lane, having no parameter slot. A number goes
+     * out as a primitive: this is read every frame, and boxing it is an allocation per read.
      */
-    private static boolean publish(EvalContext ctx, AnimGraphInstance instance, String name) {
-        if (name.isEmpty()) {
+    private static boolean publish(EvalContext ctx, AnimGraphInstance instance, int variable) {
+        if (variable < 0) {
             return false;
         }
-        int refIndex = instance.refIndex(name);
-        if (refIndex >= 0) {
+        ParameterTable params = instance.binding().graph().params();
+        VarType type = params.type(variable);
+        if (type.isReference()) {
             // null published as null: a reference pointing at nothing has to arrive downstream as nothing, or a reader
             // falls back to a default and the graph quietly reads the wrong object
-            ctx.setOutput("out", instance.getRef(refIndex));
+            ctx.setOutput("out", instance.getRef(params.refIndexOf(variable)));
             return true;
         }
-        int slot = instance.paramIndex(name);
-        if (slot < 0) {
-            return false;
-        }
-        var params = instance.binding().graph().params();
-        int variable = params.indexOf(name);
+        int slot = params.slotOf(variable);
         // a boolean lives in the block as 0/1, but its pin is BOOL and every consumer downstream (KilaGraph's Branch
         // above all) asks for a real Boolean: a float would coerce to nothing and take the false arm
-        if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
+        if (type.widget() == VarType.Widget.BOOLEAN) {
             ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
             return true;
         }
-        switch (params.widthOf(name)) {
+        switch (type.width()) {
             case 2 -> ctx.setOutput("out", (Object) new Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
             case 3 ->
                 ctx.setOutput("out", (Object) new Vector3f(
@@ -493,8 +492,9 @@ public final class EsEventNodes {
         protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
             VarType type = declaredType();
             // redefined whenever an option changes: the type a missing variable is zero of has moved with it
-            missingType = type;
-            missingTypeKnown = true;
+            pinType = type;
+            pinTypeKnown = true;
+            mismatchWarned = false;
             ctx.addOutputPort("out", type == null ? TypeHandles.UNKNOWN : EsTypeHandles.forVarType(type))
                     .withDisplayName(Component.translatable("kg.pin.out"));
         }
@@ -506,28 +506,57 @@ public final class EsEventNodes {
         }
 
         /**
-         * The pin's type as last looked up, for the zero of a missing variable: looking it up reads the asset library,
-         * which a node evaluated every frame must not do every frame.
+         * The pin's type as last looked up — what a missing variable is the zero of, and what the main blueprint's
+         * variable has to be: looking it up reads the asset library, which a node evaluated every frame must not do
+         * every frame.
          */
         @Nullable
-        private volatile VarType missingType;
+        private volatile VarType pinType;
 
-        private volatile boolean missingTypeKnown;
+        private volatile boolean pinTypeKnown;
+
+        /** Kept on the node so a mismatch read every frame builds no message after the first. */
+        private volatile boolean mismatchWarned;
 
         @Override
         public void evaluate(EvalContext ctx) {
             AnimGraphInstance instance = instanceOf(ctx);
             String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
-            boolean declared = instance != null && publish(ctx, instance.mainInstance(), name);
+            if (!pinTypeKnown) {
+                pinType = declaredType();
+                pinTypeKnown = true;
+            }
+            AnimGraphInstance main = instance == null ? null : instance.mainInstance();
+            boolean declared = main != null && publish(ctx, main, ofPinType(main, name));
             ctx.setOutput("found", declared);
-            if (declared) {
-                return;
+            if (!declared) {
+                ctx.setOutput("out", zeroOf(pinType));
             }
-            if (!missingTypeKnown) {
-                missingType = declaredType();
-                missingTypeKnown = true;
+        }
+
+        /**
+         * The main blueprint's variable, {@code -1} when it has none of the type the pin was made for. One of another
+         * type (an overlay written for a blueprint whose variable is a vector, run under one where the same name is a
+         * number) is not found: its value is not what the pin's readers take. Any type while the pin's blueprint cannot
+         * be read here.
+         */
+        private int ofPinType(AnimGraphInstance main, String name) {
+            ParameterTable table = main.binding().graph().params();
+            int variable = table.indexOf(name);
+            VarType pin = pinType;
+            if (variable < 0 || pin == null || pin.equals(table.type(variable))) {
+                return variable;
             }
-            ctx.setOutput("out", zeroOf(missingType));
+            if (!mismatchWarned) {
+                mismatchWarned = true;
+                WarnOnce.warn(
+                        "main-variable-type-" + name + "/" + pin + "/" + table.type(variable),
+                        "Get Main Variable reads '%s' as %s, but the main blueprint declares it %s; not found",
+                        name,
+                        pin,
+                        table.type(variable));
+            }
+            return -1;
         }
     }
 
