@@ -24,7 +24,11 @@ public final class AttributeSets {
 
     // ---- the built-in attributes the framework itself names
 
-    /** How much of a body is left. {@code 0} is dead; the ceiling is {@link #MAX_HEALTH}. */
+    /**
+     * How much of a body is left. {@code 0} is dead; the ceiling is {@link #MAX_HEALTH}. A modifier writing it is not a
+     * hit and skips the damage sequence (armour, {@link #DAMAGE_TAKEN}, the incoming effect, invulnerability,
+     * absorption), as Unreal's direct write to a health attribute does; {@link #DAMAGE} is the hit.
+     */
     public static final String HEALTH = "es:health";
 
     public static final String MAX_HEALTH = "es:max_health";

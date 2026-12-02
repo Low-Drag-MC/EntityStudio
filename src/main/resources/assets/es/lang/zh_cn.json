@@ -5657,7 +5657,7 @@
   "es.attribute.es.max_health": "生命上限",
   "es.attribute.es.max_health.desc": "身体最多能有多少生命值。和 Minecraft 的最大生命值保持一致。",
   "es.attribute.es.health": "生命值",
-  "es.attribute.es.health.desc": "身体还剩多少生命，归零就死亡。和 Minecraft 的生命值保持一致。一般不直接改它：扣血走 es:damage，加血走 es:healing。",
+  "es.attribute.es.health.desc": "身体还剩多少生命，归零就死亡。和 Minecraft 的生命值保持一致。一般不直接改它：扣血走 es:damage，加血走 es:healing。直接改 es:health 的修饰符会跳过整条伤害流程——不算护甲、es:damage_taken、受到伤害效果、无敌和伤害吸收——扣到 0 照样死亡。",
   "es.attribute.es.max_stamina": "体力上限",
   "es.attribute.es.max_stamina.desc": "身体最多能有多少体力。",
   "es.attribute.es.stamina": "体力",
