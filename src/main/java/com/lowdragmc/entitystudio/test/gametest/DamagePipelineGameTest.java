@@ -275,12 +275,15 @@ public class DamagePipelineGameTest {
         if (iron) {
             wearIron(pig);
         }
-        withHundredHealth(pig);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), library(), root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
             root.addComponent(system);
         });
+        frameThenTick(pig);
+        // after the install, which starts the body at its sets' 20 (VanillaAttributeBridge.startVitals); the ability
+        // system takes Minecraft's 100 in on its next tick
+        withHundredHealth(pig);
         frameThenTick(pig);
         return new AscBody(pig, component.owner().getComponent(AbilitySystemComponent.class));
     }
@@ -1098,7 +1101,8 @@ public class DamagePipelineGameTest {
                 still(zombie);
                 float before = zombie.getHealth();
                 EsDamage.apply(zombie, 4f, from, null, null);
-                assertEq(helper, whose + " hit lands", 4f, before - zombie.getHealth(), EPS);
+                // through the zombie's own 2 armour: the floor, 0.4 points, 1.6%
+                assertEq(helper, whose + " hit lands", 3.936f, before - zombie.getHealth(), EPS);
                 assertTrue(helper, "⭐ and " + whose + " pushes nothing: " + moved(zombie), moved(zombie) < 1e-4f);
             } finally {
                 zombie.discard();
