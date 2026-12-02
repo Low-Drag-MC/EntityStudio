@@ -28,9 +28,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * An editor's end of a simulation (doc 63 §5.5, §11.9): what Play starts, and starting it — for the Scene's button, the
- * Game view's bar and the keymap alike. The mode follows what the prefab's components recommend until the author picks
- * one, which is then remembered for the prefab; the stage is where the author tests rather than what, and the last one
- * is remembered for every prefab — the Scene stage's scene with it.
+ * Game view's bar and the keymap alike. The mode is Play as Player until the author picks another, which is then
+ * remembered for the prefab — nothing is guessed from its components (doc 76 §9.21); the stage is where the author
+ * tests rather than what, and the last one is remembered for every prefab — the Scene stage's scene with it.
  */
 public final class EditorSimulation {
 
@@ -75,7 +75,7 @@ public final class EditorSimulation {
     /** The document {@link #picked} is for. */
     @Nullable
     private Object pickedFor;
-    /** The author's mode for that document, picked now or in an earlier session; null follows the recommendation. */
+    /** The author's mode for that document, picked now or in an earlier session; null is Play as Player. */
     @Nullable
     private SimulationMode picked;
     /** As {@link #pickedFor} and {@link #picked}, for Play as Player's Worn As: kept until the document has a file. */
@@ -101,17 +101,13 @@ public final class EditorSimulation {
                 : List.of(SimulationMode.PLAY, SimulationMode.PLACE_LIVING, SimulationMode.PLACE_PROP);
     }
 
-    public SimulationMode recommendedMode() {
-        return forScene() ? SimulationMode.PLAY : SimulationMode.recommend(editor.prefabRoot());
-    }
-
     public SimulationMode mode() {
         Object project = editor.getCurrentProject();
         if (project != pickedFor) {
             pickedFor = project;
             picked = forScene() ? rememberedForScenes() : remembered(editor.prefabId());
         }
-        return picked != null && modes().contains(picked) ? picked : recommendedMode();
+        return picked != null && modes().contains(picked) ? picked : SimulationMode.PLAY;
     }
 
     public void pickMode(SimulationMode mode) {

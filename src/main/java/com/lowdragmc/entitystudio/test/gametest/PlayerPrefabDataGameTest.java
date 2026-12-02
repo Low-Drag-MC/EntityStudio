@@ -555,8 +555,24 @@ public final class PlayerPrefabDataGameTest {
                     "unless the player steers it: replaced, as Play as Player wears it",
                     ESMountFlags.REPLACE,
                     mountedAs(helper, source, player, WORN_AS_STEERED.toString()));
+            assertEq(
+                    helper,
+                    "with no mount ID it goes on the body",
+                    ESMountFlags.SKIN,
+                    mounted(helper, source, player, PlayerPrefab.ID_STRING, ESMount.BODY));
+            assertEq(
+                    helper,
+                    "flags and all",
+                    ESMountFlags.ADDITIVE,
+                    mounted(helper, source, player, PlayerPrefab.ID_STRING + " additive", ESMount.BODY));
+            assertEq(
+                    helper,
+                    "and naming the body still reads the next word as the prefab",
+                    ESMountFlags.LOGIC,
+                    mounted(helper, source, player, "body " + WORN_AS_LOGIC, ESMount.BODY));
         } finally {
             IESEntity.of(player).removeESMount(SLOT);
+            IESEntity.of(player).removeESMount(ESMount.BODY);
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
@@ -565,14 +581,20 @@ public final class PlayerPrefabDataGameTest {
     /** The flags of the mount {@code /es mount @s worn <prefab> [flags]} left on the player. */
     private static int mountedAs(
             GameTestHelper helper, CommandSourceStack source, ServerPlayer player, String prefabAndFlags) {
-        String command = "es mount @s " + SLOT + " " + prefabAndFlags;
+        return mounted(helper, source, player, SLOT + " " + prefabAndFlags, SLOT);
+    }
+
+    /** The flags of the mount {@code /es mount @s <arguments>} left under {@code id} on the player. */
+    private static int mounted(
+            GameTestHelper helper, CommandSourceStack source, ServerPlayer player, String arguments, String id) {
+        String command = "es mount @s " + arguments;
         try {
             int mounted = source.getServer().getCommands().getDispatcher().execute(command, source);
             assertEq(helper, command + " mounts on the player", 1, mounted);
         } catch (CommandSyntaxException e) {
             throw new GameTestAssertException("refused: " + command + ": " + e.getMessage());
         }
-        ESMount mount = IESEntity.of(player).esMount(SLOT);
+        ESMount mount = IESEntity.of(player).esMount(id);
         return mount == null ? -1 : mount.flags();
     }
 

@@ -1,21 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
 import java.util.Locale;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.util.StringRepresentable;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * How the simulated prefab goes into the sandbox (doc 63 §5.3): Unreal's Play, and its Simulate split in two the way
  * {@code /es spawn} and {@code /es spawn alive} are — a boss placed as a prop cannot be hurt, a prop placed alive can
- * be killed.
+ * be killed. {@link #PLAY} until the author picks another for the prefab: nothing is guessed from its components (doc
+ * 76 §9.21).
  */
 public enum SimulationMode implements StringRepresentable {
 
@@ -31,21 +27,6 @@ public enum SimulationMode implements StringRepresentable {
     public static final Codec<SimulationMode> CODEC = StringRepresentable.fromEnum(SimulationMode::values);
     public static final StreamCodec<ByteBuf, SimulationMode> STREAM_CODEC =
             ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
-
-    /** Someone's controls are worn, a brain or an ability system wants a body that can be hurt, the rest are props. */
-    public static SimulationMode recommend(@Nullable ESObject root) {
-        if (root == null) {
-            return PLACE_PROP;
-        }
-        if (root.getComponentInChildren(PlayerInputComponent.class) != null) {
-            return PLAY;
-        }
-        if (root.getComponentInChildren(AIControllerComponent.class) != null
-                || root.getComponentInChildren(AbilitySystemComponent.class) != null) {
-            return PLACE_LIVING;
-        }
-        return PLACE_PROP;
-    }
 
     @Override
     public String getSerializedName() {

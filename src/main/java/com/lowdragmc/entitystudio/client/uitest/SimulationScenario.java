@@ -343,7 +343,7 @@ public class SimulationScenario implements UIScenario {
                 // the stage is remembered across sessions: whatever the author last picked, the first two runs are flat
                 .step("choose Superflat", ctx -> stage(ctx).setValue(SimulationStage.FLAT, true))
                 .waitUntil(
-                        "Play as Player is what it recommends, and what is chosen",
+                        "Play as Player is what is chosen",
                         ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLAY)
                 // doc 63 §11.9: the Scene's bar has Play alone, in its middle; what it starts is set on the Game view's
                 .check(
@@ -366,20 +366,18 @@ public class SimulationScenario implements UIScenario {
                 .key(GLFW.GLFW_KEY_W)
                 .waitUntil("and W back to move", ctx -> sceneGizmo(ctx) == TransformGizmo.Mode.TRANSLATE);
 
-        // ---- the mode follows the components until one is picked
+        // ---- nothing is guessed from the components (doc 76 §9.21)
         s.step("take the controls off", ctx -> {
                     ESObject root = EsUiTest.editor(ctx).prefabRoot();
                     root.removeComponent(root.getComponent(PlayerInputComponent.class));
                 })
-                .waitUntil(
-                        "the mode follows to Place (Prop)",
-                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLACE_PROP)
+                .settleMs(300)
+                .check(
+                        "still Play as Player",
+                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLAY)
                 .step(
                         "put them back",
-                        ctx -> EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent()))
-                .waitUntil(
-                        "and back to Play as Player",
-                        ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLAY);
+                        ctx -> EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent()));
 
         // ---- refused: the server cannot read it
         s.step(
@@ -605,7 +603,7 @@ public class SimulationScenario implements UIScenario {
                 })
                 .settleMs(300)
                 .check(
-                        "a picked mode stays when the recommendation moves",
+                        "a picked mode stays when the components change",
                         ctx -> EsUiTest.editor(ctx).simulation.mode() == SimulationMode.PLACE_LIVING)
                 .step("put them back and save", ctx -> {
                     EsUiTest.editor(ctx).prefabRoot().addComponent(new PlayerInputComponent());

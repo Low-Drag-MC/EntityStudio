@@ -73,8 +73,7 @@ public final class SimulationCommands {
                             + PrefabLoader.fileFor(prefab)));
             return 0;
         }
-        SimulationMode mode =
-                modeName == null ? Simulations.recommend(prefab) : named(SimulationMode.values(), modeName);
+        SimulationMode mode = modeName == null ? SimulationMode.PLAY : named(SimulationMode.values(), modeName);
         if (mode == null) {
             context.getSource()
                     .sendFailure(

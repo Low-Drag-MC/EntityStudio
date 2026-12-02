@@ -171,6 +171,15 @@ public final class PreMountsDialog {
             }
         });
 
+        Button clear = new Button();
+        clear.setText("es.pre_mounts.clear")
+                .setOnClick(e -> {
+                    // the list's rows follow on its next tick; Cancel still leaves the prefab as it was
+                    entries.clear();
+                    own[0] = "";
+                })
+                .setId("es_pre_mounts_clear");
+        clear.style(style -> style.tooltips(Component.translatable("es.pre_mounts.clear.tips")));
         Button ok = new Button();
         ok.setText("ldlib.gui.tips.confirm")
                 .setOnClick(e -> {
@@ -180,6 +189,7 @@ public final class PreMountsDialog {
                 .setId("es_pre_mounts_confirm");
         Button cancel = new Button();
         cancel.setText("ldlib.gui.tips.cancel").setOnClick(e -> dialog.close()).setId("es_pre_mounts_cancel");
+        dialog.addButton(clear);
         dialog.addButton(ok);
         dialog.addButton(cancel);
         dialog.show(ui);
@@ -216,7 +226,7 @@ public final class PreMountsDialog {
         id.setId("es_pre_mount_id");
         id.textField.setId("es_pre_mount_id_field");
         group.addConfigurators(prefab, id);
-        for (Configurator row : MountDialog.wornRows(
+        List<Configurator> worn = MountDialog.wornRows(
                 () -> get.get().flags,
                 value -> {
                     Entry entry = get.get();
@@ -225,9 +235,14 @@ public final class PreMountsDialog {
                     set.accept(entry);
                 },
                 () -> true,
-                "es_pre_mount_")) {
-            group.addConfigurators(row);
-        }
+                "es_pre_mount_");
+        // the preset says it all most of the time: its switches folded away, so a few entries fit on one screen
+        group.addConfigurators(worn.getFirst());
+        ConfiguratorGroup switches = new ConfiguratorGroup("es.pre_mounts.switches", true);
+        switches.setTips("es.pre_mounts.switches.tips");
+        switches.setId("es_pre_mount_switches");
+        worn.subList(1, worn.size()).forEach(switches::addConfigurators);
+        group.addConfigurators(switches);
         Label problem = problemLine("es_pre_mount_problem");
         group.configuratorContainer.addChild(problem);
         // the header reads as the entry, so a folded one still says what it is

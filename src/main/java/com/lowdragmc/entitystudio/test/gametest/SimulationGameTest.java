@@ -1306,8 +1306,8 @@ public final class SimulationGameTest {
             command(player, "es sim start " + EMPTY);
             assertEq(
                     helper,
-                    "no mode: the recommended one",
-                    SimulationMode.PLACE_PROP,
+                    "no mode: Play as Player, whatever is on it",
+                    SimulationMode.PLAY,
                     Simulations.snapshot(player).mode());
             assertEq(
                     helper,
@@ -2005,24 +2005,16 @@ public final class SimulationGameTest {
 
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
-    public static void theRecommendationReadsTheComponents(GameTestHelper helper) {
-        assertEq(
-                helper,
-                "nothing on it: a prop",
-                SimulationMode.PLACE_PROP,
-                SimulationMode.recommend(new ESObject("x")));
+    public static void aDroppedBodyLivesByWhatItWears(GameTestHelper helper) {
+        assertTrue(helper, "nothing on it: a prop", !Simulations.placedAlive(new ESObject("x")));
         ESObject controls = new ESObject("controls");
         ESObject child = new ESObject("child");
         child.addComponent(new PlayerInputComponent());
         controls.addChild(child);
-        assertEq(
-                helper,
-                "someone's controls, anywhere in it: worn",
-                SimulationMode.PLAY,
-                SimulationMode.recommend(controls));
+        assertTrue(helper, "someone's controls, anywhere in it: living", Simulations.placedAlive(controls));
         ESObject brain = new ESObject("brain");
         brain.addComponent(new AIControllerComponent());
-        assertEq(helper, "a brain: a living body", SimulationMode.PLACE_LIVING, SimulationMode.recommend(brain));
+        assertTrue(helper, "a brain: living", Simulations.placedAlive(brain));
         helper.succeed();
     }
 

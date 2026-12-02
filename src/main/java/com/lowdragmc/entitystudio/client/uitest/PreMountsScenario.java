@@ -29,6 +29,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.CameraType;
@@ -159,6 +160,15 @@ public class PreMountsScenario implements UIScenario {
                         .equals(List.of(
                                 "1. " + bodyId(ctx) + "@" + ESMount.BODY,
                                 "2. " + ctx.<ResourceLocation>get(SUBJECT) + "@?")))
+                .check("⭐ each entry's switches folded under the preset", ctx -> {
+                    var switches = ctx.query().select("#es_pre_mount_switches").list();
+                    return switches.size() == 2
+                            && switches.stream()
+                                    .allMatch(found -> found.element() instanceof ConfiguratorGroup group
+                                            && group.isCollapse()
+                                            && !group.configuratorContainer.isDisplayed()
+                                            && group.getConfigurators().size() == 5);
+                })
                 .check("the first header whole, not cut where there is room", ctx -> {
                     Label header = header(idFields(ctx).getFirst());
                     float width = ElementBounds.of(header).width();
@@ -184,13 +194,28 @@ public class PreMountsScenario implements UIScenario {
                                 && root(ctx).preMounts().equals(confirmed(ctx))
                                 && "mainhand".equals(root(ctx).preMountedAs()))
                 .waitUntil(
-                        "⭐ the row says what is worn and where, and that one is skipped",
-                        ctx -> text(ctx, "es_own_pre_mounts_summary").contains(bodyId(ctx) + "@" + ESMount.BODY)
-                                && text(ctx, "es_own_pre_mounts_summary").contains("mainhand")
+                        "⭐ the row says how many, and that one is skipped",
+                        ctx -> text(ctx, "es_own_pre_mounts_summary")
+                                        .equals(Component.translatable("es.prefab.pre_mounts.count", 2)
+                                                .getString())
                                 && one(ctx, "es_own_pre_mounts_skipped").isDisplayed()
                                 && text(ctx, "es_own_pre_mounts_skipped")
                                         .equals(Component.translatable("es.prefab.pre_mounts.skipped", 1)
                                                 .getString()))
+                .check("⭐ hovered, the list and where this prefab goes", ctx -> tooltips(
+                                ctx, "es_own_pre_mounts_summary")
+                        .equals(List.of(
+                                "1. " + bodyId(ctx) + " @ " + ESMount.BODY,
+                                "2. " + ctx.<ResourceLocation>get(SUBJECT) + " @ ?",
+                                Component.translatable("es.prefab.pre_mounts.as", "mainhand")
+                                        .getString())))
+                .check("and the count, which and why", ctx -> tooltips(ctx, "es_own_pre_mounts_skipped")
+                        .equals(List.of(new PreMounts.Issue(
+                                        1,
+                                        PreMounts.Problem.ITSELF,
+                                        ctx.<ResourceLocation>get(SUBJECT).toString())
+                                .describe()
+                                .getString())))
                 .check("the count beside Edit, as wide as it reads, not under it", ctx -> {
                     Label skipped = (Label) one(ctx, "es_own_pre_mounts_skipped");
                     var count = ElementBounds.of(skipped);
@@ -231,6 +256,17 @@ public class PreMountsScenario implements UIScenario {
                 .verticalScroller.setValue(1f, true));
         s.step("press + once more", ctx -> press(ctx, "#es_pre_mounts_add"));
         s.timeoutMs(3_000).waitUntil("a third added", ctx -> idFields(ctx).size() == 3);
+        s.step("press Clear", ctx -> press(ctx, "#es_pre_mounts_clear"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "⭐ cleared: no entry, no own id",
+                        ctx -> idFields(ctx).isEmpty()
+                                && ((TextField) one(ctx, "es_pre_mounts_own_id_field"))
+                                        .getValue()
+                                        .isEmpty())
+                .check(
+                        "the prefab not touched before it is confirmed",
+                        ctx -> root(ctx).preMounts().equals(confirmed(ctx)));
         s.step("cancel", ctx -> press(ctx, "#es_pre_mounts_cancel"));
         s.timeoutMs(3_000)
                 .waitUntil(
@@ -365,6 +401,15 @@ public class PreMountsScenario implements UIScenario {
 
     private static String text(TestContext ctx, String id) {
         return one(ctx, id) instanceof Label label ? label.getText().getString() : "";
+    }
+
+    /** The lines shown hovering an element. */
+    private static List<String> tooltips(TestContext ctx, String id) {
+        UIElement element = one(ctx, id);
+        var tooltips = element == null ? null : element.getStyle().tooltips();
+        return tooltips == null
+                ? List.of()
+                : Arrays.stream(tooltips.tooltips()).map(Component::getString).toList();
     }
 
     @Nullable

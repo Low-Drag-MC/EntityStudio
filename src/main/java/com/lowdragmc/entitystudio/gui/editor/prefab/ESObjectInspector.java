@@ -40,6 +40,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
+import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -54,6 +56,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.IntConsumer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -850,14 +853,27 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * The root's Pre-mounts (doc 76 §9.20) as one line — what is worn first, and where this prefab then goes — and a
-     * button opening them in their own dialog, and in yellow how many of them would be left out.
+     * The root's Pre-mounts (doc 76 §9.20) as one line: how many prefabs are worn first, the list itself in its hover
+     * text (doc 76 §9.21), in yellow how many of them would be left out, and a button opening them in their own dialog.
      */
     private Configurator preMountsRow() {
         Configurator row = new Configurator("es.prefab.pre_mounts");
         row.setTips(Component.translatable("es.prefab.pre_mounts.tips"));
         row.setId("es_own_pre_mounts");
         row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        // in the box the other values have, so it does not read on from the row's name
+        UIElement value = new UIElement();
+        value.layout(l -> {
+            l.setPipelineState(StyleOrigin.DEFAULT);
+            l.flex(1).minWidth(0).flexDirection(FlexDirection.ROW).gapAll(4).paddingHorizontal(3);
+            l.setPipelineState(StyleOrigin.INLINE);
+        });
+        value.style(style -> {
+            style.setPipelineState(StyleOrigin.DEFAULT);
+            style.backgroundTexture(Sprites.RECT_RD_SOLID);
+            style.setPipelineState(StyleOrigin.INLINE);
+        });
+        value.addClass("configurator_preview_bg");
         Label summary = new Label();
         summary.setId("es_own_pre_mounts_summary");
         summary.setOverflowVisible(false);
@@ -869,6 +885,7 @@ public class ESObjectInspector implements IConfigurable {
         skipped.textStyle(style ->
                 style.textColor(ColorPattern.YELLOW.color).adaptiveWidth(true).textAlignVertical(Vertical.CENTER));
         skipped.layout(l -> l.heightPercent(100));
+        value.addChildren(summary, skipped);
         // worked out again only when the list or the id is set anew: whether a prefab exists reads the library
         Object[] shownFor = {null, null};
         Runnable refresh = () -> {
@@ -877,20 +894,30 @@ public class ESObjectInspector implements IConfigurable {
             }
             shownFor[0] = object.preMounts();
             shownFor[1] = object.preMountedAs();
-            if (object.preMounts().isEmpty() && object.preMountedAs().isEmpty()) {
-                summary.setText(Component.translatable("es.prefab.pre_mounts.none"));
+            int count = object.preMounts().size();
+            summary.setText(
+                    count == 0
+                            ? Component.translatable("es.prefab.pre_mounts.none")
+                                    .withStyle(ChatFormatting.GRAY)
+                            : Component.translatable(
+                                    count == 1 ? "es.prefab.pre_mounts.count.one" : "es.prefab.pre_mounts.count",
+                                    count));
+            if (count == 0 && object.preMountedAs().isEmpty()) {
+                summary.style(style -> style.tooltips(new Component[0]));
                 skipped.setDisplay(false);
                 return;
             }
             PreMounts.Plan plan = PreMountsDialog.plan(
                     preMountsSelf(), object.preMounts(), object.preMountedAs(), PreMountsDialog.installed());
-            summary.setText(preMountsSummary(object, plan.ownId()));
-            // an own id that is not one leaves nothing out: the summary says the id used instead
-            long left = plan.issues().stream()
+            summary.style(style -> style.tooltips(preMountsList(object, plan.ownId())));
+            // an own id that is not one leaves nothing out: the list says the id used instead
+            Component[] left = plan.issues().stream()
                     .filter(issue -> issue.index() != PreMounts.OWN)
-                    .count();
-            skipped.setText(Component.translatable("es.prefab.pre_mounts.skipped", left));
-            skipped.setDisplay(left > 0);
+                    .map(PreMounts.Issue::describe)
+                    .toArray(Component[]::new);
+            skipped.setText(Component.translatable("es.prefab.pre_mounts.skipped", left.length));
+            skipped.style(style -> style.tooltips(left));
+            skipped.setDisplay(left.length > 0);
         };
         refresh.run();
         summary.addEventListener(UIEvents.TICK, e -> refresh.run());
@@ -903,7 +930,7 @@ public class ESObjectInspector implements IConfigurable {
             object.setPreMountedAs(as);
             row.notifyChanges();
         }));
-        row.inlineContainer.addChildren(summary, skipped, edit);
+        row.inlineContainer.addChildren(value, edit);
         return row;
     }
 
@@ -914,20 +941,21 @@ public class ESObjectInspector implements IConfigurable {
         return editor != null && editor.prefabRoot() == object ? editor.prefabId() : null;
     }
 
-    /** @param as the id the prefab goes on under, as worked out: the simulation's when its own is none or not one */
-    private static Component preMountsSummary(ESObject root, String as) {
-        StringBuilder worn = new StringBuilder();
-        for (PreMount mount : root.preMounts()) {
-            if (!worn.isEmpty()) {
-                worn.append(", ");
-            }
-            worn.append(mount.prefab().isEmpty() ? "?" : mount.prefab())
-                    .append('@')
-                    .append(mount.id());
+    /**
+     * One line for each prefab worn first, and a last for this one.
+     *
+     * @param as the id the prefab goes on under, as worked out: the simulation's when its own is none or not one
+     */
+    private static Component[] preMountsList(ESObject root, String as) {
+        List<PreMount> mounts = root.preMounts();
+        Component[] lines = new Component[mounts.size() + 1];
+        for (int i = 0; i < mounts.size(); i++) {
+            PreMount mount = mounts.get(i);
+            lines[i] = Component.literal((i + 1) + ". " + (mount.prefab().isEmpty() ? "?" : mount.prefab()) + " @ "
+                    + (mount.id().isEmpty() ? "?" : mount.id()));
         }
-        return worn.isEmpty()
-                ? Component.translatable("es.prefab.pre_mounts.summary.alone", as)
-                : Component.translatable("es.prefab.pre_mounts.summary", worn.toString(), as);
+        lines[mounts.size()] = Component.translatable("es.prefab.pre_mounts.as", as);
+        return lines;
     }
 
     /**

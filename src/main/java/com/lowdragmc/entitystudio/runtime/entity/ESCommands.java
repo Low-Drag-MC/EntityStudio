@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -35,6 +36,7 @@ import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -85,6 +87,17 @@ public final class ESCommands {
         return flags;
     }
 
+    /** {@code <prefab> [flags]}, worn under the id {@code id} reads. */
+    private static ArgumentBuilder<CommandSourceStack, ?> mountPrefab(
+            Function<CommandContext<CommandSourceStack>, String> id) {
+        return Commands.argument("prefab", ResourceLocationArgument.id())
+                .suggests(ESCommands::suggestPrefabs)
+                .executes(context -> mount(context, id.apply(context), ESObject.WORN_AS_AUTO))
+                .then(Commands.argument("flags", StringArgumentType.word())
+                        .suggests((c, b) -> SharedSuggestionProvider.suggest(ESMountFlags.names(), b))
+                        .executes(context -> mount(context, id.apply(context), flagsArg(context))));
+    }
+
     /**
      * Hangs an EntityStudio prefab on any entity (a pig, a boat, a player): an entity selector rather than the nearest
      * {@code StudioEntity}, because through {@link IESEntity} the host need not be ours. The server resolves no asset
@@ -93,8 +106,8 @@ public final class ESCommands {
      * @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as Play as Player wears it
      *              ({@link ESMountFlags#unasked})
      */
-    private static int mount(CommandContext<CommandSourceStack> context, int asked) throws CommandSyntaxException {
-        String id = StringArgumentType.getString(context, "id");
+    private static int mount(CommandContext<CommandSourceStack> context, String id, int asked)
+            throws CommandSyntaxException {
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
         // before the loop: ESMount's constructor throws on an empty id, and throwing halfway through a selector would
         // leave some entities mutated and report only "an unexpected error occurred"
@@ -347,13 +360,11 @@ public final class ESCommands {
                 .then(Commands.literal("mount")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
-                                        .then(Commands.argument("prefab", ResourceLocationArgument.id())
-                                                .suggests(ESCommands::suggestPrefabs)
-                                                .executes(context -> mount(context, ESObject.WORN_AS_AUTO))
-                                                .then(Commands.argument("flags", StringArgumentType.word())
-                                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(
-                                                                ESMountFlags.names(), b))
-                                                        .executes(context -> mount(context, flagsArg(context))))))))
+                                        .then(mountPrefab(context -> StringArgumentType.getString(context, "id"))))
+                                // with no id, on the body: told apart by the prefab's namespace, a colon an unquoted
+                                // id cannot have — `/es mount @s es:player` reads as the prefab, `/es mount @s body
+                                // es:player` as the id and the prefab, and a bare `player` as an id with no prefab
+                                .then(mountPrefab(context -> ESMount.BODY))))
                 .then(Commands.literal("unmount")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
@@ -591,7 +602,7 @@ public final class ESCommands {
                 false);
         if (mounts.isEmpty()) {
             source.sendSuccess(
-                    () -> Component.literal("  nothing mounted. /es mount <targets> <id> " + "<prefab> ["
+                    () -> Component.literal("  nothing mounted. /es mount <targets> [id, body if none] <prefab> ["
                             + String.join("|", ESMountFlags.names()) + "]"),
                     false);
             return 1;

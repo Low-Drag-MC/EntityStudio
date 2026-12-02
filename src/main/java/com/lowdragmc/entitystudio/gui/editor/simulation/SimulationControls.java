@@ -49,9 +49,6 @@ public final class SimulationControls extends UIElement {
 
     private final Label noScene;
 
-    @Nullable
-    private SimulationMode recommended;
-
     private List<SimulationMode> shownModes = List.of();
 
     public SimulationControls(ESEditor editor) {
@@ -74,11 +71,11 @@ public final class SimulationControls extends UIElement {
                         simulation.pickMode(picked);
                     }
                 })
-                .setCandidateUIProvider(UIElementProvider.text(this::label));
+                .setCandidateUIProvider(UIElementProvider.text(SimulationControls::label));
         mode.setId("es_simulation_mode");
         mode.layout(l -> {
-            // "Play as Player (Recommended)" whole
-            l.width(180);
+            // "Play as Player" whole
+            l.width(130);
             l.minWidth(MIN_WIDTH);
             l.flexShrink(1);
             l.height(PlayButton.SIZE);
@@ -238,23 +235,14 @@ public final class SimulationControls extends UIElement {
         return DraggedFiles.single(dragged, SceneLoader::idFor);
     }
 
-    private Component label(@Nullable SimulationMode candidate) {
-        if (candidate == null) {
-            return Component.literal("---");
-        }
-        Component name = Component.translatable(candidate.translationKey());
-        return candidate == recommended
-                ? Component.empty().append(name).append(Component.translatable("es.simulation.recommended"))
-                : name;
+    private static Component label(@Nullable SimulationMode candidate) {
+        return candidate == null ? Component.literal("---") : Component.translatable(candidate.translationKey());
     }
 
     private void refresh() {
-        SimulationMode now = simulation.recommendedMode();
         List<SimulationMode> modes = simulation.modes();
-        if (now != recommended || !modes.equals(shownModes)) {
-            recommended = now;
+        if (!modes.equals(shownModes)) {
             shownModes = modes;
-            // the candidates again, so their labels move the "recommended" mark
             mode.setCandidates(modes);
         }
         // a scene is simulated on itself

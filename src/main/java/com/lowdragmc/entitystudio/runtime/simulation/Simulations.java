@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -67,8 +70,15 @@ public final class Simulations {
         return Prefabs.has(prefab) || ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) != null;
     }
 
-    public static SimulationMode recommend(ResourceLocation prefab) {
-        return SimulationMode.recommend(read(prefab));
+    /**
+     * Whether a body dropped into the sandbox wearing {@code root} is put down living: someone's controls, a brain or an
+     * ability system want a body that can be hurt; anything else is a prop.
+     */
+    public static boolean placedAlive(@Nullable ESObject root) {
+        return root != null
+                && (root.getComponentInChildren(PlayerInputComponent.class) != null
+                        || root.getComponentInChildren(AIControllerComponent.class) != null
+                        || root.getComponentInChildren(AbilitySystemComponent.class) != null);
     }
 
     @Nullable
@@ -402,14 +412,13 @@ public final class Simulations {
 
     /**
      * A body wearing {@code mount} dropped into the sandbox from the editor (doc 63 §11.12, §11.24): set down on the
-     * floor under {@code at}, facing {@code viewer} — as living as Play would put its prefab, a prop when it would be
-     * watched as one.
+     * floor under {@code at}, facing {@code viewer}, living or a prop as {@link #placedAlive} says.
      */
     public static Entity placeAt(SandboxLevel sandbox, ESMount mount, Vec3 at, Vec3 viewer) {
         BlockPos floor = ground(sandbox, BlockPos.containing(at), PLACE_FALL);
         return put(
                 sandbox,
-                recommend(mount.prefab()) != SimulationMode.PLACE_PROP,
+                placedAlive(read(mount.prefab())),
                 new Vec3(at.x, floor.getY(), at.z),
                 facing(at, viewer),
                 List.of(mount));

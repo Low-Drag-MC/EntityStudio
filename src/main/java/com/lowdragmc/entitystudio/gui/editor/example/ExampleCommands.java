@@ -766,13 +766,13 @@ public final class ExampleCommands {
         say(source, "built {n:" + built.prefab() + "}");
         point(
                 source,
-                "wear the built-in player, unless you already do: {c:/es mount @s body " + PlayerPrefab.ID_STRING
-                        + "}");
+                "wear the built-in player, unless you already do: {c:/es mount @s " + PlayerPrefab.ID_STRING
+                        + "} (with no mount ID, it goes on the body)");
         point(source, "then wear the weapon beside it: {c:/es mount @s " + mount + " " + built.prefab() + "}");
         point(
                 source,
-                "or open it in the editor, pick {n:Play as Player} beside Play and press Play: its Pre-mounts put the "
-                        + "built-in player on first, and it on " + mount);
+                "or open it in the editor and press Play: its Pre-mounts put the built-in player on first, and it on "
+                        + mount);
         say(source, "then, in third person ({k:F5}):");
         point(
                 source,
