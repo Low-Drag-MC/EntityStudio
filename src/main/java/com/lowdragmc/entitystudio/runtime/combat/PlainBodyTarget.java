@@ -13,12 +13,9 @@ import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.core.Holder;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attribute;
-import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -56,6 +53,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
     private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
+    /** What everybody but us has on the body's attributes, kept from one tick to the next. */
+    private final VanillaAttributeBridge.Totals totals = new VanillaAttributeBridge.Totals();
+
     private final VanillaMobEffectHolds vanillaMobEffects;
     /** Whether {@link PlainBodyEffects} is holding and ticking this one — see {@link #apply}. */
     private final boolean parked;
@@ -80,8 +80,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             // what its lasting effects make of it is Minecraft's too while they last, as on a body with an ability
             // system: a zombie an effect took armour from has less armour against a sword, and a slowed one walks
             // slower
-            attributes.addListener(
-                    (owner, def, before, now) -> VanillaAttributeBridge.onChanged(attributes, body, def.id(), true));
+            attributes.addListener((owner, def, before, now) ->
+                    VanillaAttributeBridge.onChanged(attributes, body, def.id(), true, totals));
             // and its super armour holds Minecraft's knockback resistance from the moment it comes to the moment it
             // goes
             tags.addListener(
@@ -103,12 +103,12 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * reading them back into the base would count them twice.
      */
     private void reseed() {
-        seed(AttributeSets.MAX_HEALTH, read(Attributes.MAX_HEALTH));
+        seed(AttributeSets.MAX_HEALTH, read(AttributeSets.MAX_HEALTH));
         seed(AttributeSets.HEALTH, body.getHealth());
-        seed(AttributeSets.ARMOR, read(Attributes.ARMOR));
-        seed(AttributeSets.ARMOR_TOUGHNESS, read(Attributes.ARMOR_TOUGHNESS));
-        seed(AttributeSets.ATTACK_POWER, read(Attributes.ATTACK_DAMAGE));
-        seed(AttributeSets.KNOCKBACK_RESISTANCE, read(Attributes.KNOCKBACK_RESISTANCE));
+        seed(AttributeSets.ARMOR, read(AttributeSets.ARMOR));
+        seed(AttributeSets.ARMOR_TOUGHNESS, read(AttributeSets.ARMOR_TOUGHNESS));
+        seed(AttributeSets.ATTACK_POWER, read(AttributeSets.ATTACK_POWER));
+        seed(AttributeSets.KNOCKBACK_RESISTANCE, read(AttributeSets.KNOCKBACK_RESISTANCE));
     }
 
     /**
@@ -173,7 +173,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      */
     void tick(float seconds) {
         reseed();
-        VanillaAttributeBridge.pushAll(attributes, body);
+        VanillaAttributeBridge.pushAll(attributes, body, totals);
         holdFirm();
         effects.tick(seconds);
     }
@@ -193,9 +193,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         VanillaAttributeBridge.withdraw(body);
     }
 
-    private float read(Holder<Attribute> attribute) {
-        var instance = body.getAttribute(attribute);
-        return instance == null ? 0f : VanillaAttributeBridge.withoutOurs(instance);
+    /** The number of Minecraft's that {@code ours} drives, as everybody but us makes it. */
+    private float read(String ours) {
+        return VanillaAttributeBridge.withoutOurs(body, ours, totals);
     }
 
     private void seed(String id, float value) {

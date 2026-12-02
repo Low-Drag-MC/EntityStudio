@@ -111,7 +111,8 @@ public final class VanillaAttributeBridge {
     /**
      * Per body, Minecraft's side of each {@link Unit#TOTAL} link as our base last took it in — NaN before it first has.
      * Merged by its change, as the ceiling's base is ({@link #reconcileVitals}): armour put on or a mod's buff worn off
-     * moves our base by that much, and a permanent change of ours stays ours.
+     * moves our base by that much, and a permanent change of ours stays ours. And what everybody but us has on each
+     * linked attribute of the body ({@link Others}).
      */
     public static final class Totals {
 
@@ -122,12 +123,28 @@ public final class VanillaAttributeBridge {
         @Nullable
         private float[] agreed;
 
+        /** Per link, made as {@link #agreed} is. */
+        @Nullable
+        private Others[] others;
+
         float[] agreed() {
             if (agreed == null) {
                 agreed = new float[LINKS.size()];
                 Arrays.fill(agreed, Float.NaN);
             }
             return agreed;
+        }
+
+        Others others(int link) {
+            if (others == null) {
+                others = new Others[LINKS.size()];
+            }
+            Others kept = others[link];
+            if (kept == null) {
+                kept = new Others();
+                others[link] = kept;
+            }
+            return kept;
         }
 
         /** Our bases of {@code ids} were set afresh — the sets', a level's — and hold none of Minecraft's side now. */
@@ -140,6 +157,102 @@ public final class VanillaAttributeBridge {
                     agreed[i] = Float.NaN;
                 }
             }
+        }
+    }
+
+    /**
+     * What everybody but us has on one of Minecraft's attributes, as {@code AttributeInstance.calculateValue} works it
+     * out: {@code sum × factor}, the sum the base and every "add", the factor every "× base" and "× total". Kept for one
+     * body's one attribute and worked out again only when it may have changed, as reading the modifiers copies them all
+     * ({@code getModifiers}) and the bridge reads every bridged body every tick.
+     *
+     * <p>May have changed: the base, the value or one of our own modifiers is not what it was, or the value sits on one
+     * of the attribute's bounds, where a change of theirs need not show. Otherwise it is taken as it was — wrongly only
+     * for a multiplier of theirs and an "add" of theirs changing in the same tick by exactly what leaves the value where
+     * it was.
+     */
+    static final class Others {
+        @Nullable
+        private AttributeInstance instance;
+
+        private double base;
+        private double value;
+
+        @Nullable
+        private AttributeModifier ours;
+
+        @Nullable
+        private AttributeModifier firm;
+
+        /**
+         * Whether {@link #sum} and {@link #factor} are theirs as they are now. Not while nothing of ours is on an
+         * attribute at its floor: theirs comes to the floor or under it, which is all {@link #theirs} needs, and by how
+         * much under is worked out when a push needs it.
+         */
+        private boolean exact;
+
+        private double sum;
+        private double factor = 1.0;
+
+        private Others of(AttributeInstance instance) {
+            double base = instance.getBaseValue();
+            double value = instance.getValue();
+            AttributeModifier ours = instance.getModifier(ID);
+            AttributeModifier firm = instance.getModifier(SUPER_ARMOR_ID);
+            boolean same = instance == this.instance
+                    && base == this.base
+                    && value == this.value
+                    && ours == this.ours
+                    && firm == this.firm;
+            if (same && !onABound(instance, value)) {
+                return this;
+            }
+            if (same && ours == null && firm == null && value <= floor(instance)) {
+                exact = false;
+                return this;
+            }
+            work(instance);
+            this.instance = instance;
+            this.base = base;
+            this.value = value;
+            this.ours = ours;
+            this.firm = firm;
+            return this;
+        }
+
+        private void work(AttributeInstance instance) {
+            double sum = instance.getBaseValue();
+            double scale = 1.0;
+            double product = 1.0;
+            for (AttributeModifier modifier : instance.getModifiers()) {
+                if (ID.equals(modifier.id()) || SUPER_ARMOR_ID.equals(modifier.id())) {
+                    continue;
+                }
+                switch (modifier.operation()) {
+                    case ADD_VALUE -> sum += modifier.amount();
+                    case ADD_MULTIPLIED_BASE -> scale += modifier.amount();
+                    case ADD_MULTIPLIED_TOTAL -> product *= 1.0 + modifier.amount();
+                }
+            }
+            this.sum = sum;
+            this.factor = scale * product;
+            exact = true;
+        }
+
+        /** Held to the attribute's floor and not its ceiling: armour past Minecraft's 30 still counts in ours. */
+        private float theirs(AttributeInstance instance) {
+            return (float) Math.max(floor(instance), sum * factor);
+        }
+
+        private static double floor(AttributeInstance instance) {
+            return instance.getAttribute().value() instanceof RangedAttribute ranged
+                    ? ranged.getMinValue()
+                    : -Double.MAX_VALUE;
+        }
+
+        private static boolean onABound(AttributeInstance instance, double value) {
+            return instance.getAttribute().value() instanceof RangedAttribute ranged
+                    && (value <= ranged.getMinValue() || value >= ranged.getMaxValue());
         }
     }
 
@@ -163,14 +276,15 @@ public final class VanillaAttributeBridge {
             reconcileTotals(system, living);
         }
         reconcileVitals(system, living);
-        for (Link link : LINKS) {
+        for (int i = 0; i < LINKS.size(); i++) {
+            Link link = LINKS.get(i);
             AttributeInstance instance = living.getAttribute(link.theirs());
             if (instance == null
                     || !system.attributes().has(link.ours())
                     || (link.unit() == Unit.TOTAL && !system.isAuthority())) {
                 continue;
             }
-            push(system.attributes(), living, link);
+            push(system.attributes(), living, i, system.totals());
         }
         reconcileFirm(system, living);
         return true;
@@ -196,8 +310,9 @@ public final class VanillaAttributeBridge {
      *
      * <p>Worth what takes the total to 1 over everything else on the attribute, at least 1 — a mod's negative modifier
      * or our own {@code es:knockback_resistance} taken below its base does not leave the body pushable — and worked out
-     * again each call, so a caller re-asking every tick follows the others. Transient, so never in a save. Taken off at
-     * once when not {@code firm}.
+     * again whenever the total has fallen short of 1, so a caller re-asking every tick follows the others — and only
+     * then: it only has to be enough, and working it out reads every modifier. Transient, so never in a save. Taken off
+     * at once when not {@code firm}.
      */
     public static void holdFirm(LivingEntity living, boolean firm) {
         AttributeInstance resistance = living.getAttribute(Attributes.KNOCKBACK_RESISTANCE);
@@ -208,8 +323,13 @@ public final class VanillaAttributeBridge {
             resistance.removeModifier(SUPER_ARMOR_ID);
             return;
         }
-        double amount = firmAmount(resistance);
         AttributeModifier held = resistance.getModifier(SUPER_ARMOR_ID);
+        if (held != null
+                && resistance.getAttribute().value() instanceof RangedAttribute ranged
+                && resistance.getValue() >= ranged.getMaxValue()) {
+            return;
+        }
+        double amount = firmAmount(resistance);
         // the same again is left alone: a change marks the attribute changed, and this is asked every tick
         if (held != null && held.amount() == amount && held.operation() == AttributeModifier.Operation.ADD_VALUE) {
             return;
@@ -263,13 +383,14 @@ public final class VanillaAttributeBridge {
 
     /**
      * Pushes every link from {@code attributes} onto {@code living} — the lasting effects on a body with no ability
-     * system ({@code PlainBodyTarget}), whose bases are Minecraft's side as it stands ({@link #withoutOurs}), so
-     * {@link Unit#TOTAL} and {@link Unit#VALUE} come to the same push there.
+     * system ({@code PlainBodyTarget}), whose bases are Minecraft's side as it stands ({@link #withoutOurs}).
+     *
+     * @param totals the body's, kept from one call to the next
      */
-    public static void pushAll(AttributeContainer attributes, LivingEntity living) {
-        for (Link link : LINKS) {
-            if (attributes.has(link.ours())) {
-                push(attributes, living, link);
+    public static void pushAll(AttributeContainer attributes, LivingEntity living, Totals totals) {
+        for (int i = 0; i < LINKS.size(); i++) {
+            if (attributes.has(LINKS.get(i).ours())) {
+                push(attributes, living, i, totals);
             }
         }
     }
@@ -420,7 +541,7 @@ public final class VanillaAttributeBridge {
      */
     public static void onChanged(AbilitySystemComponent system, String attributeId) {
         if (system.hostEntity() instanceof LivingEntity living) {
-            onChanged(system.attributes(), living, attributeId, system.isAuthority());
+            onChanged(system.attributes(), living, attributeId, system.isAuthority(), system.totals());
         }
     }
 
@@ -429,33 +550,35 @@ public final class VanillaAttributeBridge {
      *
      * @param authority whether this side keeps the body's numbers: a copy leaves the {@link Unit#TOTAL} links to the
      *                  authority, whose push reaches it with Minecraft's own attribute sync
+     * @param totals    the body's, kept from one call to the next
      */
     public static void onChanged(
-            AttributeContainer attributes, LivingEntity living, String attributeId, boolean authority) {
-        for (Link link : LINKS) {
+            AttributeContainer attributes, LivingEntity living, String attributeId, boolean authority, Totals totals) {
+        for (int i = 0; i < LINKS.size(); i++) {
+            Link link = LINKS.get(i);
             if (link.ours().equals(attributeId) && (authority || link.unit() != Unit.TOTAL)) {
-                push(attributes, living, link);
+                push(attributes, living, i, totals);
             }
         }
     }
 
-    private static void push(AttributeContainer attributes, LivingEntity living, Link link) {
+    private static void push(AttributeContainer attributes, LivingEntity living, int index, Totals totals) {
+        Link link = LINKS.get(index);
         AttributeInstance instance = living.getAttribute(link.theirs());
         if (instance == null) {
             return;
         }
         float current = attributes.current(link.ours());
-        float delta =
+        double delta =
                 switch (link.unit()) {
                     case VALUE -> current - attributes.base(link.ours());
-                    // our number is the whole of it, theirs included: the push is what is left
-                    case TOTAL -> current - withoutOurs(instance);
+                    case TOTAL -> totalPush(instance, current, totals.others(index));
                     // × current on top of Minecraft's total, which "× total" with current − 1 is
                     case SCALE -> current - 1f;
                     case JUMP_HEIGHT_SCALE -> jumpDelta(living, instance, current);
                 };
         AttributeModifier pushed = instance.getModifier(ID);
-        if (delta == 0f) {
+        if (delta == 0.0) {
             // removed rather than pushed as zero: a modifier worth nothing still shows in the tooltip ("+0 Armor")
             if (pushed != null) {
                 instance.removeModifier(ID);
@@ -473,6 +596,26 @@ public final class VanillaAttributeBridge {
     }
 
     /**
+     * Ours on a {@link Unit#TOTAL} link: what, added to everybody else's, makes Minecraft's number ours — our number is
+     * the whole of it, theirs included. Not the difference alone: {@code calculateValue} multiplies every "add" by every
+     * multiplier on the attribute, so under another mod's ×1.5 over 10 worn (15), our +4 pushed as 4 would make it 21
+     * rather than 19. So {@code current / factor − sum}; nothing while ours is what they make it.
+     *
+     * <p>When their multipliers come to nothing (another mod's ×0), no "add" moves Minecraft's number off 0: nothing is
+     * pushed, and our number and Minecraft's disagree for as long as that lasts.
+     */
+    private static double totalPush(AttributeInstance instance, float current, Others others) {
+        others.of(instance);
+        if (current == others.theirs(instance)) {
+            return 0.0;
+        }
+        if (!others.exact) {
+            others.work(instance);
+        }
+        return Math.abs(others.factor) > 1e-6 ? current / others.factor - others.sum : 0.0;
+    }
+
+    /**
      * Takes Minecraft's side of every {@link Unit#TOTAL} link into our base — by what it has moved since it was last
      * taken in, the whole of it the first time — and pushes ours again. Every tick on the authority: what the body
      * wears changes with no event of ours.
@@ -482,7 +625,8 @@ public final class VanillaAttributeBridge {
      */
     public static void reconcileTotals(AbilitySystemComponent system, LivingEntity living) {
         AttributeContainer attributes = system.attributes();
-        float[] agreed = system.totals().agreed();
+        Totals totals = system.totals();
+        float[] agreed = totals.agreed();
         for (int i = 0; i < LINKS.size(); i++) {
             Link link = LINKS.get(i);
             if (link.unit() != Unit.TOTAL || !attributes.has(link.ours())) {
@@ -492,43 +636,37 @@ public final class VanillaAttributeBridge {
             if (instance == null) {
                 continue;
             }
-            float theirs = withoutOurs(instance);
+            float theirs = totals.others(i).of(instance).theirs(instance);
             float was = agreed[i];
             if (theirs == was) {
                 continue;
             }
             agreed[i] = theirs;
             attributes.setBase(link.ours(), attributes.base(link.ours()) + (Float.isNaN(was) ? theirs : theirs - was));
-            push(attributes, living, link);
+            push(attributes, living, i, totals);
         }
     }
 
     /**
-     * What everybody but us makes {@code instance} — the kind's own base, what the body wears, a potion, another mod —
-     * worked out as {@code AttributeInstance.calculateValue} works it out with our modifier left out, rather than by
-     * taking ours off and putting it back, which marks the attribute changed twice every call. Held to the attribute's
-     * floor and not its ceiling: armour past Minecraft's 30 still counts in our number (see the class). Super armour's
-     * ({@link #SUPER_ARMOR_ID}) is ours too.
+     * What everybody but us makes the attribute {@code ours} drives on {@code living} — the kind's own base, what the
+     * body wears, a potion, another mod — worked out as {@code AttributeInstance.calculateValue} works it out with our
+     * modifiers left out ({@link #ID}, and super armour's {@link #SUPER_ARMOR_ID}), rather than by taking ours off and
+     * putting it back, which marks the attribute changed twice every call. Held to the attribute's floor and not its
+     * ceiling: armour past Minecraft's 30 still counts in our number (see the class).
+     *
+     * @param ours   one of {@link #LINKS}' attributes
+     * @param totals the body's, kept from one call to the next
+     * @return 0 when the body has no such attribute
      */
-    public static float withoutOurs(AttributeInstance instance) {
-        double sum = instance.getBaseValue();
-        double scale = 1.0;
-        double product = 1.0;
-        for (AttributeModifier modifier : instance.getModifiers()) {
-            if (ID.equals(modifier.id()) || SUPER_ARMOR_ID.equals(modifier.id())) {
-                continue;
-            }
-            switch (modifier.operation()) {
-                case ADD_VALUE -> sum += modifier.amount();
-                case ADD_MULTIPLIED_BASE -> scale += modifier.amount();
-                case ADD_MULTIPLIED_TOTAL -> product *= 1.0 + modifier.amount();
+    public static float withoutOurs(LivingEntity living, String ours, Totals totals) {
+        for (int i = 0; i < LINKS.size(); i++) {
+            Link link = LINKS.get(i);
+            if (link.ours().equals(ours)) {
+                AttributeInstance instance = living.getAttribute(link.theirs());
+                return instance == null ? 0f : totals.others(i).of(instance).theirs(instance);
             }
         }
-        double value = sum * scale * product;
-        if (instance.getAttribute().value() instanceof RangedAttribute ranged) {
-            value = Math.max(ranged.getMinValue(), value);
-        }
-        return (float) value;
+        throw new IllegalArgumentException(ours + " drives none of Minecraft's attributes");
     }
 
     /**
@@ -556,11 +694,11 @@ public final class VanillaAttributeBridge {
      * or worn off, gravity, another mod's strength. Every tick on the authority; touches the attribute only on a change.
      */
     public static void reconcileJump(AbilitySystemComponent system, LivingEntity living) {
-        reconcileJump(system.attributes(), living);
+        reconcileJump(system.attributes(), living, system.totals());
     }
 
     /** The same for any numbers over a living body. */
-    public static void reconcileJump(AttributeContainer attributes, LivingEntity living) {
+    public static void reconcileJump(AttributeContainer attributes, LivingEntity living, Totals totals) {
         if (!attributes.has(AttributeSets.JUMP_HEIGHT_SCALE)) {
             return;
         }
@@ -572,7 +710,7 @@ public final class VanillaAttributeBridge {
         AttributeModifier ours = strength.getModifier(ID);
         float has = ours == null ? 0f : (float) ours.amount();
         if (Math.abs(want - has) > 1e-6f) {
-            onChanged(attributes, living, AttributeSets.JUMP_HEIGHT_SCALE, true);
+            onChanged(attributes, living, AttributeSets.JUMP_HEIGHT_SCALE, true, totals);
         }
     }
 

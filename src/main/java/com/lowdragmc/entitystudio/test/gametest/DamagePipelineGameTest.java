@@ -45,6 +45,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageType;
@@ -874,6 +875,72 @@ public class DamagePipelineGameTest {
             assertTrue(helper, "and nothing parked on it", PlainBodyEffects.of(zombie) == null);
             helper.succeed();
         });
+    }
+
+    private static final EffectDef HALF_ARMOUR = EffectDef.builder("estest:pipeline_half_armour")
+            .lasting(60f)
+            .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.MULTIPLY_ADDITIVE, 0.5f))
+            .build();
+
+    /** Another mod's ×{@code 1 + by} on Minecraft's armour, under an id of its own. */
+    private static void anotherModMultiplies(LivingEntity body, double by) {
+        body.getAttribute(Attributes.ARMOR)
+                .addTransientModifier(new AttributeModifier(
+                        ResourceLocation.fromNamespaceAndPath("othermod", "armour"),
+                        by,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    private static float vanillaArmour(LivingEntity body) {
+        return (float) body.getAttributeValue(Attributes.ARMOR);
+    }
+
+    /**
+     * Under another mod's multiplier on Minecraft's armour, Minecraft's armour is still the body's one armour number:
+     * 15 worn × 1.5 is 22.5, and an effect's +4 makes both 26.5 (not 28.5), its −50% 11.25 (not 3.75 under) — on a body
+     * with an ability system and on a plain zombie (17 worn, 25.5). Under a ×0 nothing can be pushed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anotherModsArmourMultiplierKeepsOneArmourNumber(GameTestHelper helper) {
+        buildFloor(helper);
+        AscBody added = ascBody(helper, new BlockPos(1, 2, 1), true);
+        AscBody halved = ascBody(helper, new BlockPos(3, 2, 1), true);
+        AscBody nothing = ascBody(helper, new BlockPos(5, 2, 1), true);
+        Zombie zombie = zombie(helper, new BlockPos(1, 2, 4), true).zombie();
+        anotherModMultiplies(added.pig(), 0.5);
+        anotherModMultiplies(halved.pig(), 0.5);
+        anotherModMultiplies(nothing.pig(), -1.0);
+        anotherModMultiplies(zombie, 0.5);
+        for (AscBody body : List.of(added, halved, nothing)) {
+            frameThenTick(body.pig());
+        }
+        assertEq(
+                helper,
+                "the mod's ×1.5 over 15 worn is es:armor",
+                22.5f,
+                added.system().attribute(AttributeSets.ARMOR),
+                EPS);
+
+        added.wear(armour(4f, 60f));
+        halved.wear(HALF_ARMOUR);
+        nothing.wear(armour(4f, 60f));
+        PlainBodyTarget.of(zombie, null).apply(EffectSpec.of(armour(4f, 60f)), 0);
+        for (AscBody body : List.of(added, halved, nothing)) {
+            frameThenTick(body.pig());
+        }
+
+        assertEq(helper, "+4: es:armor 26.5", 26.5f, added.system().attribute(AttributeSets.ARMOR), EPS);
+        assertEq(helper, "⭐ and Minecraft's armour 26.5 with it", 26.5f, vanillaArmour(added.pig()), EPS);
+        assertEq(helper, "−50%: es:armor 11.25", 11.25f, halved.system().attribute(AttributeSets.ARMOR), EPS);
+        assertEq(helper, "⭐ and Minecraft's armour 11.25 with it", 11.25f, vanillaArmour(halved.pig()), EPS);
+        assertEq(helper, "⭐ the zombie's +4 is Minecraft's 29.5", 29.5f, vanillaArmour(zombie), EPS);
+        assertEq(helper, "under a ×0 Minecraft's armour is 0", 0f, vanillaArmour(nothing.pig()), EPS);
+        assertTrue(
+                helper,
+                "⭐ with nothing of ours pushed under it",
+                !nothing.pig().getAttribute(Attributes.ARMOR).hasModifier(VanillaAttributeBridge.ID));
+        helper.succeed();
     }
 
     private static final EffectDef KILL_BLOW = EffectDef.builder("estest:pipeline_kill_blow")
