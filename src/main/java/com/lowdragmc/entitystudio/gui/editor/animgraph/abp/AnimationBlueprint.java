@@ -57,6 +57,9 @@ public class AnimationBlueprint {
     public static final String PREVIEW_PREFAB_TAG = "previewPrefab";
 
     public static final String TARGET_SKELETON_TAG = "targetSkeleton";
+    /** Written only when set, like the target skeleton. */
+    public static final String PREVIEW_MAIN_TAG = "previewMain";
+
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = ESAssetKinds.BLUEPRINT_EVENT_SEGMENT;
     public static final String LAYERS_TAG = "layers";
@@ -103,6 +106,12 @@ public class AnimationBlueprint {
      * {@code AnimationBlueprintComponent} names, and this never reaches the IR.
      */
     private String targetSkeleton = "";
+    /**
+     * The blueprint the preview runs this one on, linked as an overlay — Unreal's Preview Animation Blueprint, applied
+     * as linked layers: an overlay's own pose graph is usually empty, and what its layers do only shows inside the
+     * blueprint that calls them. Blank previews this blueprint by itself. Preview only, like the subject.
+     */
+    private String previewMainBlueprint = "";
     /** How this blueprint treats clip root motion — Unreal's class default of the same name, {@link RootMotionMode}. */
     private RootMotionMode rootMotionMode = RootMotionMode.DEFAULT;
     /**
@@ -164,6 +173,15 @@ public class AnimationBlueprint {
 
     public void setTargetSkeleton(String targetSkeleton) {
         this.targetSkeleton = targetSkeleton == null ? "" : targetSkeleton;
+    }
+
+    /** @see #previewMainBlueprint */
+    public String previewMainBlueprint() {
+        return previewMainBlueprint;
+    }
+
+    public void setPreviewMainBlueprint(@Nullable String ref) {
+        this.previewMainBlueprint = ref == null ? "" : ref;
     }
 
     public RootMotionMode rootMotionMode() {

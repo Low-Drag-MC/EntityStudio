@@ -188,9 +188,6 @@ public class AbilityGrantComponent extends ESComponent {
             }
             grantedAttributes.add(system.grantAttributeSet(set));
         }
-        if (!system.isAuthority()) {
-            return;
-        }
         for (String ref : abilitySetRefs()) {
             AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
             if (set == null) {
@@ -201,6 +198,9 @@ public class AbilityGrantComponent extends ESComponent {
                 continue;
             }
             grantedSets.add(system.giveAbilities(set));
+        }
+        if (!system.isAuthority()) {
+            return;
         }
         for (AbilitySetDef.Entry entry : abilityEntries()) {
             if (entry.ability().isEmpty()) {
@@ -236,13 +236,11 @@ public class AbilityGrantComponent extends ESComponent {
         // a body taken away took everything on it: a destroyed component no longer knows its side, and taking an
         // effect off it would still run the effect's removal (cues, events) on a body that is gone
         if (!system.isDestroyed()) {
-            if (system.isAuthority()) {
-                for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
-                    system.takeAbilitySet(handles);
-                }
-                for (int handle : grantedAbilities) {
-                    system.clearAbility(handle);
-                }
+            for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
+                system.takeAbilitySet(handles);
+            }
+            for (int handle : grantedAbilities) {
+                system.clearAbility(handle);
             }
             for (List<String> ids : grantedAttributes) {
                 system.removeAttributes(ids);

@@ -75,6 +75,7 @@ public final class BuiltinPreloads {
         Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> {
             set.abilities().forEach(entry -> context.asset(ESAssetKinds.ABILITY, entry.ability()));
             set.effects().forEach(entry -> context.asset(ESAssetKinds.EFFECT, entry.effect()));
+            set.attributeSets().forEach(attributes -> context.asset(ESAssetKinds.ATTRIBUTE_SET, attributes));
         });
         // its own rows are objects, which the annotated-field walk does not go into
         Preloads.object(AbilitySystemComponent.class, (system, context) -> system.abilityRefs()

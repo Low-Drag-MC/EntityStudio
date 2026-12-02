@@ -1589,13 +1589,27 @@ public class AbilitySystemComponent extends ESComponent
     // ---- the attribute layer ----
 
     /**
-     * Grants the configured sets, so the numbers exist before the first thing that reads them.
+     * Grants the configured sets, so the numbers exist before the first thing that reads them. The attribute sets of
+     * its ability sets are the body's own as its plain list's are, on both sides; their abilities and effects are the
+     * authority's to give.
      */
     @Override
     public void onLoaded() {
         super.onLoaded();
+        List<AbilitySetDef> abilitySets = new ArrayList<>();
+        Set<String> attributeRefs = new LinkedHashSet<>(attributeSets());
+        for (String ref : abilitySetRefs()) {
+            AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
+            if (set == null) {
+                WarnOnce.warn(
+                        "ability-set-ref-" + ref, "no ability set asset called '%s' — this body was not given it", ref);
+                continue;
+            }
+            abilitySets.add(set);
+            attributeRefs.addAll(set.attributeSets());
+        }
         Map<String, String> grantedBy = new HashMap<>();
-        for (String id : attributeSets()) {
+        for (String id : attributeRefs) {
             AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, id);
             if (set == null) {
                 WarnOnce.warn(
@@ -1632,14 +1646,8 @@ public class AbilitySystemComponent extends ESComponent
             }
             grantAbility(grantOf(ability, entry));
         }
-        for (String ref : isAuthority() ? abilitySetRefs() : List.<String>of()) {
-            AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
-            if (set == null) {
-                WarnOnce.warn(
-                        "ability-set-ref-" + ref, "no ability set asset called '%s' — this body was not given it", ref);
-                continue;
-            }
-            giveAbilities(set);
+        for (AbilitySetDef set : isAuthority() ? abilitySets : List.<AbilitySetDef>of()) {
+            giveAbilitiesAndEffects(set, List.of());
         }
         // once, here, not inside install(): install is retried until the body is in a world
         // a replicated number moved, however it moved — a mod's attributes().setBase included, which nothing else here
@@ -2020,25 +2028,47 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What giving a set made, to take it back by ({@link #takeAbilitySet}) — Lyra's
-     * {@code FLyraAbilitySet_GrantedHandles}: the grants' handles, and the handles of the lasting effects it put on.
+     * {@code FLyraAbilitySet_GrantedHandles}: the grants' handles, the handles of the lasting effects it put on, and
+     * the attributes it holds ({@link #grantAttributeSet}).
      */
-    public record AbilitySetHandles(List<Integer> abilities, List<Integer> effects) {
+    public record AbilitySetHandles(List<Integer> abilities, List<Integer> effects, List<String> attributes) {
         public AbilitySetHandles {
             abilities = List.copyOf(abilities);
             effects = List.copyOf(effects);
+            attributes = List.copyOf(attributes);
         }
     }
 
     /**
-     * Every row of the set granted, at level 1 and bound to its input — Unreal's
-     * {@code UGameplayAbilitySet::GiveAbilities}, here because the set is a plain {@code core} record — then each of
-     * its effects put on this body with the numbers its row hands it, as Lyra's {@code GiveToAbilitySystem} applies
-     * the set's effects after its abilities. Server only. A row the library lacks is skipped with a warning, where
-     * Unreal skips one with no class silently.
+     * Gives this body a set, as Lyra's {@code GiveToAbilitySystem} does: its attribute sets
+     * ({@link #grantAttributeSet}), then every row granted at level 1 and bound to its input — Unreal's
+     * {@code UGameplayAbilitySet::GiveAbilities}, here because the set is a plain {@code core} record — then each of its
+     * effects put on with the numbers its row hands it. A row the library lacks is skipped with a warning, where Unreal
+     * skips one with no class silently.
+     *
+     * <p>Both sides: a copy only adds the attributes, so it can take the authority's values for them; the abilities
+     * and effects are the authority's, and reach the copy by replication.
      *
      * @return what was made, to take back by
      */
     public AbilitySetHandles giveAbilities(AbilitySetDef set) {
+        List<String> held = new ArrayList<>();
+        for (String ref : set.attributeSets()) {
+            AttributeSetDef attributeSet = assets().get(ESAssetKinds.ATTRIBUTE_SET, ref);
+            if (attributeSet == null) {
+                WarnOnce.warn(
+                        "ability-set-attributes-" + set.id() + "/" + ref,
+                        "ability set '%s' names an attribute set '%s' the library does not have — it was not given",
+                        set.id(),
+                        ref);
+                continue;
+            }
+            held.addAll(grantAttributeSet(attributeSet));
+        }
+        return isAuthority() ? giveAbilitiesAndEffects(set, held) : new AbilitySetHandles(List.of(), List.of(), held);
+    }
+
+    private AbilitySetHandles giveAbilitiesAndEffects(AbilitySetDef set, List<String> attributes) {
         List<Integer> granted = new ArrayList<>(set.abilities().size());
         for (AbilitySetDef.Entry entry : set.abilities()) {
             AbilityDef ability = resolveAbility(entry.ability());
@@ -2074,12 +2104,13 @@ public class AbilitySystemComponent extends ESComponent
                 applied.add(handle);
             }
         }
-        return new AbilitySetHandles(granted, applied);
+        return new AbilitySetHandles(granted, applied, attributes);
     }
 
     /**
      * Takes back what {@link #giveAbilities} gave — Lyra's {@code TakeFromAbilitySystem}: each grant cleared, each
-     * lasting effect it put on removed. An instant effect it put on happened and stays happened. Server only.
+     * lasting effect it put on removed, then its attributes given back. An instant effect it put on happened and stays
+     * happened. On the side it was given on, as it was given.
      */
     public void takeAbilitySet(AbilitySetHandles handles) {
         for (int handle : handles.abilities()) {
@@ -2088,6 +2119,7 @@ public class AbilitySystemComponent extends ESComponent
         for (int handle : handles.effects()) {
             removeActiveGameplayEffect(handle);
         }
+        removeAttributes(handles.attributes());
     }
 
     /**

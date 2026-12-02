@@ -14,6 +14,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -26,6 +29,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySets;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -68,9 +72,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <ol>
  *   <li>Both clients link the weapon's overlay into the driver's body — nothing about it is sent but the mount.</li>
+ *   <li>The weapon's ability set brings an attribute (its ammunition) to the body on every side, at the server's
+ *       value.</li>
  *   <li>The driver's key starts the granted ability, which plays its montage on the body's upper-body slot, on the
  *       driver and on the watcher.</li>
- *   <li>Taken off, the overlay goes on both clients and the ability from the driver's ability system.</li>
+ *   <li>Taken off, the overlay and the ammunition go on both clients and the ability from the driver's ability
+ *       system.</li>
  * </ol>
  *
  * <p>Needs no library: the built-in player is in the jar, and everything else is registered from Java on every process
@@ -89,6 +96,9 @@ public class MpComposableWeaponScenario implements MPScenario {
     private static final String STANCE = "estest:mp_weapon_stance";
     private static final String THRUST = "estest:mp_weapon_thrust";
     private static final String KEYS = "estest:mp_weapon_keys";
+    private static final String KIT = "estest:mp_weapon_kit";
+    private static final String AMMO_SET = "estest:mp_weapon_ammo_set";
+    private static final String AMMO = "estest:mp_weapon_ammo";
     private static final GameplayTag THRUST_INPUT = GameplayTag.of("input.estest.mp_weapon_thrust");
     private static final String THRUST_KEY = "key.keyboard.r";
 
@@ -122,6 +132,13 @@ public class MpComposableWeaponScenario implements MPScenario {
             AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
             return system != null && thrust(system) != null;
         });
+        s.server("spend some of the ammunition its set brought", sc -> AbilitySystems.of(sc.player(EsMpStage.DRIVER))
+                .attributes()
+                .setBase(AMMO, 2f));
+        s.client(EsMpStage.DRIVER, "the driver's copy has it", b -> b.timeoutMs(25_000)
+                .waitUntil("⭐ the server's value, not the base", ctx -> ammo(self(ctx)) == 2f));
+        s.client(EsMpStage.WATCHER, "and so does the watcher's", b -> b.timeoutMs(25_000)
+                .waitUntil("⭐ the server's value here too", ctx -> ammo(driverSeenBy(ctx)) == 2f));
 
         s.client(EsMpStage.WATCHER, "the watcher sees the weapon's stance on the driver", b -> b.timeoutMs(25_000)
                 .waitUntil("⭐ linked into the driver's body here", ctx -> linksStance(driverSeenBy(ctx)))
@@ -161,13 +178,17 @@ public class MpComposableWeaponScenario implements MPScenario {
             return system != null && thrust(system) == null;
         });
         s.client(EsMpStage.WATCHER, "the watcher sees the stance go", b -> b.timeoutMs(10_000)
-                .waitUntil("⭐ unlinked here", ctx -> unlinksStance(driverSeenBy(ctx))));
+                .waitUntil("⭐ unlinked here", ctx -> unlinksStance(driverSeenBy(ctx)))
+                .timeoutMs(10_000)
+                .waitUntil("⭐ and the ammunition", ctx -> Float.isNaN(ammo(driverSeenBy(ctx)))));
         s.client(EsMpStage.DRIVER, "and so does the driver", b -> b.timeoutMs(10_000)
                 .waitUntil("⭐ unlinked from its own body", ctx -> unlinksStance(self(ctx)))
                 .timeoutMs(10_000)
                 .waitUntil(
                         "⭐ and its ability system lost the ability",
-                        ctx -> AbilitySystems.of(self(ctx)) != null && thrust(AbilitySystems.of(self(ctx))) == null));
+                        ctx -> AbilitySystems.of(self(ctx)) != null && thrust(AbilitySystems.of(self(ctx))) == null)
+                .timeoutMs(10_000)
+                .waitUntil("⭐ and the ammunition", ctx -> Float.isNaN(ammo(self(ctx)))));
 
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("undress the driver", sc -> {
@@ -234,12 +255,16 @@ public class MpComposableWeaponScenario implements MPScenario {
         InputContextDef keys = new InputContextDef();
         keys.bind(new InputBinding(KeySpec.raw(THRUST_KEY), new InputMappingDef(THRUST)));
         InputContexts.register(KEYS, keys);
+        AttributeSets.register(AttributeSetDef.of(AMMO_SET, AttributeDef.atLeast(AMMO, 6f, 0f)));
+        AbilitySets.register(
+                KIT,
+                new AbilitySetDef(
+                        KIT, List.of(new AbilitySetDef.Entry(THRUST, THRUST_INPUT)), List.of(), List.of(AMMO_SET)));
         Prefabs.unregister(WEAPON);
         Prefabs.register(WEAPON, () -> {
             ESObject root = new ESObject("Weapon");
             root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(STANCE);
-            root.addComponent(new AbilityGrantComponent())
-                    .setAbilityEntries(List.of(new AbilitySetDef.Entry(THRUST, THRUST_INPUT)));
+            root.addComponent(new AbilityGrantComponent()).setAbilitySetRefs(List.of(KIT));
             InputContextComponent controls = new InputContextComponent();
             controls.setContextRef(KEYS);
             root.addComponent(controls);
@@ -255,6 +280,14 @@ public class MpComposableWeaponScenario implements MPScenario {
             }
         }
         return null;
+    }
+
+    /** The weapon's ammunition on {@code entity} as this side has it; NaN while it has none. */
+    private static float ammo(@Nullable Entity entity) {
+        AbilitySystemComponent system = entity == null ? null : AbilitySystems.of(entity);
+        return system != null && system.attributes().has(AMMO)
+                ? system.attributes().base(AMMO)
+                : Float.NaN;
     }
 
     @Nullable

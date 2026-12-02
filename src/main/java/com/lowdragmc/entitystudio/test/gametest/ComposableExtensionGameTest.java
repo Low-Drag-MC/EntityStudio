@@ -31,12 +31,14 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
@@ -85,6 +87,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -97,6 +100,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -219,6 +223,66 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "and the copy follows", 2f, poseX(copy, copied, SPINE), EPS);
         });
         helper.succeed();
+    }
+
+    /**
+     * An overlay previewed on its main blueprint, as the blueprint editor runs one: what the document supplies is
+     * linked over every worn overlay, rebuilt when it changes, kept while an edit does not build, and gone when taken
+     * off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLiveOverlayGoesOverTheWornOnesAndFollowsItsDocument(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(host).addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            assertEq(helper, "the worn overlay runs the layer", 2f, poseX(host, abp, SPINE), EPS);
+
+            AtomicReference<CompoundTag> document =
+                    new AtomicReference<>(AnimGraphIRCodec.write(overlayIr("high", false)));
+            abp.setLiveOverlay(document::get, () -> null);
+            assertEq(helper, "⭐ the document goes over it", 9f, poseX(host, abp, SPINE), EPS);
+            AnimGraphInstance built = abp.linkedInstances().get(AnimationBlueprintComponent.LIVE_OVERLAY);
+            assertTrue(helper, "under its own name", built != null);
+            assertEq(
+                    helper,
+                    "listed last",
+                    List.of(LOW_BP, AnimationBlueprintComponent.LIVE_OVERLAY),
+                    abp.linkedLayerRefs());
+
+            document.set(AnimGraphIRCodec.write(overlayIr(null, false)));
+            settleLiveOverlay(host);
+            assertEq(helper, "⭐ an edit is followed", 0f, poseX(host, abp, SPINE), EPS);
+            AnimGraphInstance edited = abp.linkedInstances().get(AnimationBlueprintComponent.LIVE_OVERLAY);
+            assertTrue(helper, "by a new instance", edited != null && edited != built);
+
+            document.set(AnimGraphIRCodec.write(brokenOverlayIr()));
+            settleLiveOverlay(host);
+            document.set(null);
+            settleLiveOverlay(host);
+            assertTrue(
+                    helper,
+                    "⭐ an edit that does not build, or a graph half way through one, keeps the last good one",
+                    abp.linkedInstances().get(AnimationBlueprintComponent.LIVE_OVERLAY) == edited);
+
+            abp.setLiveOverlay(null, null);
+            assertEq(helper, "⭐ taken off: the worn one again", 2f, poseX(host, abp, SPINE), EPS);
+            assertTrue(
+                    helper,
+                    "and gone",
+                    !abp.linkedInstances().containsKey(AnimationBlueprintComponent.LIVE_OVERLAY)
+                            && abp.linkedLayerRefs().equals(List.of(LOW_BP)));
+        });
+        helper.succeed();
+    }
+
+    /** Past the cadence a live overlay's document is looked at on. */
+    private static void settleLiveOverlay(LivingEntity host) {
+        for (int i = 0; i < 25; i++) {
+            frameThenTick(host);
+        }
     }
 
     /**
@@ -563,6 +627,114 @@ public final class ComposableExtensionGameTest {
         asc.attributes().setBase(charge, 70f);
         assertEq(helper, "⭐ the ceiling given back bounds nothing", 70f, asc.attribute(charge), EPS);
         asc.removeAttributes(held);
+        helper.succeed();
+    }
+
+    /**
+     * An ability set's attribute sets come with it, before its effects — so its effect adding to the set's own
+     * attribute finds it — and go with it, but for one the body had of its own. Given from code, the handles hold them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilitySetGivesItsAttributesFirstAndTakesThemBack(GameTestHelper helper) {
+        Kit k = kit();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(helper, "⭐ the set's attribute", asc.attributes().has(AMMO));
+            assertEq(helper, "at its base", 6f, asc.attributes().base(AMMO), EPS);
+            assertEq(helper, "⭐ and the set's effect found it", 10f, asc.attribute(AMMO), EPS);
+
+            es.removeESMount("weapon");
+            ESLevelRuntime.tick(host);
+            assertTrue(
+                    helper, "⭐ taken off: the attribute gone", !asc.attributes().has(AMMO));
+            assertEq(helper, "and the effect", 0, asc.getActiveEffects(null).size());
+            assertTrue(helper, "⭐ the body's own health stays", asc.attributes().has(AttributeSets.HEALTH));
+
+            AbilitySystemComponent.AbilitySetHandles handles = asc.giveAbilities(k.set);
+            assertEq(helper, "⭐ given from code, the handles hold it", List.of(AMMO), handles.attributes());
+            asc.takeAbilitySet(handles);
+            assertTrue(
+                    helper, "and taking them back takes it", !asc.attributes().has(AMMO));
+        } finally {
+            k.close();
+        }
+        helper.succeed();
+    }
+
+    /** A body's own ability set gives it attributes of its own: there from the start, and held by no grant. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodysOwnAbilitySetsAttributesAreItsOwn(GameTestHelper helper) {
+        Kit k = kit();
+        ResourceLocation body = id("cx_kit_body");
+        Prefabs.unregister(body);
+        Prefabs.register(body, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new AbilitySystemComponent()).setAbilitySetRefs(List.of(k.set.id()));
+            return root;
+        });
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, body, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(helper, "⭐ its set's attribute", asc.attributes().has(AMMO));
+            assertEq(helper, "with its set's effect on it", 10f, asc.attribute(AMMO), EPS);
+            asc.removeAttributes(List.of(AMMO));
+            assertTrue(
+                    helper,
+                    "⭐ held by no grant, so not given back",
+                    asc.attributes().has(AMMO));
+        } finally {
+            Prefabs.unregister(body);
+            k.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A copy sent a granted attribute's value before it was granted it (a client that comes into range while the weapon
+     * is worn) takes the value it was sent when the grant comes, not the attribute's base.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aValueSentBeforeItsGrantIsTakenWhenTheGrantComes(GameTestHelper helper) {
+        Kit k = kit();
+        try {
+            Pig worn = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(worn).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            IESEntity.of(worn).addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(worn);
+            ESLevelRuntime.tick(worn);
+            AbilitySystemComponent authority = AbilitySystems.of(worn);
+            authority.attributes().setBase(AMMO, 2f);
+
+            Pig seen = pig(helper, new BlockPos(5, 2, 2));
+            IESEntity.of(seen).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(seen);
+            AbilitySystemComponent copy = AbilitySystems.of(seen);
+            tellNet(authority, copy);
+            assertTrue(helper, "sent before it has it", !copy.attributes().has(AMMO));
+
+            IESEntity.of(seen).addESMount(new ESMount("weapon", k.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(seen);
+            ESLevelRuntime.tick(seen);
+            assertEq(
+                    helper,
+                    "⭐ granted: the value it was sent, not the base",
+                    2f,
+                    copy.attributes().base(AMMO),
+                    EPS);
+        } finally {
+            k.close();
+        }
         helper.succeed();
     }
 
@@ -1126,6 +1298,31 @@ public final class ComposableExtensionGameTest {
                 List.of(new IRLayer("Upper", List.of("In Pose"))));
     }
 
+    /** An overlay whose layer outputs a node of no type there is: it does not compile. */
+    private static IRGraph brokenOverlayIr() {
+        List<IRNode> nodes = new ArrayList<>();
+        IRNode unknown = node(nodes, "estest:cx_no_such_node", Map.of());
+        IRNode out = node(nodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+        IRGraph layer = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.LAYER,
+                nodes,
+                List.of(new IRWire(unknown.id(), "pose", out.id(), "result")),
+                List.of(),
+                Map.of());
+        List<IRNode> main = new ArrayList<>();
+        node(main, NodeTypeIds.OUTPUT_POSE, Map.of());
+        return new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                main,
+                List.of(),
+                List.of(),
+                Map.of(IRGraph.layerKey("Upper"), layer),
+                RootMotionMode.DEFAULT,
+                List.of(new IRLayer("Upper", List.of("In Pose"))));
+    }
+
     private static CompoundTag blueprintAsset(IRGraph ir, List<String> javaUpdates) {
         CompoundTag tag = new CompoundTag();
         tag.put("ir", AnimGraphIRCodec.write(ir));
@@ -1228,7 +1425,7 @@ public final class ComposableExtensionGameTest {
     }
 
     /** What a client watching {@code from} is sent of it, read into {@code to}. */
-    private static void tellNet(AnimationBlueprintComponent from, AnimationBlueprintComponent to) {
+    private static void tellNet(ESComponent from, ESComponent to) {
         var schema = from.stateSchema();
         ESStateBytes bytes = new ESStateBytes();
         schema.write(from, schema.netMask(), bytes);
@@ -1298,6 +1495,44 @@ public final class ComposableExtensionGameTest {
             return root;
         });
         return new Grants(weapon, setAbility, rowAbility, ends);
+    }
+
+    private static final String AMMO = "estest:cx_ammo";
+
+    private record Kit(AbilitySetDef set, ResourceLocation weapon) {
+        void close() {
+            Prefabs.unregister(weapon);
+        }
+    }
+
+    /**
+     * An ability set carrying an attribute set (ammunition at 6, and health, which the body has) and a lasting effect
+     * adding 4 to the ammunition, and a weapon granting it.
+     */
+    private static Kit kit() {
+        AttributeSets.register(AttributeSetDef.of(
+                "estest:cx_ammo_set",
+                AttributeDef.atLeast(AMMO, 6f, 0f),
+                AttributeDef.atLeast(AttributeSets.HEALTH, 99f, 0f)));
+        EffectDef loaded = GameplayEffects.register(EffectDef.builder("estest:cx_loaded")
+                .infinite()
+                .modifier(EffectModifier.of(AMMO, ModOp.ADD_BASE, 4f))
+                .build());
+        AbilitySetDef set = AbilitySets.register(
+                "estest:cx_kit",
+                new AbilitySetDef(
+                        "estest:cx_kit",
+                        List.of(),
+                        List.of(new EffectEntry(loaded.id(), List.of())),
+                        List.of("estest:cx_ammo_set")));
+        ResourceLocation weapon = id("cx_kit_weapon");
+        Prefabs.unregister(weapon);
+        Prefabs.register(weapon, () -> {
+            ESObject root = new ESObject("Weapon");
+            root.addComponent(new AbilityGrantComponent()).setAbilitySetRefs(List.of(set.id()));
+            return root;
+        });
+        return new Kit(set, weapon);
     }
 
     private static AbilitySpec findSpec(AbilitySystemComponent asc, AbilityDef def) {

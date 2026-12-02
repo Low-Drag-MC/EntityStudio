@@ -586,6 +586,15 @@ def input_action():
     return img
 
 
+def anim_layer_interface():
+    img = canvas()
+    # the layers it declares, hollow: a name and a pose pin each, no body
+    for top in (4, 13, 22):
+        draw(img, Part(rbox(4, top, 21, top + 5, 2) - rect(6, top + 2, 19, top + 3), BLUE),
+             Part(rect(22, top + 2, 24, top + 3), LIGHT), Part(rect(25, top + 1, 28, top + 4), LIGHT))
+    return img
+
+
 def input_context():
     img = canvas()
     draw(img, Part(rbox(2, 9, 29, 24, 2), DARK))
@@ -648,6 +657,7 @@ ICONS = {
     "control_rig": control_rig,
     "input_action": input_action,
     "input_context": input_context,
+    "anim_layer_interface": anim_layer_interface,
     "targeting_preset": targeting_preset,
     "curve": curve,
 }

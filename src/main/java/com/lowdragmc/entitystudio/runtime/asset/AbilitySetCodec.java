@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
@@ -14,6 +15,7 @@ import net.minecraft.nbt.Tag;
  * <pre>
  *   abilities: [ {ability: &lt;ability ref&gt;, input: 1, inputTags: [input.attack, …]}, {ability: &lt;ability ref&gt;}, … ]
  *   effects:   [ {effect: &lt;effect ref&gt;, parameters: [{tag, value}, …]}, … ]   — left out when none
+ *   attributeSets: [ &lt;attribute set ref&gt;, … ]                                — left out when none
  * </pre>
  *
  * <p>A row with no input id leaves {@code input} out rather than writing {@code -1}, and one with no input tags leaves
@@ -35,6 +37,11 @@ public final class AbilitySetCodec {
         if (!set.effects().isEmpty()) {
             tag.put("effects", EffectEntryNbt.writeList(set.effects()));
         }
+        if (!set.attributeSets().isEmpty()) {
+            ListTag attributeSets = new ListTag();
+            set.attributeSets().forEach(ref -> attributeSets.add(StringTag.valueOf(ref)));
+            tag.put("attributeSets", attributeSets);
+        }
         return tag;
     }
 
@@ -45,7 +52,13 @@ public final class AbilitySetCodec {
         for (int i = 0; i < abilities.size(); i++) {
             entries.add(readEntry(abilities.getCompound(i)));
         }
-        return new AbilitySetDef(id, entries, EffectEntryNbt.readList(tag.getList("effects", Tag.TAG_COMPOUND)));
+        ListTag attributeSets = tag.getList("attributeSets", Tag.TAG_STRING);
+        List<String> attributeRefs = new ArrayList<>(attributeSets.size());
+        for (int i = 0; i < attributeSets.size(); i++) {
+            attributeRefs.add(attributeSets.getString(i));
+        }
+        return new AbilitySetDef(
+                id, entries, EffectEntryNbt.readList(tag.getList("effects", Tag.TAG_COMPOUND)), attributeRefs);
     }
 
     /** One row — also how the Ability System's own list saves its rows ({@code AbilityGrantRow}). */

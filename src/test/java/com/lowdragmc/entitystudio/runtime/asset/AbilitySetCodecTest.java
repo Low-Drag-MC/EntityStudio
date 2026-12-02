@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -80,6 +81,29 @@ class AbilitySetCodecTest {
         assertFalse(AbilitySetCodec.write(plain).contains("effects"));
         assertTrue(AbilitySetCodec.read("estest:codec_plain", AbilitySetCodec.write(plain))
                 .effects()
+                .isEmpty());
+    }
+
+    /**
+     * Its attribute sets survive a save in order; a row still being filled in or named twice is not written, and a set
+     * with none writes no list.
+     */
+    @Test
+    void anAbilitySetsAttributeSetsSurviveTheRoundTrip() {
+        AbilitySetDef written = new AbilitySetDef(
+                "estest:codec_kit",
+                List.of(new AbilitySetDef.Entry("estest:swing", 2)),
+                List.of(),
+                Arrays.asList("estest:ammo", "", null, "es:stamina", "estest:ammo"));
+
+        assertEquals(List.of("estest:ammo", "es:stamina"), written.attributeSets());
+        AbilitySetDef read = AbilitySetCodec.read("estest:codec_kit", AbilitySetCodec.write(written));
+        assertEquals(written, read);
+
+        AbilitySetDef plain = new AbilitySetDef("estest:codec_plain", List.of());
+        assertFalse(AbilitySetCodec.write(plain).contains("attributeSets"));
+        assertTrue(AbilitySetCodec.read("estest:codec_plain", AbilitySetCodec.write(plain))
+                .attributeSets()
                 .isEmpty());
     }
 

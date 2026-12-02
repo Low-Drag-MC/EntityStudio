@@ -896,6 +896,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private transient CompoundTag lastLiveEventGraph;
+
+    @Nullable
+    private transient Supplier<CompoundTag> liveOverlayIr;
+
+    @Nullable
+    private transient Supplier<CompoundTag> liveOverlayEventGraph;
+
+    @Nullable
+    private transient CompoundTag lastLiveOverlayIr;
+
+    @Nullable
+    private transient CompoundTag lastLiveOverlayEventGraph;
+
+    private transient boolean liveOverlayStale;
+    private transient int liveOverlayCheckCooldown;
     /** A Java blueprint this host handed over directly; see {@link #setBlueprintSource}. */
     @Nullable
     private transient AnimBlueprintSource explicitSource;
@@ -1000,6 +1015,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private String lastEmptyLayerRef;
 
     public static final String TYPE = "animation_blueprint";
+
+    /** What {@link #linkedInstances} holds the {@link #setLiveOverlay} document under; no asset is named so. */
+    public static final String LIVE_OVERLAY = "<live overlay>";
 
     @Override
     public String type() {
@@ -1773,6 +1791,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (String ref : linkedLayers) {
             addLatest(refs, ref);
         }
+        if (liveOverlayIr != null) {
+            refs.add(LIVE_OVERLAY);
+        }
         return refs;
     }
 
@@ -1819,6 +1840,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     public void setLiveControlRigs(@Nullable Function<String, ControlRigDefinition> resolver) {
         this.liveControlRigs = resolver;
+    }
+
+    /**
+     * Previews an open overlay blueprint on the one this component runs — Unreal's Preview Animation Blueprint, applied
+     * as linked layers: the IR and Event Graph supplied are linked after every other overlay, under
+     * {@link #LIVE_OVERLAY}, and rebuilt as they change. Null takes it off. A half-built or failing document keeps the
+     * last good one.
+     */
+    public void setLiveOverlay(@Nullable Supplier<CompoundTag> ir, @Nullable Supplier<CompoundTag> eventGraph) {
+        liveOverlayIr = ir;
+        liveOverlayEventGraph = eventGraph;
+        lastLiveOverlayIr = null;
+        lastLiveOverlayEventGraph = null;
+        liveOverlayStale = true;
     }
 
     /** Drives this component off an open editor document's IR instead of the saved asset. */
@@ -2451,6 +2486,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             layerCheckCooldown = 60;
             refreshLayerAssets();
         }
+        if (liveOverlayStale || (liveOverlayIr != null && --liveOverlayCheckCooldown <= 0)) {
+            liveOverlayCheckCooldown = 20;
+            refreshLiveOverlay();
+        }
         // Retried on a cooldown: an overlay still loading must not be written off after one call, but re-running the
         // link every call would unlink and relink every call site each frame for as long as the reference is broken.
         if (layersDirty && --layerRetryCooldown <= 0) {
@@ -2823,6 +2862,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         layersToInitialize.clear();
         layerIr.clear();
         layerBlueprints.clear();
+        liveOverlayStale = liveOverlayIr != null;
         gatherOverlayComponents();
         layersDirty = !linkableLayerRefs().isEmpty();
         // linked on the first frame of the new instance, not a retry interval into it
@@ -3006,6 +3046,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             AnimGraphInstance impl = layerInstances.get(ref);
             boolean built = impl == null;
             if (impl == null) {
+                if (ref.equals(LIVE_OVERLAY)) {
+                    continue; // refreshLiveOverlay's to build, as the document changes
+                }
                 impl = buildLayerInstance(ref, skeleton);
                 if (impl == null) {
                     complete = false;
@@ -3076,6 +3119,56 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         List<String> refs = linkableLayerRefs();
         layerIr.keySet().removeIf(ref -> !refs.contains(ref));
         layerBlueprints.keySet().removeIf(ref -> !refs.contains(ref));
+    }
+
+    /**
+     * Follows the document {@link #setLiveOverlay} hands over: rebuilt when its IR or Event Graph changed, the running
+     * one kept while the new one does not build.
+     */
+    private void refreshLiveOverlay() {
+        boolean forced = liveOverlayStale;
+        liveOverlayStale = false;
+        AnimGraphInstance base = instance();
+        if (liveOverlayIr == null || base == null) {
+            AnimGraphInstance dropped = layerInstances.remove(LIVE_OVERLAY);
+            if (dropped != null) {
+                dropLayer(dropped);
+                layersDirty = true;
+                layerRetryCooldown = 0;
+            }
+            return;
+        }
+        CompoundTag ir = liveOverlayIr.get();
+        CompoundTag event = liveOverlayEventGraph == null ? null : liveOverlayEventGraph.get();
+        if (ir == null || !forced && ir.equals(lastLiveOverlayIr) && Objects.equals(event, lastLiveOverlayEventGraph)) {
+            return;
+        }
+        lastLiveOverlayIr = ir;
+        lastLiveOverlayEventGraph = event;
+        AnimGraphBinding binding =
+                buildLayerBinding(LIVE_OVERLAY, ir, base.binding().skeleton());
+        if (binding == null) {
+            return;
+        }
+        AnimGraphInstance impl = binding.newInstance();
+        EventGraphRunner graphRunner = event == null
+                ? null
+                : EventGraphExecution.create(
+                        SharedEventGraphs.deserializeStandalone(
+                                event, binding.graph().params()),
+                        false);
+        impl.setEventGraph(BlueprintJavaUpdates.chain(List.of(), graphRunner));
+        // what the editor's graphs read their live values from, as the base's under setLiveIr
+        impl.acquireDebug();
+        AnimGraphInstance dropped = layerInstances.put(LIVE_OVERLAY, impl);
+        if (dropped != null) {
+            dropLayer(dropped);
+        }
+        if (impl.eventGraph() != null) {
+            layersToInitialize.add(impl);
+        }
+        layersDirty = true;
+        layerRetryCooldown = 0;
     }
 
     @Nullable

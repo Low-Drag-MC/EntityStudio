@@ -118,6 +118,9 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
             // which is what the dirty poll compares
             root.putString(AnimationBlueprint.TARGET_SKELETON_TAG, blueprint.targetSkeleton());
         }
+        if (!blueprint.previewMainBlueprint().isEmpty()) {
+            root.putString(AnimationBlueprint.PREVIEW_MAIN_TAG, blueprint.previewMainBlueprint());
+        }
         root.putString(
                 AnimationBlueprint.ROOT_MOTION_MODE_TAG,
                 blueprint.rootMotionMode().name());
@@ -207,6 +210,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                         ? PreviewSubject.source(tag.getString(AnimationBlueprint.PREVIEW_SOURCE_TAG))
                         : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
+        blueprint.setPreviewMainBlueprint(tag.getString(AnimationBlueprint.PREVIEW_MAIN_TAG));
         blueprint.setRootMotionMode(RootMotionMode.parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
         List<String> updates = new ArrayList<>();
         for (Tag id : tag.getList(AnimationBlueprint.JAVA_UPDATES_TAG, Tag.TAG_STRING)) {

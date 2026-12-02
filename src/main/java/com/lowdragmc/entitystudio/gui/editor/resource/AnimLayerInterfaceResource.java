@@ -25,7 +25,7 @@ public class AnimLayerInterfaceResource extends Resource<AnimLayerInterfaceDocum
 
     @Override
     public IGuiTexture getIcon() {
-        return ESIcons.BLUEPRINT;
+        return ESIcons.ANIM_LAYER_INTERFACE;
     }
 
     @Override
@@ -39,7 +39,7 @@ public class AnimLayerInterfaceResource extends Resource<AnimLayerInterfaceDocum
         return RegisteredFolders.decorate(new InputAssetContainer<>(
                 provider,
                 getIcon(),
-                ESIcons.BLUEPRINT_BG,
+                ESIcons.ANIM_LAYER_INTERFACE_BG,
                 AnimLayerInterfaceDocument::new,
                 AnimLayerInterfaceDocument::copy));
     }

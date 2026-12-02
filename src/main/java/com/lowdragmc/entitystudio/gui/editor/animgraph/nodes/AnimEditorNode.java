@@ -177,29 +177,31 @@ public abstract class AnimEditorNode extends Node {
      */
     @Nullable
     protected AnimGraphInstance previewInstance() {
-        var blueprint = blueprint();
-        var debugged = blueprint == null ? null : AnimDebugSource.forBlueprint(blueprint);
-        if (debugged != null) {
-            // which instance, not just which component: a debugger can be on a linked layer's
-            return debugged.debugInstance();
-        }
-        var driver = previewDriver();
-        return driver == null ? null : driver.instance();
+        // which instance, not just which component: a debugger can be on a linked layer's, and a blueprint
+        // previewed on a main one runs as its overlay
+        var debugged = debugSource();
+        return debugged == null ? null : debugged.debugInstance();
+    }
+
+    @Nullable
+    private AnimationBlueprintComponent previewDriver() {
+        var debugged = debugSource();
+        return debugged == null ? null : debugged.debugComponent();
     }
 
     /**
-     * The component this node's blueprint is being debugged on: a debugger window's body when the
-     * document is the debugger's, else the preview viewport's, when this node's blueprint is open in one.
+     * What this node's blueprint is being debugged on: a debugger window's body when the document is the
+     * debugger's, else the preview of the editor it is open in.
      */
     @Nullable
-    private AnimationBlueprintComponent previewDriver() {
+    private AnimDebugSource debugSource() {
         var blueprint = blueprint();
         if (blueprint == null) {
             return null;
         }
         var debugged = AnimDebugSource.forBlueprint(blueprint);
         if (debugged != null) {
-            return debugged.debugComponent();
+            return debugged;
         }
         // Every open editor, not the one on screen: the question is which editor has THIS blueprint open. Asking
         // only the current one silently turned the other editor's bone fields into plain text boxes (the
@@ -207,7 +209,7 @@ public abstract class AnimEditorNode extends Node {
         for (var editor : ESEditor.open()) {
             for (var view : editor.rootWindow.getAllViews()) {
                 if (view instanceof ABPEditorView abp && abp.blueprint() == blueprint) {
-                    return abp.previewDriver();
+                    return abp;
                 }
             }
         }

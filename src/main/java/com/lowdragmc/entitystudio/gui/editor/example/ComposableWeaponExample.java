@@ -164,6 +164,7 @@ public final class ComposableWeaponExample {
         AnimationBlueprint blueprint = new AnimationBlueprint();
         blueprint.setPreviewSubject(PreviewSubject.prefab(PlayerPrefab.ID_STRING));
         blueprint.setTargetSkeleton(PlayerModelAssets.SKELETON);
+        blueprint.setPreviewMainBlueprint(PlayerModelAssets.BLUEPRINT);
         blueprint.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
         declare(blueprint, LEFT_HANDED, VarType.BOOL);
         declare(blueprint, SPEED, VarType.FLOAT);

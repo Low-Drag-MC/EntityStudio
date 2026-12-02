@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.clip.RootMotionPreview;
@@ -87,8 +88,10 @@ public class AnimPreviewPanel extends UIElement {
     /** The preview's particle scene, for effect notifies; null on a headless server. */
     @Nullable
     private PreviewPhotonFx effects;
-    /** The subject the current tree was built from — both halves, model AND rig override. */
+    /** The subject the current tree was built from — both halves, model AND rig override — and the main blueprint. */
     private String builtFrom = NEVER_BUILT;
+    /** Whether the document runs as an overlay on {@link AnimationBlueprint#previewMainBlueprint}. */
+    private boolean onMain;
     /** Counts down to the frame the camera is framed on (bone poses must exist first). */
     private int framesPending;
     /** Object count the framing last saw, so a tree that is still assembling re-arms it. */
@@ -300,7 +303,8 @@ public class AnimPreviewPanel extends UIElement {
     // ---- the private preview world
 
     private void tick() {
-        String subject = blueprint.previewSubject() + "\n" + blueprint.targetSkeleton();
+        String subject = blueprint.previewSubject() + "\n" + blueprint.targetSkeleton() + "\n"
+                + blueprint.previewMainBlueprint();
         if (!subject.equals(builtFrom)) {
             builtFrom = subject;
             rebuildPreview(blueprint.previewSubject());
@@ -417,9 +421,16 @@ public class AnimPreviewPanel extends UIElement {
         appliedProcess = rootMotionProcess;
         component.setPreviewInPlace(
                 appliedProcess == RootMotionPreview.Process.IGNORE); // before the first compile: the mode is baked in
-        component.setLiveIr(this::translateLive);
-        // the Event Graph is not in the IR; without this the preview would never follow its edits
-        component.setLiveEventGraph(this::serializeLiveEventGraph);
+        String main = blueprint.previewMainBlueprint();
+        onMain = !main.isEmpty();
+        if (onMain) {
+            component.setBlueprintRef(main);
+            component.setLiveOverlay(this::translateLive, this::serializeLiveEventGraph);
+        } else {
+            component.setLiveIr(this::translateLive);
+            // the Event Graph is not in the IR; without this the preview would never follow its edits
+            component.setLiveEventGraph(this::serializeLiveEventGraph);
+        }
         // the floor under the feet follows the View menu's Floor, frame by frame
         component.setPreviewGround(PreviewFloor::probe);
         // and what hangs off the body is blown by the preview's wind, there being no level's
@@ -534,6 +545,19 @@ public class AnimPreviewPanel extends UIElement {
     @Nullable
     public AnimationBlueprintComponent driver() {
         return driver;
+    }
+
+    /**
+     * The instance running the document: the driver's own, or the live overlay it links while previewed on a main
+     * blueprint. Null while either is being built.
+     */
+    @Nullable
+    public AnimGraphInstance documentInstance() {
+        AnimationBlueprintComponent current = driver;
+        if (current == null) {
+            return null;
+        }
+        return onMain ? current.linkedInstances().get(AnimationBlueprintComponent.LIVE_OVERLAY) : current.instance();
     }
 
     /** Root of this viewport's private tree, or null while no preview subject resolves. */

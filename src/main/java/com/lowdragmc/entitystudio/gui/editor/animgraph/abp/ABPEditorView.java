@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewWind;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
@@ -287,6 +288,13 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
     @Override
     public AnimationBlueprintComponent debugComponent() {
         return preview.driver();
+    }
+
+    /** The document's own instance: the driver's, or its live overlay's while previewed on a main blueprint. */
+    @Nullable
+    @Override
+    public AnimGraphInstance debugInstance() {
+        return preview.documentInstance();
     }
 
     /** The preview viewport itself — its root motion mode, transport and scene editor. */
@@ -571,6 +579,8 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
      *       Unreal keeps the Preview Mesh on the asset so the preview does not depend on what else is open.
      *   <li>Target Skeleton: the rig the preview plays on and the blend profile dropdowns read their names off —
      *       Unreal's {@code UAnimBlueprint::TargetSkeleton}; blank means the one the subject brings.
+     *   <li>Preview Main Blueprint: the blueprint the preview runs this one on, as its overlay — Unreal's Preview
+     *       Animation Blueprint ({@link AnimationBlueprint#previewMainBlueprint}).
      *   <li>Root Motion Mode: what the graph does with its clips' root motion; see {@link RootMotionMode}.
      * </ul>
      */
@@ -581,6 +591,13 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
                     "es.preview.subject", blueprint::previewSubject, blueprint::setPreviewSubject));
             group.addConfigurator(PreviewRows.skeletonRow(
                     "es.abp.target_skeleton", blueprint::targetSkeleton, blueprint::setTargetSkeleton));
+            Configurator main = InspectorFields.assetRef(
+                    "es.abp.preview_main",
+                    ESAssetKinds.BLUEPRINT,
+                    blueprint::previewMainBlueprint,
+                    this::setPreviewMainBlueprint);
+            main.setTips("es.abp.preview_main.tip");
+            group.addConfigurator(main);
             SelectorConfigurator<RootMotionMode> mode = new SelectorConfigurator<>(
                     "es.abp.root_motion_mode",
                     blueprint::rootMotionMode,
@@ -596,6 +613,13 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
             group.addConfigurator(DetailsRows.readOnlyRow("es.abp.java_updates.notes", this::javaUpdateNotes));
             group.addConfigurator(layerInterfacesRow());
         }));
+    }
+
+    private void setPreviewMainBlueprint(String ref) {
+        // naming itself would run its saved copy with the open one linked over it
+        boolean self =
+                assetPath != null && assetPath.equals(AssetLookup.pathOf(AnimationBlueprintResource.INSTANCE, ref));
+        blueprint.setPreviewMainBlueprint(self ? "" : ref);
     }
 
     /**
@@ -796,8 +820,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
      * variable into the next parameter or off the end of the block.
      */
     private float liveComponent(VariableDeclarationModelBase variable, int component) {
-        var driver = preview.driver();
-        var instance = driver == null ? null : driver.instance();
+        var instance = preview.documentInstance();
         if (instance == null) {
             return declaredDefault(variable, component);
         }
@@ -814,8 +837,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
      * while no instance exists, as the numeric rows do.
      */
     private String liveReference(VariableDeclarationModelBase variable) {
-        var driver = preview.driver();
-        var instance = driver == null ? null : driver.instance();
+        var instance = preview.documentInstance();
         String declared = EsVariableDefaults.readReference(variable);
         if (instance == null) {
             return declared == null ? "" : declared;
@@ -827,8 +849,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
 
     private void setLiveReference(VariableDeclarationModelBase variable, String ref) {
         previewReferences.put(variable.getName(), ref == null ? "" : ref);
-        var driver = preview.driver();
-        var instance = driver == null ? null : driver.instance();
+        var instance = preview.documentInstance();
         if (instance == null) {
             return;
         }
@@ -847,8 +868,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
         previewValues
                 .computeIfAbsent(variable.getName(), name -> new HashMap<>())
                 .put(component, value);
-        var driver = preview.driver();
-        var instance = driver == null ? null : driver.instance();
+        var instance = preview.documentInstance();
         if (instance != null) {
             writeLiveComponent(instance, variable.getName(), component, value);
         }
@@ -880,8 +900,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
     private AnimGraphInstance previewValuesWrittenTo;
 
     private void reapplyPreviewValues() {
-        var driver = preview.driver();
-        var instance = driver == null ? null : driver.instance();
+        var instance = preview.documentInstance();
         if (instance == null || instance == previewValuesWrittenTo) {
             return;
         }
@@ -907,21 +926,18 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
 
     /** Parameter slot for a variable in the live preview instance, or -1 when there is none. */
     private int liveSlot(VariableDeclarationModelBase variable) {
-        var component = preview.driver();
-        var instance = component == null ? null : component.instance();
+        var instance = preview.documentInstance();
         return instance == null ? -1 : instance.paramIndex(variable.getName());
     }
 
     private float liveParam(VariableDeclarationModelBase variable) {
-        var component = preview.driver();
-        var instance = component == null ? null : component.instance();
+        var instance = preview.documentInstance();
         int slot = liveSlot(variable);
         return instance == null || slot < 0 ? declaredDefault(variable, 0) : instance.getParam(slot);
     }
 
     private void setLiveParam(VariableDeclarationModelBase variable, float value) {
-        var component = preview.driver();
-        var instance = component == null ? null : component.instance();
+        var instance = preview.documentInstance();
         int slot = liveSlot(variable);
         if (instance != null && slot >= 0) {
             instance.setParamRaw(slot, value);

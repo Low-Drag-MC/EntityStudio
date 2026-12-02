@@ -79,6 +79,8 @@ public final class ESIcons {
     public static SpriteTexture INPUT_ACTION_BG = Icons.icon(EntityStudio.MODID, "input_action_bg");
     public static SpriteTexture INPUT_CONTEXT = Icons.icon(EntityStudio.MODID, "input_context");
     public static SpriteTexture INPUT_CONTEXT_BG = Icons.icon(EntityStudio.MODID, "input_context_bg");
+    public static SpriteTexture ANIM_LAYER_INTERFACE = Icons.icon(EntityStudio.MODID, "anim_layer_interface");
+    public static SpriteTexture ANIM_LAYER_INTERFACE_BG = Icons.icon(EntityStudio.MODID, "anim_layer_interface_bg");
     public static SpriteTexture TARGETING_PRESET = Icons.icon(EntityStudio.MODID, "targeting_preset");
     public static SpriteTexture TARGETING_PRESET_BG = Icons.icon(EntityStudio.MODID, "targeting_preset_bg");
     // its cells draw the curve itself (CurveThumbnail)

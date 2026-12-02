@@ -20,11 +20,16 @@ import java.util.List;
  * body as the set is given and taken off with it — what a body carries for as long as it has the set (a regeneration,
  * a passive), each with the numbers it is handed. Any effect: the set does not know what they are for.
  *
- * @param id        the asset's name — the reference that named it, as for an ability
- * @param abilities one grant per row, in the order they are given
- * @param effects   put on the body after the abilities, at level 1, each with its own numbers
+ * <p>And attribute sets, as Lyra's grants them ({@code GrantedAttributes}): what its abilities and effects count with
+ * (a weapon's ammunition), given with the set and taken back with it. Given first, where Lyra gives them last, so an
+ * effect of the set finds what it modifies.
+ *
+ * @param id            the asset's name — the reference that named it, as for an ability
+ * @param abilities     one grant per row, in the order they are given
+ * @param effects       put on the body after the abilities, at level 1, each with its own numbers
+ * @param attributeSets attribute set references, given before the abilities
  */
-public record AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> effects) {
+public record AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> effects, List<String> attributeSets) {
 
     /**
      * One row — Unreal's {@code FGameplayAbilityBindInfo}: the ability, and the input that starts it, by id or by tag.
@@ -58,6 +63,16 @@ public record AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> 
         id = AbilityDef.idOf(id);
         abilities = abilities == null ? List.of() : List.copyOf(abilities);
         effects = effects == null ? List.of() : List.copyOf(effects);
+        attributeSets = attributeSets == null
+                ? List.of()
+                : attributeSets.stream()
+                        .filter(ref -> ref != null && !ref.isEmpty())
+                        .distinct()
+                        .toList();
+    }
+
+    public AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> effects) {
+        this(id, abilities, effects, List.of());
     }
 
     public AbilitySetDef(String id, List<Entry> abilities) {
