@@ -46,6 +46,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -1092,6 +1093,17 @@ public class DamagePipelineGameTest {
         assertTrue(helper, "and physical", generic.is(Tags.DamageTypes.IS_PHYSICAL));
         assertTrue(helper, "but the armour takes it", !generic.is(DamageTypeTags.BYPASSES_ARMOR));
         assertTrue(helper, "and a shield", !generic.is(DamageTypeTags.BYPASSES_SHIELD));
+        for (String tick : List.of("poison", "burning")) {
+            Holder<DamageType> type = helper.getLevel()
+                    .registryAccess()
+                    .registryOrThrow(Registries.DAMAGE_TYPE)
+                    .getHolderOrThrow(ResourceKey.create(
+                            Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, tick)));
+            assertTrue(
+                    helper,
+                    "⭐ es:" + tick + " pushes nobody, as magic and on_fire",
+                    type.is(DamageTypeTags.NO_KNOCKBACK));
+        }
 
         Prop trap = prop(helper, new BlockPos(1, 2, 4), 0f);
         for (Entity from : Arrays.asList(trap.prop(), null)) {
