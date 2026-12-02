@@ -111,6 +111,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -7586,13 +7587,17 @@ public class AbilitySystemComponent extends ESComponent
      * ({@link EsDamage#effectSource}) — so death, aggro, armour, absorption and creative mode all apply — and
      * {@code es:health} becomes a mirror of what Minecraft decided, which may be less than asked for, or nothing.
      *
-     * <p>Anything else — a {@code StudioEntity}, a body in a test — writes {@code es:health}, which is its health.
+     * <p>Anything else — a {@code StudioEntity}, a body in a test — writes {@code es:health}, which is its health,
+     * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: Minecraft's
+     * armour curve over its {@code es:armor} and {@code es:armor_toughness} (scaled by {@code es:vanilla_armor}), then
+     * {@code es:damage_taken}, then its Incoming Damage Effect. One sword hits a prop and a zombie in the same armour
+     * for the same.
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
         Entity host = hostEntity();
         if (!(host instanceof LivingEntity living) || living.level() == null) {
-            EffectComponent.EffectTarget.super.damage(amount, spec);
+            EffectComponent.EffectTarget.super.damage(unlivingDamage(host, amount, spec), spec);
             return;
         }
         // the formula's raw number: Minecraft's armour, resistance and enchantments reduce it inside hurt(), once, as
@@ -7600,6 +7605,27 @@ public class AbilitySystemComponent extends ESComponent
         // body that applied it, if any. Past the hurt cooldown, which is left as it was (dealPastCooldown)
         EsDamage.dealPastCooldown(living, amount, EsDamage.effectSource(living, spec, null));
         mirrorVanillaHealth(living);
+    }
+
+    /** What an effect's {@code amount} comes to on a body with no {@code hurt()} — see {@link #damage}. */
+    private float unlivingDamage(@Nullable Entity host, float amount, EffectSpec spec) {
+        if (!(amount > 0f)) {
+            return amount;
+        }
+        DamageSource source = host == null || host.level() == null ? null : EsDamage.effectSource(host, spec, null);
+        float dealt = amount;
+        if (source == null || !source.is(DamageTypeTags.BYPASSES_ARMOR)) {
+            // Minecraft's armour step reads the whole points (LivingEntity.getArmorValue)
+            float after = EsDamage.afterArmor(
+                    host,
+                    dealt,
+                    source,
+                    (float) Math.floor(attributes.current(AttributeSets.ARMOR)),
+                    attributes.current(AttributeSets.ARMOR_TOUGHNESS));
+            dealt -= (dealt - after) * Math.max(0f, vanillaFactor(VanillaRule.ARMOR));
+        }
+        dealt *= VanillaDamageBridge.damageTaken(attributes);
+        return incomingDamage(source == null ? null : source.getEntity(), dealt, false);
     }
 
     /** The same, upwards — {@code heal()} so regeneration events and mods see it. */

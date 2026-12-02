@@ -22,8 +22,10 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -31,6 +33,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -564,6 +568,32 @@ public final class EsDamage {
             target.invulnerableTime = timer;
             body.entitystudio$setLastHurt(lastHurt);
         }
+    }
+
+    /**
+     * Minecraft's armour curve ({@code CombatRules.getDamageAfterAbsorb}) for any body, not only a living one — what a
+     * body with no {@code hurt()} of its own is reduced by, so it takes what a living one in the same armour takes. The
+     * weapon's enchantments still have their say on the armour's share (an armour-piercing one), as Minecraft's own
+     * asks them.
+     *
+     * @param armour    the whole points, as Minecraft's {@code getArmorValue} gives them
+     * @param toughness the armour toughness
+     */
+    public static float afterArmor(
+            @Nullable Entity body, float damage, @Nullable DamageSource source, float armour, float toughness) {
+        if (!(damage > 0f)) {
+            return Math.max(0f, damage);
+        }
+        float effective = Mth.clamp(
+                armour - damage / (CombatRules.BASE_ARMOR_TOUGHNESS + toughness / 4f),
+                armour * CombatRules.MIN_ARMOR_RATIO,
+                CombatRules.MAX_ARMOR);
+        float share = effective / CombatRules.ARMOR_PROTECTION_DIVIDER;
+        ItemStack weapon = source == null ? null : source.getWeaponItem();
+        if (weapon != null && body != null && body.level() instanceof ServerLevel level) {
+            share = Mth.clamp(EnchantmentHelper.modifyArmorEffectiveness(level, weapon, body, source, share), 0f, 1f);
+        }
+        return damage * (1f - share);
     }
 
     // ---- reading it ----
