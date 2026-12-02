@@ -44,8 +44,8 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
 
     /**
      * Its own equipment, because {@code LivingEntity} demands the slots exist and a studio entity has no inventory.
-     * Empty: it wears what its prefab draws, and {@code getArmorValue()} (what a damage formula capturing
-     * {@code es:armor} reads) stays zero unless something deliberately puts a piece on.
+     * Empty: it wears what its prefab draws, and what it wears adds nothing to its armour ({@code es:armor}, which takes
+     * Minecraft's in) unless something deliberately puts a piece on.
      */
     private final Map<EquipmentSlot, ItemStack> equipment = new EnumMap<>(EquipmentSlot.class);
 

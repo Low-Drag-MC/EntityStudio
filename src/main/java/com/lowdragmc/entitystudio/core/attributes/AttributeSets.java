@@ -63,12 +63,18 @@ public final class AttributeSets {
     public static final String JUMP_HEIGHT_SCALE = "es:jump_height_scale";
     /** The attacker's side of a damage execution. */
     public static final String ATTACK_POWER = "es:attack_power";
-    /** The victim's side of it. */
+    /**
+     * The body's whole armour, on a living body the same number as Minecraft's: what it wears, its kind's own and
+     * another mod's are taken into the base, what the sets give is on top, and the effects' modifiers on that
+     * ({@code VanillaAttributeBridge.Unit.TOTAL}). Minecraft's armour step reduces every hit by it; the built-in damage
+     * formula does not subtract it.
+     */
     public static final String ARMOR = "es:armor";
     /**
-     * How well the armour holds up against a big hit — Minecraft's second armour number. Without it, dialling
-     * Minecraft's armour down ({@link com.lowdragmc.entitystudio.core.ability.VanillaRule#ARMOR}) would replace
-     * half of it and silently drop the other half.
+     * How well the armour holds up against a big hit — Minecraft's second armour number, the whole of it as
+     * {@link #ARMOR} is. Without it, dialling Minecraft's armour down
+     * ({@link com.lowdragmc.entitystudio.core.ability.VanillaRule#ARMOR}) would replace half of it and silently drop the
+     * other half.
      */
     public static final String ARMOR_TOUGHNESS = "es:armor_toughness";
     /** 0 = knocked back as normal, 1 = not moved at all. Minecraft's range, so the bridge is 1:1. */

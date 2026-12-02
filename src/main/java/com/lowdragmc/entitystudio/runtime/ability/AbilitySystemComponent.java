@@ -452,6 +452,8 @@ public class AbilitySystemComponent extends ESComponent
      * {@link VanillaAttributeBridge#reconcileVitals} merges a change on either side from.
      */
     private float agreedMaxHealthBase = Float.NaN;
+    /** Minecraft's armour and toughness as our bases last took them in ({@link VanillaAttributeBridge#reconcileTotals}). */
+    private final VanillaAttributeBridge.Totals totals = new VanillaAttributeBridge.Totals();
 
     /**
      * The effect every hit on this body is run through, or empty to leave Minecraft's number as
@@ -1596,8 +1598,8 @@ public class AbilitySystemComponent extends ESComponent
             attributes.grant(set);
         }
         // the bases, then the ceilings — after every grant, not per set: health and max health can come from
-        // different sets
-        setBasesAtLevel(attributeLevel, true);
+        // different sets. A base a level curve set holds none of Minecraft's armour any more
+        totals.forget(setBasesAtLevel(attributeLevel, true));
         AttributeSets.installCeilings(attributes, isAuthority());
         // now, before a level is gained or the bridge takes Minecraft's ceiling in: the sets' own number
         setsMaxHealthBase =
@@ -2114,9 +2116,12 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         List<String> levelled = setBasesAtLevel(level, initialInit);
+        totals.forget(levelled);
         // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else
         // is on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
         if (attributeBridgeInstalled && hostEntity() instanceof LivingEntity living) {
+            // and its armour the level's with what it wears on top, now rather than at the next tick
+            VanillaAttributeBridge.reconcileTotals(this, living);
             float health = attributes.base(AttributeSets.HEALTH);
             if (levelled.contains(AttributeSets.MAX_HEALTH)) {
                 VanillaAttributeBridge.setCeilingBase(this, living, attributes.base(AttributeSets.MAX_HEALTH));
@@ -7211,6 +7216,7 @@ public class AbilitySystemComponent extends ESComponent
             attributeBridgeInstalled = VanillaAttributeBridge.install(this);
         } else if (isAuthority() && hostEntity() instanceof LivingEntity living) {
             VanillaAttributeBridge.reconcileVitals(this, living);
+            VanillaAttributeBridge.reconcileTotals(this, living);
             VanillaAttributeBridge.reconcileJump(this, living);
         }
     }
@@ -7698,6 +7704,10 @@ public class AbilitySystemComponent extends ESComponent
     /** {@link #agreedMaxHealthBase}, for {@link VanillaAttributeBridge}. */
     float agreedMaxHealthBase() {
         return agreedMaxHealthBase;
+    }
+
+    VanillaAttributeBridge.Totals totals() {
+        return totals;
     }
 
     /**
