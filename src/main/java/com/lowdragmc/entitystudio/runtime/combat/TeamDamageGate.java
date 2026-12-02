@@ -13,7 +13,8 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  * Damage between teammates refused, wherever it came from — Lyra's damage execution asking
  * {@code ULyraTeamSubsystem::CanCauseDamage} ({@link Teams#canCauseDamage}), at the moment every blow that goes through
  * Minecraft's {@code hurt} passes: a sword of ours, a radial blast, a gameplay effect's bite, a vanilla mob's swing, its
- * arrow (doc 52 §4.19.20). A health written straight, or a body that is no living entity, does not come here.
+ * arrow (doc 52 §4.19.20). A body that is no living entity is asked {@link #refuses} by its ability system
+ * ({@code AbilitySystemComponent.damage}), as it has no {@code hurt}; a health written straight is asked nothing.
  *
  * <p>First of the incoming listeners, so that a body's own On Damage Incoming never hears a blow its side refused —
  * refused as Unreal's {@code ShouldTakeDamage} refuses one, before anything reacts to it.

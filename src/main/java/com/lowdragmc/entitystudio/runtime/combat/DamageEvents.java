@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -54,14 +53,16 @@ public final class DamageEvents {
     /**
      * One arrival of damage.
      *
+     * @param victim a living body, or one with an ability system and no {@code hurt()} — a {@code StudioEntity} prop,
+     *               told {@link Incoming} by its ability system ({@code AbilitySystemComponent.damage})
      * @param amount what arrived — before this body's own mitigations for {@link Incoming}, what got
      *               through them after
      * @param hit    where it landed on the victim ({@link EsDamage#hitOf}); null for a creeper, for fall
      *               damage, for a mob's melee
      */
-    public record Info(LivingEntity victim, DamageSource source, float amount, @Nullable HitResult hit) {
+    public record Info(Entity victim, DamageSource source, float amount, @Nullable HitResult hit) {
 
-        public static Info of(LivingEntity victim, DamageSource source, float amount) {
+        public static Info of(Entity victim, DamageSource source, float amount) {
             return new Info(victim, source, amount, EsDamage.hitOf(source, victim));
         }
 

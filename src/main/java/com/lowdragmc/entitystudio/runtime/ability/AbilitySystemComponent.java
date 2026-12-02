@@ -7588,10 +7588,11 @@ public class AbilitySystemComponent extends ESComponent
      * {@code es:health} becomes a mirror of what Minecraft decided, which may be less than asked for, or nothing.
      *
      * <p>Anything else — a {@code StudioEntity}, a body in a test — writes {@code es:health}, which is its health,
-     * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: Minecraft's
-     * armour curve over its {@code es:armor} and {@code es:armor_toughness} (scaled by {@code es:vanilla_armor}), then
-     * {@code es:damage_taken}, then its Incoming Damage Effect. One sword hits a prop and a zombie in the same armour
-     * for the same.
+     * after the same steps a living body's hit takes inside {@code hurt()}, as nothing else runs them here: refused by a
+     * teammate's side ({@code TeamDamageGate}) or {@code state.invulnerable}, then its On Damage Incoming's Set Damage /
+     * Cancel, then Minecraft's armour curve over its {@code es:armor} and {@code es:armor_toughness} (scaled by
+     * {@code es:vanilla_armor}), then {@code es:damage_taken}, then its Incoming Damage Effect. One sword hits a prop
+     * and a zombie in the same armour for the same, and a teammate's hits neither.
      */
     @Override
     public void damage(float amount, EffectSpec spec) {
@@ -7613,7 +7614,26 @@ public class AbilitySystemComponent extends ESComponent
             return amount;
         }
         DamageSource source = host == null || host.level() == null ? null : EsDamage.effectSource(host, spec, null);
+        // the refusals in the living order, the team's first (TeamDamageGate, onIncomingDamageInvulnerable)
+        if (source != null && TeamDamageGate.refuses(source, host)) {
+            return 0f;
+        }
+        if (hasTag(EsGameplayTags.STATE_INVULNERABLE)
+                && (source == null || !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY))) {
+            return 0f;
+        }
         float dealt = amount;
+        if (source != null) {
+            // what its graphs make of it, before the armour works on it (VanillaDamageBridge.onIncomingDamageEvents)
+            var incoming = new DamageEvents.Incoming(DamageEvents.Info.of(host, source, dealt));
+            if (DamageEvents.publishIncoming(incoming)) {
+                return 0f;
+            }
+            dealt = incoming.amount();
+            if (!(dealt > 0f)) {
+                return 0f;
+            }
+        }
         if (source == null || !source.is(DamageTypeTags.BYPASSES_ARMOR)) {
             // Minecraft's armour step reads the whole points (LivingEntity.getArmorValue)
             float after = EsDamage.afterArmor(

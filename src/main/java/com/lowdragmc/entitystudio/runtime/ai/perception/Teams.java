@@ -430,8 +430,8 @@ public final class Teams {
 
     /**
      * Whether {@code instigator} may hurt {@code damagedActor}: yes, unless both are on a team, the instigator takes the
-     * other as friendly, and the instigator's team keeps friendly fire off. Damage reaching a living body is checked this
-     * way, unless the blow says Hit Allies; an attack's sweep leaves out who it may not hurt.
+     * other as friendly, and the instigator's team keeps friendly fire off. Damage reaching a body is checked this way,
+     * unless the blow says Hit Allies; an attack's sweep leaves out who it may not hurt.
      *
      * @param instigator   who would be responsible; unwired, this script's own body
      * @param damagedActor who would be hurt

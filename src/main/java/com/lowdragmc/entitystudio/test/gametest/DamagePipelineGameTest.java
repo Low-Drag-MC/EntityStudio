@@ -15,11 +15,15 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.CombatLibrary;
+import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
@@ -343,6 +347,21 @@ public class DamagePipelineGameTest {
         return lost(t, () -> mobHit(bench, t));
     };
 
+    private static final GameplayTag SIDE = GameplayTag.of("team.test.pipeline");
+
+    /** {@code hit} with the swordsman and the body on one team, which keeps friendly fire off as a team does. */
+    private static Hit fromATeammate(Hit hit) {
+        return (bench, t) -> {
+            Teams.setTeam(bench.swordsman().pig(), SIDE);
+            Teams.setTeam(t.entity(), SIDE);
+            try {
+                return hit.land(bench, t);
+            } finally {
+                Teams.setTeam(bench.swordsman().pig(), null);
+            }
+        };
+    }
+
     // ---- the table ----
 
     private record Row(
@@ -391,6 +410,8 @@ public class DamagePipelineGameTest {
         Consumer<Target> fragile = wearing(FRAGILE);
         Consumer<Target> vanillaTaken = dial(VanillaRule.DAMAGE_TAKEN, 2f);
         Consumer<Target> invulnerable = wearing(standard(StandardEffects.INVULNERABLE));
+        Consumer<Target> doubling = t -> Body.of(t.entity()).onDamageIncoming(in -> in.setAmount(in.amount() * 2f));
+        Consumer<Target> refusing = t -> Body.of(t.entity()).onDamageIncoming(DamageEvents.Incoming::cancel);
         return List.of(
                 // the curve, once, for every kind of hit
                 row("an effect's 10", "nothing", NOTHING, EFFECT, 6f, 5.2f, 6f),
@@ -420,9 +441,18 @@ public class DamagePipelineGameTest {
                 row("an effect's 10, no damage type", "put on itself", NOTHING, ON_ITSELF, 6f, NA, 6f),
                 // an effect's hit leaves the hurt cooldown as it found it
                 row("a mob's 3 the tick an effect's 10 landed", "nothing", NOTHING, EFFECT_THEN_MOB, 1.38f, 1.14f, NA),
-                // a lasting es:invulnerable, a plain body's too
-                row("an effect's 10", "es:invulnerable", invulnerable, EFFECT, 0f, 0f, NA),
-                row("a mob's 3", "es:invulnerable", invulnerable, MOB, 0f, 0f, NA));
+                // a lasting es:invulnerable, a plain body's and a prop's too
+                row("an effect's 10", "es:invulnerable", invulnerable, EFFECT, 0f, 0f, 0f),
+                row("a mob's 3", "es:invulnerable", invulnerable, MOB, 0f, 0f, NA),
+                // a teammate's hit refused, a prop's included
+                row("an effect's 10", "from a teammate", NOTHING, fromATeammate(EFFECT), 0f, 0f, 0f),
+                row("a mob's 3", "from a teammate", NOTHING, fromATeammate(MOB), 0f, 0f, NA),
+                // On Damage Incoming's Set Damage before the armour (20 through 15 is 16, through 17 is 14.4; 6 through
+                // 15 is 3.12, through 17 is 2.64), and its Cancel
+                row("an effect's 10", "On Damage Incoming doubling it", doubling, EFFECT, 16f, 14.4f, 16f),
+                row("a mob's 3", "On Damage Incoming doubling it", doubling, MOB, 3.12f, 2.64f, NA),
+                row("an effect's 10", "On Damage Incoming cancelling it", refusing, EFFECT, 0f, 0f, 0f),
+                row("a mob's 3", "On Damage Incoming cancelling it", refusing, MOB, 0f, 0f, NA));
     }
 
     /**

@@ -13296,7 +13296,7 @@
   "es.pin.teamB": "队伍 B",
   "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.getAttitude.in.teamB": "对哪个队",
   "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage": "能否造成伤害",
-  "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage.desc": "instigator 能不能伤害 damagedActor：能，除非两者都有队伍、发起者把对方视为友方，并且发起者的队伍关闭了友伤。到达活身体的伤害都会这样检查，除非这一击开了“命中友方”；攻击的扫掠会排除它不能伤害的对象。",
+  "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage.desc": "instigator 能不能伤害 damagedActor：能，除非两者都有队伍、发起者把对方视为友方，并且发起者的队伍关闭了友伤。到达身体的伤害都会这样检查，除非这一击开了“命中友方”；攻击的扫掠会排除它不能伤害的对象。",
   "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage.keywords": "队伍 友伤 友方 伤害 team friendly fire ally hurt",
   "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage.in.instigator": "谁要负责；未连线时为这个脚本自己的身体",
   "es.member.com.lowdragmc.entitystudio.runtime.ai.perception.Teams.canCauseDamage.in.damagedActor": "谁会受伤",

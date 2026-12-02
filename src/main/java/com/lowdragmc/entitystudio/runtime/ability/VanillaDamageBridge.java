@@ -60,6 +60,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>An effect's damage is the raw number its formula worked out ({@code DamageExecution} takes no armour off), so it
  * goes through all of this like any other hit — the sequence never has to tell one of ours from Minecraft's, except for
  * {@code es:vanilla_damage_taken}, which is Minecraft's hits' dial alone.
+ *
+ * <p>A body with an ability system and no {@code hurt()} (a {@code StudioEntity} prop) takes an effect's hit through
+ * the same steps in the same order, run by its ability system ({@code AbilitySystemComponent.damage}).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class VanillaDamageBridge {
