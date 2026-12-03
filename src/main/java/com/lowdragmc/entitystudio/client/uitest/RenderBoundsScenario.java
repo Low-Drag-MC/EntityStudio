@@ -87,9 +87,17 @@ public class RenderBoundsScenario implements UIScenario {
                     player.connection.teleport(x, y, z, 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("the prop, three blocks ahead", sc -> command(sc, "es spawn " + sc.get(PAIR)));
+                .server("the prop, three blocks ahead, turned south", sc -> {
+                    command(sc, "es spawn " + sc.get(PAIR));
+                    // /es spawn turns a prop to face its caller; every place below is worked out for one facing south
+                    command(sc, "execute as @e[type=es:studio_entity,sort=nearest,limit=1] at @s run tp @s ~ ~ ~ 0 0");
+                });
         s.step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
-        s.timeoutMs(10_000).waitUntil("on this client: the prop built", ctx -> place(ctx, GOLD) != null);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "on this client: the prop built, facing south",
+                        ctx -> place(ctx, GOLD) != null
+                                && Math.abs(EsUiTest.nearestStudioEntity(ctx).getYRot()) < 0.01);
         // where the two are, worked out from Minecraft's own conventions rather than from the transform the culling
         // uses:
         // spawned facing south (yaw 0), a model turned its half turn puts a local x of −5 at the world's +5
