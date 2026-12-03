@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialPass;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
 import com.lowdragmc.entitystudio.client.render.MeshDrawHelper;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
@@ -14,7 +15,6 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -58,7 +58,8 @@ import org.joml.Vector3f;
  * <p>A section is drawn as a list of passes over the same vertices (design doc 48 §5.4): its slot's material — one
  * pass for a shader material, as many as a material kind decides on for this draw, or none — then the renderer's
  * overlays. Every pass of a section takes the same path, so the vertices a later pass is depth-tested against are bit
- * for bit the ones the first one wrote.
+ * for bit the ones the first one wrote — but one: an overlay of our own program over a pass a shader pack drew, which
+ * the pack cannot draw, and which {@link LatePass} pulls towards the camera instead.
  */
 public final class MeshDrawing {
 
@@ -279,57 +280,33 @@ public final class MeshDrawing {
             if (clothSection) {
                 RenderPaths.countCloth(!cpuOnly);
             }
-            // Before the instanced branch, and that order is the decision: a pack's entity program has no
-            // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
-            // would silently win. Morphed subjects keep the old path: their vertices are CPU-deformed into a private
-            // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
-            boolean hasCustomPass = false;
-            for (int p = 0; p < passes.size(); p++) {
-                if (passes.get(p).ownUnderPack()) {
-                    hasCustomPass = true;
-                    break;
-                }
-            }
-            if (gpuMesh != null
-                    && !morphed
-                    && !cpuOnly
-                    && IrisCompat.isUsingShaderPack()
-                    && hasCustomPass
-                    && IrisCompat.drawsLevel()) {
-                boolean shadowPass = IrisCompat.isShadowPass();
+            // Morphed subjects keep the old path: their vertices are CPU-deformed into a private buffer, the one case
+            // where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
+            boolean onTheGpu = gpuMesh != null && !morphed && !cpuOnly;
+            if (onTheGpu && LatePass.takes(passes.get(0))) {
+                // the whole section after the particles, its overlays with it in order, so each lands on the pass
+                // under it (doc 77 §3.4)
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
                     DeformScheduler.runQueuedWork();
                 }
+                boolean shadowPass = IrisCompat.isShadowPass();
                 for (DrawMaterial pass : passes) {
-                    if (pass.ownUnderPack()) {
-                        if (shadowPass) {
-                            if (pass.castsShadow()) {
-                                IrisDrawCall.draw(
-                                        mesh,
-                                        gpuMesh,
-                                        section,
-                                        skinned,
-                                        sectionSlot,
-                                        pose,
-                                        pass,
-                                        context.packedLight(),
-                                        MeshDrawCall.defaultOverlay(),
-                                        sortedIndices);
-                            }
-                        } else {
-                            IrisCustomPass.queue(
-                                    gpuMesh,
-                                    section,
-                                    sectionPalette,
-                                    sectionSlot,
-                                    pose,
-                                    pass,
-                                    context.packedLight(),
-                                    MeshDrawCall.defaultOverlay(),
-                                    sortedIndices);
-                        }
-                    } else {
+                    if (!shadowPass) {
+                        LatePass.queue(
+                                gpuMesh,
+                                section,
+                                sectionPalette,
+                                sectionSlot,
+                                pose,
+                                pass,
+                                context.packedLight(),
+                                MeshDrawCall.defaultOverlay(),
+                                sortedIndices,
+                                false);
+                    } else if (pass.castsShadow()) {
+                        // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
+                        // what ours would draw undistorted
                         IrisDrawCall.draw(
                                 mesh,
                                 gpuMesh,
@@ -344,10 +321,23 @@ public final class MeshDrawing {
                     }
                 }
                 StudioProfiler.endSubmit();
-                RenderPaths.count(RenderPath.SHADER_PACK);
+                RenderPaths.count(IrisCompat.isUsingShaderPack() ? RenderPath.SHADER_PACK : path);
                 continue;
             }
-            if (gpuMesh != null && !morphed && !cpuOnly && IrisCompat.isUsingShaderPack() && !hasCustomPass) {
+            if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
+                passes = queueLateOverlays(
+                        passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices);
+            }
+            // Before the instanced branch, and that order is the decision: a pack's entity program has no
+            // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
+            // would silently win. A pass of our own left here outside the shadow pass (a draw outside the level's
+            // pass, the hands' or a screen's) is drawn our way, the section's other passes with it; in the shadow
+            // pass the pack's shadow program casts it.
+            boolean ownPass = false;
+            for (DrawMaterial pass : passes) {
+                ownPass |= pass.ownUnderPack();
+            }
+            if (onTheGpu && IrisCompat.isUsingShaderPack() && (!ownPass || IrisCompat.isShadowPass())) {
                 // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
                 StudioProfiler.beginSubmit();
                 boolean batched = sortedIndices < 0
@@ -520,6 +510,45 @@ public final class MeshDrawing {
             RenderPaths.count(RenderPath.CPU);
         }
         poseStack.popPose();
+    }
+
+    /**
+     * The passes of a section drawn now, its first among them: those after it that the late pass takes are queued
+     * there, to be drawn over it — under a pack over what the pack drew, and so pulled towards the camera (doc 77
+     * §3.4). The list as it was when none is.
+     */
+    private static List<DrawMaterial> queueLateOverlays(
+            List<DrawMaterial> passes,
+            MeshRenderData gpuMesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            PrefabRenderContext context,
+            int sortedIndices) {
+        List<DrawMaterial> now = null;
+        for (int p = 1; p < passes.size(); p++) {
+            DrawMaterial pass = passes.get(p);
+            if (LatePass.takes(pass)) {
+                if (now == null) {
+                    now = new ArrayList<>(passes.subList(0, p));
+                }
+                LatePass.queue(
+                        gpuMesh,
+                        section,
+                        palette,
+                        slot,
+                        pose,
+                        pass,
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay(),
+                        sortedIndices,
+                        IrisCompat.isUsingShaderPack());
+            } else if (now != null) {
+                now.add(pass);
+            }
+        }
+        return now == null ? passes : now;
     }
 
     /**

@@ -96,6 +96,20 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         return new ShaderExpr(VERTEX_DATA + ".Position", GlslType.VEC3);
     }
 
+    /**
+     * The built-in shaders' {@code gl_Position}: the same macro of {@code es_vertex.glsl}, so a glint drawn over a
+     * graph's pass with depth test EQUAL lands on it (doc 77 §3.3).
+     */
+    @Override
+    protected ShaderExpr defaultClipPosition() {
+        if (isAnyPreview()) {
+            return super.defaultClipPosition();
+        }
+        useBuiltinUniform("ProjMat", GlslType.MAT4);
+        useBuiltinUniform("ModelViewMat", GlslType.MAT4);
+        return new ShaderExpr("es_clipPosition(" + modelPosition().code() + ")", GlslType.VEC4);
+    }
+
     @Override
     protected String vertexInputsBlock() {
         if (isAnyPreview()) {
@@ -152,7 +166,7 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         return varyingInput(
                 "es_o2w",
                 GlslType.MAT4,
-                () -> new ShaderExpr("es_objectToWorld()", GlslType.MAT4),
+                () -> new ShaderExpr(VERTEX_DATA + ".ObjectToWorld", GlslType.MAT4),
                 new ShaderExpr("mat4(1.0)", GlslType.MAT4));
     }
 
@@ -160,7 +174,7 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         return varyingInput(
                 "es_w2o",
                 GlslType.MAT4,
-                () -> new ShaderExpr("es_worldToObject()", GlslType.MAT4),
+                () -> new ShaderExpr("inverse(" + VERTEX_DATA + ".ObjectToWorld)", GlslType.MAT4),
                 new ShaderExpr("mat4(1.0)", GlslType.MAT4));
     }
 

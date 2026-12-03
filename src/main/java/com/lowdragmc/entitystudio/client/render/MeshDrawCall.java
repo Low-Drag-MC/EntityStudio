@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -161,12 +159,7 @@ public final class MeshDrawCall {
         }
 
         shader.apply();
-        if (IrisCustomPass.isFlushing()) {
-            // a pack locks the depth and colour masks as any program not its own is applied; the passes drawn over
-            // its lit frame write both, so the lock goes, for them and nothing else (doc 77 §3.4)
-            IrisCompat.unlockDepthColorIfLocked();
-            material.applyState();
-        }
+        LatePass.afterApply(material);
         if (deformInShader) {
             uploadPalette(shader, palette);
         }

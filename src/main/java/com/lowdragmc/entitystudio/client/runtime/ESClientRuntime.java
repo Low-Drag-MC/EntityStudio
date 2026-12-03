@@ -25,8 +25,8 @@ import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
 import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
+import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
@@ -153,12 +153,12 @@ public final class ESClientRuntime {
         }
 
         /**
-         * Composites deferred Iris {@code AFTER_PACK} custom-shader draws onto {@code mainTarget} after
-         * {@code LevelRenderer.renderLevel} (and Iris's composite/final passes) have completed and before HUD.
+         * Lays the late pass over the finished frame under a pack that composites after particles: once the pack's
+         * own passes are done, before the HUD (doc 77 §3.4).
          */
         @SubscribeEvent(priority = EventPriority.HIGHEST)
         public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
-            IrisCustomPass.flushAfterPack();
+            IrisLateTarget.flushAfterPack();
         }
     }
 
@@ -277,11 +277,15 @@ public final class ESClientRuntime {
      */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            LatePass.openLevel();
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            // Track B under a shader pack: runs after Iris's deferred passes so the pack's translucent/scene
-            // target is live and will not be overwritten by deferred lighting (doc 75).
-            IrisCustomPass.flushLevel(event.getModelViewMatrix(), event.getProjectionMatrix());
-            IrisCustomPass.endFrame();
+            // the passes drawn over the finished world: under a pack, after its deferred lighting, so what they draw
+            // is not lit over again (doc 77 §3.4)
+            LatePass.flush(event.getModelViewMatrix(), event.getProjectionMatrix());
+            LatePass.endFrame();
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL

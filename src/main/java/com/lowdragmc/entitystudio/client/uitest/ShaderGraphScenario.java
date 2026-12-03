@@ -1,0 +1,695 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
+
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
+import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.core.material.Shaders;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.range.OneMinusNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.IntPredicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector4f;
+
+/**
+ * <b>A material on a shader graph, drawn without a shader pack</b> (design doc 77 §4): every way our meshes are drawn
+ * runs the graph's program, and what the graph reads and what a script sets reach the screen.
+ *
+ * <ul>
+ *   <li><b>Every vertex variant links</b>, for three graphs and for the built-in shaders, all on the one vertex stage
+ *       ({@code es_vertex.glsl}).</li>
+ *   <li><b>Each kind of body draws the graph</b>: two rigid spheres batched, one drawn alone, a skinned character on the
+ *       vertex shader and on the compute pass. The checker's colours are on the screen and no pass fell back to the
+ *       plain lit shader. A graph's colour is not lit, so its pixels are its colours exactly.</li>
+ *   <li><b>A graph registered in code</b> is a shader, named as the editor's picker names it too.</li>
+ *   <li><b>A script's parameter values reach a graph</b>: a scalar and a colour, each against the frame before.</li>
+ *   <li><b>A glint lands on a graph's pass</b>. It tests depth EQUAL, so it lands only where the graph put its vertices
+ *       exactly where the glint's program does: the same frame with and without it, the glint held still.</li>
+ *   <li><b>A graph reading the scene reads what is behind it</b>: one minus the scene's colour, over a wall striped in
+ *       two colours, against the same frame without it. Black (nothing copied) or a stretched copy both miss.</li>
+ *   <li><b>And so on a vanilla body</b>: the same props worn by an armor stand, which vanilla's hooks draw one at a time
+ *       and without saying which pass they are in.</li>
+ * </ul>
+ */
+@LDLRegisterClient(
+        name = "es_shader_graph",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ShaderGraphScenario implements UIScenario {
+
+    private static final String CHECKER = "es_uitest:checker";
+    private static final String TINTED = "es_uitest:tinted";
+    private static final String SEE_THROUGH = "es_uitest:see_through";
+    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH);
+
+    private static final String ACCENT = "Accent";
+    private static final String BRIGHTNESS = "Brightness";
+
+    private static final String CHECKER_A = "CheckerA";
+    private static final String CHECKER_B = "CheckerB";
+    private static final String TINTED_SPHERE = "Tinted";
+    private static final String SEE_THROUGH_SPHERE = "SeeThrough";
+
+    private static final String WRITTEN = "es.shader_graph.written";
+    private static final String PREFAB = "es.shader_graph.prefab";
+    private static final String CHECKER_MATERIAL = "es.shader_graph.checker_material";
+    private static final String ORIGIN = "es.shader_graph.origin";
+    private static final String SPAWN_FROM = "es.shader_graph.spawn_from";
+    private static final String SUBJECT_AT = "es.shader_graph.subject_at";
+    private static final String DAY_TIME = "es.shader_graph.day_time";
+    private static final String STAND_TAG = "es_uitest_shader_graph";
+    private static final String GLINT_SPEED = "es.shader_graph.glint_speed";
+    private static final String WITHOUT = "es.shader_graph.without";
+    private static final String WITH = "es.shader_graph.with";
+
+    /** How far either side of the props the wall reaches, and how far behind them it stands. */
+    private static final int WALL_HALF_WIDTH = 8;
+
+    private static final int WALL_DEPTH = 3;
+
+    /** A sphere in the props is some seven thousand pixels at the smallest window a run uses; noise is none. */
+    private static final int SEEN = 1500;
+
+    private static final IntPredicate MAGENTA = abgr -> near(abgr, 255, 26, 217);
+    private static final IntPredicate CYAN = abgr -> near(abgr, 0, 242, 255);
+    private static final IntPredicate RED = abgr -> near(abgr, 255, 0, 0);
+    private static final IntPredicate HALF_RED = abgr -> near(abgr, 128, 0, 0);
+    private static final IntPredicate HALF_BLUE = abgr -> near(abgr, 0, 0, 128);
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "shader_graph")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("give the pool back its own rule, and the glint its speed", ctx -> {
+            DeformPolicy.forceDeform(null);
+            Double speed = ctx.get(GLINT_SPEED);
+            if (speed != null) {
+                ctx.mc().options.glintSpeed().set(speed);
+            }
+        });
+        s.teardown("unregister the graphs", ctx -> GRAPHS.forEach(ShaderGraphs::unregister));
+        s.teardown("take the meshes and materials back out of the library", ctx -> {
+            List<Runnable> written = ctx.get(WRITTEN);
+            if (written != null) {
+                written.forEach(Runnable::run);
+            }
+        });
+        s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
+        s.teardownServer("take the wall and the stand down, and give the day its time back", sc -> {
+            BlockPos origin = sc.get(ORIGIN);
+            if (origin != null) {
+                wall(sc.level(), origin, true);
+            }
+            removeStands(sc);
+            Long time = sc.get(DAY_TIME);
+            if (time != null) {
+                sc.level().setDayTime(time);
+            }
+        });
+
+        registerAndLink(s);
+        props(s);
+        vanillaHost(s);
+        characters(s);
+        EsUiTest.clearSubjects(s);
+    }
+
+    private static void registerAndLink(ScenarioBuilder s) {
+        s.step("register three graphs in code: a checker, a tinted colour, and one minus what is behind", ctx -> {
+            ctx.put(WRITTEN, new ArrayList<Runnable>());
+            ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
+            ShaderGraphs.register(TINTED, tintedGraph());
+            ShaderGraphs.register(SEE_THROUGH, seeThroughGraph());
+        });
+        s.check("a graph registered in code is a shader, by its id and by the picker's spelling of it", ctx -> {
+            ShaderDescription byId = Shaders.byId(TINTED);
+            ShaderDescription picked = Shaders.byId(RegistryRefs.pickerRef(TINTED));
+            ctx.log("by id " + (byId == null ? null : byId.params()) + ", picked "
+                    + (picked == null ? null : picked.id()));
+            return byId != null
+                    && byId.param(ACCENT) != null
+                    && byId.param(BRIGHTNESS) != null
+                    && picked != null
+                    && picked.id().equals(byId.id());
+        });
+        s.check("every vertex variant links, for the graphs and the built-in shaders alike", ctx -> {
+            boolean compute = GlCaps.canDeformOnGpu();
+            List<String> failed = new ArrayList<>();
+            List<String> shaders = new ArrayList<>(GRAPHS);
+            shaders.addAll(List.of(BuiltinShaders.LIT_ID, BuiltinShaders.UNLIT_ID, BuiltinShaders.GLINT_ID));
+            for (String id : shaders) {
+                ShaderDescription shader = Shaders.byId(id);
+                for (ShaderPrograms.Variant variant : ShaderPrograms.Variant.values()) {
+                    if (variant.needsCompute() && !compute) {
+                        continue;
+                    }
+                    if (shader == null || ShaderPrograms.get(shader, variant) == null) {
+                        failed.add(id + " " + variant);
+                    }
+                }
+                Component error = ShaderGraphs.errorOf(id);
+                if (error != null) {
+                    ctx.log(id + ": " + error.getString());
+                }
+            }
+            ctx.log("GL: " + GlCaps.description() + ", compute " + compute + "; failed " + failed);
+            return failed.isEmpty();
+        });
+    }
+
+    /** Spheres: two checkers batched, a tinted one drawn alone, and one reading the scene, before a striped wall. */
+    private static void props(ScenarioBuilder s) {
+        s.step("author the props", ctx -> {
+            String mesh =
+                    write(ctx, MeshResource.INSTANCE, "SgSphere", IrisPbrScenario.uvSphere("SgSphere", 0.85f, 32, 20));
+            String checker = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgChecker",
+                    MaterialData.defaultMaterial("SgChecker").withShader(CHECKER));
+            // as the editor's picker stores a registered graph
+            String tinted = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgTinted",
+                    MaterialData.defaultMaterial("SgTinted").withShader(RegistryRefs.pickerRef(TINTED)));
+            String seeThrough = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgSeeThrough",
+                    MaterialData.defaultMaterial("SgSeeThrough").withShader(SEE_THROUGH));
+            ctx.put(CHECKER_MATERIAL, checker);
+            ESObject root = new ESObject("ShaderGraphProps");
+            sphere(root, CHECKER_A, -3f, mesh, checker, true);
+            sphere(root, CHECKER_B, -1f, mesh, checker, true);
+            sphere(root, TINTED_SPHERE, 1f, mesh, tinted, false);
+            sphere(root, SEE_THROUGH_SPHERE, 3f, mesh, seeThrough, true);
+            ctx.put(PREFAB, EsFixtures.writePrefab("ShaderGraphProps", root));
+        });
+
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.SPECTATOR)
+                .server("at noon in the air: the props, a striped wall behind them, the camera before them", sc -> {
+                    var player = sc.player();
+                    sc.put(SPAWN_FROM, player.position().add(0, 20, 0));
+                    sc.put(DAY_TIME, sc.level().getDayTime());
+                    var source =
+                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "time set 6000");
+                    spawnBeforeTheWall(sc, sc.<ResourceLocation>get(PREFAB).toString());
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the props reach the client", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
+                .settleMs(1200)
+                .step("count from here", ctx -> RenderPaths.resetTotals())
+                .settleMs(600)
+                .step("let them draw", ctx -> {})
+                .screenshot("shader_graph_props");
+
+        s.group("a rigid body draws the graph, batched and alone", g -> g.check("the checker's two colours", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int magenta = count(screen, MAGENTA);
+                    int cyan = count(screen, CYAN);
+                    ctx.log("magenta " + magenta + ", cyan " + cyan + ", batch orders "
+                            + Arrays.toString(InstanceBatcher.drawnOrdersLastFlush()));
+                    return magenta > SEEN && cyan > SEEN;
+                })
+                .check("the graph registered in code, named as the picker names it, alone", ctx -> {
+                    int red = count(EsUiTest.screenSnapshot(), RED);
+                    ctx.log("red " + red);
+                    return red > SEEN;
+                })
+                .check("the one reading the scene went to the late pass", ctx -> LatePass.drawsLastFrame() == 1)
+                .check("and nothing fell back to the plain lit shader", ctx -> {
+                    ctx.log(RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());
+                    return RenderPaths.plainFallbacks() == 0 && RenderPaths.total(RenderPath.RIGID) > 0;
+                }));
+
+        seeThrough(s, "shader_graph_see_through");
+
+        s.step("a script halves the tinted sphere's brightness", ctx -> renderer(ctx, TINTED_SPHERE)
+                        .setScalarParameterValueOnMaterials(BRIGHTNESS, 0.5f))
+                .settleMs(400)
+                .step("let it draw", ctx -> {})
+                .check("the scalar reached the graph", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int half = count(screen, HALF_RED);
+                    int full = count(screen, RED);
+                    ctx.log("half red " + half + ", red " + full);
+                    return half > SEEN && full < 100;
+                })
+                .step("and turns its colour blue", ctx -> renderer(ctx, TINTED_SPHERE)
+                        .setColorParameterValueOnMaterials(ACCENT, new Vector4f(0f, 0f, 1f, 1f)))
+                .settleMs(400)
+                .step("let it draw", ctx -> {})
+                .check("the colour reached the graph, the scalar still on it", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int blue = count(screen, HALF_BLUE);
+                    int red = count(screen, HALF_RED);
+                    ctx.log("half blue " + blue + ", half red " + red);
+                    return blue > SEEN && red < 100;
+                });
+
+        // ⚠️ The glint scrolls with the wall clock; speed 0 holds its streak in one place, so the A/B reads the same
+        // every run (es_armor_material measured it).
+        s.step("hold the glint still", ctx -> {
+                    ctx.put(GLINT_SPEED, ctx.mc().options.glintSpeed().get());
+                    ctx.mc().options.glintSpeed().set(0.0);
+                })
+                .settleMs(200)
+                .step("photograph the checkers without a glint", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
+                .step("a glint over both checkers", ctx -> {
+                    for (String name : List.of(CHECKER_A, CHECKER_B)) {
+                        renderer(ctx, name).setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0);
+                    }
+                })
+                .settleMs(600)
+                .step("photograph them with it", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
+                .screenshot("shader_graph_glint")
+                .settleMs(200)
+                // Measured as the light the glint ADDS to the same checker pixels, against a second frame with it as
+                // the
+                // control for how much a still scene moves on its own. A glint failing the depth test adds nothing.
+                .check("the glint landed on the graph's pass", ctx -> {
+                    int[] without = ctx.get(WITHOUT);
+                    double[] glint = added(ctx.get(WITH), without);
+                    double[] still = added(EsUiTest.screenSnapshot(), ctx.get(WITH));
+                    ctx.log("checker pixels " + (int) glint[0] + "; light added: mean " + glint[1] + ", share "
+                            + glint[2] + "; a frame later, share " + still[2]);
+                    return glint[0] > SEEN && glint[1] > 1.0 && glint[2] > 0.2 && still[2] < 0.01;
+                });
+    }
+
+    /**
+     * The sphere reading the scene against the same frame without it: where it is, the screen is one minus what was
+     * behind it.
+     */
+    private static void seeThrough(ScenarioBuilder s, String screenshot) {
+        s.step("hide the sphere reading the scene", ctx -> visible(ctx, SEE_THROUGH_SPHERE, false))
+                .settleMs(400)
+                .step("photograph what is behind it", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
+                .step("show it again", ctx -> visible(ctx, SEE_THROUGH_SPHERE, true))
+                .settleMs(400)
+                .step("photograph it", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
+                .screenshot(screenshot)
+                .check("where it is, the screen is one minus what was behind it", ctx -> {
+                    int[] without = ctx.get(WITHOUT);
+                    int[] with = ctx.get(WITH);
+                    int changed = 0;
+                    int inverted = 0;
+                    for (int i = 0; i < Math.min(with.length, without.length); i++) {
+                        if (distance(with[i], without[i]) <= 24) {
+                            continue;
+                        }
+                        changed++;
+                        if (inverse(with[i], without[i]) <= 10) {
+                            inverted++;
+                        }
+                    }
+                    ctx.log("changed " + changed + ", of them one minus the scene " + inverted);
+                    return changed > SEEN && inverted > changed * 0.9;
+                });
+    }
+
+    /**
+     * The same props worn by a vanilla armor stand: drawn by vanilla's living-entity hooks, which say nothing of which
+     * pass they draw in, one draw at a time. The sphere reading the scene still waits for the late pass, or it would
+     * read nothing.
+     */
+    private static void vanillaHost(ScenarioBuilder s) {
+        EsUiTest.clearSubjects(s);
+        s.server("an armor stand where the props stood, wearing them", sc -> {
+                    Vec3 at = sc.get(SUBJECT_AT);
+                    ArmorStand stand = EntityType.ARMOR_STAND.create(sc.level());
+                    if (stand == null) {
+                        throw new IllegalStateException("could not create an armor stand");
+                    }
+                    stand.moveTo(at.x, at.y, at.z, 0f, 0f);
+                    stand.setNoGravity(true);
+                    stand.setNoBasePlate(true);
+                    stand.addTag(STAND_TAG);
+                    sc.level().addFreshEntity(stand);
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    source,
+                                    "es mount @e[tag=" + STAND_TAG + ",limit=1] " + ESMount.BODY + " "
+                                            + sc.<ResourceLocation>get(PREFAB));
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the props reach the client on the stand", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
+                .settleMs(800)
+                .step("count from here", ctx -> RenderPaths.resetTotals())
+                .settleMs(400)
+                .step("let them draw", ctx -> {})
+                .screenshot("shader_graph_on_a_stand")
+                .check("on a vanilla body: the graphs drawn, the scene reader in the late pass, nothing plain", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int checker = count(screen, MAGENTA) + count(screen, CYAN);
+                    ctx.log("checker " + checker + ", late " + LatePass.drawsLastFrame() + "; " + RenderPaths.summary()
+                            + ", plain " + RenderPaths.plainFallbacks());
+                    return checker > SEEN && LatePass.drawsLastFrame() == 1 && RenderPaths.plainFallbacks() == 0;
+                });
+        seeThrough(s, "shader_graph_see_through_on_a_stand");
+        s.server("take the stand away", ShaderGraphScenario::removeStands);
+    }
+
+    private static void removeStands(ServerContext sc) {
+        for (var entity : sc.level().getEntities().getAll()) {
+            if (entity.getTags().contains(STAND_TAG)) {
+                entity.discard();
+            }
+        }
+    }
+
+    /** The built-in player model, the checker on every mesh: skinned by the vertex shader, then by the compute pass. */
+    private static void characters(ScenarioBuilder s) {
+        EsUiTest.clearSubjects(s);
+        s.settleMs(400).step("photograph the wall alone", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()));
+        s.server("the built-in player model where the props were", sc -> spawnBeforeTheWall(sc, PlayerPrefab.ID_STRING))
+                .timeoutMs(20_000)
+                .waitUntil("its tree reaches the client", ctx -> tree(ctx) != null)
+                .settleMs(800)
+                .step("let it draw in its own materials", ctx -> {})
+                .screenshot("shader_graph_character")
+                // the control for the two below: a body that does not draw in its own materials says nothing of graphs
+                .check("it is on the screen in its own materials", ctx -> {
+                    int[] without = ctx.get(WITHOUT);
+                    int[] now = EsUiTest.screenSnapshot();
+                    int changed = 0;
+                    for (int i = 0; i < Math.min(now.length, without.length); i++) {
+                        if (distance(now[i], without[i]) > 24) {
+                            changed++;
+                        }
+                    }
+                    StudioEntity body = EsUiTest.nearestStudioEntity(ctx);
+                    ctx.log("pixels it changed " + changed + "; it stands at " + body.position() + ", the camera at "
+                            + ctx.mc().gameRenderer.getMainCamera().getPosition() + "; " + RenderPaths.summary());
+                    return changed > SEEN / 2;
+                })
+                .step("the checker on every mesh it has", ctx -> {
+                    String checker = ctx.get(CHECKER_MATERIAL);
+                    List<MeshRendererBase> renderers =
+                            tree(ctx).root().getComponentsInChildren(MeshRendererBase.class, new ArrayList<>());
+                    ctx.require("it has meshes", !renderers.isEmpty());
+                    for (MeshRendererBase renderer : renderers) {
+                        String[] materials = new String[Math.max(1, renderer.materials().length)];
+                        Arrays.fill(materials, checker);
+                        renderer.setMaterials(materials);
+                    }
+                });
+
+        for (boolean deform : new boolean[] {false, true}) {
+            String how = deform ? "the compute pass" : "the vertex shader";
+            s.step("skinned by " + how, ctx -> DeformPolicy.forceDeform(deform))
+                    .settleMs(800)
+                    .step("count from here", ctx -> RenderPaths.resetTotals())
+                    .settleMs(600)
+                    .step("let it draw", ctx -> {})
+                    .screenshot(deform ? "shader_graph_deformed" : "shader_graph_skinned")
+                    .check("a skinned body draws the graph, skinned by " + how, ctx -> {
+                        if (deform && !GlCaps.canDeformOnGpu()) {
+                            ctx.log("this context has no compute stage: " + GlCaps.description());
+                            return RenderPaths.total(RenderPath.COMPUTE_DEFORMED) == 0;
+                        }
+                        int[] screen = EsUiTest.screenSnapshot();
+                        int checker = count(screen, MAGENTA) + count(screen, CYAN);
+                        RenderPath path = deform ? RenderPath.COMPUTE_DEFORMED : RenderPath.VERTEX_SKINNED;
+                        RenderPath other = deform ? RenderPath.VERTEX_SKINNED : RenderPath.COMPUTE_DEFORMED;
+                        ctx.log("checker pixels " + checker + "; " + RenderPaths.summary() + ", plain "
+                                + RenderPaths.plainFallbacks());
+                        return checker > SEEN / 2
+                                && RenderPaths.total(path) > 0
+                                && RenderPaths.total(other) == 0
+                                && RenderPaths.plainFallbacks() == 0;
+                    });
+        }
+    }
+
+    // ---- the graphs
+
+    /** {@code Accent × Brightness}, both a material's to set: red at full brightness unless set. */
+    private static ESShaderGraph tintedGraph() {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel multiply = addNode(graph, MultiplyNode.class);
+        wire(graph, multiply, "a", read(graph, exposed(graph, ACCENT, TypeHandles.COLOR, 0xFFFF0000)));
+        wire(graph, multiply, "b", read(graph, exposed(graph, BRIGHTNESS, TypeHandles.FLOAT, 1f)));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(multiply, "out"));
+        return graph;
+    }
+
+    /** One minus the scene's colour where the surface is, translucent as reading the scene requires (D7). */
+    private static ESShaderGraph seeThroughGraph() {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel scene = addNode(graph, SceneColorNode.class);
+        NodeModel inverse = addNode(graph, OneMinusNode.class);
+        wire(graph, inverse, "a", out(scene, "out"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(inverse, "out"));
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,
+                RenderTypeGraph.Settings.DepthTest.LEQUAL,
+                false,
+                true));
+        return graph;
+    }
+
+    // ---- the world
+
+    /**
+     * Spawns the prefab from where the scenario lifted the player to, facing south, and stands the camera six blocks
+     * before it, eye level with 0.9 up. The wall goes three blocks behind the first subject. Where a subject stands is
+     * read back, not assumed: {@code /es spawn} puts it a few blocks ahead of whoever runs it.
+     */
+    private static void spawnBeforeTheWall(ServerContext sc, String prefab) {
+        var player = sc.player();
+        Vec3 from = sc.get(SPAWN_FROM);
+        player.connection.teleport(from.x, from.y, from.z, 0f, 0f);
+        var source = player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
+        // the nearest subject's alone, so once for each: one that falls is out of the picture
+        sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+        StudioEntity spawned = null;
+        for (var entity : sc.level().getEntities().getAll()) {
+            if (entity instanceof StudioEntity studio
+                    && (spawned == null || studio.distanceToSqr(player) < spawned.distanceToSqr(player))) {
+                spawned = studio;
+            }
+        }
+        if (spawned == null) {
+            throw new IllegalStateException("/es spawn " + prefab + " spawned nothing");
+        }
+        Vec3 at = spawned.position();
+        sc.put(SUBJECT_AT, at);
+        if (sc.get(ORIGIN) == null) {
+            BlockPos origin = BlockPos.containing(at);
+            sc.put(ORIGIN, origin);
+            wall(sc.level(), origin, false);
+        }
+        // a spectator's eye is 1.62 over its feet
+        player.connection.teleport(at.x, at.y + 0.9 - 1.62, at.z - 6.0, 0f, 0f);
+    }
+
+    /**
+     * A wall behind the props in columns of lime and blue, so a copy of the scene read at the wrong place reads the
+     * other colour; or air again.
+     */
+    private static void wall(ServerLevel level, BlockPos origin, boolean remove) {
+        for (int dx = -WALL_HALF_WIDTH; dx <= WALL_HALF_WIDTH; dx++) {
+            var block = remove
+                    ? Blocks.AIR.defaultBlockState()
+                    : ((dx & 1) == 0 ? Blocks.LIME_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
+            for (int dy = -3; dy <= 5; dy++) {
+                level.setBlockAndUpdate(origin.offset(dx, dy, WALL_DEPTH), block);
+            }
+        }
+    }
+
+    private static void sphere(ESObject root, String name, float x, String mesh, String material, boolean batched) {
+        ESObject child = new ESObject(name);
+        child.transform().localPosition(x, 0.9f, 0f);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        renderer.setGpuInstancing(batched);
+        root.addChild(child);
+    }
+
+    private static <T> String write(TestContext ctx, Resource<T> resource, String name, T value) {
+        var provider = ResourceFolders.library(resource);
+        ctx.require("the library has a folder for " + resource.getName(), provider != null);
+        IResourcePath path = provider.createSubPath(name);
+        ctx.require("it took " + name, provider.addResource(path, value));
+        List<Runnable> written = ctx.get(WRITTEN);
+        written.add(() -> provider.removeResource(path));
+        return path.getPathWithType();
+    }
+
+    /** The body tree of the nearest entity wearing one, a studio entity or a vanilla one; null while none has arrived. */
+    @Nullable
+    private static PrefabInstance tree(TestContext ctx) {
+        var level = ctx.level();
+        if (level == null) {
+            return null;
+        }
+        PrefabInstance nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var entity : level.entitiesForRendering()) {
+            PrefabInstance tree = entity == ctx.mc().player ? null : ESEntityRuntime.instance(entity, ESMount.BODY);
+            double distance = entity.distanceToSqr(ctx.mc().player);
+            if (tree != null && distance < best) {
+                nearest = tree;
+                best = distance;
+            }
+        }
+        return nearest;
+    }
+
+    /** This client's renderer on the object of that name, or null while the props have not arrived. */
+    @Nullable
+    private static MeshRendererBase renderer(TestContext ctx, String object) {
+        PrefabInstance tree = tree(ctx);
+        return tree == null
+                ? null
+                : tree.root()
+                        .getComponentInChildren(
+                                MeshRendererBase.class,
+                                renderer -> object.equals(renderer.owner().name()));
+    }
+
+    private static void visible(TestContext ctx, String object, boolean visible) {
+        MeshRendererBase renderer = renderer(ctx, object);
+        ctx.require("the props are on this side", renderer != null);
+        renderer.owner().setVisible(visible);
+    }
+
+    // ---- pixels, as NativeImage packs them: ABGR
+
+    private static boolean near(int abgr, int r, int g, int b) {
+        return Math.abs((abgr & 0xFF) - r) <= 12
+                && Math.abs(((abgr >> 8) & 0xFF) - g) <= 12
+                && Math.abs(((abgr >> 16) & 0xFF) - b) <= 12;
+    }
+
+    private static int count(int[] screen, IntPredicate match) {
+        int count = 0;
+        for (int abgr : screen) {
+            if (match.test(abgr)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** The largest difference of a channel between the two. */
+    private static int distance(int a, int b) {
+        int most = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            most = Math.max(most, Math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)));
+        }
+        return most;
+    }
+
+    /** How far {@code pixel} is from one minus {@code behind}, by its worst channel. */
+    private static int inverse(int pixel, int behind) {
+        int most = 0;
+        for (int shift = 0; shift <= 16; shift += 8) {
+            most = Math.max(most, Math.abs(((pixel >> shift) & 0xFF) - (255 - ((behind >> shift) & 0xFF))));
+        }
+        return most;
+    }
+
+    /**
+     * Over the pixels that are the checker's colours in {@code base}: their count, the light {@code frame} has on top of
+     * them on average (the three channels summed), and the share of them with at least 2 more.
+     */
+    private static double[] added(int[] frame, int[] base) {
+        long added = 0;
+        int checker = 0;
+        int raised = 0;
+        for (int i = 0; i < Math.min(frame.length, base.length); i++) {
+            if (MAGENTA.test(base[i]) || CYAN.test(base[i])) {
+                checker++;
+                int delta = 0;
+                for (int shift = 0; shift <= 16; shift += 8) {
+                    delta += ((frame[i] >> shift) & 0xFF) - ((base[i] >> shift) & 0xFF);
+                }
+                added += delta;
+                if (delta >= 2) {
+                    raised++;
+                }
+            }
+        }
+        return checker == 0
+                ? new double[] {0, 0, 0}
+                : new double[] {checker, (double) added / checker, (double) raised / checker};
+    }
+}

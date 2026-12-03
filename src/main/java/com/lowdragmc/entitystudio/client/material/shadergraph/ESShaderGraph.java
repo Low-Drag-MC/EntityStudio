@@ -114,8 +114,9 @@ public class ESShaderGraph extends RenderTypeGraph {
                 if (name == null || name.isBlank() || glslType == null) {
                     continue;
                 }
-                boolean color =
-                        vd.getDataTypeHandle() == TypeHandles.COLOR || vd.getDataTypeHandle() == TypeHandles.HDR_COLOR;
+                // equals, not ==: a graph read back from its file has handles of its own
+                boolean color = TypeHandles.COLOR.equals(vd.getDataTypeHandle())
+                        || TypeHandles.HDR_COLOR.equals(vd.getDataTypeHandle());
                 result.add(new ExposedVar(name, glslType, color, tipOf(vd.getCustomTooltips())));
             }
         }

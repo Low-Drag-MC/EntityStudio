@@ -1,76 +1,105 @@
-// Shared vertex-factory include for KilaGraph Shader Graph materials on EntityStudio meshes (design doc 75).
-// Selected at compile time via #define ES_RIGID / ES_SKINNED / ES_DEFORMED
-// or their instanced counterparts ES_RIGID_INSTANCED / ES_SKINNED_INSTANCED / ES_DEFORMED_INSTANCED.
+// Where a vertex of ours comes from: the one vertex stage every program drawing our meshes is built on — the six
+// built-in ones (es_mesh.vsh and the rest, a define and a few lines each) and every shader graph's (design doc 77
+// §3.3; what Unreal calls a vertex factory). The includer defines how the vertex is fetched:
+//
+//   ES_RIGID / ES_SKINNED / ES_DEFORMED                               one subject per draw
+//   ES_RIGID_INSTANCED / ES_SKINNED_INSTANCED / ES_DEFORMED_INSTANCED a crowd per draw
+//
+// and declares ProjMat and ModelViewMat, which es_clipPosition reads.
+
+#if defined(ES_RIGID_INSTANCED) || defined(ES_SKINNED_INSTANCED) || defined(ES_DEFORMED_INSTANCED)
+#define ES_INSTANCED
+#endif
+#if defined(ES_SKINNED) || defined(ES_SKINNED_INSTANCED)
+#define ES_SKINNING
+#endif
+#if defined(ES_DEFORMED) || defined(ES_DEFORMED_INSTANCED)
+#define ES_DEFORMATION
+#endif
+
+// ⚠️ The same depth in every program built on this stage: a glint is drawn over the base pass with depth test EQUAL,
+// by another program, and GLSL only promises two programs agree when this says so — and when both compute it with
+// the same code, which is why it is a macro every one of them expands
+invariant gl_Position;
+#define es_clipPosition(position) (ProjMat * ModelViewMat * vec4((position), 1.0))
+
+#ifdef ES_DEFORMATION
+// ⚠️ Position and normal are not attributes: they are fetched from the deformation pool by gl_VertexID. Every subject's
+// deformed vertices live at its own offset in one shared buffer, and an attribute pointer cannot be moved per instance
+// while an index can. 16 bytes a vertex: three floats of position, then a normal packed as four signed bytes — the
+// layout MeshStreams writes, because a deformation produces a geometry stream and not a special kind of data.
+//
+// glDrawElementsBaseVertex adds the section's base vertex to gl_VertexID as well as to the attribute fetch, so the id
+// is already the mesh-local vertex number — the one the compute pass wrote at.
+layout(std430, binding = 4) readonly buffer DeformedGeometry {
+    uvec4 deformed[];
+};
+#else
+in vec3 Position;
+in vec3 Normal;
+#endif
+in vec2 UV0;
+// per-vertex colour, multiplied into the per-draw tint
+in vec4 Color;
+#ifdef ES_SKINNING
+in uvec4 Joints;
+// ⚠️ Integer, not a normalised float. Weights are four bytes summing to 255, and the only vertex usage vanilla
+// normalises four components through is COLOR, of which a format may declare one.
+in uvec4 Weights;
+#endif
+
+#ifdef ES_INSTANCED
+// Everything that would otherwise be a per-draw uniform, one block per instance, so a whole crowd is one draw. A buffer
+// texture rather than an SSBO: SSBOs need GL 4.3 while Minecraft itself only requires 3.2.
+//
+// Layout per instance, in RGBA32F texels:
+//   0..2  model matrix, as three affine rows
+//   3     tint colour
+//   4     (lightU, lightV, overlayU, overlayV)
+//   5     deformed: (poolBase, unused, unused, unused); skinned: the bone palette, three affine rows per bone, from here
+uniform samplerBuffer InstanceData;
+uniform int InstanceStride;
+#else
+// ⚠️ The subject's own transform, SEPARATE from ModelViewMat, and the separation is the point. Folded in, it draws in
+// the right place but leaves the position in the model's own space, and the fog distance is computed from exactly
+// that — so a character a hundred blocks away was told it was one block from the camera and never faded.
+uniform mat4 ModelMat;
+// per-draw, so uniforms rather than the per-vertex attributes vanilla uses: a mesh is uploaded once and drawn for the
+// life of the model, and baking a light level into it would freeze the subject's lighting at load
+uniform ivec2 LightCoord;
+uniform ivec2 OverlayCoord;
+uniform vec4 VertexColor;
+#ifdef ES_DEFORMATION
+uniform int PoolBase;
+#endif
+#ifdef ES_SKINNING
+// 256 matches doc 02's bone limit. Three vec4 ROWS per bone rather than a matrix type: a bone transform is affine,
+// and a mat4x3 array is padded to a full vec4 per column by drivers, so 256 of them blow the 1024-register limit
+// (measured). Set with a raw glUniform4fv — vanilla's Uniform cannot express an array this large.
+const int ES_MAX_BONES = 256;
+uniform vec4 Palette[ES_MAX_BONES * 3];
+#endif
+#endif
 
 struct ESVertexData {
-    vec3 Position;       // camera-relative world position
-    vec3 Normal;         // world-space unit normal
-    vec3 ObjectPosition; // mesh-local (post-skin/deform) position
-    vec3 ObjectNormal;   // mesh-local (post-skin/deform) normal
+    // camera-relative, which is the space vanilla's fog and lighting helpers expect
+    vec3 Position;
+    // unit length: the model matrix and the palette may both carry scale
+    vec3 Normal;
+    // in the mesh's own space, after skinning or deformation
+    vec3 ObjectPosition;
+    vec3 ObjectNormal;
+    mat4 ObjectToWorld;
     vec2 UV0;
+    // the material's tint times the vertex colour
     vec4 Color;
+    // the material's tint alone
+    vec4 Tint;
     ivec2 LightCoord;
     ivec2 OverlayCoord;
 };
 
-#if defined(ES_RIGID_INSTANCED) || defined(ES_SKINNED_INSTANCED) || defined(ES_DEFORMED_INSTANCED)
-#define ES_INSTANCED 1
-#endif
-
-#if defined(ES_DEFORMED) || defined(ES_DEFORMED_INSTANCED)
-layout(std430, binding = 4) readonly buffer ESDeformedGeometry {
-    uvec4 deformed[];
-};
-#ifndef ES_INSTANCED
-uniform int PoolBase;
-#endif
-#elif defined(ES_SKINNED) || defined(ES_SKINNED_INSTANCED)
-in vec3 Position;
-in vec3 Normal;
-in uvec4 Joints;
-in uvec4 Weights;
-#ifndef ES_INSTANCED
-const int ES_MAX_BONES = 256;
-uniform vec4 Palette[ES_MAX_BONES * 3];
-#endif
-#else
-in vec3 Position;
-in vec3 Normal;
-#endif
-
-in vec2 UV0;
-in vec4 Color;
-
-#ifdef ES_INSTANCED
-uniform samplerBuffer InstanceData;
-uniform int InstanceStride;
-const int ES_PALETTE_OFFSET = 5;
-
-mat4 es_objectToWorld() {
-    int base = gl_InstanceID * InstanceStride;
-    vec4 m0 = texelFetch(InstanceData, base);
-    vec4 m1 = texelFetch(InstanceData, base + 1);
-    vec4 m2 = texelFetch(InstanceData, base + 2);
-    return transpose(mat4(m0, m1, m2, vec4(0.0, 0.0, 0.0, 1.0)));
-}
-#else
-uniform mat4 ModelMat;
-uniform ivec2 LightCoord;
-uniform ivec2 OverlayCoord;
-uniform vec4 VertexColor;
-
-mat4 es_objectToWorld() {
-    return ModelMat;
-}
-#endif
-
-mat4 es_worldToObject() {
-    return inverse(es_objectToWorld());
-}
-
 ESVertexData getESVertexData() {
-    vec3 localPos;
-    vec3 localNorm;
 #ifdef ES_INSTANCED
     int base = gl_InstanceID * InstanceStride;
     vec4 m0 = texelFetch(InstanceData, base);
@@ -78,70 +107,72 @@ ESVertexData getESVertexData() {
     vec4 m2 = texelFetch(InstanceData, base + 2);
     vec4 tint = texelFetch(InstanceData, base + 3);
     vec4 lightOverlay = texelFetch(InstanceData, base + 4);
-#if defined(ES_DEFORMED_INSTANCED)
+    mat4 objectToWorld = transpose(mat4(m0, m1, m2, vec4(0.0, 0.0, 0.0, 1.0)));
+    ivec2 lightCoord = ivec2(lightOverlay.xy);
+    ivec2 overlayCoord = ivec2(lightOverlay.zw);
+#else
+    mat4 objectToWorld = ModelMat;
+    vec4 tint = VertexColor;
+    ivec2 lightCoord = LightCoord;
+    ivec2 overlayCoord = OverlayCoord;
+#endif
+
+#if defined(ES_DEFORMATION)
+#ifdef ES_INSTANCED
     int poolBase = int(texelFetch(InstanceData, base + 5).x);
+#else
+    int poolBase = PoolBase;
+#endif
+    // ⚠️ not `packed` — that is a reserved word in GLSL, and the compiler's complaint is a syntax error on the '='
+    // that follows it, which reads as anything but a name clash
     uvec4 stored = deformed[uint(poolBase + gl_VertexID)];
-    localPos = vec3(uintBitsToFloat(stored.x), uintBitsToFloat(stored.y), uintBitsToFloat(stored.z));
-    localNorm = unpackSnorm4x8(stored.w).xyz;
-#elif defined(ES_SKINNED_INSTANCED)
-    int b0 = base + ES_PALETTE_OFFSET + int(Joints.x) * 3;
-    int b1 = base + ES_PALETTE_OFFSET + int(Joints.y) * 3;
-    int b2 = base + ES_PALETTE_OFFSET + int(Joints.z) * 3;
-    int b3 = base + ES_PALETTE_OFFSET + int(Joints.w) * 3;
+    vec4 local = vec4(uintBitsToFloat(stored.x), uintBitsToFloat(stored.y), uintBitsToFloat(stored.z), 1.0);
+    vec3 localNormal = unpackSnorm4x8(stored.w).xyz;
+#elif defined(ES_SKINNING)
     vec4 w = vec4(Weights) * (1.0 / 255.0);
+    // rows blend just as well as matrices do, and a row applied to a point is one dot product
+#ifdef ES_INSTANCED
+    int b0 = base + 5 + int(Joints.x) * 3;
+    int b1 = base + 5 + int(Joints.y) * 3;
+    int b2 = base + 5 + int(Joints.z) * 3;
+    int b3 = base + 5 + int(Joints.w) * 3;
     vec4 r0 = texelFetch(InstanceData, b0) * w.x + texelFetch(InstanceData, b1) * w.y
             + texelFetch(InstanceData, b2) * w.z + texelFetch(InstanceData, b3) * w.w;
     vec4 r1 = texelFetch(InstanceData, b0 + 1) * w.x + texelFetch(InstanceData, b1 + 1) * w.y
             + texelFetch(InstanceData, b2 + 1) * w.z + texelFetch(InstanceData, b3 + 1) * w.w;
     vec4 r2 = texelFetch(InstanceData, b0 + 2) * w.x + texelFetch(InstanceData, b1 + 2) * w.y
             + texelFetch(InstanceData, b2 + 2) * w.z + texelFetch(InstanceData, b3 + 2) * w.w;
-    vec4 p = vec4(Position, 1.0);
-    localPos = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
-    localNorm = vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal));
 #else
-    localPos = Position;
-    localNorm = Normal;
-#endif
-    ESVertexData d;
-    d.ObjectPosition = localPos;
-    d.ObjectNormal = normalize(localNorm);
-    vec4 lp = vec4(localPos, 1.0);
-    d.Position = vec3(dot(m0, lp), dot(m1, lp), dot(m2, lp));
-    d.Normal = normalize(vec3(dot(m0.xyz, localNorm), dot(m1.xyz, localNorm), dot(m2.xyz, localNorm)));
-    d.UV0 = UV0;
-    d.Color = tint * Color;
-    d.LightCoord = ivec2(lightOverlay.xy);
-    d.OverlayCoord = ivec2(lightOverlay.zw);
-    return d;
-#else
-#if defined(ES_DEFORMED)
-    uvec4 stored = deformed[uint(PoolBase + gl_VertexID)];
-    localPos = vec3(uintBitsToFloat(stored.x), uintBitsToFloat(stored.y), uintBitsToFloat(stored.z));
-    localNorm = unpackSnorm4x8(stored.w).xyz;
-#elif defined(ES_SKINNED)
-    vec4 w = vec4(Weights) * (1.0 / 255.0);
     vec4 r0 = Palette[Joints.x * 3u] * w.x + Palette[Joints.y * 3u] * w.y
             + Palette[Joints.z * 3u] * w.z + Palette[Joints.w * 3u] * w.w;
     vec4 r1 = Palette[Joints.x * 3u + 1u] * w.x + Palette[Joints.y * 3u + 1u] * w.y
             + Palette[Joints.z * 3u + 1u] * w.z + Palette[Joints.w * 3u + 1u] * w.w;
     vec4 r2 = Palette[Joints.x * 3u + 2u] * w.x + Palette[Joints.y * 3u + 2u] * w.y
             + Palette[Joints.z * 3u + 2u] * w.z + Palette[Joints.w * 3u + 2u] * w.w;
-    vec4 p = vec4(Position, 1.0);
-    localPos = vec3(dot(r0, p), dot(r1, p), dot(r2, p));
-    localNorm = vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal));
+#endif
+    vec4 bind = vec4(Position, 1.0);
+    vec4 local = vec4(dot(r0, bind), dot(r1, bind), dot(r2, bind), 1.0);
+    vec3 localNormal = vec3(dot(r0.xyz, Normal), dot(r1.xyz, Normal), dot(r2.xyz, Normal));
 #else
-    localPos = Position;
-    localNorm = Normal;
+    vec4 local = vec4(Position, 1.0);
+    vec3 localNormal = Normal;
 #endif
+
     ESVertexData d;
-    d.ObjectPosition = localPos;
-    d.ObjectNormal = normalize(localNorm);
-    d.Position = (ModelMat * vec4(localPos, 1.0)).xyz;
-    d.Normal = normalize(mat3(ModelMat) * localNorm);
-    d.UV0 = UV0;
-    d.Color = VertexColor * Color;
-    d.LightCoord = LightCoord;
-    d.OverlayCoord = OverlayCoord;
-    return d;
+    d.ObjectPosition = local.xyz;
+    d.ObjectNormal = normalize(localNormal);
+    d.ObjectToWorld = objectToWorld;
+#ifdef ES_INSTANCED
+    d.Position = vec3(dot(m0, local), dot(m1, local), dot(m2, local));
+    d.Normal = normalize(vec3(dot(m0.xyz, localNormal), dot(m1.xyz, localNormal), dot(m2.xyz, localNormal)));
+#else
+    d.Position = (ModelMat * local).xyz;
+    d.Normal = normalize(mat3(ModelMat) * localNormal);
 #endif
+    d.UV0 = UV0;
+    d.Color = tint * Color;
+    d.Tint = tint;
+    d.LightCoord = lightCoord;
+    d.OverlayCoord = overlayCoord;
+    return d;
 }

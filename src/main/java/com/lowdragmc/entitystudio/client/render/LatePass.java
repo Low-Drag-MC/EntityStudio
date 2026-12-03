@@ -1,0 +1,330 @@
+package com.lowdragmc.entitystudio.client.render;
+
+import com.lowdragmc.entitystudio.client.material.shadergraph.SceneTextures;
+import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
+import com.mojang.blaze3d.pipeline.RenderTarget;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexSorting;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
+
+/**
+ * The passes drawn after the level's particles rather than with their entity (design doc 77 §3.4):
+ *
+ * <ul>
+ *   <li>under a shader pack, every pass drawn with a program of ours: the pack draws the level with its own programs
+ *       and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's depth,
+ *       and laid over it ({@link IrisLateTarget});
+ *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), drawn into
+ *       the frame — Unreal's rule that the scene is there to sample once the opaque world is drawn.
+ * </ul>
+ *
+ * <p>What such a pass samples is a copy made before the first of them is drawn, never the target being drawn into. A
+ * section's passes follow its first: when that one comes here, its overlays come with it, in order, so each lands on
+ * the pass under it. An overlay of ours over a pass the pack drew is drawn here alone, pulled towards the camera: the
+ * pack's vertex stage is not ours, and no depth test lands one program's surface exactly on the other's.
+ *
+ * <p>Queued only while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or
+ * a vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An inventory doll, the
+ * first-person hands and the editor's viewport are drawn outside it, into a screen or after the level, and draw such a
+ * pass at once, with the scene black. Render thread.
+ */
+public final class LatePass {
+
+    private record QueuedDraw(
+            MeshRenderData data,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot deformSlot,
+            Matrix4f pose,
+            Matrix3f normal,
+            DrawMaterial material,
+            int packedLight,
+            int packedOverlay,
+            int sortedIndices,
+            boolean overPack) {
+
+        /** Depth writers first, then the rest; a pass of ours over the pack's last; each in pass order. */
+        int phase() {
+            return overPack ? 2 : material.depthWrite() ? 0 : 1;
+        }
+    }
+
+    private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
+            .thenComparingInt(draw -> draw.material().order());
+
+    private static final List<QueuedDraw> QUEUE = new ArrayList<>();
+    private static final SceneCopy SCENE_COLOR = new SceneCopy(false);
+    private static final SceneCopy SCENE_DEPTH = new SceneCopy(true);
+
+    /** From {@code AFTER_SKY} to the flush: the level is being drawn, its entities among it. */
+    private static boolean levelOpen;
+
+    private static boolean flushing;
+    /** Drawing the passes of ours over the pack's: depth-tested LEQUAL, with polygon offset. */
+    private static boolean overPack;
+    /** What the flush draws into: the main target, or the pack's late target. */
+    private static int framebuffer;
+
+    private static int draws;
+    private static int drawsLastFrame;
+    private static int batches;
+    private static int batchesLastFrame;
+
+    private LatePass() {}
+
+    /**
+     * Opens the level's window: from {@code AFTER_SKY}, which the level's drawing fires before the terrain and the
+     * entities whoever draws the terrain, and after anything drawn into a target of its own before the level (a mesh's
+     * thumbnail, a world UI).
+     */
+    public static void openLevel() {
+        levelOpen = true;
+    }
+
+    /** Whether a pass is drawn here rather than now. */
+    public static boolean takes(DrawMaterial pass) {
+        if (IrisCompat.isUsingShaderPack()) {
+            return IrisCompat.drawsLevel() && pass.ownUnderPack();
+        }
+        return levelOpen && pass.samplesScene();
+    }
+
+    /**
+     * Queues a pass to draw after the particles.
+     *
+     * @param overPack an overlay of ours over a pass the pack drew
+     */
+    public static void queue(
+            MeshRenderData data,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot deformSlot,
+            PoseStack.Pose pose,
+            DrawMaterial material,
+            int packedLight,
+            int packedOverlay,
+            int sortedIndices,
+            boolean overPack) {
+        QUEUE.add(new QueuedDraw(
+                data,
+                section,
+                palette,
+                deformSlot,
+                new Matrix4f(pose.pose()),
+                new Matrix3f(pose.normal()),
+                material,
+                packedLight,
+                packedOverlay,
+                sortedIndices,
+                overPack));
+    }
+
+    /**
+     * What a pass drawn here needs once its program is applied, from {@code MeshDrawCall} and {@code InstanceBatcher}:
+     * a pack locks the depth and colour masks as any program not its own is applied, and with unknown shaders allowed
+     * binds its own framebuffer instead (doc 77 §1 #2, #10). Both put back for these passes, and for nothing else.
+     */
+    public static void afterApply(DrawMaterial material) {
+        if (!flushing) {
+            return;
+        }
+        IrisCompat.unlockDepthColorIfLocked();
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        material.applyState();
+        if (overPack) {
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        }
+    }
+
+    /** Draws what was queued: from the level's {@code AFTER_PARTICLES} stage, with its camera. */
+    public static void flush(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
+        levelOpen = false;
+        if (QUEUE.isEmpty()) {
+            return;
+        }
+        boolean pack = IrisCompat.isUsingShaderPack();
+        boolean samples = false;
+        for (QueuedDraw draw : QUEUE) {
+            samples |= draw.material().samplesScene();
+        }
+        int savedFbo = GlStateManager.getBoundFramebuffer();
+        int[] savedViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
+
+        IrisFrameTarget target = null;
+        int[] size = null;
+        int sceneColor = 0;
+        int sceneDepth = 0;
+        if (pack) {
+            target = IrisLateTarget.resolve();
+            size = target == null ? null : IrisLateTarget.drawSize(target);
+            framebuffer = size == null || size[0] <= 0 || size[1] <= 0 ? 0 : IrisLateTarget.bind(target, size);
+            if (framebuffer == 0) {
+                QUEUE.clear();
+                restoreFramebuffer(savedFbo, savedViewport);
+                return;
+            }
+            if (samples) {
+                // the pack's scene colour is not drawn into here, and is read as it is; its depth may be the one
+                // drawn against, and then what is read is a copy
+                int attached = IrisLateTarget.depthTexture(target);
+                sceneColor = target.sceneColorTexture();
+                sceneDepth = target.sceneDepthTexture() != 0 && target.sceneDepthTexture() != attached
+                        ? target.sceneDepthTexture()
+                        : SCENE_DEPTH.copy(framebuffer, attached);
+            }
+        } else {
+            RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+            framebuffer = main.frameBufferId;
+            if (samples) {
+                sceneColor = SCENE_COLOR.copy(framebuffer, main.getColorTextureId());
+                sceneDepth = SCENE_DEPTH.copy(framebuffer, main.getDepthTextureId());
+            }
+            // the main target itself, whatever the stage left bound (Fabulous! draws particles into a target of
+            // their own)
+            main.bindWrite(true);
+        }
+
+        var modelViewStack = RenderSystem.getModelViewStack();
+        modelViewStack.pushMatrix();
+        modelViewStack.set(modelViewMatrix);
+        RenderSystem.applyModelViewMatrix();
+        Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+        RenderSystem.setProjectionMatrix(new Matrix4f(projectionMatrix), VertexSorting.DISTANCE_TO_ORIGIN);
+
+        SceneTextures.set(sceneColor, sceneDepth);
+        flushing = true;
+        try {
+            QUEUE.sort(ORDER);
+            for (int phase = 0; phase <= 2; phase++) {
+                drawPhase(phase);
+            }
+        } finally {
+            flushing = false;
+            overPack = false;
+            RenderSystem.polygonOffset(0f, 0f);
+            RenderSystem.disablePolygonOffset();
+            SceneTextures.clear();
+            QUEUE.clear();
+            modelViewStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(savedProjection, VertexSorting.DISTANCE_TO_ORIGIN);
+            restoreFramebuffer(savedFbo, savedViewport);
+        }
+        if (pack) {
+            IrisLateTarget.composite(target, size);
+        }
+    }
+
+    private static void drawPhase(int phase) {
+        overPack = phase == 2;
+        if (overPack) {
+            // as vanilla draws a decal over the block under it
+            RenderSystem.enablePolygonOffset();
+            RenderSystem.polygonOffset(-1f, -10f);
+        }
+        boolean canBatch = InstanceBatcher.isAvailable();
+        PoseStack scratch = new PoseStack();
+        int batched = 0;
+        for (QueuedDraw draw : QUEUE) {
+            if (draw.phase() != phase) {
+                continue;
+            }
+            if (canBatch && draw.sortedIndices() < 0) {
+                InstanceBatcher.enqueue(
+                        draw.data(),
+                        draw.section(),
+                        draw.material(),
+                        draw.pose(),
+                        draw.palette(),
+                        draw.deformSlot(),
+                        draw.packedLight(),
+                        draw.packedOverlay());
+                batched++;
+                draws++;
+                continue;
+            }
+            scratch.pushPose();
+            scratch.last().pose().set(draw.pose());
+            scratch.last().normal().set(draw.normal());
+            if (MeshDrawCall.draw(
+                    draw.data(),
+                    draw.section(),
+                    draw.palette(),
+                    draw.deformSlot(),
+                    scratch.last(),
+                    draw.material(),
+                    draw.packedLight(),
+                    draw.packedOverlay(),
+                    draw.sortedIndices())) {
+                draws++;
+                batches++;
+            }
+            scratch.popPose();
+        }
+        if (batched > 0) {
+            InstanceBatcher.flush();
+            batches += InstanceBatcher.drawnOrdersLastFlush().length;
+        }
+    }
+
+    /** Binds back what was bound before, as the main target binds itself when it was that. */
+    public static void restoreFramebuffer(int savedFbo, int[] savedViewport) {
+        var mainTarget = Minecraft.getInstance().getMainRenderTarget();
+        if (savedFbo == mainTarget.frameBufferId) {
+            mainTarget.bindWrite(false);
+        } else {
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, savedFbo);
+        }
+        RenderSystem.viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+    }
+
+    public static void endFrame() {
+        drawsLastFrame = draws;
+        batchesLastFrame = batches;
+        draws = 0;
+        batches = 0;
+        IrisLateTarget.endFrame();
+    }
+
+    /** Passes drawn here last frame. */
+    public static int drawsLastFrame() {
+        return drawsLastFrame;
+    }
+
+    /** Draw calls they took last frame: a batch of instances is one. */
+    public static int batchesLastFrame() {
+        return batchesLastFrame;
+    }
+
+    /** Forgets everything held: a logout, or the resources reloading. */
+    public static void releaseAll() {
+        QUEUE.clear();
+        levelOpen = false;
+        flushing = false;
+        overPack = false;
+        SCENE_COLOR.release();
+        SCENE_DEPTH.release();
+        IrisLateTarget.release();
+        draws = 0;
+        drawsLastFrame = 0;
+        batches = 0;
+        batchesLastFrame = 0;
+    }
+}

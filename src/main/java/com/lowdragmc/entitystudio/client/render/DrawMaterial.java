@@ -311,6 +311,11 @@ public final class DrawMaterial {
         return program.pack() == ShaderProgram.PackProgram.OWN;
     }
 
+    /** Whether this pass reads what is behind it (a shader graph's Scene Color or Scene Depth): drawn late. */
+    public boolean samplesScene() {
+        return program.samplesScene();
+    }
+
     /** Whether this pass writes depth: its shader's say. */
     public boolean depthWrite() {
         return shader.depthWrite();

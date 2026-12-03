@@ -1,10 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
+import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -127,20 +128,19 @@ public class IrisCustomShaderScenario implements UIScenario {
                 .waitUntil("showcase reaches client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 .step("wait for night exposure to settle", ctx -> {})
                 .settleMs(1200)
-                .step("record Track B counters", ctx -> {
-                    ctx.put(CUSTOM_DRAWS, IrisCustomPass.customDrawsLastFrame());
-                    ctx.put(CUSTOM_BATCHES, IrisCustomPass.customBatchesLastFrame());
-                    ctx.put(COMPOSITES, IrisCustomPass.compositesLastFrame());
+                .step("record the late pass's counters", ctx -> {
+                    ctx.put(CUSTOM_DRAWS, LatePass.drawsLastFrame());
+                    ctx.put(CUSTOM_BATCHES, LatePass.batchesLastFrame());
+                    ctx.put(COMPOSITES, IrisLateTarget.compositesLastFrame());
                     ctx.log("shaderPack=" + RenderPaths.lastFrame(RenderPath.SHADER_PACK)
-                            + ", customDraws=" + IrisCustomPass.customDrawsLastFrame()
-                            + ", customBatches=" + IrisCustomPass.customBatchesLastFrame()
-                            + ", composites=" + IrisCustomPass.compositesLastFrame());
+                            + ", lateDraws=" + LatePass.drawsLastFrame()
+                            + ", lateBatches=" + LatePass.batchesLastFrame()
+                            + ", composites=" + IrisLateTarget.compositesLastFrame());
                 })
                 .screenshot("10_custom_shader_night");
 
         s.group("Track A unlit and Track B instanced KilaGraph Shader Graph work under Iris", g -> g.check(
-                        "IrisCustomPass batched both KilaGraph Shader Graph spheres into 1 instanced draw and composited",
-                        ctx -> {
+                        "the late pass batched both shader graph spheres into 1 instanced draw and composited", ctx -> {
                             int draws = ctx.get(CUSTOM_DRAWS);
                             int batches = ctx.get(CUSTOM_BATCHES);
                             int comps = ctx.get(COMPOSITES);

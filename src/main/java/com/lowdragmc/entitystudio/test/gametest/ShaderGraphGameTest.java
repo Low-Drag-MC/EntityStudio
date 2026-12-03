@@ -1,5 +1,12 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
@@ -17,7 +24,6 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
-import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
@@ -25,20 +31,12 @@ import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -47,7 +45,6 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import org.joml.Vector2f;
 
 /**
  * A shader graph as a shader (design doc 77 §3.1): what a material on it may set, the state it draws with, and the
@@ -265,6 +262,9 @@ public final class ShaderGraphGameTest {
         ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
         VariableDeclarationModelBase intensity = exposed(graph, "Intensity", TypeHandles.FLOAT, 0.75f);
         wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, intensity));
+        // a colour too: read back, its type handle is a new object, and a colour has to stay a colour
+        VariableDeclarationModelBase accent = exposed(graph, "Accent", TypeHandles.COLOR, 0xFF336699);
+        wire(graph, addBlock(graph, fragment, FragmentBaseColorBlock.class), "color", read(graph, accent));
         graph.setSettings(settings(
                 RenderTypeGraph.Settings.BlendMode.ADDITIVE, RenderTypeGraph.Settings.DepthTest.LEQUAL, false, false));
 
@@ -285,72 +285,53 @@ public final class ShaderGraphGameTest {
         helper.succeed();
     }
 
-    // ---- building graphs
-
-    /** A graph with its two stages and nothing on them, so what a test wires is the whole of it. */
-    private static ESShaderGraph emptyGraph() {
-        return new ESShaderGraph() {
-            @Override
-            protected void initializeDefaultEntityShader() {}
-        };
+    /**
+     * A graph's vertex stage is ours: it fetches the vertex through {@code es_vertex.glsl} and places it with the macro
+     * the built-in shaders place theirs with, whether or not a Position block that moves nothing is on the stage. GLSL
+     * only promises the same {@code gl_Position} for the same code, and a glint drawn over the graph's pass tests depth
+     * EQUAL (doc 77 §3.3).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphPlacesItsVerticesAsOurShadersDo(GameTestHelper helper) {
+        List<ESShaderGraph> graphs = List.of(emptyGraph(), ESShaderGraph.createCheckerboardStarter());
+        for (int i = 0; i < graphs.size(); i++) {
+            String which = i == 0 ? "with no Position block: " : "with an unwired Position block: ";
+            CompiledShaderGraph compiled =
+                    GraphShader.compile("es_test:placed", graphs.get(i)).compiled();
+            assertTrue(helper, which + "it compiles", compiled != null);
+            String vertex = compiled.vertexSource();
+            assertTrue(
+                    helper, which + "it includes our vertex stage", vertex.contains("#moj_import <es:es_vertex.glsl>"));
+            assertTrue(
+                    helper,
+                    which + "fetches the vertex through it",
+                    vertex.contains("ESVertexData es_vd = getESVertexData();"));
+            assertTrue(
+                    helper,
+                    which + "and places it as the built-in shaders do",
+                    vertex.contains("gl_Position = es_clipPosition(es_vd.Position);"));
+        }
+        String stage = shaderSource(helper, "include/es_vertex.glsl");
+        assertTrue(
+                helper,
+                "the stage declares the position invariant and the macro",
+                stage.contains("invariant gl_Position;") && stage.contains("#define es_clipPosition(position)"));
+        assertTrue(
+                helper,
+                "with which the built-in shaders place theirs",
+                shaderSource(helper, "include/es_vertex_main.glsl")
+                        .contains("gl_Position = es_clipPosition(vertex.Position);"));
+        helper.succeed();
     }
 
-    private static RenderTypeGraph.Settings settings(
-            RenderTypeGraph.Settings.BlendMode blend,
-            RenderTypeGraph.Settings.DepthTest depthTest,
-            boolean depthWrite,
-            boolean cull) {
-        return new RenderTypeGraph.Settings(
-                VertexFormatPresets.ENTITY,
-                RenderTypeGraph.Settings.VertexFormatMode.TRIANGLES,
-                blend,
-                depthTest,
-                depthWrite,
-                cull,
-                RenderTypeGraph.Settings.OutputTarget.MAIN,
-                false,
-                false);
-    }
-
-    private static VariableDeclarationModelBase exposed(
-            ESShaderGraph graph, String name, TypeHandle type, Object defaultValue) {
-        var variable = (VariableDeclarationModelBase)
-                graph.graphModel.createVariable(name, type, defaultValue, VariableKind.INPUT);
-        variable.setScope(VariableScope.EXPOSED);
-        return variable;
-    }
-
-    private static PortModel read(ESShaderGraph graph, VariableDeclarationModelBase variable) {
-        return graph.graphModel
-                .createVariableNode(variable, new Vector2f(), null, null)
-                .getOutputPort();
-    }
-
-    /** A node as the editor adds one, so it is saved with the graph. */
-    private static NodeModel addNode(ESShaderGraph graph, Class<? extends Node> type) {
-        var data = new GraphNodeCreationData(graph.graphModel, new Vector2f(), SpawnFlags.DEFAULT, null);
-        return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, type);
-    }
-
-    /** A block in a stage, as the editor inserts one: parent known before its ports are made. */
-    private static NodeModel addBlock(ESShaderGraph graph, ContextNodeModel stage, Class<? extends BlockNode> type) {
-        BlockNode node;
-        try {
-            node = type.getConstructor().newInstance();
-        } catch (ReflectiveOperationException e) {
+    private static String shaderSource(GameTestHelper helper, String name) {
+        String path = "/assets/" + EntityStudio.MODID + "/shaders/" + name;
+        try (var in = ShaderGraphGameTest.class.getResourceAsStream(path)) {
+            assertTrue(helper, path + " is on the classpath", in != null);
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
             throw new IllegalStateException(e);
         }
-        var block = new CustomBlockNodeModelImpl();
-        block.setGraphModel(graph.graphModel);
-        block.setSpawnFlags(SpawnFlags.DEFAULT);
-        block.initCustomNode(node);
-        block.setContextNodeModel(stage);
-        block.onCreateNode();
-        stage.insertBlock(block, -1);
-        return block;
-    }
-
-    private static void wire(ESShaderGraph graph, NodeModel to, String input, PortModel from) {
-        graph.graphModel.createWire(to.getInputsById().get(input), from);
     }
 }

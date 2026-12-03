@@ -5,8 +5,6 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -361,11 +359,7 @@ public final class InstanceBatcher {
         RenderSystem.setupShaderLights(shader);
         material.upload(shader);
         shader.apply();
-        if (IrisCustomPass.isFlushing()) {
-            // see MeshDrawCall: unlocked for the passes drawn over a pack's lit frame alone (doc 77 §3.4)
-            IrisCompat.unlockDepthColorIfLocked();
-            material.applyState();
-        }
+        LatePass.afterApply(material);
 
         bindInstanceData(shader, strideTexels);
         boolean fromPool = key.binding() == MeshRenderData.Binding.DEFORMED;

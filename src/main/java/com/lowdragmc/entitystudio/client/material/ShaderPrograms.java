@@ -90,6 +90,15 @@ public final class ShaderPrograms {
             return "ES_" + name();
         }
 
+        /** Whether {@code es_vertex.glsl} declares this per-subject uniform in this variant. */
+        private boolean declares(String uniform) {
+            return switch (uniform) {
+                case "InstanceStride" -> instanced();
+                case "PoolBase" -> needsCompute && !instanced();
+                default -> !instanced();
+            };
+        }
+
         public static Variant of(MeshRenderData.Binding binding, boolean instanced) {
             return switch (binding) {
                 case RIGID -> instanced ? RIGID_INSTANCED : RIGID;
@@ -192,6 +201,26 @@ public final class ShaderPrograms {
 
     private static void base(String name, UniformSpec spec) {
         BASE_UNIFORMS.put(name, spec);
+    }
+
+    /**
+     * The uniforms {@code es_vertex.glsl} reads a subject's transform, tint, light and pool offset through, by the
+     * variant rather than by the text: the include names every variant's, and a uniform described that the program
+     * lacks is a warning from vanilla for each program built.
+     */
+    private static final Set<String> SUBJECT_UNIFORMS =
+            Set.of("ModelMat", "VertexColor", "LightCoord", "OverlayCoord", "PoolBase", "InstanceStride");
+
+    /**
+     * Adds the per-subject uniforms of our vertex stage the variant declares to a program's description, those not
+     * declared already — for a program whose description is not written here (a shader graph's).
+     */
+    public static void describeSubjectUniforms(Variant variant, JsonArray uniforms, Set<String> declared) {
+        for (String name : SUBJECT_UNIFORMS) {
+            if (variant.declares(name) && declared.add(name)) {
+                uniforms.add(BASE_UNIFORMS.get(name).json(name));
+            }
+        }
     }
 
     /**
@@ -394,7 +423,8 @@ public final class ShaderPrograms {
             }
         }
         BASE_UNIFORMS.forEach((name, spec) -> {
-            if (mentions(sources, name) && declared.add(name)) {
+            boolean declares = SUBJECT_UNIFORMS.contains(name) ? variant.declares(name) : mentions(sources, name);
+            if (declares && declared.add(name)) {
                 uniforms.add(spec.json(name));
             }
         });

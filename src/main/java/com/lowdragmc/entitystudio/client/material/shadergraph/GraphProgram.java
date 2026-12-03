@@ -154,38 +154,8 @@ final class GraphProgram implements ShaderProgram.Generated {
         Set<String> declared = new HashSet<>();
         uniforms.forEach(
                 uniform -> declared.add(uniform.getAsJsonObject().get("name").getAsString()));
-        if (variant.instanced()) {
-            add(uniforms, declared, "InstanceStride", "int", 5);
-        } else {
-            add(uniforms, declared, "ModelMat", "matrix4x4", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
-            add(uniforms, declared, "VertexColor", "float", 1, 1, 1, 1);
-            add(uniforms, declared, "LightCoord", "int", 240, 240);
-            add(uniforms, declared, "OverlayCoord", "int", 0, 10);
-            if (variant.needsCompute()) {
-                add(uniforms, declared, "PoolBase", "int", 0);
-            }
-        }
+        ShaderPrograms.describeSubjectUniforms(variant, uniforms, declared);
         return json;
-    }
-
-    private static void add(JsonArray uniforms, Set<String> declared, String name, String type, float... values) {
-        if (!declared.add(name)) {
-            return;
-        }
-        JsonObject uniform = new JsonObject();
-        uniform.addProperty("name", name);
-        uniform.addProperty("type", type);
-        uniform.addProperty("count", values.length);
-        JsonArray array = new JsonArray();
-        for (float value : values) {
-            if (type.equals("int")) {
-                array.add((int) value);
-            } else {
-                array.add(value);
-            }
-        }
-        uniform.add("values", array);
-        uniforms.add(uniform);
     }
 
     @Override

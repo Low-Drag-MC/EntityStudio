@@ -1,0 +1,73 @@
+package com.lowdragmc.entitystudio.client.render;
+
+import com.mojang.blaze3d.platform.GlStateManager;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL30;
+
+/**
+ * A copy of a framebuffer's colour or depth as it was before the passes that sample it (design doc 77 §3.4): what a
+ * shader graph's Scene Color and Scene Depth read, so a pass never samples the target it is drawn into — reading and
+ * writing one texture in a draw is undefined. The copy keeps the source's own size and format, so the depth a pack
+ * wrote with its stencil is copied as it is. Render thread.
+ */
+final class SceneCopy {
+
+    private final boolean depth;
+    private int texture;
+    private int width;
+    private int height;
+    private int format;
+
+    SceneCopy(boolean depth) {
+        this.depth = depth;
+    }
+
+    /**
+     * Copies what {@code framebuffer} holds — its first colour attachment, or its depth — into this copy, made again
+     * when the size or the format changed.
+     *
+     * @param attached the texture attached there, whose size and format the copy takes
+     * @return the copy's texture
+     */
+    int copy(int framebuffer, int attached) {
+        GlStateManager._bindTexture(attached);
+        int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        int format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+        int savedRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
+        if (!depth) {
+            GL11.glReadBuffer(GL30.GL_COLOR_ATTACHMENT0);
+        }
+        if (texture == 0) {
+            texture = GlStateManager._genTexture();
+        }
+        GlStateManager._bindTexture(texture);
+        if (width != this.width || height != this.height || format != this.format) {
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+            GL11.glCopyTexImage2D(GL11.GL_TEXTURE_2D, 0, format, 0, 0, width, height, 0);
+            this.width = width;
+            this.height = height;
+            this.format = format;
+        } else {
+            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+        }
+        GlStateManager._bindTexture(0);
+        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, savedRead);
+        return texture;
+    }
+
+    void release() {
+        if (texture != 0) {
+            GlStateManager._deleteTexture(texture);
+            texture = 0;
+        }
+        width = 0;
+        height = 0;
+        format = 0;
+    }
+}
