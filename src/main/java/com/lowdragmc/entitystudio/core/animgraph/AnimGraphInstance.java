@@ -123,6 +123,12 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
 
     @Nullable
     private MontagePlayer montages;
+
+    /** The main blueprint's montages and its root motion mode, for a Slot set to read them; null when it is this. */
+    @Nullable
+    private MontagePlayer mainMontages;
+
+    private RootMotionMode mainRootMotionMode = RootMotionMode.DEFAULT;
     /**
      * This frame's named curve values, indexed by {@link #curveNames} — Unreal's {@code FBlendedCurve}, flattened into
      * an array because the names are known at bind time.
@@ -1318,6 +1324,7 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         // and the montages: a Slot node inside a linked layer reads them as one in the main graph
         // does, and without this reads null, so every montage is silently invisible in the layer
         impl.setMontagePlayer(montages);
+        impl.setMainMontages(mainMontages, mainRootMotionMode);
         // and what its Event Graph's members are about: the pawn's mover, the component running it
         impl.setMovementSource(movementSource);
         impl.setBlueprint(blueprint);
@@ -1934,6 +1941,32 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     public MontagePlayer montages() {
         return montages;
+    }
+
+    /**
+     * The main blueprint's montages, which a Slot set to take them from there shows: a weapon's own blueprint showing
+     * the body's attack on the weapon's bones (doc 76 §10.4). Not given to this instance's notifies, which fire on the
+     * main. Set by the component each frame; null when this is the main or there is none.
+     *
+     * @param mode the main's root motion mode: what of a montage's travel it takes out of the pose
+     */
+    public void setMainMontages(@Nullable MontagePlayer main, RootMotionMode mode) {
+        mainMontages = main == montages ? null : main;
+        mainRootMotionMode = mode;
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.setMainMontages(main, mode);
+        }
+    }
+
+    /** What a Slot reading the main's montages reads: the main's, else this instance's own. */
+    @Nullable
+    public MontagePlayer mainMontages() {
+        return mainMontages != null ? mainMontages : montages;
+    }
+
+    /** The mode deciding what of a montage's travel stays out of the pose, for the player a Slot reads. */
+    public RootMotionMode montageRootMotionMode(@Nullable MontagePlayer player) {
+        return player != null && player == mainMontages ? mainRootMotionMode : rootMotionMode();
     }
 
     /**

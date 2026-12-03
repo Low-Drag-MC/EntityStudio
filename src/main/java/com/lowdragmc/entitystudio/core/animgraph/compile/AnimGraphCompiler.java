@@ -429,7 +429,7 @@ public final class AnimGraphCompiler {
                         String slotName = node.stringOption("slotName", "");
                         String slot = slotName.isEmpty() ? MontageSlotTrack.DEFAULT_SLOT : slotName;
                         warnDuplicateSlot(node.id(), slot);
-                        yield new SlotNode(slot, source, nextStateSlot());
+                        yield new SlotNode(slot, source, node.boolOption("montagesFromMain", false), nextStateSlot());
                     }
                     case NodeTypeIds.ANIM_DYNAMICS -> {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);
@@ -770,6 +770,15 @@ public final class AnimGraphCompiler {
                         yield new LayerInputPoseNode(inputIndex);
                     }
                     case NodeTypeIds.POSE_SNAPSHOT -> new PoseSnapshotNode(node.stringOption("snapshotName", ""));
+                    case NodeTypeIds.COPY_POSE_FROM_MESH ->
+                        new CopyPoseFromMeshNode(
+                                assetReferenceLane(
+                                        index, node, "source", "a Copy Pose From Mesh's Source pin", visited),
+                                node.boolOption("useAttachedParent", false),
+                                node.boolOption("copyCurves", false),
+                                node.boolOption("useMeshPose", false),
+                                node.stringOption("rootBoneToCopy", ""),
+                                nextStateSlot());
                     default -> {
                         report.error(node.id(), "not a pose node: " + node.typeId());
                         yield new BindPoseNode();

@@ -698,6 +698,55 @@ public final class MontagePlayer {
         return instance == null ? "" : instance.currentSection();
     }
 
+    // ---- one play following another (Unreal's MontageSync) ----
+
+    /**
+     * Has the active play of {@code follower} here follow the active play of {@code leader} on {@code leaderPlayer}:
+     * its position, rate and next section, each time this player advances, until either ends or
+     * {@link #syncStopFollowing} — two plays of different montages kept in step, a body's and a weapon's. Both must be
+     * playing already; a play follows one leader, a leader may have several.
+     *
+     * @return whether both were playing, so the two now follow
+     * @implNote Unreal's {@code UAnimInstance::MontageSync_Follow}. Its frame counter is {@link #setSyncFrame}.
+     */
+    public boolean syncFollow(
+            Montage follower, String followerRef, MontagePlayer leaderPlayer, Montage leader, String leaderRef) {
+        MontageInstance mine = activeInstance(follower, followerRef);
+        MontageInstance theirs = leaderPlayer.activeInstance(leader, leaderRef);
+        if (mine == null || theirs == null) {
+            return false;
+        }
+        mine.syncFollow(theirs);
+        return true;
+    }
+
+    /**
+     * The active play of {@code follower} stops following; it keeps the position and rate it has.
+     *
+     * @implNote Unreal's {@code UAnimInstance::MontageSync_StopFollowing}.
+     */
+    public void syncStopFollowing(Montage follower, String followerRef) {
+        MontageInstance mine = activeInstance(follower, followerRef);
+        if (mine != null) {
+            mine.syncStopFollowing();
+        }
+    }
+
+    private long syncFrame;
+
+    /**
+     * The frame the next {@link #advance} belongs to, set by whoever advances this player, on one clock for every
+     * player of a side: a follower tells by it whether its leader has advanced this frame yet. Unreal's
+     * {@code GFrameCounter}.
+     */
+    public void setSyncFrame(long frame) {
+        syncFrame = frame;
+    }
+
+    long syncFrame() {
+        return syncFrame;
+    }
+
     /** {@code GetActiveInstanceForMontage}: the most recently played active instance of it. */
     @Nullable
     public MontageInstance activeInstance(Montage montage) {
@@ -786,7 +835,10 @@ public final class MontagePlayer {
             instances.get(i).updateWeight(deltaSeconds);
         }
         for (int i = 0; i < instances.size(); i++) {
-            instances.get(i).advance(deltaSeconds);
+            MontageInstance instance = instances.get(i);
+            instance.syncPreUpdate();
+            instance.advance(deltaSeconds);
+            instance.syncPostUpdate();
         }
         if (!blendingOut.isEmpty() || !ended.isEmpty() || !sectionChanged.isEmpty()) {
             version++; // an auto blend-out, an ending, a section boundary: a record would read differently

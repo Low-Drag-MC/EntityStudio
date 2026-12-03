@@ -20,6 +20,9 @@ import net.minecraft.network.chat.Component;
 @NodeAttribute(name = "es.node.slot", group = "pose", graphTypes = AnimGraph.class)
 public class SlotEditorNode extends AnimEditorNode {
 
+    /** Shows the main blueprint's montages rather than this one's (doc 76 §10.4); ours, Unreal has no such slot. */
+    public static final String FROM_MAIN = "montagesFromMain";
+
     @Override
     public String irTypeId() {
         return NodeTypeIds.SLOT;
@@ -30,6 +33,11 @@ public class SlotEditorNode extends AnimEditorNode {
         context.addOption("slotName", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.slot_name"))
                 .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT)
+                .showInInspectorOnly()
+                .build();
+        context.addOption(FROM_MAIN, TypeHandles.BOOL)
+                .withDisplayName(Component.translatable("es.node.option.montages_from_main"))
+                .withDefaultValue(false)
                 .showInInspectorOnly()
                 .build();
     }
@@ -52,9 +60,9 @@ public class SlotEditorNode extends AnimEditorNode {
         refreshTitle();
     }
 
-    /** A string option travels to the IR by name; see {@link AnimEditorNode#exportedOptions()}. */
+    /** Options travel to the IR by name; see {@link AnimEditorNode#exportedOptions()}. */
     @Override
     public List<String> exportedOptions() {
-        return List.of("slotName");
+        return List.of("slotName", FROM_MAIN);
     }
 }

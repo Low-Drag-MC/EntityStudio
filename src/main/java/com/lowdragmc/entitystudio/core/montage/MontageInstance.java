@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.notify.BranchingPointSink;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -549,6 +551,9 @@ public final class MontageInstance {
             return;
         }
         closeOpenWindows();
+        // Unreal's ClearMontageInstanceReferences
+        syncStopFollowing();
+        syncStopLeading();
         terminated = true;
         activeBlendProfile = ""; // as Unreal's Terminate
         player.queueEnded(montage, assetRef, instanceId, interrupted);
@@ -671,6 +676,98 @@ public final class MontageInstance {
     void setPlayRate(float rate) {
         playRate = rate;
     }
+
+    // ---- following another play (Unreal's FAnimMontageInstance::MontageSync_*) ----
+
+    @Nullable
+    private MontageInstance syncLeader;
+
+    @Nullable
+    private List<MontageInstance> syncFollowers;
+
+    /** The {@link MontagePlayer#syncFrame} this last advanced in; whether a leader has advanced this frame yet. */
+    private long syncUpdatedFrame = Long.MIN_VALUE;
+
+    /** Follows {@code leader}'s position, rate and section links from now on; null or itself stops following. */
+    void syncFollow(@Nullable MontageInstance leader) {
+        syncStopFollowing();
+        if (leader != null && leader != this) {
+            if (leader.syncFollowers == null) {
+                leader.syncFollowers = new ArrayList<>(1);
+            }
+            if (!leader.syncFollowers.contains(this)) {
+                leader.syncFollowers.add(this);
+            }
+            syncLeader = leader;
+        }
+    }
+
+    void syncStopFollowing() {
+        MontageInstance leader = syncLeader;
+        if (leader != null) {
+            if (leader.syncFollowers != null) {
+                leader.syncFollowers.remove(this);
+            }
+            syncLeader = null;
+        }
+    }
+
+    void syncStopLeading() {
+        List<MontageInstance> followers = syncFollowers;
+        if (followers != null) {
+            for (MontageInstance follower : followers) {
+                follower.syncLeader = null;
+            }
+            followers.clear();
+        }
+    }
+
+    @Nullable
+    public MontageInstance syncLeader() {
+        return syncLeader;
+    }
+
+    /** Before advancing: a leader that has not advanced this frame is followed as it was, its last frame's. */
+    void syncPreUpdate() {
+        MontageInstance leader = syncLeader;
+        if (leader != null && leader.syncUpdatedFrame != player.syncFrame()) {
+            syncToLeader(leader);
+        }
+    }
+
+    /** After: one that already has is followed as it is now, so the two are in step before they are drawn. */
+    void syncPostUpdate() {
+        syncUpdatedFrame = player.syncFrame();
+        MontageInstance leader = syncLeader;
+        if (leader != null && leader.syncUpdatedFrame == syncUpdatedFrame) {
+            syncToLeader(leader);
+        }
+    }
+
+    /**
+     * Unreal's {@code MontageSync_PerformSyncToLeader}: the position only when it is off (a jump each frame would skip
+     * notifies), the rate, and the next section when both are in a section of the same name, so jumps and loops agree.
+     */
+    private void syncToLeader(MontageInstance leader) {
+        if (Math.abs(position - leader.position) > SYNC_POSITION_TOLERANCE) {
+            player.setPositionOf(instanceId, leader.position, false);
+        }
+        if (playRate != leader.playRate) {
+            player.setPlayRateOf(instanceId, leader.playRate);
+        }
+        String section = leader.currentSection();
+        int from = currentSectionIndex();
+        if (!section.isEmpty() && section.equals(montage.sectionName(from))) {
+            int leaderNext = leader.nextSectionIndex(leader.currentSectionIndex());
+            int to = leaderNext < 0 ? -1 : montage.sectionIndex(leader.montage.sectionName(leaderNext));
+            if (nextSectionIndex(from) != to) {
+                player.setNextSectionOf(instanceId, from, to);
+            }
+        }
+    }
+
+    /** Unreal's {@code UE_KINDA_SMALL_NUMBER}. */
+    private static final float SYNC_POSITION_TOLERANCE = 1e-4f;
 
     /**
      * A branching point of this play's own: at {@code at} montage seconds the playhead stops and {@code handler} runs,

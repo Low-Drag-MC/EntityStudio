@@ -757,7 +757,13 @@ public final class AnimGraphGameTest {
                 Map.entry("rigPins", "decides which input ports a Control Rig node HAS"),
                 Map.entry("curveInputs", "a list of names, found in the rig the node runs"),
                 Map.entry("curveOutputs", "the same"),
-                Map.entry("eventQueue", "a list of event names, handed to the rig when it is made"));
+                Map.entry("eventQueue", "a list of event names, handed to the rig when it is made"),
+                // Copy Pose From Mesh: Unreal's are NeverAsPin, its Source Mesh alone a pin
+                Map.entry("useAttachedParent", "Unreal's bUseAttachedParent is NeverAsPin"),
+                Map.entry("copyCurves", "the same"),
+                Map.entry("useMeshPose", "the same"),
+                Map.entry("rootBoneToCopy", "the same; and a bone, resolved when the source is"),
+                Map.entry("montagesFromMain", "decides which montage player the Slot reads, as its slot name does"));
 
         List<String> undecided = new ArrayList<>();
         int settings = 0;

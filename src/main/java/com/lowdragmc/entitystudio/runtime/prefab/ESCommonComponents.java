@@ -121,6 +121,12 @@ public final class ESCommonComponents {
                 .tickOrder(ESComponentType.TickOrder.ANIMATION)
                 // and the same on the frame pass, where it is the pose evaluation
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));
+        // a rig posed as another mount's is (doc 76 §10.4): one to a rig, standing in for its own blueprint
+        shipped(ESComponentType.of(FollowPoseComponent.TYPE, FollowPoseComponent::new)
+                .category(ESComponentType.ANIMATION)
+                .disallowMultiple()
+                .tickOrder(ESComponentType.TickOrder.ANIMATION)
+                .frameOrder(ESComponentType.TickOrder.ANIMATION));
         // A blueprint whose layers the entity's Animation Blueprint takes while this runs (doc 76). Several to an
         // object: a prefab may change several groups of layers, each its own blueprint. Gathered by the blueprint, on
         // both sides.

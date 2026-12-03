@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.animgraph.CopyablePose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import org.jetbrains.annotations.Nullable;
@@ -17,14 +18,16 @@ import org.jetbrains.annotations.Nullable;
  * ({@link ESObject#findPoseSource()}), so a two-skeleton prefab (a mount and its rider) needs no extra concept: each
  * subtree resolves to its own pose.
  */
-public interface IPoseSource {
+public interface IPoseSource extends CopyablePose {
 
     /** The skeleton the pose is expressed in; null until the assets resolve. */
     @Nullable
+    @Override
     Skeleton poseSkeleton();
 
     /** Model-space joint matrices for the last evaluated frame; null until the assets resolve. */
     @Nullable
+    @Override
     ModelPose modelPose();
 
     /**

@@ -98,14 +98,35 @@ public final class SlotNode extends AnimNode {
         final Vector3f travel = new Vector3f();
     }
 
+    /**
+     * Whether this slot shows the main blueprint's montages rather than this graph's own: a weapon's blueprint showing
+     * the body's attack on the weapon's bones (doc 76 §10.4). Their notifies fire on the main, and this slot does not
+     * count toward their relevance.
+     */
+    private final boolean fromMain;
+
     public SlotNode(String slotName, AnimNode source, int stateSlot) {
+        this(slotName, source, false, stateSlot);
+    }
+
+    public SlotNode(String slotName, AnimNode source, boolean fromMain, int stateSlot) {
         super(stateSlot);
         this.slotName = slotName;
         this.source = source;
+        this.fromMain = fromMain;
+    }
+
+    @Nullable
+    private MontagePlayer montagesOf(AnimGraphInstance instance) {
+        return fromMain ? instance.mainMontages() : instance.montages();
     }
 
     public String slotName() {
         return slotName;
+    }
+
+    public boolean fromMain() {
+        return fromMain;
     }
 
     @Override
@@ -129,13 +150,13 @@ public final class SlotNode extends AnimNode {
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
-        MontagePlayer montages = instance.montages();
+        MontagePlayer montages = montagesOf(instance);
         float total = totalWeight(montages);
         s.totalWeight = total;
         s.slotWeight = Math.min(1f, total);
         // 1 - NonAdditiveTotalWeight, renormalised when the slot's total went over 1, as Unreal's GetSlotWeight
         s.sourceWeight = 1f - nonAdditiveWeight(montages) / Math.max(1f, total);
-        if (montages != null) {
+        if (montages != null && montages == instance.montages()) {
             // the slot's weight, not this node's, as Unreal reports SlotNodeWeight: the node's own weight says whether
             // it is asked for a pose, which is true of a slot with nothing playing on it
             montages.noteSlotRelevance(slotName, relevant(weight) && relevant(s.slotWeight));
@@ -278,7 +299,7 @@ public final class SlotNode extends AnimNode {
     @Override
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
         State s = state(instance);
-        MontagePlayer montages = instance.montages();
+        MontagePlayer montages = montagesOf(instance);
         if (montages == null || s.slotWeight <= RELEVANCY_EPS) {
             source.evaluate(instance, out);
             return;
@@ -476,11 +497,13 @@ public final class SlotNode extends AnimNode {
         // Stripping it from a second slot's clip too would lose the travel entirely, from the pose and the owner.
         // A locked clip's root is held at its first frame whether or not the travel is taken (Unreal: extracting,
         // or bForceRootLock). A preview playing in place takes it whatever the mode, as Ignore Root Motion would.
+        // The main's montages go by the main's mode: the travel it takes is out of its pose and so out of this one.
         RootMotionTrack motion = clip.rootMotion();
         boolean taken = slotIndex == 0
                 && clip.enableRootMotion()
                 && (instance.rootsHeldInPlace()
-                        || instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION);
+                        || instance.montageRootMotionMode(montagesOf(instance))
+                                != RootMotionMode.NO_ROOT_MOTION_EXTRACTION);
         if (bound.additive != null) {
             // an additive segment contributes a delta, its travel by the same rule
             bound.additive.sample(time, dest, bound.cursors, !taken);

@@ -193,6 +193,29 @@ public final class ESEntityRuntime {
      * that is the entity rather than something hung on it, then mount order. Not the order the trees were built in,
      * which a body mounted again, or one built late on one side, moves behind what is hung on it.
      */
+    /**
+     * Whether what {@link #find} answers off {@code tree} is its answer however the components on the other trees are
+     * switched: the tree is mounted to drive the entity, or is the body and none is. An answer from further down may be
+     * standing in for one switched off, which no epoch tells of.
+     */
+    public boolean ranksFirst(@Nullable PrefabInstance tree) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        boolean anyControls = false;
+        String id = null;
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
+            boolean controls = mount != null && mount.controls();
+            if (entry.getValue() == tree) {
+                if (controls) {
+                    return true;
+                }
+                id = entry.getKey();
+            }
+            anyControls |= controls;
+        }
+        return ESMount.BODY.equals(id) && !anyControls;
+    }
+
     private static int observerRank(@Nullable ESMounts mounts, String id) {
         if (ESMount.BODY.equals(id)) {
             return -1;
@@ -864,12 +887,58 @@ public final class ESEntityRuntime {
     private int wavesKey = Integer.MIN_VALUE;
 
     /**
+     * The trees and their waves as the frame pass under way runs them, fixed at its start: a component attaching
+     * something mid-pass changes the next frame's order, not this one's, which would run a tree twice or not at all.
+     */
+    private PrefabInstance[] frameTrees = new PrefabInstance[0];
+
+    private int[] frameWaves = new int[0];
+    private int frameDeepest;
+
+    /**
      * Whether some tree of this entity is attached to another, so the frame's worker halves of this entity have to run
      * one after another ({@code ESFrameDriver} keeps them on one thread, in order).
      */
     public boolean evaluatesInWaves() {
         refreshWaves();
         return deepestWave > 0;
+    }
+
+    /** Whether the last frame pass ran this entity's trees in waves: what its worker halves are to be kept in order by. */
+    public boolean ranInWaves() {
+        return frameDeepest > 0;
+    }
+
+    /**
+     * Whether {@code first}'s frame work is done before {@code then}'s starts in the frame pass under way: both this
+     * entity's, {@code then} in a later wave, and the waves run in order on one thread. Otherwise a pose of
+     * {@code first}'s may be being written while {@code then} runs, and what reads it takes the last one on the game
+     * thread instead.
+     */
+    public boolean evaluatesBefore(PrefabInstance first, PrefabInstance then) {
+        return frameDeepest > 0
+                && first.entity() == this
+                && then.entity() == this
+                && frameWaveOf(first) < frameWaveOf(then);
+    }
+
+    private int frameWaveOf(PrefabInstance tree) {
+        PrefabInstance[] trees = frameTrees;
+        int[] wave = frameWaves;
+        for (int i = 0; i < trees.length && i < wave.length; i++) {
+            if (trees[i] == tree) {
+                return wave[i];
+            }
+        }
+        return 0;
+    }
+
+    /** Fixes this frame's order: {@link #frameTrees}. */
+    private void beginFrameWaves() {
+        refreshWaves();
+        frameTrees = instanceTrees;
+        frameWaves = waves;
+        frameDeepest = deepestWave;
     }
 
     private int waveOf(PrefabInstance tree) {
@@ -1436,12 +1505,13 @@ public final class ESEntityRuntime {
         // once per entity per frame, before any mount reads it: the rate is the entity's, so two mounts on one boss
         // cannot evaluate on different frames
         updateRate.advance(frameId, deltaSeconds, ownerSeen, takeScreenRadiusSquared());
-        refreshWaves();
-        PrefabInstance[] trees = instanceTrees;
+        beginFrameWaves();
+        PrefabInstance[] trees = frameTrees;
+        int[] inWave = frameWaves;
         int ran = 0;
-        for (int wave = 0; wave <= deepestWave; wave++) {
+        for (int wave = 0; wave <= frameDeepest; wave++) {
             for (int i = 0; i < trees.length; i++) {
-                if (waves[i] == wave) {
+                if (inWave[i] == wave) {
                     ran += trees[i].updateFrame(deltaSeconds, ownerSeen, workers);
                 }
             }
@@ -1457,12 +1527,13 @@ public final class ESEntityRuntime {
     private int updateFrameSkippedUnseen(int frameId, float deltaSeconds) {
         lastFrameSeen = true;
         updateRate.drawnAfterAll(frameId, deltaSeconds);
-        refreshWaves();
-        PrefabInstance[] trees = instanceTrees;
+        beginFrameWaves();
+        PrefabInstance[] trees = frameTrees;
+        int[] inWave = frameWaves;
         int ran = 0;
-        for (int wave = 0; wave <= deepestWave; wave++) {
+        for (int wave = 0; wave <= frameDeepest; wave++) {
             for (int i = 0; i < trees.length; i++) {
-                if (waves[i] == wave) {
+                if (inWave[i] == wave) {
                     ran += trees[i].updateFrameSkippedUnseen(deltaSeconds);
                 }
             }

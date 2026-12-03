@@ -9,7 +9,9 @@ import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.CopyPoseFromMeshNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SlotNode;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
@@ -412,6 +414,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private final transient MontagePose.Cache serverPoseCache = new MontagePose.Cache();
 
+    /** The Follow Pose rigs following this one on a server, posed with it before its notifies (doc 76 §10.4). */
+    private final transient List<FollowPoseComponent> serverFollowers = new ArrayList<>(0);
+
+    void addServerFollower(FollowPoseComponent follower) {
+        if (!serverFollowers.contains(follower)) {
+            serverFollowers.add(follower);
+        }
+    }
+
+    void removeServerFollower(FollowPoseComponent follower) {
+        serverFollowers.remove(follower);
+    }
+
     /** What the server posed last tick, for tests and the inspector; -1 when it posed nothing. */
     public int serverPoseJointCount() {
         return serverPoseValid && serverRig != null ? serverRig.jointCount() : -1;
@@ -546,6 +561,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         tickNotifies.env().setClientSide(level != null && level.isClientSide());
         montages.setNotifySink(tickNotifies);
         montages.notifyQueue().setDedicatedServer(isDedicatedServer());
+        // the tick's clock for a follower to tell its leader's advance by, apart from the frame's (odd)
+        montages.setSyncFrame(level == null ? 0L : level.getGameTime() * 2L);
         montages.advance(deltaSeconds);
         if (poseBeforeNotifies) {
             // The pose before the notifies: this order is what makes a hit decidable on a server. A notify that asks
@@ -553,6 +570,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // this tick's pose; delivered first, it would find the sword one tick behind on every swing. Unreal's
             // TickComponent does the same: RefreshBoneTransforms, then DispatchQueuedAnimEvents.
             evaluateServerPose();
+            // and what follows this pose with it, though its tree ticks later: a window sweeping the blade of a weapon
+            // that follows the body finds it in this tick's swing too (Unreal reads a follower's bones off its leader)
+            for (int i = serverFollowers.size() - 1; i >= 0; i--) {
+                if (i < serverFollowers.size()) {
+                    serverFollowers.get(i).poseOnLeadersTick();
+                }
+            }
         }
         // Dispatched here and never through the graph's frame join, graph or not: a server that runs one (a test)
         // still has no frame, and a queue waiting for a join that never comes is a window that never closes
@@ -864,6 +888,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private RootMotionMode rootMotionMode() {
         EntityAnimator current = animator;
         return current == null ? RootMotionMode.DEFAULT : current.instance().rootMotionMode();
+    }
+
+    /** {@link #rootMotionMode()}, for a follower laying this body's montages over its own bones the same way. */
+    RootMotionMode montageRootMotionMode() {
+        return rootMotionMode();
     }
 
     private int poseVersion;
@@ -1535,6 +1564,54 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
+     * Keeps a montage playing here in step with one playing on another blueprint: its position, speed and next section
+     * follow the other's each frame, until either ends or Montage Sync Stop Following. Both must be playing already.
+     * Not needed for a weapon animated with the body: Follow Pose, or a Slot showing the main's montages, takes the
+     * weapon's bones from the body's montage itself.
+     *
+     * @param montageFollower   the montage playing on this blueprint
+     * @param otherAnimInstance the blueprint the leading montage plays on; this one is allowed
+     * @param montageLeader     the montage to follow
+     * @implNote Unreal's {@code Montage Sync Follow}. Not replicated, as Unreal's is not: each side calls it.
+     */
+    @ScriptCallable(category = "es_montage", keywords = "montage sync follow leader")
+    public void montageSyncFollow(
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageFollower,
+            @Nullable AnimationBlueprintComponent otherAnimInstance,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageLeader) {
+        if (otherAnimInstance == null
+                || montageFollower == null
+                || montageFollower.isEmpty()
+                || montageLeader == null
+                || montageLeader.isEmpty()) {
+            return;
+        }
+        Selection follower = select(montageFollower, "Montage Sync Follow");
+        Selection leader = otherAnimInstance.select(montageLeader, "Montage Sync Follow");
+        if (follower.valid() && leader.valid()) {
+            montages.syncFollow(
+                    follower.montage(), follower.ref(), otherAnimInstance.montages, leader.montage(), leader.ref());
+        }
+    }
+
+    /**
+     * Stops a montage following another (Montage Sync Follow); it goes on from where it is.
+     *
+     * @param montageFollower the montage playing on this blueprint
+     * @implNote Unreal's {@code Montage Sync Stop Following}.
+     */
+    @ScriptCallable(category = "es_montage", keywords = "montage sync stop following")
+    public void montageSyncStopFollowing(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montageFollower) {
+        if (montageFollower == null || montageFollower.isEmpty()) {
+            return;
+        }
+        Selection follower = select(montageFollower, "Montage Sync Stop Following");
+        if (follower.valid()) {
+            montages.syncStopFollowing(follower.montage(), follower.ref());
+        }
+    }
+
+    /**
      * Whether any montage is on at all, paused or blending out included. Montage Is Playing with no montage named
      * leaves those two out.
      *
@@ -1623,6 +1700,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     public AnimGraphInstance instance() {
         return animator == null ? null : animator.instance();
+    }
+
+    /** Its graph's curves, for a Copy Pose From Mesh node copying this body. */
+    @Nullable
+    @Override
+    public AnimGraphInstance curveGraph() {
+        return instance();
     }
 
     /**
@@ -2050,6 +2134,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // from where they are
             if (!montagesRunOnTick()) {
                 claimMontageClock(false);
+                montages.setSyncFrame(FrameTime.frames() * 2L + 1L);
                 montages.advance(frameStep);
                 frameAdvancedMontages = true;
             }
@@ -2302,6 +2387,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (root == null || graph == null) {
             return;
         }
+        pushMorphCurves(root, graph);
+    }
+
+    /**
+     * The same onto the renderers under {@code root}, which a follower names for its own tree (Unreal's follower takes
+     * its leader's curves). No graph: every shape a curve was driving goes back to zero.
+     */
+    static void pushMorphCurves(ESObject root, @Nullable AnimGraphInstance graph) {
         List<MeshRendererBase> renderers = root.getComponentsInChildren(MeshRendererBase.class, new ArrayList<>());
         for (MeshRendererBase renderer : renderers) {
             var mesh = renderer.mesh();
@@ -2312,7 +2405,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 var submesh = mesh.submesh(s);
                 for (int t = 0; t < submesh.morphTargetCount(); t++) {
                     String name = submesh.morphTarget(t).name();
-                    int curve = graph.curveIndex(name);
+                    int curve = graph == null ? -1 : graph.curveIndex(name);
                     if (curve >= 0) {
                         renderer.setCurveMorphWeight(name, graph.curveValue(curve));
                     } else if (renderer.isCurveDriven(name)) {
@@ -3853,11 +3946,106 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the author's switch, applied where the frame pass reads it — one line rather than a second
         // flag the list would have to learn about
         setParallelFrameEnabled(parallelPoseGraph);
+        feedMainMontages(tree);
+        feedCopyPoses();
         prepareFrame(running ? deltaSeconds : 0f, tree == null || !updateRateOptimization ? null : tree.updateRate());
         preUpdateAnimDynamics(running ? deltaSeconds : 0f);
         // a cloth goes on hanging from a paused graph: it stops with the tree, not with the graph
         preparePostPose(tree != null && tree.isPlaying() ? deltaSeconds : 0f);
         StudioProfiler.endPrepare(started);
+    }
+
+    /** The entity's main blueprint, for a Slot showing its montages: kept while it runs and the entity's shape holds. */
+    @Nullable
+    private transient AnimationBlueprintComponent mainBlueprint;
+
+    @Nullable
+    private transient ESEntityRuntime mainBlueprintOf;
+
+    private transient int mainBlueprintEpoch;
+
+    /** Whether {@link #mainBlueprint} is the main however the others are switched ({@code ESEntityRuntime.ranksFirst}). */
+    private transient boolean mainBlueprintFirst;
+
+    /** Hands the graph the main blueprint's montages; nothing when this is the main or the tree is on no entity. */
+    private void feedMainMontages(@Nullable PrefabInstance tree) {
+        AnimGraphInstance graph = instance();
+        if (graph == null) {
+            return;
+        }
+        ESEntityRuntime entity = tree == null ? null : tree.entity();
+        int epoch = entity == null ? 0 : entity.shapeEpoch();
+        AnimationBlueprintComponent main = mainBlueprint;
+        // one found below the first rank may stand in for one switched off, and switching it back on changes no epoch:
+        // asked again every frame then, by a graph that shows it
+        if (entity != mainBlueprintOf
+                || epoch != mainBlueprintEpoch
+                || main == null
+                || !main.isActive()
+                || (!mainBlueprintFirst && readsMainMontages(graph))) {
+            main = entity == null ? null : entity.find(AnimationBlueprintComponent.class);
+            mainBlueprint = main;
+            mainBlueprintOf = entity;
+            mainBlueprintEpoch = epoch;
+            mainBlueprintFirst = main != null && entity.ranksFirst(main.tree());
+        }
+        if (main == null || main == this) {
+            graph.setMainMontages(null, RootMotionMode.DEFAULT);
+        } else {
+            graph.setMainMontages(main.montages(), main.montageRootMotionMode());
+        }
+    }
+
+    /** Whether a Slot of the graph, or of a layer linked into it, shows the main blueprint's montages. */
+    private static boolean readsMainMontages(AnimGraphInstance graph) {
+        if (slotReadsMain(graph)) {
+            return true;
+        }
+        List<AnimGraphInstance> linked = graph.linkedInstances();
+        for (int i = 0, n = linked.size(); i < n; i++) {
+            if (slotReadsMain(linked.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean slotReadsMain(AnimGraphInstance graph) {
+        List<SlotNode> slots = graph.nodesOf(SlotNode.class);
+        for (int i = 0, n = slots.size(); i < n; i++) {
+            if (slots.get(i).fromMain()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Tells each Copy Pose From Mesh node which rig it copies this frame, and whether it may read it as it is posed. */
+    private void feedCopyPoses() {
+        AnimGraphInstance graph = instance();
+        if (graph == null) {
+            return;
+        }
+        feedCopyPoseNodes(graph);
+        List<AnimGraphInstance> linked = graph.linkedInstances();
+        for (int i = 0, n = linked.size(); i < n; i++) {
+            feedCopyPoseNodes(linked.get(i));
+        }
+    }
+
+    private void feedCopyPoseNodes(AnimGraphInstance graph) {
+        List<CopyPoseFromMeshNode> nodes = graph.nodesOf(CopyPoseFromMeshNode.class);
+        for (int i = 0, n = nodes.size(); i < n; i++) {
+            CopyPoseFromMeshNode node = nodes.get(i);
+            CopyablePose source = node.pinnedSource(graph);
+            if (source == this) {
+                source = null;
+            }
+            if (source == null && node.useAttachedParent()) {
+                source = attachedParentSource(owner(), this);
+            }
+            node.preUpdate(graph, source, source instanceof IPoseSource pose && posedBefore(pose));
+        }
     }
 
     /**

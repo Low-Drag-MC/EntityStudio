@@ -2116,6 +2116,49 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         return bound;
     }
 
+    /**
+     * The pose source this rig hangs from: up from the object above {@code from}, each step to what an object is
+     * attached to on another mount, else to its parent, the first object that a source's bone is or that carries an
+     * active source other than {@code self}. What a Follow Pose follows and a Copy Pose node's Use Attached Parent
+     * copies (doc 76 §10.4, §10.5).
+     *
+     * @implNote Unreal walks {@code GetAttachParent} to the first skeletal mesh component
+     *     ({@code AnimNode_CopyPoseFromMesh.cpp}); a bone stands in for the mesh, as our bones are objects.
+     */
+    @Nullable
+    public static PoseSourceComponent attachedParentSource(@Nullable ESObject from, @Nullable IPoseSource self) {
+        ESObject at = from;
+        while (at != null) {
+            ESObject attached = at.attachTarget();
+            at = attached != null ? attached : at.parent();
+            if (at == null) {
+                return null;
+            }
+            if (at.transform().jointSource() instanceof PoseSourceComponent bound && bound != self) {
+                return bound;
+            }
+            for (ESComponent each : at.components()) {
+                if (each instanceof PoseSourceComponent source && source != self && source.isActive()) {
+                    return source;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether {@code source}'s pose this frame is finished before this component's frame work runs, so it can be read
+     * on the worker: a tree of the same entity evaluated in an earlier wave. Otherwise it may be being written
+     * meanwhile, and the reader copies the last one on the game thread instead.
+     */
+    protected final boolean posedBefore(IPoseSource source) {
+        ESObject rig = source.poseRoot();
+        PrefabInstance theirs = rig == null ? null : rig.tree();
+        PrefabInstance mine = tree();
+        ESEntityRuntime entity = mine == null ? null : mine.entity();
+        return entity != null && theirs != null && entity.evaluatesBefore(theirs, mine);
+    }
+
     /** Hands the bones back their own transforms — what "nothing is animating this" looks like. */
     protected void releaseBones() {
         for (ESObject bone : driven) {

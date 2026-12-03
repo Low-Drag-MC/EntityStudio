@@ -119,6 +119,16 @@ public final class MontagePose {
         // UpdateMontageEvaluationData: with no graph there is nobody else to take the snapshot the
         // eval states are read from
         montages.snapshotForEvaluation();
+        return evaluateSnapshot(montages, skeleton, mode, out, cache);
+    }
+
+    /**
+     * The same, from the snapshot the player's owner already took this frame: for a second reader of someone else's
+     * montages (a follower taking the tracks its leader's montage has for its own bones), which may run on a worker
+     * and must not move what the owner's graph reads.
+     */
+    public static boolean evaluateSnapshot(
+            MontagePlayer montages, Skeleton skeleton, RootMotionMode mode, LocalPose out, Cache cache) {
         skeleton.copyBindPoseTo(out);
         // The bind pose stands in for the graph's pose, with the weight the slot node gives its
         // source: one minus the montages' total. So a montage blending in moves the bones from

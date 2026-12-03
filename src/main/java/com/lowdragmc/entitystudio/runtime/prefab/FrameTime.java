@@ -53,5 +53,13 @@ public final class FrameTime {
     /** The client's frame driver, once a frame, with the frame's world time. */
     public static void advanceWorld(float seconds) {
         worldSeconds += seconds;
+        frames++;
+    }
+
+    private static long frames;
+
+    /** How many frames the client has drawn; 0 on a machine that draws nothing. Render thread. */
+    public static long frames() {
+        return frames;
     }
 }

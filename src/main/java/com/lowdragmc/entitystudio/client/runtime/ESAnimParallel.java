@@ -179,7 +179,7 @@ public final class ESAnimParallel {
 
     /**
      * @param chained which items have to run after the one before them, on the same thread: an entity whose trees are
-     *                attached to one another evaluates them in order ({@code ESEntityRuntime.evaluatesInWaves}), so its
+     *                attached to one another evaluates them in order ({@code ESEntityRuntime.ranInWaves}), so its
      *                items are not split between slices. Null for none.
      */
     public static int submit(List<ESComponent> work, @Nullable BitSet chained) {

@@ -162,6 +162,11 @@ public final class NodeTypeIds {
     public static final String LAYER_INPUT_POSE = "anim.layer_input_pose";
     /** UE's Pose Snapshot node, its Named Snapshot mode. Option {@code snapshotName}. */
     public static final String POSE_SNAPSHOT = "anim.pose_snapshot";
+    /**
+     * Another rig's pose by joint name (doc 76 §10.5). Pin {@code source}, wired from a component variable; options
+     * {@code useAttachedParent}, {@code copyCurves}, {@code useMeshPose}, {@code rootBoneToCopy}.
+     */
+    public static final String COPY_POSE_FROM_MESH = "anim.copy_pose_from_mesh";
 
     // state machine graphs
     public static final String STATE = "sm.state";

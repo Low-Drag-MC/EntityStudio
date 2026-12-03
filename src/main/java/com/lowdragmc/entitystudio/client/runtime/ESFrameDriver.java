@@ -191,7 +191,7 @@ public final class ESFrameDriver {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
             int first = WORKERS.size();
             handle.updateFrame(frame, deltaFor(handle.entity()), seen, parallel ? WORKERS : null);
-            if (parallel && WORKERS.size() - first > 1 && handle.evaluatesInWaves()) {
+            if (parallel && WORKERS.size() - first > 1 && handle.ranInWaves()) {
                 // its trees in waves, so its halves on one thread in the order they were collected
                 CHAINED.set(first + 1, WORKERS.size());
             }

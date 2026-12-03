@@ -13,6 +13,9 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AttachStatus;
 import com.lowdragmc.entitystudio.runtime.prefab.AttachmentRule;
 import com.lowdragmc.entitystudio.runtime.prefab.DetachmentRule;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -332,6 +335,84 @@ public final class ObjectAttachGameTest {
 
         fresh.setAttachment("", "hand");
         assertEq(helper, "no mount, no object", "", fresh.attachedObjectName());
+        helper.succeed();
+    }
+
+    /** Counts its frames. */
+    public static final class Counted extends ESComponent {
+        static final String TYPE = "es_test_attach_counted";
+        int frames;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void updateFrame(float deltaSeconds) {
+            frames++;
+        }
+    }
+
+    /**
+     * Attaches {@link #target} to the body's hand from its own frame update, then asks the order as a pose source
+     * reading another tree does.
+     */
+    public static final class AttachesMidFrame extends ESComponent {
+        static final String TYPE = "es_test_attach_mid_frame";
+        ESObject target;
+        boolean before;
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void updateFrame(float deltaSeconds) {
+            if (target != null && target.attachedMount().isEmpty()) {
+                target.setAttachment(ESMount.BODY, "hand");
+                ESEntityRuntime entity = owner().tree().entity();
+                before = entity.evaluatesBefore(owner().tree(), target.tree());
+            }
+        }
+    }
+
+    /**
+     * Something attaching a tree in the middle of a frame changes the order of the next frame, not of the one under
+     * way: the tree that already ran is not run again behind the one it is now attached to.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void attachingInTheMiddleOfAFrameRunsEachTreeOnceInIt(GameTestHelper helper) {
+        ESComponents.register(
+                ESComponentType.of(Counted.TYPE, Counted::new).frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        ESComponents.register(ESComponentType.of(AttachesMidFrame.TYPE, AttachesMidFrame::new)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        withFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            // first: its tree runs first while nothing is attached
+            es.addESMount(new ESMount("loose", LOOSE, ESMountFlags.ADDITIVE));
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            frameThenTick(host);
+            ESEntityRuntime runtime = ESEntityRuntime.of(host);
+            Counted counted = ESEntityRuntime.instance(host, "loose").root().addComponent(new Counted());
+            AttachesMidFrame attacher =
+                    ESEntityRuntime.instance(host, ESMount.BODY).root().addComponent(new AttachesMidFrame());
+            attacher.target = object(host, "loose", "grip");
+            assertTrue(helper, "nothing attached: one wave", !runtime.evaluatesInWaves());
+
+            frameThenTick(host);
+            assertEq(helper, "attached mid-frame", AttachStatus.ATTACHED, attacher.target.attachStatus());
+            assertEq(helper, "⭐ the loose tree ran once in that frame", 1, counted.frames);
+            assertTrue(helper, "⭐ and in this frame's order, not after the body", !attacher.before);
+            assertTrue(helper, "that frame went in one wave", !runtime.ranInWaves());
+
+            frameThenTick(host);
+            assertEq(helper, "the next frame, once more", 2, counted.frames);
+            assertTrue(helper, "⭐ after the body now", runtime.ranInWaves());
+        });
         helper.succeed();
     }
 }
