@@ -9,9 +9,17 @@ package com.lowdragmc.entitystudio.core.material;
  * @param max     the slider's upper bound for a FLOAT, ignored otherwise
  * @param unbound for a TEXTURE, what is sampled while nothing is bound — Unity's {@code = "white" {}};
  *                ignored otherwise
+ * @param tip     what the editor's row says about it, as its author wrote it — a shader graph's variable
+ *                tooltip; empty for a parameter whose tip is a lang key ({@code es.material.param.<name>.tip})
  */
 public record MaterialParam(
-        String name, MaterialParamType type, MaterialValue defaultValue, float min, float max, UnboundTexture unbound) {
+        String name,
+        MaterialParamType type,
+        MaterialValue defaultValue,
+        float min,
+        float max,
+        UnboundTexture unbound,
+        String tip) {
 
     public MaterialParam {
         if (defaultValue.type() != type) {
@@ -19,6 +27,22 @@ public record MaterialParam(
                     "parameter '" + name + "' is " + type + " but its default is " + defaultValue.type());
         }
         unbound = unbound == null ? UnboundTexture.MISSING : unbound;
+        tip = tip == null ? "" : tip;
+    }
+
+    public MaterialParam(
+            String name,
+            MaterialParamType type,
+            MaterialValue defaultValue,
+            float min,
+            float max,
+            UnboundTexture unbound) {
+        this(name, type, defaultValue, min, max, unbound, "");
+    }
+
+    /** The same parameter with the editor's row saying {@code text} about it. */
+    public MaterialParam withTip(String text) {
+        return new MaterialParam(name, type, defaultValue, min, max, unbound, text);
     }
 
     /** A texture that draws the missing-texture checker while unbound, so an unassigned one is seen. */

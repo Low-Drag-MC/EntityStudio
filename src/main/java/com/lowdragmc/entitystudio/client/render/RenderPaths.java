@@ -67,6 +67,21 @@ public final class RenderPaths {
     private static int clothOnGpu;
     private static int clothOnCpu;
 
+    /**
+     * A pass drawn as {@code es:lit} because its own shader's program could not be built (doc 77 §3.6): plain rather
+     * than lost, and counted, since plain looks like working to anything that only checks something was drawn.
+     */
+    public static void countPlainFallback() {
+        plainFallbacks++;
+    }
+
+    /** Passes drawn plain since the last reset — see {@link #countPlainFallback()}. */
+    public static int plainFallbacks() {
+        return plainFallbacks;
+    }
+
+    private static int plainFallbacks;
+
     /** Records one draw call reaching the driver, whatever it carried. */
     public static void countDrawCall() {
         drawCallTotal++;
@@ -110,6 +125,7 @@ public final class RenderPaths {
         drawCallTotal = 0;
         clothOnGpu = 0;
         clothOnCpu = 0;
+        plainFallbacks = 0;
     }
 
     /** One line naming every non-zero path — for a log, a failure message, or Display Info. */

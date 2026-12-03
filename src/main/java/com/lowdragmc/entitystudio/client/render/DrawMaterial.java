@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.render;
 
-import com.lowdragmc.entitystudio.client.material.CustomShader;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
@@ -19,10 +18,10 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -58,12 +57,19 @@ public final class DrawMaterial {
     private static final ResolvedTexture[] NO_TEXTURES = new ResolvedTexture[0];
 
     /**
-     * What never changes for a shader (its texture parameters and their rectangle uniforms, and the parameters that go
-     * up as values), worked out once, so resolving a pass every frame is the textures and nothing else.
+     * What never changes for a shader (its texture parameters and their rectangle uniforms, the parameters that go up
+     * as values, and the uniform each goes up through), worked out once, so resolving a pass every frame is the
+     * textures and nothing else.
      */
-    private record Layout(MaterialParam[] textures, String[] rects, MaterialParam[] values) {
+    private record Layout(
+            MaterialParam[] textures,
+            String[] samplers,
+            String[] rects,
+            MaterialParam[] values,
+            String[] valueUniforms) {
 
         static Layout of(ShaderDescription shader) {
+            ShaderProgram program = ShaderPrograms.program(shader);
             List<MaterialParam> textures = new ArrayList<>();
             List<MaterialParam> values = new ArrayList<>();
             for (MaterialParam param : shader.params()) {
@@ -73,16 +79,30 @@ public final class DrawMaterial {
                     values.add(param); // the tint goes up per draw or per instance, not as a uniform here
                 }
             }
+            String[] samplers = new String[textures.size()];
             String[] rects = new String[textures.size()];
             for (int i = 0; i < rects.length; i++) {
-                rects[i] = textures.get(i).name() + "Rect";
+                samplers[i] = program.uniformOf(textures.get(i).name());
+                rects[i] = samplers[i] + "Rect";
             }
-            return new Layout(textures.toArray(MaterialParam[]::new), rects, values.toArray(MaterialParam[]::new));
+            String[] valueUniforms = new String[values.size()];
+            for (int i = 0; i < valueUniforms.length; i++) {
+                valueUniforms[i] = program.uniformOf(values.get(i).name());
+            }
+            return new Layout(
+                    textures.toArray(MaterialParam[]::new),
+                    samplers,
+                    rects,
+                    values.toArray(MaterialParam[]::new),
+                    valueUniforms);
         }
     }
 
-    /** By shader identity: a description is registered once and lives as long as the game. */
-    private static final Map<ShaderDescription, Layout> LAYOUTS = Collections.synchronizedMap(new IdentityHashMap<>());
+    /**
+     * By shader identity, weakly: a registered description lives as long as the game, a shader graph's until the graph
+     * is saved again (doc 77 §3.1).
+     */
+    private static final Map<ShaderDescription, Layout> LAYOUTS = Collections.synchronizedMap(new WeakHashMap<>());
 
     private final ShaderDescription shader;
     private final ShaderProgram program;
@@ -109,9 +129,6 @@ public final class DrawMaterial {
     @Nullable
     private final ResourceLocation packItem;
 
-    @Nullable
-    private final CustomShader customShader;
-
     private final int order;
     private final BatchKey batchKey;
 
@@ -125,7 +142,6 @@ public final class DrawMaterial {
             MaterialDrawContext context,
             boolean overlay,
             @Nullable ResourceLocation packItem,
-            @Nullable CustomShader customShader,
             int order,
             @Nullable ResolvedTexture base) {
         this.material = material;
@@ -176,7 +192,6 @@ public final class DrawMaterial {
         this.cutoff = discardBelow(blend, material.cutoff());
         this.overlay = overlay;
         this.packItem = packItem;
-        this.customShader = customShader;
         this.order = order;
         this.batchKey = new BatchKey(this);
     }
@@ -194,22 +209,12 @@ public final class DrawMaterial {
             @Nullable ResourceLocation packItem,
             MaterialDrawContext context,
             int order) {
-        return new DrawMaterial(material, material.shader(), context, overlay, packItem, null, order, null);
-    }
-
-    public static DrawMaterial of(
-            MaterialData material,
-            boolean overlay,
-            @Nullable ResourceLocation packItem,
-            @Nullable CustomShader customShader,
-            MaterialDrawContext context,
-            int order) {
-        return new DrawMaterial(material, material.shader(), context, overlay, packItem, customShader, order, null);
+        return new DrawMaterial(material, material.shader(), context, overlay, packItem, order, null);
     }
 
     /** An unassigned slot as a pass. */
     public static DrawMaterial ofUnassigned(MaterialDrawContext context) {
-        return new DrawMaterial(UNASSIGNED, UNASSIGNED.shader(), context, false, null, null, 0, null);
+        return new DrawMaterial(UNASSIGNED, UNASSIGNED.shader(), context, false, null, 0, null);
     }
 
     /**
@@ -217,15 +222,16 @@ public final class DrawMaterial {
      * be built. Drawn rather than dropped: a material whose GLSL is broken should look plain, not vanish.
      */
     public DrawMaterial asLit(MaterialDrawContext context) {
-        if (shader == BuiltinShaders.LIT && customShader == null) {
+        if (shader == BuiltinShaders.LIT) {
             return this;
         }
+        RenderPaths.countPlainFallback();
         MaterialData lit = MaterialData.defaultMaterial(material.name())
                 .withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, a))
                 .withBlend(blend)
                 .withTwoSided(twoSided)
                 .withCutoff(material.cutoff());
-        return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, null, order, packTexture);
+        return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, order, packTexture);
     }
 
     // ---- what it is
@@ -297,28 +303,22 @@ public final class DrawMaterial {
         return order;
     }
 
-    /** Whether this pass runs a custom shader (Track B under Iris, single-draw without Iris). */
-    public boolean isCustomShader() {
-        return customShader != null || program.pack() == ShaderProgram.PackProgram.CUSTOM;
+    /**
+     * Whether a shader pack draws this pass with our own program rather than one of its own — after the pack has lit
+     * the frame, laid over it (doc 77 §3.4).
+     */
+    public boolean ownUnderPack() {
+        return program.pack() == ShaderProgram.PackProgram.OWN;
     }
 
-    /** Whether this pass writes to the depth buffer. */
+    /** Whether this pass writes depth: its shader's say. */
     public boolean depthWrite() {
-        return customShader != null ? customShader.depthWrite() : shader.depthWrite();
+        return shader.depthWrite();
     }
 
-    /** Whether this pass casts shadows into an Iris shader pack's shadow pass. */
+    /** Whether this pass reaches a shader pack's shadow map: an overlay never does. */
     public boolean castsShadow() {
-        if (overlay) {
-            return false;
-        }
-        return customShader != null ? customShader.castsShadow() : program.pack() == ShaderProgram.PackProgram.ENTITIES;
-    }
-
-    /** Resolves the GL program for {@code variant}, delegating to {@link CustomShader} when present. */
-    @Nullable
-    public ShaderInstance resolveShader(ShaderPrograms.Variant variant) {
-        return customShader != null ? customShader.shader(variant) : ShaderPrograms.get(shader, variant);
+        return !overlay;
     }
 
     /** Whether this material blends with what is behind it: what a batcher and a pack program choose by. */
@@ -390,9 +390,8 @@ public final class DrawMaterial {
             default -> RenderSystem.disableBlend();
         }
         RenderSystem.enableDepthTest();
-        ShaderDescription.DepthTest depthTest = customShader != null ? customShader.depthTest() : shader.depthTest();
         RenderSystem.depthFunc(
-                switch (depthTest) {
+                switch (shader.depthTest()) {
                     case LEQUAL -> GL11.GL_LEQUAL;
                     case EQUAL -> GL11.GL_EQUAL;
                     case ALWAYS -> GL11.GL_ALWAYS;
@@ -417,27 +416,21 @@ public final class DrawMaterial {
      * whatever the material before it left behind.
      */
     public void upload(ShaderInstance instance) {
-        if (customShader != null) {
-            customShader.upload(instance);
-            Uniform alphaCutoff = instance.getUniform("AlphaCutoff");
-            if (alphaCutoff != null) {
-                alphaCutoff.set(cutoff);
-            }
-            return;
-        }
         var textureManager = Minecraft.getInstance().getTextureManager();
         MaterialParam[] textureParams = layout.textures();
         for (int i = 0; i < textureParams.length; i++) {
             ResolvedTexture texture = textures[i];
             instance.setSampler(
-                    textureParams[i].name(), texture.prepare(textureManager).getId());
+                    layout.samplers()[i], texture.prepare(textureManager).getId());
             Uniform rect = instance.getUniform(layout.rects()[i]);
             if (rect != null) {
                 rect.set(texture.u0(), texture.v0(), texture.u1(), texture.v1());
             }
         }
-        for (MaterialParam param : layout.values()) {
-            Uniform uniform = instance.getUniform(param.name());
+        MaterialParam[] values = layout.values();
+        for (int i = 0; i < values.length; i++) {
+            MaterialParam param = values[i];
+            Uniform uniform = instance.getUniform(layout.valueUniforms()[i]);
             MaterialValue value = material.param(param.name());
             if (uniform == null || value == null) {
                 continue;
@@ -461,6 +454,7 @@ public final class DrawMaterial {
         if (alphaCutoff != null) {
             alphaCutoff.set(cutoff);
         }
+        program.bind(instance);
     }
 
     /**
@@ -476,7 +470,6 @@ public final class DrawMaterial {
             this.of = of;
             // by hand rather than Objects.hash: a key is made per pass per frame, and varargs box
             int h = of.shader.id().hashCode();
-            h = 31 * h + Objects.hashCode(of.customShader);
             h = 31 * h + Arrays.hashCode(of.textures);
             h = 31 * h + of.blend.hashCode();
             h = 31 * h + Boolean.hashCode(of.twoSided);
@@ -497,7 +490,6 @@ public final class DrawMaterial {
             DrawMaterial x = of;
             DrawMaterial y = other.of;
             return x.shader == y.shader
-                    && Objects.equals(x.customShader, y.customShader)
                     && Arrays.equals(x.textures, y.textures)
                     && x.blend == y.blend
                     && x.twoSided == y.twoSided

@@ -113,6 +113,7 @@ public class InputAssetEditorView<T extends IConfigurable> extends View implemen
                 }
                 inspect();
             });
+            changing.onRowsStale(this::inspect);
         }
     }
 

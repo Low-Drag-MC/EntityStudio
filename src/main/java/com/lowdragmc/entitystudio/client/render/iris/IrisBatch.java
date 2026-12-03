@@ -272,8 +272,8 @@ public final class IrisBatch {
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial material = passes.get(p);
             ShaderProgram.PackProgram packKind = material.program().pack();
-            if (packKind == ShaderProgram.PackProgram.CUSTOM) {
-                return false;
+            if (packKind == ShaderProgram.PackProgram.OWN) {
+                return false; // drawn after the pack has lit the frame, never in its gbuffers
             }
             boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
             boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
@@ -281,7 +281,7 @@ public final class IrisBatch {
                     switch (packKind) {
                         case GLINT -> IrisCompat.glintShader();
                         case UNLIT -> IrisCompat.unlitShader();
-                        case ENTITIES, CUSTOM -> IrisCompat.entityShader(material.blends());
+                        case ENTITIES, OWN -> IrisCompat.entityShader(material.blends());
                     };
             if (shader == null) {
                 if ((glint || unlit) && shadow) {

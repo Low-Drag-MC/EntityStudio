@@ -1,0 +1,356 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.GraphShader;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.gui.editor.resource.ESShaderGraphResource;
+import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
+import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector2f;
+
+/**
+ * A shader graph as a shader (design doc 77 §3.1): what a material on it may set, the state it draws with, and the
+ * GLSL our draws run. The draw itself is the uitests'; this is the half that needs no GL.
+ *
+ * <p>GameTests because a graph is built from LDLib2's node registries, which a JUnit run does not have.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ShaderGraphGameTest {
+
+    private static final String BATCH = "shader_graph";
+
+    private ShaderGraphGameTest() {}
+
+    /**
+     * The blackboard's exposed variables the graph reads are the shader's parameters, in the blackboard's order, typed
+     * as a material's rows edit them, with the graph's defaults and the tooltip its author wrote. One declared and
+     * never read is not: it is in no GLSL a material could set.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphDeclaresWhatItExposes(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        VariableDeclarationModelBase intensity = exposed(graph, "Intensity", TypeHandles.FLOAT, 0.25f);
+        intensity.setTooltips(Tooltips.of(Component.literal("How strong the glow is")));
+        VariableDeclarationModelBase accent = exposed(graph, "Accent", TypeHandles.COLOR, 0xFF336699);
+        exposed(graph, "Unread", TypeHandles.FLOAT, 1f);
+        VariableDeclarationModelBase mask = exposed(
+                graph,
+                "Mask",
+                RenderTypeGraphTypes.SAMPLER2D,
+                RenderTypeGraphTypes.Sampler2DValue.defaultValue().withLocation("minecraft:textures/block/stone.png"));
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, intensity));
+        wire(graph, addBlock(graph, fragment, FragmentBaseColorBlock.class), "color", read(graph, accent));
+        NodeModel sample = addNode(graph, SamplerTexture2DNode.class);
+        wire(graph, sample, "sampler", read(graph, mask));
+        wire(
+                graph,
+                addBlock(graph, fragment, FragmentEmissionBlock.class),
+                "color",
+                sample.getOutputsById().get("color"));
+
+        GraphShader shader = GraphShader.compile("es_test:glow", graph);
+        assertTrue(helper, "it compiles", shader.error() == null);
+        ShaderDescription description = shader.description();
+        assertEq(helper, "under the id it was compiled for", "es_test:glow", description.id());
+        assertEq(
+                helper,
+                "its parameters are the read ones, in the blackboard's order",
+                List.of("Intensity", "Accent", "Mask"),
+                description.params().stream().map(MaterialParam::name).toList());
+
+        MaterialParam scalar = description.param("Intensity");
+        assertEq(helper, "a float is a float", MaterialParamType.FLOAT, scalar.type());
+        assertEq(helper, "at the graph's value", 0.25f, scalar.defaultValue().asFloat(), 1e-6f);
+        assertEq(helper, "with the author's tooltip", "How strong the glow is", scalar.tip());
+        assertTrue(helper, "and no range a material is held to", !(scalar.max() > scalar.min()));
+
+        MaterialParam colour = description.param("Accent");
+        assertEq(helper, "a colour variable is a colour", MaterialParamType.COLOR, colour.type());
+        float[] rgba = colour.defaultValue().floats();
+        assertEq(helper, "red", 0x33 / 255f, rgba[0], 1e-4f);
+        assertEq(helper, "green", 0x66 / 255f, rgba[1], 1e-4f);
+        assertEq(helper, "blue", 0x99 / 255f, rgba[2], 1e-4f);
+        assertEq(helper, "alpha", 1f, rgba[3], 1e-4f);
+        assertEq(helper, "no tooltip, no tip", "", colour.tip());
+
+        MaterialParam texture = description.param("Mask");
+        assertEq(helper, "a sampler is a texture", MaterialParamType.TEXTURE, texture.type());
+        assertTrue(
+                helper,
+                "bound by default to the graph's texture",
+                texture.defaultValue().asTexture().source() instanceof GameTextureSource source
+                        && source.location().equals(ResourceLocation.withDefaultNamespace("textures/block/stone.png"))
+                        && !source.blur());
+
+        assertEq(
+                helper,
+                "a parameter reaches the GLSL through the graph's uniform",
+                "kg_Intensity",
+                shader.uniformOf("Intensity"));
+        assertEq(helper, "and a texture through its sampler", "kg_Mask", shader.uniformOf("Mask"));
+        assertTrue(helper, "it reads nothing behind it", !shader.samplesScene());
+        helper.succeed();
+    }
+
+    /**
+     * A material's cutoff means on a graph what it means on {@code es:lit}: the generated fragment discards below it,
+     * through the {@code AlphaCutoff} uniform every shader of ours is given, just before it writes its colour.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphCutsOffWhereAMaterialSays(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        VariableDeclarationModelBase alpha = exposed(graph, "Opacity", TypeHandles.FLOAT, 0.4f);
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, alpha));
+
+        CompiledShaderGraph compiled = GraphShader.compile("es_test:cut", graph).compiled();
+        assertTrue(helper, "it compiles", compiled != null);
+        String fragmentSource = compiled.fragmentSource();
+        int discard = fragmentSource.indexOf("if (kg_alpha < " + ESShaderCompiler.ALPHA_CUTOFF + ") discard;");
+        int output = fragmentSource.lastIndexOf("fragColor = vec4(kg_baseColor, kg_alpha);");
+        assertTrue(helper, "it discards below the cutoff", discard >= 0);
+        assertTrue(helper, "before it writes the colour", output > discard);
+        assertTrue(
+                helper,
+                "from the uniform it declares",
+                fragmentSource.contains("uniform float " + ESShaderCompiler.ALPHA_CUTOFF + ";"));
+        assertTrue(
+                helper,
+                "which the program is told to expect",
+                compiled.builtinUniforms().containsKey(ESShaderCompiler.ALPHA_CUTOFF));
+        assertTrue(
+                helper,
+                "and which is no parameter of the material's",
+                GraphShader.compile("es_test:cut", graph).description().param(ESShaderCompiler.ALPHA_CUTOFF) == null);
+        helper.succeed();
+    }
+
+    /**
+     * The graph's blend and culling are the defaults a material may override, and its depth test and write are the
+     * shader's, as a registered shader's description carries them. A blend a material has no mode for takes the
+     * nearest one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphsSettingsAreItsRenderState(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.OPAQUE, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
+        ShaderDescription opaque = GraphShader.compile("es_test:opaque", graph).description();
+        assertEq(helper, "opaque", BlendMode.OPAQUE, opaque.defaults().blend());
+        assertTrue(helper, "culled", !opaque.defaults().twoSided());
+        assertEq(helper, "depth tested", ShaderDescription.DepthTest.LEQUAL, opaque.depthTest());
+        assertTrue(helper, "and written", opaque.depthWrite());
+
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.LIGHTNING, RenderTypeGraph.Settings.DepthTest.NONE, false, false));
+        ShaderDescription glow =
+                GraphShader.compile("es_test:glow_through", graph).description();
+        assertEq(helper, "lightning adds", BlendMode.ADDITIVE, glow.defaults().blend());
+        assertTrue(helper, "both faces", glow.defaults().twoSided());
+        assertEq(helper, "no depth test passes everything", ShaderDescription.DepthTest.ALWAYS, glow.depthTest());
+        assertTrue(helper, "and writes none", !glow.depthWrite());
+
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT_PREMULTIPLIED_ALPHA,
+                RenderTypeGraph.Settings.DepthTest.EQUAL,
+                false,
+                true));
+        ShaderDescription decal = GraphShader.compile("es_test:decal", graph).description();
+        assertEq(
+                helper,
+                "premultiplied is translucent",
+                BlendMode.TRANSLUCENT,
+                decal.defaults().blend());
+        assertEq(helper, "equal stays equal", ShaderDescription.DepthTest.EQUAL, decal.depthTest());
+        helper.succeed();
+    }
+
+    /**
+     * What is behind a surface is there to read only once the opaque world is drawn: a graph that reads it must be
+     * translucent, and an opaque one says so rather than drawing black.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void readingTheSceneTakesATranslucentGraph(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        NodeModel screen = addNode(graph, ScreenPositionNode.class);
+        NodeModel scene = addNode(graph, SceneColorNode.class);
+        wire(graph, scene, "uv", screen.getOutputsById().get("out"));
+        wire(
+                graph,
+                addBlock(graph, fragment, FragmentBaseColorBlock.class),
+                "color",
+                scene.getOutputsById().get("out"));
+
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.OPAQUE, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
+        GraphShader opaque = GraphShader.compile("es_test:refract_opaque", graph);
+        assertTrue(
+                helper,
+                "an opaque one is refused, with why",
+                opaque.error() != null
+                        && opaque.error().getContents() instanceof TranslatableContents contents
+                        && contents.getKey().equals("es.shader_graph.error.scene_on_opaque"));
+
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,
+                RenderTypeGraph.Settings.DepthTest.LEQUAL,
+                false,
+                true));
+        GraphShader translucent = GraphShader.compile("es_test:refract", graph);
+        assertTrue(helper, "a translucent one compiles", translucent.error() == null);
+        assertTrue(helper, "and asks for the scene", translucent.samplesScene());
+        assertTrue(
+                helper,
+                "through our sampler, not KilaGraph's capture",
+                translucent.compiled().layout().samplers().contains(ESShaderCompiler.SCENE_COLOR)
+                        && !translucent.compiled().fragmentSource().contains("KG_SceneColor"));
+        helper.succeed();
+    }
+
+    /**
+     * A graph registered in code is a graph asset: saved as one, read back as one, declaring the same. Not its
+     * variables' tooltips: LDLib2 does not save those (doc 77 §8.1).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRegisteredGraphDeclaresWhatItWasBuiltWith(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        VariableDeclarationModelBase intensity = exposed(graph, "Intensity", TypeHandles.FLOAT, 0.75f);
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, intensity));
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.ADDITIVE, RenderTypeGraph.Settings.DepthTest.LEQUAL, false, false));
+
+        String id = "es_test:registered_glow";
+        try {
+            var saved = ShaderGraphs.register(id, graph);
+            var read = ESShaderGraphResource.INSTANCE.deserializeGraph(saved, null);
+            assertTrue(helper, "it reads back as a shader graph", read instanceof ESShaderGraph);
+            ShaderDescription built = GraphShader.compile(id, graph).description();
+            ShaderDescription back =
+                    GraphShader.compile(id, (ESShaderGraph) read).description();
+            assertEq(helper, "with the same parameters", built.params(), back.params());
+            assertEq(helper, "and the same state", built.defaults(), back.defaults());
+            assertEq(helper, "and depth", built.depthWrite(), back.depthWrite());
+        } finally {
+            ShaderGraphs.unregister(id);
+        }
+        helper.succeed();
+    }
+
+    // ---- building graphs
+
+    /** A graph with its two stages and nothing on them, so what a test wires is the whole of it. */
+    private static ESShaderGraph emptyGraph() {
+        return new ESShaderGraph() {
+            @Override
+            protected void initializeDefaultEntityShader() {}
+        };
+    }
+
+    private static RenderTypeGraph.Settings settings(
+            RenderTypeGraph.Settings.BlendMode blend,
+            RenderTypeGraph.Settings.DepthTest depthTest,
+            boolean depthWrite,
+            boolean cull) {
+        return new RenderTypeGraph.Settings(
+                VertexFormatPresets.ENTITY,
+                RenderTypeGraph.Settings.VertexFormatMode.TRIANGLES,
+                blend,
+                depthTest,
+                depthWrite,
+                cull,
+                RenderTypeGraph.Settings.OutputTarget.MAIN,
+                false,
+                false);
+    }
+
+    private static VariableDeclarationModelBase exposed(
+            ESShaderGraph graph, String name, TypeHandle type, Object defaultValue) {
+        var variable = (VariableDeclarationModelBase)
+                graph.graphModel.createVariable(name, type, defaultValue, VariableKind.INPUT);
+        variable.setScope(VariableScope.EXPOSED);
+        return variable;
+    }
+
+    private static PortModel read(ESShaderGraph graph, VariableDeclarationModelBase variable) {
+        return graph.graphModel
+                .createVariableNode(variable, new Vector2f(), null, null)
+                .getOutputPort();
+    }
+
+    /** A node as the editor adds one, so it is saved with the graph. */
+    private static NodeModel addNode(ESShaderGraph graph, Class<? extends Node> type) {
+        var data = new GraphNodeCreationData(graph.graphModel, new Vector2f(), SpawnFlags.DEFAULT, null);
+        return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, type);
+    }
+
+    /** A block in a stage, as the editor inserts one: parent known before its ports are made. */
+    private static NodeModel addBlock(ESShaderGraph graph, ContextNodeModel stage, Class<? extends BlockNode> type) {
+        BlockNode node;
+        try {
+            node = type.getConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        var block = new CustomBlockNodeModelImpl();
+        block.setGraphModel(graph.graphModel);
+        block.setSpawnFlags(SpawnFlags.DEFAULT);
+        block.initCustomNode(node);
+        block.setContextNodeModel(stage);
+        block.onCreateNode();
+        stage.insertBlock(block, -1);
+        return block;
+    }
+
+    private static void wire(ESShaderGraph graph, NodeModel to, String input, PortModel from) {
+        graph.graphModel.createWire(to.getInputsById().get(input), from);
+    }
+}

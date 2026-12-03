@@ -13,13 +13,39 @@ import org.jetbrains.annotations.Nullable;
  * included (design doc 48 §5.3). An add-on registers its description here from common setup and its
  * GLSL on the client ({@code client/material/ShaderPrograms}); the material editor's Shader row and
  * the renderer both read only this.
+ *
+ * <p>A shader graph is not registered: it is an asset, found by its reference through a {@link Source} the
+ * client adds (doc 77 §3.1). A side without that source — a server — resolves a material on a graph as
+ * {@link BuiltinShaders#LIT} and keeps its parameters as they were written.
  */
 public final class Shaders {
 
     private static final Map<String, ShaderDescription> BY_ID = new ConcurrentHashMap<>();
     private static final List<ShaderDescription> ORDERED = new CopyOnWriteArrayList<>();
+    private static final List<Source> SOURCES = new CopyOnWriteArrayList<>();
 
     private Shaders() {}
+
+    /**
+     * Shaders that are assets rather than registrations — a shader graph, by its asset reference (design doc 77 §3.1).
+     * Asked, in the order added, for an id nothing is registered under; answers only ids of its own shape.
+     */
+    @FunctionalInterface
+    public interface Source {
+
+        /**
+         * The shader {@code id} names, or null when it is not one of this source's. Asked on every lookup of a
+         * material's shader, so it answers from what it holds; the same description for as long as the shader is
+         * unchanged, since draws batch on its identity.
+         */
+        @Nullable
+        ShaderDescription find(String id);
+    }
+
+    /** Adds a source asked after the registered shaders — from client setup for a client-only kind of shader. */
+    public static void addSource(Source source) {
+        SOURCES.add(source);
+    }
 
     /**
      * Registers a shader. Registering the same one again is a no-op, so a description's own static
@@ -46,7 +72,17 @@ public final class Shaders {
             return null;
         }
         BuiltinShaders.bootstrap();
-        return BY_ID.get(id);
+        ShaderDescription registered = BY_ID.get(id);
+        if (registered != null || id.isEmpty()) {
+            return registered;
+        }
+        for (int i = 0; i < SOURCES.size(); i++) {
+            ShaderDescription found = SOURCES.get(i).find(id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /**

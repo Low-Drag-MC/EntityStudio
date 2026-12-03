@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.material;
 
 import java.util.function.BiFunction;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,10 +32,17 @@ import org.jetbrains.annotations.Nullable;
  * A texture is sampled at {@code mix(<Param>Rect.xy, <Param>Rect.zw, texCoord0)} — the whole texture
  * is {@code (0, 0, 1, 1)}, an atlas sprite its own rectangle. A uniform is declared for the program only
  * when the GLSL — with what it {@code #moj_import}s — names it.
+ *
+ * <p>A shader graph's program is {@link Generated} instead: its GLSL, both stages, is written by the graph's
+ * compiler over the same vertex factories (design doc 77 §3.1).
  */
 public final class ShaderProgram {
 
+    @Nullable
     private final ResourceLocation fragment;
+
+    @Nullable
+    private final Generated generated;
 
     @Nullable
     private final Runnable setup;
@@ -58,6 +66,7 @@ public final class ShaderProgram {
 
     private ShaderProgram(Builder builder) {
         this.fragment = builder.fragment;
+        this.generated = builder.generated;
         this.setup = builder.setup;
         this.clear = builder.clear;
         this.pack = builder.pack;
@@ -73,11 +82,46 @@ public final class ShaderProgram {
      *                 {@code assets/modid/shaders/core/path.fsh}
      */
     public static Builder builder(ResourceLocation fragment) {
-        return new Builder(fragment);
+        return new Builder(fragment, null);
     }
 
+    /** A program whose GLSL the client generates — see {@link Generated}. Drawn under a pack by our own program. */
+    public static Builder generated(Generated generated) {
+        return new Builder(null, generated).pack(PackProgram.OWN, null);
+    }
+
+    /** The fragment stage from the resources; null for a {@linkplain #generated() generated} program. */
+    @Nullable
     public ResourceLocation fragment() {
         return fragment;
+    }
+
+    @Nullable
+    public Generated generated() {
+        return generated;
+    }
+
+    /**
+     * The uniform or sampler a parameter goes up through: its own name, except in a generated program, whose GLSL
+     * names it as its compiler chose.
+     */
+    public String uniformOf(String parameter) {
+        return generated == null ? parameter : generated.uniformOf(parameter);
+    }
+
+    /**
+     * Whether it samples the frame drawn so far — Unreal's Scene Color and Scene Depth — and so is drawn after
+     * everything it may sample (doc 77 §3.4).
+     */
+    public boolean samplesScene() {
+        return generated != null && generated.samplesScene();
+    }
+
+    /** Per draw, after the parameter values: what a generated program reads besides them. */
+    public void bind(ShaderInstance program) {
+        if (generated != null) {
+            generated.bind(program);
+        }
     }
 
     /** Runs after the material's state is applied and before the uniforms are filled — a texture matrix, a blend function. */
@@ -147,12 +191,39 @@ public final class ShaderProgram {
         UNLIT,
         /** The pack's armor glint program ({@code gbuffers_armor_glint}). */
         GLINT,
-        /** Custom shader rendered through ES's own GLSL into an HDR FBO and composited via Photon's Iris pipeline. */
-        CUSTOM
+        /**
+         * None of the pack's: our own program, drawn after the pack has lit the frame into a target laid over it, its
+         * depth tested and written against the pack's (doc 77 §3.4). Its shadow is the pack's shadow program's.
+         */
+        OWN
+    }
+
+    /**
+     * A program whose GLSL is not in the resources but written on the client — a shader graph's, compiled over our
+     * vertex factories (doc 77 §3.1).
+     */
+    public interface Generated {
+
+        /** The program for one way of drawing, built now; null when it does not compile or link. Render thread. */
+        @Nullable
+        ShaderInstance build(ShaderPrograms.Variant variant);
+
+        /** The uniform or sampler the GLSL reads a parameter through. */
+        String uniformOf(String parameter);
+
+        /** Per draw, after the parameter values went up: what else the program reads — its clock, the scene. */
+        void bind(ShaderInstance program);
+
+        /** See {@link ShaderProgram#samplesScene()}. */
+        boolean samplesScene();
     }
 
     public static final class Builder {
+        @Nullable
         private final ResourceLocation fragment;
+
+        @Nullable
+        private final Generated generated;
 
         @Nullable
         private Runnable setup;
@@ -175,8 +246,9 @@ public final class ShaderProgram {
         private BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback = (texture, blends) ->
                 blends ? RenderType.entityTranslucentCull(texture) : RenderType.entityCutoutNoCull(texture);
 
-        private Builder(ResourceLocation fragment) {
+        private Builder(@Nullable ResourceLocation fragment, @Nullable Generated generated) {
             this.fragment = fragment;
+            this.generated = generated;
         }
 
         /** See {@link ShaderProgram#wholeUnderPack()}. */

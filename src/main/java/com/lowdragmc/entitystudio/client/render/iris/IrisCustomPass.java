@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.shadergraph.SceneTextures;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
@@ -66,8 +67,7 @@ public final class IrisCustomPass {
     private static float pendingUvScaleX = 1f;
     private static float pendingUvScaleY = 1f;
 
-    private static int activeSceneColor;
-    private static int activeSceneDepth;
+    private static boolean flushing;
 
     @Nullable
     private static ShaderInstance compositeShader;
@@ -106,12 +106,9 @@ public final class IrisCustomPass {
                 sortedIndices));
     }
 
-    public static int activeSceneColorTexture() {
-        return activeSceneColor;
-    }
-
-    public static int activeSceneDepthTexture() {
-        return activeSceneDepth;
+    /** Whether the queued passes are being drawn now: the one time a pack's mask lock is lifted for our programs. */
+    public static boolean isFlushing() {
+        return flushing;
     }
 
     public static void flushLevel(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
@@ -170,8 +167,8 @@ public final class IrisCustomPass {
         Matrix4f savedProj = new Matrix4f(RenderSystem.getProjectionMatrix());
         RenderSystem.setProjectionMatrix(new Matrix4f(projectionMatrix), VertexSorting.DISTANCE_TO_ORIGIN);
 
-        activeSceneColor = target.sceneColorTexture();
-        activeSceneDepth = target.sceneDepthTexture();
+        SceneTextures.set(target.sceneColorTexture(), target.sceneDepthTexture());
+        flushing = true;
         try {
             boolean canBatch = InstanceBatcher.isAvailable();
             PoseStack scratch = new PoseStack();
@@ -220,8 +217,8 @@ public final class IrisCustomPass {
                 }
             }
         } finally {
-            activeSceneColor = 0;
-            activeSceneDepth = 0;
+            flushing = false;
+            SceneTextures.clear();
             QUEUE.clear();
             mvStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -422,8 +419,7 @@ public final class IrisCustomPass {
     public static void releaseAll() {
         QUEUE.clear();
         pendingAfterPack = false;
-        activeSceneColor = 0;
-        activeSceneDepth = 0;
+        flushing = false;
         if (colorTexture != 0) {
             GlStateManager._deleteTexture(colorTexture);
             colorTexture = 0;

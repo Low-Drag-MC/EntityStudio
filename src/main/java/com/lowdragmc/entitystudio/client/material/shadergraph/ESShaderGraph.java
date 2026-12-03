@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.material.shadergraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
-import com.lowdragmc.kilagraph.rendertype.compiler.GlslFormat;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
@@ -11,9 +10,11 @@ import com.lowdragmc.kilagraph.rendertype.nodes.input.vertex.VertexAttributeInpu
 import com.lowdragmc.kilagraph.rendertype.nodes.procedural.CheckerboardNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexPositionBlock;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
@@ -24,18 +25,20 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * EntityStudio's shader graph: a {@link RenderTypeGraph} compiled through {@link ESShaderCompiler} for ES's
- * rigid/skinned/deformed (+ instanced) mesh vertex factories (design doc 75).
+ * A shader graph: a {@link RenderTypeGraph} compiled through {@link ESShaderCompiler} over our vertex stages, and a
+ * shader a material runs on as it runs on {@code es:lit} (design doc 77 §3.1) — Unreal's Material, a material on it
+ * its Material Instance.
  *
- * <p>Vertex format, primitive mode ({@code TRIANGLES}), and MC {@code RenderType} output/outline/sort flags are
- * owned by ES and pinned via {@link #normalizeSettings(Settings)}; the real render-state defaults ({@code blend},
- * {@code depthTest}, {@code depthWrite}, {@code cull}) remain authorable on the graph (so live preview matches
- * in-world draws) and may optionally be overridden per {@code ShaderGraphMaterial}.
+ * <p>Vertex format, primitive mode and the vanilla render-type flags are ours, pinned by
+ * {@link #normalizeSettings(Settings)}. Blend and culling are the defaults a material may override; the depth test
+ * and write are the shader's alone, as every shader's are ({@code ShaderDescription}).
  */
 public class ESShaderGraph extends RenderTypeGraph {
 
@@ -93,9 +96,15 @@ public class ESShaderGraph extends RenderTypeGraph {
         return nodes;
     }
 
-    /** One exposed variable declared on an {@link ESShaderGraph} blackboard, for Material Inspector overrides. */
-    public record ExposedVar(String name, GlslType type, float[] defaultComponents) {}
+    /**
+     * One variable on the blackboard a material may set.
+     *
+     * @param color whether it is a colour rather than four numbers — the editor's colour picker
+     * @param tip   the variable's tooltip as its author wrote it; empty for none
+     */
+    public record ExposedVar(String name, GlslType type, boolean color, String tip) {}
 
+    /** The blackboard's exposed variables, in its order: what a material on this graph may set. */
     public List<ExposedVar> exposedVariables() {
         List<ExposedVar> result = new ArrayList<>();
         for (var decl : graphModel.getGraphVariableModels()) {
@@ -105,12 +114,26 @@ public class ESShaderGraph extends RenderTypeGraph {
                 if (name == null || name.isBlank() || glslType == null) {
                     continue;
                 }
-                Object defVal = com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment.defaultValueOf(vd);
-                float[] comps = glslType == GlslType.SAMPLER2D ? new float[0] : GlslFormat.components(defVal, glslType);
-                result.add(new ExposedVar(name, glslType, comps != null ? comps : new float[0]));
+                boolean color =
+                        vd.getDataTypeHandle() == TypeHandles.COLOR || vd.getDataTypeHandle() == TypeHandles.HDR_COLOR;
+                result.add(new ExposedVar(name, glslType, color, tipOf(vd.getCustomTooltips())));
             }
         }
         return result;
+    }
+
+    private static String tipOf(@Nullable Tooltips tooltips) {
+        if (tooltips == null || tooltips.isEmpty()) {
+            return "";
+        }
+        StringBuilder text = new StringBuilder();
+        for (Component line : tooltips.asList()) {
+            if (!text.isEmpty()) {
+                text.append('\n');
+            }
+            text.append(line.getString());
+        }
+        return text.toString();
     }
 
     /** Starter graph: procedural magenta/cyan checkerboard wired to BaseColor (great for quick Iris testing). */

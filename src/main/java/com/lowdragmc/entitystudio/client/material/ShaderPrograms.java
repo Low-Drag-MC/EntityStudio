@@ -73,6 +73,23 @@ public final class ShaderPrograms {
             this.needsCompute = needsCompute;
         }
 
+        public VertexFormat format() {
+            return format;
+        }
+
+        public boolean needsCompute() {
+            return needsCompute;
+        }
+
+        public boolean instanced() {
+            return this == RIGID_INSTANCED || this == SKINNED_INSTANCED || this == DEFORMED_INSTANCED;
+        }
+
+        /** The define {@code es_vertex.glsl} picks this way of fetching a vertex by: {@code ES_RIGID} and so on. */
+        public String define() {
+            return "ES_" + name();
+        }
+
         public static Variant of(MeshRenderData.Binding binding, boolean instanced) {
             return switch (binding) {
                 case RIGID -> instanced ? RIGID_INSTANCED : RIGID;
@@ -87,7 +104,7 @@ public final class ShaderPrograms {
      * Samplers a program may declare. Vanilla binds a program's samplers to units 0, 1, 2… in order and
      * tracks twelve ({@code GlStateManager.TEXTURES}); one past that throws mid-draw.
      */
-    private static final int MAX_SAMPLERS = 12;
+    public static final int MAX_SAMPLERS = 12;
     /**
      * Built programs by shader id, with the GLSL they were built from — a registration after the build
      * is noticed by that, so an add-on that registers late is not drawn with what came before it. A slot
@@ -185,10 +202,37 @@ public final class ShaderPrograms {
         PROGRAMS.put(shader.id(), program);
     }
 
+    /**
+     * The GLSL of shaders found rather than registered ({@code Shaders.Source}): asked, in the order added, for a
+     * shader no GLSL is registered for. A shader graph's program is its compiled graph's (doc 77 §3.1).
+     */
+    @FunctionalInterface
+    public interface Source {
+
+        /** The shader's program, or null when the shader is not one of this source's. */
+        @Nullable
+        ShaderProgram find(ShaderDescription shader);
+    }
+
+    private static final List<Source> SOURCES = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void addSource(Source source) {
+        SOURCES.add(source);
+    }
+
     /** The shader's GLSL, or {@code es:lit}'s for a shader whose GLSL this client does not have. */
     public static ShaderProgram program(ShaderDescription shader) {
-        ShaderProgram program = PROGRAMS.get(shader.id());
+        ShaderProgram program = own(shader);
         return program != null ? program : PROGRAMS.get(BuiltinShaders.LIT_ID);
+    }
+
+    @Nullable
+    private static ShaderProgram own(ShaderDescription shader) {
+        ShaderProgram program = PROGRAMS.get(shader.id());
+        for (int i = 0; program == null && i < SOURCES.size(); i++) {
+            program = SOURCES.get(i).find(shader);
+        }
+        return program;
     }
 
     /**
@@ -198,7 +242,7 @@ public final class ShaderPrograms {
     @Nullable
     public static ShaderInstance get(ShaderDescription shader, Variant variant) {
         RenderSystem.assertOnRenderThread();
-        ShaderProgram current = PROGRAMS.get(shader.id());
+        ShaderProgram current = own(shader);
         Built built = BUILT.get(shader.id());
         if (built == null || built.from() != current) {
             if (built != null) {
@@ -209,7 +253,8 @@ public final class ShaderPrograms {
         }
         Object slot = built.slots()[variant.ordinal()];
         if (slot == null) {
-            ShaderInstance made = build(shader, variant, Minecraft.getInstance().getResourceManager());
+            ShaderInstance made =
+                    build(shader, current, variant, Minecraft.getInstance().getResourceManager());
             slot = made == null ? FAILED : made;
             built.slots()[variant.ordinal()] = slot;
         }
@@ -230,7 +275,7 @@ public final class ShaderPrograms {
         ShaderDescription lit = BuiltinShaders.LIT;
         Object[] slots = new Object[Variant.values().length];
         for (Variant variant : Variant.values()) {
-            ShaderInstance made = build(lit, variant, provider);
+            ShaderInstance made = build(lit, PROGRAMS.get(lit.id()), variant, provider);
             slots[variant.ordinal()] = made == null ? FAILED : made;
         }
         BUILT.put(lit.id(), new Built(PROGRAMS.get(lit.id()), slots));
@@ -252,13 +297,16 @@ public final class ShaderPrograms {
     }
 
     @Nullable
-    private static ShaderInstance build(ShaderDescription shader, Variant variant, ResourceProvider resources) {
+    private static ShaderInstance build(
+            ShaderDescription shader, @Nullable ShaderProgram program, Variant variant, ResourceProvider resources) {
         if (variant.needsCompute && !GlCaps.canDeformOnGpu()) {
             return null;
         }
-        ShaderProgram program = PROGRAMS.get(shader.id());
         if (program == null) {
             return null;
+        }
+        if (program.generated() != null) {
+            return linked(shader, variant, program.generated().build(variant));
         }
         // Everything inside the try, the names included: a shader id an add-on registered with a
         // capital letter makes no ResourceLocation, and that has to be "not available", not a crash
@@ -291,24 +339,33 @@ public final class ShaderPrograms {
                     ? Optional.of(new Resource(
                             Minecraft.getInstance().getVanillaPackResources(), () -> new ByteArrayInputStream(json)))
                     : resources.getResource(location);
-            ShaderInstance instance = new ShaderInstance(withDescription, id, variant.format);
-            // ShaderInstance hands back an instance whose program the driver refused to LINK, and every
-            // draw with it then fails silently with GL_INVALID_OPERATION — so ask
-            if (GL20.glGetProgrami(instance.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE) {
-                EntityStudio.LOGGER.warn(
-                        "[studio] shader '{}' ({}) did not link: {}",
-                        shader.id(),
-                        variant,
-                        GL20.glGetProgramInfoLog(instance.getId()));
-                instance.close();
-                return null;
-            }
-            EntityStudio.LOGGER.info("[studio] shader '{}' ({}) ready", shader.id(), variant);
-            return instance;
+            return linked(shader, variant, new ShaderInstance(withDescription, id, variant.format));
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[studio] shader '{}' ({}) unavailable", shader.id(), variant, e);
             return null;
         }
+    }
+
+    /**
+     * The instance if its program linked. ShaderInstance hands back an instance whose program the driver refused to
+     * LINK, and every draw with it then fails silently with GL_INVALID_OPERATION — so ask.
+     */
+    @Nullable
+    private static ShaderInstance linked(ShaderDescription shader, Variant variant, @Nullable ShaderInstance instance) {
+        if (instance == null) {
+            return null;
+        }
+        if (GL20.glGetProgrami(instance.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE) {
+            EntityStudio.LOGGER.warn(
+                    "[studio] shader '{}' ({}) did not link: {}",
+                    shader.id(),
+                    variant,
+                    GL20.glGetProgramInfoLog(instance.getId()));
+            instance.close();
+            return null;
+        }
+        EntityStudio.LOGGER.info("[studio] shader '{}' ({}) ready", shader.id(), variant);
+        return instance;
     }
 
     /**

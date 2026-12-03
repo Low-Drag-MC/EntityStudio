@@ -1,13 +1,20 @@
 package com.lowdragmc.entitystudio.client.material.shadergraph;
 
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderExpr;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElement;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElements;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
-/** Compiles a KilaGraph {@link RenderTypeGraph} for EntityStudio's mesh vertex factories (design doc 75). */
+/**
+ * Compiles a shader graph over our vertex stages ({@code es_vertex.glsl}): a vertex is fetched the way the drawing
+ * variant fetches it (rigid, skinned, deformed, one subject or a crowd), and the graph reads it from there (design
+ * doc 77 §3.1). The editor's previews draw KilaGraph's own geometry and keep KilaGraph's inputs.
+ */
 public final class ESShaderCompiler extends ShaderGraphCompiler {
 
     private static final String VERTEX_DATA = "es_vd";
@@ -15,12 +22,78 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     public static final String SCENE_COLOR = "ES_SceneColor";
     public static final String SCENE_DEPTH = "ES_SceneDepth";
 
+    /** The uniform a material's cutoff goes up through, as it does for every shader of ours. */
+    public static final String ALPHA_CUTOFF = "AlphaCutoff";
+
+    /** Where the generated fragment writes its colour, the line the cutoff test goes in front of. */
+    static final String FRAGMENT_OUTPUT = "    fragColor = vec4(kg_baseColor, kg_alpha);\n";
+
+    static final String FRAGMENT_OUTPUT_DECLARATION = "\nout vec4 fragColor;\n";
+
     public ESShaderCompiler(RenderTypeGraph graph) {
         super(graph);
     }
 
     private boolean isAnyPreview() {
         return isPreview() || isEditorPreview();
+    }
+
+    /**
+     * The graph's GLSL, with a material's cutoff: a pixel below it is discarded, as in every shader of ours, so a
+     * material's Blend and Cutoff mean the same on a graph (doc 77 §3.1).
+     *
+     * @throws IllegalStateException when the fragment KilaGraph wrote no longer has the shape this edits
+     */
+    @Override
+    public CompiledShaderGraph compile() {
+        CompiledShaderGraph compiled = super.compile();
+        if (isAnyPreview()) {
+            return compiled;
+        }
+        String fragment = compiled.fragmentSource();
+        int output = fragment.lastIndexOf(FRAGMENT_OUTPUT);
+        int declaration = fragment.indexOf(FRAGMENT_OUTPUT_DECLARATION);
+        if (output < 0 || declaration < 0) {
+            throw new IllegalStateException("the generated fragment stage has no colour output to cut off before");
+        }
+        fragment = fragment.substring(0, output)
+                + "    if (kg_alpha < " + ALPHA_CUTOFF + ") discard;\n"
+                + fragment.substring(output);
+        fragment = fragment.substring(0, declaration)
+                + "\nuniform float " + ALPHA_CUTOFF + ";"
+                + fragment.substring(declaration);
+        Map<String, GlslType> builtins = new LinkedHashMap<>(compiled.builtinUniforms());
+        builtins.put(ALPHA_CUTOFF, GlslType.FLOAT);
+        return new CompiledShaderGraph(
+                compiled.vertexSource(),
+                fragment,
+                compiled.layout(),
+                builtins,
+                compiled.stageErrors(),
+                compiled.settings(),
+                compiled.uniformDefaults(),
+                compiled.samplerDefaults(),
+                compiled.uniformFields(),
+                compiled.variableSamplers(),
+                compiled.usesOverlay(),
+                compiled.usesLightmap(),
+                compiled.usesSceneColor(),
+                compiled.usesSceneDepth(),
+                compiled.missingAttributes(),
+                compiled.tangentBasisDegraded());
+    }
+
+    /**
+     * The position the vertex stage transforms: the camera-relative one our vertex stage fetched — what every shader of
+     * ours transforms — or what a Position block drives. KilaGraph's own adds {@code ModelOffset}, a terrain uniform
+     * nothing sets for us.
+     */
+    @Override
+    protected ShaderExpr modelPosition() {
+        if (isAnyPreview() || isPositionDisplaced()) {
+            return super.modelPosition();
+        }
+        return new ShaderExpr(VERTEX_DATA + ".Position", GlslType.VEC3);
     }
 
     @Override

@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
-import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraphRuntime;
-import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphPasses;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.Material;
@@ -22,20 +20,18 @@ import com.lowdragmc.entitystudio.core.material.TextureSourceType;
 import com.lowdragmc.entitystudio.core.material.TextureSourceTypes;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.input.StructureChanging;
-import com.lowdragmc.entitystudio.runtime.material.ShaderGraphMaterial;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
-import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
-import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
-import com.lowdragmc.kilagraph.rendertype.compiler.MaterialUniformLayout;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,8 +39,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector4f;
 
@@ -116,8 +114,19 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     /** A source set up and then switched away from, by parameter and kind, so switching back restores it. */
     private final Map<String, TextureSource> rememberedSources = new HashMap<>();
 
+    /**
+     * The Shader row's entry for a shader graph, the graph itself being picked on the row under it. Not a shader id:
+     * nothing can be registered under it.
+     */
+    private static final String GRAPH_CHOICE = "#graph";
+    /** A shader graph chosen on the Shader row and no graph picked yet: the shader is left as it was until one is. */
+    private boolean graphChosen;
+
     @Nullable
     private Runnable onStructureChanged;
+
+    @Nullable
+    private Runnable onRowsStale;
 
     private MaterialDocument(String name) {
         this.name = name;
@@ -236,6 +245,11 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         onStructureChanged = listener;
     }
 
+    @Override
+    public void onRowsStale(Runnable listener) {
+        onRowsStale = listener;
+    }
+
     // ---- the rows
 
     @Override
@@ -261,45 +275,51 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                         MaterialDocument::kindName)
                 .setTips("es.material.type.tip"));
         if (!typeId.equals(MaterialTypes.SHADER.id())) {
-            if (configured instanceof ShaderGraphMaterial sg) {
-                buildShaderGraphConfigurator(father, sg);
-            } else if (configured instanceof IConfigurable rows) {
+            if (configured instanceof IConfigurable rows) {
                 rows.buildConfigurator(father);
             }
             return;
         }
-        List<String> shaders = new ArrayList<>(
-                Shaders.all().stream().map(ShaderDescription::id).toList());
-        boolean installed = shaders.contains(shaderRef);
-        if (!installed) {
+        boolean onGraph = onGraph();
+        List<String> shaders = new ArrayList<>(registeredShaders());
+        shaders.add(GRAPH_CHOICE);
+        if (!onGraph && !shaders.contains(shaderRef)) {
             shaders.add(shaderRef);
         }
         father.addConfigurator(new SelectorConfigurator<>(
                         "es.material.shader",
-                        () -> shaderRef,
-                        id -> {
-                            if (id != null && !id.equals(shaderRef)) {
-                                shaderRef = id;
-                                // a copy of the old shader's default source is not an override under the new one
-                                editingSources.keySet().removeIf(parameter -> !params.containsKey(parameter));
-                                if (onStructureChanged != null) {
-                                    onStructureChanged.run();
-                                }
-                            }
-                        },
+                        () -> onGraph() || graphChosen ? GRAPH_CHOICE : shaderRef,
+                        this::chooseShader,
                         BuiltinShaders.LIT_ID,
                         false,
                         shaders,
                         MaterialDocument::shaderName)
                 .setTips("es.material.shader.tip"));
-        if (!installed) {
+        if (onGraph || graphChosen) {
+            father.addConfigurator(AssetPickers.row(
+                            "es.material.graph", ESAssetKinds.SHADER_GRAPH, () -> onGraph() ? shaderRef : "", ref -> {
+                                if (ref != null && !ref.isEmpty() && !ref.equals(shaderRef)) {
+                                    graphChosen = false;
+                                    switchShader(ref);
+                                }
+                            })
+                    .setTips("es.material.graph.tip"));
+        }
+        if (graphChosen && !onGraph) {
+            return; // nothing picked yet: the rows wait for the graph
+        }
+        ShaderDescription shader = Shaders.byId(shaderRef);
+        if (onGraph) {
+            father.addConfigurator(new GraphWatch(shader));
+        }
+        if (shader == null) {
             return; // its parameters and defaults are unknown here; toData keeps the overrides as they are
         }
 
         ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
         parameters.setCollapse(false);
-        for (MaterialParam param : shader().params()) {
-            addRows(parameters, param);
+        for (MaterialParam param : shader.params()) {
+            addRows(parameters, param, onGraph);
         }
         father.addConfigurator(parameters);
 
@@ -337,244 +357,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         father.addConfigurator(state);
     }
 
-    /** Inspector for {@link ShaderGraphMaterial}: asset picker dialog, dynamic exposed-variable overrides, and Option C render-state overrides. */
-    private void buildShaderGraphConfigurator(ConfiguratorGroup father, ShaderGraphMaterial sg) {
-        father.addConfigurator(
-                AssetPickers.row("es.material.shader_graph.graph", ESAssetKinds.SHADER_GRAPH, sg::graphRef, ref -> {
-                            String next = ref == null ? "" : ref;
-                            if (!next.equals(sg.graphRef())) {
-                                sg.setGraphRef(next);
-                                if (onStructureChanged != null) {
-                                    onStructureChanged.run();
-                                }
-                            }
-                        })
-                        .setTips("es.material.shader_graph.graph.tip"));
-
-        ESShaderGraphRuntime.Entry entry = ESShaderGraphRuntime.getFresh(sg.graphRef());
-        RenderTypeGraph.Settings graphSettings = entry != null && entry.graph() != null
-                ? entry.graph().getSettings()
-                : RenderTypeGraph.Settings.defaults();
-
-        if (entry != null && entry.graph() != null) {
-            Map<String, ESShaderGraph.ExposedVar> vars = new LinkedHashMap<>();
-            if (entry.graph() instanceof ESShaderGraph esGraph) {
-                for (ESShaderGraph.ExposedVar v : esGraph.exposedVariables()) {
-                    vars.putIfAbsent(v.name(), v);
-                }
-            }
-            if (entry.compiled() != null) {
-                CompiledShaderGraph compiled = entry.compiled();
-                for (Map.Entry<String, MaterialUniformLayout.Field> fe :
-                        compiled.uniformFields().entrySet()) {
-                    float[] def = compiled.uniformDefaults().get(fe.getValue().name());
-                    vars.putIfAbsent(
-                            fe.getKey(),
-                            new ESShaderGraph.ExposedVar(
-                                    fe.getKey(), fe.getValue().type(), def != null ? def : new float[0]));
-                }
-                for (String samplerVar : compiled.variableSamplers().keySet()) {
-                    vars.putIfAbsent(
-                            samplerVar, new ESShaderGraph.ExposedVar(samplerVar, GlslType.SAMPLER2D, new float[0]));
-                }
-            }
-            if (!vars.isEmpty()) {
-                ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
-                parameters.setCollapse(false);
-                for (ESShaderGraph.ExposedVar v : vars.values()) {
-                    if (v.type() == GlslType.SAMPLER2D) {
-                        addShaderGraphTextureRow(parameters, sg, v.name());
-                    } else {
-                        addShaderGraphUniformRow(parameters, sg, v.name(), v.type(), v.defaultComponents());
-                    }
-                }
-                father.addConfigurator(parameters);
-            }
-        }
-
-        ConfiguratorGroup state = new ConfiguratorGroup("es.material.render_state");
-        state.setCollapse(false);
-        BlendMode defaultBlend = ShaderGraphPasses.defaultBlend(graphSettings);
-        boolean defaultTwoSided = !graphSettings.cull();
-        ShaderDescription.DepthTest defaultDepthTest = ShaderGraphPasses.defaultDepthTest(graphSettings);
-        boolean defaultDepthWrite = graphSettings.depthWrite();
-
-        state.addConfigurator(new SelectorConfigurator<>(
-                        "es.material.blend",
-                        () -> sg.blend() != null ? sg.blend() : defaultBlend,
-                        value -> sg.setBlend(value == null || value == defaultBlend ? null : value),
-                        defaultBlend,
-                        false,
-                        List.of(BlendMode.values()),
-                        EnumAccessor::getEnumDisplayKey)
-                .setTips("es.material.blend.tip"));
-        state.addConfigurator(new BooleanConfigurator(
-                        "es.material.two_sided",
-                        () -> sg.twoSided() != null ? sg.twoSided() : defaultTwoSided,
-                        value -> sg.setTwoSided(value == null || value == defaultTwoSided ? null : value),
-                        defaultTwoSided,
-                        false)
-                .setTips("es.material.two_sided.tip"));
-        state.addConfigurator(new SelectorConfigurator<>(
-                        "es.material.depth_test",
-                        () -> sg.depthTest() != null ? sg.depthTest() : defaultDepthTest,
-                        value -> sg.setDepthTest(value == null || value == defaultDepthTest ? null : value),
-                        defaultDepthTest,
-                        false,
-                        List.of(ShaderDescription.DepthTest.values()),
-                        EnumAccessor::getEnumDisplayKey)
-                .setTips("es.material.depth_test.tip"));
-        state.addConfigurator(new BooleanConfigurator(
-                        "es.material.depth_write",
-                        () -> sg.depthWrite() != null ? sg.depthWrite() : defaultDepthWrite,
-                        value -> sg.setDepthWrite(value == null || value == defaultDepthWrite ? null : value),
-                        defaultDepthWrite,
-                        false)
-                .setTips("es.material.depth_write.tip"));
-        state.addConfigurator(new NumberConfigurator(
-                        "es.material.cutoff", sg::cutoff, value -> sg.setCutoff(value.floatValue()), 0.1f, false)
-                .setRange(0f, 1f)
-                .setWheel(0.05f)
-                .setTips("es.material.cutoff.tip"));
-        state.addConfigurator(
-                new BooleanConfigurator("es.material.cast_shadow", sg::castShadow, sg::setCastShadow, true, false)
-                        .setTips("es.material.cast_shadow.tip"));
-        father.addConfigurator(state);
-    }
-
-    private static void addShaderGraphUniformRow(
-            ConfiguratorGroup group,
-            ShaderGraphMaterial sg,
-            String varName,
-            GlslType type,
-            @Nullable float[] defaults) {
-        float d0 = defaults != null && defaults.length > 0 ? defaults[0] : 0f;
-        float d1 = defaults != null && defaults.length > 1 ? defaults[1] : 0f;
-        float d2 = defaults != null && defaults.length > 2 ? defaults[2] : 0f;
-        float d3 = defaults != null && defaults.length > 3 ? defaults[3] : 1f;
-        switch (type) {
-            case FLOAT ->
-                group.addConfigurator(new NumberConfigurator(
-                                varName,
-                                () -> {
-                                    MaterialValue v = sg.overrides().get(varName);
-                                    return v != null ? v.asFloat() : d0;
-                                },
-                                num -> sg.setOverride(varName, MaterialValue.scalar(num.floatValue())),
-                                d0,
-                                false)
-                        .setWheel(0.05f));
-            case INT ->
-                group.addConfigurator(new NumberConfigurator(
-                        varName,
-                        () -> {
-                            MaterialValue v = sg.overrides().get(varName);
-                            return v != null ? v.asInt() : Math.round(d0);
-                        },
-                        num -> sg.setOverride(varName, MaterialValue.integer(num.intValue())),
-                        Math.round(d0),
-                        false));
-            case BOOL ->
-                group.addConfigurator(new BooleanConfigurator(
-                        varName,
-                        () -> {
-                            MaterialValue v = sg.overrides().get(varName);
-                            return v != null ? v.asBool() : d0 > 0.5f;
-                        },
-                        flag -> sg.setOverride(varName, MaterialValue.bool(Boolean.TRUE.equals(flag))),
-                        d0 > 0.5f,
-                        false));
-            case VEC4 ->
-                group.addConfigurator(new HDRColorConfigurator(
-                        varName,
-                        () -> {
-                            MaterialValue v = sg.overrides().get(varName);
-                            return v != null
-                                    ? hdr(new float[] {v.component(0), v.component(1), v.component(2), v.component(3)})
-                                    : hdr(new float[] {d0, d1, d2, d3});
-                        },
-                        color -> {
-                            Vector4f v4 = color.toVector4f();
-                            sg.setOverride(varName, MaterialValue.color(v4.x, v4.y, v4.z, v4.w));
-                        },
-                        hdr(new float[] {d0, d1, d2, d3}),
-                        false));
-            case VEC3 -> {
-                ConfiguratorGroup vec = new ConfiguratorGroup(varName);
-                vec.setCollapse(false);
-                String[] axes = {"X", "Y", "Z"};
-                float[] defs = {d0, d1, d2};
-                for (int i = 0; i < 3; i++) {
-                    int idx = i;
-                    vec.addConfigurator(new NumberConfigurator(
-                                    axes[i],
-                                    () -> {
-                                        MaterialValue v = sg.overrides().get(varName);
-                                        return v != null ? v.component(idx) : defs[idx];
-                                    },
-                                    num -> {
-                                        MaterialValue cur = sg.overrides().get(varName);
-                                        float[] next = {
-                                            cur != null ? cur.component(0) : d0,
-                                            cur != null ? cur.component(1) : d1,
-                                            cur != null ? cur.component(2) : d2
-                                        };
-                                        next[idx] = num.floatValue();
-                                        sg.setOverride(varName, MaterialValue.vec3(next[0], next[1], next[2]));
-                                    },
-                                    defs[i],
-                                    false)
-                            .setWheel(0.05f));
-                }
-                group.addConfigurator(vec);
-            }
-            case VEC2 -> {
-                ConfiguratorGroup vec = new ConfiguratorGroup(varName);
-                vec.setCollapse(false);
-                String[] axes = {"X", "Y"};
-                float[] defs = {d0, d1};
-                for (int i = 0; i < 2; i++) {
-                    int idx = i;
-                    vec.addConfigurator(new NumberConfigurator(
-                                    axes[i],
-                                    () -> {
-                                        MaterialValue v = sg.overrides().get(varName);
-                                        return v != null ? v.component(idx) : defs[idx];
-                                    },
-                                    num -> {
-                                        MaterialValue cur = sg.overrides().get(varName);
-                                        float[] next = {
-                                            cur != null ? cur.component(0) : d0, cur != null ? cur.component(1) : d1
-                                        };
-                                        next[idx] = num.floatValue();
-                                        sg.setOverride(varName, MaterialValue.vec2(next[0], next[1]));
-                                    },
-                                    defs[i],
-                                    false)
-                            .setWheel(0.05f));
-                }
-                group.addConfigurator(vec);
-            }
-            default -> {}
-        }
-    }
-
-    private static void addShaderGraphTextureRow(ConfiguratorGroup group, ShaderGraphMaterial sg, String varName) {
-        group.addConfigurator(new StringConfigurator(
-                varName,
-                () -> {
-                    MaterialValue v = sg.overrides().get(varName);
-                    return v != null && v.type() == MaterialParamType.TEXTURE
-                            ? v.asTexture().ref()
-                            : "";
-                },
-                ref -> sg.setOverride(varName, ref == null || ref.isBlank() ? null : MaterialValue.texture(ref.trim())),
-                "",
-                false));
-    }
-
-    private void addRows(ConfiguratorGroup group, MaterialParam param) {
+    private void addRows(ConfiguratorGroup group, MaterialParam param, boolean onGraph) {
         String label = label(param);
+        String tip = tip(param, onGraph);
         switch (param.type()) {
             case TEXTURE -> addTextureRows(group, label, param);
             // the HDR picker: a colour parameter is Unreal's FLinearColor, and an emission past 1 is what makes it glow
@@ -589,7 +374,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                                 hdr(param.defaultValue().floats()),
                                 false,
                                 true)
-                        .setTips(tip(param)));
+                        .setTips(tip));
             case FLOAT -> {
                 NumberConfigurator row = new NumberConfigurator(
                         label,
@@ -600,7 +385,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                 if (param.max() > param.min()) {
                     row.setRange(param.min(), param.max()).setWheel((param.max() - param.min()) / 20f);
                 }
-                group.addConfigurator(row.setTips(tip(param)));
+                group.addConfigurator(row.setTips(tip));
             }
             case INT ->
                 group.addConfigurator(new NumberConfigurator(
@@ -609,7 +394,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                                 value -> set(param, MaterialValue.integer(value.intValue())),
                                 param.defaultValue().asInt(),
                                 false)
-                        .setTips(tip(param)));
+                        .setTips(tip));
             case BOOL ->
                 group.addConfigurator(new BooleanConfigurator(
                                 label,
@@ -617,21 +402,22 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                                 value -> set(param, MaterialValue.bool(value)),
                                 param.defaultValue().asBool(),
                                 false)
-                        .setTips(tip(param)));
+                        .setTips(tip));
             case VEC2, VEC3, VEC4 -> {
                 String[] axes = {"x", "y", "z", "w"};
                 for (int i = 0; i < param.type().floats(); i++) {
                     int axis = i;
                     group.addConfigurator(new NumberConfigurator(
-                            label + "." + axes[i],
-                            () -> effective(param).floats()[axis],
-                            value -> {
-                                float[] floats = effective(param).floats();
-                                floats[axis] = value.floatValue();
-                                set(param, MaterialValue.numeric(param.type(), floats));
-                            },
-                            param.defaultValue().floats()[axis],
-                            false));
+                                    label + "." + axes[i],
+                                    () -> effective(param).floats()[axis],
+                                    value -> {
+                                        float[] floats = effective(param).floats();
+                                        floats[axis] = value.floatValue();
+                                        set(param, MaterialValue.numeric(param.type(), floats));
+                                    },
+                                    param.defaultValue().floats()[axis],
+                                    false)
+                            .setTips(tip));
                 }
             }
         }
@@ -806,8 +592,114 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return kinds;
     }
 
-    /** A shader's display name: its lang key when there is one, else its id. */
+    /** The registered shaders' ids, in registration order: what the Shader row offers besides a graph. */
+    private static List<String> registeredShaders() {
+        return Shaders.all().stream().map(ShaderDescription::id).toList();
+    }
+
+    /**
+     * Whether the shader is a graph asset: not a registered shader, and either a graph the library has or written as
+     * an asset reference — a graph since deleted still names a graph, and is picked again on the Graph row.
+     */
+    private boolean onGraph() {
+        return !registeredShaders().contains(shaderRef)
+                && (ShaderGraphs.find(shaderRef) != null || shaderRef.contains("("));
+    }
+
+    /** The Shader row's choice: a registered shader, or a graph, which is then picked on its own row. */
+    private void chooseShader(@Nullable String choice) {
+        if (choice == null) {
+            return;
+        }
+        if (choice.equals(GRAPH_CHOICE)) {
+            if (!graphChosen && !onGraph()) {
+                graphChosen = true;
+                if (onRowsStale != null) {
+                    onRowsStale.run(); // nothing changed yet: the shader is the one it was until a graph is picked
+                }
+            }
+            return;
+        }
+        boolean wasChoosing = graphChosen;
+        graphChosen = false;
+        if (!choice.equals(shaderRef)) {
+            switchShader(choice);
+        } else if (wasChoosing && onRowsStale != null) {
+            onRowsStale.run();
+        }
+    }
+
+    private void switchShader(String ref) {
+        shaderRef = ref;
+        // a copy of the old shader's default source is not an override under the new one
+        editingSources.keySet().removeIf(parameter -> !params.containsKey(parameter));
+        if (onStructureChanged != null) {
+            onStructureChanged.run();
+        }
+    }
+
+    /**
+     * Above a graph's rows: why the graph does not draw, when it does not — the material then draws as {@code es:lit}
+     * — and a rebuild of the rows once the graph is saved again, since what it exposes may have changed.
+     */
+    private final class GraphWatch extends Configurator {
+
+        private final Label error = new Label();
+
+        @Nullable
+        private final ShaderDescription builtFor;
+
+        @Nullable
+        private Component shown;
+
+        GraphWatch(@Nullable ShaderDescription builtFor) {
+            this.builtFor = builtFor;
+            error.textStyle(
+                    style -> style.textWrap(TextWrap.WRAP).adaptiveHeight(true).textColor(ColorPattern.RED.color));
+            error.layout(layout -> layout.widthPercent(100));
+            addInlineChild(error);
+            show(currentError());
+        }
+
+        @Nullable
+        private Component currentError() {
+            Component error = ShaderGraphs.errorOf(shaderRef);
+            if (error == null && Shaders.byId(shaderRef) == null) {
+                return Component.translatable("es.shader_graph.error.missing", shaderRef);
+            }
+            return error;
+        }
+
+        private void show(@Nullable Component next) {
+            shown = next;
+            // the row stays, hidden or not: a hidden row is not ticked, and this one has to keep looking
+            lineContainer.setDisplay(next != null);
+            if (next != null) {
+                error.setText(next);
+            }
+        }
+
+        @Override
+        public void screenTick() {
+            super.screenTick();
+            if (Shaders.byId(shaderRef) != builtFor) {
+                if (onRowsStale != null) {
+                    onRowsStale.run();
+                }
+                return;
+            }
+            Component next = currentError();
+            if (!Objects.equals(next, shown)) {
+                show(next);
+            }
+        }
+    }
+
+    /** A shader's display name: its lang key when there is one, else its id; a graph is "Shader Graph". */
     private static String shaderName(String id) {
+        if (id.equals(GRAPH_CHOICE)) {
+            return I18n.get("es.material.shader.graph");
+        }
         ShaderDescription shader = Shaders.byId(id);
         String key = shader == null ? "" : shader.langKey();
         return I18n.exists(key) ? I18n.get(key) : id;
@@ -835,9 +727,19 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         return I18n.exists(key) ? key : param.name();
     }
 
-    private static String tip(MaterialParam param) {
+    /**
+     * What the row says about a parameter: its own tip (a graph variable's tooltip, as its author wrote it), else a
+     * lang key for it, else, on a graph, a general one saying where such a tip comes from.
+     */
+    private static String tip(MaterialParam param, boolean onGraph) {
+        if (!param.tip().isEmpty()) {
+            return param.tip();
+        }
         String key = "es.material.param." + param.name() + ".tip";
-        return I18n.exists(key) ? key : "";
+        if (I18n.exists(key)) {
+            return key;
+        }
+        return onGraph ? "es.material.graph_param.tip" : "";
     }
 
     /** A colour parameter's four floats as the HDR picker edits them: past 1 is an intensity. */

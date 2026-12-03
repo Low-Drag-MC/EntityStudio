@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
-import com.lowdragmc.entitystudio.runtime.material.ShaderGraphMaterial;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -28,9 +27,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 
 /**
- * Verifies Track A native {@code es:unlit} ({@code ShaderKey.TEXT}) and Track B instanced KilaGraph
- * {@code es:shader_graph} ({@code ESShaderGraphResource} built-in {@code hologram_checker}) under Iris shader packs
- * (design doc 75).
+ * {@code es:unlit} and a material on a shader graph (the built-in {@code hologram_checker}) under an Iris shader pack:
+ * the graph's two spheres drawn by the pass for our own programs, batched into one draw (design docs 75, 77).
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_custom_shader verifyUiTest
@@ -89,8 +87,8 @@ public class IrisCustomShaderScenario implements UIScenario {
                             MaterialValue.texture(TextureBinding.of(new GameTextureSource(WHITE_TEX, false))))
                     .withParam(BuiltinShaders.TINT, MaterialValue.color(1.0f, 0.92f, 0.2f, 1.0f));
 
-            ShaderGraphMaterial graphMat = (ShaderGraphMaterial)
-                    new ShaderGraphMaterial(GRAPH_ID).setCastShadow(true).withName("CsGraphSphere");
+            MaterialData graphMat =
+                    MaterialData.defaultMaterial("CsGraphSphere").withShader(GRAPH_ID);
             String graphMatRef = CharacterExample.writeAsset(MaterialResource.INSTANCE, graphMat.name(), graphMat);
 
             ESObject root = new ESObject("CustomShaderShowcase");

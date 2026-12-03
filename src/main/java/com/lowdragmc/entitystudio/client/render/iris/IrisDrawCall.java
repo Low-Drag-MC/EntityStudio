@@ -155,12 +155,14 @@ public final class IrisDrawCall {
                 switch (packKind) {
                     case GLINT -> IrisCompat.glintShader();
                     case UNLIT -> IrisCompat.unlitShader();
-                    case ENTITIES, CUSTOM -> IrisCompat.entityShader(material.blends());
+                    // a pass of our own program comes here for its shadow alone: the pack's shadow program casts it
+                    case ENTITIES, OWN -> IrisCompat.entityShader(material.blends());
                 };
         if (shader == null) {
             return false;
         }
         if (!glint
+                && packKind != ShaderProgram.PackProgram.OWN
                 && !material.program().wholeUnderPack()
                 && DEGRADED_SHADERS.add(material.shader().id())) {
             IrisCompat.degrade(

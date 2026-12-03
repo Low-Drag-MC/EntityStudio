@@ -285,7 +285,7 @@ public final class MeshDrawing {
             // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
             boolean hasCustomPass = false;
             for (int p = 0; p < passes.size(); p++) {
-                if (passes.get(p).isCustomShader()) {
+                if (passes.get(p).ownUnderPack()) {
                     hasCustomPass = true;
                     break;
                 }
@@ -302,7 +302,7 @@ public final class MeshDrawing {
                     DeformScheduler.runQueuedWork();
                 }
                 for (DrawMaterial pass : passes) {
-                    if (pass.isCustomShader()) {
+                    if (pass.ownUnderPack()) {
                         if (shadowPass) {
                             if (pass.castsShadow()) {
                                 IrisDrawCall.draw(
@@ -595,7 +595,6 @@ public final class MeshDrawing {
                         renderer.withParameterValues(pass.material()),
                         pass.overlay(),
                         pass.packItem(),
-                        pass.customShader(),
                         context,
                         out.size()));
             }

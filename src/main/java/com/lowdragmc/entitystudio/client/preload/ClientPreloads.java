@@ -9,7 +9,6 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
-import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -80,16 +79,14 @@ public final class ClientPreloads {
                 }
                 context.loaded(new Texture(texture.ref()));
             }
-            ShaderDescription shader = data.shader();
-            if (shader != null) {
-                // the variants a character or a prop draws with, batched or not; the deformed ones need a slot in
-                // the deformation pool first, which is the draw's to ask for
-                for (MeshRenderData.Binding binding :
-                        new MeshRenderData.Binding[] {MeshRenderData.Binding.RIGID, MeshRenderData.Binding.SKINNED}) {
-                    for (boolean instanced : new boolean[] {false, true}) {
-                        context.onGameThread(
-                                () -> ShaderPrograms.get(shader, ShaderPrograms.Variant.of(binding, instanced)));
-                    }
+            // the variants a character or a prop draws with, batched or not; the deformed ones need a slot in the
+            // deformation pool first, which is the draw's to ask for. The shader is looked up there too: a shader
+            // graph is found, and compiled, by the render thread (doc 77 §3.1)
+            for (MeshRenderData.Binding binding :
+                    new MeshRenderData.Binding[] {MeshRenderData.Binding.RIGID, MeshRenderData.Binding.SKINNED}) {
+                for (boolean instanced : new boolean[] {false, true}) {
+                    context.onGameThread(
+                            () -> ShaderPrograms.get(data.shader(), ShaderPrograms.Variant.of(binding, instanced)));
                 }
             }
         });

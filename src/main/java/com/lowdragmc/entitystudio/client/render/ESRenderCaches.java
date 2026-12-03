@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
-import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraphRuntime;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
@@ -61,8 +61,10 @@ public final class ESRenderCaches {
         DeformScheduler.releaseAll();
         // and the shader pack's batch pool beside it (doc 37 §8)
         IrisBatch.releaseAll();
+        // and the target the passes of our own programs are drawn into under a pack (doc 77 §3.4)
         IrisCustomPass.releaseAll();
-        ESShaderGraphRuntime.releaseAll();
+        // the shader graphs found by reference, compiled against the library this session had
+        ShaderGraphs.forget();
         // the cloth builds kept for sharing, each holding its cloth, mesh and rig, and so the mesh's buffers above
         ClothBuilds.clear();
         // the two draw paths' own scratch

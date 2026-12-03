@@ -1,0 +1,224 @@
+package com.lowdragmc.entitystudio.client.material.shadergraph;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.RenderState;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
+import com.lowdragmc.kilagraph.rendertype.compiler.MaterialUniformLayout;
+import com.lowdragmc.kilagraph.rendertype.compiler.SamplerDefault;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A shader graph as a shader: the parameters a material on it sets, the state it draws with unless the material says
+ * otherwise, and the GLSL — the graph's, over our vertex stages (design doc 77 §3.1). What
+ * {@link ShaderGraphs#COMPILED} derives from a graph asset, once per asset as saved. Its programs are
+ * {@link GraphProgram}'s, the client's; this is CPU work alone, and nothing here is a client class.
+ *
+ * <p>A graph that does not compile is still a shader: it declares what it can, says why in {@link #error()}, and no
+ * program is built from it, so a material on it draws as {@code es:lit} would and the editor shows the reason.
+ */
+public final class GraphShader {
+
+    private final ShaderDescription description;
+
+    @Nullable
+    private final CompiledShaderGraph compiled;
+
+    @Nullable
+    private final Component error;
+
+    /** Parameter name to the uniform or sampler the generated GLSL reads it through. */
+    private final Map<String, String> uniforms;
+
+    private GraphShader(
+            ShaderDescription description,
+            @Nullable CompiledShaderGraph compiled,
+            @Nullable Component error,
+            Map<String, String> uniforms) {
+        this.description = description;
+        this.compiled = compiled;
+        this.error = error;
+        this.uniforms = Map.copyOf(uniforms);
+    }
+
+    /**
+     * The graph compiled for the shader {@code id} names: what {@link ShaderGraphs#COMPILED} derives. A graph that
+     * compiled with errors keeps what it declares; one that could not be compiled at all declares nothing.
+     */
+    public static GraphShader compile(String id, ESShaderGraph graph) {
+        CompiledShaderGraph compiled;
+        try {
+            compiled = graph.createCompiler().compile();
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.warn("[studio] shader graph '{}' did not compile", id, e);
+            return failed(id, graph.getSettings(), Component.translatable("es.shader_graph.error.compile", message(e)));
+        }
+        Component error = null;
+        if (compiled.hasStageErrors()) {
+            error = Component.translatable(
+                    "es.shader_graph.error.stage", compiled.stageErrors().get(0).message());
+        } else if ((compiled.usesSceneColor() || compiled.usesSceneDepth())
+                && blendOf(compiled.settings()) == BlendMode.OPAQUE) {
+            // Unreal's rule: what is behind a surface is only there to sample once the opaque world is drawn, so only
+            // a translucent material may read it (doc 77 D7)
+            error = Component.translatable("es.shader_graph.error.scene_on_opaque");
+        }
+        Map<String, String> uniforms = new HashMap<>();
+        List<MaterialParam> params = params(graph, compiled, uniforms);
+        return new GraphShader(describe(id, params, compiled.settings()), compiled, error, uniforms);
+    }
+
+    /** A graph that could not be read or compiled at all: a shader with nothing to set, drawn as {@code es:lit}. */
+    public static GraphShader failed(String id, RenderTypeGraph.Settings settings, Component error) {
+        return new GraphShader(describe(id, List.of(), settings), null, error, Map.of());
+    }
+
+    private static String message(Throwable e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+    }
+
+    // ---- what it declares
+
+    /**
+     * The blackboard's exposed variables a material may set, in the blackboard's order: those the graph reads, as the
+     * types a material's rows edit. A matrix, gradient or curve has no row; it draws with its value on the graph.
+     */
+    private static List<MaterialParam> params(
+            ESShaderGraph graph, CompiledShaderGraph compiled, Map<String, String> uniforms) {
+        List<MaterialParam> params = new ArrayList<>();
+        for (ESShaderGraph.ExposedVar variable : graph.exposedVariables()) {
+            MaterialParam param = param(variable, compiled, uniforms);
+            if (param != null) {
+                params.add(param);
+            }
+        }
+        return params;
+    }
+
+    @Nullable
+    private static MaterialParam param(
+            ESShaderGraph.ExposedVar variable, CompiledShaderGraph compiled, Map<String, String> uniforms) {
+        String name = variable.name();
+        if (variable.type() == GlslType.SAMPLER2D) {
+            String sampler = compiled.variableSamplers().get(name);
+            if (sampler == null) {
+                return null; // declared, never read
+            }
+            uniforms.put(name, sampler);
+            SamplerDefault texture = compiled.samplerDefaults().get(sampler);
+            MaterialValue value = MaterialValue.texture(
+                    texture == null
+                            ? TextureBinding.NONE
+                            : TextureBinding.of(new GameTextureSource(
+                                    texture.texture(), texture.filter() == RenderTypeGraphTypes.SamplerFilter.LINEAR)));
+            return new MaterialParam(
+                    name,
+                    MaterialParamType.TEXTURE,
+                    value,
+                    0f,
+                    0f,
+                    MaterialParam.UnboundTexture.MISSING,
+                    variable.tip());
+        }
+        MaterialUniformLayout.Field field = compiled.uniformFields().get(name);
+        if (field == null) {
+            return null;
+        }
+        MaterialParamType type =
+                switch (field.type()) {
+                    case FLOAT -> MaterialParamType.FLOAT;
+                    case INT -> MaterialParamType.INT;
+                    case BOOL -> MaterialParamType.BOOL;
+                    case VEC2 -> MaterialParamType.VEC2;
+                    case VEC3 -> MaterialParamType.VEC3;
+                    case VEC4 -> variable.color() ? MaterialParamType.COLOR : MaterialParamType.VEC4;
+                    default -> null;
+                };
+        if (type == null) {
+            return null;
+        }
+        uniforms.put(name, field.name());
+        float[] given = compiled.uniformDefaults().get(field.name());
+        float[] values = new float[Math.max(1, type.floats())];
+        for (int i = 0; given != null && i < Math.min(given.length, values.length); i++) {
+            values[i] = given[i];
+        }
+        MaterialValue value =
+                switch (type) {
+                    case INT -> MaterialValue.integer((int) values[0]);
+                    case BOOL -> MaterialValue.bool(values[0] != 0f);
+                    default -> MaterialValue.numeric(type, values);
+                };
+        // a graph gives a number no range, so none is made up: a material may set any value
+        return new MaterialParam(name, type, value, 0f, 0f, null, variable.tip());
+    }
+
+    private static ShaderDescription describe(
+            String id, List<MaterialParam> params, RenderTypeGraph.Settings settings) {
+        return new ShaderDescription(
+                id,
+                params,
+                new RenderState(blendOf(settings), !settings.cull(), 0.5f),
+                switch (settings.depthTest()) {
+                    case EQUAL -> ShaderDescription.DepthTest.EQUAL;
+                    case ALWAYS, NONE -> ShaderDescription.DepthTest.ALWAYS;
+                    case LEQUAL, LESS -> ShaderDescription.DepthTest.LEQUAL;
+                },
+                settings.depthWrite(),
+                null);
+    }
+
+    /** A graph's blend as a material's: the modes a material has, the nearest one for the rest. */
+    static BlendMode blendOf(RenderTypeGraph.Settings settings) {
+        return switch (settings.blend()) {
+            case OPAQUE -> BlendMode.OPAQUE;
+            case ADDITIVE, LIGHTNING, GLINT -> BlendMode.ADDITIVE;
+            default -> BlendMode.TRANSLUCENT;
+        };
+    }
+
+    // ---- what it is
+
+    public ShaderDescription description() {
+        return description;
+    }
+
+    /** The compiled graph, or null when it could not be compiled. */
+    @Nullable
+    public CompiledShaderGraph compiled() {
+        return compiled;
+    }
+
+    /**
+     * Why it does not draw — it could not be read or compiled, or breaks a rule a shader keeps — or null when nothing
+     * here stops it. The driver may still refuse its GLSL: {@link ShaderGraphs#errorOf} says that as well.
+     */
+    @Nullable
+    public Component error() {
+        return error;
+    }
+
+    /** The uniform or sampler the generated GLSL reads a parameter through: {@code kg_<name>}, as KilaGraph names it. */
+    public String uniformOf(String parameter) {
+        return uniforms.getOrDefault(parameter, parameter);
+    }
+
+    /** Whether it reads what is behind it: Scene Color or Scene Depth. */
+    public boolean samplesScene() {
+        return compiled != null && (compiled.usesSceneColor() || compiled.usesSceneDepth());
+    }
+}

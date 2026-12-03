@@ -10,4 +10,11 @@ package com.lowdragmc.entitystudio.gui.editor.input;
  */
 public interface StructureChanging {
     void onStructureChanged(Runnable listener);
+
+    /**
+     * Rows gone stale without an edit to this document — a material's shader graph saved again with other
+     * parameters — which the host rebuilds without counting it as one. A document whose rows change only by its own
+     * edits need not take it.
+     */
+    default void onRowsStale(Runnable listener) {}
 }

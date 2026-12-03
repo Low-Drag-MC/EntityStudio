@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.client.material.CapePasses;
 import com.lowdragmc.entitystudio.client.material.ElytraPasses;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
-import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphPasses;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
 import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
 import com.lowdragmc.entitystudio.client.prefab.ClothBlockGatherer;
@@ -53,7 +53,6 @@ import com.lowdragmc.entitystudio.runtime.light.Lights;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.EquippedElytraMaterial;
 import com.lowdragmc.entitystudio.runtime.material.PlayerCapeMaterial;
-import com.lowdragmc.entitystudio.runtime.material.ShaderGraphMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -209,7 +208,8 @@ public final class ESClientRuntime {
                 MaterialPassProviders.register(EquippedArmorMaterial.TYPE, ArmorPasses.INSTANCE);
                 MaterialPassProviders.register(PlayerCapeMaterial.TYPE, CapePasses.INSTANCE);
                 MaterialPassProviders.register(EquippedElytraMaterial.TYPE, ElytraPasses.INSTANCE);
-                MaterialPassProviders.register(ShaderGraphMaterial.TYPE, ShaderGraphPasses.INSTANCE);
+                // and the shader graphs, shaders a material names by the graph asset (doc 77 §3.1)
+                ShaderGraphs.install();
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);
