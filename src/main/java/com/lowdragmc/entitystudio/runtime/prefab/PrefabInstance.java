@@ -653,6 +653,17 @@ public final class PrefabInstance {
     }
 
     /**
+     * The tree on another mount of the same entity — where an object attached to that mount looks for its target
+     * ({@link ESObject#attachTarget}). Null on no entity, for a mount the entity does not have, and for this tree's own.
+     */
+    @Nullable
+    public PrefabInstance beside(String mountId) {
+        ESEntityRuntime runtime = entity;
+        PrefabInstance found = runtime == null ? null : runtime.instance(mountId);
+        return found == this || found == null || found.destroyed ? null : found;
+    }
+
+    /**
      * How often the graphs on this tree may skip a frame: the entity's when mounted on one, otherwise a private
      * full-rate one — an editor preview or a test fixture is never throttled, since nothing measured how big it is on
      * screen and "unmeasured" must not mean "distant".

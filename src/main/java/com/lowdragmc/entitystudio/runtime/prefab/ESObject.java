@@ -89,8 +89,8 @@ public class ESObject implements ESTarget, Destroyable {
      */
     private boolean visible = true;
     /**
-     * Whether what the server changes about this object reaches clients: its two switches and its local position,
-     * rotation and scale. Saved; off by default, since a prefab and the scripts in it set an object up the same way on
+     * Whether what the server changes about this object reaches clients: its two switches, its local position,
+     * rotation and scale, and what it is attached to ({@link #attachTo}). Saved; off by default, since a prefab and the scripts in it set an object up the same way on
      * both sides. Unreal's {@code bReplicates} on a scene component. Not the parent: re-parenting changes what the
      * entity's state is numbered by.
      */
@@ -109,6 +109,21 @@ public class ESObject implements ESTarget, Destroyable {
     private List<PreMount> preMounts = List.of();
     /** Root-only: see {@link #preMountedAs()}. */
     private String preMountedAs = "";
+    /** See {@link #attachedMount()}; blank while this object follows its own parent. */
+    private String attachMount = "";
+    /** See {@link #attachedObjectName()}. */
+    private String attachObject = "";
+    /** What {@link #attachTarget()} found, in which tree and at which of its shapes: a name is looked up once a shape. */
+    @Nullable
+    private ESObject attachFound;
+
+    @Nullable
+    private ESObject attachFoundIn;
+
+    private int attachFoundEpoch;
+    private AttachStatus attachStatus = AttachStatus.NONE;
+    /** Root-only: bumped whenever an object of this tree is attached elsewhere or detached. */
+    private int attachEpoch;
 
     /** {@link #wornAs()} left to whoever wears it. */
     public static final int WORN_AS_AUTO = -1;
@@ -372,6 +387,265 @@ public class ESObject implements ESTarget, Destroyable {
     @Nullable
     public PrefabInstance tree() {
         return tree;
+    }
+
+    // ---- attached to an object of another mount (doc 76 §10.3) ----
+
+    /**
+     * Which mount of the entity this object is attached to — the Inspector's Attach To. The object stays in its own
+     * tree: its parent, its children, what refers to it and its lifetime are unchanged. Only where it is measured from
+     * changes: an object of that mount's tree instead of its parent, its own position, rotation and scale the offset
+     * from there.
+     *
+     * @return the mount's id; empty when it follows its own parent
+     * @implNote Unreal's attach parent, across an entity's mounts; the target is {@link #attachedObjectName()}. Within
+     *     one tree that is {@link #setParent}.
+     */
+    @ScriptCallable(name = "getAttachMount", pure = true)
+    public String attachedMount() {
+        return attachMount;
+    }
+
+    /**
+     * Which object of the attached mount's tree this one is attached to, by name — usually a bone.
+     *
+     * @return the name; empty when not attached, or attached to that tree's root
+     * @implNote Unreal's {@code GetAttachSocketName}.
+     */
+    @ScriptCallable(name = "getAttachObjectName", pure = true)
+    public String attachedObjectName() {
+        return attachObject;
+    }
+
+    /**
+     * Sets what this object is attached to, its local transform left as it is — what a prefab file, the Inspector and a
+     * replicated change do. {@link #attachTo} is the call with rules for the transform.
+     *
+     * @param mount  the other mount's id; blank to follow the own parent again
+     * @param object the object's name in that tree; blank for its root
+     */
+    public void setAttachment(@Nullable String mount, @Nullable String object) {
+        String toMount = mount == null ? "" : mount;
+        String toObject = toMount.isEmpty() || object == null ? "" : object;
+        if (toMount.equals(attachMount) && toObject.equals(attachObject)) {
+            return;
+        }
+        attachMount = toMount;
+        attachObject = toObject;
+        forgetAttachTarget();
+        root().attachEpoch++;
+        stateChanged();
+    }
+
+    private void forgetAttachTarget() {
+        attachFound = null;
+        attachFoundIn = null;
+        // NONE until looked up, so the first answer is the one reported
+        attachStatus = AttachStatus.NONE;
+    }
+
+    /** Root-only: changes whenever an object of this tree is attached elsewhere or detached. */
+    public int attachEpoch() {
+        return attachEpoch;
+    }
+
+    /**
+     * The object this one is attached to, or nothing while it follows its own parent: not attached, its mount not on the
+     * entity (yet), or refused because it would close a loop. A name that mount's tree does not have gives the tree's
+     * root. A mount put on again (another skin) or arriving late is found again.
+     *
+     * @return the object; nothing when following its own parent
+     * @implNote Unreal's {@code GetAttachParent}, for an attachment across mounts only; a missing name falls back to the
+     *     root as Unreal's missing socket falls back to the parent. Looked up by name once for each shape of the
+     *     target's tree ({@code structureEpoch}).
+     */
+    @Nullable
+    @ScriptCallable(name = "getAttachTarget", pure = true)
+    public ESObject attachTarget() {
+        if (attachMount.isEmpty()) {
+            return null;
+        }
+        PrefabInstance other = tree == null ? null : tree.beside(attachMount);
+        if (other == null) {
+            // the tree last found may be gone for good: nothing of it is held
+            attachFound = null;
+            attachFoundIn = null;
+            noteAttach(AttachStatus.NO_MOUNT);
+            return null;
+        }
+        ESObject in = other.root();
+        if (attachFound != null && attachFoundIn == in && attachFoundEpoch == in.structureEpoch) {
+            return attachFound;
+        }
+        ESObject found = attachObject.isEmpty() ? in : in.findByPath(attachObject);
+        AttachStatus status = found != null ? AttachStatus.ATTACHED : AttachStatus.NO_OBJECT;
+        if (found == null) {
+            found = in;
+        }
+        if (closesLoop(found)) {
+            attachFound = null;
+            attachFoundIn = null;
+            noteAttach(AttachStatus.LOOP);
+            return null;
+        }
+        attachFound = found;
+        attachFoundIn = in;
+        attachFoundEpoch = in.structureEpoch;
+        noteAttach(status);
+        return found;
+    }
+
+    /** How the attachment stands now — what the debugger shows beside the object. */
+    public AttachStatus attachStatus() {
+        attachTarget();
+        return attachStatus;
+    }
+
+    private void noteAttach(AttachStatus status) {
+        if (status == attachStatus) {
+            return;
+        }
+        attachStatus = status;
+        // not on an entity is no mistake: a document, a preview
+        if (status == AttachStatus.ATTACHED || tree == null || tree.entity() == null) {
+            return;
+        }
+        String where = attachMount + "/" + attachObject;
+        switch (status) {
+            case NO_OBJECT ->
+                WarnOnce.warn(
+                        "attach-no-object:" + prefabId() + ":" + name + ":" + where,
+                        "'{}' in {} is attached to '{}', which that mount's tree does not have: on its root instead",
+                        name,
+                        prefabId(),
+                        where);
+            case NO_MOUNT ->
+                WarnOnce.warn(
+                        "attach-no-mount:" + prefabId() + ":" + name + ":" + where,
+                        "'{}' in {} is attached to mount '{}', which its entity does not have: it follows its own parent"
+                                + " until the mount comes",
+                        name,
+                        prefabId(),
+                        attachMount);
+            case LOOP ->
+                WarnOnce.warn(
+                        "attach-loop:" + prefabId() + ":" + name + ":" + where,
+                        "'{}' in {} attached to '{}' would close a loop: refused, it follows its own parent",
+                        name,
+                        prefabId(),
+                        where);
+            default -> {}
+        }
+    }
+
+    /**
+     * Whether attaching to {@code target} would bring this object back to itself: up from the target, through its
+     * parents and through what they are attached to. One already refused is walked past, so of two things attached to
+     * each other the one looked up second is the one kept. Bounded, so a loop elsewhere cannot hang it.
+     */
+    private boolean closesLoop(ESObject target) {
+        ESObject at = target;
+        for (int steps = 0; at != null && steps < 4096; steps++) {
+            if (at == this) {
+                return true;
+            }
+            ESObject over = at.attachMount.isEmpty() || at.attachStatus == AttachStatus.LOOP ? null : at.peekTarget();
+            at = over != null ? over : at.parent;
+        }
+        return false;
+    }
+
+    /** {@link #attachTarget()} without looking for a loop or remembering anything, for {@link #closesLoop}'s walk. */
+    @Nullable
+    private ESObject peekTarget() {
+        PrefabInstance other = tree == null ? null : tree.beside(attachMount);
+        if (other == null) {
+            return null;
+        }
+        ESObject in = other.root();
+        if (attachFound != null && attachFoundIn == in && attachFoundEpoch == in.structureEpoch) {
+            return attachFound;
+        }
+        ESObject found = attachObject.isEmpty() ? null : in.findByPath(attachObject);
+        return found != null ? found : in;
+    }
+
+    /**
+     * Attaches this object to an object of another mount of the same entity: a sword to the body's hand, a helmet to its
+     * head. The object stays in its own tree; only where it is measured from changes, and each part of its transform
+     * does what its rule says.
+     *
+     * <p>Refused, changing nothing, when the mount is this object's own (within its own tree an object follows its
+     * parent) or when it would close a loop. A mount the entity does not have yet is kept: the object follows its own
+     * parent until the mount comes, and goes onto it then.
+     *
+     * <p>Reaches other machines only when the object's Replicates is on; otherwise run it where it should happen.
+     *
+     * @param mount        the other mount's id — {@code body}
+     * @param objectName   the object's name in that tree, usually a bone; empty for its root
+     * @param locationRule what the position does
+     * @param rotationRule what the rotation does
+     * @param scaleRule    what the scale does
+     * @return whether it is attached as asked — true also when it already was
+     * @implNote Unreal's {@code AttachToComponent}, the socket being the object's name. Unreal's welding of simulated
+     *     bodies is not here: there is nothing to weld across trees.
+     */
+    @ScriptCallable(keywords = "attach component to component socket")
+    public boolean attachTo(
+            String mount,
+            String objectName,
+            AttachmentRule locationRule,
+            AttachmentRule rotationRule,
+            AttachmentRule scaleRule) {
+        if (mount == null || mount.isEmpty()) {
+            return false;
+        }
+        String object = objectName == null ? "" : objectName;
+        if (mount.equals(attachMount) && object.equals(attachObject)) {
+            return attachStatus() != AttachStatus.LOOP;
+        }
+        if (mount.equals(mountId())) {
+            WarnOnce.warn(
+                    "attach-own-mount:" + prefabId() + ":" + name,
+                    "'{}' in {} cannot be attached to its own mount '{}': within its tree an object follows its parent",
+                    name,
+                    prefabId(),
+                    mount);
+            return false;
+        }
+        Matrix4f world = new Matrix4f(transform.localToWorld());
+        String wasMount = attachMount;
+        String wasObject = attachObject;
+        setAttachment(mount, object);
+        if (attachStatus() == AttachStatus.LOOP) {
+            setAttachment(wasMount, wasObject);
+            return false;
+        }
+        transform.settle(world, locationRule, rotationRule, scaleRule);
+        return true;
+    }
+
+    /**
+     * Detaches this object from the other mount's object it is attached to: it follows its own parent again, and each
+     * part of its transform does what its rule says. Nothing happens when it is not attached elsewhere.
+     *
+     * @param locationRule what the position does
+     * @param rotationRule what the rotation does
+     * @param scaleRule    what the scale does
+     * @implNote Unreal's {@code DetachFromComponent}.
+     */
+    @ScriptCallable(keywords = "detach from component")
+    public void detach(DetachmentRule locationRule, DetachmentRule rotationRule, DetachmentRule scaleRule) {
+        if (attachMount.isEmpty()) {
+            return;
+        }
+        Matrix4f world = new Matrix4f(transform.localToWorld());
+        setAttachment("", "");
+        transform.settle(world, kept(locationRule), kept(rotationRule), kept(scaleRule));
+    }
+
+    private static AttachmentRule kept(@Nullable DetachmentRule rule) {
+        return rule == DetachmentRule.KEEP_WORLD ? AttachmentRule.KEEP_WORLD : AttachmentRule.KEEP_RELATIVE;
     }
 
     // ---- where it is in the level ----
@@ -1589,9 +1863,26 @@ public class ESObject implements ESTarget, Destroyable {
         if (!preMounts.isEmpty() || !preMountedAs.isEmpty()) {
             tag.put(PreMount.KEY, PreMount.writeAll(preMounts, preMountedAs));
         }
+        if (!attachMount.isEmpty()) {
+            CompoundTag attach = new CompoundTag();
+            attach.putString("mount", attachMount);
+            if (!attachObject.isEmpty()) {
+                attach.putString("object", attachObject);
+            }
+            tag.put(ATTACH_KEY, attach);
+        }
         transform.writeInto(tag);
         return tag;
     }
+
+    /**
+     * The own-property key an attachment is saved under ({@link #attachedMount()}): one Inspector row, marked and
+     * reverted together. A variant still keeps the mount and the object as two values, so one that changed only the
+     * object keeps the prefab's mount if the prefab later moves it.
+     *
+     * @implNote Unreal's {@code AttachParent} and {@code AttachSocketName} are two properties, each its own override.
+     */
+    public static final String ATTACH_KEY = "attach";
 
     /** Applies {@link #ownProperties()} to a live object through the setters, so switches notify components. */
     public void applyOwnProperties(CompoundTag tag) {
@@ -1604,6 +1895,8 @@ public class ESObject implements ESTarget, Destroyable {
         CompoundTag pre = tag.getCompound(PreMount.KEY);
         setPreMounts(PreMount.readAll(pre));
         setPreMountedAs(PreMount.readOwnId(pre));
+        CompoundTag attach = tag.getCompound(ATTACH_KEY);
+        setAttachment(attach.getString("mount"), attach.getString("object"));
         transform.readFrom(tag);
     }
 
@@ -1619,6 +1912,10 @@ public class ESObject implements ESTarget, Destroyable {
         CompoundTag pre = tag.getCompound(PreMount.KEY);
         preMounts = PreMount.readAll(pre);
         preMountedAs = PreMount.readOwnId(pre);
+        CompoundTag attach = tag.getCompound(ATTACH_KEY);
+        attachMount = attach.getString("mount");
+        attachObject = attachMount.isEmpty() ? "" : attach.getString("object");
+        forgetAttachTarget();
         transform.readFrom(tag);
     }
 

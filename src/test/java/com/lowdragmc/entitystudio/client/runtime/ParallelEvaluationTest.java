@@ -267,6 +267,74 @@ class ParallelEvaluationTest {
         }
     }
 
+    /**
+     * An entity whose trees are attached to one another hands its halves over chained (doc 76 §10.3): wherever the
+     * slices fall, they run on one thread, in the order given.
+     */
+    @Test
+    void chainedItemsRunInOrderOnOneThread() {
+        Assumptions.assumeTrue(ESAnimParallel.workerCount() > 1, "one core: nothing to split");
+        List<ESComponent> work = new ArrayList<>();
+        BitSet chained = new BitSet();
+        List<String> threads = new ArrayList<>();
+        List<Integer> order = new ArrayList<>();
+        int first = CROWD / 2 - 3;
+        for (int i = 0; i < CROWD; i++) {
+            int index = i;
+            boolean inChain = i >= first && i < first + 8;
+            work.add(new ESComponent() {
+                @Override
+                public String type() {
+                    return "es_test_parallel_chained";
+                }
+
+                @Override
+                public void evaluateFrame() {
+                    if (inChain) {
+                        synchronized (order) {
+                            threads.add(Thread.currentThread().getName());
+                            order.add(index);
+                        }
+                    }
+                }
+            });
+        }
+        chained.set(first + 1, first + 8);
+
+        assertTrue(ESAnimParallel.submit(work, chained) > 1, "split between threads");
+        ESAnimParallel.await();
+
+        assertEquals(
+                List.of(first, first + 1, first + 2, first + 3, first + 4, first + 5, first + 6, first + 7), order);
+        assertEquals(1, threads.stream().distinct().count(), "one thread: " + threads);
+    }
+
+    /** One entity chained over the whole list: nothing to split, so it runs where it is, as it says. */
+    @Test
+    void oneChainOverEverythingStaysOnTheCallingThread() {
+        Assumptions.assumeTrue(ESAnimParallel.workerCount() > 1, "one core: nothing to split");
+        List<ESComponent> work = new ArrayList<>();
+        Set<Thread> threads = ConcurrentHashMap.newKeySet();
+        for (int i = 0; i < CROWD; i++) {
+            work.add(new ESComponent() {
+                @Override
+                public String type() {
+                    return "es_test_parallel_chained";
+                }
+
+                @Override
+                public void evaluateFrame() {
+                    threads.add(Thread.currentThread());
+                }
+            });
+        }
+        BitSet chained = new BitSet();
+        chained.set(1, CROWD);
+
+        assertEquals(1, ESAnimParallel.submit(work, chained));
+        assertEquals(Set.of(Thread.currentThread()), threads, "all of it before submit returned, here");
+    }
+
     /** A handful of subjects is not worth a hand-off, so it runs where it is. */
     @Test
     void asmallListStaysOnTheCallingThread() {

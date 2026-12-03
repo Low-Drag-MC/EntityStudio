@@ -374,6 +374,12 @@ public final class DebugPanels {
         if (node.kind() == DebugHierarchyNode.Kind.ROOT) {
             return Component.translatable("es.debugger.world");
         }
+        if (node.kind() == DebugHierarchyNode.Kind.OBJECT) {
+            ESObject object = node.resolveObject();
+            return object == null
+                    ? null
+                    : Component.literal(DebugNames.object(object)).append(DebugNames.attachment(object));
+        }
         String text =
                 switch (node.kind()) {
                     case ENTITY -> {

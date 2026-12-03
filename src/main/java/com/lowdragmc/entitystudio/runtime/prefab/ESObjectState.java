@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 
 /**
  * What an object whose Replicates is on sends ({@link ESObject#isReplicated()}): whether it is on, whether it is shown,
- * and its local position, rotation and scale — Unreal's scene component replicating {@code bVisible} and its relative
- * transform.
+ * its local position, rotation and scale, and what it is attached to in another mount — Unreal's scene component
+ * replicating {@code bVisible}, its relative transform and its attachment.
  *
  * <p>A component only to the wire, which addresses slots and nothing else. It is in no object's component list, so
  * nothing that walks components — ticking, drawing, the Inspector, saving the prefab — meets it.
@@ -67,6 +67,17 @@ public final class ESObjectState extends ESComponent {
                         ESStateField.NET,
                         QUANTUM,
                         s -> s.owner.transform().localScale(),
-                        (s, x, y, z) -> s.owner.transform().localScale(x, y, z));
+                        (s, x, y, z) -> s.owner.transform().localScale(x, y, z))
+                // what it is attached to, Unreal's AttachParent and AttachSocketName; the offset is the transform above
+                .utf(
+                        "attachMount",
+                        ESStateField.NET,
+                        s -> s.owner.attachedMount(),
+                        (s, v) -> s.owner.setAttachment(v, s.owner.attachedObjectName()))
+                .utf(
+                        "attachObject",
+                        ESStateField.NET,
+                        s -> s.owner.attachedObjectName(),
+                        (s, v) -> s.owner.setAttachment(s.owner.attachedMount(), v));
     }
 }

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import java.util.BitSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -173,6 +174,15 @@ public final class ESAnimParallel {
      *         await
      */
     public static int submit(List<ESComponent> work) {
+        return submit(work, null);
+    }
+
+    /**
+     * @param chained which items have to run after the one before them, on the same thread: an entity whose trees are
+     *                attached to one another evaluates them in order ({@code ESEntityRuntime.evaluatesInWaves}), so its
+     *                items are not split between slices. Null for none.
+     */
+    public static int submit(List<ESComponent> work, @Nullable BitSet chained) {
         int size = work.size();
         if (size == 0) {
             return 1;
@@ -191,14 +201,32 @@ public final class ESAnimParallel {
         // Contiguous slices, one per thread. Even by count rather than by cost — a subject at full
         // rate does three times the work of one being throttled — but they are interleaved in the
         // list by entity, not sorted by rate, so the imbalance averages out across a crowd.
-        Future<?>[] submitted = new Future<?>[slices];
-        for (int slice = 0; slice < slices; slice++) {
-            int from = size * slice / slices;
-            int to = size * (slice + 1) / slices;
-            submitted[slice] = workers.submit(() -> runRange(work, from, to));
+        int[] ends = new int[slices];
+        int count = 0;
+        int from = 0;
+        for (int slice = 0; slice < slices && from < size; slice++) {
+            int to = slice == slices - 1 ? size : Math.max(from, size * (slice + 1) / slices);
+            while (chained != null && to < size && chained.get(to)) {
+                to++;
+            }
+            if (from < to) {
+                ends[count++] = to;
+            }
+            from = to;
+        }
+        // one chain over everything: nothing to split
+        if (count <= 1) {
+            runRange(work, 0, size);
+            return 1;
+        }
+        Future<?>[] submitted = new Future<?>[count];
+        for (int slice = 0, start = 0; slice < count; start = ends[slice++]) {
+            int begin = start;
+            int end = ends[slice];
+            submitted[slice] = workers.submit(() -> runRange(work, begin, end));
         }
         inFlight = submitted;
-        return slices;
+        return count;
     }
 
     /**

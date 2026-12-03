@@ -438,10 +438,66 @@ public final class ESTransform implements ITransform, IConfigurable {
     /**
      * The space this object's local TRS is expressed in: where its parent hangs its children
      * ({@link ESObject#childSpace} — the parent's own matrix, or the end of a spring arm), or identity.
+     *
+     * <p>An object attached to another mount's object ({@link ESObject#attachTarget}) hangs from that one instead. The
+     * two trees' spaces differ only by their host scales ({@link PrefabInstance#hostToWorld} applies it innermost), so
+     * the target's matrix is carried over by their ratio, and what is drawn is the target's tree, the target, then the
+     * offset: the object takes the target's scale, as an attached component does in Unreal.
      */
     public Matrix4f parentSpace(Matrix4f dest) {
+        ESObject target = owner.attachTarget();
+        if (target != null) {
+            target.childSpace(dest);
+            PrefabInstance own = owner.tree();
+            PrefabInstance theirs = target.tree();
+            if (own != null && theirs != null) {
+                float ownScale = own.hostScale();
+                float ratio = ownScale > 1e-6f ? theirs.hostScale() / ownScale : 1f;
+                if (ratio != 1f) {
+                    dest.scaleLocal(ratio);
+                }
+            }
+            return dest;
+        }
         ESObject parent = owner.parent();
         return parent == null ? dest.identity() : parent.childSpace(dest);
+    }
+
+    /**
+     * Works the local TRS out again after {@link #parentSpace} changed under it (an attachment made or undone): each
+     * part kept as it was, worked out so the object stays at {@code worldBefore}, or reset onto the new parent.
+     */
+    void settle(
+            Matrix4f worldBefore,
+            @Nullable AttachmentRule location,
+            @Nullable AttachmentRule rotation,
+            @Nullable AttachmentRule scale) {
+        if (location == null) {
+            location = AttachmentRule.KEEP_RELATIVE;
+        }
+        if (rotation == null) {
+            rotation = AttachmentRule.KEEP_RELATIVE;
+        }
+        if (scale == null) {
+            scale = AttachmentRule.KEEP_RELATIVE;
+        }
+        Matrix4f local = AffineInverse.invert(parentSpace(new Matrix4f())).mul(worldBefore);
+        switch (location) {
+            case KEEP_WORLD -> local.getTranslation(localPosition);
+            case SNAP_TO_TARGET -> localPosition.zero();
+            default -> {}
+        }
+        switch (rotation) {
+            case KEEP_WORLD -> Rotations.of(local, localRotation).normalize();
+            case SNAP_TO_TARGET -> localRotation.identity();
+            default -> {}
+        }
+        switch (scale) {
+            case KEEP_WORLD -> local.getScale(localScale);
+            case SNAP_TO_TARGET -> localScale.set(1f);
+            default -> {}
+        }
+        owner.stateChanged();
     }
 
     /**

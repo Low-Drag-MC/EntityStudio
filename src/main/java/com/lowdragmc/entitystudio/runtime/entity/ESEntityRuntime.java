@@ -525,8 +525,10 @@ public final class ESEntityRuntime {
 
         // before the pump, so a mount that arrived this tick is running by the end of it
         int shape = shapeEpoch(mounts);
-        if (ticking.isStale(shape)) {
-            rebuildTicking(mounts, shape);
+        refreshWaves();
+        int tickOrder = shape * 31 + wavesKey;
+        if (ticking.isStale(tickOrder)) {
+            rebuildTicking(mounts, tickOrder);
         }
         // the slots too: Begin Play runs in a tree's first tick, and a remote call made there needs its slot. The
         // refresh a component's own table makes during the build (ScriptComponent.onEnable) comes before this runtime
@@ -826,15 +828,145 @@ public final class ESEntityRuntime {
      */
     private final ESUpdateList ticking = new ESUpdateList(ESUpdateList.Phase.TICK);
 
+    /** Declared mount order within a wave ({@link #refreshWaves}), so a tree is collected after what it is attached to. */
     private void rebuildTicking(ESMounts mounts, int shape) {
         ticking.begin(shape);
-        for (ESMount mount : mounts.mounts()) {
-            PrefabInstance instance = instances.get(mount.id());
-            if (instance != null) {
-                ticking.add(instance.root());
+        for (int wave = 0; wave <= deepestWave; wave++) {
+            for (ESMount mount : mounts.mounts()) {
+                PrefabInstance instance = instances.get(mount.id());
+                if (instance != null && waveOf(instance) == wave) {
+                    ticking.add(instance.root());
+                }
             }
         }
         ticking.end();
+    }
+
+    // ---- trees attached to other trees run after them (doc 76 §10.3) ----
+
+    /**
+     * Each tree's wave, by its index in {@link #instanceTrees}: 0 for a tree with nothing attached to another mount,
+     * otherwise one more than the deepest tree it is attached to. The frame pass and the tick go wave by wave, mount
+     * order within one, so a weapon whose rig hangs from the body's hand evaluates after the body has: what it reads of
+     * the body (its own rig root's place, the pose it follows) is this frame's. Unreal adds a tick prerequisite on the
+     * attach parent for the same reason ({@code USceneComponent::AttachToComponent}).
+     *
+     * <p>Two trees each attached to the other (the weapon on the body's hand, the body's other hand target on the
+     * weapon's foregrip) cannot both go second: they share a wave in mount order, the first reading the last frame's of
+     * the second; a third attached to either (a scope on the weapon) still comes after both.
+     */
+    private int[] waves = new int[0];
+
+    /** The deepest wave; 0 when no tree is attached to another, as on nearly every entity. */
+    private int deepestWave;
+
+    /** What {@link #waves} was worked out against: each tree's root, shape and attachments. */
+    private int wavesKey = Integer.MIN_VALUE;
+
+    /**
+     * Whether some tree of this entity is attached to another, so the frame's worker halves of this entity have to run
+     * one after another ({@code ESFrameDriver} keeps them on one thread, in order).
+     */
+    public boolean evaluatesInWaves() {
+        refreshWaves();
+        return deepestWave > 0;
+    }
+
+    private int waveOf(PrefabInstance tree) {
+        PrefabInstance[] trees = instanceTrees;
+        for (int i = 0; i < trees.length; i++) {
+            if (trees[i] == tree) {
+                return waves[i];
+            }
+        }
+        return 0;
+    }
+
+    /** A field read per tree when nothing changed: asked every frame. The walk is only for a change. */
+    private void refreshWaves() {
+        PrefabInstance[] trees = instanceTrees;
+        int key = 17;
+        for (PrefabInstance tree : trees) {
+            ESObject root = tree.root();
+            key = key * 31 + System.identityHashCode(root);
+            key = key * 31 + root.structureEpoch();
+            key = key * 31 + root.attachEpoch();
+        }
+        if (key == wavesKey && waves.length == trees.length) {
+            return;
+        }
+        wavesKey = key;
+        int count = trees.length;
+        boolean[][] attachedTo = new boolean[count][count];
+        boolean any = false;
+        for (int i = 0; i < count; i++) {
+            any |= collectAttachedTo(trees[i].root(), i, attachedTo[i]);
+        }
+        int[] wave = any ? wavesOf(attachedTo) : new int[count];
+        int deepest = 0;
+        for (int each : wave) {
+            deepest = Math.max(deepest, each);
+        }
+        waves = wave;
+        deepestWave = deepest;
+    }
+
+    /**
+     * Each tree's wave: one past the deepest of the trees it is attached to. Trees attached to each other both ways, at
+     * any distance, share a wave; anything attached to one of them comes after all of them.
+     *
+     * @param attachedTo {@code [i][j]}: some object of tree i is attached to an object of tree j
+     */
+    static int[] wavesOf(boolean[][] attachedTo) {
+        int count = attachedTo.length;
+        boolean[][] reach = new boolean[count][];
+        for (int i = 0; i < count; i++) {
+            reach[i] = attachedTo[i].clone();
+        }
+        for (int k = 0; k < count; k++) {
+            for (int i = 0; i < count; i++) {
+                if (reach[i][k]) {
+                    for (int j = 0; j < count; j++) {
+                        reach[i][j] |= reach[k][j];
+                    }
+                }
+            }
+        }
+        // the groups that reach each other, joined, leave no loop: waves stay under the count, so this settles
+        int[] wave = new int[count];
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (int i = 0; i < count; i++) {
+                for (int j = 0; j < count; j++) {
+                    int least = reach[i][j] && reach[j][i] ? wave[j] : attachedTo[i][j] ? wave[j] + 1 : 0;
+                    if (wave[i] < least) {
+                        wave[i] = least;
+                        grew = true;
+                    }
+                }
+            }
+        }
+        return wave;
+    }
+
+    private boolean collectAttachedTo(ESObject object, int self, boolean[] into) {
+        boolean any = false;
+        String mount = object.attachedMount();
+        if (!mount.isEmpty()) {
+            String[] ids = instanceIds;
+            for (int j = 0; j < ids.length; j++) {
+                if (j != self && ids[j].equals(mount)) {
+                    into[j] = true;
+                    any = true;
+                }
+            }
+        }
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            any |= collectAttachedTo(children.get(i), self, into);
+        }
+        return any;
     }
 
     /** Drops one tree, telling it first. Every removal path goes through here. */
@@ -850,6 +982,7 @@ public final class ESEntityRuntime {
     private void instancesChanged() {
         instanceIds = instances.keySet().toArray(EMPTY_IDS);
         instanceTrees = instances.values().toArray(NO_TREES);
+        wavesKey = Integer.MIN_VALUE;
     }
 
     private boolean releasingAll;
@@ -1277,7 +1410,8 @@ public final class ESEntityRuntime {
      * <p>Per mount, unlike {@link #sync}'s single list spanning mounts (a boss's mover before its wings' blueprint):
      * nothing has needed that of the frame pass, and a merged list would have to be rebuilt against the shape hash for
      * a pass that runs three times as often. {@code ESComponentType.frameOrder()} is honoured within each mount; making
-     * it span them is a change to this method alone.
+     * it span them is a change to this method alone. The mounts go in {@link #waves}: a tree attached to another after
+     * it.
      *
      * @param frameId   monotonic, from {@code ESFrameDriver}
      * @param ownerSeen whether this entity was drawn recently — see {@code ESComponentType.FrameVisibility}
@@ -1302,9 +1436,15 @@ public final class ESEntityRuntime {
         // once per entity per frame, before any mount reads it: the rate is the entity's, so two mounts on one boss
         // cannot evaluate on different frames
         updateRate.advance(frameId, deltaSeconds, ownerSeen, takeScreenRadiusSquared());
+        refreshWaves();
+        PrefabInstance[] trees = instanceTrees;
         int ran = 0;
-        for (PrefabInstance instance : instances.values()) {
-            ran += instance.updateFrame(deltaSeconds, ownerSeen, workers);
+        for (int wave = 0; wave <= deepestWave; wave++) {
+            for (int i = 0; i < trees.length; i++) {
+                if (waves[i] == wave) {
+                    ran += trees[i].updateFrame(deltaSeconds, ownerSeen, workers);
+                }
+            }
         }
         return ran;
     }
@@ -1317,9 +1457,15 @@ public final class ESEntityRuntime {
     private int updateFrameSkippedUnseen(int frameId, float deltaSeconds) {
         lastFrameSeen = true;
         updateRate.drawnAfterAll(frameId, deltaSeconds);
+        refreshWaves();
+        PrefabInstance[] trees = instanceTrees;
         int ran = 0;
-        for (PrefabInstance instance : instances.values()) {
-            ran += instance.updateFrameSkippedUnseen(deltaSeconds);
+        for (int wave = 0; wave <= deepestWave; wave++) {
+            for (int i = 0; i < trees.length; i++) {
+                if (waves[i] == wave) {
+                    ran += trees[i].updateFrameSkippedUnseen(deltaSeconds);
+                }
+            }
         }
         return ran;
     }

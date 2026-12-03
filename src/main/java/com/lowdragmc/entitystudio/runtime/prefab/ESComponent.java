@@ -581,7 +581,9 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * So:
      *
      * <ul>
-     *   <li>reading the world, the entity or another tree is safe: nothing writes them while this runs;</li>
+     *   <li>reading the world, the entity or another tree is safe: nothing writes them while this runs — except a tree
+     *       this one is attached to ({@link ESObject#attachTarget}), which is written first: such trees run in waves, on
+     *       one thread, the target's before this one's;</li>
      *   <li>writing anything outside this component's own tree is not — including lazily filling a shared cache, which
      *       is how this goes wrong without looking like it;</li>
      *   <li>anything that has to touch shared state belongs in {@link #updateFrame}, which is why the two are separate

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
@@ -128,6 +129,9 @@ public final class ESFrameDriver {
      */
     private static final List<ESComponent> WORKERS = new ArrayList<>();
 
+    /** Which of {@link #WORKERS} run after the one before them on the same thread — see {@link ESAnimParallel#submit}. */
+    private static final BitSet CHAINED = new BitSet();
+
     /**
      * Opens the frame: closes the previous one and measures how long this one is. Ahead of everything else on the
      * event, because the input evaluation ({@code ESClientInput}, at HIGH) times its triggers by this length and has
@@ -182,9 +186,15 @@ public final class ESFrameDriver {
         // updated at all, so this is the one place that sees them (no pose is being evaluated: awaited above)
         RigidBodySimulation.sweepIdle();
         WORKERS.clear();
+        CHAINED.clear();
         for (ESEntityRuntime handle : ESLevelRuntime.tracked(minecraft.level)) {
             boolean seen = now - handle.lastDrawnNanos() < ESEntityRuntime.SEEN_WINDOW_NANOS;
+            int first = WORKERS.size();
             handle.updateFrame(frame, deltaFor(handle.entity()), seen, parallel ? WORKERS : null);
+            if (parallel && WORKERS.size() - first > 1 && handle.evaluatesInWaves()) {
+                // its trees in waves, so its halves on one thread in the order they were collected
+                CHAINED.set(first + 1, WORKERS.size());
+            }
         }
         // the prefabs standing by themselves, in the order they were put up: a target actor follows the aim
         // before the reticle it put up after itself turns where it has just been moved
@@ -193,7 +203,7 @@ public final class ESFrameDriver {
         // terrain before anything reads a pose; whoever reads one first calls
         // ESAnimParallel.await(). See ESAnimParallel.submit for why letting it walk away is safe.
         if (parallel) {
-            ESAnimParallel.submit(WORKERS);
+            ESAnimParallel.submit(WORKERS, CHAINED);
         }
         StudioProfiler.endPass(started);
     }

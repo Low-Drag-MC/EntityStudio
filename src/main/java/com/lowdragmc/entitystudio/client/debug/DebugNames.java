@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
+import com.lowdragmc.entitystudio.runtime.prefab.AttachStatus;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -11,11 +12,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
+import net.minecraft.ChatFormatting;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -98,6 +102,27 @@ public final class DebugNames {
         String name = object.name().isEmpty() ? "(unnamed)" : object.name();
         ResourceLocation nested = nestedPrefab(object);
         return nested == null ? name : name + " ⟨" + PrefabLoader.displayName(nested) + "⟩";
+    }
+
+    /**
+     * Where an object attached to another mount hangs ({@link ESObject#attachTarget}): {@code  → body / grip_r}, and
+     * in yellow what went wrong when it is not on it. Empty for one that follows its own parent.
+     */
+    public static Component attachment(ESObject object) {
+        if (object.attachedMount().isEmpty()) {
+            return Component.empty();
+        }
+        AttachStatus status = object.attachStatus();
+        String target = object.attachedObjectName().isEmpty() ? "" : " / " + object.attachedObjectName();
+        MutableComponent line =
+                Component.literal("  → " + object.attachedMount() + target).withStyle(ChatFormatting.GRAY);
+        if (status != AttachStatus.ATTACHED) {
+            line.append(Component.literal("  "))
+                    .append(Component.translatable(
+                                    "es.debugger.attach." + status.name().toLowerCase(Locale.ROOT))
+                            .withStyle(ChatFormatting.YELLOW));
+        }
+        return line;
     }
 
     /**

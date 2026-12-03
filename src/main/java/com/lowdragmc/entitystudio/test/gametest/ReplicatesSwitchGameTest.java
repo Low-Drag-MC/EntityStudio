@@ -370,6 +370,44 @@ public final class ReplicatesSwitchGameTest {
         helper.succeed();
     }
 
+    /**
+     * What an object is attached to (doc 76 §10.3) goes with its place: the mount and the object, then taken off. The
+     * mount need not be on the copy for it to be told; it goes on when the mount comes.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anObjectSendsWhatItIsAttachedTo(GameTestHelper helper) {
+        Body server = wear(helper, new BlockPos(1, 2, 1), true);
+        Body copy = wear(helper, new BlockPos(4, 2, 1), true);
+        assertTrue(helper, "both wear it", server != null && copy != null);
+        try {
+            ESComponent slot = server.prop().replicatedState();
+            settle(server.entity());
+
+            server.prop().setAttachment("body", "hand_r");
+            publish(server.entity());
+            assertEq(
+                    helper,
+                    "⭐ the attachment alone",
+                    bit(slot, "attachMount") | bit(slot, "attachObject"),
+                    queuedMask(server.entity(), slot));
+            deliver(ESStateSync.queued(server.entity()), false, copy.entity());
+            assertEq(helper, "⭐ the copy's mount", "body", copy.prop().attachedMount());
+            assertEq(helper, "⭐ and object", "hand_r", copy.prop().attachedObjectName());
+            ESStateSync.flush(server.entity().level());
+
+            server.prop().setAttachment("", "");
+            publish(server.entity());
+            deliver(ESStateSync.queued(server.entity()), false, copy.entity());
+            assertEq(helper, "⭐ taken off on the copy too", "", copy.prop().attachedMount());
+            assertEq(helper, "with its object", "", copy.prop().attachedObjectName());
+        } finally {
+            server.discard();
+            copy.discard();
+        }
+        helper.succeed();
+    }
+
     /** A client arriving after the server changed everything is told all of it at once. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

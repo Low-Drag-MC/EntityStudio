@@ -397,11 +397,14 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
     }
 
     /**
-     * Whether an object, or anything under it, has a component with a debugger. Pruned by
-     * {@link ESObject#hasComponentsInSubtree()} first: a chain of bones answers "nothing here" from one boolean, so a
-     * skeleton costs nothing.
+     * Whether an object, or anything under it, has a component with a debugger — or is itself attached to another
+     * mount, which its row says. Pruned by {@link ESObject#hasComponentsInSubtree()} first: a chain of bones answers
+     * "nothing here" from one boolean, so a skeleton costs nothing.
      */
     public static boolean leadsToDebugger(ESObject object) {
+        if (!object.attachedMount().isEmpty()) {
+            return true;
+        }
         if (!object.hasComponentsInSubtree()) {
             return false;
         }
