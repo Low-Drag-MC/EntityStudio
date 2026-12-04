@@ -126,6 +126,7 @@ public final class ExampleCommands {
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("weapon").executes(context -> install(context.getSource(), Which.WEAPON)))
+                .then(createLiteral("blade").executes(context -> install(context.getSource(), Which.BLADE)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
                 .then(createLiteral("cloth").executes(context -> install(context.getSource(), Which.CLOTH)))
@@ -244,6 +245,11 @@ public final class ExampleCommands {
          */
         WEAPON,
         /**
+         * A blade animated in Blender on one armature with the built-in player, bending as the body swings it — see
+         * {@link BladeWeaponExample}. Built from two exports in the library's {@code sources/} folder.
+         */
+        BLADE,
+        /**
          * A HUD showing a number only the server counts, sent to the wearer's client alone — see
          * {@link ReplicationExample}. Worn on a mount of its own, as the HUDs are.
          */
@@ -321,6 +327,10 @@ public final class ExampleCommands {
             }
             if (which == Which.WEAPON) {
                 weapon(source);
+                return 1;
+            }
+            if (which == Which.BLADE) {
+                blade(source);
                 return 1;
             }
             if (which == Which.REPLICATION) {
@@ -757,6 +767,34 @@ public final class ExampleCommands {
                 "the crosshair and the frame are UI templates: open {n:" + built.crosshair() + "} or {n:"
                         + built.frame() + "} from the {n:Resources} panel, change them, save, and the screen follows");
         point(source, "take it off: {c:/es unmount @s " + HUDExample.MOUNT + "}");
+    }
+
+    /** Builds {@link BladeWeaponExample} and says how to wear it beside the built-in player. */
+    private static void blade(CommandSourceStack source) {
+        var built = BladeWeaponExample.install("Blade");
+        String mount = BladeWeaponExample.MOUNT;
+        say(
+                source,
+                "built {n:" + built.prefab() + "} from {n:" + BladeWeaponExample.BLADE_FILE + "} and {n:"
+                        + BladeWeaponExample.SLASH_FILE + "}");
+        point(
+                source,
+                "wear the built-in player, unless you already do: {c:/es mount @s " + PlayerPrefab.ID_STRING + "}");
+        point(source, "then the blade beside it: {c:/es mount @s " + mount + " " + built.prefab() + " additive}");
+        point(
+                source,
+                "or open it in the editor and press Play: its Pre-mounts put the built-in player on first, and it on "
+                        + mount);
+        say(source, "then, in third person ({k:F5}):");
+        point(
+                source,
+                "the blade is in the right hand: its rig is attached to the body's, and its {n:Follow Pose} takes the "
+                        + "body's bones");
+        point(
+                source,
+                "{k:R}: the slash, one montage on the body. The arm swings, the blade bends back and whips through: "
+                        + "its own bones take the montage's tracks for them. The blade plays nothing itself");
+        point(source, "take it off with {c:/es unmount @s " + mount + "}");
     }
 
     /** Builds {@link ComposableWeaponExample} and says how to wear it beside the built-in player. */
