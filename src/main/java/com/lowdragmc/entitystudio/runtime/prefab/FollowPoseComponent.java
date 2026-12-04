@@ -199,6 +199,12 @@ public class FollowPoseComponent extends PoseSourceComponent {
         return findLeader();
     }
 
+    /** The leader the last frame or tick took the pose from, without looking for it again: what a mesh draws by. */
+    @Nullable
+    PoseSourceComponent frameLeader() {
+        return frameLeader;
+    }
+
     @Nullable
     private PoseSourceComponent findLeader() {
         PoseSourceComponent set = leaderOverride;

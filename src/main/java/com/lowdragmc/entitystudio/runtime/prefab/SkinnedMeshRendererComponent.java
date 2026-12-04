@@ -19,6 +19,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,12 +110,43 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * body drawn again for first person, which would otherwise fill the camera. Each takes the bones below it along,
      * and the vertices they carry shrink to the point the bone stands at. Nothing changes in third person.
      *
-     * @implNote Unreal's {@code USkinnedMeshComponent::HideBoneByName}, which scales the bone to zero; there it is
-     *           called at run time, here it is a setting of the mesh, as the head of a body does not move.
+     * @implNote Hidden as Unreal's {@code USkinnedMeshComponent::HideBoneByName} hides, which scales the bone to zero;
+     *           a setting of the mesh here, as the head of a body does not move. The run-time call is
+     *           {@link #hideBoneByName}.
      */
     @Configurable(name = "es.renderer.hidden_in_first_person", tips = "es.renderer.hidden_in_first_person.tips")
     @ConfigList(canReorder = false)
     private List<ESObjectRef> hiddenInFirstPerson = new ArrayList<>();
+
+    /** Bones hidden from a script ({@link #hideBoneByName}), by name. */
+    private final transient Set<String> hiddenBones = new HashSet<>();
+
+    /** Material slots hidden from a script ({@link #showMaterialSection}), a bit a slot. */
+    private transient long hiddenMaterials;
+
+    /** Moves whenever any mesh's {@link #hiddenBones} do, so a follower knows to gather its leader's again. */
+    private static volatile int hiddenBonesGeneration;
+
+    /**
+     * A follower's leader's meshes' hidden bones, as gathered from {@link #gatheredFrom} at {@link #gatheredAt} and
+     * that tree's shape {@link #gatheredShape}.
+     */
+    private final transient Set<String> gathered = new HashSet<>();
+
+    @Nullable
+    private transient PoseSourceComponent gatheredFrom;
+
+    private transient int gatheredAt = -1;
+    private transient int gatheredShape = -1;
+
+    /** {@link #poseSource()} as last found, in {@link #sourceFoundIn} at its shape {@link #sourceFoundAt}. */
+    @Nullable
+    private transient PoseSourceComponent sourceFound;
+
+    @Nullable
+    private transient ESObject sourceFoundIn;
+
+    private transient int sourceFoundAt = -1;
 
     /**
      * The cloth this mesh wears (doc 72 §4.2): which part of it is cloth and how it moves. Only a cloth made for this
@@ -299,18 +331,19 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      */
     @Nullable
     public Matrix4f[] boneMatrices() {
-        return boneMatrices(false);
+        return posedBoneMatrices();
     }
 
     /**
-     * As {@link #boneMatrices()}, and seen from inside the body when {@code firstPerson}: the bones in
-     * {@link #hiddenInFirstPerson}, and those below them, collapsed to a point.
+     * As {@link #boneMatrices()}, as drawn: the bones hidden by name ({@link #hideBoneByName}) and those below them
+     * collapsed to a point, and, seen from inside the body when {@code firstPerson}, the bones in
+     * {@link #hiddenInFirstPerson} too.
      */
     @Nullable
     public Matrix4f[] boneMatrices(boolean firstPerson) {
         Matrix4f[] matrices = posedBoneMatrices();
-        if (matrices != null && firstPerson && !hiddenInFirstPerson.isEmpty()) {
-            collapseHidden();
+        if (matrices != null) {
+            collapseHidden(firstPerson);
         }
         return matrices;
     }
@@ -319,27 +352,222 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return hiddenInFirstPerson;
     }
 
+    // ---- hiding bones and material sections ----
+
     /**
-     * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a
-     * hidden head takes its jaw and eyes to one point rather than each to its own.
+     * Hides a bone and every bone below it: the vertices they carry shrink to the point the bone stands at, in every
+     * view, until it is shown again. Only the drawing changes: hits, bounds and cloth still see the pose. Not saved and
+     * not replicated: each side hides what it is told to. A mesh whose rig follows another's pose shows what the
+     * leader's meshes hide, and this does nothing on it.
+     *
+     * @param boneName       the bone, by name; nothing happens for a name this mesh's rig does not have
+     * @param physBodyOption what becomes of the physics bodies at and under the bone
+     * @implNote Unreal's {@code USkinnedMeshComponent::HideBoneByName}: the bone scaled to zero, no count kept, so one
+     *     Un Hide shows what any number of Hides hid. Terminate is {@code USkeletalMeshComponent::HideBone}'s
+     *     {@code TermBodiesBelow}, on the pose source driving this mesh.
      */
-    private void collapseHidden() {
-        ESObject root = owner.root();
-        Set<ESObject> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (ESObjectRef ref : hiddenInFirstPerson) {
-            ESObject bone = ref == null ? null : ref.resolve(root);
-            if (bone != null) {
-                hidden.add(bone);
-            }
-        }
-        if (hidden.isEmpty()) {
+    @ScriptCallable(category = "es_rendering", keywords = "hide bone")
+    public void hideBoneByName(String boneName, PhysBodyOp physBodyOption) {
+        if (owner == null || follows() || rigBone(boneName) == null) {
             return;
         }
+        if (hiddenBones.add(boneName)) {
+            hiddenBonesGeneration++;
+        }
+        if (physBodyOption == PhysBodyOp.TERM) {
+            PoseSourceComponent source = poseSource();
+            if (source != null) {
+                source.termBodiesBelow(boneName);
+            }
+        }
+    }
+
+    /**
+     * Shows a bone hidden by Hide Bone By Name again, with those below it that are not hidden themselves. A bone under
+     * another hidden one stays hidden with it. The physics bodies a hide terminated stay gone.
+     *
+     * @param boneName the bone, by name
+     * @implNote Unreal's {@code USkinnedMeshComponent::UnHideBoneByName}.
+     */
+    @ScriptCallable(category = "es_rendering", keywords = "show bone")
+    public void unHideBoneByName(String boneName) {
+        if (owner == null || follows()) {
+            return;
+        }
+        if (hiddenBones.remove(boneName)) {
+            hiddenBonesGeneration++;
+        }
+    }
+
+    /**
+     * Whether a bone is hidden, by itself or with one above it; for a mesh following another rig's pose, by the
+     * leader's meshes.
+     *
+     * @param boneName the bone, by name
+     * @return hidden; false for a name this mesh's rig does not have
+     * @implNote Unreal's {@code USkinnedMeshComponent::IsBoneHiddenByName}.
+     */
+    @ScriptCallable(category = "es_rendering", pure = true)
+    public boolean isBoneHiddenByName(String boneName) {
+        if (owner == null) {
+            return false;
+        }
+        ESObject bone = rigBone(boneName);
+        if (bone == null) {
+            return false;
+        }
+        Set<String> names = hiddenBonesNow();
+        if (names.isEmpty()) {
+            return false;
+        }
+        ESObject rig = rigRoot();
+        for (ESObject object = bone; object != null; object = object.parent()) {
+            if (names.contains(object.name())) {
+                return true;
+            }
+            if (object == rig) {
+                break;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Shows or hides every part of the mesh drawn with one material slot, as drawn by this renderer only. Not saved and
+     * not replicated. Slots past the 64th are always shown.
+     *
+     * @param materialId the material slot, from 0
+     * @param show       show it, or hide it
+     * @implNote Unreal's {@code USkinnedMeshComponent::ShowMaterialSection}, which hides by material too. Its Section
+     *     Index and LOD Index only route the slot through a LOD's material map; a mesh here has no LODs.
+     */
+    @ScriptCallable(category = "es_rendering")
+    public void showMaterialSection(int materialId, boolean show) {
+        if (materialId < 0 || materialId >= Long.SIZE) {
+            return;
+        }
+        hiddenMaterials = show ? hiddenMaterials & ~(1L << materialId) : hiddenMaterials | (1L << materialId);
+    }
+
+    /**
+     * Shows every material slot Show Material Section hid.
+     *
+     * @implNote Unreal's {@code USkinnedMeshComponent::ShowAllMaterialSections}, without its LOD Index.
+     */
+    @ScriptCallable(category = "es_rendering")
+    public void showAllMaterialSections() {
+        hiddenMaterials = 0L;
+    }
+
+    /**
+     * Whether the parts drawn with a material slot are shown, as Show Material Section left them.
+     *
+     * @param materialId the material slot, from 0
+     * @return shown
+     * @implNote Unreal's {@code USkinnedMeshComponent::IsMaterialSectionShown}, without its LOD Index.
+     */
+    @ScriptCallable(category = "es_rendering", pure = true)
+    public boolean isMaterialSectionShown(int materialId) {
+        return materialId < 0 || materialId >= Long.SIZE || (hiddenMaterials & (1L << materialId)) == 0;
+    }
+
+    /** Whether this mesh's rig follows another's pose now, so its bones show what the leader's meshes hide. */
+    private boolean follows() {
+        return poseSource() instanceof FollowPoseComponent follower && follower.getLeaderPoseComponent() != null;
+    }
+
+    /**
+     * The pose source driving this mesh: its tree's, as the tree's bounds and cloth take it — not its bones' binding,
+     * which a source with nothing to play lets go. Looked for again only when the tree's shape changes.
+     */
+    @Nullable
+    private PoseSourceComponent poseSource() {
+        ESObject root = owner.root();
+        int shape = root.structureEpoch();
+        if (root != sourceFoundIn || shape != sourceFoundAt) {
+            sourceFoundIn = root;
+            sourceFoundAt = shape;
+            sourceFound = root.getComponentInChildren(PoseSourceComponent.class);
+        }
+        return sourceFound;
+    }
+
+    /** Where this mesh's bones are looked up by name: its {@link #rootBone}, else its whole tree. */
+    private ESObject rigRoot() {
+        ESObject root = owner.root();
+        ESObject rig = rootBone.resolve(root);
+        return rig != null ? rig : root;
+    }
+
+    @Nullable
+    private ESObject rigBone(String boneName) {
+        return boneName == null || boneName.isEmpty() ? null : rigRoot().findByName(boneName);
+    }
+
+    /**
+     * The bone names hidden on this mesh now: its own, or, while its rig follows another's pose, those its leader's
+     * meshes hide — gathered again only when the leader, its tree's shape or anyone's hidden bones change.
+     */
+    private Set<String> hiddenBonesNow() {
+        PoseSourceComponent leader =
+                poseSource() instanceof FollowPoseComponent follower ? follower.frameLeader() : null;
+        ESObject leaderTree =
+                leader == null || leader.owner() == null ? null : leader.owner().root();
+        if (leaderTree == null) {
+            gatheredFrom = null;
+            return hiddenBones;
+        }
+        int generation = hiddenBonesGeneration;
+        int shape = leaderTree.structureEpoch();
+        if (leader != gatheredFrom || generation != gatheredAt || shape != gatheredShape) {
+            gatheredFrom = leader;
+            gatheredAt = generation;
+            gatheredShape = shape;
+            gathered.clear();
+            for (SkinnedMeshRendererComponent mesh :
+                    leaderTree.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>())) {
+                if (!mesh.hiddenBones.isEmpty() && mesh.owner() != null && mesh.poseSource() == leader) {
+                    gathered.addAll(mesh.hiddenBones);
+                }
+            }
+        }
+        return gathered;
+    }
+
+    /**
+     * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a
+     * hidden head takes its jaw and eyes to one point rather than each to its own. Hidden by name only as far up as
+     * the rig: a name above it is not a bone of this mesh.
+     */
+    private void collapseHidden(boolean firstPerson) {
+        Set<String> byName = hiddenBonesNow();
+        boolean inside = firstPerson && !hiddenInFirstPerson.isEmpty();
+        if (byName.isEmpty() && !inside) {
+            return;
+        }
+        ESObject root = owner.root();
+        Set<ESObject> hidden = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (inside) {
+            for (ESObjectRef ref : hiddenInFirstPerson) {
+                ESObject bone = ref == null ? null : ref.resolve(root);
+                if (bone != null) {
+                    hidden.add(bone);
+                }
+            }
+        }
+        if (hidden.isEmpty() && byName.isEmpty()) {
+            return;
+        }
+        ESObject rig = byName.isEmpty() ? null : rigRoot();
         for (int i = 0; i < resolved.length; i++) {
             ESObject highest = null;
+            boolean inRig = rig != null;
             for (ESObject object = resolved[i]; object != null; object = object.parent()) {
-                if (hidden.contains(object)) {
+                if (hidden.contains(object) || (inRig && byName.contains(object.name()))) {
                     highest = object;
+                }
+                if (object == rig) {
+                    inRig = false;
                 }
             }
             if (highest != null) {

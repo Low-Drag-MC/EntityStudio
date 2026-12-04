@@ -9846,6 +9846,8 @@
   "com.lowdragmc.entitystudio.runtime.prefab.AttachmentRule.SNAP_TO_TARGET": "Snap to Target",
   "com.lowdragmc.entitystudio.runtime.prefab.DetachmentRule.KEEP_RELATIVE": "Keep Relative",
   "com.lowdragmc.entitystudio.runtime.prefab.DetachmentRule.KEEP_WORLD": "Keep World",
+  "com.lowdragmc.entitystudio.runtime.prefab.PhysBodyOp.NONE": "None",
+  "com.lowdragmc.entitystudio.runtime.prefab.PhysBodyOp.TERM": "Terminate",
   "com.lowdragmc.entitystudio.core.physics.SpringSetting$Mode.FREQUENCY": "Frequency and Damping Ratio",
   "com.lowdragmc.entitystudio.core.physics.SpringSetting$Mode.PHYSICAL": "Stiffness and Damping",
   "com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent$Falloff.CONSTANT": "Constant",

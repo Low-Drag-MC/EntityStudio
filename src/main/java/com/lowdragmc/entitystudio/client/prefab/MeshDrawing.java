@@ -218,14 +218,15 @@ public final class MeshDrawing {
             if (s == simulatedOnly) {
                 continue;
             }
-            if (!renderer.isSectionShown(s)) {
+            SubMesh submesh = mesh.submesh(s);
+            if (!renderer.isSectionShown(s)
+                    || (skinnedRenderer != null && !skinnedRenderer.isMaterialSectionShown(submesh.materialSlot()))) {
                 if (tellsCloth) {
                     tellsCloth = false;
                     worn.noteDrawn();
                 }
                 continue;
             }
-            SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             Material slotMaterial = renderer.materialForSlot(submesh.materialSlot());
             List<DrawMaterial> passes =
