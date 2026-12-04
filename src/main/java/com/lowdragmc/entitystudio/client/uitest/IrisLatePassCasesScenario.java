@@ -35,10 +35,10 @@ import org.joml.Matrix4f;
  *   <li>The first-person hand. A pack whose own passes would misread what the late pass leaves in its target has the
  *       late layer laid over its finished frame instead, after the hand: a graph behind the hand may come out over it.
  *       A big sphere wearing a graph stands behind the hand; where the hand is, none of its colour may come through.</li>
- *   <li>A morphed mesh, which the pack's programs cannot take: ours draw it, after the pack. Drawn anywhere else, the
- *       pack's lock on the masks leaves nothing of it on screen.</li>
- *   <li>Under water. The late pass tests against the pack's depth once the water has written its own, so a graph under
- *       the surface may not be drawn at all. An es:lit sphere beside it, drawn by the pack, is the control.</li>
+ *   <li>A morphed mesh in es:lit: its own copy of the deformed vertices, drawn by the pack's program like the rest of
+ *       the level, grown on screen as its weight says, and not in the late pass.</li>
+ *   <li>Under water, an es:lit sphere and the morphed one are both seen through the surface. A graph is not: the late
+ *       pass tests against the pack's depth once the water has written its own (doc 77 §8.4, accepted).</li>
  * </ul>
  *
  * <pre>
@@ -55,7 +55,6 @@ public class IrisLatePassCasesScenario implements UIScenario {
     private static final String CHECKER = "es_uitest:iris_late_checker";
 
     private static final String BACKDROP = "Backdrop";
-    private static final String UNDER_GRAPH = "UnderGraph";
     private static final String UNDER_LIT = "UnderLit";
     private static final String MORPHED = "Morphed";
     private static final String GROW = "Grow";
@@ -66,7 +65,8 @@ public class IrisLatePassCasesScenario implements UIScenario {
     private static final String NO_SPHERE = "es.iris_late_cases.no_sphere";
     private static final String NEITHER = "es.iris_late_cases.neither";
     private static final String BOTH = "es.iris_late_cases.both";
-    private static final String NO_GRAPH = "es.iris_late_cases.no_graph";
+    private static final String NO_MORPHED = "es.iris_late_cases.no_morphed";
+    private static final String PLAIN = "es.iris_late_cases.plain";
     private static final String GROWN = "es.iris_late_cases.grown";
     private static final String GROWN_LATE = "es.iris_late_cases.grown_late";
 
@@ -100,8 +100,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
         PackScenes.requirePack(s);
 
         s.step(
-                "register a checker graph; a big sphere wearing it, two small ones, one graph, one es:lit, and a morphed"
-                        + " one",
+                "register a checker graph; a big sphere wearing it, a small es:lit one, and a morphed es:lit one",
                 ctx -> {
                     ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
                     PackScenes.registerSolidTexture(WHITE, 0xFF_FF_FF_FF);
@@ -126,11 +125,10 @@ public class IrisLatePassCasesScenario implements UIScenario {
                                                     TextureBinding.of(new GameTextureSource(WHITE, false)))));
                     ESObject root = new ESObject("LateCases");
                     sphere(root, BACKDROP, 0f, BACKDROP_SCALE, mesh, checker);
-                    sphere(root, UNDER_GRAPH, 1.5f, 1f, mesh, checker);
                     sphere(root, UNDER_LIT, -1.5f, 1f, mesh, lit);
                     String grown =
                             ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "LateMorphed", morphedSphere());
-                    sphere(root, MORPHED, 0f, 1f, grown, lit);
+                    sphere(root, MORPHED, 1.5f, 1f, grown, lit);
                     ctx.put(PREFAB, EsFixtures.writePrefab("LateCases", root));
                 });
 
@@ -154,7 +152,6 @@ public class IrisLatePassCasesScenario implements UIScenario {
                 .timeoutMs(20_000)
                 .waitUntil("it reaches the client", ctx -> PackScenes.renderer(ctx, BACKDROP) != null)
                 .step("only the big sphere, casting no shadow on the hand; the hand drawn, as a player has it", ctx -> {
-                    PackScenes.visible(ctx, UNDER_GRAPH, false);
                     PackScenes.visible(ctx, UNDER_LIT, false);
                     PackScenes.visible(ctx, MORPHED, false);
                     PackScenes.renderer(ctx, BACKDROP).setCastShadow(false);
@@ -199,25 +196,28 @@ public class IrisLatePassCasesScenario implements UIScenario {
     }
 
     private static void morphed(ScenarioBuilder s) {
-        s.step("only the morphed sphere, grown; the GUI and the hand hidden", ctx -> {
+        s.step("only the morphed sphere, as authored; the GUI and the hand hidden", ctx -> {
             PackScenes.visible(ctx, BACKDROP, false);
             PackScenes.visible(ctx, MORPHED, true);
-            PackScenes.renderer(ctx, MORPHED).setMorphWeight(GROW, 1f);
             ctx.mc().options.hideGui = true;
         });
         PackScenes.waitUntilStill(s, "the morphed sphere")
-                .step("photograph it, and count the late draws", ctx -> {
+                .step("photograph it", ctx -> ctx.put(PLAIN, EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "grow it", ctx -> PackScenes.renderer(ctx, MORPHED).setMorphWeight(GROW, 1f))
+                .step("photograph it grown, and count the late draws", ctx -> {
                     ctx.put(GROWN, EsUiTest.screenSnapshot());
                     ctx.put(GROWN_LATE, LatePass.drawsLastFrame());
                 })
                 .screenshot("15_morphed");
         PackScenes.change(s, "it away", ctx -> PackScenes.visible(ctx, MORPHED, false))
-                .check("a morphed mesh is drawn by our program after the pack", ctx -> {
-                    int covered = PackScenes.count(
-                            PackScenes.mask(ctx, ctx.get(GROWN), EsUiTest.screenSnapshot(), MORPHED, RADIUS + 0.2));
+                .check("a morphed mesh is drawn by the pack, as it is deformed", ctx -> {
+                    int[] none = EsUiTest.screenSnapshot();
+                    int plain = PackScenes.count(PackScenes.mask(ctx, ctx.get(PLAIN), none, MORPHED, RADIUS + 0.2));
+                    int grown = PackScenes.count(PackScenes.mask(ctx, ctx.get(GROWN), none, MORPHED, RADIUS + 0.2));
                     int late = ctx.get(GROWN_LATE);
-                    ctx.log("the morphed sphere covers " + covered + " pixels; late draws " + late);
-                    return covered > 1000 && late >= 1;
+                    ctx.log("the sphere covers " + plain + " pixels, grown " + grown + "; late draws " + late);
+                    // 0.2 further out on a radius of 0.85 covers half as much again
+                    return plain > 1000 && grown > plain * 1.3 && late == 0;
                 });
     }
 
@@ -249,9 +249,9 @@ public class IrisLatePassCasesScenario implements UIScenario {
 
     private static void underWater(ScenarioBuilder s) {
         s.setGameMode(GameType.SPECTATOR)
-                .step("the big sphere away, the two small ones back; the GUI hidden again", ctx -> {
+                .step("the es:lit sphere and the grown one; the GUI hidden again", ctx -> {
                     PackScenes.visible(ctx, BACKDROP, false);
-                    PackScenes.visible(ctx, UNDER_GRAPH, true);
+                    PackScenes.visible(ctx, MORPHED, true);
                     PackScenes.visible(ctx, UNDER_LIT, true);
                     ctx.mc().options.hideGui = true;
                 })
@@ -264,21 +264,21 @@ public class IrisLatePassCasesScenario implements UIScenario {
         PackScenes.waitUntilStill(s, "the pool")
                 .step("photograph both under the water", ctx -> ctx.put(BOTH, EsUiTest.screenSnapshot()))
                 .screenshot("20_under_water");
-        PackScenes.change(s, "the graph one away", ctx -> PackScenes.visible(ctx, UNDER_GRAPH, false))
-                .step("photograph without it", ctx -> ctx.put(NO_GRAPH, EsUiTest.screenSnapshot()));
-        PackScenes.change(s, "it back, the es:lit one away", ctx -> {
-                    PackScenes.visible(ctx, UNDER_GRAPH, true);
+        PackScenes.change(s, "the grown one away", ctx -> PackScenes.visible(ctx, MORPHED, false))
+                .step("photograph without it", ctx -> ctx.put(NO_MORPHED, EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "it back, the other away", ctx -> {
+                    PackScenes.visible(ctx, MORPHED, true);
                     PackScenes.visible(ctx, UNDER_LIT, false);
                 })
-                .check("the graph under the water is drawn as the es:lit one beside it is", ctx -> {
+                .check("both are seen through the water", ctx -> {
                     int[] both = ctx.get(BOTH);
-                    int graph = PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_GRAPH), UNDER_GRAPH, RADIUS));
+                    int morphed =
+                            PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_MORPHED), MORPHED, RADIUS + 0.2));
                     int lit =
                             PackScenes.count(PackScenes.mask(ctx, both, EsUiTest.screenSnapshot(), UNDER_LIT, RADIUS));
                     PackScenes.visible(ctx, UNDER_LIT, true);
-                    ctx.log("under the water, the graph sphere covers " + graph + " pixels, the es:lit one " + lit);
-                    ctx.require("the es:lit one is seen through the water", lit > 1000);
-                    return graph > lit / 2;
+                    ctx.log("under the water, the es:lit sphere covers " + lit + " pixels, the grown one " + morphed);
+                    return lit > 1000 && morphed > 1000;
                 });
     }
 

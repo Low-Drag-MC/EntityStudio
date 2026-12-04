@@ -35,6 +35,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -304,8 +305,8 @@ public final class ShaderGraphGameTest {
     }
 
     /**
-     * A graph registered in code is a graph asset: saved as one, read back as one, declaring the same. Not its
-     * variables' tooltips: LDLib2 does not save those (doc 77 §8.1).
+     * A graph registered in code is a graph asset: saved as one, read back as one, declaring the same, its variables'
+     * descriptions with it. Tooltips set in code are not saved; a description is (doc 77 §8.4).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -313,7 +314,16 @@ public final class ShaderGraphGameTest {
         ESShaderGraph graph = emptyGraph();
         ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
         VariableDeclarationModelBase intensity = exposed(graph, "Intensity", TypeHandles.FLOAT, 0.75f);
-        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, intensity));
+        intensity.setDescription("How strong the glow is\n\nzero for none");
+        PortModel reading = read(graph, intensity);
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", reading);
+        assertEq(
+                helper,
+                "a node reading it shows it under the name on hover",
+                List.of("Intensity", "How strong the glow is", "", "zero for none"),
+                reading.getNodeModel().getTitleTooltips().asList().stream()
+                        .map(Component::getString)
+                        .toList());
         // a colour too: read back, its type handle is a new object, and a colour has to stay a colour
         VariableDeclarationModelBase accent = exposed(graph, "Accent", TypeHandles.COLOR, 0xFF336699);
         wire(graph, addBlock(graph, fragment, FragmentBaseColorBlock.class), "color", read(graph, accent));
@@ -329,6 +339,11 @@ public final class ShaderGraphGameTest {
             ShaderDescription back =
                     GraphShader.compile(id, (ESShaderGraph) read).description();
             assertEq(helper, "with the same parameters", built.params(), back.params());
+            assertEq(
+                    helper,
+                    "the description is the parameter's tip, line by line",
+                    "How strong the glow is\n\nzero for none",
+                    back.param("Intensity").tip());
             assertEq(helper, "and the same state", built.defaults(), back.defaults());
             assertEq(helper, "and depth", built.depthWrite(), back.depthWrite());
         } finally {

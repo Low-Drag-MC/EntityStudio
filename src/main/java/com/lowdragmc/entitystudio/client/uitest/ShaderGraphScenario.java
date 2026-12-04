@@ -74,6 +74,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
@@ -99,6 +100,8 @@ import org.joml.Vector4f;
  *   <li><b>A graph registered again</b> under the same id is what its materials draw from then on.</li>
  *   <li><b>And so on a vanilla body</b>: the same props worn by an armor stand, which vanilla's hooks draw one at a time
  *       and without saying which pass they are in.</li>
+ *   <li><b>And in the editor's viewport</b>, drawn after the level into a rectangle of the screen: the sphere reading
+ *       the scene reads the viewport's.</li>
  * </ul>
  */
 @LDLRegisterClient(
@@ -132,6 +135,9 @@ public class ShaderGraphScenario implements UIScenario {
 
     private static final String PREFAB = "es.shader_graph.prefab";
     private static final String CHECKER_MATERIAL = "es.shader_graph.checker_material";
+    private static final String SEE_THROUGH_MATERIAL = "es.shader_graph.see_through_material";
+    private static final String SPHERE_MESH = "es.shader_graph.sphere_mesh";
+    private static final String IN_EDITOR = "es.shader_graph.in_editor";
     private static final String ORIGIN = "es.shader_graph.origin";
     private static final String SPAWN_FROM = "es.shader_graph.spawn_from";
     private static final String SUBJECT_AT = "es.shader_graph.subject_at";
@@ -197,6 +203,68 @@ public class ShaderGraphScenario implements UIScenario {
         vanillaHost(s);
         characters(s);
         EsUiTest.clearSubjects(s);
+        editorViewport(s);
+    }
+
+    /**
+     * In the editor's viewport, drawn after the level into a rectangle of the screen: the sphere reading the scene reads
+     * the viewport, a checker behind it, against the same viewport without it.
+     */
+    private static void editorViewport(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
+        s.settleMs(600)
+                .step("a checker before the viewport's camera, and before it the sphere reading the scene", ctx -> {
+                    var camera =
+                            EsUiTest.prefab(ctx).sceneView.sceneEditor.scene.getRenderer();
+                    ctx.require("the viewport has a camera", camera != null);
+                    Vector3f at = new Vector3f(camera.getLookAt());
+                    Vector3f away = new Vector3f(at).sub(camera.getEyePos()).normalize();
+                    ESObject root = EsUiTest.editor(ctx).prefabRoot();
+                    ctx.require("the project has a root", root != null);
+                    ESObject backdrop = new ESObject("Backdrop");
+                    backdrop.transform()
+                            .localPosition(new Vector3f(away).mul(3f).add(at));
+                    backdrop.transform().localScale(3f, 3f, 3f);
+                    MeshRendererComponent behind = backdrop.addComponent(new MeshRendererComponent());
+                    behind.setMeshName(ctx.get(SPHERE_MESH));
+                    behind.setMaterials(new String[] {ctx.get(CHECKER_MATERIAL)});
+                    root.addChild(backdrop);
+                    ESObject reader = new ESObject(SEE_THROUGH_SPHERE);
+                    reader.transform().localPosition(at);
+                    MeshRendererComponent front = reader.addComponent(new MeshRendererComponent());
+                    front.setMeshName(ctx.get(SPHERE_MESH));
+                    front.setMaterials(new String[] {ctx.get(SEE_THROUGH_MATERIAL)});
+                    reader.setVisible(false);
+                    root.addChild(reader);
+                    ctx.put(IN_EDITOR, reader);
+                });
+        s.settleMs(800)
+                .step(
+                        "photograph the viewport without it",
+                        ctx -> ctx.put(WITHOUT, EsUiTest.pixelSnapshot(EsUiTest.prefab(ctx).sceneView)))
+                .step("show it", ctx -> ctx.<ESObject>get(IN_EDITOR).setVisible(true))
+                .settleMs(400)
+                .step("photograph it", ctx -> ctx.put(WITH, EsUiTest.pixelSnapshot(EsUiTest.prefab(ctx).sceneView)))
+                .screenshot("shader_graph_see_through_in_the_editor")
+                .check("where it is, the viewport is one minus what was behind it, not one minus black", ctx -> {
+                    int[] without = ctx.get(WITHOUT);
+                    int[] with = ctx.get(WITH);
+                    int changed = 0;
+                    int inverted = 0;
+                    for (int i = 0; i < Math.min(with.length, without.length); i++) {
+                        if (distance(with[i], without[i]) <= 24) {
+                            continue;
+                        }
+                        changed++;
+                        if (inverse(with[i], without[i]) <= 10) {
+                            inverted++;
+                        }
+                    }
+                    ctx.log("viewport " + without.length + " px; changed " + changed + ", of them one minus the scene "
+                            + inverted);
+                    return changed > SEEN / 5 && inverted > changed * 0.9;
+                });
     }
 
     static void takeBackWhatWasWritten(ScenarioBuilder s) {
@@ -294,6 +362,8 @@ public class ShaderGraphScenario implements UIScenario {
                     "SgDepth",
                     MaterialData.defaultMaterial("SgDepth").withShader(DEPTH));
             ctx.put(CHECKER_MATERIAL, checker);
+            ctx.put(SPHERE_MESH, mesh);
+            ctx.put(SEE_THROUGH_MATERIAL, seeThrough);
             ESObject root = new ESObject("ShaderGraphProps");
             sphere(root, CHECKER_A, -3f, 0.9f, mesh, checker, true);
             sphere(root, CHECKER_B, -1f, 0.9f, mesh, checker, true);

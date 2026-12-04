@@ -100,7 +100,7 @@ public class ESShaderGraph extends RenderTypeGraph {
      * One variable on the blackboard a material may set.
      *
      * @param color whether it is a colour rather than four numbers — the editor's colour picker
-     * @param tip   the variable's tooltip as its author wrote it; empty for none
+     * @param tip   the variable's description as its author wrote it, then any tooltip set in code; empty for none
      */
     public record ExposedVar(String name, GlslType type, boolean color, String tip) {}
 

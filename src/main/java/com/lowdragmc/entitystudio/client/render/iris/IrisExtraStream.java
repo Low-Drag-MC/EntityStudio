@@ -162,10 +162,11 @@ public final class IrisExtraStream {
                 ty /= length;
                 tz /= length;
             }
-            // handedness: does the accumulated bitangent agree with normal x tangent, or oppose it
-            float cx = ny * tz - nz * ty;
-            float cy = nz * tx - nx * tz;
-            float cz = nx * ty - ny * tx;
+            // handedness: does the accumulated bitangent agree with tangent x normal, or oppose it. As Iris signs its
+            // block tangents (NormalHelper.computeTangent), so a pack reads green as LabPBR has it, down the texture
+            float cx = ty * nz - tz * ny;
+            float cy = tz * nx - tx * nz;
+            float cz = tx * ny - ty * nx;
             float w = cx * bitan[p] + cy * bitan[p + 1] + cz * bitan[p + 2] < 0f ? -1f : 1f;
             int t = v * 4;
             out[t] = snorm(tx);

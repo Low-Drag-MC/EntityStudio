@@ -280,9 +280,11 @@ public final class MeshDrawing {
             if (clothSection) {
                 RenderPaths.countCloth(!cpuOnly);
             }
-            // Morphed subjects keep the old path: their vertices are CPU-deformed into a private buffer, the one case
-            // where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
-            boolean onTheGpu = gpuMesh != null && !morphed && !cpuOnly;
+            // A morphed subject draws its own copy of the vertices, deformed on the CPU, the one case where the mesh's
+            // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
+            // an instanced draw or a pack's batch.
+            boolean onTheGpu = gpuMesh != null && !cpuOnly;
+            boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
             if (onTheGpu && LatePass.takes(passes.get(0))) {
                 // the whole section after the particles, its overlays with it in order, so each lands on the pass
                 // under it (doc 77 §3.4)
@@ -303,7 +305,7 @@ public final class MeshDrawing {
                                 context.packedLight(),
                                 MeshDrawCall.defaultOverlay(),
                                 sortedIndices,
-                                renderer.allowsInstancing() && context.allowInstancing(),
+                                instanced,
                                 false);
                     } else if (pass.castsShadow()) {
                         // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
@@ -328,7 +330,7 @@ public final class MeshDrawing {
             }
             if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
                 passes = queueLateOverlays(
-                        passes, renderer, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices);
+                        passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices, instanced);
             }
             // Before the instanced branch, and that order is the decision: a pack's entity program has no
             // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
@@ -343,6 +345,7 @@ public final class MeshDrawing {
                 // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
                 StudioProfiler.beginSubmit();
                 boolean batched = sortedIndices < 0
+                        && !morphed
                         && IrisBatch.queue(
                                 renderer,
                                 mesh,
@@ -403,9 +406,9 @@ public final class MeshDrawing {
                 // fell through on purpose: false means this subject cannot go through the pack's program, so ours
                 // draw it, as below
             }
-            if (gpuMesh != null && !cpuOnly && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
-                // what the pack's programs cannot take (morphed, or skinned with no room in the pool) is drawn by ours
-                // after the pack, as a pass of ours is
+            if (onTheGpu && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
+                // what the pack's programs cannot take (skinned with no room in the pool) is drawn by ours after the
+                // pack, as a pass of ours is
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
                     DeformScheduler.runQueuedWork();
@@ -421,19 +424,14 @@ public final class MeshDrawing {
                             context.packedLight(),
                             MeshDrawCall.defaultOverlay(),
                             sortedIndices,
-                            !morphed && renderer.allowsInstancing() && context.allowInstancing(),
+                            instanced,
                             false);
                 }
                 StudioProfiler.endSubmit();
                 RenderPaths.count(path);
                 continue;
             }
-            if (gpuMesh != null
-                    && !morphed
-                    && !cpuOnly
-                    && renderer.allowsInstancing()
-                    && context.allowInstancing()
-                    && InstanceBatcher.isAvailable()) {
+            if (onTheGpu && instanced && InstanceBatcher.isAvailable()) {
                 // instanced path: queue it, and the whole crowd goes out in one call per group at
                 // the end of the entity pass — pass by pass, so every overlay lands on its base
                 StudioProfiler.beginSubmit();
@@ -546,14 +544,14 @@ public final class MeshDrawing {
      */
     private static List<DrawMaterial> queueLateOverlays(
             List<DrawMaterial> passes,
-            MeshRendererBase renderer,
             MeshRenderData gpuMesh,
             MeshSection section,
             @Nullable SkinPalette palette,
             @Nullable DeformPool.Slot slot,
             PoseStack.Pose pose,
             PrefabRenderContext context,
-            int sortedIndices) {
+            int sortedIndices,
+            boolean instanced) {
         List<DrawMaterial> now = null;
         for (int p = 1; p < passes.size(); p++) {
             DrawMaterial pass = passes.get(p);
@@ -571,8 +569,9 @@ public final class MeshDrawing {
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices,
-                        renderer.allowsInstancing() && context.allowInstancing(),
-                        IrisCompat.isUsingShaderPack());
+                        instanced,
+                        // over what the pack drew only while it draws the level: in an editor's viewport ours drew it
+                        LatePass.takesOurs());
             } else if (now != null) {
                 now.add(pass);
             }

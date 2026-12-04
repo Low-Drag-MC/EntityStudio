@@ -54,15 +54,18 @@ class IrisExtraStreamTest {
     }
 
     @Test
-    void handednessFlipsWhenTheUnwrapIsMirrored() {
-        // V running the other way is a mirrored unwrap, and the only thing that may change is the
-        // sign in w — a pack builds its bitangent as cross(tangent, normal) * w, so getting this
-        // backwards inverts the lighting of every normal-mapped surface rather than breaking it
-        byte[] straight = IrisExtraStream.tangents(quad());
-        byte[] mirrored = IrisExtraStream.tangents(quad(new float[] {0, 1, 1, 1, 1, 0, 0, 0}));
+    void packBitangentRunsWithIncreasingV() {
+        // A pack builds its bitangent as cross(tangent, normal) * w, and Iris's block tangents make that increasing V,
+        // down the texture, where LabPBR's green points. Backwards, every normal map is lit upside down, not broken.
+        assertEquals(1f, packBitangentY(quad()), 0.02f);
+        // V running the other way is a mirrored unwrap: only w may change
+        assertEquals(-1f, packBitangentY(quad(new float[] {0, 1, 1, 1, 1, 0, 0, 0})), 0.02f);
+    }
 
-        assertEquals(1f, unorm(straight[3]), 0.02f);
-        assertEquals(-1f, unorm(mirrored[3]), 0.02f);
+    /** The y of {@code cross(tangent, normal) * w} at the first vertex of a quad facing +Z: {@code -tangent.x * w}. */
+    private static float packBitangentY(SubMesh quad) {
+        byte[] tangents = IrisExtraStream.tangents(quad);
+        return -unorm(tangents[0]) * unorm(tangents[3]);
     }
 
     @Test

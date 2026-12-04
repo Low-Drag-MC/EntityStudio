@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.RenderBox;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -94,8 +95,17 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
             return;
         }
         if (adapter.isRoot(this)) {
-            // the whole tree's meshes, once, from here (see the class javadoc)
-            adapter.drawContent(poseStack, bufferSource);
+            // the whole tree's meshes, once, from here (see the class javadoc); a pass that reads the scene behind it
+            // waits for the rest, so it reads them and the viewport's blocks
+            LatePass.openViewport();
+            try {
+                adapter.drawContent(poseStack, bufferSource);
+                if (bufferSource instanceof MultiBufferSource.BufferSource source) {
+                    source.endBatch();
+                }
+            } finally {
+                LatePass.flushViewport();
+            }
             // and whatever the viewport wants over them (PrefabSceneAdapter.setOverlay)
             adapter.drawOverlay(poseStack, bufferSource);
             // and every gizmo in the tree, last and with the depth test off, not each proxy its own: see

@@ -111,12 +111,12 @@ public class IrisPbrScenario implements UIScenario {
             ctx.put(BINDS, new java.util.HashMap<String, int[]>());
             ResourceLocation albedo = id("uitest_pbr_albedo");
             PackScenes.registerSolidTexture(albedo, 0xFF_E0_E0_E0);
-            // ABGR. Normals: (0, ±0.707, 0.707) in tangent space, unoccluded and flat. Green high leans the face up its
-            // texture, as the importer packs a glTF map; LabPBR reads it the other way (doc 77 §8.3, open)
+            // ABGR. Normals: (0, ±0.707, 0.707) in tangent space, unoccluded and flat; LabPBR's green runs down the
+            // texture, so green low leans the face up
             ResourceLocation up = id("uitest_pbr_normal_up");
-            PackScenes.registerSolidTexture(up, 0xFF_FF_DA_80);
+            PackScenes.registerSolidTexture(up, 0xFF_FF_26_80);
             ResourceLocation down = id("uitest_pbr_normal_down");
-            PackScenes.registerSolidTexture(down, 0xFF_FF_26_80);
+            PackScenes.registerSolidTexture(down, 0xFF_FF_DA_80);
             // smooth (R 255), albedo-tinted metal (G 255), no emission (A 255)
             ResourceLocation metal = id("uitest_pbr_specular_metal");
             PackScenes.registerSolidTexture(metal, 0xFF_00_FF_FF);

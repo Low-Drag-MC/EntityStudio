@@ -29,7 +29,7 @@ import org.lwjgl.opengl.GL30;
  *
  * <ul>
  *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
- *       take (morphed, or skinned with no room in the deformation pool): the pack draws the level with its own programs
+ *       take (skinned with no room in the deformation pool): the pack draws the level with its own programs
  *       and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's depth,
  *       and laid over it ({@link IrisLateTarget});
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), drawn into
@@ -41,10 +41,12 @@ import org.lwjgl.opengl.GL30;
  * the pass under it. An overlay of ours over a pass the pack drew is drawn here alone, pulled towards the camera: the
  * pack's vertex stage is not ours, and no depth test lands one program's surface exactly on the other's.
  *
- * <p>Queued only while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or
- * a vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An inventory doll, the
- * first-person hands and the editor's viewport are drawn outside it, into a screen or after the level, and draw such a
- * pass at once: with the scene black, and under a pack into the pack's own buffers. Render thread.
+ * <p>Queued while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or a
+ * vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An editor's viewport opens
+ * a window of its own around its prefab ({@link #openViewport}), where only the passes that read the scene wait, for
+ * what the viewport holds once the rest of the prefab is drawn. An inventory doll, the first-person hands and a camera's
+ * preview are drawn outside both, and draw such a pass at once: with the scene black, and under a pack into the pack's
+ * own buffers. Render thread.
  */
 public final class LatePass {
 
@@ -82,6 +84,8 @@ public final class LatePass {
 
     /** From {@code AFTER_SKY} to the flush: the level is being drawn, its entities among it. */
     private static boolean levelOpen;
+    /** From {@link #openViewport} to {@link #flushViewport}: an editor's viewport is drawing its prefab. */
+    private static boolean viewportOpen;
 
     private static boolean flushing;
     /** Drawing the passes of ours over the pack's: depth-tested LEQUAL, with polygon offset. */
@@ -104,14 +108,25 @@ public final class LatePass {
         levelOpen = true;
     }
 
+    /**
+     * Opens the window around an editor viewport's draw of its prefab, drawn after the level into whatever the viewport
+     * draws into; {@link #flushViewport} closes it. A pack draws nothing there, so the rule is the one without a pack.
+     */
+    public static void openViewport() {
+        viewportOpen = true;
+    }
+
     /** Whether a pass is drawn here rather than now. */
     public static boolean takes(DrawMaterial pass) {
+        if (viewportOpen) {
+            return pass.samplesScene();
+        }
         return IrisCompat.isUsingShaderPack() ? takesOurs() && pass.ownUnderPack() : levelOpen && pass.samplesScene();
     }
 
     /**
-     * Whether a section drawn with our programs whatever its materials are — morphed, or skinned with no room in the
-     * deformation pool — is drawn here: under a pack, while it draws the level, it has nowhere else to go.
+     * Whether a section drawn with our programs whatever its materials are — skinned with no room in the deformation
+     * pool — is drawn here: under a pack, while it draws the level, it has nowhere else to go.
      */
     public static boolean takesOurs() {
         return levelOpen && IrisCompat.isUsingShaderPack() && IrisCompat.drawsLevel();
@@ -229,7 +244,76 @@ public final class LatePass {
         RenderSystem.applyModelViewMatrix();
         Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         RenderSystem.setProjectionMatrix(new Matrix4f(projectionMatrix), VertexSorting.DISTANCE_TO_ORIGIN);
+        try {
+            drawQueued(sceneColor, sceneDepth);
+        } finally {
+            modelViewStack.popMatrix();
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setProjectionMatrix(savedProjection, VertexSorting.DISTANCE_TO_ORIGIN);
+            restoreFramebuffer(savedFbo, savedViewport);
+        }
+        if (pack) {
+            IrisLateTarget.composite(target, size);
+        }
+    }
 
+    /**
+     * Closes the viewport's window and draws what it queued, into what is bound, with the camera the viewport drew with
+     * and still has. The scene is what that target holds: the viewport's blocks and the rest of the prefab, and outside
+     * the viewport's rectangle whatever the screen drew before it, which a graph that offsets its scene UV reads near
+     * the edge.
+     *
+     * <p>Read only from a target the size of the window: a pass places itself in the scene by
+     * {@code gl_FragCoord / ScreenSize}, and vanilla fills ScreenSize with the window's. A viewport drawn into anything
+     * else (a UI's layer, a second window) draws such a pass with the scene black, as before.
+     */
+    public static void flushViewport() {
+        if (!viewportOpen) {
+            return;
+        }
+        viewportOpen = false;
+        if (QUEUE.isEmpty()) {
+            return;
+        }
+        int savedFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        int[] savedViewport = new int[4];
+        GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
+        framebuffer = savedFbo;
+        int color = savedFbo == 0 ? 0 : attachedTexture(GL30.GL_COLOR_ATTACHMENT0);
+        int depth = savedFbo == 0 ? 0 : attachedTexture(GL30.GL_DEPTH_ATTACHMENT);
+        int sceneColor = 0;
+        int sceneDepth = 0;
+        if (color != 0 && windowSized(color)) {
+            sceneColor = SCENE_COLOR.copy(savedFbo, color);
+            sceneDepth = depth == 0 ? 0 : SCENE_DEPTH.copy(savedFbo, depth);
+        }
+        try {
+            drawQueued(sceneColor, sceneDepth);
+        } finally {
+            restoreFramebuffer(savedFbo, savedViewport);
+        }
+    }
+
+    /** The texture attached to the bound framebuffer at {@code attachment}; zero for none, or a renderbuffer. */
+    private static int attachedTexture(int attachment) {
+        int type = GL30.glGetFramebufferAttachmentParameteri(
+                GL30.GL_FRAMEBUFFER, attachment, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+        return type == GL11.GL_TEXTURE
+                ? GL30.glGetFramebufferAttachmentParameteri(
+                        GL30.GL_FRAMEBUFFER, attachment, GL30.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)
+                : 0;
+    }
+
+    private static boolean windowSized(int texture) {
+        GlStateManager._bindTexture(texture);
+        int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
+        int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        GlStateManager._bindTexture(0);
+        var window = Minecraft.getInstance().getWindow();
+        return width == window.getWidth() && height == window.getHeight();
+    }
+
+    private static void drawQueued(int sceneColor, int sceneDepth) {
         SceneTextures.set(sceneColor, sceneDepth);
         flushing = true;
         try {
@@ -249,13 +333,6 @@ public final class LatePass {
             RenderSystem.disablePolygonOffset();
             SceneTextures.clear();
             QUEUE.clear();
-            modelViewStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(savedProjection, VertexSorting.DISTANCE_TO_ORIGIN);
-            restoreFramebuffer(savedFbo, savedViewport);
-        }
-        if (pack) {
-            IrisLateTarget.composite(target, size);
         }
     }
 
@@ -345,6 +422,7 @@ public final class LatePass {
     public static void releaseAll() {
         QUEUE.clear();
         levelOpen = false;
+        viewportOpen = false;
         flushing = false;
         overPack = false;
         SCENE_COLOR.release();

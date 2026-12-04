@@ -3,7 +3,7 @@ package com.lowdragmc.entitystudio.client.material.shadergraph;
 /**
  * What a shader graph's Scene Color and Scene Depth sample: copies of the frame as it was before the passes that read
  * it, made by whoever draws those passes, never the target being drawn into (design doc 77 §3.4). Zero — black —
- * outside such a draw, as in the editor's previews, which have no world behind them. Render thread.
+ * outside such a draw, as in a camera's preview or a thumbnail. Render thread.
  */
 public final class SceneTextures {
 

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -233,7 +234,10 @@ public final class IrisDrawCall {
 
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
         int geometryVertex = slot != null ? slot.offset() : 0;
-        boolean drawn = IrisMeshCache.get(mesh, data)
+        // a morphed subject's own copy gives only its deformed positions and normals; the rest is the mesh's, held by
+        // the shared data, which outlives a copy released frames after its weights go back to zero
+        MeshRenderData shared = MeshRenderCache.get(mesh);
+        boolean drawn = IrisMeshCache.get(mesh, shared != null ? shared : data)
                 .draw(
                         section,
                         shader.getId(),

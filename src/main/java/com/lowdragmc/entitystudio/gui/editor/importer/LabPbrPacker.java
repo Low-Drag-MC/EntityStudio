@@ -13,9 +13,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Channel layout (LabPBR 1.3):
  * <ul>
- *   <li>{@code _n}: R = tangent-space normal X, G = tangent-space normal Y as glTF has it (+Y up the texture), which
- *       is how our meshes' tangents hand it to a pack; LabPBR itself, and Iris on blocks, read green the other way
- *       (doc 77 §8.3), B = ambient occlusion (255 = unoccluded), A = height/displacement (255 = flat).
+ *   <li>{@code _n}: R = tangent-space normal X, G = tangent-space normal Y down the texture (DirectX, flipped from
+ *       glTF's +Y up), B = ambient occlusion (255 = unoccluded), A = height/displacement (255 = flat).
  *   <li>{@code _s}: R = perceptual smoothness ({@code 1 - roughness}), G = reflectance F0 ({@code 0..229}) or
  *       albedo-tinted metal ({@code 255}), B = porosity/SSS ({@code 0}), A = emissive ({@code 1..254} linear,
  *       {@code 255} = no emission).
@@ -77,7 +76,7 @@ public final class LabPbrPacker {
                         ny = 0.0;
                     }
                     r = toByte(nx * 0.5 + 0.5);
-                    g = toByte(ny * 0.5 + 0.5);
+                    g = toByte(-ny * 0.5 + 0.5);
                 }
                 int b = 255;
                 if (occlusionImg != null) {

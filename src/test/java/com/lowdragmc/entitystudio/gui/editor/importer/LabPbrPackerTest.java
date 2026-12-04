@@ -38,6 +38,16 @@ class LabPbrPackerTest {
     }
 
     @Test
+    void packNormalMapTurnsGlTfGreenToLabPbr() throws IOException {
+        // glTF's +Y runs up the texture, LabPBR's down: a normal leaning up comes out with its green low
+        BufferedImage up = solid(1, 1, 0xFF_80_DA_DA); // (0, 0.71, 0.71)
+        BufferedImage out = LabPbrPacker.decode(LabPbrPacker.packNormalMap(up, 1.0, null, 1.0));
+        assertNotNull(out);
+        int g = (out.getRGB(0, 0) >> 8) & 0xFF;
+        assertTrue(Math.abs(g - 37) <= 2, "0.71 up the texture is -0.71 in LabPBR's green, ~37, got " + g);
+    }
+
+    @Test
     void packNormalMapWithOcclusionOnlyUsesFlatNormal() throws IOException {
         BufferedImage occlusion = solid(4, 2, 0xFF_00_00_00); // full occlusion
         byte[] png = LabPbrPacker.packNormalMap(null, 1.0, occlusion, 1.0);
