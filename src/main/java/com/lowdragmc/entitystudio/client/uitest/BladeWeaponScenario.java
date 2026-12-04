@@ -9,20 +9,27 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.example.BladeWeaponExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.BladeWeaponProbe;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.CameraType;
@@ -71,6 +78,39 @@ public class BladeWeaponScenario implements UIScenario {
             ctx.put(BUILT, built);
             ctx.log("built " + built);
         });
+        s.step("open the weapon", ctx -> {
+                    var file = PrefabLoader.fileFor(
+                            ctx.<BladeWeaponExample.Built>get(BUILT).prefab());
+                    try {
+                        EsUiTest.editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+                    } catch (Exception e) {
+                        ctx.require("the prefab opened: " + e, false);
+                    }
+                })
+                .settleMs(300);
+        // with a document already open the editor asks whether to save it or open this one in a new editor: no, here
+        s.timeoutMs(10_000).waitUntil("the weapon is in the editor", ctx -> {
+            for (var button : ctx.query().select(".__reject-button__").list()) {
+                var bounds = ElementBounds.of(button.element());
+                ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+                ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+            }
+            return rig(ctx) != null && ctx.query().type(Dialog.class).count() == 0;
+        });
+        s.step(
+                "select the blade's rig, attached to the body",
+                ctx -> EsUiTest.prefab(ctx).hierarchyView.select(rig(ctx)));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ its Attach To row lists the built-in player's bones: building that player for the row once "
+                                + "rebuilt the Inspector, and the row with it, until the game crashed",
+                        ctx -> {
+                            Selector<String> objects = selector(ctx, "es_own_attach_object");
+                            return objects != null
+                                    && objects.isActive()
+                                    && objects.getCandidates().contains("grip_r");
+                        });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.server("stand level, wear the built-in player and the blade beside it", sc -> {
@@ -183,6 +223,30 @@ public class BladeWeaponScenario implements UIScenario {
         float bend = Math.max(BladeWeaponProbe.bend(wearer, BENDING[0]), BladeWeaponProbe.bend(wearer, BENDING[1]));
         ctx.log(String.format(Locale.ROOT, "gap %.6f, bend %.3f°", gap, Math.toDegrees(bend)));
         return gap < GAP && bend < DEGREE;
+    }
+
+    /** The object the import made, attached to the body's root; null until the weapon is the open document. */
+    @Nullable
+    private static ESObject rig(TestContext ctx) {
+        ESObject root = EsUiTest.editor(ctx).prefabRoot();
+        if (root == null || !BladeWeaponProbe.NAME.equals(root.name())) {
+            return null;
+        }
+        for (ESObject child : root.childObjects()) {
+            if (ESMount.BODY.equals(child.attachedMount())) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private static Selector<String> selector(TestContext ctx, String id) {
+        var found = ctx.query().select("#" + id).list();
+        return !found.isEmpty() && found.getFirst().element() instanceof Selector<?> one
+                ? (Selector<String>) one
+                : null;
     }
 
     private static void command(ServerContext sc, String command) {
