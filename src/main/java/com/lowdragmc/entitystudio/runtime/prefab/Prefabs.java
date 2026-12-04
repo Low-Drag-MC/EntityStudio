@@ -63,11 +63,21 @@ public final class Prefabs {
     /**
      * A fresh tree for this id, or null when nothing registered one. Its ids are derived from the id,
      * so both sides (and every instantiation) name its objects and components alike.
+     *
+     * <p>Built under {@link InspectorRefresh#whileLoading()}, as a prefab read from a file is: the builder calls the
+     * setters an Inspector row does. Without it, an Inspector row that builds the pre-mounted player to list its
+     * objects asked the editor to rebuild the Inspector, which built the row again, until the stack ran out.
      */
     @Nullable
     public static synchronized ESObject instantiate(ResourceLocation id) {
         Supplier<ESObject> build = id == null ? null : BY_ID.get(id);
-        ESObject tree = build == null ? null : build.get();
+        if (build == null) {
+            return null;
+        }
+        ESObject tree;
+        try (var ignored = InspectorRefresh.whileLoading()) {
+            tree = build.get();
+        }
         return tree == null ? null : ImportedIds.assign(tree, "builtin|" + id);
     }
 

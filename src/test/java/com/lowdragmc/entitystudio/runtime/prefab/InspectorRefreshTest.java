@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -121,6 +122,26 @@ class InspectorRefreshTest {
         assertEquals(0, refreshes[0], "loading a prefab must not rebuild the editor's inspector");
         assertNotNull(rendererOf(loaded));
         assertEquals("estest:mesh", rendererOf(loaded).meshName());
+    }
+
+    /**
+     * A built-in is built by code calling the same setters, and building one is a load too. An Inspector row listing
+     * the objects of a pre-mounted built-in player built it on every rebuild, and its refresh rebuilt the row: the
+     * stack overflowed on the click that selected the object.
+     */
+    @Test
+    void buildingABuiltInDoesNotTouchTheInspector() {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath("estest", "inspector_refresh_builtin");
+        Prefabs.register(id, InspectorRefreshTest::skinnedRig);
+        try {
+            ESObject built = Prefabs.instantiate(id);
+
+            assertEquals(0, refreshes[0], "building a built-in must not rebuild the editor's inspector");
+            assertNotNull(built);
+            assertEquals("estest:mesh", rendererOf(built).meshName(), "and its setters really did run");
+        } finally {
+            Prefabs.unregister(id);
+        }
     }
 
     /**
