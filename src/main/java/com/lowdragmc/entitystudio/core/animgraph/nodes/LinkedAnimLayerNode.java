@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
+import java.util.Arrays;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,8 +24,9 @@ import org.jetbrains.annotations.Nullable;
  * machines, playheads and sync phases never learn about it, which is how a weapon layer switches without restarting
  * the walk cycle.
  *
- * <p>Both paths publish the caller's input poses the same way ({@link LayerInputPoseNode}), so a Self implementation
- * behaves identically once moved into its own blueprint; a preview that differed would be worse than none.
+ * <p>Both paths hand the layer the caller's inputs the same way ({@link Call}, read by {@link LayerInputPoseNode}), so a
+ * Self implementation behaves identically once moved into its own blueprint; a preview that differed would be worse
+ * than none.
  */
 public final class LinkedAnimLayerNode extends AnimNode {
 
@@ -48,7 +50,7 @@ public final class LinkedAnimLayerNode extends AnimNode {
 
     @Override
     protected Object createState(AnimGraphBinding binding) {
-        return new Link(inputs.length);
+        return new Link(inputs);
     }
 
     @Override
@@ -119,18 +121,25 @@ public final class LinkedAnimLayerNode extends AnimNode {
         if (link == null || link.busy) {
             return; // a layer that (transitively) calls itself: cut here, see evaluate
         }
-        for (AnimNode input : inputs) {
-            input.update(instance, weight, dt);
-        }
         AnimGraphInstance impl = link.impl;
+        AnimGraphInstance target = impl == null ? instance : impl;
+        Call call = link.call;
         link.busy = true;
+        call.open(instance, true);
+        Call previous = target.swapLayerCall(call);
         try {
             if (impl == null) {
                 selfRoot.update(instance, weight, dt);
-            } else {
-                impl.updateLayerRoot(layerName, weight, dt);
+            } else if (!impl.updateLayerRoot(layerName, weight, dt) && impl.layerRoot(layerName) != null) {
+                // another call site ran the shared root this frame, so this one's inputs were never reached through
+                // it: advance them as that root would have, rather than leave them standing
+                for (int i = 0; i < inputs.length; i++) {
+                    call.updateInput(i, weight, dt);
+                }
             }
         } finally {
+            target.swapLayerCall(previous);
+            call.close();
             link.busy = false;
         }
     }
@@ -147,31 +156,35 @@ public final class LinkedAnimLayerNode extends AnimNode {
             instance.binding().skeleton().copyBindPoseTo(out);
             return;
         }
+        Call call = link.call;
         link.busy = true;
+        call.open(instance, false);
         PosePool pool = instance.pool();
-        LocalPose[] slots = link.slots;
-        int borrowed = 0;
         try {
+            // what the update reached, before the root rather than when the root asks: a layer called again in its
+            // own input, linked to the same implementation, would otherwise evaluate that one root inside itself, and
+            // its state machines keep this evaluation's poses in their state
             for (int i = 0; i < inputs.length; i++) {
-                LocalPose pose = pool.borrow();
-                slots[i] = pose;
-                borrowed++;
-                inputs[i].evaluate(instance, pose);
-            }
-            int previous = target.beginLayerInputs(inputs.length);
-            try {
-                for (int i = 0; i < inputs.length; i++) {
-                    target.setLayerInput(i, slots[i]);
+                if (call.reached[i]) {
+                    LocalPose pose = pool.borrow();
+                    call.poses[i] = pose;
+                    inputs[i].evaluate(instance, pose);
                 }
+            }
+            Call previous = target.swapLayerCall(call);
+            try {
                 root.evaluate(target, out);
             } finally {
-                target.endLayerInputs(previous);
+                target.swapLayerCall(previous);
             }
         } finally {
-            for (int i = borrowed - 1; i >= 0; i--) {
-                pool.release(slots[i]);
-                slots[i] = null;
+            for (int i = inputs.length - 1; i >= 0; i--) {
+                if (call.poses[i] != null) {
+                    pool.release(call.poses[i]);
+                    call.poses[i] = null;
+                }
             }
+            call.close();
             link.busy = false;
         }
     }
@@ -181,19 +194,94 @@ public final class LinkedAnimLayerNode extends AnimNode {
         return stateSlot < 0 || !(instance.nodeState(stateSlot) instanceof Link link) ? null : link;
     }
 
-    /**
-     * Per-instance link state. {@code slots} is scratch for the borrowed input poses, allocated once with the instance
-     * so a call site costs no allocation per frame.
-     */
+    /** Per-instance link state, with the call allocated once alongside so a call site costs nothing per frame. */
     static final class Link {
         @Nullable
         AnimGraphInstance impl;
 
         boolean busy;
-        final LocalPose[] slots;
+        final Call call;
 
-        Link(int inputs) {
-            this.slots = new LocalPose[inputs];
+        Link(AnimNode[] inputs) {
+            this.call = new Call(inputs);
+        }
+    }
+
+    /**
+     * One call in progress, as the layer's {@link LayerInputPoseNode}s see it. An input is advanced when the layer's
+     * update reaches it, with the weight it reaches it at, and evaluated only if it was — Unreal's
+     * {@code FAnimNode_LinkedInputPose}, which updates and evaluates its {@code InputPose} through the caller's proxy.
+     * A layer that ignores an input, or blends it out, neither advances nor evaluates what feeds it.
+     */
+    public static final class Call {
+        private final AnimNode[] inputs;
+        /** Inputs the last update reached: advanced once however many Input Pose nodes read them, and evaluated. */
+        final boolean[] reached;
+        /** Their poses for the evaluation in progress, borrowed from the caller's pool. */
+        final LocalPose[] poses;
+
+        @Nullable
+        private AnimGraphInstance caller;
+        /** The call the caller's own Input Pose nodes read, put back while its subtree runs (the Self path nests). */
+        @Nullable
+        private Call callerCall;
+
+        Call(AnimNode[] inputs) {
+            this.inputs = inputs;
+            this.reached = new boolean[inputs.length];
+            this.poses = new LocalPose[inputs.length];
+        }
+
+        void open(AnimGraphInstance caller, boolean update) {
+            this.caller = caller;
+            this.callerCall = caller.layerCall();
+            if (update) {
+                Arrays.fill(reached, false);
+            }
+        }
+
+        void close() {
+            caller = null;
+            callerCall = null;
+        }
+
+        /** Advances the caller's subtree for input {@code index} with the weight the layer reached it at, once. */
+        public void updateInput(int index, float weight, float dt) {
+            AnimGraphInstance at = caller;
+            if (at == null || index < 0 || index >= inputs.length || reached[index]) {
+                return;
+            }
+            reached[index] = true;
+            Call inner = at.swapLayerCall(callerCall);
+            try {
+                inputs[index].update(at, weight, dt);
+            } finally {
+                at.swapLayerCall(inner);
+            }
+        }
+
+        /**
+         * The input's pose: evaluated before the root when the update reached it, here otherwise (an evaluation with no
+         * update before it, or a link changed in between).
+         *
+         * @return false, writing nothing, when there is no such input
+         */
+        public boolean evaluateInput(int index, LocalPose out) {
+            AnimGraphInstance at = caller;
+            if (at == null || index < 0 || index >= inputs.length) {
+                return false;
+            }
+            if (poses[index] != null) {
+                out.copyFrom(poses[index]);
+                return true;
+            }
+            Call inner = at.swapLayerCall(callerCall);
+            try {
+                inputs[index].evaluate(at, out);
+            } finally {
+                at.swapLayerCall(inner);
+            }
+            return true;
         }
     }
 }

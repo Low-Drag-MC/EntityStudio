@@ -1109,15 +1109,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     private int[] syncHostGroups;
     /**
-     * The poses a caller published for the layer currently being evaluated. A stack, not one slot per layer: layers
-     * nest, and each call site has its own inputs (see
-     * {@link com.lowdragmc.entitystudio.core.animgraph.nodes.LayerInputPoseNode}). It grows to the deepest nesting ever
-     * reached and never allocates again.
+     * The call whose inputs this graph's Input Pose nodes read now, or {@code null} outside one. One reference, not one
+     * per layer: each call site swaps itself in and puts back what it replaced, so nested calls unwind as a stack (see
+     * {@link LayerInputPoseNode}).
      */
-    private LocalPose[] layerInputs = new LocalPose[0];
+    @Nullable
+    private LinkedAnimLayerNode.Call layerCall;
 
-    private int layerInputTop;
-    private int layerInputBase = -1;
     /** Layer roots already advanced this frame — see {@link #updateLayerRoot}. */
     private String[] updatedLayerRoots = new String[0];
 
@@ -1148,13 +1146,16 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
      * for a layer (unlike the Self path, where each call site gets its own inlined body), so two call sites would
      * otherwise advance one playhead by twice the delta, fire its notifies twice and double its root motion: a layer
      * that plays at 1× until linked and then at 2×.
+     *
+     * @return whether the root ran now: false when this graph has no such layer or another call site ran it already
      */
-    public void updateLayerRoot(String layerName, float weight, float dt) {
+    public boolean updateLayerRoot(String layerName, float weight, float dt) {
         AnimNode layer = layerRoot(layerName);
         if (layer == null || !markLayerRootUpdated(layerName)) {
-            return;
+            return false;
         }
         layer.update(this, weight, dt);
+        return true;
     }
 
     /** @return false when this root has already run this frame. Linear scan: layers are few. */
@@ -1437,42 +1438,20 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     @Nullable
     private int[] curveHoist;
 
-    // ---- layer input poses (published by LinkedAnimLayerNode, read by LayerInputPoseNode)
+    // ---- layer calls (opened by LinkedAnimLayerNode, read by LayerInputPoseNode)
 
-    /**
-     * Reserves room for {@code count} input poses and returns the previous base, which the caller
-     * must hand back to {@link #endLayerInputs}.
-     */
-    public int beginLayerInputs(int count) {
-        if (layerInputTop + count > layerInputs.length) {
-            layerInputs = Arrays.copyOf(layerInputs, Math.max(4, (layerInputTop + count) * 2));
-        }
-        int previous = layerInputBase;
-        layerInputBase = layerInputTop;
-        layerInputTop += count;
-        return previous;
-    }
-
-    public void setLayerInput(int index, LocalPose pose) {
-        layerInputs[layerInputBase + index] = pose;
-    }
-
-    /** The caller's pose for that input, or {@code null} when read outside a layer call. */
+    /** The call whose inputs this graph's Input Pose nodes read now, or {@code null} outside one. */
     @Nullable
-    public LocalPose layerInput(int index) {
-        if (layerInputBase < 0 || index < 0) {
-            return null;
-        }
-        int slot = layerInputBase + index;
-        return slot < layerInputTop ? layerInputs[slot] : null;
+    public LinkedAnimLayerNode.Call layerCall() {
+        return layerCall;
     }
 
-    public void endLayerInputs(int previousBase) {
-        for (int i = layerInputBase; i < layerInputTop; i++) {
-            layerInputs[i] = null; // the poses go back to the pool; do not keep them reachable
-        }
-        layerInputTop = layerInputBase;
-        layerInputBase = previousBase;
+    /** Makes {@code call} the one read and returns the one it replaces, which the caller must swap back. */
+    @Nullable
+    public LinkedAnimLayerNode.Call swapLayerCall(@Nullable LinkedAnimLayerNode.Call call) {
+        LinkedAnimLayerNode.Call previous = layerCall;
+        layerCall = call;
+        return previous;
     }
 
     // ---- pose caches (called by UseCachedPoseNode)

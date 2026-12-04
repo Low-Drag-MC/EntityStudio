@@ -6,17 +6,14 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 /**
  * The entry of an animation layer body: the pose its caller passed in (design doc 06 §5.15).
  *
- * <p>{@link AnimNode#evaluate} has no incoming-pose parameter (the pose flow is pulled, not pushed), so a layer's
- * input arrives on the instance instead: {@link LinkedAnimLayerNode} evaluates the caller's subtrees into pool poses
- * and publishes them for the duration of the layer's evaluation.
+ * <p>{@link AnimNode#evaluate} has no incoming-pose parameter (the pose flow is pulled, not pushed), so the call arrives
+ * on the instance instead: {@link LinkedAnimLayerNode} opens a {@link LinkedAnimLayerNode.Call} around the layer. This
+ * node's update advances the caller's subtree for its input, in the caller's graph, and only the inputs an update
+ * reached are evaluated: an input the layer does not reach costs nothing, as in Unreal.
  *
  * <p>Deliberately not modelled on Save/Use Cached Pose. A cache memoises one pose per index per frame, right for one
  * producer and many readers but wrong here: a layer called from two places has two different inputs, and a memo would
- * hand the second call site the first one's pose. The publication is a stack instead, pushed and popped around each
- * call.
- *
- * <p>The time side needs nothing: the caller updates its input subtrees itself, with the same weight it hands the
- * layer, so this node has no work in {@code update} and no state.
+ * hand the second call site the first one's pose.
  */
 public final class LayerInputPoseNode extends AnimNode {
 
@@ -33,17 +30,18 @@ public final class LayerInputPoseNode extends AnimNode {
 
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
-        // the caller already advanced the subtree feeding this input
+        LinkedAnimLayerNode.Call call = instance.layerCall();
+        if (call != null) {
+            call.updateInput(index, weight, dt);
+        }
     }
 
     @Override
     public void evaluate(AnimGraphInstance instance, LocalPose out) {
-        LocalPose input = instance.layerInput(index);
-        if (input == null) {
+        LinkedAnimLayerNode.Call call = instance.layerCall();
+        if (call == null || !call.evaluateInput(index, out)) {
             // evaluated outside any layer call (a dormant layer root, or a cycle that was cut)
             instance.binding().skeleton().copyBindPoseTo(out);
-        } else {
-            out.copyFrom(input);
         }
     }
 }

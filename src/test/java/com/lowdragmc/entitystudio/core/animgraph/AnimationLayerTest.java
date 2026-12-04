@@ -182,6 +182,131 @@ public class AnimationLayerTest {
         assertEquals(0f, evaluated(inst).tx(ROOT), EPS);
     }
 
+    // ---- an input runs only when the layer reaches it (Unreal's FAnimNode_LinkedInputPose)
+
+    /** Main: {@code ramp → UpperBody}, whose body blends its input (A) with its own clip (B) by the {@code alpha} var. */
+    private static AnimGraphInstance blendingOutItsInput() {
+        GB body = new GB(IRGraph.LAYER);
+        IRNode out = body.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = body.add(NodeTypeIds.BLEND);
+        IRNode in = body.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        IRNode own = body.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "override"));
+        IRNode alpha = body.add(NodeTypeIds.VAR_GET, opts("var", "alpha"));
+        body.wire(in, "pose", blend, "a");
+        body.wire(own, "pose", blend, "b");
+        body.wire(alpha, "out", blend, "alpha");
+        body.wire(blend, "pose", out, "result");
+        GB g = callerGraph("ramp");
+        g.var("alpha", VarType.FLOAT, 1f);
+        g.layer("UpperBody", body.build(), "Base");
+        return instance(
+                g.build(), linearX("ramp", "root", 0f, 10f, 10f, true), constX("override", "root", -1f, 1f, true));
+    }
+
+    @Test
+    void anInputTheLayerBlendsOutIsNotAdvanced() {
+        AnimGraphInstance inst = blendingOutItsInput();
+        inst.update(2f);
+        assertEquals(-1f, evaluated(inst).tx(ROOT), EPS);
+        assertEquals(0, inst.pool().outstanding());
+
+        inst.setFloat(inst.paramIndex("alpha"), 0f);
+        inst.update(0f);
+        assertEquals(0f, evaluated(inst).tx(ROOT), EPS, "the ramp stood still while the layer did not use it");
+        inst.update(1f);
+        assertEquals(1f, evaluated(inst).tx(ROOT), EPS, "and runs again once it does");
+    }
+
+    @Test
+    void anInputReadByTwoInputPoseNodesIsAdvancedOnce() {
+        GB body = new GB(IRGraph.LAYER);
+        IRNode out = body.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode blend = body.add(NodeTypeIds.BLEND, opts("pin.alpha", 0.5f));
+        IRNode first = body.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        IRNode second = body.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        body.wire(first, "pose", blend, "a");
+        body.wire(second, "pose", blend, "b");
+        body.wire(blend, "pose", out, "result");
+        GB g = callerGraph("ramp");
+        g.layer("UpperBody", body.build(), "Base");
+        AnimGraphInstance inst = instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true));
+        inst.update(1f);
+        assertEquals(1f, evaluated(inst).tx(ROOT), EPS);
+    }
+
+    /** A layer calling another with its own input: the inner one reads the outer call's input, in the outer's call. */
+    @Test
+    void aLayerPassingItsInputToAnotherLayerReadsTheOuterCallersPose() {
+        GB outer = new GB(IRGraph.LAYER);
+        IRNode out = outer.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode in = outer.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        IRNode call = outer.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "UpperBody"));
+        outer.wire(in, "pose", call, "in0");
+        outer.wire(call, "pose", out, "result");
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode main = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode outerCall = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "Outer"));
+        IRNode ramp = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "ramp"));
+        g.wire(ramp, "pose", outerCall, "in0");
+        g.wire(outerCall, "pose", main, "result");
+        g.layer("Outer", outer.build(), "Base");
+        g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
+        AnimGraphInstance inst =
+                instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true), constX("aim", "spine", 3f, 1f, true));
+
+        inst.update(1f);
+        LocalPose pose = evaluated(inst);
+        assertEquals(1f, pose.tx(ROOT), EPS);
+        assertEquals(3f, pose.tx(SPINE), EPS);
+        inst.update(1f);
+        assertEquals(2f, evaluated(inst).tx(ROOT), EPS);
+        assertEquals(0, inst.pool().outstanding());
+    }
+
+    @Test
+    void aLinkedLayerThatIgnoresItsInputLeavesItStanding() {
+        GB g = callerGraph("ramp");
+        g.layer("UpperBody", passthroughLayerBody(), "Base");
+        AnimGraphInstance base = instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true));
+        AnimGraphInstance overlay =
+                instance(implementationOnly(fullBodyLayerBody("override")), constX("override", "root", -1f, 1f, true));
+        assertEquals(1, base.linkLayers(overlay));
+        base.update(2f);
+        assertEquals(-1f, evaluated(base).tx(ROOT), EPS);
+
+        base.linkLayers(null);
+        base.update(0f);
+        assertEquals(0f, evaluated(base).tx(ROOT), EPS, "the ramp under the full-body layer never ran");
+    }
+
+    /**
+     * One layer called again in its own input, both call sites linked to one implementation: the shared root runs
+     * once, the inner call's input is still advanced, and the root is never evaluated inside itself.
+     */
+    @Test
+    void aLayerCalledInItsOwnInputAndLinkedAdvancesAndEvaluatesInTurn() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode outerCall = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "UpperBody"));
+        IRNode innerCall = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "UpperBody"));
+        IRNode ramp = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "ramp"));
+        g.wire(ramp, "pose", innerCall, "in0");
+        g.wire(innerCall, "pose", outerCall, "in0");
+        g.wire(outerCall, "pose", out, "result");
+        g.layer("UpperBody", passthroughLayerBody(), "Base");
+        AnimGraphInstance host = instance(g.build(), linearX("ramp", "root", 0f, 10f, 10f, true));
+        AnimGraphInstance sword = instance(
+                implementationOnly(upperBodyLayerBody("swordIdle")), constX("swordIdle", "spine", 8f, 1f, true));
+        assertEquals(2, host.linkLayers(sword));
+
+        host.update(1f);
+        LocalPose pose = evaluated(host);
+        assertEquals(1f, pose.tx(ROOT), EPS, "the ramp under both calls advanced once");
+        assertEquals(8f, pose.tx(SPINE), EPS);
+        assertEquals(0, host.pool().outstanding());
+        assertEquals(0, sword.pool().outstanding());
+    }
+
     // ---- linking another blueprint's implementation
 
     @Test
