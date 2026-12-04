@@ -366,7 +366,8 @@ public final class YunlingKeys {
     }
 
     private static NodeModel allowNode(CustomGraphModelImpl model, boolean allow, float x, float y) {
-        NodeModel node = addFunction(model, PoseSourceComponent.class, "setAllowRigidBodyAnimNode", new Vector2f(x, y));
+        NodeModel node =
+                addFunction(model, AnimationBlueprintComponent.class, "setAllowRigidBodyAnimNode", new Vector2f(x, y));
         setInputConstant(node, "allow", allow);
         return node;
     }

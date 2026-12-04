@@ -205,6 +205,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Configurable(name = "es.abp.parallel_event", tips = "es.abp.parallel_event.tip")
     private boolean parallelEventGraph = true;
 
+    /** UE's {@code bDisableRigidBodyAnimNode}: this body's Rigid Body nodes pass the animation through and hold nothing. */
+    @Configurable(
+            name = "es.animation.disable_rigid_body_anim_node",
+            tips = "es.animation.disable_rigid_body_anim_node.tips")
+    private boolean disableRigidBodyAnimNode;
+
     /**
      * The switches above, settable at runtime as well as authorable: a boss that has just become what the player is
      * looking at wants its update rate back whatever its size on screen says, and a blueprint about to be stepped
@@ -3713,6 +3719,28 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /** Blocks a host moves in one tick past which it is taken to have been teleported. */
     private static final double TELEPORT_DISTANCE = PostPoseFrame.TELEPORT_DISTANCE;
+
+    /**
+     * Lets this body's Rigid Body nodes simulate, or stops them: stopped, they pass the animation through and let their
+     * physics go; let again, they start from the animation.
+     *
+     * @param allow whether they simulate
+     * @implNote Unreal's {@code SetAllowRigidBodyAnimNode}.
+     */
+    @ScriptCallable(category = "es_physics")
+    public void setAllowRigidBodyAnimNode(boolean allow) {
+        disableRigidBodyAnimNode = !allow;
+    }
+
+    /**
+     * Whether this body's Rigid Body nodes may simulate.
+     *
+     * @implNote Unreal's {@code !bDisableRigidBodyAnimNode}.
+     */
+    @ScriptCallable(category = "es_physics", pure = true)
+    public boolean allowsRigidBodyAnimNode() {
+        return !disableRigidBodyAnimNode;
+    }
 
     /**
      * Resets the physics of this body's Rigid Body nodes at their next evaluation: after moving the body somewhere by

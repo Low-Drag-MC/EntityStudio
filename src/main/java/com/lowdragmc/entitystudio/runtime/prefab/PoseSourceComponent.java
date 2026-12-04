@@ -79,12 +79,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     @ESAssetRef(ESAssetKinds.PHYSICS_ASSET_ID)
     private AssetRef physicsAsset = AssetRef.EMPTY;
 
-    /** UE's {@code bDisableRigidBodyAnimNode}: this body's Rigid Body nodes pass the animation through and hold nothing. */
-    @Configurable(
-            name = "es.animation.disable_rigid_body_anim_node",
-            tips = "es.animation.disable_rigid_body_anim_node.tips")
-    private boolean disableRigidBodyAnimNode;
-
     /**
      * Whether the bodies that do not simulate follow the animation, or stay where they are.
      *
@@ -686,28 +680,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             keywords = {"reset physics", "term", "force re init"})
     public void recreatePhysicsState() {
         physics.term();
-    }
-
-    /**
-     * Lets this body's Rigid Body nodes simulate, or stops them: stopped, they pass the animation through and let their
-     * physics go; let again, they start from the animation.
-     *
-     * @param allow whether they simulate
-     * @implNote Unreal's {@code SetAllowRigidBodyAnimNode}.
-     */
-    @ScriptCallable(category = "es_physics")
-    public void setAllowRigidBodyAnimNode(boolean allow) {
-        disableRigidBodyAnimNode = !allow;
-    }
-
-    /**
-     * Whether this body's Rigid Body nodes may simulate.
-     *
-     * @implNote Unreal's {@code !bDisableRigidBodyAnimNode}.
-     */
-    @ScriptCallable(category = "es_physics", pure = true)
-    public boolean allowsRigidBodyAnimNode() {
-        return !disableRigidBodyAnimNode;
     }
 
     public PoseSourcePhysics.KinematicBonesUpdate kinematicBonesUpdateType() {
