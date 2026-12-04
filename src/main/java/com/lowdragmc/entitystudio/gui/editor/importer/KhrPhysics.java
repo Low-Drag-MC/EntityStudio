@@ -16,14 +16,17 @@ import com.lowdragmc.entitystudio.core.physics.gen.ShapeFitter;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import de.javagl.jgltf.model.AccessorModel;
+import de.javagl.jgltf.model.GltfModel;
 import de.javagl.jgltf.model.MeshModel;
 import de.javagl.jgltf.model.MeshPrimitiveModel;
 import de.javagl.jgltf.model.NodeModel;
 import it.unimi.dsi.fastutil.floats.FloatArrayList;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
@@ -64,6 +67,18 @@ final class KhrPhysics {
         Map<?, ?> implicit = extension(c.model.getExtensions(), IMPLICIT_SHAPES);
         this.shapes = list(implicit == null ? null : implicit.get("shapes"));
         this.jointDescriptions = list(document == null ? null : document.get("physicsJoints"));
+    }
+
+    /** The nodes carrying a body the file's physics moves. */
+    static Set<NodeModel> bodies(GltfModel model) {
+        Set<NodeModel> out = new HashSet<>();
+        for (NodeModel node : model.getNodeModels()) {
+            Map<?, ?> physics = extension(node.getExtensions(), RIGID_BODIES);
+            if (physics != null && physics.get("motion") != null) {
+                out.add(node);
+            }
+        }
+        return out;
     }
 
     /** The file's physics as a physics asset; null when it carries none, or none of it lands on the skeleton. */

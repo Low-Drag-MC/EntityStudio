@@ -274,10 +274,9 @@ class GltfImporterTest {
                 new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
         assertTrue(result.success(), "issues: " + result.issues());
-        assertNotNull(result.skeleton(), "the animated node and the one above it are the skeleton");
-        assertEquals(2, result.skeleton().jointCount(), "Child, which the clip turns, and Root above it");
-        assertEquals(
-                0, result.skeleton().joint(result.skeleton().indexOf("Child")).parent());
+        assertNotNull(result.skeleton(), "the animated node is the skeleton");
+        assertEquals(1, result.skeleton().jointCount(), "Child, which the clip turns; Root above it is folded in");
+        assertEquals(-1, result.skeleton().indexOf("Root"));
         assertEquals(-1, result.skeleton().indexOf("MeshNode"), "a node nothing animates is not a joint");
         assertTrue(
                 result.issues().stream().anyMatch(issue -> issue.code().equals("skeleton_from_nodes")),
@@ -289,7 +288,7 @@ class GltfImporterTest {
         assertEquals(1, result.clips().size(), "the clip comes in");
         Clip clip = result.clips().get(0);
         assertEquals("Child", clip.track(0).jointName());
-        LocalPose pose = new LocalPose(2);
+        LocalPose pose = new LocalPose(1);
         result.skeleton().copyBindPoseTo(pose);
         clip.sample(0.5f, ClipBinding.bind(clip, result.skeleton()), pose, new SampleCursors(clip));
         Quaternionf q = new Quaternionf();
@@ -695,5 +694,190 @@ class GltfImporterTest {
                 clip.rootMotion().jointName(),
                 "from the joint the clip moves, not the armature it merely turns — which has no travel to lift");
         assertEquals(2f, clip.rootMotion().deltaBetween(0f, 1f, false, new Vector3f()).x, 1e-4f);
+    }
+
+    private static final String TURN_ON_CHILD = "\"target\": {\"node\": 1, \"path\": \"rotation\"}";
+    private static final String TURN_ON_ROOT = "\"target\": {\"node\": 0, \"path\": \"rotation\"}";
+
+    /** The fixture with its turn on Root, the top of the skin. */
+    private Path rootTurning() throws IOException {
+        return writeTestGltf(json -> mustReplace(json, TURN_ON_CHILD, TURN_ON_ROOT));
+    }
+
+    /**
+     * The same under an armature object, node 3, as Blender exports one: {@code armature} is the rest of its JSON
+     * after its name and children, and {@code edit} anything more.
+     */
+    private Path rootTurningUnder(String armature, UnaryOperator<String> edit) throws IOException {
+        return writeTestGltf(json -> edit.apply(mustReplace(
+                mustReplace(
+                        mustReplace(json, TURN_ON_CHILD, TURN_ON_ROOT),
+                        "\"scenes\": [{\"nodes\": [0, 2]}]",
+                        "\"scenes\": [{\"nodes\": [3, 2]}]"),
+                SKINNED_NODE,
+                SKINNED_NODE + ",\n{\"name\": \"Armature\", \"children\": [0]" + armature + "}")));
+    }
+
+    private static LocalPose sampled(ImportResult result, float time) {
+        LocalPose pose = new LocalPose(result.skeleton().jointCount());
+        result.skeleton().copyBindPoseTo(pose);
+        Clip clip = result.clips().get(0);
+        clip.sample(time, ClipBinding.bind(clip, result.skeleton()), pose, new SampleCursors(clip));
+        return pose;
+    }
+
+    /**
+     * A rig exported from Blender has the armature object over its root bone; one written without it (the built-in
+     * player's) starts at the root. Both are the same skeleton, and a take from either keys the same root. With the
+     * armature object made a joint, the import's turn went onto it instead of the root, and a take from one file
+     * turned a body from the other round.
+     */
+    @Test
+    void anArmatureObjectOverTheRootIsNotAJoint() throws IOException {
+        ImportResult bare = new GltfImporter().importModel(rootTurning().toFile(), ImportSettings.DEFAULT);
+        ImportResult wrapped = new GltfImporter()
+                .importModel(rootTurningUnder("", json -> json).toFile(), ImportSettings.DEFAULT);
+        assertTrue(bare.success(), "issues: " + bare.issues());
+        assertTrue(wrapped.success(), "issues: " + wrapped.issues());
+
+        assertEquals(2, wrapped.skeleton().jointCount());
+        assertEquals(-1, wrapped.skeleton().indexOf("Armature"));
+        assertEquals(0, wrapped.skeleton().indexOf("Root"));
+        for (float time : new float[] {0f, 0.5f, 1f}) {
+            LocalPose a = sampled(bare, time), b = sampled(wrapped, time);
+            for (int joint = 0; joint < 2; joint++) {
+                Quaternionf qa = a.getRotation(joint, new Quaternionf()), qb = b.getRotation(joint, new Quaternionf());
+                assertEquals(1f, Math.abs(qa.dot(qb)), EPS, "joint " + joint + " at " + time + ": " + qa + " vs " + qb);
+                assertTrue(
+                        a.getTranslation(joint, new Vector3f()).equals(b.getTranslation(joint, new Vector3f()), EPS),
+                        "joint " + joint + " at " + time);
+            }
+        }
+    }
+
+    /**
+     * Mixamo's Armature turns and scales what is under it. Folded into the root, in its bind pose and every key, the
+     * rig is drawn where the file puts it, posed and at rest, with no joint for it.
+     */
+    @Test
+    void aTurnedScaledArmatureIsFoldedIntoTheRoot() throws IOException {
+        Path file = rootTurningUnder(
+                ", \"translation\": [0, 0, 2], \"rotation\": [-0.70710677, 0, 0, 0.70710677],"
+                        + " \"scale\": [0.01, 0.01, 0.01]",
+                json -> json);
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        assertEquals(-1, result.skeleton().indexOf("Armature"));
+
+        Matrix4f armature =
+                new Matrix4f().translate(0, 0, 2).rotateX((float) -Math.PI / 2).scale(0.01f);
+        int child = result.skeleton().indexOf("Child");
+        // the clip loops, so its end is its start; halfway, its two keys' blend is exactly half the turn
+        for (float time : new float[] {0f, 0.5f}) {
+            ModelPose model = new ModelPose(2);
+            model.computeFrom(result.skeleton(), sampled(result, time));
+            Matrix4f expected =
+                    new Matrix4f(armature).rotateZ((float) Math.PI / 2 * time).translate(0, 1, 0);
+            Vector3f at = model.matrix(child).getTranslation(new Vector3f());
+            assertTrue(at.equals(expected.getTranslation(new Vector3f()), EPS), time + ": " + at);
+        }
+        // and the skin draws where glTF does: the joint's global, armature included, times the inverse bind
+        ModelPose bind = new ModelPose(2);
+        LocalPose rest = new LocalPose(2);
+        result.skeleton().copyBindPoseTo(rest);
+        bind.computeFrom(result.skeleton(), rest);
+        Mesh mesh = result.meshes().get(0);
+        Vector3f vertex =
+                new Matrix4f(bind.matrix(child)).mul(mesh.inverseBind(1)).transformPosition(new Vector3f(0, 1, 0));
+        assertTrue(vertex.equals(armature.transformPosition(new Vector3f(0, 1, 0)), EPS), "" + vertex);
+    }
+
+    /** Roots side by side under one node have it as their one root, the node made a joint. */
+    @Test
+    void rootsSideBySideShareTheirParentAsTheRoot() throws IOException {
+        Path file = rootTurningUnder(
+                "",
+                json -> mustReplace(
+                        mustReplace(json, "\"children\": [0]}", "\"children\": [0, 4]},\n{\"name\": \"Other\"}"),
+                        "\"skins\": [{\"joints\": [0, 1], \"inverseBindMatrices\": 4}]",
+                        "\"skins\": [{\"joints\": [0, 1, 4]}]"));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        assertEquals(0, result.skeleton().indexOf("Armature"));
+        assertEquals(
+                0, result.skeleton().joint(result.skeleton().indexOf("Root")).parent());
+        assertEquals(
+                0, result.skeleton().joint(result.skeleton().indexOf("Other")).parent());
+    }
+
+    /** A mesh on the armature object beside the bones is the model's and stays, still; one beside it is the scene. */
+    @Test
+    void aMeshUnderTheArmatureBesideTheBonesStays() throws IOException {
+        Path file = rootTurningUnder(
+                "",
+                json -> mustReplace(
+                        mustReplace(
+                                json,
+                                "\"children\": [0]}",
+                                "\"children\": [0, 4]},\n{\"name\": \"Prop\", \"mesh\": 1}"),
+                        "}]}],\n  \"animations\"",
+                        "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\""));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        Mesh prop = result.meshes().stream()
+                .filter(mesh -> mesh.name().equals("Prop"))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Prop left out: " + result.issues()));
+        assertFalse(prop.isSkinned(), "nothing moves it");
+    }
+
+    /**
+     * Blender's Always Sample Animations keys the armature object in every take, holding it where it stands: that is
+     * left out without a word. A take that does move it says so: only where it stands is in the root.
+     */
+    @Test
+    void aChannelOnTheArmatureObjectIsLeftOut() throws IOException {
+        UnaryOperator<String> held = json -> mustReplace(
+                mustReplace(
+                        mustReplace(
+                                mustReplace(
+                                        json,
+                                        "\"channels\": [{\"sampler\": 0, ",
+                                        "\"channels\": [{\"sampler\": 1, \"target\": {\"node\": 3, \"path\": "
+                                                + "\"rotation\"}}, {\"sampler\": 0, "),
+                                "\"samplers\": [{\"input\": 5, \"interpolation\": \"LINEAR\", \"output\": 6}]",
+                                "\"samplers\": [{\"input\": 5, \"interpolation\": \"LINEAR\", \"output\": 6},"
+                                        + " {\"input\": 7, \"interpolation\": \"LINEAR\", \"output\": 8}]"),
+                        "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"}",
+                        "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"},"
+                                + " {\"bufferView\": 7, \"componentType\": 5126, \"count\": 1, \"type\": \"SCALAR\","
+                                + " \"min\": [0], \"max\": [0]},"
+                                + " {\"bufferView\": 8, \"componentType\": 5126, \"count\": 1, \"type\": \"VEC4\"}"),
+                "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32}",
+                "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32},"
+                        + " {\"buffer\": 0, \"byteOffset\": 232, \"byteLength\": 4},"
+                        + " {\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 16}");
+        ImportResult still = new GltfImporter()
+                .importModel(rootTurningUnder("", held).toFile(), new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(still.success(), "issues: " + still.issues());
+        assertEquals(1, still.clips().get(0).trackCount(), "Root's turn alone");
+        assertTrue(
+                still.issues().stream().noneMatch(issue -> issue.code().startsWith("anim_")),
+                "nothing to say: " + still.issues());
+
+        UnaryOperator<String> turned = json -> mustReplace(
+                json,
+                "\"channels\": [{\"sampler\": 0, ",
+                "\"channels\": [{\"sampler\": 0, \"target\": {\"node\": 3, \"path\": \"rotation\"}}, {\"sampler\": 0, ");
+        ImportResult moving = new GltfImporter()
+                .importModel(rootTurningUnder("", turned).toFile(), new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(moving.success(), "issues: " + moving.issues());
+        assertEquals(1, moving.clips().get(0).trackCount());
+        assertTrue(
+                moving.issues().stream().anyMatch(issue -> issue.code().equals("anim_above_skeleton")),
+                "" + moving.issues());
     }
 }

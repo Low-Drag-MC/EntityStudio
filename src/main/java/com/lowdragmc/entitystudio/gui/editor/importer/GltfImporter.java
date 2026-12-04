@@ -56,8 +56,9 @@ public final class GltfImporter implements ModelImporter {
      * no skin builds its skeleton from the animated nodes, and an unskinned mesh under a joint is bound to it. 9: the
      * root motion joint is chosen once per file. 10: the heading is lifted through the root's parent basis read
      * unnormalized. 11: glTF PBR maps (normal, occlusion, metallic-roughness, emissive) packed into LabPBR _n / _s.
+     * 12: the nodes above a skeleton's root are folded into it, not made joints.
      */
-    public static final int FORMAT_VERSION = 11;
+    public static final int FORMAT_VERSION = 12;
     /**
      * The skeleton's own bound, a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}: a
      * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.
@@ -146,6 +147,11 @@ public final class GltfImporter implements ModelImporter {
         final Map<NodeModel, String> nodeNames = new IdentityHashMap<>();
         String[] jointNames = new String[0];
         boolean[] jointIsRoot = new boolean[0];
+        /** By root joint, the global transform of the nodes above it, folded into it; absent where that is identity. */
+        final Map<Integer, Matrix4f> aboveRoot = new HashMap<>();
+        /** The nodes above the skeleton's roots: part of the model, not joints. */
+        final Set<NodeModel> aboveSkeleton = new HashSet<>();
+
         Skeleton skeleton;
         /**
          * Whether {@link #skeleton} came from the animated nodes of a file with no skin, and so whether a mesh outside
@@ -240,26 +246,36 @@ public final class GltfImporter implements ModelImporter {
                         ImportIssue.warning("multi_skin", skins.size() + " skins found; only the first is imported."));
             }
             skin = skins.get(0);
-            buildSkeleton(ancestorClosure(skin.getJoints()));
+            List<NodeModel> joints = new ArrayList<>(skin.getJoints());
+            // a body the file's physics moves, hung over a bone, is a joint as the bone is: Blender's physics add-on
+            // reparents every bone under its body, the root's too
+            Set<NodeModel> bodies = KhrPhysics.bodies(model);
+            for (NodeModel joint : skin.getJoints()) {
+                for (NodeModel walk = parentOf.get(joint); walk != null; walk = parentOf.get(walk)) {
+                    if (bodies.contains(walk) && !joints.contains(walk)) {
+                        joints.add(walk);
+                    }
+                }
+            }
+            buildSkeleton(skeletonClosure(joints));
         }
 
         /**
-         * A file with no skin still has a skeleton when it animates nodes: every animated node and every node above
-         * one is a joint. Otherwise an armature exported with its takes and no skinned mesh (the usual way to ship
-         * animations on their own) would import as a static model and drop every clip, and so would a model of rigid
-         * parts animated node by node (how Blockbench and most prop animation exports look).
+         * A file with no skin still has a skeleton when it animates nodes: the animated nodes are its joints, made a
+         * hierarchy as a skin's are ({@link #skeletonClosure}). Otherwise an armature exported with its takes and no
+         * skinned mesh (the usual way to ship animations on their own) would import as a static model and drop every
+         * clip, and so would a model of rigid parts animated node by node (how Blockbench and most prop animation
+         * exports look).
          *
-         * <p>Unity treats every transform as a bone; this is the same idea cut down to the nodes the file moves. A node
-         * nothing animates and nothing animated hangs from is not a joint; the geometry under it stays where the file
-         * put it.
+         * <p>Animated means moved: a channel that holds its node where it stands does not count, or a Blender export's
+         * armature object, which Always Sample Animations keys in every take, would be the root again. A node nothing
+         * animates and nothing animated hangs from is not a joint; the geometry under it stays where the file put it.
          */
         void convertSkeletonFromAnimatedNodes() {
             Set<NodeModel> animated = new HashSet<>();
             for (AnimationModel animation : model.getAnimationModels()) {
                 for (AnimationModel.Channel channel : animation.getChannels()) {
-                    String path = channel.getPath();
-                    if (channel.getNodeModel() != null
-                            && ("translation".equals(path) || "rotation".equals(path) || "scale".equals(path))) {
+                    if (channel.getNodeModel() != null && leavesRest(channel)) {
                         animated.add(channel.getNodeModel());
                     }
                 }
@@ -275,33 +291,62 @@ public final class GltfImporter implements ModelImporter {
                     ordered.add(node);
                 }
             }
-            if (buildSkeleton(ancestorClosure(ordered))) {
+            if (buildSkeleton(skeletonClosure(ordered))) {
                 skeletonFromNodes = true;
                 issues.add(ImportIssue.info(
                         "skeleton_from_nodes",
-                        "No skin found — the skeleton is the " + animated.size()
-                                + " animated nodes and the nodes above them."));
+                        "No skin found — the skeleton is the " + animated.size() + " nodes the takes move."));
             }
         }
 
         /**
-         * {@code nodes} and every ancestor of each, each chain root first. Every ancestor of a joint (e.g. Mixamo's
-         * "Armature" carrying scale 0.01 and a rotation) becomes a joint too. Folding ancestors into the root joint's
-         * bind local is wrong: animation tracks overwrite that local with the node's raw values, silently dropping the
-         * folded transform (giant or rotated playback). With the closure, bind locals are each node's own local TRS
-         * and stay consistent under animation.
+         * {@code joints} made a hierarchy: with every node between two of them, and a parent several of them hang
+         * from side by side, which becomes their one root. Nothing above is a joint: {@link #buildSkeleton} folds it
+         * into the root, in the bind pose and in every key, as Unreal's import does (its glTF reader adds the joints
+         * between, and a root joint over side-by-side roots). So a Blender export's armature object, or Mixamo's
+         * scaled Armature, is not a joint: with every ancestor made one, a file exported with that node had a joint
+         * above the root that the same rig exported without it did not, the import's turn went onto that joint, and a
+         * take from one file played on a body from the other turned it round.
+         *
+         * @return each chain root first, otherwise in {@code joints}' order
          */
-        List<NodeModel> ancestorClosure(List<NodeModel> nodes) {
+        List<NodeModel> skeletonClosure(List<NodeModel> joints) {
+            Set<NodeModel> stated = new HashSet<>(joints);
+            Set<NodeModel> member = new HashSet<>(joints);
+            for (NodeModel joint : joints) {
+                List<NodeModel> between = new ArrayList<>();
+                for (NodeModel walk = parentOf.get(joint); walk != null; walk = parentOf.get(walk)) {
+                    if (stated.contains(walk)) {
+                        member.addAll(between);
+                        break;
+                    }
+                    between.add(walk);
+                }
+            }
+            Map<NodeModel, Integer> rootsUnder = new IdentityHashMap<>();
+            for (NodeModel node : member) {
+                NodeModel parent = parentOf.get(node);
+                if (parent != null && !member.contains(parent)) {
+                    rootsUnder.merge(parent, 1, Integer::sum);
+                }
+            }
+            rootsUnder.forEach((parent, roots) -> {
+                if (roots > 1) {
+                    member.add(parent);
+                }
+            });
             List<NodeModel> closure = new ArrayList<>();
-            Set<NodeModel> inClosure = new HashSet<>();
-            for (NodeModel joint : nodes) {
+            Set<NodeModel> placed = new HashSet<>();
+            for (NodeModel joint : joints) {
                 List<NodeModel> chain = new ArrayList<>();
-                for (NodeModel node = joint; node != null && !inClosure.contains(node); node = parentOf.get(node)) {
+                for (NodeModel node = joint;
+                        node != null && member.contains(node) && !placed.contains(node);
+                        node = parentOf.get(node)) {
                     chain.add(node);
                 }
-                for (int i = chain.size() - 1; i >= 0; i--) { // root-first insertion
+                for (int i = chain.size() - 1; i >= 0; i--) {
                     closure.add(chain.get(i));
-                    inClosure.add(chain.get(i));
+                    placed.add(chain.get(i));
                 }
             }
             return closure;
@@ -355,8 +400,19 @@ public final class GltfImporter implements ModelImporter {
                 nodeNames.put(node, jointNames[i]);
                 jointArray[i] = new Joint(jointNames[i], parentIndex);
 
-                // bind local = the node's own local transform (no folding, see ancestorClosure)
-                decompose(localOf(node), t, r, s);
+                Matrix4f local = localOf(node);
+                if (parent != null && parentIndex < 0) {
+                    // what is above the skeleton is the root's (skeletonClosure), and so is every key of its tracks
+                    Matrix4f above = new Matrix4f(globalOf(parent));
+                    if (!above.equals(new Matrix4f(), 0f)) {
+                        aboveRoot.put(i, above);
+                        local = new Matrix4f(above).mul(local);
+                    }
+                    for (NodeModel walk = parent; walk != null; walk = parentOf.get(walk)) {
+                        aboveSkeleton.add(walk);
+                    }
+                }
+                decompose(local, t, r, s);
                 if (hasBake) {
                     // Every joint's translation, and no scale on the root. On the root alone the model draws at the
                     // right size but the rig's own numbers stay in the exporter's units (a collider radius typed as
@@ -405,9 +461,14 @@ public final class GltfImporter implements ModelImporter {
                     // rigid attachment (a helmet on the head bone) and is bound to that joint below. One beside the
                     // armature is the scene the animator worked in (the floor, a reference cube): Blender exports the
                     // whole scene. Unreal's skeletal import leaves such geometry out; so does this, and says so,
-                    // unless the skeleton is the animated nodes of a file with no skin (see skeletonFromNodes).
+                    // unless the skeleton is the animated nodes of a file with no skin (see skeletonFromNodes). One
+                    // under the armature beside its bones is the model's, and stands still in it.
                     NodeModel rigidJoint = skinned ? null : jointAtOrAbove(node);
-                    if (skeleton != null && !skinned && rigidJoint == null && !skeletonFromNodes) {
+                    if (skeleton != null
+                            && !skinned
+                            && rigidJoint == null
+                            && !skeletonFromNodes
+                            && !underArmature(node)) {
                         issues.add(ImportIssue.info(
                                 "scene_prop_skipped",
                                 "'"
@@ -491,7 +552,7 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * The nearest skeleton joint at or above the node (the armature node included), or null when it hangs under
+         * The nearest skeleton joint at or above the node, or null when it hangs under
          * none. A joint may carry a mesh itself (glTF allows it; rigid-part rigs do it), and that mesh is the
          * character's as much as one parented under the joint.
          */
@@ -503,6 +564,16 @@ public final class GltfImporter implements ModelImporter {
                 }
             }
             return null;
+        }
+
+        /** Whether the node is at or under one of {@link #aboveSkeleton}. */
+        boolean underArmature(NodeModel node) {
+            for (NodeModel walk = node; walk != null; walk = parentOf.get(walk)) {
+                if (aboveSkeleton.contains(walk)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         Matrix4f[] readInverseBind(int jointCount) {
@@ -1277,6 +1348,16 @@ public final class GltfImporter implements ModelImporter {
             Set<Integer> translatedJoints = new HashSet<>();
             for (AnimationModel.Channel channel : animation.getChannels()) {
                 Integer topoIndex = topoIndexOf.get(channel.getNodeModel());
+                if (topoIndex == null && aboveSkeleton.contains(channel.getNodeModel())) {
+                    // where it stands is in the root; a channel holding it there is how Blender samples every take
+                    if (leavesRest(channel)) {
+                        issues.add(ImportIssue.warning(
+                                "anim_above_skeleton",
+                                "'" + name + "': '" + nameOf(channel.getNodeModel(), "node")
+                                        + "' is above the skeleton's root and moves; that motion was left out."));
+                    }
+                    continue;
+                }
                 if (topoIndex == null) {
                     issues.add(ImportIssue.warning(
                             "anim_target_skipped", "'" + name + "': channel targets a non-joint node; skipped."));
@@ -1318,6 +1399,10 @@ public final class GltfImporter implements ModelImporter {
                 if (path == TrackPath.ROTATION) {
                     hemisphereFix(values, interp);
                 }
+                Matrix4f above = aboveRoot.get(topoIndex);
+                if (above != null) {
+                    foldAbove(above, path, interp, values);
+                }
                 if (hasBake) {
                     if (jointIsRoot[topoIndex]) {
                         bakeRootTrack(path, interp, values);
@@ -1352,8 +1437,7 @@ public final class GltfImporter implements ModelImporter {
          * chain". Concretely, the topmost animated joint that heads the deform hierarchy: no ancestor of it carries
          * skin weight, and every animated joint that does carry weight hangs below it.
          *
-         * <p>Not simply "a parentless joint": a Mixamo rig's parentless joint is the Armature, which carries the
-         * export's scale and orientation and is never animated, while what walks is the Hips one level down. Heading
+         * <p>Not simply "a parentless joint": a rig may have a root no take moves above the one that walks. Heading
          * the weighted hierarchy keeps a partial-body clip (an arm-only take) from having its shoulder mistaken for
          * the character root: the shoulder has weighted ancestors.
          *
@@ -1363,11 +1447,10 @@ public final class GltfImporter implements ModelImporter {
          * had its root motion extracted, silently. A rig with no skin (an animation-only file) still uses that strict
          * rule, having nothing better.
          *
-         * <p>It has to be a joint the clip moves. A Blender export carries the armature object as a joint above the
-         * real root, with a static rotation channel in some clips; it heads the whole hierarchy, so it would be chosen
-         * for those clips and, with no translation to lift, give them no root motion while their siblings had it.
-         * "Moves" means the values change, not that the channel exists ({@link #travels}): exported with Always
-         * Sample Animations, that armature object gets a constant-zero translation channel in every clip.
+         * <p>It has to be a joint the clip moves. A joint heading the whole hierarchy with a static channel in some
+         * clips would be chosen for those clips and, with no translation to lift, give them no root motion while
+         * their siblings had it. "Moves" means the values change, not that the channel exists ({@link #travels}):
+         * exported with Always Sample Animations, every joint gets a channel in every clip.
          *
          * <p>Asked once, of every clip of the file together ({@link #convertAnimations}): the joint the file moves
          * anywhere, not the joint each clip moves.
@@ -1730,6 +1813,93 @@ public final class GltfImporter implements ModelImporter {
                     }
                 }
             }
+        }
+
+        /**
+         * A root joint's keys under {@code above}, the nodes over it that its bind local took in
+         * ({@link #buildSkeleton}): each becomes {@code above · key}. A cubic key's tangents are rates, so they take
+         * the linear part only.
+         */
+        static void foldAbove(Matrix4f above, TrackPath path, Interpolation interp, float[] values) {
+            Vector3f t = new Vector3f();
+            Quaternionf r = new Quaternionf();
+            Vector3f s = new Vector3f();
+            decompose(above, t, r, s);
+            int comps = path.components();
+            Vector3f v = new Vector3f();
+            Quaternionf q = new Quaternionf();
+            for (int base = 0, chunk = 0; base < values.length; base += comps, chunk++) {
+                boolean tangent = interp == Interpolation.CUBIC && chunk % 3 != 1;
+                switch (path) {
+                    case TRANSLATION -> {
+                        v.set(values[base], values[base + 1], values[base + 2]);
+                        if (tangent) {
+                            above.transformDirection(v);
+                        } else {
+                            above.transformPosition(v);
+                        }
+                        values[base] = v.x;
+                        values[base + 1] = v.y;
+                        values[base + 2] = v.z;
+                    }
+                    case ROTATION -> {
+                        q.set(values[base], values[base + 1], values[base + 2], values[base + 3]);
+                        new Quaternionf(r).mul(q, q);
+                        values[base] = q.x;
+                        values[base + 1] = q.y;
+                        values[base + 2] = q.z;
+                        values[base + 3] = q.w;
+                    }
+                    case SCALE -> {
+                        values[base] *= s.x;
+                        values[base + 1] *= s.y;
+                        values[base + 2] *= s.z;
+                    }
+                }
+            }
+        }
+
+        /** Whether some key of the channel takes its node from where the node stands in the file. */
+        boolean leavesRest(AnimationModel.Channel channel) {
+            int comps =
+                    switch (channel.getPath()) {
+                        case "translation", "scale" -> 3;
+                        case "rotation" -> 4;
+                        default -> 0;
+                    };
+            if (comps == 0) {
+                return false;
+            }
+            AnimationModel.Sampler sampler = channel.getSampler();
+            boolean cubic = sampler.getInterpolation() == AnimationModel.Interpolation.CUBICSPLINE;
+            float[] values = readFloats(sampler.getOutput(), comps);
+            Vector3f t = new Vector3f();
+            Quaternionf r = new Quaternionf();
+            Vector3f s = new Vector3f();
+            decompose(localOf(channel.getNodeModel()), t, r, s);
+            float[] rest =
+                    switch (comps) {
+                        case 4 -> new float[] {r.x, r.y, r.z, r.w};
+                        default ->
+                            "scale".equals(channel.getPath())
+                                    ? new float[] {s.x, s.y, s.z}
+                                    : new float[] {t.x, t.y, t.z};
+                    };
+            for (int key = 0; key * comps < values.length; key++) {
+                if (cubic && key % 3 != 1) {
+                    continue;
+                }
+                float dot = 0f;
+                float off = 0f;
+                for (int c = 0; c < comps; c++) {
+                    dot += values[key * comps + c] * rest[c];
+                    off = Math.max(off, Math.abs(values[key * comps + c] - rest[c]));
+                }
+                if (comps == 4 ? Math.abs(dot) < 1f - 1e-6f : off > 1e-5f) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Applies the orientation / scale bake to a root joint's animation values. */
