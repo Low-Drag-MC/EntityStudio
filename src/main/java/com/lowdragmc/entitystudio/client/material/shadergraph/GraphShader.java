@@ -15,6 +15,8 @@ import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.MaterialUniformLayout;
 import com.lowdragmc.kilagraph.rendertype.compiler.SamplerDefault;
+import com.lowdragmc.kilagraph.rendertype.compiler.StageAffinity;
+import com.lowdragmc.kilagraph.rendertype.compiler.StageError;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -69,17 +71,29 @@ public final class GraphShader {
         }
         Component error = null;
         if (compiled.hasStageErrors()) {
+            StageError stage = compiled.stageErrors().get(0);
             error = Component.translatable(
-                    "es.shader_graph.error.stage", compiled.stageErrors().get(0).message());
+                    "es.shader_graph.error.stage",
+                    stage.nodeName(),
+                    Component.translatable(
+                            stage.affinity() == StageAffinity.VERTEX_ONLY
+                                    ? "es.shader_graph.stage.vertex"
+                                    : "es.shader_graph.stage.fragment"));
         } else if ((compiled.usesSceneColor() || compiled.usesSceneDepth())
                 && blendOf(compiled.settings()) == BlendMode.OPAQUE) {
             // Unreal's rule: what is behind a surface is only there to sample once the opaque world is drawn, so only
             // a translucent material may read it (doc 77 D7)
             error = Component.translatable("es.shader_graph.error.scene_on_opaque");
         }
-        Map<String, String> uniforms = new HashMap<>();
-        List<MaterialParam> params = params(graph, compiled, uniforms);
-        return new GraphShader(describe(id, params, compiled.settings()), compiled, error, uniforms);
+        try {
+            Map<String, String> uniforms = new HashMap<>();
+            List<MaterialParam> params = params(graph, compiled, uniforms);
+            return new GraphShader(describe(id, params, compiled.settings()), compiled, error, uniforms);
+        } catch (RuntimeException e) {
+            // a derived asset that throws is asked for again on every draw, and throws on every one
+            EntityStudio.LOGGER.warn("[studio] shader graph '{}' declares nothing a material can set", id, e);
+            return failed(id, compiled.settings(), Component.translatable("es.shader_graph.error.compile", message(e)));
+        }
     }
 
     /** A graph that could not be read or compiled at all: a shader with nothing to set, drawn as {@code es:lit}. */
@@ -96,11 +110,15 @@ public final class GraphShader {
     /**
      * The blackboard's exposed variables a material may set, in the blackboard's order: those the graph reads, as the
      * types a material's rows edit. A matrix, gradient or curve has no row; it draws with its value on the graph.
+     * Two variables of one name are one parameter: KilaGraph looks either up by that name and finds the same one.
      */
     private static List<MaterialParam> params(
             ESShaderGraph graph, CompiledShaderGraph compiled, Map<String, String> uniforms) {
         List<MaterialParam> params = new ArrayList<>();
         for (ESShaderGraph.ExposedVar variable : graph.exposedVariables()) {
+            if (uniforms.containsKey(variable.name())) {
+                continue;
+            }
             MaterialParam param = param(variable, compiled, uniforms);
             if (param != null) {
                 params.add(param);

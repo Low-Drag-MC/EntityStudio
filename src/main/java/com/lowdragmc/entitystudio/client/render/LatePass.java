@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -27,7 +28,8 @@ import org.lwjgl.opengl.GL30;
  * The passes drawn after the level's particles rather than with their entity (design doc 77 §3.4):
  *
  * <ul>
- *   <li>under a shader pack, every pass drawn with a program of ours: the pack draws the level with its own programs
+ *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
+ *       take (morphed, or skinned with no room in the deformation pool): the pack draws the level with its own programs
  *       and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's depth,
  *       and laid over it ({@link IrisLateTarget});
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), drawn into
@@ -42,7 +44,7 @@ import org.lwjgl.opengl.GL30;
  * <p>Queued only while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or
  * a vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An inventory doll, the
  * first-person hands and the editor's viewport are drawn outside it, into a screen or after the level, and draw such a
- * pass at once, with the scene black. Render thread.
+ * pass at once: with the scene black, and under a pack into the pack's own buffers. Render thread.
  */
 public final class LatePass {
 
@@ -57,13 +59,19 @@ public final class LatePass {
             int packedLight,
             int packedOverlay,
             int sortedIndices,
+            boolean instanced,
             boolean overPack) {
 
-        /** Depth writers first, then the rest; a pass of ours over the pack's last; each in pass order. */
+        /**
+         * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in
+         * pass order.
+         */
         int phase() {
-            return overPack ? 2 : material.depthWrite() ? 0 : 1;
+            return overPack ? OVER_PACK : material.depthWrite() ? 0 : 2;
         }
     }
+
+    private static final int OVER_PACK = 1;
 
     private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
             .thenComparingInt(draw -> draw.material().order());
@@ -89,9 +97,8 @@ public final class LatePass {
     private LatePass() {}
 
     /**
-     * Opens the level's window: from {@code AFTER_SKY}, which the level's drawing fires before the terrain and the
-     * entities whoever draws the terrain, and after anything drawn into a target of its own before the level (a mesh's
-     * thumbnail, a world UI).
+     * Opens the window at {@code AFTER_SKY}: after anything drawn into a target of its own before the level (a mesh's
+     * thumbnail, a world UI), before the terrain and the entities.
      */
     public static void openLevel() {
         levelOpen = true;
@@ -99,16 +106,22 @@ public final class LatePass {
 
     /** Whether a pass is drawn here rather than now. */
     public static boolean takes(DrawMaterial pass) {
-        if (IrisCompat.isUsingShaderPack()) {
-            return IrisCompat.drawsLevel() && pass.ownUnderPack();
-        }
-        return levelOpen && pass.samplesScene();
+        return IrisCompat.isUsingShaderPack() ? takesOurs() && pass.ownUnderPack() : levelOpen && pass.samplesScene();
+    }
+
+    /**
+     * Whether a section drawn with our programs whatever its materials are — morphed, or skinned with no room in the
+     * deformation pool — is drawn here: under a pack, while it draws the level, it has nowhere else to go.
+     */
+    public static boolean takesOurs() {
+        return levelOpen && IrisCompat.isUsingShaderPack() && IrisCompat.drawsLevel();
     }
 
     /**
      * Queues a pass to draw after the particles.
      *
-     * @param overPack an overlay of ours over a pass the pack drew
+     * @param instanced whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
+     * @param overPack  an overlay of ours over a pass the pack drew
      */
     public static void queue(
             MeshRenderData data,
@@ -120,6 +133,7 @@ public final class LatePass {
             int packedLight,
             int packedOverlay,
             int sortedIndices,
+            boolean instanced,
             boolean overPack) {
         QUEUE.add(new QueuedDraw(
                 data,
@@ -132,22 +146,30 @@ public final class LatePass {
                 packedLight,
                 packedOverlay,
                 sortedIndices,
+                instanced && sortedIndices < 0,
                 overPack));
     }
 
     /**
-     * What a pass drawn here needs once its program is applied, from {@code MeshDrawCall} and {@code InstanceBatcher}:
-     * a pack locks the depth and colour masks as any program not its own is applied, and with unknown shaders allowed
-     * binds its own framebuffer instead (doc 77 §1 #2, #10). Both put back for these passes, and for nothing else.
+     * What a pass needs once its program is applied, from {@code MeshDrawCall} and {@code InstanceBatcher}: a pack
+     * locks the depth and colour masks as any program not its own is applied, and with unknown shaders allowed binds
+     * its own framebuffer instead (doc 77 §1 #2, #10). Both put back for the passes drawn here.
+     *
+     * <p>Outside the flush only the masks, for a pass of ours drawn where the pack has nothing of ours to take (the
+     * first-person layer, drawn at the pack's hand pass): into the pack's buffers, better than not at all.
      */
     public static void afterApply(DrawMaterial material) {
         if (!flushing) {
+            if (IrisCompat.isUsingShaderPack()) {
+                IrisCompat.unlockDepthColorIfLocked();
+            }
             return;
         }
         IrisCompat.unlockDepthColorIfLocked();
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         material.applyState();
-        if (overPack) {
+        if (overPack && material.depthTest() == ShaderDescription.DepthTest.EQUAL) {
+            // the pack's vertex stage is not ours: no surface of ours lands exactly on its
             RenderSystem.depthFunc(GL11.GL_LEQUAL);
         }
     }
@@ -214,6 +236,11 @@ public final class LatePass {
             QUEUE.sort(ORDER);
             for (int phase = 0; phase <= 2; phase++) {
                 drawPhase(phase);
+                if (phase == OVER_PACK) {
+                    overPack = false;
+                    RenderSystem.polygonOffset(0f, 0f);
+                    RenderSystem.disablePolygonOffset();
+                }
             }
         } finally {
             flushing = false;
@@ -233,7 +260,7 @@ public final class LatePass {
     }
 
     private static void drawPhase(int phase) {
-        overPack = phase == 2;
+        overPack = phase == OVER_PACK;
         if (overPack) {
             // as vanilla draws a decal over the block under it
             RenderSystem.enablePolygonOffset();
@@ -246,7 +273,7 @@ public final class LatePass {
             if (draw.phase() != phase) {
                 continue;
             }
-            if (canBatch && draw.sortedIndices() < 0) {
+            if (canBatch && draw.instanced()) {
                 InstanceBatcher.enqueue(
                         draw.data(),
                         draw.section(),
@@ -275,6 +302,7 @@ public final class LatePass {
                     draw.sortedIndices())) {
                 draws++;
                 batches++;
+                RenderPaths.countDrawCall();
             }
             scratch.popPose();
         }
@@ -313,7 +341,7 @@ public final class LatePass {
         return batchesLastFrame;
     }
 
-    /** Forgets everything held: a logout, or the resources reloading. */
+    /** Forgets everything held: a logout, or a model imported again. */
     public static void releaseAll() {
         QUEUE.clear();
         levelOpen = false;

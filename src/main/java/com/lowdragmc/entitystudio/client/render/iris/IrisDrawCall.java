@@ -147,8 +147,8 @@ public final class IrisDrawCall {
         ShaderProgram.PackProgram packKind = material.program().pack();
         boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
         boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
-        if ((glint || unlit) && shadowPass) {
-            // neither glint nor unlit UI surfaces cast shadows into the pack's shadow map
+        if (glint && shadowPass) {
+            // a glint never casts, vanilla's included
             return true;
         }
         ShaderInstance shader =
@@ -226,6 +226,9 @@ public final class IrisDrawCall {
         // applies the program and, for an Iris shader, binds the framebuffer holding every render
         // target the pack's entity program declares, which is the reason this path exists
         shader.apply();
+        if (unlit && !shadowPass) {
+            IrisCompat.releaseProgramBlend();
+        }
         IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
 
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();

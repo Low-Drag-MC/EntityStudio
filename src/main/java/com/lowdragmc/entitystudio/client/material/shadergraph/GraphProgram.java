@@ -57,7 +57,6 @@ final class GraphProgram implements ShaderProgram.Generated {
     /** What each built program reads besides the parameters, worked out once per program. Render thread. */
     private final Map<ShaderInstance, Bindings> bindings = new WeakHashMap<>();
 
-    /** Why the driver refused the GLSL, once it has; read by the editor. */
     @Nullable
     private volatile Component error;
 
@@ -72,7 +71,7 @@ final class GraphProgram implements ShaderProgram.Generated {
         return program;
     }
 
-    /** Why a variant did not compile or link, or null while every one built so far has. */
+    /** Why a variant did not compile or link, or null while every one built so far has; read by the editor. */
     @Nullable
     Component error() {
         return error;

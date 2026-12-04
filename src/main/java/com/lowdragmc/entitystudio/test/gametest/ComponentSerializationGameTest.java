@@ -118,7 +118,7 @@ public final class ComponentSerializationGameTest {
     }
 
     /**
-     * The rigid renderer's two draw settings survive a round trip, and sorting beats instancing.
+     * The rigid renderer's draw settings survive a round trip, and sorting beats instancing.
      *
      * <p>The precedence is the part worth pinning: the two cannot both be honoured, so a
      * {@code sortMode} of anything but none has to take the renderer out of the batch whatever the
@@ -132,16 +132,20 @@ public final class ComponentSerializationGameTest {
         MeshRendererComponent renderer = root.addComponent(new MeshRendererComponent());
         assertTrue(helper, "instancing is on by default", renderer.allowsInstancing());
         assertEq(helper, "and nothing is sorted", MeshSortMode.NONE, renderer.sortMode());
+        assertTrue(helper, "and it casts a shadow", renderer.castsShadow());
 
         renderer.setGpuInstancing(false);
         renderer.setSortMode(MeshSortMode.DISTANCE);
+        renderer.setCastShadow(false);
         CompoundTag tag = renderer.serialize();
         assertEq(helper, "the sort mode is written by name", "distance", tag.getString("sortMode"));
         assertTrue(helper, "and the instancing flag is written", tag.contains("gpuInstancing"));
+        assertTrue(helper, "and the shadow flag", tag.contains("castShadow"));
 
         MeshRendererComponent reloaded = (MeshRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "the sort mode came back", MeshSortMode.DISTANCE, reloaded.sortMode());
         assertTrue(helper, "and it still refuses the batch", !reloaded.allowsInstancing());
+        assertTrue(helper, "and casts no shadow", !reloaded.castsShadow());
 
         // instancing back ON, sorting still on: sorting has to win
         reloaded.setGpuInstancing(true);

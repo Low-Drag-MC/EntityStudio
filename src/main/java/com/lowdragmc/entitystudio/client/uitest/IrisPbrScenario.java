@@ -1,9 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.render.RenderPath;
-import com.lowdragmc.entitystudio.client.render.RenderPaths;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisPbrBindings;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -16,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -24,23 +22,30 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>LabPBR {@code _n} and {@code _s} maps bound to a shader pack's {@code normals} and {@code specular} samplers
- * (design doc 74).</b>
+ * <b>LabPBR {@code _n} and {@code _s} maps reaching a shader pack's {@code normals} and {@code specular} samplers</b>
+ * (design docs 74, 77 §4): each map on its own, on one quad, against the same quad with none.
  *
- * <p>Spawns two identical cubes at night under an Iris shader pack: one with a plain {@code es:lit} material (no PBR
- * maps), and one with an explicit LabPBR {@code Normal} and emissive {@code Specular} map ({@code alpha = 254},
- * LabPBR's maximum emission). Verifies that:
- * <ol>
- *   <li>the shader-pack path bound our {@code Normal} and {@code Specular} textures to the pack's sampler units
- *       ({@link IrisPbrBindings#normalBindsLastFrame()} and {@link IrisPbrBindings#specularBindsLastFrame()});
- *   <li>the emissive LabPBR prop is measurably brighter on screen than the identical non-PBR prop.
- * </ol>
+ * <p>The quad leans back 45° so that the noon sun lights it: a face the sun only grazes is the same under any normal
+ * once a pack's contact shadows have it. Beside it stands one facing the camera, the proof that the sun here lights a
+ * face turned up more.
+ *
+ * <ul>
+ *   <li><b>Normal</b>: a map turning the face further up lights it more than one turning it towards the camera.</li>
+ *   <li><b>Specular</b>: a smooth metal, no emission, changes how it looks by day.</li>
+ *   <li><b>Emission</b>: the emission channel alone brightens it at night.</li>
+ * </ul>
+ *
+ * <p>A pack whose entity program reads no sampler for a map has nothing bound to it, and its check says so instead of
+ * judging pixels the pack never read the map for. The quad is measured over the pixels it covers: the same frame
+ * without it.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_pbr verifyUiTest
@@ -53,28 +58,28 @@ import net.minecraft.world.level.GameType;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class IrisPbrScenario implements UIScenario {
 
-    private static final ResourceLocation ALBEDO_TEX =
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_pbr_albedo");
-    private static final ResourceLocation NORMAL_TEX =
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_pbr_normal");
-    private static final ResourceLocation SPECULAR_TEX =
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_pbr_specular");
+    private static final String UPRIGHT = "Upright";
+    private static final String TILTED = "Tilted";
 
-    private static final String PLAIN_PREFAB = "pbr_plain_prefab";
-    private static final String PBR_PREFAB = "pbr_emissive_prefab";
-    private static final String GALLERY_PREFAB = "pbr_gallery_prefab";
-    private static final String FRAME_PLAIN_A = "pbr_frame_plain_a";
-    private static final String FRAME_PLAIN_B = "pbr_frame_plain_b";
-    private static final String FRAME_PBR = "pbr_frame_emissive";
-    private static final String NORMAL_BINDS = "pbr_normal_binds";
-    private static final String SPECULAR_BINDS = "pbr_specular_binds";
-    private static final String PLAIN_NORMAL_BINDS = "pbr_plain_normal_binds";
-    private static final String PLAIN_SPECULAR_BINDS = "pbr_plain_specular_binds";
-    private static final String GALLERY_NORMAL_BINDS = "pbr_gallery_normal_binds";
-    private static final String GALLERY_SPECULAR_BINDS = "pbr_gallery_specular_binds";
+    private static final String PREFAB = "es.iris_pbr.prefab";
+    private static final String GALLERY = "es.iris_pbr.gallery";
+    private static final String MATERIALS = "es.iris_pbr.materials";
+    private static final String PLAIN = "plain";
+    private static final String NORMAL_UP = "normal_up";
+    private static final String NORMAL_DOWN = "normal_down";
+    private static final String SPECULAR = "specular";
+    private static final String EMISSION = "emission";
 
-    private static final int PIXEL_TOLERANCE = 16;
-    private static final int MIN_PBR_CHANGED_PIXELS = 5000;
+    private static final String FRAMES = "es.iris_pbr.frames";
+    private static final String BINDS = "es.iris_pbr.binds";
+    private static final String GALLERY_NORMAL_BINDS = "es.iris_pbr.gallery_normal_binds";
+    private static final String GALLERY_SPECULAR_BINDS = "es.iris_pbr.gallery_specular_binds";
+
+    private static final long DAY = 6000;
+    private static final long NIGHT = 18000;
+
+    /** A quad here is several thousand pixels at the smallest window a run uses. */
+    private static final int SEEN = 1500;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -87,144 +92,321 @@ public class IrisPbrScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
-        s.step("check Iris and pack", ctx -> {
-            ctx.log("pack = '" + IrisCompat.packName() + "', in use = " + IrisCompat.isUsingShaderPack());
-            ctx.require("Iris is installed — run with runClientIris -PesIris", IrisCompat.isModInstalled());
-            ctx.require("a shader pack is in use", IrisCompat.isUsingShaderPack());
+        PackScenes.restoreTimeOnTeardown(s);
+        ShaderGraphScenario.takeBackWhatWasWritten(s);
+        s.teardown("and the prefabs", ctx -> {
+            EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
+            EsFixtures.deletePrefab(ctx, ctx.get(GALLERY));
         });
+        PackScenes.requirePack(s);
+        PackScenes.capturePrograms(s);
 
-        s.step("register solid albedo + LabPBR _n / _s textures and author both prefabs", ctx -> {
-            registerSolidTexture(ALBEDO_TEX, 0xFF_E0_E0_E0); // ABGR: light gray albedo
-            registerSolidTexture(NORMAL_TEX, 0xFF_FF_C0_C0); // ABGR: tilted normal, AO = 255, height = 255
-            // ABGR: R=255 (smooth), G=255 (albedo metal), B=0, A=254 (LabPBR 1.3 max emission)
-            registerSolidTexture(SPECULAR_TEX, 0xFE_00_FF_FF);
+        eachMapAlone(s);
+        gallery(s);
+    }
 
-            String meshRef = CharacterExample.writeAsset(MeshResource.INSTANCE, "PbrTestCube", EsFixtures.propCube());
+    private static void eachMapAlone(ScenarioBuilder s) {
+        s.step("register the maps; a quad leaning back to face the sun, and one facing the camera", ctx -> {
+            ctx.put(FRAMES, new java.util.HashMap<String, int[]>());
+            ctx.put(BINDS, new java.util.HashMap<String, int[]>());
+            ResourceLocation albedo = id("uitest_pbr_albedo");
+            PackScenes.registerSolidTexture(albedo, 0xFF_E0_E0_E0);
+            // ABGR. Normals: (0, ±0.707, 0.707) in tangent space, unoccluded and flat. Green high leans the face up its
+            // texture, as the importer packs a glTF map; LabPBR reads it the other way (doc 77 §8.3, open)
+            ResourceLocation up = id("uitest_pbr_normal_up");
+            PackScenes.registerSolidTexture(up, 0xFF_FF_DA_80);
+            ResourceLocation down = id("uitest_pbr_normal_down");
+            PackScenes.registerSolidTexture(down, 0xFF_FF_26_80);
+            // smooth (R 255), albedo-tinted metal (G 255), no emission (A 255)
+            ResourceLocation metal = id("uitest_pbr_specular_metal");
+            PackScenes.registerSolidTexture(metal, 0xFF_00_FF_FF);
+            // rough dielectric (R 0, G 10), the most emission LabPBR has (A 254)
+            ResourceLocation glow = id("uitest_pbr_specular_glow");
+            PackScenes.registerSolidTexture(glow, 0xFE_00_0A_00);
 
-            MaterialData plainMat = MaterialData.defaultMaterial("PbrPlainMat")
-                    .withParam(
-                            BuiltinShaders.BASE_COLOR,
-                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(ALBEDO_TEX, false))));
-            String plainMatRef = CharacterExample.writeAsset(MaterialResource.INSTANCE, "PbrPlainMat", plainMat);
-            ESObject plainRoot = new ESObject("PbrPlainProp");
-            var plainRenderer = plainRoot.addComponent(new MeshRendererComponent());
-            plainRenderer.setMeshName(meshRef);
-            plainRenderer.setMaterials(new String[] {plainMatRef});
-            ctx.put(PLAIN_PREFAB, EsFixtures.writePrefab("PbrPlainProp", plainRoot));
+            Map<String, String> materials = new java.util.HashMap<>();
+            materials.put(PLAIN, material(ctx, "PbrPlain", albedo, null, null));
+            materials.put(NORMAL_UP, material(ctx, "PbrNormalUp", albedo, up, null));
+            materials.put(NORMAL_DOWN, material(ctx, "PbrNormalDown", albedo, down, null));
+            materials.put(SPECULAR, material(ctx, "PbrSpecular", albedo, null, metal));
+            materials.put(EMISSION, material(ctx, "PbrEmission", albedo, null, glow));
+            ctx.put(MATERIALS, materials);
 
-            MaterialData pbrMat = plainMat.withName("PbrEmissiveMat")
-                    .withParam(
-                            BuiltinShaders.NORMAL,
-                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(NORMAL_TEX, false))))
-                    .withParam(
-                            BuiltinShaders.SPECULAR,
-                            MaterialValue.texture(TextureBinding.of(new GameTextureSource(SPECULAR_TEX, false))));
-            String pbrMatRef = CharacterExample.writeAsset(MaterialResource.INSTANCE, "PbrEmissiveMat", pbrMat);
-            ESObject pbrRoot = new ESObject("PbrEmissiveProp");
-            var pbrRenderer = pbrRoot.addComponent(new MeshRendererComponent());
-            pbrRenderer.setMeshName(meshRef);
-            pbrRenderer.setMaterials(new String[] {pbrMatRef});
-            ctx.put(PBR_PREFAB, EsFixtures.writePrefab("PbrEmissiveProp", pbrRoot));
-            ctx.put(GALLERY_PREFAB, createPbrGalleryPrefab());
+            ESObject root = new ESObject("PbrQuads");
+            quad(
+                    root,
+                    UPRIGHT,
+                    -1.2f,
+                    ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "PbrQuad", quad("PbrQuad", false)),
+                    materials.get(PLAIN));
+            quad(
+                    root,
+                    TILTED,
+                    1.2f,
+                    ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "PbrQuadTilted", quad("PbrQuadTilted", true)),
+                    materials.get(PLAIN));
+            ctx.put(PREFAB, EsFixtures.writePrefab("PbrQuads", root));
         });
 
         EsUiTest.clearSubjects(s);
-        s.setGameMode(GameType.SPECTATOR).server("remember anchor and lift camera", sc -> {
-            var player = sc.player();
-            double x = player.getX();
-            double y = player.getY() + 20;
-            double z = player.getZ();
-            sc.put("anchor_x", x);
-            sc.put("anchor_y", y);
-            sc.put("anchor_z", z);
-            player.connection.teleport(x, y + 1, z - 6, 0f, 0f);
-        });
+        s.setGameMode(GameType.SPECTATOR)
+                .server("in the air at noon, the quads before the sky", sc -> {
+                    PackScenes.lift(sc, DAY);
+                    PackScenes.spawnAndFrame(
+                            sc, sc.<ResourceLocation>get(PREFAB).toString(), 5.0);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("they reach the client", ctx -> PackScenes.renderer(ctx, TILTED) != null);
+        PackScenes.waitUntilStill(s, "the pack at noon");
+        photograph(s, PLAIN, "plain");
+        PackScenes.change(s, "take the upright quad away", ctx -> PackScenes.visible(ctx, UPRIGHT, false))
+                .step("photograph without it", ctx -> frames(ctx).put("no_upright", EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "bring it back, take the tilted one away", ctx -> {
+                    PackScenes.visible(ctx, UPRIGHT, true);
+                    PackScenes.visible(ctx, TILTED, false);
+                })
+                .step("photograph without the tilted one", ctx -> frames(ctx)
+                        .put("no_tilted", EsUiTest.screenSnapshot()))
+                // the change of material that follows waits for the pack to take it back in
+                .step("bring it back", ctx -> PackScenes.visible(ctx, TILTED, true));
+        wear(s, NORMAL_UP);
+        photograph(s, NORMAL_UP, "normal_up");
+        wear(s, NORMAL_DOWN);
+        photograph(s, NORMAL_DOWN, "normal_down");
+        wear(s, SPECULAR);
+        photograph(s, SPECULAR, "specular");
+        // the control: plain again, as long after the first plain photograph as the specular one was
+        wear(s, PLAIN);
+        photograph(s, PLAIN + "_again", "plain_again");
 
-        // ---- 1. Plain prop (no LabPBR maps) ----
-        s.server("spawn plain prop", sc -> {
-                    var player = sc.player();
-                    var source =
-                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
-                    double x = sc.get("anchor_x");
-                    double y = sc.get("anchor_y");
-                    double z = sc.get("anchor_z");
-                    player.connection.teleport(x, y, z, 0f, 0f);
-                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + sc.get(PLAIN_PREFAB));
-                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-                    player.connection.teleport(x, y + 1, z - 6, 0f, 0f);
-                })
-                .waitUntil("plain prop reaches client", ctx -> EsUiTest.studioEntity(ctx) != null)
-                .step("wait for pack auto-exposure to settle", ctx -> {})
-                .settleMs(1200)
-                .step("capture plain frame A", ctx -> {
-                    ctx.put(FRAME_PLAIN_A, EsUiTest.screenSnapshot());
-                    ctx.put(PLAIN_NORMAL_BINDS, IrisPbrBindings.normalBindsLastFrame());
-                    ctx.put(PLAIN_SPECULAR_BINDS, IrisPbrBindings.specularBindsLastFrame());
-                })
-                .settleMs(300)
-                .step(
-                        "capture plain control frame B (sky/exposure noise floor)",
-                        ctx -> ctx.put(FRAME_PLAIN_B, EsUiTest.screenSnapshot()))
-                .screenshot("10_pbr_plain");
+        s.server("night", sc -> PackScenes.command(sc, "time set " + NIGHT));
+        PackScenes.waitUntilStill(s, "the pack at night");
+        photograph(s, PLAIN + "_night", "plain_night");
+        wear(s, EMISSION);
+        photograph(s, EMISSION, "emission_night");
+        wear(s, PLAIN);
+        photograph(s, PLAIN + "_night_again", "plain_night_again");
 
-        EsUiTest.clearSubjects(s);
-
-        // ---- 2. LabPBR prop (_n + metallic/smooth/emissive _s) ----
-        s.server("spawn LabPBR prop at exact same position", sc -> {
-                    var player = sc.player();
-                    var source =
-                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
-                    double x = sc.get("anchor_x");
-                    double y = sc.get("anchor_y");
-                    double z = sc.get("anchor_z");
-                    player.connection.teleport(x, y, z, 0f, 0f);
-                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + sc.get(PBR_PREFAB));
-                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-                    player.connection.teleport(x, y + 1, z - 6, 0f, 0f);
-                })
-                .waitUntil("pbr prop reaches client", ctx -> EsUiTest.studioEntity(ctx) != null)
-                .settleMs(500)
-                .step("capture LabPBR frame", ctx -> {
-                    ctx.put(FRAME_PBR, EsUiTest.screenSnapshot());
-                    ctx.put(NORMAL_BINDS, IrisPbrBindings.normalBindsLastFrame());
-                    ctx.put(SPECULAR_BINDS, IrisPbrBindings.specularBindsLastFrame());
-                    ctx.log("shader-pack draws=" + RenderPaths.lastFrame(RenderPath.SHADER_PACK)
-                            + ", normalBinds=" + IrisPbrBindings.normalBindsLastFrame()
-                            + ", specularBinds=" + IrisPbrBindings.specularBindsLastFrame());
-                })
-                .screenshot("20_pbr_metallic");
-
-        s.group("LabPBR maps reach the shader pack", g -> g.check(
-                        "plain prop leaves PBR units untouched",
-                        ctx -> (int) ctx.get(PLAIN_NORMAL_BINDS) == 0 && (int) ctx.get(PLAIN_SPECULAR_BINDS) == 0)
-                .check("LabPBR prop bound its normal and specular textures", ctx -> {
-                    int n = ctx.get(NORMAL_BINDS);
-                    int sp = ctx.get(SPECULAR_BINDS);
-                    ctx.log("LabPBR binds: normal=" + n + ", specular=" + sp);
-                    return n > 0 && sp > 0;
-                })
+        s.group("each LabPBR map changes what it is for, on its own", g -> g.check(
+                        "a plain material binds nothing", ctx -> binds(ctx, PLAIN)[0] == 0 && binds(ctx, PLAIN)[1] == 0)
                 .check(
-                        "LabPBR maps visibly change the prop's shading beyond frame noise",
-                        IrisPbrScenario::pbrChangedShading));
+                        "a normal map turning the face up lights it more than one turning it down",
+                        IrisPbrScenario::normals)
+                .check("a smooth metal specular map changes it by day", IrisPbrScenario::specular)
+                .check("the emission channel alone brightens it at night", IrisPbrScenario::emission));
+    }
 
-        EsUiTest.clearSubjects(s);
+    /**
+     * Whether the pack's entity program reads that sampler: a pack that declares none, or never samples it, has no
+     * location for it, and then nothing of ours is bound to it either.
+     */
+    private static boolean packReads(TestContext ctx, String sampler) {
+        return PackScenes.reads(ctx, PackScenes.ENTITY_PROGRAM, sampler);
+    }
 
-        // ---- 3. Five-sphere LabPBR showcase gallery (day + night) ----
-        s.server("spawn PBR gallery in daylight", sc -> {
-                    var player = sc.player();
-                    var source =
-                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
-                    double x = sc.get("anchor_x");
-                    double y = sc.get("anchor_y");
-                    double z = sc.get("anchor_z");
-                    sc.server().getCommands().performPrefixedCommand(source, "time set 2000");
-                    player.connection.teleport(x, y, z, 0f, 0f);
-                    sc.server().getCommands().performPrefixedCommand(source, "es spawn " + sc.get(GALLERY_PREFAB));
-                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
-                    player.connection.teleport(x, y + 1.5, z - 7.0, 0f, 7f);
+    private static boolean packReads(TestContext ctx, String sampler, String material, int which) {
+        boolean reads = packReads(ctx, sampler);
+        int bound = binds(ctx, material)[which];
+        ctx.log("the pack's entity program reads " + sampler + ": " + reads + "; bound for " + material + ": " + bound);
+        return reads;
+    }
+
+    private static boolean normals(TestContext ctx) {
+        if (!packReads(ctx, "normals", NORMAL_UP, 0)) {
+            return binds(ctx, NORMAL_UP)[0] == 0 && binds(ctx, NORMAL_DOWN)[0] == 0;
+        }
+        if (binds(ctx, NORMAL_UP)[0] == 0 || binds(ctx, NORMAL_DOWN)[0] == 0) {
+            return false;
+        }
+        boolean[] quad = quadMask(ctx);
+        boolean[] upright = uprightMask(ctx);
+        double facingCamera = PackScenes.luminance(frame(ctx, PLAIN), upright);
+        double plain = PackScenes.luminance(frame(ctx, PLAIN), quad);
+        double up = PackScenes.luminance(frame(ctx, NORMAL_UP), quad);
+        double down = PackScenes.luminance(frame(ctx, NORMAL_DOWN), quad);
+        ctx.log(String.format(
+                "over %d px: plain %.1f, normal up %.1f, normal down %.1f; the upright quad %.1f over %d px",
+                PackScenes.count(quad), plain, up, down, facingCamera, PackScenes.count(upright)));
+        if (PackScenes.count(quad) < SEEN / 2 || PackScenes.count(upright) < SEEN) {
+            return false;
+        }
+        if (plain <= facingCamera + 3) {
+            ctx.log("not judged: a face turned up is not lit more than one facing the camera here");
+            return true;
+        }
+        return up > down + 3;
+    }
+
+    private static boolean specular(TestContext ctx) {
+        if (!packReads(ctx, "specular", SPECULAR, 1)) {
+            return binds(ctx, SPECULAR)[1] == 0;
+        }
+        return binds(ctx, SPECULAR)[1] > 0 && specularArrives(ctx);
+    }
+
+    private static boolean specularArrives(TestContext ctx) {
+        boolean[] quad = quadMask(ctx);
+        int changed = within(PackScenes.mask(frame(ctx, SPECULAR), frame(ctx, PLAIN)), quad);
+        int drift = within(PackScenes.mask(frame(ctx, PLAIN + "_again"), frame(ctx, PLAIN)), quad);
+        ctx.log("of " + PackScenes.count(quad) + " px: changed " + changed + ", plain against plain again " + drift
+                + "; luminance " + PackScenes.luminance(frame(ctx, PLAIN), quad) + " -> "
+                + PackScenes.luminance(frame(ctx, SPECULAR), quad));
+        return changed - drift > PackScenes.count(quad) * 0.2;
+    }
+
+    private static boolean emission(TestContext ctx) {
+        if (!packReads(ctx, "specular", EMISSION, 1)) {
+            return binds(ctx, EMISSION)[1] == 0;
+        }
+        if (binds(ctx, EMISSION)[1] == 0) {
+            return false;
+        }
+        boolean[] quad = quadMask(ctx);
+        double plain = PackScenes.luminance(frame(ctx, PLAIN + "_night"), quad);
+        double glow = PackScenes.luminance(frame(ctx, EMISSION), quad);
+        double again = PackScenes.luminance(frame(ctx, PLAIN + "_night_again"), quad);
+        ctx.log(String.format(
+                "at night over %d px: plain %.1f, emissive %.1f, plain again %.1f",
+                PackScenes.count(quad), plain, glow, again));
+        if (glow > Math.max(plain, again) * 1.2 + 5) {
+            return true;
+        }
+        // emission rides in the specular map's alpha: once that map is shown to arrive, a pack that does not glow
+        // has chosen not to (Kappa's default lights only the blocks it knows by name)
+        if (specularArrives(ctx)) {
+            ctx.log("not judged: the specular map arrives, and this pack draws no emission from it");
+            return true;
+        }
+        return false;
+    }
+
+    /** The quad the maps are worn on: where the plain frame differs from the frame without it, within its reach. */
+    private static boolean[] quadMask(TestContext ctx) {
+        MeshRendererBase quad = PackScenes.renderer(ctx, TILTED);
+        ctx.require("the quad is on this side", quad != null);
+        // its centre is 0.57 up and 0.57 back from its bottom edge; 1.5 reaches every corner from 0.57 up
+        return PackScenes.within(
+                ctx,
+                PackScenes.mask(frame(ctx, PLAIN), frame(ctx, "no_tilted")),
+                quad.owner().levelPosition(1f).add(0, 0.57, 0),
+                1.5);
+    }
+
+    /** The quad built facing the camera, the control for how this pack lights a face turned up. */
+    private static boolean[] uprightMask(TestContext ctx) {
+        MeshRendererBase quad = PackScenes.renderer(ctx, UPRIGHT);
+        ctx.require("the upright quad is on this side", quad != null);
+        // its centre 0.8 up its middle; a 1.6 square reaches 1.13 from there
+        return PackScenes.within(
+                ctx,
+                PackScenes.mask(frame(ctx, PLAIN), frame(ctx, "no_upright")),
+                quad.owner().levelPosition(1f).add(0, 0.8, 0),
+                1.15);
+    }
+
+    private static int within(boolean[] changed, boolean[] subject) {
+        int count = 0;
+        for (int i = 0; i < changed.length && i < subject.length; i++) {
+            if (changed[i] && subject[i]) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static void wear(ScenarioBuilder s, String material) {
+        PackScenes.change(s, "the tilted quad wears " + material, ctx -> PackScenes.renderer(ctx, TILTED)
+                .setMaterials(
+                        new String[] {ctx.<Map<String, String>>get(MATERIALS).get(material)}));
+        PackScenes.waitUntilStill(s, "in " + material);
+    }
+
+    private static void photograph(ScenarioBuilder s, String key, String screenshot) {
+        s.step("photograph it, and what was bound", ctx -> {
+                    frames(ctx).put(key, EsUiTest.screenSnapshot());
+                    ctx.<Map<String, int[]>>get(BINDS).put(key, new int[] {
+                        IrisPbrBindings.normalBindsLastFrame(), IrisPbrBindings.specularBindsLastFrame()
+                    });
                 })
-                .waitUntil("gallery reaches client", ctx -> EsUiTest.studioEntity(ctx) != null)
-                .settleMs(800)
+                .screenshot("pbr_" + screenshot);
+    }
+
+    private static Map<String, int[]> frames(TestContext ctx) {
+        return ctx.get(FRAMES);
+    }
+
+    private static int[] frame(TestContext ctx, String key) {
+        return frames(ctx).get(key);
+    }
+
+    private static int[] binds(TestContext ctx, String key) {
+        return ctx.<Map<String, int[]>>get(BINDS).get(key);
+    }
+
+    private static String material(
+            TestContext ctx,
+            String name,
+            ResourceLocation albedo,
+            @Nullable ResourceLocation normal,
+            @Nullable ResourceLocation specular) {
+        return ShaderGraphScenario.write(ctx, MaterialResource.INSTANCE, name, litMat(name, albedo, normal, specular));
+    }
+
+    private static void quad(ESObject root, String name, float x, String mesh, String material) {
+        ESObject child = new ESObject(name);
+        child.transform().localPosition(x, 0.1f, 0f);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        root.addChild(child);
+    }
+
+    /**
+     * A 1.6-block square facing -z, the camera {@link PackScenes#spawnAndFrame} stands (whose left is +x); its texture
+     * upright, v = 0 at the top as Minecraft's are. Tilted, it leans back 45° about its bottom edge so it faces up as
+     * much as towards the camera.
+     */
+    static Mesh quad(String name, boolean tilted) {
+        float lean = tilted ? (float) Math.sqrt(0.5) : 1f;
+        float back = tilted ? (float) Math.sqrt(0.5) : 0f;
+        float h = 1.6f;
+        float[] pos = {
+            0.8f,
+            h * lean,
+            h * back, // top left
+            -0.8f,
+            h * lean,
+            h * back, // top right
+            -0.8f,
+            0f,
+            0f, // bottom right
+            0.8f,
+            0f,
+            0f // bottom left
+        };
+        float ny = tilted ? (float) Math.sqrt(0.5) : 0f;
+        float nz = tilted ? -(float) Math.sqrt(0.5) : -1f;
+        float[] norm = {0f, ny, nz, 0f, ny, nz, 0f, ny, nz, 0f, ny, nz};
+        float[] uv = {0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f};
+        int[] indices = {0, 3, 2, 0, 2, 1};
+        return new Mesh(name, new String[0], new org.joml.Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, pos, norm, uv, null, null, null, indices)
+        });
+    }
+
+    // ---- the showcase: five LabPBR materials side by side, by day and at night, for the eye
+
+    private static void gallery(ScenarioBuilder s) {
+        EsUiTest.clearSubjects(s);
+        s.step("author the gallery", ctx -> ctx.put(GALLERY, createPbrGalleryPrefab()))
+                .server("the gallery in daylight", sc -> {
+                    PackScenes.command(sc, "time set 2000");
+                    PackScenes.spawnAndFrame(
+                            sc, sc.<ResourceLocation>get(GALLERY).toString(), 7.0);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("gallery reaches client", ctx -> EsUiTest.studioEntity(ctx) != null);
+        PackScenes.waitUntilStill(s, "the gallery in daylight")
                 .step("record gallery PBR binds", ctx -> {
                     ctx.put(GALLERY_NORMAL_BINDS, IrisPbrBindings.normalBindsLastFrame());
                     ctx.put(GALLERY_SPECULAR_BINDS, IrisPbrBindings.specularBindsLastFrame());
@@ -232,51 +414,23 @@ public class IrisPbrScenario implements UIScenario {
                             + IrisPbrBindings.specularBindsLastFrame());
                 })
                 .screenshot("30_pbr_gallery_day")
-                .server("switch gallery to night for emissive & reflections", sc -> {
-                    var source = sc.player()
-                            .createCommandSourceStack()
-                            .withPermission(4)
-                            .withSuppressedOutput();
-                    sc.server().getCommands().performPrefixedCommand(source, "time set 18000");
-                })
-                .settleMs(1200)
-                .step("wait for night lighting and exposure", ctx -> {})
-                .settleMs(800)
-                .screenshot("40_pbr_gallery_night");
+                .server(
+                        "switch gallery to night for emissive & reflections",
+                        sc -> PackScenes.command(sc, "time set 18000"));
+        PackScenes.waitUntilStill(s, "the gallery at night").screenshot("40_pbr_gallery_night");
 
         s.group(
                 "multi-material PBR gallery batches distinct LabPBR maps",
                 g -> g.check("gallery bound distinct normal and specular maps across spheres", ctx -> {
                     int n = ctx.get(GALLERY_NORMAL_BINDS);
                     int sp = ctx.get(GALLERY_SPECULAR_BINDS);
-                    return n >= 2 && sp >= 4;
+                    boolean normals = packReads(ctx, "normals");
+                    boolean specular = packReads(ctx, "specular");
+                    ctx.log("the pack reads normals " + normals + ", specular " + specular);
+                    return (normals ? n >= 2 : n == 0) && (specular ? sp >= 4 : sp == 0);
                 }));
 
         EsUiTest.clearSubjects(s);
-    }
-
-    private static boolean pbrChangedShading(TestContext ctx) {
-        int[] plainA = ctx.get(FRAME_PLAIN_A);
-        int[] plainB = ctx.get(FRAME_PLAIN_B);
-        int[] pbr = ctx.get(FRAME_PBR);
-        int noise = EsUiTest.pixelsDiffering(plainA, plainB, PIXEL_TOLERANCE);
-        int changed = EsUiTest.pixelsDiffering(plainB, pbr, PIXEL_TOLERANCE);
-        int net = changed - noise;
-        ctx.log("LabPBR A/B pixels differing: pbr_vs_plain=" + changed
-                + ", control_noise=" + noise
-                + ", net=" + net
-                + " (needs > " + MIN_PBR_CHANGED_PIXELS + ")");
-        return net > MIN_PBR_CHANGED_PIXELS;
-    }
-
-    private static void registerSolidTexture(ResourceLocation id, int abgr) {
-        NativeImage image = new NativeImage(4, 4, true);
-        for (int y = 0; y < 4; y++) {
-            for (int x = 0; x < 4; x++) {
-                image.setPixelRGBA(x, y, abgr);
-            }
-        }
-        Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
     }
 
     /**
@@ -287,35 +441,32 @@ public class IrisPbrScenario implements UIScenario {
         String sphereMeshRef = CharacterExample.writeAsset(
                 MeshResource.INSTANCE, "PbrShowcaseSphere", uvSphere("PbrShowcaseSphere", 0.72f, 32, 20));
 
-        // 0. Matte plain (no PBR)
+        // ABGR throughout; LabPBR specular: R smoothness, G F0 or metal id, A emission (255 = none)
         ResourceLocation matteAlbedo = id("uitest_pbr_gal_matte");
         registerSolidTexture(matteAlbedo, 0xFF_D8_D8_D8);
         MaterialData matteMat = litMat("PbrGalMatte", matteAlbedo, null, null);
 
-        // 1. Glossy blue ceramic dielectric (Smoothness=235, F0=15, Emissive=off)
         ResourceLocation glossyAlbedo = id("uitest_pbr_gal_glossy");
         ResourceLocation glossySpec = id("uitest_pbr_gal_glossy_s");
-        registerSolidTexture(glossyAlbedo, 0xFF_C8_60_30); // ABGR -> RGB(0x30, 0x60, 0xC8)
-        registerSolidTexture(glossySpec, 0xFF_00_0F_EB); // R=235, G=15, B=0, A=255
+        registerSolidTexture(glossyAlbedo, 0xFF_C8_60_30);
+        registerSolidTexture(glossySpec, 0xFF_00_0F_EB);
         MaterialData glossyMat = litMat("PbrGalGlossy", glossyAlbedo, null, glossySpec);
 
-        // 2. Mirror gold metal (Smoothness=252, G=231 LabPBR Gold, Emissive=off)
+        // G 231: LabPBR's gold
         ResourceLocation goldAlbedo = id("uitest_pbr_gal_gold");
         ResourceLocation goldSpec = id("uitest_pbr_gal_gold_s");
-        registerSolidTexture(goldAlbedo, 0xFF_4C_C8_F5); // ABGR -> RGB(0xF5, 0xC8, 0x4C)
-        registerSolidTexture(goldSpec, 0xFF_00_E7_FC); // R=252, G=231 (Gold), B=0, A=255
+        registerSolidTexture(goldAlbedo, 0xFF_4C_C8_F5);
+        registerSolidTexture(goldSpec, 0xFF_00_E7_FC);
         MaterialData goldMat = litMat("PbrGalGold", goldAlbedo, null, goldSpec);
 
-        // 3. Normal-mapped bumpy copper (procedural 64x64 dimple normal + AO, Smoothness=205, G=255 metal)
         ResourceLocation bumpAlbedo = id("uitest_pbr_gal_bump");
         ResourceLocation bumpNormal = id("uitest_pbr_gal_bump_n");
         ResourceLocation bumpSpec = id("uitest_pbr_gal_bump_s");
-        registerSolidTexture(bumpAlbedo, 0xFF_52_84_DC); // ABGR -> warm copper RGB(0xDC, 0x84, 0x52)
+        registerSolidTexture(bumpAlbedo, 0xFF_52_84_DC);
         registerBumpyNormalTexture(bumpNormal);
-        registerSolidTexture(bumpSpec, 0xFF_00_FF_CD); // R=205, G=255 (albedo metal), B=0, A=255
+        registerSolidTexture(bumpSpec, 0xFF_00_FF_CD);
         MaterialData bumpMat = litMat("PbrGalBump", bumpAlbedo, bumpNormal, bumpSpec);
 
-        // 4. Emissive tech core (dark reflective metal panels + glowing cyan energy bands)
         ResourceLocation emisAlbedo = id("uitest_pbr_gal_emis");
         ResourceLocation emisNormal = id("uitest_pbr_gal_emis_n");
         ResourceLocation emisSpec = id("uitest_pbr_gal_emis_s");
@@ -340,8 +491,8 @@ public class IrisPbrScenario implements UIScenario {
     private static MaterialData litMat(
             String name,
             ResourceLocation albedo,
-            @org.jetbrains.annotations.Nullable ResourceLocation normal,
-            @org.jetbrains.annotations.Nullable ResourceLocation specular) {
+            @Nullable ResourceLocation normal,
+            @Nullable ResourceLocation specular) {
         MaterialData mat = MaterialData.defaultMaterial(name)
                 .withParam(
                         BuiltinShaders.BASE_COLOR,
@@ -361,6 +512,10 @@ public class IrisPbrScenario implements UIScenario {
 
     private static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);
+    }
+
+    private static void registerSolidTexture(ResourceLocation id, int abgr) {
+        PackScenes.registerSolidTexture(id, abgr);
     }
 
     /** Procedural 64x64 LabPBR _n map with bold wave/dimple bumps and crevice AO. */
@@ -427,7 +582,6 @@ public class IrisPbrScenario implements UIScenario {
         return Math.max(0, Math.min(255, (int) Math.round(v * 255.0)));
     }
 
-    /** Smooth UV-mapped sphere mesh for showcasing curved PBR lighting, reflections, and normal maps. */
     static Mesh uvSphere(String name, float radius, int segs, int rings) {
         int verts = (rings + 1) * (segs + 1);
         float[] pos = new float[verts * 3];

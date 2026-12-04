@@ -87,7 +87,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         }
         // Not into a shader pack's shadow map: the pass re-runs entity rendering from the sun, so a health bar would
         // cast a rectangle on the ground (turned to face the sun, since its orientation comes from the model-view),
-        // and every UI the player cannot see would count as seen and keep redrawing. IrisDrawCall skips it too.
+        // and every UI the player cannot see would count as seen and keep redrawing.
         if (IrisCompat.isShadowPass()) {
             return;
         }

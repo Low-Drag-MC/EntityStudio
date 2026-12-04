@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
@@ -65,6 +66,16 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     @Configurable(name = "es.perspective", tips = "es.perspective.tips", subConfigurable = true)
     private final PerspectiveSettings perspective = new PerspectiveSettings();
+
+    /**
+     * Whether this mesh casts a shadow, whatever its materials are; overlay materials never do. Only a shader pack draws
+     * shadows, so without one this changes nothing.
+     *
+     * @implNote Unreal's {@code UPrimitiveComponent::CastShadow}: the component's, not a material's (doc 77 D3).
+     */
+    @Configurable(name = "es.renderer.cast_shadow", tips = "es.renderer.cast_shadow.tips")
+    @ScriptProperty(readOnly = true, getter = "castsShadow", category = "es_rendering")
+    private boolean castShadow = true;
 
     @Override
     public BoundsSettings boundsSettings() {
@@ -765,6 +776,21 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setOverlayMaterialMaxDrawDistance(float maxDrawDistance) {
         overlayMaxDrawDistance = Math.max(0f, maxDrawDistance);
+    }
+
+    public boolean castsShadow() {
+        return castShadow;
+    }
+
+    /**
+     * Sets whether this mesh casts a shadow. A change on this renderer only: not sent to the other side.
+     *
+     * @param newCastShadow whether to cast a shadow
+     * @implNote Unreal's {@code SetCastShadow}, which is not replicated either.
+     */
+    @ScriptCallable(each = true, category = "es_rendering")
+    public void setCastShadow(boolean newCastShadow) {
+        castShadow = newCastShadow;
     }
 
     private List<String> overlayRefs(boolean slot, int slotIndex) {

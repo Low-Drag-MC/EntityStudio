@@ -17,14 +17,15 @@
 #define ES_DEFORMATION
 #endif
 
-// ⚠️ The same depth in every program built on this stage: a glint is drawn over the base pass with depth test EQUAL,
-// by another program, and GLSL only promises two programs agree when this says so — and when both compute it with
-// the same code, which is why it is a macro every one of them expands
+// The same depth in every program built on this stage: a glint is drawn over the base pass with depth test EQUAL, by
+// another program, and GLSL only promises two programs agree when gl_Position is invariant and computed by the same
+// expression. A macro rather than a function: ProjMat and ModelViewMat are the includer's, and a shader graph declares
+// them only when it uses this.
 invariant gl_Position;
 #define es_clipPosition(position) (ProjMat * ModelViewMat * vec4((position), 1.0))
 
 #ifdef ES_DEFORMATION
-// ⚠️ Position and normal are not attributes: they are fetched from the deformation pool by gl_VertexID. Every subject's
+// Position and normal are not attributes: they are fetched from the deformation pool by gl_VertexID. Every subject's
 // deformed vertices live at its own offset in one shared buffer, and an attribute pointer cannot be moved per instance
 // while an index can. 16 bytes a vertex: three floats of position, then a normal packed as four signed bytes — the
 // layout MeshStreams writes, because a deformation produces a geometry stream and not a special kind of data.
@@ -43,7 +44,7 @@ in vec2 UV0;
 in vec4 Color;
 #ifdef ES_SKINNING
 in uvec4 Joints;
-// ⚠️ Integer, not a normalised float. Weights are four bytes summing to 255, and the only vertex usage vanilla
+// Integer, not a normalised float. Weights are four bytes summing to 255, and the only vertex usage vanilla
 // normalises four components through is COLOR, of which a format may declare one.
 in uvec4 Weights;
 #endif
@@ -60,7 +61,7 @@ in uvec4 Weights;
 uniform samplerBuffer InstanceData;
 uniform int InstanceStride;
 #else
-// ⚠️ The subject's own transform, SEPARATE from ModelViewMat, and the separation is the point. Folded in, it draws in
+// The subject's own transform, SEPARATE from ModelViewMat, and the separation is the point. Folded in, it draws in
 // the right place but leaves the position in the model's own space, and the fog distance is computed from exactly
 // that — so a character a hundred blocks away was told it was one block from the camera and never faded.
 uniform mat4 ModelMat;
@@ -73,9 +74,7 @@ uniform vec4 VertexColor;
 uniform int PoolBase;
 #endif
 #ifdef ES_SKINNING
-// 256 matches doc 02's bone limit. Three vec4 ROWS per bone rather than a matrix type: a bone transform is affine,
-// and a mat4x3 array is padded to a full vec4 per column by drivers, so 256 of them blow the 1024-register limit
-// (measured). Set with a raw glUniform4fv — vanilla's Uniform cannot express an array this large.
+// doc 02's bone limit, three affine rows a bone (why rows: MeshDrawCall)
 const int ES_MAX_BONES = 256;
 uniform vec4 Palette[ES_MAX_BONES * 3];
 #endif
@@ -123,7 +122,7 @@ ESVertexData getESVertexData() {
 #else
     int poolBase = PoolBase;
 #endif
-    // ⚠️ not `packed` — that is a reserved word in GLSL, and the compiler's complaint is a syntax error on the '='
+    // not `packed`: that is a reserved word in GLSL, and the compiler's complaint is a syntax error on the '='
     // that follows it, which reads as anything but a name clash
     uvec4 stored = deformed[uint(poolBase + gl_VertexID)];
     vec4 local = vec4(uintBitsToFloat(stored.x), uintBitsToFloat(stored.y), uintBitsToFloat(stored.z), 1.0);

@@ -124,9 +124,15 @@ public final class IrisCompat {
         return BRIDGE.entityShader(translucent);
     }
 
+    /** See {@link IrisBridge#unlitShader}. */
     @Nullable
     public static ShaderInstance unlitShader() {
         return BRIDGE.unlitShader();
+    }
+
+    /** See {@link IrisBridge#releaseProgramBlend}. */
+    public static void releaseProgramBlend() {
+        BRIDGE.releaseProgramBlend();
     }
 
     @Nullable

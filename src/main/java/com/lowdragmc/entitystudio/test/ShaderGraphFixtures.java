@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
@@ -92,11 +93,24 @@ public final class ShaderGraphFixtures {
         return block;
     }
 
+    /** Sets a node's option as its configurator does, ports redefined after. */
+    public static void option(NodeModel node, String id, Object value) {
+        for (NodeOption option : node.getNodeOptions()) {
+            if (option.id.equals(id)) {
+                node.getInputConstantsById()
+                        .get(option.portModel.getUniqueName())
+                        .setValue(value);
+                node.defineNode();
+                return;
+            }
+        }
+        throw new IllegalArgumentException("no option " + id);
+    }
+
     public static void wire(ESShaderGraph graph, NodeModel to, String input, PortModel from) {
         graph.graphModel.createWire(to.getInputsById().get(input), from);
     }
 
-    /** The node's output port of that id. */
     public static PortModel out(NodeModel node, String id) {
         return node.getOutputsById().get(id);
     }

@@ -13,9 +13,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Channel layout (LabPBR 1.3):
  * <ul>
- *   <li>{@code _n}: R = tangent-space normal X, G = tangent-space normal Y (OpenGL +Y up, matching Iris's
- *       {@code cross(at_tangent.xyz, gl_Normal) * at_tangent.w} bitangent), B = ambient occlusion (255 = unoccluded),
- *       A = height/displacement (255 = flat).
+ *   <li>{@code _n}: R = tangent-space normal X, G = tangent-space normal Y as glTF has it (+Y up the texture), which
+ *       is how our meshes' tangents hand it to a pack; LabPBR itself, and Iris on blocks, read green the other way
+ *       (doc 77 §8.3), B = ambient occlusion (255 = unoccluded), A = height/displacement (255 = flat).
  *   <li>{@code _s}: R = perceptual smoothness ({@code 1 - roughness}), G = reflectance F0 ({@code 0..229}) or
  *       albedo-tinted metal ({@code 255}), B = porosity/SSS ({@code 0}), A = emissive ({@code 1..254} linear,
  *       {@code 255} = no emission).
@@ -161,13 +161,12 @@ public final class LabPbrPacker {
     /**
      * LabPBR 1.3 green channel: {@code 0..229} dielectric F0, {@code 255} albedo-tinted metal (230..254 are
      * hardcoded metals like iron/gold and cannot represent arbitrary glTF metals).
+     *
+     * <p>A threshold, not a blend: a metalness between 0 and 1 is the edge between a metal texel and a dielectric one
+     * (doc 77 #11).
      */
     static int encodeMetalness(double metallic) {
-        if (metallic >= 0.5) {
-            return 255;
-        }
-        double f0 = DIELECTRIC_F0 + (metallic / 0.5) * (0.90 - DIELECTRIC_F0);
-        return Math.min(229, toByte(f0));
+        return metallic >= 0.5 ? 255 : toByte(DIELECTRIC_F0);
     }
 
     private static int sample(BufferedImage img, int x, int y, int dstWidth, int dstHeight) {

@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.option;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
@@ -13,8 +14,8 @@ import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
-import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
@@ -37,14 +38,19 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.range.OneMinusNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneDepthNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -56,8 +62,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntPredicate;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
@@ -73,17 +81,22 @@ import org.joml.Vector4f;
  * runs the graph's program, and what the graph reads and what a script sets reach the screen.
  *
  * <ul>
- *   <li><b>Every vertex variant links</b>, for three graphs and for the built-in shaders, all on the one vertex stage
+ *   <li><b>Every vertex variant links</b>, for four graphs and for the built-in shaders, all on the one vertex stage
  *       ({@code es_vertex.glsl}).</li>
- *   <li><b>Each kind of body draws the graph</b>: two rigid spheres batched, one drawn alone, a skinned character on the
- *       vertex shader and on the compute pass. The checker's colours are on the screen and no pass fell back to the
- *       plain lit shader. A graph's colour is not lit, so its pixels are its colours exactly.</li>
+ *   <li><b>Each kind of body draws the graph</b>: two rigid spheres batched into one draw, one drawn alone, a skinned
+ *       character on the vertex shader and on the compute pass. The checker's colours are on the screen and no pass
+ *       fell back to the plain lit shader. A graph's colour is not lit, so its pixels are its colours exactly.</li>
  *   <li><b>A graph registered in code</b> is a shader, named as the editor's picker names it too.</li>
  *   <li><b>A script's parameter values reach a graph</b>: a scalar and a colour, each against the frame before.</li>
  *   <li><b>A glint lands on a graph's pass</b>. It tests depth EQUAL, so it lands only where the graph put its vertices
  *       exactly where the glint's program does: the same frame with and without it, the glint held still.</li>
  *   <li><b>A graph reading the scene reads what is behind it</b>: one minus the scene's colour, over a wall striped in
  *       two colours, against the same frame without it. Black (nothing copied) or a stretched copy both miss.</li>
+ *   <li><b>A graph reading the scene's depth reads the wall's</b>: its distance in blocks, as grey, against the distance
+ *       from the camera to the wall.</li>
+ *   <li><b>A graph needing more textures than a draw binds</b> builds no program and says why.</li>
+ *   <li><b>The render caches let go</b> (a model imported again): the graphs draw again with the programs they had.</li>
+ *   <li><b>A graph registered again</b> under the same id is what its materials draw from then on.</li>
  *   <li><b>And so on a vanilla body</b>: the same props worn by an armor stand, which vanilla's hooks draw one at a time
  *       and without saying which pass they are in.</li>
  * </ul>
@@ -98,17 +111,25 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String CHECKER = "es_uitest:checker";
     private static final String TINTED = "es_uitest:tinted";
     private static final String SEE_THROUGH = "es_uitest:see_through";
-    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH);
+    private static final String DEPTH = "es_uitest:depth";
+    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH, DEPTH);
+    private static final String MANY_TEXTURES = "es_uitest:many_textures";
 
     private static final String ACCENT = "Accent";
     private static final String BRIGHTNESS = "Brightness";
+    private static final String GLOW = "Glow";
+    /** The depth graph's grey is the scene's depth over this many blocks. */
+    private static final float DEPTH_RANGE = 32f;
 
     private static final String CHECKER_A = "CheckerA";
     private static final String CHECKER_B = "CheckerB";
     private static final String TINTED_SPHERE = "Tinted";
     private static final String SEE_THROUGH_SPHERE = "SeeThrough";
+    private static final String DEPTH_SPHERE = "Depth";
 
-    private static final String WRITTEN = "es.shader_graph.written";
+    /** What {@link #write} put in the library, each a way to take it back out. */
+    static final String WRITTEN = "es.shader_graph.written";
+
     private static final String PREFAB = "es.shader_graph.prefab";
     private static final String CHECKER_MATERIAL = "es.shader_graph.checker_material";
     private static final String ORIGIN = "es.shader_graph.origin";
@@ -119,18 +140,19 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String GLINT_SPEED = "es.shader_graph.glint_speed";
     private static final String WITHOUT = "es.shader_graph.without";
     private static final String WITH = "es.shader_graph.with";
+    private static final String AGAIN = "es.shader_graph.again";
+    private static final String PROGRAM = "es.shader_graph.program";
 
-    /** How far either side of the props the wall reaches, and how far behind them it stands. */
     private static final int WALL_HALF_WIDTH = 8;
-
     private static final int WALL_DEPTH = 3;
 
-    /** A sphere in the props is some seven thousand pixels at the smallest window a run uses; noise is none. */
+    /** Well under a sphere's pixels at the smallest window a run uses. */
     private static final int SEEN = 1500;
 
     private static final IntPredicate MAGENTA = abgr -> near(abgr, 255, 26, 217);
     private static final IntPredicate CYAN = abgr -> near(abgr, 0, 242, 255);
     private static final IntPredicate RED = abgr -> near(abgr, 255, 0, 0);
+    private static final IntPredicate GREEN = abgr -> near(abgr, 0, 255, 0);
     private static final IntPredicate HALF_RED = abgr -> near(abgr, 128, 0, 0);
     private static final IntPredicate HALF_BLUE = abgr -> near(abgr, 0, 0, 128);
 
@@ -152,13 +174,11 @@ public class ShaderGraphScenario implements UIScenario {
                 ctx.mc().options.glintSpeed().set(speed);
             }
         });
-        s.teardown("unregister the graphs", ctx -> GRAPHS.forEach(ShaderGraphs::unregister));
-        s.teardown("take the meshes and materials back out of the library", ctx -> {
-            List<Runnable> written = ctx.get(WRITTEN);
-            if (written != null) {
-                written.forEach(Runnable::run);
-            }
+        s.teardown("unregister the graphs", ctx -> {
+            GRAPHS.forEach(ShaderGraphs::unregister);
+            ShaderGraphs.unregister(MANY_TEXTURES);
         });
+        takeBackWhatWasWritten(s);
         s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
         s.teardownServer("take the wall and the stand down, and give the day its time back", sc -> {
             BlockPos origin = sc.get(ORIGIN);
@@ -179,12 +199,22 @@ public class ShaderGraphScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
     }
 
+    static void takeBackWhatWasWritten(ScenarioBuilder s) {
+        s.teardown("take the meshes and materials back out of the library", ctx -> {
+            List<Runnable> written = ctx.get(WRITTEN);
+            if (written != null) {
+                written.forEach(Runnable::run);
+            }
+        });
+    }
+
     private static void registerAndLink(ScenarioBuilder s) {
-        s.step("register three graphs in code: a checker, a tinted colour, and one minus what is behind", ctx -> {
+        s.step("register four graphs in code: a checker, a tinted colour, one minus what is behind, its depth", ctx -> {
             ctx.put(WRITTEN, new ArrayList<Runnable>());
             ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
             ShaderGraphs.register(TINTED, tintedGraph());
             ShaderGraphs.register(SEE_THROUGH, seeThroughGraph());
+            ShaderGraphs.register(DEPTH, depthGraph());
         });
         s.check("a graph registered in code is a shader, by its id and by the picker's spelling of it", ctx -> {
             ShaderDescription byId = Shaders.byId(TINTED);
@@ -220,9 +250,24 @@ public class ShaderGraphScenario implements UIScenario {
             ctx.log("GL: " + GlCaps.description() + ", compute " + compute + "; failed " + failed);
             return failed.isEmpty();
         });
+        s.check("a graph needing more texture units than a draw has builds no program, and says why", ctx -> {
+            ShaderGraphs.register(MANY_TEXTURES, manyTexturesGraph());
+            ShaderDescription shader = Shaders.byId(MANY_TEXTURES);
+            ShaderInstance program = shader == null ? null : ShaderPrograms.get(shader, ShaderPrograms.Variant.RIGID);
+            Component error = ShaderGraphs.errorOf(MANY_TEXTURES);
+            ctx.log("program " + program + ", error " + (error == null ? null : error.getString()));
+            return shader != null
+                    && program == null
+                    && error != null
+                    && error.getContents() instanceof TranslatableContents contents
+                    && contents.getKey().equals("es.shader_graph.error.samplers");
+        });
     }
 
-    /** Spheres: two checkers batched, a tinted one drawn alone, and one reading the scene, before a striped wall. */
+    /**
+     * Spheres: two checkers batched, a tinted one drawn alone, one reading the scene and, above them, one reading its
+     * depth, before a striped wall.
+     */
     private static void props(ScenarioBuilder s) {
         s.step("author the props", ctx -> {
             String mesh =
@@ -243,12 +288,18 @@ public class ShaderGraphScenario implements UIScenario {
                     MaterialResource.INSTANCE,
                     "SgSeeThrough",
                     MaterialData.defaultMaterial("SgSeeThrough").withShader(SEE_THROUGH));
+            String depth = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgDepth",
+                    MaterialData.defaultMaterial("SgDepth").withShader(DEPTH));
             ctx.put(CHECKER_MATERIAL, checker);
             ESObject root = new ESObject("ShaderGraphProps");
-            sphere(root, CHECKER_A, -3f, mesh, checker, true);
-            sphere(root, CHECKER_B, -1f, mesh, checker, true);
-            sphere(root, TINTED_SPHERE, 1f, mesh, tinted, false);
-            sphere(root, SEE_THROUGH_SPHERE, 3f, mesh, seeThrough, true);
+            sphere(root, CHECKER_A, -3f, 0.9f, mesh, checker, true);
+            sphere(root, CHECKER_B, -1f, 0.9f, mesh, checker, true);
+            sphere(root, TINTED_SPHERE, 1f, 0.9f, mesh, tinted, false);
+            sphere(root, SEE_THROUGH_SPHERE, 3f, 0.9f, mesh, seeThrough, true);
+            sphere(root, DEPTH_SPHERE, 0f, 2.8f, mesh, depth, true);
             ctx.put(PREFAB, EsFixtures.writePrefab("ShaderGraphProps", root));
         });
 
@@ -264,38 +315,43 @@ public class ShaderGraphScenario implements UIScenario {
                     spawnBeforeTheWall(sc, sc.<ResourceLocation>get(PREFAB).toString());
                 })
                 .timeoutMs(20_000)
-                .waitUntil("the props reach the client", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
                 .settleMs(1200)
-                .step("count from here", ctx -> RenderPaths.resetTotals())
+                .waitUntil("the props reach the client", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
                 .settleMs(600)
-                .step("let them draw", ctx -> {})
+                .step("count from here", ctx -> RenderPaths.resetTotals())
                 .screenshot("shader_graph_props");
 
         s.group("a rigid body draws the graph, batched and alone", g -> g.check("the checker's two colours", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
                     int magenta = count(screen, MAGENTA);
                     int cyan = count(screen, CYAN);
-                    ctx.log("magenta " + magenta + ", cyan " + cyan + ", batch orders "
-                            + Arrays.toString(InstanceBatcher.drawnOrdersLastFlush()));
+                    ctx.log("magenta " + magenta + ", cyan " + cyan);
                     return magenta > SEEN && cyan > SEEN;
+                })
+                .check("the two checkers shared a draw", ctx -> {
+                    // five spheres; the two checkers one draw, the two in the late pass one each, the tinted one
+                    int sections = RenderPaths.lastFrame(RenderPath.RIGID);
+                    int calls = RenderPaths.drawCallsLastFrame();
+                    ctx.log("sections " + sections + ", draw calls " + calls);
+                    return sections == 5 && calls == 4;
                 })
                 .check("the graph registered in code, named as the picker names it, alone", ctx -> {
                     int red = count(EsUiTest.screenSnapshot(), RED);
                     ctx.log("red " + red);
                     return red > SEEN;
                 })
-                .check("the one reading the scene went to the late pass", ctx -> LatePass.drawsLastFrame() == 1)
+                .check("the two reading the scene went to the late pass", ctx -> LatePass.drawsLastFrame() == 2)
                 .check("and nothing fell back to the plain lit shader", ctx -> {
                     ctx.log(RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());
                     return RenderPaths.plainFallbacks() == 0 && RenderPaths.total(RenderPath.RIGID) > 0;
                 }));
 
         seeThrough(s, "shader_graph_see_through");
+        s.check("the one reading the depth reads the wall's", ShaderGraphScenario::readsTheWallsDepth);
 
-        s.step("a script halves the tinted sphere's brightness", ctx -> renderer(ctx, TINTED_SPHERE)
+        s.settleMs(400)
+                .step("a script halves the tinted sphere's brightness", ctx -> renderer(ctx, TINTED_SPHERE)
                         .setScalarParameterValueOnMaterials(BRIGHTNESS, 0.5f))
-                .settleMs(400)
-                .step("let it draw", ctx -> {})
                 .check("the scalar reached the graph", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
                     int half = count(screen, HALF_RED);
@@ -303,10 +359,9 @@ public class ShaderGraphScenario implements UIScenario {
                     ctx.log("half red " + half + ", red " + full);
                     return half > SEEN && full < 100;
                 })
+                .settleMs(400)
                 .step("and turns its colour blue", ctx -> renderer(ctx, TINTED_SPHERE)
                         .setColorParameterValueOnMaterials(ACCENT, new Vector4f(0f, 0f, 1f, 1f)))
-                .settleMs(400)
-                .step("let it draw", ctx -> {})
                 .check("the colour reached the graph, the scalar still on it", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
                     int blue = count(screen, HALF_BLUE);
@@ -315,33 +370,73 @@ public class ShaderGraphScenario implements UIScenario {
                     return blue > SEEN && red < 100;
                 });
 
-        // ⚠️ The glint scrolls with the wall clock; speed 0 holds its streak in one place, so the A/B reads the same
-        // every run (es_armor_material measured it).
-        s.step("hold the glint still", ctx -> {
+        // The glint scrolls with the wall clock; speed 0 holds its streak still, so the A/B reads the same every run.
+        // A settle runs after the step it is handed to.
+        s.settleMs(200)
+                .step("hold the glint still", ctx -> {
                     ctx.put(GLINT_SPEED, ctx.mc().options.glintSpeed().get());
                     ctx.mc().options.glintSpeed().set(0.0);
                 })
-                .settleMs(200)
                 .step("photograph the checkers without a glint", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
+                .settleMs(600)
                 .step("a glint over both checkers", ctx -> {
                     for (String name : List.of(CHECKER_A, CHECKER_B)) {
                         renderer(ctx, name).setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0);
                     }
                 })
-                .settleMs(600)
-                .step("photograph them with it", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
-                .screenshot("shader_graph_glint")
                 .settleMs(200)
-                // Measured as the light the glint ADDS to the same checker pixels, against a second frame with it as
-                // the
-                // control for how much a still scene moves on its own. A glint failing the depth test adds nothing.
+                .step("photograph them with it", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
+                .step(
+                        "and again: how much a still scene moves on its own",
+                        ctx -> ctx.put(AGAIN, EsUiTest.screenSnapshot()))
+                .screenshot("shader_graph_glint")
+                // the light the glint adds to the checker's pixels; one failing the depth test adds none
                 .check("the glint landed on the graph's pass", ctx -> {
                     int[] without = ctx.get(WITHOUT);
                     double[] glint = added(ctx.get(WITH), without);
-                    double[] still = added(EsUiTest.screenSnapshot(), ctx.get(WITH));
+                    double[] still = added(ctx.get(AGAIN), ctx.get(WITH));
                     ctx.log("checker pixels " + (int) glint[0] + "; light added: mean " + glint[1] + ", share "
                             + glint[2] + "; a frame later, share " + still[2]);
                     return glint[0] > SEEN && glint[1] > 1.0 && glint[2] > 0.2 && still[2] < 0.01;
+                });
+
+        s.settleMs(800)
+                .step("every render cache let go, as a model imported again lets go", ctx -> {
+                    ctx.put(PROGRAM, ShaderPrograms.get(Shaders.byId(CHECKER), ShaderPrograms.Variant.RIGID_INSTANCED));
+                    ESRenderCaches.releaseAll();
+                    RenderPaths.resetTotals();
+                })
+                .check("the graphs draw again, with the programs they had", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int checker = count(screen, MAGENTA) + count(screen, CYAN);
+                    ShaderInstance now =
+                            ShaderPrograms.get(Shaders.byId(CHECKER), ShaderPrograms.Variant.RIGID_INSTANCED);
+                    ctx.log("checker " + checker + ", late " + LatePass.drawsLastFrame() + ", the same program "
+                            + (now == ctx.get(PROGRAM)) + "; plain " + RenderPaths.plainFallbacks());
+                    return checker > SEEN
+                            && LatePass.drawsLastFrame() == 2
+                            && RenderPaths.plainFallbacks() == 0
+                            && now != null
+                            && now == ctx.get(PROGRAM);
+                });
+
+        s.settleMs(800)
+                .step("the tinted graph taken away and registered again, as a plain green one", ctx -> {
+                    ShaderGraphs.unregister(TINTED);
+                    ShaderGraphs.register(TINTED, greenGraph());
+                })
+                .check("its sphere draws the new graph, which declares what it declares", ctx -> {
+                    ShaderDescription now = Shaders.byId(TINTED);
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int green = count(screen, GREEN);
+                    int blue = count(screen, HALF_BLUE);
+                    ctx.log("params " + (now == null ? null : now.params()) + "; green " + green + ", half blue "
+                            + blue);
+                    return now != null
+                            && now.param(GLOW) != null
+                            && now.param(ACCENT) == null
+                            && green > SEEN
+                            && blue < 100;
                 });
     }
 
@@ -350,11 +445,11 @@ public class ShaderGraphScenario implements UIScenario {
      * behind it.
      */
     private static void seeThrough(ScenarioBuilder s, String screenshot) {
-        s.step("hide the sphere reading the scene", ctx -> visible(ctx, SEE_THROUGH_SPHERE, false))
-                .settleMs(400)
+        s.settleMs(400)
+                .step("hide the sphere reading the scene", ctx -> visible(ctx, SEE_THROUGH_SPHERE, false))
                 .step("photograph what is behind it", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
-                .step("show it again", ctx -> visible(ctx, SEE_THROUGH_SPHERE, true))
                 .settleMs(400)
+                .step("show it again", ctx -> visible(ctx, SEE_THROUGH_SPHERE, true))
                 .step("photograph it", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
                 .screenshot(screenshot)
                 .check("where it is, the screen is one minus what was behind it", ctx -> {
@@ -406,19 +501,22 @@ public class ShaderGraphScenario implements UIScenario {
                                             + sc.<ResourceLocation>get(PREFAB));
                 })
                 .timeoutMs(20_000)
-                .waitUntil("the props reach the client on the stand", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
                 .settleMs(800)
-                .step("count from here", ctx -> RenderPaths.resetTotals())
+                .waitUntil("the props reach the client on the stand", ctx -> renderer(ctx, SEE_THROUGH_SPHERE) != null)
                 .settleMs(400)
-                .step("let them draw", ctx -> {})
+                .step("count from here", ctx -> RenderPaths.resetTotals())
                 .screenshot("shader_graph_on_a_stand")
-                .check("on a vanilla body: the graphs drawn, the scene reader in the late pass, nothing plain", ctx -> {
-                    int[] screen = EsUiTest.screenSnapshot();
-                    int checker = count(screen, MAGENTA) + count(screen, CYAN);
-                    ctx.log("checker " + checker + ", late " + LatePass.drawsLastFrame() + "; " + RenderPaths.summary()
-                            + ", plain " + RenderPaths.plainFallbacks());
-                    return checker > SEEN && LatePass.drawsLastFrame() == 1 && RenderPaths.plainFallbacks() == 0;
-                });
+                .check(
+                        "on a vanilla body: the graphs drawn, the scene readers in the late pass, nothing plain",
+                        ctx -> {
+                            int[] screen = EsUiTest.screenSnapshot();
+                            int checker = count(screen, MAGENTA) + count(screen, CYAN);
+                            ctx.log("checker " + checker + ", late " + LatePass.drawsLastFrame() + "; "
+                                    + RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());
+                            return checker > SEEN
+                                    && LatePass.drawsLastFrame() == 2
+                                    && RenderPaths.plainFallbacks() == 0;
+                        });
         seeThrough(s, "shader_graph_see_through_on_a_stand");
         s.server("take the stand away", ShaderGraphScenario::removeStands);
     }
@@ -470,11 +568,10 @@ public class ShaderGraphScenario implements UIScenario {
 
         for (boolean deform : new boolean[] {false, true}) {
             String how = deform ? "the compute pass" : "the vertex shader";
-            s.step("skinned by " + how, ctx -> DeformPolicy.forceDeform(deform))
-                    .settleMs(800)
-                    .step("count from here", ctx -> RenderPaths.resetTotals())
+            s.settleMs(800)
+                    .step("skinned by " + how, ctx -> DeformPolicy.forceDeform(deform))
                     .settleMs(600)
-                    .step("let it draw", ctx -> {})
+                    .step("count from here", ctx -> RenderPaths.resetTotals())
                     .screenshot(deform ? "shader_graph_deformed" : "shader_graph_skinned")
                     .check("a skinned body draws the graph, skinned by " + how, ctx -> {
                         if (deform && !GlCaps.canDeformOnGpu()) {
@@ -508,7 +605,7 @@ public class ShaderGraphScenario implements UIScenario {
     }
 
     /** One minus the scene's colour where the surface is, translucent as reading the scene requires (D7). */
-    private static ESShaderGraph seeThroughGraph() {
+    static ESShaderGraph seeThroughGraph() {
         ESShaderGraph graph = emptyGraph();
         NodeModel scene = addNode(graph, SceneColorNode.class);
         NodeModel inverse = addNode(graph, OneMinusNode.class);
@@ -522,12 +619,90 @@ public class ShaderGraphScenario implements UIScenario {
         return graph;
     }
 
+    /** One more texture than {@link ShaderPrograms#MAX_SAMPLERS}, each sampled and summed into the colour. */
+    private static ESShaderGraph manyTexturesGraph() {
+        ESShaderGraph graph = emptyGraph();
+        PortModel sum = null;
+        for (int i = 0; i <= ShaderPrograms.MAX_SAMPLERS; i++) {
+            NodeModel sample = addNode(graph, SamplerTexture2DNode.class);
+            wire(
+                    graph,
+                    sample,
+                    "sampler",
+                    read(
+                            graph,
+                            exposed(
+                                    graph,
+                                    "Texture" + i,
+                                    RenderTypeGraphTypes.SAMPLER2D,
+                                    RenderTypeGraphTypes.Sampler2DValue.defaultValue()
+                                            .withLocation("minecraft:textures/block/stone.png"))));
+            if (sum == null) {
+                sum = out(sample, "color");
+            } else {
+                NodeModel add = addNode(graph, AddNode.class);
+                wire(graph, add, "a", sum);
+                wire(graph, add, "b", out(sample, "color"));
+                sum = out(add, "out");
+            }
+        }
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", sum);
+        return graph;
+    }
+
+    /** A colour a material can set, green unless set: what the tinted graph is registered again as. */
+    private static ESShaderGraph greenGraph() {
+        ESShaderGraph graph = emptyGraph();
+        wire(
+                graph,
+                addBlock(graph, fragment(graph), FragmentBaseColorBlock.class),
+                "color",
+                read(graph, exposed(graph, GLOW, TypeHandles.COLOR, 0xFF00FF00)));
+        return graph;
+    }
+
+    /** The scene's eye depth over {@link #DEPTH_RANGE} blocks, as grey. */
+    private static ESShaderGraph depthGraph() {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel depth = addNode(graph, SceneDepthNode.class);
+        option(depth, "sampling", "eye");
+        NodeModel scale = addNode(graph, MultiplyNode.class);
+        wire(graph, scale, "a", out(depth, "out"));
+        wire(graph, scale, "b", read(graph, exposed(graph, "Scale", TypeHandles.FLOAT, 1f / DEPTH_RANGE)));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(scale, "out"));
+        graph.setSettings(settings(
+                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,
+                RenderTypeGraph.Settings.DepthTest.LEQUAL,
+                false,
+                true));
+        return graph;
+    }
+
+    /**
+     * The depth sphere's grey against the wall's distance from the camera: the wall faces it square, so its eye depth
+     * is the same behind every pixel.
+     */
+    private static boolean readsTheWallsDepth(TestContext ctx) {
+        BlockPos origin = ctx.get(ORIGIN);
+        double camera = ctx.mc().gameRenderer.getMainCamera().getPosition().z;
+        double wall = origin.getZ() + WALL_DEPTH - camera;
+        int expected = (int) Math.round(255 * wall / DEPTH_RANGE);
+        int grey = 0;
+        for (int abgr : EsUiTest.screenSnapshot()) {
+            if (near(abgr, expected, expected, expected)) {
+                grey++;
+            }
+        }
+        ctx.log("the wall " + wall + " blocks away, grey " + expected + " expected; pixels that grey " + grey);
+        return grey > SEEN;
+    }
+
     // ---- the world
 
     /**
      * Spawns the prefab from where the scenario lifted the player to, facing south, and stands the camera six blocks
      * before it, eye level with 0.9 up. The wall goes three blocks behind the first subject. Where a subject stands is
-     * read back, not assumed: {@code /es spawn} puts it a few blocks ahead of whoever runs it.
+     * read back: {@code /es spawn} puts it a few blocks ahead of whoever runs it.
      */
     private static void spawnBeforeTheWall(ServerContext sc, String prefab) {
         var player = sc.player();
@@ -535,7 +710,7 @@ public class ShaderGraphScenario implements UIScenario {
         player.connection.teleport(from.x, from.y, from.z, 0f, 0f);
         var source = player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
         sc.server().getCommands().performPrefixedCommand(source, "es spawn " + prefab);
-        // the nearest subject's alone, so once for each: one that falls is out of the picture
+        // it turns off the nearest subject's gravity only, so once per spawn
         sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
         StudioEntity spawned = null;
         for (var entity : sc.level().getEntities().getAll()) {
@@ -573,9 +748,10 @@ public class ShaderGraphScenario implements UIScenario {
         }
     }
 
-    private static void sphere(ESObject root, String name, float x, String mesh, String material, boolean batched) {
+    private static void sphere(
+            ESObject root, String name, float x, float y, String mesh, String material, boolean batched) {
         ESObject child = new ESObject(name);
-        child.transform().localPosition(x, 0.9f, 0f);
+        child.transform().localPosition(x, y, 0f);
         MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
         renderer.setMeshName(mesh);
         renderer.setMaterials(new String[] {material});
@@ -583,12 +759,16 @@ public class ShaderGraphScenario implements UIScenario {
         root.addChild(child);
     }
 
-    private static <T> String write(TestContext ctx, Resource<T> resource, String name, T value) {
+    /** Into the library, to be taken back out by {@link #takeBackWhatWasWritten}; the reference a material names. */
+    static <T> String write(TestContext ctx, Resource<T> resource, String name, T value) {
         var provider = ResourceFolders.library(resource);
         ctx.require("the library has a folder for " + resource.getName(), provider != null);
         IResourcePath path = provider.createSubPath(name);
         ctx.require("it took " + name, provider.addResource(path, value));
         List<Runnable> written = ctx.get(WRITTEN);
+        if (written == null) {
+            written = ctx.put(WRITTEN, new ArrayList<>());
+        }
         written.add(() -> provider.removeResource(path));
         return path.getPathWithType();
     }
@@ -649,7 +829,6 @@ public class ShaderGraphScenario implements UIScenario {
         return count;
     }
 
-    /** The largest difference of a channel between the two. */
     private static int distance(int a, int b) {
         int most = 0;
         for (int shift = 0; shift <= 16; shift += 8) {

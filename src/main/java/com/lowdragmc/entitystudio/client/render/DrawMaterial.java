@@ -316,9 +316,12 @@ public final class DrawMaterial {
         return program.samplesScene();
     }
 
-    /** Whether this pass writes depth: its shader's say. */
     public boolean depthWrite() {
         return shader.depthWrite();
+    }
+
+    public ShaderDescription.DepthTest depthTest() {
+        return shader.depthTest();
     }
 
     /** Whether this pass reaches a shader pack's shadow map: an overlay never does. */

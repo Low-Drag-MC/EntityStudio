@@ -30,6 +30,7 @@ import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
@@ -129,6 +130,30 @@ public final class ShaderGraphGameTest {
                 shader.uniformOf("Intensity"));
         assertEq(helper, "and a texture through its sampler", "kg_Mask", shader.uniformOf("Mask"));
         assertTrue(helper, "it reads nothing behind it", !shader.samplesScene());
+        helper.succeed();
+    }
+
+    /**
+     * Two exposed variables renamed to one name, which the blackboard allows: still a shader, with one parameter of
+     * that name, rather than one that throws wherever a material on it is drawn or edited.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void twoVariablesOfOneNameAreOneParameter(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        VariableDeclarationModelBase first = exposed(graph, "Amount", TypeHandles.FLOAT, 0.25f);
+        VariableDeclarationModelBase second = exposed(graph, "Other", TypeHandles.COLOR, 0xFF336699);
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, first));
+        wire(graph, addBlock(graph, fragment, FragmentBaseColorBlock.class), "color", read(graph, second));
+        second.setName("Amount");
+
+        GraphShader shader = GraphShader.compile("es_test:twice", graph);
+        assertEq(
+                helper,
+                "one parameter of that name",
+                List.of("Amount"),
+                shader.description().params().stream().map(MaterialParam::name).toList());
         helper.succeed();
     }
 
@@ -251,6 +276,33 @@ public final class ShaderGraphGameTest {
         helper.succeed();
     }
 
+    /** A node in a stage it cannot run in names the node and the stage it can, as the editor shows it. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aNodeInTheWrongStageSaysWhichAndWhere(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel scene = addNode(graph, SceneColorNode.class);
+        wire(
+                graph,
+                addBlock(graph, (ContextNodeModel) graph.getVertexStageModel(), VertexModelPositionBlock.class),
+                "position",
+                scene.getOutputsById().get("out"));
+        GraphShader shader = GraphShader.compile("es_test:wrong_stage", graph);
+        assertTrue(
+                helper,
+                "it says so, naming the node and the fragment stage",
+                shader.error() != null
+                        && shader.error().getContents() instanceof TranslatableContents contents
+                        && contents.getKey().equals("es.shader_graph.error.stage")
+                        && contents.getArgs().length == 2
+                        && contents.getArgs()[0] instanceof String name
+                        && !name.isEmpty()
+                        && contents.getArgs()[1] instanceof Component stage
+                        && stage.getContents() instanceof TranslatableContents stageKey
+                        && stageKey.getKey().equals("es.shader_graph.stage.fragment"));
+        helper.succeed();
+    }
+
     /**
      * A graph registered in code is a graph asset: saved as one, read back as one, declaring the same. Not its
      * variables' tooltips: LDLib2 does not save those (doc 77 §8.1).
@@ -322,6 +374,19 @@ public final class ShaderGraphGameTest {
                 "with which the built-in shaders place theirs",
                 shaderSource(helper, "include/es_vertex_main.glsl")
                         .contains("gl_Position = es_clipPosition(vertex.Position);"));
+        for (String core : List.of(
+                "es_mesh",
+                "es_mesh_instanced",
+                "es_skinned",
+                "es_skinned_instanced",
+                "es_deformed",
+                "es_deformed_instanced")) {
+            String source = shaderSource(helper, "core/" + core + ".vsh");
+            assertTrue(
+                    helper,
+                    core + " is that main, not one of its own",
+                    source.contains("#moj_import <es:es_vertex_main.glsl>") && !source.contains("void main"));
+        }
         helper.succeed();
     }
 

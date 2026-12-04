@@ -276,7 +276,6 @@ public final class IrisBatch {
                 return false; // drawn after the pack has lit the frame, never in its gbuffers
             }
             boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
-            boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
             ShaderInstance shader =
                     switch (packKind) {
                         case GLINT -> IrisCompat.glintShader();
@@ -284,8 +283,8 @@ public final class IrisBatch {
                         case ENTITIES, OWN -> IrisCompat.entityShader(material.blends());
                     };
             if (shader == null) {
-                if ((glint || unlit) && shadow) {
-                    continue; // glint and unlit UI surfaces cast nothing into the shadow map
+                if (glint && shadow) {
+                    continue; // a glint never casts, vanilla's included
                 }
                 return false;
             }
@@ -602,6 +601,9 @@ public final class IrisBatch {
             // read by the program as it is applied: the entity these were drawn for, not whatever was drawn last
             IrisCompat.setCurrentEntityId(group.getKey().entityId());
             shader.apply();
+            if (unlit && !pass.shadow) {
+                IrisCompat.releaseProgramBlend();
+            }
             IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
 
             IrisMeshData.Locations locations = bindArray(shader.getId());

@@ -114,10 +114,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     /** A source set up and then switched away from, by parameter and kind, so switching back restores it. */
     private final Map<String, TextureSource> rememberedSources = new HashMap<>();
 
-    /**
-     * The Shader row's entry for a shader graph, the graph itself being picked on the row under it. Not a shader id:
-     * nothing can be registered under it.
-     */
+    /** The Shader row's entry for a shader graph; the graph itself is picked on the row below. */
     private static final String GRAPH_CHOICE = "#graph";
     /** A shader graph chosen on the Shader row and no graph picked yet: the shader is left as it was until one is. */
     private boolean graphChosen;
@@ -665,7 +662,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         private Component currentError() {
             Component error = ShaderGraphs.errorOf(shaderRef);
             if (error == null && Shaders.byId(shaderRef) == null) {
-                return Component.translatable("es.shader_graph.error.missing", shaderRef);
+                return Component.translatable(
+                        "es.shader_graph.error.missing", AssetPickers.nameOf(ESAssetKinds.SHADER_GRAPH, shaderRef));
             }
             return error;
         }
@@ -683,6 +681,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         public void screenTick() {
             super.screenTick();
             if (Shaders.byId(shaderRef) != builtFor) {
+                // an untouched copy of the old default would be saved as an override of the new one
+                editingSources.entrySet().removeIf(entry -> {
+                    MaterialParam was = builtFor == null ? null : builtFor.param(entry.getKey());
+                    return !params.containsKey(entry.getKey())
+                            && (was == null
+                                    || was.defaultValue()
+                                            .equals(MaterialValue.texture(TextureBinding.of(entry.getValue()))));
+                });
                 if (onRowsStale != null) {
                     onRowsStale.run();
                 }

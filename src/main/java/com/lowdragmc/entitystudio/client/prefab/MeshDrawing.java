@@ -164,7 +164,7 @@ public final class MeshDrawing {
     public static void draw(
             PrefabRenderContext context, MeshRendererBase renderer, Matrix4f matrix, @Nullable SkinPalette palette) {
         Mesh mesh = renderer.mesh();
-        if (mesh == null) {
+        if (mesh == null || (!renderer.castsShadow() && IrisCompat.isShadowPass())) {
             return;
         }
         PoseStack poseStack = context.poseStack();
@@ -303,6 +303,7 @@ public final class MeshDrawing {
                                 context.packedLight(),
                                 MeshDrawCall.defaultOverlay(),
                                 sortedIndices,
+                                renderer.allowsInstancing() && context.allowInstancing(),
                                 false);
                     } else if (pass.castsShadow()) {
                         // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
@@ -321,18 +322,19 @@ public final class MeshDrawing {
                     }
                 }
                 StudioProfiler.endSubmit();
-                RenderPaths.count(IrisCompat.isUsingShaderPack() ? RenderPath.SHADER_PACK : path);
+                // only its shadow is the pack's
+                RenderPaths.count(shadowPass ? RenderPath.SHADER_PACK : path);
                 continue;
             }
             if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
                 passes = queueLateOverlays(
-                        passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices);
+                        passes, renderer, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices);
             }
             // Before the instanced branch, and that order is the decision: a pack's entity program has no
             // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
-            // would silently win. A pass of our own left here outside the shadow pass (a draw outside the level's
-            // pass, the hands' or a screen's) is drawn our way, the section's other passes with it; in the shadow
-            // pass the pack's shadow program casts it.
+            // would silently win. A pass of our own left here outside the shadow pass (the hands', a screen's: drawn
+            // after the late pass's window) is drawn our way, the section's other passes with it; in the shadow pass
+            // the pack's shadow program casts it.
             boolean ownPass = false;
             for (DrawMaterial pass : passes) {
                 ownPass |= pass.ownUnderPack();
@@ -398,8 +400,33 @@ public final class MeshDrawing {
                     RenderPaths.countDrawCall();
                     continue;
                 }
-                // fell through on purpose: false means this subject cannot go through the pack's program, and
-                // drawing it our way is better than not at all
+                // fell through on purpose: false means this subject cannot go through the pack's program, so ours
+                // draw it, as below
+            }
+            if (gpuMesh != null && !cpuOnly && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
+                // what the pack's programs cannot take (morphed, or skinned with no room in the pool) is drawn by ours
+                // after the pack, as a pass of ours is
+                StudioProfiler.beginSubmit();
+                if (sectionSlot != null) {
+                    DeformScheduler.runQueuedWork();
+                }
+                for (DrawMaterial pass : passes) {
+                    LatePass.queue(
+                            gpuMesh,
+                            section,
+                            sectionPalette,
+                            sectionSlot,
+                            pose,
+                            pass,
+                            context.packedLight(),
+                            MeshDrawCall.defaultOverlay(),
+                            sortedIndices,
+                            !morphed && renderer.allowsInstancing() && context.allowInstancing(),
+                            false);
+                }
+                StudioProfiler.endSubmit();
+                RenderPaths.count(path);
+                continue;
             }
             if (gpuMesh != null
                     && !morphed
@@ -519,6 +546,7 @@ public final class MeshDrawing {
      */
     private static List<DrawMaterial> queueLateOverlays(
             List<DrawMaterial> passes,
+            MeshRendererBase renderer,
             MeshRenderData gpuMesh,
             MeshSection section,
             @Nullable SkinPalette palette,
@@ -543,6 +571,7 @@ public final class MeshDrawing {
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices,
+                        renderer.allowsInstancing() && context.allowInstancing(),
                         IrisCompat.isUsingShaderPack());
             } else if (now != null) {
                 now.add(pass);

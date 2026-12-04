@@ -35,6 +35,11 @@ public final class IrisLateTarget {
     private static int colorTexture;
     private static int attachedDepthTexture;
     private static boolean attachedDepthStencil;
+    /** GL gives a deleted depth texture's name out again: what tells a pack's new depth from its old one. */
+    private static int attachedDepthVersion;
+    /** The pipeline the framebuffer was made under; another pack, or the same reloaded, makes it anew. */
+    private static int pipelineGeneration = -1;
+
     private static int fboWidth;
     private static int fboHeight;
 
@@ -83,9 +88,14 @@ public final class IrisLateTarget {
      * @return the framebuffer, or 0 when one cannot be made over the pack's depth
      */
     public static int bind(IrisFrameTarget target, int[] size) {
+        int generation = IrisCompat.pipelineGeneration();
+        if (generation != pipelineGeneration) {
+            release();
+            pipelineGeneration = generation;
+        }
         int depth = depthTexture(target);
         boolean depthStencil = target.depthTexture() != 0 && target.depthStencil();
-        if (!ensureFramebuffer(size[0], size[1], depth, depthStencil)) {
+        if (!ensureFramebuffer(size[0], size[1], depth, depthStencil, target.depthBufferVersion())) {
             return 0;
         }
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
@@ -207,7 +217,8 @@ public final class IrisLateTarget {
         return compositeShader;
     }
 
-    private static boolean ensureFramebuffer(int width, int height, int depthTex, boolean depthStencil) {
+    private static boolean ensureFramebuffer(
+            int width, int height, int depthTex, boolean depthStencil, int depthVersion) {
         boolean resized = framebuffer == 0 || width != fboWidth || height != fboHeight;
         if (resized) {
             if (colorTexture != 0) {
@@ -244,7 +255,9 @@ public final class IrisLateTarget {
             fboHeight = height;
             attachedDepthTexture = 0;
         }
-        if (attachedDepthTexture != depthTex || attachedDepthStencil != depthStencil) {
+        if (attachedDepthTexture != depthTex
+                || attachedDepthStencil != depthStencil
+                || attachedDepthVersion != depthVersion) {
             int saved = GlStateManager.getBoundFramebuffer();
             GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
             // the other attachment cleared first: a pack reloaded may have gone from depth to depth-stencil
@@ -260,6 +273,7 @@ public final class IrisLateTarget {
             }
             attachedDepthTexture = depthTex;
             attachedDepthStencil = depthStencil;
+            attachedDepthVersion = depthVersion;
         }
         return true;
     }
@@ -267,6 +281,9 @@ public final class IrisLateTarget {
     public static void endFrame() {
         compositesLastFrame = composites;
         composites = 0;
+        if (framebuffer != 0 && !IrisCompat.isUsingShaderPack()) {
+            release();
+        }
     }
 
     public static int compositesLastFrame() {
@@ -287,6 +304,8 @@ public final class IrisLateTarget {
         fboHeight = 0;
         attachedDepthTexture = 0;
         attachedDepthStencil = false;
+        attachedDepthVersion = 0;
+        pipelineGeneration = -1;
         if (compositeShader != null) {
             compositeShader.close();
             compositeShader = null;

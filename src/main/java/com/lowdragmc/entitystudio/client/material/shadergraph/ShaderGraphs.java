@@ -137,9 +137,14 @@ public final class ShaderGraphs {
                 : known.program().error();
     }
 
-    /** Forgets every lookup: the library they were made against is going (a logout). */
+    /**
+     * Asks the library again on the next lookup of every id, as the render caches are released. The programs stay
+     * while the library answers with the same compiled graph: a model re-import releases those caches too, and a graph
+     * does not depend on a model.
+     */
     public static void forget() {
-        KNOWN.clear();
+        long stale = System.nanoTime() - RECHECK_NANOS;
+        KNOWN.replaceAll((id, known) -> new Known(known.shader(), known.program(), stale));
     }
 
     @Nullable

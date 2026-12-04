@@ -6,8 +6,8 @@ import java.util.Set;
 /**
  * The editor of an {@code ESShaderGraph}: KilaGraph's, with its live preview, minus the settings that make a vanilla
  * {@code RenderType} and mean nothing to a shader a material runs on — the vertex format, primitive and output target
- * are the mesh renderer's, and outline and sort-on-upload are render-type flags. Blend, depth and culling stay: they
- * are the shader's defaults, as a registered shader's description carries them (doc 77 §3.2).
+ * are the mesh renderer's, and outline and sort-on-upload are render-type flags. Blend, culling and depth stay: blend
+ * and culling are defaults a material may override, depth is the shader's own (doc 77 D4).
  */
 public class ESShaderGraphView extends RenderTypeGraphView {
 

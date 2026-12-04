@@ -187,7 +187,10 @@ public final class ShaderProgram {
     public enum PackProgram {
         /** The pack's entity program — cutout or translucent by the material's blend, with LabPBR _n/_s. */
         ENTITIES,
-        /** The pack's unlit text program ({@code gbuffers_text}) with fullbright lightmap — unshaded, batched. */
+        /**
+         * The pack's program for vanilla's glowing eyes ({@code gbuffers_spidereyes}), full-bright, in the material's
+         * own blend — lit by nothing, casting a shadow all the same (doc 77 D2).
+         */
         UNLIT,
         /** The pack's armor glint program ({@code gbuffers_armor_glint}). */
         GLINT,

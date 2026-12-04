@@ -86,6 +86,15 @@ class LabPbrPackerTest {
     }
 
     @Test
+    void metalnessIsADielectricBelowHalfAndAMetalFromHalf() {
+        assertEquals(10, LabPbrPacker.encodeMetalness(0.0), "a dielectric's F0 = 0.04");
+        assertEquals(10, LabPbrPacker.encodeMetalness(0.3), "still a dielectric, not F0 0.56");
+        assertEquals(10, LabPbrPacker.encodeMetalness(0.49), "the last dielectric");
+        assertEquals(255, LabPbrPacker.encodeMetalness(0.5), "the first metal");
+        assertEquals(255, LabPbrPacker.encodeMetalness(1.0));
+    }
+
+    @Test
     void packSpecularMapScalarOnlyProducesOneByOneMap() throws IOException {
         byte[] png = LabPbrPacker.packSpecularMap(null, 0.25, 0.0, null, new double[] {0.5, 0.0, 0.0});
         BufferedImage out = LabPbrPacker.decode(png);

@@ -5,6 +5,7 @@ import it.unimi.dsi.fastutil.objects.Object2IntFunction;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
+import net.irisshaders.iris.gl.blending.BlendModeStorage;
 import net.irisshaders.iris.gl.blending.DepthColorStorage;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
@@ -120,15 +121,28 @@ public final class IrisBridgeImpl implements IrisBridge {
         return pipeline.getShaderMap().getShader(key);
     }
 
-    /** The key Iris uses for vanilla's unlit text / World UI panels ({@code gbuffers_text}). */
+    /**
+     * {@code ShaderKey.ENTITIES_EYES_TRANS}: the program Iris draws vanilla's {@code eyes} render type with, full-bright,
+     * compiled against {@code IrisVertexFormats.ENTITY} as the entity keys are. The {@code _TRANS} key for opaque
+     * materials too: the same program as {@code ENTITIES_EYES}, but cutting out below one tenth as the entity keys do,
+     * where the other cuts only at zero.
+     */
     @Override
     @Nullable
     public ShaderInstance unlitShader() {
         ShaderRenderingPipeline pipeline = overridingPipeline();
-        if (ShadowRenderer.ACTIVE || pipeline == null) {
+        if (pipeline == null) {
             return null;
         }
-        return pipeline.getShaderMap().getShader(ShaderKey.TEXT);
+        if (ShadowRenderer.ACTIVE) {
+            return entityShader(false);
+        }
+        return pipeline.getShaderMap().getShader(ShaderKey.ENTITIES_EYES_TRANS);
+    }
+
+    @Override
+    public void releaseProgramBlend() {
+        BlendModeStorage.restoreBlend();
     }
 
     /** The key Iris's own {@code iris$overrideGlintShader} returns for every vanilla glint render type. */

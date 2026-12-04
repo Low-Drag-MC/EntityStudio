@@ -135,11 +135,28 @@ public interface IrisBridge {
         return null;
     }
 
-    /** The pack's unlit text program ({@code gbuffers_text}); null in the shadow pass or outside level rendering. */
+    /**
+     * The pack's program for a surface no light reaches: the one it draws vanilla's glowing eyes with
+     * ({@code gbuffers_spidereyes}, which Iris draws with its full-bright lighting model), so neither the sun nor the
+     * lightmap nor a shadow darkens it. In the shadow pass, the pack's shadow program, as {@link #entityShader} picks:
+     * such a surface still casts.
+     *
+     * <p>Iris gives that program an additive blend unless the pack names another; {@link #releaseProgramBlend} after
+     * applying it puts the material's own back. Measured against the entity program on seven packs, by day and at night
+     * (doc 77 §8.3): the only one as bright at both, in its own colour, on most of them.
+     *
+     * @return null where {@link #entityShader} is
+     */
     @Nullable
     default ShaderInstance unlitShader() {
         return null;
     }
+
+    /**
+     * Puts back the blend in place before a pack's program was applied, which the program's own default replaced and
+     * locked ({@code BlendModeStorage}). Nothing when it left the blend alone.
+     */
+    default void releaseProgramBlend() {}
 
     /**
      * The pack's program for the enchantment glint — {@code ShaderKey.GLINT}, {@code gbuffers_armor_glint},
