@@ -83,6 +83,14 @@ public class IrisScenario implements UIScenario {
      */
     private static final double MIN_LIT_RATIO = 0.55;
 
+    /**
+     * Turns the fox {@code es spawn} just set down, facing its caller, to show the camera its back: {@link
+     * #MIN_LIT_RATIO} was measured on its back, and face-on its white chest and dark legs measure about 0.16 lower in
+     * every pack.
+     */
+    private static final String TURN_AWAY =
+            "execute as @e[type=es:studio_entity,sort=nearest,limit=1] at @s run tp @s ~ ~ ~ ~180 ~";
+
     /** Per channel, above which a pixel counts as the subject's rather than as frame-to-frame noise. */
     private static final int PIXEL_TOLERANCE = 16;
 
@@ -302,6 +310,7 @@ public class IrisScenario implements UIScenario {
                             .getCommands()
                             .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.SUBJECT_PREFAB));
                     sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                    sc.server().getCommands().performPrefixedCommand(source, TURN_AWAY);
                 })
                 .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
                 // ⚠️ BACKWARDS ALONG THE VIEW, not sideways: `es spawn` puts the subject where the
