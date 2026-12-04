@@ -7,17 +7,13 @@ import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountPreset;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
-import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
-import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.UnknownComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings;
@@ -41,13 +37,11 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -944,27 +938,34 @@ public class ESObjectInspector implements IConfigurable {
     }
 
     /**
-     * Attach To (doc 76 §10.3): a mount from the prefab's Pre-mounts, and an object of the prefab pre-mounted there,
-     * bones first — picked, never typed. A value set some other way (a variant, a script) is listed too, so it shows.
+     * Attach To (doc 76 §10.3) as one line, as the Pre-mounts are: where the object is attached, {@code es:player@body ·
+     * grip_r}, in yellow when its mount is none of the Pre-mounts, and a button opening {@link AttachDialog}. Reads
+     * names only: the pre-mounted prefab is built when the dialog picks an object of it, never by the row.
      */
     private Configurator attachRow() {
         Configurator row = new Configurator("es.object.attach_to");
         row.setTips(Component.translatable("es.object.attach_to.tips"));
         row.setId("es_own_attach");
         row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
-        Selector<String> mount = new Selector<>();
-        mount.setId("es_own_attach_mount");
-        // a Selector shows its value before one is set: null, as blank
-        mount.setCandidateUIProvider(UIElementProvider.text(id -> id == null || id.isEmpty()
-                ? Component.translatable("es.object.attach_to.none")
-                : Component.literal(id)));
-        Selector<String> target = new Selector<>();
-        target.setId("es_own_attach_object");
-        target.setCandidateUIProvider(UIElementProvider.text(name -> name == null || name.isEmpty()
-                ? Component.translatable("es.object.attach_to.root")
-                : Component.literal(name)));
-        mount.layout(l -> l.flex(1).minWidth(0));
-        target.layout(l -> l.flex(1).minWidth(0));
+        UIElement value = new UIElement();
+        value.layout(l -> {
+            l.setPipelineState(StyleOrigin.DEFAULT);
+            l.flex(1).minWidth(0).flexDirection(FlexDirection.ROW).gapAll(4).paddingHorizontal(3);
+            l.setPipelineState(StyleOrigin.INLINE);
+        });
+        value.style(style -> {
+            style.setPipelineState(StyleOrigin.DEFAULT);
+            style.backgroundTexture(Sprites.RECT_RD_SOLID);
+            style.setPipelineState(StyleOrigin.INLINE);
+        });
+        value.addClass("configurator_preview_bg");
+        Label summary = new Label();
+        summary.setId("es_own_attach_summary");
+        summary.setOverflowVisible(false);
+        summary.textStyle(style ->
+                style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
+        summary.layout(l -> l.flex(1).minWidth(0).heightPercent(100));
+        value.addChild(summary);
         // the Pre-mounts list is replaced whenever it is set, so the same list means the same Pre-mounts
         Object[] shown = {null, null, null};
         Runnable refresh = () -> {
@@ -977,92 +978,43 @@ public class ESObjectInspector implements IConfigurable {
             shown[0] = on;
             shown[1] = at;
             shown[2] = pres;
-            mount.setCandidates(attachMounts());
-            mount.setSelected(on, false);
-            target.setCandidates(attachObjects(on));
-            target.setSelected(at, false);
-            target.setActive(!on.isEmpty());
+            Component text;
+            if (on.isEmpty()) {
+                text = Component.translatable("es.object.attach_to.none").withStyle(ChatFormatting.GRAY);
+            } else {
+                text = Component.empty()
+                        .append(AttachDialog.label(pres, on))
+                        .append(" · ")
+                        .append(
+                                at.isEmpty()
+                                        ? Component.translatable("es.object.attach_to.root")
+                                        : Component.literal(at));
+                if (AttachDialog.preMount(pres, on) == null) {
+                    text = text.copy().withStyle(ChatFormatting.YELLOW);
+                }
+            }
+            summary.setText(text);
+            Component tip = on.isEmpty() || AttachDialog.preMount(pres, on) != null
+                    ? text
+                    : Component.translatable("es.attach_to.not_pre_mounted", on);
+            summary.style(style -> style.tooltips(tip));
         };
         refresh.run();
-        mount.setOnValueChanged(value -> {
-            String chosen = value == null ? "" : value;
-            if (!chosen.equals(object.attachedMount())) {
-                remember();
-                object.setAttachment(chosen, "");
-                row.notifyChanges();
-                refresh.run();
-            }
-        });
-        target.setOnValueChanged(value -> {
-            String chosen = value == null ? "" : value;
-            if (!chosen.equals(object.attachedObjectName())) {
-                remember();
-                object.setAttachment(object.attachedMount(), chosen);
-                row.notifyChanges();
-                refresh.run();
-            }
-        });
         // on the row, which stays active: an undo, a revert or an apply changes the value under it
         row.addEventListener(UIEvents.TICK, e -> refresh.run());
-        row.inlineContainer.addChildren(mount, target);
+        Button edit = new Button();
+        edit.setText("es.object.attach_to.edit");
+        edit.setId("es_own_attach_edit");
+        edit.setOnClick(e -> AttachDialog.show(row, object, (mount, target) -> {
+            if (mount.equals(object.attachedMount()) && target.equals(object.attachedObjectName())) {
+                return;
+            }
+            remember();
+            object.setAttachment(mount, target);
+            row.notifyChanges();
+        }));
+        row.inlineContainer.addChildren(value, edit);
         return row;
-    }
-
-    /** Blank for none, then the Pre-mounts' ids, then whatever is set if it is none of those. */
-    private List<String> attachMounts() {
-        List<String> ids = new ArrayList<>();
-        ids.add("");
-        for (PreMount pre : object.root().preMounts()) {
-            if (!pre.id().isEmpty() && !ids.contains(pre.id())) {
-                ids.add(pre.id());
-            }
-        }
-        if (!ids.contains(object.attachedMount())) {
-            ids.add(object.attachedMount());
-        }
-        return ids;
-    }
-
-    /**
-     * Blank for the tree's root, then the objects of the prefab pre-mounted on {@code mountId}: the bones its pose
-     * sources drive first, the usual thing to attach to, then the rest in Hierarchy order. A name is listed once, as it
-     * is found by name.
-     */
-    private List<String> attachObjects(String mountId) {
-        List<String> names = new ArrayList<>();
-        names.add("");
-        ESObject template = mountId.isEmpty() ? null : preMountedTemplate(mountId);
-        if (template != null) {
-            for (PoseSourceComponent source :
-                    template.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>())) {
-                for (ESObjectRef ref : source.bones()) {
-                    ESObject bone = ref == null ? null : ref.resolve(template);
-                    if (bone != null && !bone.name().isEmpty() && !names.contains(bone.name())) {
-                        names.add(bone.name());
-                    }
-                }
-            }
-            template.forEachInSubtree(each -> {
-                if (each != template && !each.name().isEmpty() && !names.contains(each.name())) {
-                    names.add(each.name());
-                }
-            });
-        }
-        if (!names.contains(object.attachedObjectName())) {
-            names.add(object.attachedObjectName());
-        }
-        return names;
-    }
-
-    @Nullable
-    private ESObject preMountedTemplate(String mountId) {
-        for (PreMount pre : object.root().preMounts()) {
-            if (pre.id().equals(mountId)) {
-                ResourceLocation prefab = ResourceLocation.tryParse(pre.prefab());
-                return prefab == null ? null : SpawnParameters.classTemplate(prefab, ESAssets.installed(true));
-            }
-        }
-        return null;
     }
 
     /** The prefab this root is the root of, when it is the open document's: not to be worn under itself. */

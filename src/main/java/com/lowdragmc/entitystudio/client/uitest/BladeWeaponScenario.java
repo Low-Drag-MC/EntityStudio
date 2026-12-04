@@ -19,8 +19,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.BladeWeaponProbe;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -103,14 +104,28 @@ public class BladeWeaponScenario implements UIScenario {
                 ctx -> EsUiTest.prefab(ctx).hierarchyView.select(rig(ctx)));
         s.timeoutMs(5_000)
                 .waitUntil(
-                        "⭐ its Attach To row lists the built-in player's bones: building that player for the row once "
-                                + "rebuilt the Inspector, and the row with it, until the game crashed",
-                        ctx -> {
-                            Selector<String> objects = selector(ctx, "es_own_attach_object");
-                            return objects != null
-                                    && objects.isActive()
-                                    && objects.getCandidates().contains("grip_r");
-                        });
+                        "its Attach To row: the built-in player's root",
+                        ctx -> one(ctx, "es_own_attach_summary") instanceof Label summary
+                                && summary.getText()
+                                        .getString()
+                                        .startsWith(PlayerPrefab.ID_STRING + "@" + ESMount.BODY + " · "));
+        EsUiTest.clickPoint(s, "Edit…", EsUiTest.at("#es_own_attach_edit"));
+        s.timeoutMs(5_000).waitUntil("the dialog", ctx -> dialogSlot(ctx) != null);
+        EsUiTest.clickPoint(s, "open the object picker", ctx -> {
+            var bounds = ElementBounds.of(dialogSlot(ctx));
+            return new float[] {bounds.centerX(), bounds.centerY()};
+        });
+        // building the pre-mounted player for its objects once rebuilt the Inspector from its setters, and the
+        // Inspector built it again, until the game crashed
+        s.timeoutMs(5_000).awaitElement("#es_ref_pick_grip_r");
+        EsUiTest.doubleClick(s, "choose the right hand's grip", EsUiTest.at("#es_ref_pick_grip_r"));
+        EsUiTest.clickPoint(s, "Cancel", EsUiTest.at("#es_attach_cancel"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "⭐ the built-in player's bones were offered, and Cancel left the rig on its root",
+                        ctx -> !ctx.exists("#es_attach_dialog")
+                                && ESMount.BODY.equals(rig(ctx).attachedMount())
+                                && rig(ctx).attachedObjectName().isEmpty());
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.server("stand level, wear the built-in player and the blade beside it", sc -> {
@@ -241,12 +256,26 @@ public class BladeWeaponScenario implements UIScenario {
     }
 
     @Nullable
-    @SuppressWarnings("unchecked")
-    private static Selector<String> selector(TestContext ctx, String id) {
+    private static UIElement one(TestContext ctx, String id) {
         var found = ctx.query().select("#" + id).list();
-        return !found.isEmpty() && found.getFirst().element() instanceof Selector<?> one
-                ? (Selector<String>) one
-                : null;
+        return found.isEmpty() ? null : found.getFirst().element();
+    }
+
+    /** The Attach To dialog's object slot: the Inspector has reference rows of its own with the same id. */
+    @Nullable
+    private static UIElement dialogSlot(TestContext ctx) {
+        UIElement dialog = one(ctx, "es_attach_dialog");
+        if (dialog == null) {
+            return null;
+        }
+        for (var found : ctx.query().select("#es_ref_slot").list()) {
+            for (UIElement at = found.element(); at != null; at = at.getParent()) {
+                if (at == dialog) {
+                    return found.element();
+                }
+            }
+        }
+        return null;
     }
 
     private static void command(ServerContext sc, String command) {

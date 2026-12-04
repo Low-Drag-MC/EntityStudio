@@ -52,6 +52,8 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
         tailLabel.setText("es.ref_picker.hint");
         searchField.setId("es_ref_search");
         setPopupSize(180, 220);
+        // over a Dialog (zIndex 1) when a reference row inside one opens it, as Menu and Selector's lists are
+        style(style -> style.zIndex(2));
         TreeList<TreeNode<Entry, Void>> tree = addContentTree();
         tree.setFlattenRoot(true);
         TreeNode<Entry, Void> built = build(entry -> true);

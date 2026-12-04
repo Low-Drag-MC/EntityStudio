@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -23,12 +24,14 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.List;
 import java.util.Optional;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An object's Attach To row (doc 76 §10.3): the mounts are the prefab's Pre-mounts, the objects those of the prefab
- * pre-mounted there with its bones first, the object picker idle until a mount is picked; undone as one edit.
+ * An object's Attach To (doc 76 §10.3): one line in the Inspector and a dialog behind it, the mounts the prefab's
+ * Pre-mounts shown as prefab@mount, the object picked from the tree of the prefab pre-mounted there, the picker idle
+ * until a mount is picked; applied on Confirm as one edit, and left alone on Cancel.
  */
 @LDLRegisterClient(
         name = "es_object_attach",
@@ -99,65 +102,82 @@ public class ObjectAttachScenario implements UIScenario {
         });
         s.step("select the grip", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(grip(ctx)));
         s.timeoutMs(5_000)
-                .waitUntil(
-                        "⭐ the row: none, the Pre-mount to pick, the object picker idle",
-                        ctx -> selector(ctx, "es_own_attach_mount") != null
-                                && selector(ctx, "es_own_attach_mount")
-                                        .getCandidates()
-                                        .equals(List.of("", ESMount.BODY))
-                                && ""
-                                        .equals(selector(ctx, "es_own_attach_mount")
-                                                .getValue())
-                                && !selector(ctx, "es_own_attach_object").isActive());
+                .waitUntil("⭐ the row says None", ctx -> summary(ctx).equals(text("es.object.attach_to.none")));
 
-        s.step("pick the body", ctx -> selector(ctx, "es_own_attach_mount").setSelected(ESMount.BODY, true));
+        EsUiTest.clickPoint(s, "Edit…", EsUiTest.at("#es_own_attach_edit"));
         s.timeoutMs(3_000)
                 .waitUntil(
-                        "⭐ attached to the body's root, its objects to pick, bones first",
-                        ctx -> attached(ctx, ESMount.BODY, "")
-                                && selector(ctx, "es_own_attach_object").isActive()
-                                && selector(ctx, "es_own_attach_object")
-                                        .getCandidates()
-                                        .equals(List.of("", "arm", "hand", "socket")));
-        s.step("pick the hand", ctx -> selector(ctx, "es_own_attach_object").setSelected("hand", true));
+                        "⭐ the dialog: none, the Pre-mount as prefab@mount to pick, the object picker idle",
+                        ctx -> mountSelector(ctx) != null
+                                && mountSelector(ctx).getCandidates().equals(List.of("", ESMount.BODY))
+                                && "".equals(mountSelector(ctx).getValue())
+                                && !one(ctx, "es_attach_object").isActive());
+        s.step("pick the body", ctx -> mountSelector(ctx).setSelected(ESMount.BODY, true));
+        s.timeoutMs(3_000)
+                .waitUntil("the object picker wakes up", ctx -> one(ctx, "es_attach_object")
+                        .isActive())
+                .check(
+                        "⭐ the Pre-mount reads as the prefab and its mount",
+                        ctx -> ctx.query().type(Label.class).list().stream().anyMatch(label -> ((Label) label.element())
+                                .getText()
+                                .getString()
+                                .equals(bodyId(ctx) + "@" + ESMount.BODY)));
+
+        EsUiTest.clickPoint(s, "open the object picker", ctx -> centre(dialogSlot(ctx)));
+        s.awaitElement("#es_ref_search")
+                .check(
+                        "⭐ the body's tree to pick from, its root and bones too",
+                        ctx -> ctx.exists("#es_ref_pick_attachbody")
+                                && ctx.exists("#es_ref_pick_arm")
+                                && ctx.exists("#es_ref_pick_hand")
+                                && ctx.exists("#es_ref_pick_socket"));
+        EsUiTest.doubleClick(s, "choose the hand", EsUiTest.at("#es_ref_pick_hand"));
         s.timeoutMs(3_000)
                 .waitUntil(
-                        "⭐ attached to the body's hand",
+                        "the hand in the dialog, nothing said against it",
+                        ctx -> !ctx.exists("#es_ref_search")
+                                && !one(ctx, "es_attach_problem").isDisplayed())
+                .check("⭐ nothing applied before Confirm", ctx -> attached(ctx, "", ""))
+                .screenshot("oa_01_dialog");
+        EsUiTest.clickPoint(s, "Confirm", EsUiTest.at("#es_attach_confirm"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "⭐ attached to the body's hand, the row saying so",
                         ctx -> attached(ctx, ESMount.BODY, "hand")
-                                && "hand"
-                                        .equals(selector(ctx, "es_own_attach_object")
-                                                .getValue()))
-                .check("both pickers inside the row, each wide enough to read", ctx -> {
+                                && !ctx.exists("#es_attach_dialog")
+                                && summary(ctx).equals(bodyId(ctx) + "@" + ESMount.BODY + " · hand"))
+                .check("the value box and the button inside the row, the box wide enough to read", ctx -> {
                     var row = ElementBounds.of(one(ctx, "es_own_attach"));
-                    var mount = ElementBounds.of(selector(ctx, "es_own_attach_mount"));
-                    var target = ElementBounds.of(selector(ctx, "es_own_attach_object"));
-                    ctx.log("row " + row + " mount " + mount + " object " + target);
-                    return mount.x() >= row.x()
-                            && target.right() <= row.right()
-                            && mount.right() <= target.x()
-                            && mount.width() >= ctx.mc().font.width(ESMount.BODY) + 20
-                            && target.width() >= ctx.mc().font.width("hand") + 20;
+                    var summary = ElementBounds.of(one(ctx, "es_own_attach_summary"));
+                    var edit = ElementBounds.of(one(ctx, "es_own_attach_edit"));
+                    ctx.log("row " + row + " summary " + summary + " edit " + edit);
+                    return summary.x() >= row.x()
+                            && edit.right() <= row.right()
+                            && summary.right() <= edit.x()
+                            && summary.width() >= ctx.mc().font.width("@body · hand") + 10;
                 })
-                .screenshot("oa_01_inspector");
+                .screenshot("oa_02_inspector");
 
-        // History merges edits one after another on the same row, as it does a field typed into twice
         s.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
         s.timeoutMs(3_000)
                 .waitUntil(
-                        "⭐ the mount and the object one step: not attached, the pickers too",
-                        ctx -> attached(ctx, "", "")
-                                && ""
-                                        .equals(selector(ctx, "es_own_attach_mount")
-                                                .getValue())
-                                && !selector(ctx, "es_own_attach_object").isActive());
+                        "⭐ the mount and the object one step: not attached, the row too",
+                        ctx -> attached(ctx, "", "") && summary(ctx).equals(text("es.object.attach_to.none")));
         s.step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo());
+        s.timeoutMs(3_000).waitUntil("back on the hand", ctx -> attached(ctx, ESMount.BODY, "hand"));
+
+        EsUiTest.clickPoint(s, "Edit… again", EsUiTest.at("#es_own_attach_edit"));
         s.timeoutMs(3_000)
                 .waitUntil(
-                        "back on the hand",
-                        ctx -> attached(ctx, ESMount.BODY, "hand")
-                                && "hand"
-                                        .equals(selector(ctx, "es_own_attach_object")
-                                                .getValue()));
+                        "it opens on the hand",
+                        ctx -> mountSelector(ctx) != null
+                                && ESMount.BODY.equals(mountSelector(ctx).getValue()));
+        s.step("pick None", ctx -> mountSelector(ctx).setSelected("", true));
+        EsUiTest.clickPoint(s, "Cancel", EsUiTest.at("#es_attach_cancel"));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "⭐ Cancel leaves it on the hand",
+                        ctx -> !ctx.exists("#es_attach_dialog") && attached(ctx, ESMount.BODY, "hand"));
 
         s.teardown(
                 "close any dialog left",
@@ -186,8 +206,40 @@ public class ObjectAttachScenario implements UIScenario {
 
     @Nullable
     @SuppressWarnings("unchecked")
-    private static Selector<String> selector(TestContext ctx, String id) {
-        return one(ctx, id) instanceof Selector<?> found ? (Selector<String>) found : null;
+    private static Selector<String> mountSelector(TestContext ctx) {
+        return one(ctx, "es_attach_mount_selector") instanceof Selector<?> found ? (Selector<String>) found : null;
+    }
+
+    private static String summary(TestContext ctx) {
+        return one(ctx, "es_own_attach_summary") instanceof Label label
+                ? label.getText().getString()
+                : "";
+    }
+
+    private static String text(String key) {
+        return Component.translatable(key).getString();
+    }
+
+    /** The object row's slot: the Inspector has reference rows of its own with the same id. */
+    @Nullable
+    private static UIElement dialogSlot(TestContext ctx) {
+        UIElement dialog = one(ctx, "es_attach_dialog");
+        for (var found : ctx.query().select("#es_ref_slot").list()) {
+            for (UIElement at = found.element(); at != null; at = at.getParent()) {
+                if (at == dialog) {
+                    return found.element();
+                }
+            }
+        }
+        return null;
+    }
+
+    private static float[] centre(@Nullable UIElement element) {
+        if (element == null) {
+            throw new IllegalStateException("the dialog has no object slot");
+        }
+        var bounds = ElementBounds.of(element);
+        return new float[] {bounds.centerX(), bounds.centerY()};
     }
 
     @Nullable
