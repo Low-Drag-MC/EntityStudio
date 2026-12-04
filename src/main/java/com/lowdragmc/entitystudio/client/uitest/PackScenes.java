@@ -92,6 +92,22 @@ final class PackScenes {
         return GL20.glGetUniformLocation(ctx.<Integer>get(program), uniform) >= 0;
     }
 
+    /**
+     * The alpha a kept program cuts below, as Iris last set it: the pack's own {@code alphaTest.} line for that program
+     * where it has one, the key's otherwise. Null when the program asks for neither and cuts by a threshold of its own.
+     */
+    @Nullable
+    static Float alphaCut(TestContext ctx, String program) {
+        int id = ctx.<Integer>get(program);
+        for (String uniform : new String[] {"iris_currentAlphaTest", "alphaTestRef"}) {
+            int location = GL20.glGetUniformLocation(id, uniform);
+            if (location >= 0) {
+                return GL20.glGetUniformf(id, location);
+            }
+        }
+        return null;
+    }
+
     /** Gives the level its time back when the scenario ends; {@link #lift} remembers it. */
     static void restoreTimeOnTeardown(ScenarioBuilder s) {
         s.teardownServer("give the day its time back", sc -> {

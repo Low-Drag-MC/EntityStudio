@@ -48,6 +48,7 @@ public class IrisUnlitScenario implements UIScenario {
     private static final String NO_LIT = "es.iris_unlit.no_lit";
     private static final String NO_UNLIT = "es.iris_unlit.no_unlit";
     private static final String NO_FAINT = "es.iris_unlit.no_faint";
+    private static final String NO_FAINT_AGAIN = "es.iris_unlit.no_faint_again";
     private static final String UNLIT_SHADOWS = "es.iris_unlit.unlit_shadows";
 
     private static final ResourceLocation WHITE =
@@ -55,6 +56,9 @@ public class IrisUnlitScenario implements UIScenario {
     /** White at 5% alpha: under the one tenth an entity program cuts out at. */
     private static final ResourceLocation FAINT_WHITE =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_unlit_faint");
+
+    /** {@link #FAINT_WHITE}'s alpha. */
+    private static final float FAINT_ALPHA = 0x0D / 255f;
 
     private static final float RADIUS = 0.85f;
     private static final long DAY = 6000;
@@ -146,7 +150,8 @@ public class IrisUnlitScenario implements UIScenario {
                         ctx.log("not judged: this pack shows es:lit as bright at night too");
                         return day[3] > 1000;
                     }
-                    return day[3] > 1000 && ratio > 0.7 && ratio < 1.43;
+                    // no upper bound: a pack's exposure rises at night, and lifts what nothing lights with it
+                    return day[3] > 1000 && ratio > 0.7;
                 })
                 .check("it is drawn in its own colour, not added onto the sky", ctx -> {
                     double[] day = ctx.get(key(true));
@@ -163,17 +168,24 @@ public class IrisUnlitScenario implements UIScenario {
                 })
                 .check("a texel under one tenth of alpha is cut out", ctx -> {
                     double[] day = ctx.get(key(true));
-                    ctx.log("the nearly transparent sphere changes " + (int) day[7] + " pixels, the unlit one "
-                            + (int) day[3]);
+                    ctx.log("the nearly transparent sphere changes " + (int) day[7] + " pixels, the same frames with "
+                            + "nothing changed " + (int) day[8] + ", the unlit one " + (int) day[3]);
                     // Iris hands its cut to a program writing gl_FragData as a test it appends, to one that asks as
                     // alphaTestRef; a program that does neither cuts by a threshold of its own (Kappa's: 0.01)
-                    if (!PackScenes.reads(ctx, PackScenes.UNLIT_PROGRAM, "iris_currentAlphaTest")
-                            && !PackScenes.reads(ctx, PackScenes.UNLIT_PROGRAM, "alphaTestRef")) {
+                    Float cut = PackScenes.alphaCut(ctx, PackScenes.UNLIT_PROGRAM);
+                    if (cut == null) {
                         ctx.log("not judged: this pack's program cuts by its own threshold");
                         return true;
                     }
+                    if (cut < FAINT_ALPHA) {
+                        // Complementary, Solas: alphaTest.gbuffers_spidereyes=GREATER 0.0001
+                        ctx.log(String.format(
+                                "not judged: this pack cuts spider eyes below %.4f, under the texel's %.3f",
+                                cut, FAINT_ALPHA));
+                        return true;
+                    }
                     // what changes there regardless is the clouds drifting behind it
-                    return day[7] < day[3] / 10;
+                    return day[7] - day[8] < day[3] / 10;
                 }));
         EsUiTest.clearSubjects(s);
     }
@@ -187,6 +199,8 @@ public class IrisUnlitScenario implements UIScenario {
                 .screenshot("unlit_" + (day ? "day" : "night"));
         PackScenes.change(s, "take the faint one away", ctx -> PackScenes.visible(ctx, FAINT, false))
                 .step("photograph without it", ctx -> ctx.put(NO_FAINT, EsUiTest.screenSnapshot()));
+        PackScenes.change(s, "change nothing for as long", ctx -> {})
+                .step("photograph that again", ctx -> ctx.put(NO_FAINT_AGAIN, EsUiTest.screenSnapshot()));
         PackScenes.change(s, "take the unlit one away", ctx -> PackScenes.visible(ctx, UNLIT, false))
                 .step("photograph without it", ctx -> ctx.put(NO_UNLIT, EsUiTest.screenSnapshot()));
         PackScenes.change(s, "bring it back, take the lit one away", ctx -> {
@@ -209,7 +223,7 @@ public class IrisUnlitScenario implements UIScenario {
 
     /**
      * {lit luminance, lit pixels, unlit luminance, unlit pixels, the unlit's green share, the unlit's shadow draws, the
-     * times the shadow pass reached it, the pixels the faint one changes}.
+     * times the shadow pass reached it, the pixels the faint one changes, the pixels there change with nothing changed}.
      *
      * <p>Luminance and colour are read over each sphere's core ({@link PackScenes#core}): a pack that takes what is lit
      * by nothing for emissive blooms it, and the glow, dim and wider at night, would read as the sphere getting darker.
@@ -240,7 +254,8 @@ public class IrisUnlitScenario implements UIScenario {
             corePixels == 0 ? 0 : (double) green / corePixels,
             ctx.<int[]>get(UNLIT_SHADOWS)[0],
             ctx.<int[]>get(UNLIT_SHADOWS)[1],
-            PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_FAINT), FAINT, RADIUS))
+            PackScenes.count(PackScenes.mask(ctx, both, ctx.get(NO_FAINT), FAINT, RADIUS)),
+            PackScenes.count(PackScenes.mask(ctx, ctx.get(NO_FAINT_AGAIN), ctx.get(NO_FAINT), FAINT, RADIUS))
         };
     }
 

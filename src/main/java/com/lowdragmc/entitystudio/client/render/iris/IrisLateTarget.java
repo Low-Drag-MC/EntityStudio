@@ -64,13 +64,16 @@ public final class IrisLateTarget {
         return target == null || !target.canComposite() ? null : target;
     }
 
-    /** The size the late pass draws at: the pack's buffers, scaled as the pack scales its gbuffers. */
+    /**
+     * The size the late pass draws at: the pack's buffers, scaled as the pack scales its gbuffers. Composited after the
+     * pack too: its depth still holds the world in the scaled corner, and the composite stretches that corner out.
+     */
     public static int[] drawSize(IrisFrameTarget target) {
         boolean afterPack = target.compositeMode() == IrisCompositeMode.AFTER_PACK;
         var main = Minecraft.getInstance().getMainRenderTarget();
         int width = afterPack ? main.width : target.width();
         int height = afterPack ? main.height : target.height();
-        float scale = afterPack ? 1f : com.lowdragmc.photon.client.compat.iris.IrisCompat.gbufferRenderScale();
+        float scale = com.lowdragmc.photon.client.compat.iris.IrisCompat.gbufferRenderScale();
         return new int[] {width, height, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))
         };
     }
