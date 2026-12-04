@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -111,7 +112,9 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // a missing flag means "not written yet", and the default for this one is on:
                             // reading it as false would quietly disable extraction
                             !settings.contains("extractRootMotion") || settings.getBoolean("extractRootMotion"),
-                            settings.getFloat("fitHeight"),
+                            // a source saved before the import could fit has no key and was fitted to 1.9, the
+                            // default then: read as today's default (0) it would re-import at another size
+                            settings.contains("fitHeight") ? settings.getFloat("fitHeight") : ESObject.AUTHORED_HEIGHT,
                             // absent is the default, on: a source saved before the option is
                             // re-imported with its height lifted, as a new one would be
                             !settings.contains("extractVerticalRootMotion")

@@ -130,9 +130,8 @@ public final class SourceCache {
 
     /**
      * Whether the source file is the same length and age the cache was built from, and the cache was built with the
-     * same settings by the same importer: the cheap half of {@link #ensureParsed}'s question, without opening the
-     * model. The settings too, at no cost: without them a changed default or an importer fix reached no library until
-     * somebody double-clicked each source.
+     * same settings: the cheap half of {@link #ensureParsed}'s question, without opening the model. The settings too,
+     * at no cost: a setting changed on a source re-imports it at once.
      */
     private static boolean stampMatches(SourceModel source) {
         init();
@@ -154,13 +153,17 @@ public final class SourceCache {
     }
 
     /**
-     * How this class lays a cache out, for the stamp below: 2 = materials bind their textures by path, 3 = materials
-     * are written in the typed envelope (doc 48), the only one {@code MaterialCodec} reads, 4 = a physics asset when
-     * asked for. A change here re-parses every cache written the old way, whichever importer wrote it.
+     * How this class lays a cache out, for the stamp below, fixed for good as {@link ModelImporter#formatVersion} is:
+     * a cache already written is never re-parsed for an update, so a change to the layout has to read the old one
+     * too. Until then: 2 = materials bind their textures by path, 3 = materials are written in the typed envelope (doc
+     * 48), the only one {@code MaterialCodec} reads, 4 = a physics asset when asked for.
      */
     private static final int LAYOUT = 5;
 
-    /** What a cache is stamped with besides its file: the settings, which importer wrote it, and how it is laid out. */
+    /**
+     * What a cache is stamped with besides its file: the settings. The importer's number and the layout are fixed and
+     * stay in only so that the caches stamped when they still changed match.
+     */
     private static int settingsHash(SourceModel source, ModelImporter importer) {
         return (source.settings().hashCode() * 31 + importer.formatVersion()) * 31 + LAYOUT;
     }
@@ -179,7 +182,6 @@ public final class SourceCache {
         }
         File dir = cacheDir(source.uuid());
         String sourceHash = hash(file);
-        // the importer's own version is part of the key (see ModelImporter.formatVersion)
         ModelImporter importer = ModelImporter.forFile(file);
         if (importer == null) {
             issues.add(ImportIssue.error("source_format", "Nothing can import " + file.getName() + "."));

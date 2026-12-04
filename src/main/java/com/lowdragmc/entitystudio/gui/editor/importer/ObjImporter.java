@@ -31,7 +31,7 @@ import org.joml.Vector3f;
  */
 public final class ObjImporter implements ModelImporter {
 
-    /** Bumped when what this writes changes; see {@link ModelImporter#formatVersion}. */
+    /** Fixed for good; see {@link ModelImporter#formatVersion}. */
     public static final int FORMAT_VERSION = 1;
 
     @Override

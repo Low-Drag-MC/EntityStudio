@@ -48,17 +48,16 @@ import org.joml.Vector3f;
 public final class GltfImporter implements ModelImporter {
 
     /**
-     * Bumped whenever this importer would write different files for the same source and settings, so that
-     * {@link SourceCache} re-parses what it already has. 2: the root motion joint heads the weighted hierarchy.
-     * 3: scene props are left out of a skeletal import. 4: material slots are numbered per mesh. 5: fit to a height in
-     * blocks. 6: the scale is distributed into every joint's translation, the inverse binds and the vertices rather
-     * than left on the root joint. 7: the root motion joint has to travel ({@link Conversion#travels}). 8: a file with
-     * no skin builds its skeleton from the animated nodes, and an unskinned mesh under a joint is bound to it. 9: the
-     * root motion joint is chosen once per file. 10: the heading is lifted through the root's parent basis read
-     * unnormalized. 11: glTF PBR maps (normal, occlusion, metallic-roughness, emissive) packed into LabPBR _n / _s.
-     * 12: the nodes above a skeleton's root are folded into it, not made joints.
+     * Fixed for good; see {@link ModelImporter#formatVersion}. Until it was, each change to what this importer writes
+     * bumped it and re-parsed every cache: 2: the root motion joint heads the weighted hierarchy. 3: scene props are
+     * left out of a skeletal import. 4: material slots are numbered per mesh. 5: fit to a height in blocks. 6: the
+     * scale is distributed into every joint's translation, the inverse binds and the vertices rather than left on the
+     * root joint. 7: the root motion joint has to travel ({@link Conversion#travels}). 8: a file with no skin builds
+     * its skeleton from the animated nodes, and an unskinned mesh under a joint is bound to it. 9: the root motion
+     * joint is chosen once per file. 10: the heading is lifted through the root's parent basis read unnormalized.
+     * 11: glTF PBR maps (normal, occlusion, metallic-roughness, emissive) packed into LabPBR _n / _s.
      */
-    public static final int FORMAT_VERSION = 12;
+    public static final int FORMAT_VERSION = 11;
     /**
      * The skeleton's own bound, a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}: a
      * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.

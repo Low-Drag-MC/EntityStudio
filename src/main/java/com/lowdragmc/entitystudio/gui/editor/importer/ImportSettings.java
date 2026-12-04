@@ -244,11 +244,7 @@ public record ImportSettings(
                 createPhysicsAsset);
     }
 
-    /**
-     * The same brought to a different height: the inspector's Fit Height row, for a caller with no inspector.
-     * {@link #DEFAULT}'s 1.9 is {@code studio_entity}'s standing height, right for a model that is a person and wrong
-     * for anything else, so a fixture or test that adopts files without a user has to say so here.
-     */
+    /** The same brought to a different height: the inspector's Fit Height row, for a caller with no inspector. */
     public ImportSettings withFitHeight(float fitHeight) {
         return new ImportSettings(
                 scale,

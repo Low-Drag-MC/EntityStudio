@@ -26,10 +26,11 @@ public interface ModelImporter {
     ImportResult importModel(File source, ImportSettings settings);
 
     /**
-     * A number that changes when what this importer writes changes. Part of a cache's key beside the source's own
-     * hash: a cache is only still valid if the same importer would write the same files. Without it, a fix to what an
-     * import lifts (the root motion joint, say) leaves every imported source on the old answer until somebody deletes
-     * its folder by hand.
+     * Part of a cache's stamp, and never changed again: an update to an importer does not re-parse what was imported,
+     * as in Unreal. A prefab built from a cache binds its bones to the skeleton in the cache's order, so a cache that
+     * re-parsed itself under a changed importer (one joint fewer above the root, say) would scramble every body built
+     * from it. What a change to an importer writes reaches new imports, and a source whose file or settings change.
+     * Each importer keeps the number it had then, so the caches it wrote still match.
      */
     int formatVersion();
 
