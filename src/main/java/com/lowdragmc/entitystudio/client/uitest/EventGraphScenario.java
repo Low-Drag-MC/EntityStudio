@@ -226,7 +226,7 @@ public class EventGraphScenario implements UIScenario {
                     var handle = getterPinOf(ctx, "Custom4");
                     ctx.log("Get(Custom4) pin = " + (handle == null ? "none" : handle.getIdentification())
                             + ", expected " + expected.getIdentification());
-                    return handle == expected && handle != TypeHandles.FLOAT;
+                    return expected.equals(handle) && !TypeHandles.FLOAT.equals(handle);
                 })
                 .check("and the three components are three consecutive slots", ctx -> {
                     AnimGraphInstance inst = instance(ctx);

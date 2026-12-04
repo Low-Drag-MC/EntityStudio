@@ -933,7 +933,7 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
                     type -> {
                         // the row is read only for a held one; refused here too, whatever writes through it
                         if (type == null
-                                || type == variable.getDataTypeHandle()
+                                || type.equals(variable.getDataTypeHandle())
                                 || blueprint.requiredBy(variable) != null) {
                             return;
                         }

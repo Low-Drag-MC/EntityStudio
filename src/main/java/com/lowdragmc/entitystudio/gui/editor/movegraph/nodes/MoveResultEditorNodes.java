@@ -260,7 +260,7 @@ public final class MoveResultEditorNodes {
             var value = context.addInputPort("value", valueType())
                     .withDisplayName(Component.translatable("es.node.port.value"))
                     .withTooltips(Tooltips.of(portTipKey()));
-            if (valueType() == TypeHandles.FLOAT) {
+            if (TypeHandles.FLOAT.equals(valueType())) {
                 // a pin without a declared default carries no editable constant; vectors have none
                 // anywhere in this editor, so a vector is wired rather than typed
                 value.withDefaultValue(0f);

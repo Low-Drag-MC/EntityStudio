@@ -341,9 +341,9 @@ public final class ScriptVariableKinds {
         @Override
         public boolean handles(VariableDeclarationModelBase declaration) {
             var handle = declaration.getDataTypeHandle();
-            return handle == EsTagTypeHandles.TAG
-                    || handle == EsTagTypeHandles.TAG_CONTAINER
-                    || handle == EsTagTypeHandles.TAG_QUERY;
+            return EsTagTypeHandles.TAG.equals(handle)
+                    || EsTagTypeHandles.TAG_CONTAINER.equals(handle)
+                    || EsTagTypeHandles.TAG_QUERY.equals(handle);
         }
 
         @Override
@@ -496,10 +496,10 @@ public final class ScriptVariableKinds {
             Supplier<String> text = () -> stored.get() instanceof String s ? s : fallback instanceof String d ? d : "";
             Consumer<String> take = value -> set.accept(value == null || value.isEmpty() ? null : value);
             var handle = declaration.getDataTypeHandle();
-            if (handle == EsTagTypeHandles.TAG_CONTAINER) {
+            if (EsTagTypeHandles.TAG_CONTAINER.equals(handle)) {
                 return InspectorFields.tagContainer(name, text, take);
             }
-            if (handle == EsTagTypeHandles.TAG_QUERY) {
+            if (EsTagTypeHandles.TAG_QUERY.equals(handle)) {
                 return InspectorFields.tagQuery(name, text, take);
             }
             return InspectorFields.gameplayTag(name, text, take);

@@ -909,7 +909,7 @@ public final class EventGraphGameTest {
         assertTrue(
                 helper,
                 "the Get inside the function got a vector pin, not Float",
-                innerGet.getOutputsById().get("out").getDataTypeHandle() == EsTypeHandles.VECTOR);
+                EsTypeHandles.VECTOR.equals(innerGet.getOutputsById().get("out").getDataTypeHandle()));
         inner.createWire(vOutNode.getInputPort(), innerGet.getOutputsById().get("out"));
 
         var subNode = outer.createNodeWithType(

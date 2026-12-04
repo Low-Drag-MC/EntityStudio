@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -268,6 +269,14 @@ public final class TagNodesGameTest {
         assertTrue(helper, "a tag set variable too", ScriptVariableKinds.forDeclaration(tags) == tagKind);
         assertTrue(helper, "and a query", ScriptVariableKinds.forDeclaration(query) == tagKind);
         assertTrue(helper, "a number is not", ScriptVariableKinds.forDeclaration(number) != tagKind);
+        // a saved script reads its handles back as new instances: equal to the constants, not the same objects
+        var loaded = (VariableDeclarationModelBase) model.createVariable(
+                "loaded", TypeHandle.create(EsTagTypeHandles.TAG_QUERY.getIdentification()), "", VariableKind.LOCAL);
+        assertTrue(
+                helper,
+                "a query read back from a save is the tag kind too",
+                loaded.getDataTypeHandle() != EsTagTypeHandles.TAG_QUERY
+                        && ScriptVariableKinds.forDeclaration(loaded) == tagKind);
         // stored as text, saved as a string, read back under the same declaration
         Object stored = tagKind.stored(UNCANCELABLE.name(), null, tag);
         assertEq(helper, "stored as the name", UNCANCELABLE.name(), stored);

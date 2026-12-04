@@ -602,7 +602,7 @@ public class AnimationBlueprint {
      */
     public boolean setVariableType(VariableDeclarationModelBase variable, VarType type) {
         TypeHandle handle = EsVarTypes.handleOf(type);
-        if (handle == null || requiredBy(variable) != null && handle != variable.getDataTypeHandle()) {
+        if (handle == null || requiredBy(variable) != null && !handle.equals(variable.getDataTypeHandle())) {
             return false;
         }
         variable.setDataTypeHandle(handle);
