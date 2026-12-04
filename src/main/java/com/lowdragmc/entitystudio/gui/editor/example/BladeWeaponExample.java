@@ -150,7 +150,7 @@ public final class BladeWeaponExample {
     }
 
     /** The library's entry for {@code file} as it was imported, or one made at the import's defaults. */
-    private static SnowSwordExample.Registered source(String file) {
+    static SnowSwordExample.Registered source(String file) {
         for (var entry : AssetLookup.listRefs(SourceModelResource.INSTANCE)) {
             SourceModel found = AssetLookup.findByRef(SourceModelResource.INSTANCE, entry.getKey());
             if (found != null && found.fileName().equalsIgnoreCase(file)) {

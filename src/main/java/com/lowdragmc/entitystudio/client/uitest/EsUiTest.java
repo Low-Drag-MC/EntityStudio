@@ -198,7 +198,7 @@ public final class EsUiTest {
      * the renderer or the mover rather than as an import setting.
      */
     private static final Set<String> AUTHORED_FACING_FORWARD =
-            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "spider.glb");
+            Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "spider.glb", "es_test_katana.glb");
 
     /**
      * Sources taken at one block a unit, as an import takes a file by default: the ones made in Blender
@@ -212,7 +212,7 @@ public final class EsUiTest {
      * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), not the standing
      * pose. That is the importer's rule, not a slip.
      */
-    private static final Set<String> AT_SCALE = Set.of("es_test_blade.glb");
+    private static final Set<String> AT_SCALE = Set.of("es_test_blade.glb", "es_test_katana.glb");
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not

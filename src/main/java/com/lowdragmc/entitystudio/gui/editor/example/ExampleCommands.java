@@ -127,6 +127,7 @@ public final class ExampleCommands {
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("weapon").executes(context -> install(context.getSource(), Which.WEAPON)))
                 .then(createLiteral("blade").executes(context -> install(context.getSource(), Which.BLADE)))
+                .then(createLiteral("katana").executes(context -> install(context.getSource(), Which.KATANA)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
                 .then(createLiteral("cloth").executes(context -> install(context.getSource(), Which.CLOTH)))
@@ -250,6 +251,12 @@ public final class ExampleCommands {
          */
         BLADE,
         /**
+         * A katana worn sheathed beside the built-in player, drawn, swung and put away with two keys, its moves
+         * retargeted from hf_man — see {@link KatanaWeaponExample}. Built from two files in the library's
+         * {@code sources/} folder.
+         */
+        KATANA,
+        /**
          * A HUD showing a number only the server counts, sent to the wearer's client alone — see
          * {@link ReplicationExample}. Worn on a mount of its own, as the HUDs are.
          */
@@ -331,6 +338,10 @@ public final class ExampleCommands {
             }
             if (which == Which.BLADE) {
                 blade(source);
+                return 1;
+            }
+            if (which == Which.KATANA) {
+                katana(source);
                 return 1;
             }
             if (which == Which.REPLICATION) {
@@ -791,6 +802,40 @@ public final class ExampleCommands {
                 source,
                 "{k:R}: the slash, one montage on the body. The arm swings, the blade bends back and whips through: "
                         + "its own bones take the montage's tracks for them. The blade plays nothing itself");
+        point(source, "take it off with {c:/es unmount @s " + mount + "}");
+    }
+
+    /** Builds {@link KatanaWeaponExample} and says how to wear it beside the built-in player. */
+    private static void katana(CommandSourceStack source) {
+        var built = KatanaWeaponExample.install("Katana");
+        String mount = KatanaWeaponExample.MOUNT;
+        say(
+                source,
+                "built {n:" + built.prefab() + "} from {n:" + KatanaWeaponExample.FILE + "} and the moves of {n:"
+                        + KatanaWeaponExample.SOURCE + "}");
+        point(
+                source,
+                "wear the built-in player, unless you already do: {c:/es mount @s " + PlayerPrefab.ID_STRING + "}");
+        point(source, "then the katana beside it: {c:/es mount @s " + mount + " " + built.prefab() + " additive}");
+        point(
+                source,
+                "or open it in the editor and press Play: its Pre-mounts put the built-in player on first, and it on "
+                        + mount);
+        say(source, "then, in third person ({k:F5}):");
+        point(
+                source,
+                "the sheath hangs at the left hip with the blade in it; walk, and the body walks as it always did");
+        point(
+                source,
+                "{k:G}: draw. At the montage's {n:Grip} notify the blade is attached to the right hand and the armed "
+                        + "stance ({n:" + built.stance() + "}, in {n:UpperBodyPose}) comes on; walk, and the legs "
+                        + "walk under it");
+        point(source, "{k:R}: a slash, only while the blade is out");
+        point(source, "{k:G} again: put it away. At {n:Sheath} the blade goes back into the sheath and the stance off");
+        point(
+                source,
+                "the moves are hf_man's, played on the built-in player through the IK Retargeter {n:"
+                        + built.retargeter() + "}: open it from the {n:Resources} panel");
         point(source, "take it off with {c:/es unmount @s " + mount + "}");
     }
 
