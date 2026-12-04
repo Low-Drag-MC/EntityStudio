@@ -201,18 +201,18 @@ public final class EsUiTest {
             Set.of("mc_man.glb", "mc_man_fist.glb", "hf_man.glb", "spider.glb");
 
     /**
-     * Sources that are not brought to {@code ESObject.AUTHORED_HEIGHT}, and what they are brought to
-     * instead, in blocks — none at the moment: the one that needed it, the wither queen, registers its own
-     * source ({@code AresWitherQueenExample.importSettings}).
+     * Sources taken at one block a unit, as an import takes a file by default: the ones made in Blender
+     * on the built-in player. Every other file in the library is a person in units of its own, brought to
+     * {@code ESObject.AUTHORED_HEIGHT} ({@code studio_entity}'s standing height) as its author would set it
+     * in the Resources panel.
      *
      * <p>The same shape as {@link #AUTHORED_FACING_FORWARD} and for the same reason: a per-file fact
-     * that a user answers in the Resources panel and a fixture with no user has to state. 1.9 is
-     * {@code studio_entity}'s standing height and the right default for a model of a person.
+     * that a user answers in the Resources panel and a fixture with no user has to state.
      *
      * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), not the standing
      * pose. That is the importer's rule, not a slip.
      */
-    private static final Map<String, Float> FIT_HEIGHTS = Map.of();
+    private static final Set<String> AT_SCALE = Set.of("es_test_blade.glb", "es_test_blade_slash.glb");
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not
@@ -240,10 +240,9 @@ public final class EsUiTest {
                 source = new SourceModel(
                         source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
             }
-            Float fitHeight = FIT_HEIGHTS.get(file.getName());
-            if (fitHeight != null) {
+            if (!AT_SCALE.contains(file.getName())) {
                 source = new SourceModel(
-                        source.fileName(), source.uuid(), source.settings().withFitHeight(fitHeight));
+                        source.fileName(), source.uuid(), source.settings().withFitHeight(ESObject.AUTHORED_HEIGHT));
             }
             SourceCache.ensureParsed(source);
             provider.addResource(provider.createSubPath(file.getName().replaceAll("\\.(gltf|glb)$", "")), source);

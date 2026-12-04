@@ -111,11 +111,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // a missing flag means "not written yet", and the default for this one is on:
                             // reading it as false would quietly disable extraction
                             !settings.contains("extractRootMotion") || settings.getBoolean("extractRootMotion"),
-                            // the same: a source saved before the import could fit has no key, and reading
-                            // that as 0 would leave it at raw glTF units on its next re-import
-                            settings.contains("fitHeight")
-                                    ? settings.getFloat("fitHeight")
-                                    : ImportSettings.DEFAULT.fitHeight(),
+                            settings.getFloat("fitHeight"),
                             // absent is the default, on: a source saved before the option is
                             // re-imported with its height lifted, as a new one would be
                             !settings.contains("extractVerticalRootMotion")

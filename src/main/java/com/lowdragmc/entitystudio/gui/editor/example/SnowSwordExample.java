@@ -777,8 +777,10 @@ public final class SnowSwordExample {
             throw new IllegalStateException("no " + file + " in " + SourceCache.sourcesDir()
                     + " — put it there (or import it in the Resources panel) and try again");
         }
-        SourceModel model =
-                new SourceModel(file, SourceModel.create(file).uuid(), importSettings(ImportSettings.DEFAULT));
+        SourceModel model = new SourceModel(
+                file,
+                SourceModel.create(file).uuid(),
+                importSettings(ImportSettings.DEFAULT.withFitHeight(ESObject.AUTHORED_HEIGHT)));
         SourceCache.ensureParsed(model);
         String name = file.substring(0, file.lastIndexOf('.'));
         return new Registered(CharacterExample.writeAsset(SourceModelResource.INSTANCE, name, model), model);

@@ -470,7 +470,7 @@ public final class PhysicsAssetExample {
         SnowSwordExample.Registered snow = snowSword();
         // her file faces −Z as the snow sword's does; at the snow sword's scale its clips' bone lengths are hers
         ImportSettings settings = snow == null
-                ? ImportSettings.DEFAULT.facingAuthoredForward()
+                ? ImportSettings.DEFAULT.facingAuthoredForward().withFitHeight(ESObject.AUTHORED_HEIGHT)
                 : new ImportSettings(scaleOf(skeletonOf(snow.model())), false, true, true, 0f);
         Registered registered = register(SOURCE_FILE, SOURCE_NAME, settings);
         // the library answers from before an import for half a second: what was just parsed is not listed yet
@@ -652,7 +652,10 @@ public final class PhysicsAssetExample {
                 return new Registered(entry.getKey(), found);
             }
         }
-        Registered imported = register(RAGDOLL_FILE, "mc_man", ImportSettings.DEFAULT.facingAuthoredForward());
+        Registered imported = register(
+                RAGDOLL_FILE,
+                "mc_man",
+                ImportSettings.DEFAULT.facingAuthoredForward().withFitHeight(ESObject.AUTHORED_HEIGHT));
         AssetLookup.invalidate();
         return imported;
     }

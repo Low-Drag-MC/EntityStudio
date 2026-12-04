@@ -101,8 +101,8 @@ class KhrPhysicsBlenderTest {
 
     /** Imported as a new model is — turned to face forward, brought to its height — the frames still meet, the shapes scaled. */
     @Test
-    void theDefaultBakeTurnsAndScalesItWhole() throws Exception {
-        ImportResult baked = imported(ImportSettings.DEFAULT.withPhysicsAssetCreated(true));
+    void aBakeTurnsAndScalesItWhole() throws Exception {
+        ImportResult baked = imported(ImportSettings.DEFAULT.withFitHeight(1.9f).withPhysicsAssetCreated(true));
         framesMeet(baked);
         float scale = baked.physics().body("RB_Head").shapes.getFirst().radius
                 / asset.body("RB_Head").shapes.getFirst().radius;

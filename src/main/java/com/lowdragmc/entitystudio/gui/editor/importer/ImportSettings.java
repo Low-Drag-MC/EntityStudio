@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-
 /**
  * Import options, persisted alongside the source file for reimport (design doc 02 §4).
  *
@@ -18,10 +16,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
  *
  * @param scale       1 glTF unit -> {@code scale} blocks, baked into joints, vertices and clips
  * @param fitHeight   when above zero, {@link #scale} is computed instead: the model is measured once and brought to
- *                    this many blocks tall. glTF has no unit convention (the Khronos fox is 79 units tall, a Mixamo
- *                    rig about 1), so a fixed default of 1 is wrong for most files and by two orders of magnitude for
- *                    some; the height is the number an author knows. Zero turns it off and uses {@code scale}
- *                    verbatim, which is Unity's and Unreal's behaviour.
+ *                    this many blocks tall, for a file whose units are not metres (the Khronos fox is 79 units tall);
+ *                    the height is the number its author knows. Zero, the default, uses {@code scale} verbatim, as
+ *                    Unity and Unreal do: a metre in Blender is a block, and the parts of one character exported
+ *                    apart (a weapon, a take on its own) come in at the size of the body they were made on, where each
+ *                    fitted to a height was scaled by its own
  * @param rotateY180  bake a 180° yaw at the roots so "model front" matches MC entity facing. On by default because
  *                    most exports need it, off for those that do not: it is a fact about the file, not the pipeline.
  *                    Minecraft's own entity models face −Z ({@code ModelPart}'s {@code Direction.NORTH}, the head
@@ -81,8 +80,8 @@ public record ImportSettings(
         ImportSelection selection,
         boolean bakeHelperJoints,
         boolean createPhysicsAsset) {
-    public static final ImportSettings DEFAULT = new ImportSettings(
-            1f, true, true, true, ESObject.AUTHORED_HEIGHT, true, true, ImportSelection.ALL, false, false);
+    public static final ImportSettings DEFAULT =
+            new ImportSettings(1f, true, true, true, 0f, true, true, ImportSelection.ALL, false, false);
 
     /** Everything written, with {@link #DEFAULT}'s vertical root motion, turn and helper joints. */
     public ImportSettings(
