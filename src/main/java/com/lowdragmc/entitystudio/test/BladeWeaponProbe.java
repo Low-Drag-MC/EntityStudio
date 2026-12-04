@@ -13,8 +13,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FollowPoseComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.world.entity.Entity;
@@ -144,6 +147,19 @@ public final class BladeWeaponProbe {
             }
         }
         return null;
+    }
+
+    /** The names of the objects the weapon draws a mesh on. */
+    public static List<String> meshes(@Nullable Entity wearer) {
+        PrefabInstance tree = tree(wearer, MOUNT);
+        List<String> names = new ArrayList<>();
+        if (tree != null) {
+            for (MeshRendererBase renderer :
+                    tree.root().getComponentsInChildren(MeshRendererBase.class, new ArrayList<>())) {
+                names.add(renderer.owner().name());
+            }
+        }
+        return names;
     }
 
     /** How far the blade's grip is from the body's, in blocks of the tree. */

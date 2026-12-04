@@ -212,7 +212,7 @@ public final class EsUiTest {
      * <p>⚠️ Measured against the <b>bind pose</b> ({@code PrefabBuilder.measureHeight}), not the standing
      * pose. That is the importer's rule, not a slip.
      */
-    private static final Set<String> AT_SCALE = Set.of("es_test_blade.glb", "es_test_blade_slash.glb");
+    private static final Set<String> AT_SCALE = Set.of("es_test_blade.glb");
 
     /**
      * Registers any glb sitting in the managed {@code sources/} folder that the library does not

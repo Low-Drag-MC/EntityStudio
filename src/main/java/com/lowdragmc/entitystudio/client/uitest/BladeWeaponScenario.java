@@ -23,6 +23,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.entity.Entity;
@@ -65,7 +66,7 @@ public class BladeWeaponScenario implements UIScenario {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
-        s.settleMs(1500).step("build the weapon from the two exports", ctx -> {
+        s.settleMs(1500).step("build the weapon from the export", ctx -> {
             BladeWeaponExample.Built built = BladeWeaponExample.install(BladeWeaponProbe.NAME);
             ctx.put(BUILT, built);
             ctx.log("built " + built);
@@ -88,6 +89,11 @@ public class BladeWeaponScenario implements UIScenario {
                 .waitUntil(
                         "both trees here, the blade following the body's blueprint",
                         ctx -> BladeWeaponProbe.following(ctx.mc().player));
+        s.check("the weapon draws the blade only: the export's body meshes were left out", ctx -> {
+            List<String> meshes = BladeWeaponProbe.meshes(ctx.mc().player);
+            ctx.log("meshes " + meshes);
+            return meshes.size() == 1 && meshes.get(0).startsWith("test_blade");
+        });
         s.settleMs(600).check("at rest: the blade's grip is the body's, and the blade is straight", ctx -> {
             Entity me = ctx.mc().player;
             ctx.put(SEEN, new BladeWeaponProbe.Seen(me));

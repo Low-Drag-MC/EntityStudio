@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
  * it the blade's grip is the body's and the blade bends: nothing but the body's montage is sent, and each side poses
  * the blade from it.
  *
- * <p>Needs the weapon {@code es_blade_weapon} builds from the library's two exports: run that first, then this with
+ * <p>Needs the weapon {@code es_blade_weapon} builds from the library's export: run that first, then this with
  * {@code -PldMpSeedFrom=runs/uiTestShard0/ldlib2}.
  */
 @LDLRegister(

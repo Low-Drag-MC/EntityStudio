@@ -51,43 +51,43 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.io.File;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
  * A blade that bends as it is swung, animated in Blender on the same armature as the body swinging it (doc 76 §10.6),
- * worn beside the built-in player. Two exports of one Blender file, both in the library's {@code sources/} folder:
+ * worn beside the built-in player. One export, {@value #FILE} in the library's {@code sources/} folder: the built-in
+ * player's skeleton and meshes, three blade bones under {@code grip_r} with the blade's mesh on them, and one take,
+ * {@value #SLASH_CLIP}, swinging the right arm while the blade bends one way and whips the other.
  *
- * <ul>
- *   <li>{@value #SLASH_FILE}: the built-in player's skeleton with three blade bones under {@code grip_r}, and one take,
- *       {@value #SLASH_CLIP}, swinging the right arm while the blade bends one way and whips the other;
- *   <li>{@value #BLADE_FILE}: the blade's mesh, exported with the whole armature.
- * </ul>
+ * <p>The weapon is that import with the body's meshes left out (the body wearing it draws its own), and three things
+ * more: a Follow Pose on its rig, the rig attached to the body's root; an Ability Grant whose ability plays the take on
+ * the body, as a montage; an Input Context binding the key. The body's blueprint plays the montage; the blade's bones
+ * take the body's bones of their names, and the take's own tracks for the three the body does not have. One montage,
+ * played once: the weapon has no blueprint, no montage and no script of its own.
  *
- * <p>The weapon is the blade's import as it comes, and three things more: a Follow Pose on its rig, the rig attached to
- * the body's root; an Ability Grant whose ability plays the take on the body, as a montage; an Input Context binding the
- * key. The body's blueprint plays the montage; the blade's bones take the body's bones of their names, and the take's
- * own tracks for the three the body does not have. One montage, played once: the weapon has no blueprint, no montage
- * and no script of its own.
- *
- * <p>Both files are exported with Blender's defaults and imported with the import's, as the built-in player's own
- * file is: a joint of the take is the player's joint of its name.
+ * <p>The file is exported with Blender's defaults and imported with the import's, as the built-in player's own file
+ * is: a joint of the take is the player's joint of its name.
  */
 public final class BladeWeaponExample {
 
     public static final String MOUNT = ComposableWeaponExample.MOUNT;
-    public static final String BLADE_FILE = "es_test_blade.glb";
-    public static final String SLASH_FILE = "es_test_blade_slash.glb";
+    public static final String FILE = "es_test_blade.glb";
+    /** The built-in player's meshes, which the export carries along with the blade's. */
+    private static final Set<String> BODY_MESHES = Set.of("body", "arms_wide");
+
     public static final String SLASH_CLIP = "es_test_slash";
     public static final String SLASH_KEY = "key.keyboard.r";
     public static final GameplayTag SLASH_INPUT = GameplayTag.of("input.esexample.blade_slash");
 
     /**
      * @param prefab the weapon
-     * @param clip   the take, as the slash source's cache holds it
+     * @param clip   the take, as the source's cache holds it
      */
     public record Built(ResourceLocation prefab, String montage, String ability, String keys, String clip) {}
 
@@ -95,9 +95,8 @@ public final class BladeWeaponExample {
 
     /** @param name the prefab's name; every asset is named after it */
     public static Built install(String name) {
-        SnowSwordExample.Registered slash = source(SLASH_FILE);
-        SnowSwordExample.Registered blade = source(BLADE_FILE);
-        String clip = new SourceClips(slash.model().uuid()).require(SLASH_CLIP, "the slash");
+        SnowSwordExample.Registered blade = source(FILE);
+        String clip = new SourceClips(blade.model().uuid()).require(SLASH_CLIP, "the slash");
 
         String montage = writeAsset(MontageResource.INSTANCE, name + "Slash", montage(name + "Slash", clip));
         String ability = writeAsset(
@@ -115,7 +114,16 @@ public final class BladeWeaponExample {
         ESObject root = new ESObject(name);
         ESObject rig = PrefabBuilder.instantiate(root, blade.model());
         if (rig == null) {
-            throw new IllegalStateException(BLADE_FILE + " has no mesh in its cache: re-import it and try again");
+            throw new IllegalStateException(FILE + " has no mesh in its cache: re-import it and try again");
+        }
+        Set<String> left = new HashSet<>(BODY_MESHES);
+        for (ESObject child : List.copyOf(rig.childObjects())) {
+            if (left.remove(child.name())) {
+                child.setParent(null, false);
+            }
+        }
+        if (!left.isEmpty()) {
+            throw new IllegalStateException(FILE + " has no mesh " + left + ": is it the built-in player's export?");
         }
         // the import puts a clip player on a model with takes; this one's takes are the body's
         AnimationComponent imported = rig.getComponent(AnimationComponent.class);
@@ -164,7 +172,7 @@ public final class BladeWeaponExample {
     private static ESObject[] bones(ESObject rig, String skeletonRef) {
         Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
         if (skeleton == null || skeleton.jointCount() == 0) {
-            throw new IllegalStateException("no skeleton " + skeletonRef + " for " + BLADE_FILE);
+            throw new IllegalStateException("no skeleton " + skeletonRef + " for " + FILE);
         }
         Map<String, ESObject> byName = new HashMap<>();
         ESObject.collectByName(rig, byName);
@@ -173,7 +181,7 @@ public final class BladeWeaponExample {
             bones[i] = byName.get(skeleton.joint(i).name());
         }
         if (bones[0] == null) {
-            throw new IllegalStateException("the import of " + BLADE_FILE + " has no object for its root joint");
+            throw new IllegalStateException("the import of " + FILE + " has no object for its root joint");
         }
         return bones;
     }

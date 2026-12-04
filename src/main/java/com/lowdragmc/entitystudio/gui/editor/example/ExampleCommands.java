@@ -246,7 +246,7 @@ public final class ExampleCommands {
         WEAPON,
         /**
          * A blade animated in Blender on one armature with the built-in player, bending as the body swings it — see
-         * {@link BladeWeaponExample}. Built from two exports in the library's {@code sources/} folder.
+         * {@link BladeWeaponExample}. Built from one export in the library's {@code sources/} folder.
          */
         BLADE,
         /**
@@ -773,10 +773,7 @@ public final class ExampleCommands {
     private static void blade(CommandSourceStack source) {
         var built = BladeWeaponExample.install("Blade");
         String mount = BladeWeaponExample.MOUNT;
-        say(
-                source,
-                "built {n:" + built.prefab() + "} from {n:" + BladeWeaponExample.BLADE_FILE + "} and {n:"
-                        + BladeWeaponExample.SLASH_FILE + "}");
+        say(source, "built {n:" + built.prefab() + "} from {n:" + BladeWeaponExample.FILE + "}");
         point(
                 source,
                 "wear the built-in player, unless you already do: {c:/es mount @s " + PlayerPrefab.ID_STRING + "}");
