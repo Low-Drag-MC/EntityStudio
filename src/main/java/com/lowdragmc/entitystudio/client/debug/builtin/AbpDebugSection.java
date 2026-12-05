@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpGraphEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -24,13 +25,19 @@ import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.node.NodeElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -81,6 +88,11 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final List<AbpGraphEditorView> graphEditors = new ArrayList<>();
+    /** The open layer graphs by layer name, for a Linked Anim Layer node's double-click. */
+    private final Map<String, AbpGraphEditorView> layerViews = new HashMap<>();
+    /** A layer a Linked Anim Layer node was double-clicked for, gone to on the next update. */
+    @Nullable
+    private String jumpToLayer;
 
     /** Which instance is shown: {@link #MAIN}, or a linked layer's blueprint ref. */
     private String picked = MAIN;
@@ -223,6 +235,11 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
             AnimationBlueprintDebugger.lines(component, instance, ref, text);
         }
         lines.show(text);
+        String layer = jumpToLayer;
+        if (layer != null) {
+            jumpToLayer = null;
+            jump(layer);
+        }
     }
 
     private void release() {
@@ -301,7 +318,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         open(document.mainGraph(), () -> Component.translatable("es.abp.main_graph"));
         open(document.eventGraph(), () -> Component.translatable("es.abp.event_graph"));
         for (AbpLayer layer : document.layers()) {
-            open(layer.graph(), () -> Component.literal(layer.name()));
+            layerViews.put(layer.name(), open(layer.graph(), () -> Component.literal(layer.name())));
         }
         ViewContainer container = graphWindow.getViewContainer();
         if (container != null && !graphEditors.isEmpty()) {
@@ -309,7 +326,48 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         }
     }
 
-    private void open(Graph graph, Supplier<Component> name) {
+    /**
+     * A Linked Anim Layer node double-clicked: to the layer's graph in whichever instance runs it now — an overlay's,
+     * picked in the instance picker, or this one's own.
+     *
+     * @implNote Unreal's {@code UAnimGraphNode_LinkedAnimLayer::JumpToDefinition}, which opens the layer graph of the
+     *     class linked at run time and debugs the linked instance.
+     */
+    private void onDoubleClick(UIEvent event) {
+        NodeElement node = event.target instanceof NodeElement element
+                ? element
+                : event.target == null ? null : event.target.getFirstAncestorOfType(NodeElement.class);
+        if (node == null
+                || !(node.getModel() instanceof ICustomNodeModel custom)
+                || !(custom.getNode() instanceof LinkedAnimLayerEditorNode call)) {
+            return;
+        }
+        event.stopPropagation();
+        // on the next update: picking another instance reopens the graphs, the one clicked in among them
+        jumpToLayer = call.layerName();
+    }
+
+    private void jump(String layer) {
+        AnimGraphInstance running = debugInstance();
+        AnimGraphInstance runner = running == null ? null : running.linkedImplementation(layer);
+        AnimationBlueprintComponent component = context.local();
+        if (runner != null && component != null) {
+            for (var entry : component.linkedInstances().entrySet()) {
+                if (entry.getValue() == runner) {
+                    instancePicker.setSelected(entry.getKey(), false);
+                    pick(entry.getKey());
+                    break;
+                }
+            }
+        }
+        AbpGraphEditorView view = layerViews.get(layer);
+        ViewContainer container = graphWindow.getViewContainer();
+        if (view != null && container != null) {
+            container.selectView(view);
+        }
+    }
+
+    private AbpGraphEditorView open(Graph graph, Supplier<Component> name) {
         // Details folded at every level: a debugger is for watching the graph, and the panel would cover a
         // third of it — one click on its arrow opens it (read only, like the rest)
         AbpGraphEditorView view = new AbpGraphEditorView(document, name, () -> {
@@ -321,9 +379,11 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         // they go, so set afterwards it would leave the ones already on screen editable
         view.setReadOnly(true);
         view.setDynamicName(view::tabName);
+        view.addEventListener(UIEvents.DOUBLE_CLICK, this::onDoubleClick);
         dock(graphWindow, view);
         view.loadGraph(graph, saved -> {});
         graphEditors.add(view);
+        return view;
     }
 
     /** The blueprint's document, from the library this body's prefab resolves against. */
@@ -347,6 +407,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
             view.clear();
         }
         graphEditors.clear();
+        layerViews.clear();
         ViewContainer container = graphWindow.getViewContainer();
         if (container != null) {
             for (View view : new ArrayList<>(container.getAllViews())) {
