@@ -383,7 +383,7 @@ public final class EsDamage {
             }
             HitResult hit = struckFrom(level, part, origin, causer, left, preventionChannel);
             if (hit != null) {
-                // a vanilla part's for its owner: one blow per body, as Unreal's is one per actor
+                // one blow per body, as Unreal's is one per actor: a vanilla part's counts for its owner
                 reached.computeIfAbsent(Body.ownerOf(victim), e -> new ArrayList<>(2))
                         .add(hit);
             }
@@ -409,7 +409,7 @@ public final class EsDamage {
             if (victim.isInvulnerableTo(source) || TeamDamageGate.refuses(source, victim)) {
                 continue;
             }
-            // in by what is nearest, a part of it when that is a part
+            // through the nearest part: the owner weighs a blow by the part it came in by (EnderDragon.hurt)
             Entity nearest = hits.get(0).entity();
             deal(nearest != null ? nearest : victim, params.damageAt(radial.distance()), source);
             victims.add(victim);

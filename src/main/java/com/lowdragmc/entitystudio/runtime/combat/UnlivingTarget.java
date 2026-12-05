@@ -15,24 +15,26 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * A gameplay effect landing on something that is not alive and has no ability system — an end crystal, a boat, a
- * minecart, an item frame, a painting. Vanilla's melee hurts whatever it meets, and so does an effect's damage: the
- * formula runs here, as its {@code es:damage} has to be written somewhere, and what it comes to goes to the entity's own
- * {@code hurt()}, which decides what a blow is to it — a crystal explodes at any, a boat breaks after enough.
+ * minecart, an item frame. As vanilla's melee does, the blow goes to the entity's own {@code hurt()}, which decides
+ * what it is: a crystal explodes at any, a boat breaks after enough.
  *
- * <p>Instant effects only, built per hit and thrown away with it. There is no health and there are no attributes of the
- * entity's own, so a lasting effect has nothing to hold or tick — as vanilla's potions do not go on these either — and
- * is not kept; a heal or an attribute's change is nothing to it. A living body without an ability system is
- * {@link PlainBodyTarget}'s.
+ * <p>Instant effects only, built per hit and thrown away with it: there is no health and no attribute of the entity's
+ * own for a lasting effect to hold or tick (vanilla's potions do not go on these either). A living body without an
+ * ability system is {@link PlainBodyTarget}'s.
  *
- * <p>The blow is refused as a living body's is before it lands — by the entity ({@code isInvulnerableTo}), by the
- * attacker's side ({@link TeamDamageGate}), by its On Damage Incoming — and told once it landed (On Any Damage, the
- * attacker's On Instigated Any Damage): for a living body those come with its {@code hurt()}'s events, which only a
- * living body's {@code hurt()} sends.
+ * <p>The refusals and events a living body gets from its {@code hurt()} are sent here, as no non-living
+ * {@code hurt()} sends them: invulnerability, the team gate and On Damage Incoming before the blow, On Any Damage
+ * after. A player's effect also passes the gates of a player's own melee first ({@link #playerMayAttack}); anybody
+ * else's reaches what vanilla's mobs never hit, as an explosion does (decided in doc 33, the end crystal fix).
  */
 public final class UnlivingTarget implements EffectComponent.EffectTarget {
 
@@ -81,8 +83,13 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
 
     @Override
     public void damage(float amount, EffectSpec spec) {
+        if (!(amount > 0f)) {
+            return;
+        }
         EsDamageSource source = EsDamage.effectSource(body, spec, attacker);
-        // the refusals in a living body's order: the entity's own, as hurt() asks first, then the team's
+        if (source.getEntity() instanceof Player player && !playerMayAttack(player)) {
+            return;
+        }
         if (body.isInvulnerableTo(source) || TeamDamageGate.refuses(source, body)) {
             return;
         }
@@ -100,7 +107,19 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
         }
     }
 
-    /** Nothing to heal. */
+    /**
+     * The gates a player's own melee passes before it reaches a thing ({@code Player.attack}): the
+     * {@link AttackEntityEvent} protection mods cancel, the entity's {@code isAttackable}, and spawn protection on what
+     * hangs on a block ({@code BlockAttachedEntity.skipAttackInteraction}). Not {@code CommonHooks.onPlayerAttackTarget},
+     * which also left-clicks the item in the player's hand.
+     */
+    private boolean playerMayAttack(Player player) {
+        if (NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, body)).isCanceled() || !body.isAttackable()) {
+            return false;
+        }
+        return !(body instanceof BlockAttachedEntity hanging) || body.level().mayInteract(player, hanging.getPos());
+    }
+
     @Override
     public void heal(float amount, EffectSpec spec) {}
 

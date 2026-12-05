@@ -308,8 +308,11 @@ public abstract class CollisionQuery<Q extends CollisionQuery<Q>> {
         if (entity == null) {
             return false;
         }
+        // a vanilla part is its owner's body: a dragon's own swing leaves its head out
+        Entity owner = Body.ownerOf(entity);
         for (int i = 0; i < ignoredEntities.size(); i++) {
-            if (ignoredEntities.get(i) == entity) {
+            Entity ignored = ignoredEntities.get(i);
+            if (ignored == entity || ignored == owner) {
                 return true;
             }
         }

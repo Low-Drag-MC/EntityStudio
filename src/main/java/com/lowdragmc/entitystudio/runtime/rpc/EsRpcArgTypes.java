@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.rpc;
 
 import com.lowdragmc.entitystudio.core.rpc.RpcArgType;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -175,7 +176,7 @@ public final class EsRpcArgTypes {
         /** The entity this names in {@code level}, or null: it may be gone, or never have been sent. */
         @Nullable
         public Entity resolve(@Nullable Level level) {
-            return level == null || id < 0 ? null : level.getEntity(id);
+            return level == null || id < 0 ? null : Body.byId(level, id);
         }
     }
 }

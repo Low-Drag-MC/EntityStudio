@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability.target;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
@@ -166,7 +167,7 @@ public class GroundTraceTargetActor extends TraceTargetActor {
                 drawShape(level, start, DebugDraw.RED);
                 continue;
             }
-            if (!local.blocking() || local.entity() instanceof LivingEntity) {
+            if (!local.blocking() || Body.ownerOf(local.entity()) instanceof LivingEntity) {
                 drawShape(level, local.location(), DEBUG_YELLOW);
                 continue; // "Off the map, or hit an actor"
             }

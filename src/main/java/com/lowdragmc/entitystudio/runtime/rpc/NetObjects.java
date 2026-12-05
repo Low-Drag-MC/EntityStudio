@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.combo.ComboStart;
 import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -144,7 +145,7 @@ public final class NetObjects {
             @Nullable
             @Override
             public Object read(CompoundTag from, @Nullable Level level) {
-                return level == null ? null : level.getEntity(from.getInt("entity"));
+                return level == null ? null : Body.byId(level, from.getInt("entity"));
             }
         });
         register(new Kind() {

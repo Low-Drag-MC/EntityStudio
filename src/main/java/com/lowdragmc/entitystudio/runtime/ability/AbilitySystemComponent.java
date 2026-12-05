@@ -1828,7 +1828,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         sendHitEvent(this, actions.eventToInstigator, hit, context);
         if (actions.eventToTarget.isValid()) {
-            AbilitySystemComponent victim = AbilitySystems.of(Body.ownerOf(hit.target()));
+            AbilitySystemComponent victim = AbilitySystems.of(hit.target());
             if (victim != null) {
                 sendHitEvent(victim, actions.eventToTarget, hit, context);
             }
@@ -1855,8 +1855,7 @@ public class AbilitySystemComponent extends ESComponent
         entry.giveTo(spec);
         spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
-        // a vanilla part's owner: the dragon for its head (Body.ownerOf)
-        Entity struck = Body.ownerOf(hit.target());
+        Entity struck = hit.target();
         AbilitySystemComponent victim = AbilitySystems.of(struck);
         if (victim != null) {
             victim.applyEffect(spec, sourceId);
@@ -1875,7 +1874,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!tag.isValid()) {
             return;
         }
-        Entity struck = Body.ownerOf(hit.target());
+        Entity struck = hit.target();
         AbilitySystemComponent victim = AbilitySystems.of(struck);
         GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
         to.handleGameplayEvent(new GameplayEventData(
@@ -9222,7 +9221,6 @@ public class AbilitySystemComponent extends ESComponent
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
         for (TargetData entry : targets.entries()) {
             for (Entity named : entry.actors()) {
-                // a vanilla part's owner: the dragon for its head (Body.ownerOf)
                 Entity actor = Body.ownerOf(named);
                 // one spec per target: a spec carries the magnitudes it captured, and one that snapshots the
                 // victim's armour would otherwise read the first victim's for all of them

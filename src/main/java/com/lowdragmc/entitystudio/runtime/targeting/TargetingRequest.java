@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.targeting;
 
 import com.lowdragmc.entitystudio.runtime.ability.TargetData;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -107,7 +108,7 @@ public final class TargetingRequest {
      * @return false for a hit on no body or on a body already found
      */
     public boolean add(HitResult hit) {
-        Entity actor = hit.entity();
+        Entity actor = Body.ownerOf(hit.entity());
         if (actor == null || contains(actor)) {
             return false;
         }

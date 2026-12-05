@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.mixin.ServerLevelPartsAccessor;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
@@ -23,6 +24,7 @@ import java.util.List;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -261,25 +263,24 @@ public final class Body {
 
     /**
      * The entity {@code entity} is a part of — the dragon for its head ({@link PartEntity}) — or {@code entity} itself.
-     * A query meets the parts, as vanilla's pick does (the dragon itself is not pickable); who was hit is their owner:
-     * its ability system, the effects it takes, the events it hears, the one hit it counts as. Only the blow goes in by
-     * the part ({@code EsDamage.deal}), as vanilla's melee hurts the part and gives its weapon's after-hit effects to the
-     * owner ({@code Player.attack}).
+     * A query meets the parts (the dragon itself is not pickable); who was hit is their owner: its ability system, its
+     * effects, its events, the one hit it counts as. Only the blow goes in by the part ({@code EsDamage.deal}), as
+     * vanilla's melee hurts the part and gives the after-hit effects to the owner ({@code Player.attack}).
      */
     @Nullable
     public static Entity ownerOf(@Nullable Entity entity) {
         return entity instanceof PartEntity<?> part ? part.getParent() : entity;
     }
 
-    /**
-     * The entity with this network id, a vanilla part included: a level's own {@code getEntity(int)} does not know the
-     * parts, which are not in its entity list, and a hit read back by id would lose every hit on a dragon.
-     */
+    /** The entity with this network id, a vanilla part included — a level's own {@code getEntity(int)} skips parts. */
     @Nullable
     public static Entity byId(Level level, int id) {
         Entity found = level.getEntity(id);
         if (found != null) {
             return found;
+        }
+        if (level instanceof ServerLevel server) {
+            return ((ServerLevelPartsAccessor) server).entitystudio$parts().get(id);
         }
         for (PartEntity<?> part : level.getPartEntities()) {
             if (part.getId() == id) {
@@ -294,9 +295,11 @@ public final class Body {
      *
      * <p>A spectator never does, neither its body nor the volumes it carries: vanilla leaves it out of every pick and
      * every projectile ({@code EntitySelector.NO_SPECTATORS}, {@code Player.canBeHitByProjectile}), and one flying
-     * through a trigger used to open pairs, take attack hits and turn up in Overlap Actors.
+     * through a trigger used to open pairs, take attack hits and turn up in Overlap Actors. A vanilla part goes by its
+     * owner's switch.
      */
     public static boolean enabled(@Nullable Entity entity) {
+        entity = ownerOf(entity);
         if (entity != null && entity.isSpectator()) {
             return false;
         }

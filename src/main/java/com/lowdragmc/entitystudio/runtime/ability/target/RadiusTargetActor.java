@@ -89,7 +89,6 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
                 .byObjectTypes(CollisionChannels.BODY_ID)
                 .multi();
         for (OverlapResult overlap : overlaps) {
-            // a vanilla part's owner: the dragon itself is not pickable, its parts are
             Entity body = Body.ownerOf(overlap.entity());
             if (body instanceof LivingEntity && !hitActors.contains(body) && passesFilter(body)) {
                 hitActors.add(body);

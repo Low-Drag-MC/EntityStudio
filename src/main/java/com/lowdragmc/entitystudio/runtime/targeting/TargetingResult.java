@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.targeting;
 
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -24,10 +25,13 @@ public final class TargetingResult {
         return hit;
     }
 
-    /** The body, or null for a result that found none — a custom task may add such a result. */
+    /**
+     * The body — a vanilla part's owner, as Unreal's is the hit's actor ({@link Body#ownerOf}) — or null for a result
+     * that found none: a custom task may add such a result.
+     */
     @Nullable
     public Entity actor() {
-        return hit.entity();
+        return Body.ownerOf(hit.entity());
     }
 
     public float score() {

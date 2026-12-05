@@ -46,8 +46,7 @@ public final class HitEvents {
         if (hit.source() != null) {
             hit.source().broadcastHit(hit);
         }
-        // a vanilla part's owner hears it (Body.ownerOf)
-        BodyEvents target = Body.events(Body.ownerOf(hit.target()));
+        BodyEvents target = Body.events(hit.target());
         if (target != null) {
             target.takeHit.broadcast(hit);
         }

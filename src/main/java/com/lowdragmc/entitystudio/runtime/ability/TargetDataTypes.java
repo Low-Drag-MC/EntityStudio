@@ -93,7 +93,7 @@ public final class TargetDataTypes {
                             : null;
                     List<Entity> bodies = new ArrayList<>();
                     for (int id : in.getIntArray("bodies")) {
-                        Entity body = level.getEntity(id);
+                        Entity body = Body.byId(level, id);
                         if (body != null) {
                             bodies.add(body);
                         }
@@ -227,7 +227,6 @@ public final class TargetDataTypes {
     }
 
     public static HitResult readHit(CompoundTag in, Level level) {
-        // a trace meets a dragon's parts, never the dragon
         Entity entity = in.contains("entity", Tag.TAG_INT) ? Body.byId(level, in.getInt("entity")) : null;
         ColliderComponent volume = entity != null
                         && in.contains("volume", Tag.TAG_COMPOUND)
@@ -313,7 +312,7 @@ public final class TargetDataTypes {
                 yield TargetingLocation.literal(readVec(in, "position"), rotation);
             }
             case ACTOR -> {
-                Entity actor = level.getEntity(in.getInt("entity"));
+                Entity actor = Body.byId(level, in.getInt("entity"));
                 yield actor == null ? TargetingLocation.literal(Vec3.ZERO) : TargetingLocation.of(actor);
             }
             case OBJECT -> {

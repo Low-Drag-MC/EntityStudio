@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
@@ -98,10 +99,14 @@ public record Hit(
 
     // ---- what was met ----
 
-    /** The entity that was hit, or null for a volume on a tree riding nothing. */
+    /**
+     * The entity that was hit, or null for a volume on a tree riding nothing — the owner of a vanilla part, as Unreal's
+     * {@code OtherActor} is the actor and not the component ({@link Body#ownerOf}). The part itself is
+     * {@code result().entity()}.
+     */
     @Nullable
     public Entity target() {
-        return result.entity();
+        return Body.ownerOf(result.entity());
     }
 
     /** The volume that was hit — the part; null for a plain entity. */

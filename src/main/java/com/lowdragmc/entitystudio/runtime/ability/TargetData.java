@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import java.util.ArrayList;
@@ -130,9 +131,10 @@ public interface TargetData {
             this(hit.result(), hit);
         }
 
+        /** The body hit — a vanilla part's owner, as Unreal's is the hit's actor ({@link Body#ownerOf}). */
         @Override
         public List<Entity> actors() {
-            Entity entity = result.entity();
+            Entity entity = Body.ownerOf(result.entity());
             return entity == null || entity.isRemoved() ? List.of() : List.of(entity);
         }
 

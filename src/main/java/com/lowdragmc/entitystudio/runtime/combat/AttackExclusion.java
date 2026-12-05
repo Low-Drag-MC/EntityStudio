@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,6 +35,7 @@ public final class AttackExclusion {
 
     /** Whether this attack leaves {@code entity} out. */
     public boolean excludes(@Nullable Entity entity) {
+        entity = Body.ownerOf(entity);
         if (entity == null || attacker == null) {
             return false;
         }

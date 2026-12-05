@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
@@ -15,7 +16,6 @@ import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -926,10 +926,7 @@ public final class AttackWindow {
      */
     @Nullable
     private static Object targetOf(HitResult result) {
-        Entity entity = result.entity();
-        if (entity instanceof PartEntity<?> part) {
-            return part.getParent();
-        }
+        Entity entity = Body.ownerOf(result.entity());
         // a crate is hit as itself: the hit is the script's to act on (doc 56 §19.4 #1)
         return entity != null ? entity : result.volume() != null ? result.volume() : result.physicsBody();
     }
