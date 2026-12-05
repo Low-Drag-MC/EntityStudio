@@ -35,6 +35,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -510,12 +511,40 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     // ------------------------------------------------------------------ material parameters
 
-    /** One value set on the materials: a scalar, Unreal's four-channel vector, or a texture. */
-    private record MaterialParameterValue(
-            String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+    /**
+     * One value set on the materials: a scalar, Unreal's four-channel vector, or a texture — and, for a number set tick
+     * after tick, the value it is drawn moving from.
+     */
+    private static final class MaterialParameterValue {
+        private final String name;
+        private final boolean scalar;
+        private float[] values;
+
+        @Nullable
+        private TextureBinding texture;
+
+        /** The client tick it was last set in, or {@link FrameTime#NO_TICK} when that was not in a tick. */
+        private long tick = FrameTime.NO_TICK;
+
+        /** Whether it was set in the tick before {@link #tick} too, which is what lets it move. */
+        private boolean continued;
+
+        /** What the tick before {@link #tick} left it at: what the frames after {@link #tick} move from. */
+        private float[] from;
+
+        /** Whether the frames after {@link #tick} draw it between {@link #from} and {@link #values}. */
+        private boolean moving;
+
+        private MaterialParameterValue(String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+            this.name = name;
+            this.scalar = scalar;
+            this.values = values;
+            this.from = values;
+            this.texture = texture;
+        }
 
         /** Which of the three it is — a name holds one value of each, as a dynamic material instance keeps three lists. */
-        int kind() {
+        private static int kind(boolean scalar, @Nullable TextureBinding texture) {
             return texture != null ? 2 : scalar ? 0 : 1;
         }
     }
@@ -529,22 +558,87 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
 
+    /** Bumped whenever a value changes, not when one is set to what it already was. */
     private transient int materialParameterVersion;
     /** Each pass material with this renderer's values on it, by the material's identity, for the current version. */
     private final transient Map<MaterialData, MaterialData> dynamicMaterials = new IdentityHashMap<>();
 
     private transient int dynamicVersion = -1;
 
+    /** The last client tick a value started moving in; nothing moves in the frames of any other. */
+    private transient long movingTick = FrameTime.NO_TICK;
+
+    /** The same, with the moving values drawn where the frame is between ticks: for one version, tick and frame. */
+    @Nullable
+    private transient Map<MaterialData, MaterialData> movingMaterials;
+
+    private transient int movingVersion = -1;
+    private transient long movingTickDrawn = FrameTime.NO_TICK;
+    private transient int movingAlongBits;
+
     /**
      * A pass's material with what {@link #setScalarParameterValueOnMaterials} and its siblings set on top, made again
      * only when the values changed. The slot's own material, an overlay's, or one an {@code es:equipped_armor} material
      * made for this draw all get the same values, as Unreal's {@code SetScalarParameterValueOnMaterials} reaches every
      * material the component draws with, its overlays included.
+     *
+     * <p>A number set in one client tick and the tick before it too is drawn between the two, by how far the frame is
+     * into the tick ({@link FrameTime#partialTicks}), as an entity's position is drawn between its ticks: the frames
+     * after a tick start at what the tick before it left and reach what it set as the next tick begins. One set alone
+     * (the first, one after a pause, one set during a frame, a texture) is drawn as it is from the next frame on.
+     *
+     * @implNote Unreal ticks on the frame, so a value set every tick there is a value set every frame and needs no
+     *     interpolating; ours are set at 20 Hz and drawn at the display's rate. The values are interpolated, not the
+     *     tick moved to the frame: a script that runs per tick keeps running per tick on both sides.
      */
     public MaterialData withParameterValues(MaterialData pass) {
         if (materialParameters.isEmpty()) {
             return pass;
         }
+        MaterialData settled = settledParameterValues(pass);
+        long tick = FrameTime.ticks();
+        if (movingTick != tick) {
+            return settled;
+        }
+        float along = FrameTime.partialTicks();
+        if (!(along < 1f)) {
+            return settled;
+        }
+        int alongBits = Float.floatToIntBits(along);
+        Map<MaterialData, MaterialData> moving = movingMaterials;
+        if (moving == null) {
+            moving = movingMaterials = new IdentityHashMap<>();
+        }
+        if (movingVersion != materialParameterVersion || movingTickDrawn != tick || movingAlongBits != alongBits) {
+            moving.clear();
+            movingVersion = materialParameterVersion;
+            movingTickDrawn = tick;
+            movingAlongBits = alongBits;
+        }
+        MaterialData known = moving.get(pass);
+        if (known != null) {
+            return known;
+        }
+        MaterialData drawn = settled;
+        for (MaterialParameterValue set : materialParameters.values()) {
+            if (!set.moving || set.tick != tick) {
+                continue;
+            }
+            var declared = pass.shader().param(set.name);
+            var value = declared == null ? null : valueBetween(declared.type(), set, along);
+            if (value != null) {
+                drawn = drawn.withParam(set.name, value);
+            }
+        }
+        if (moving.size() > 256) {
+            moving.clear();
+        }
+        moving.put(pass, drawn);
+        return drawn;
+    }
+
+    /** {@link #withParameterValues} with every value where it was last set. */
+    private MaterialData settledParameterValues(MaterialData pass) {
         if (dynamicVersion != materialParameterVersion) {
             dynamicMaterials.clear();
             dynamicVersion = materialParameterVersion;
@@ -555,10 +649,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         MaterialData dynamic = pass;
         for (MaterialParameterValue set : materialParameters.values()) {
-            var declared = pass.shader().param(set.name());
+            var declared = pass.shader().param(set.name);
             var value = declared == null ? null : valueFor(declared.type(), set);
             if (value != null) {
-                dynamic = dynamic.withParam(set.name(), value);
+                dynamic = dynamic.withParam(set.name, value);
             }
         }
         // a provider makes few distinct materials (one per armor layer it meets), but bound it anyway
@@ -571,48 +665,55 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * Sets every scalar parameter of that name, on every material this renderer draws with: this renderer's alone, the
-     * material assets untouched. A material whose shader has no float parameter of the name is left as it is.
+     * material assets untouched. A material whose shader has no float parameter of the name is left as it is. Set
+     * tick after tick, the value is drawn moving smoothly from one tick's to the next; set once, it shows at once. A
+     * value that jumps back, such as a fraction wrapping from 0.9 to 0.1, sweeps back across that tick, so leave the
+     * wrapping to the shader.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value
-     * @implNote Unreal's {@code SetScalarParameterValueOnMaterials}.
+     * @implNote Unreal's {@code SetScalarParameterValueOnMaterials}; the smoothing is ours, see
+     *     {@link #withParameterValues}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(parameterName, true, new float[] {parameterValue}, null));
+        setMaterialParameter(parameterName, true, new float[] {parameterValue}, null);
     }
 
     /**
      * Sets every vector parameter of that name, on every material this renderer draws with, to the vector; one with
-     * four channels, a colour say, gets an alpha of 1.
+     * four channels, a colour say, gets an alpha of 1. Set tick after tick, the vector is drawn moving smoothly from
+     * one tick's to the next; set once, it shows at once.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value, alpha 1
      * @implNote Unreal's {@code SetVectorParameterValueOnMaterials}: Unreal's vector parameters are four channels and
-     *     it converts the same way.
+     *     it converts the same way. The smoothing is ours, see {@link #withParameterValues}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(
-                parameterName, false, new float[] {parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null));
+        setMaterialParameter(
+                parameterName, false, new float[] {parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null);
     }
 
     /**
      * Sets every vector or colour parameter of that name, on every material this renderer draws with, to the colour —
-     * a tint, say.
+     * a tint, say. Set tick after tick, the colour is drawn moving smoothly from one tick's to the next; set once, it
+     * shows at once.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue the colour, red green blue alpha in x y z w; past 1 brighter than white
-     * @implNote Unreal's {@code SetColorParameterValueOnMaterials}.
+     * @implNote Unreal's {@code SetColorParameterValueOnMaterials}; the smoothing is ours, see
+     *     {@link #withParameterValues}.
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setColorParameterValueOnMaterials(
             String parameterName, @ScriptPin(kind = "color") Vector4f parameterValue) {
-        setMaterialParameter(new MaterialParameterValue(
+        setMaterialParameter(
                 parameterName,
                 false,
                 new float[] {parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w},
-                null));
+                null);
     }
 
     /**
@@ -625,9 +726,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param texture       what it samples — a texture file by name, or any {@link TextureSource}
      */
     public void setTextureParameterValueOnMaterials(String parameterName, TextureBinding texture) {
-        setMaterialParameter(new MaterialParameterValue(
-                parameterName, false, new float[0], texture == null ? TextureBinding.NONE : texture));
+        setMaterialParameter(parameterName, false, NO_VALUES, texture == null ? TextureBinding.NONE : texture);
     }
+
+    private static final float[] NO_VALUES = new float[0];
 
     /**
      * Sets every texture parameter of that name, on every material this renderer draws with, to the texture
@@ -663,28 +765,96 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return source != null ? TextureBinding.of(source.create()) : TextureBinding.named(text);
     }
 
-    private void setMaterialParameter(MaterialParameterValue value) {
-        if (value.name() == null || value.name().isEmpty()) {
+    /**
+     * Keeps a value, and what it is drawn moving from (see {@link #withParameterValues}): set in a client tick when the
+     * tick before set it too, it moves from where that tick left it; set again in the same tick, it still moves from
+     * there, to the newer value; set anywhere else, or after a tick that left it alone, it does not move.
+     */
+    private void setMaterialParameter(
+            @Nullable String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+        if (name == null || name.isEmpty()) {
             return;
         }
-        materialParameters.put(value.kind() + ":" + value.name(), value);
-        materialParameterVersion++;
+        String key = MaterialParameterValue.kind(scalar, texture) + ":" + name;
+        long tick = texture == null ? FrameTime.tickInProgress() : FrameTime.NO_TICK;
+        MaterialParameterValue set = materialParameters.get(key);
+        if (set == null) {
+            set = new MaterialParameterValue(name, scalar, values, texture);
+            set.tick = tick;
+            materialParameters.put(key, set);
+            materialParameterVersion++;
+            return;
+        }
+        if (tick == FrameTime.NO_TICK) {
+            set.continued = false;
+        } else if (set.tick == tick - 1) {
+            set.continued = true;
+            set.from = set.values;
+        } else if (set.tick != tick) {
+            set.continued = false;
+        }
+        if (!Arrays.equals(set.values, values) || !Objects.equals(set.texture, texture)) {
+            set.values = values;
+            set.texture = texture;
+            materialParameterVersion++;
+        }
+        set.tick = tick;
+        set.moving = set.continued && !Arrays.equals(set.from, set.values);
+        if (set.moving) {
+            movingTick = tick;
+        }
     }
 
     /** The value as the shader's parameter holds it; null where the kinds do not meet. */
     @Nullable
     private static MaterialValue valueFor(MaterialParamType type, MaterialParameterValue value) {
-        if (value.texture() != null) {
-            return type == MaterialParamType.TEXTURE ? MaterialValue.texture(value.texture()) : null;
+        if (value.texture != null) {
+            return type == MaterialParamType.TEXTURE ? MaterialValue.texture(value.texture) : null;
         }
-        float[] v = value.values();
+        float[] v = value.values;
         return switch (type) {
-            case FLOAT -> value.scalar() ? MaterialValue.scalar(v[0]) : null;
-            case VEC3 -> value.scalar() ? null : MaterialValue.vec3(v[0], v[1], v[2]);
-            case VEC4 -> value.scalar() ? null : MaterialValue.vec4(v[0], v[1], v[2], v[3]);
-            case COLOR -> value.scalar() ? null : MaterialValue.color(v[0], v[1], v[2], v[3]);
+            case FLOAT -> value.scalar ? MaterialValue.scalar(v[0]) : null;
+            case VEC3 -> value.scalar ? null : MaterialValue.vec3(v[0], v[1], v[2]);
+            case VEC4 -> value.scalar ? null : MaterialValue.vec4(v[0], v[1], v[2], v[3]);
+            case COLOR -> value.scalar ? null : MaterialValue.color(v[0], v[1], v[2], v[3]);
             default -> null;
         };
+    }
+
+    /** A moving number {@code along} the way from where it was to where it was set, as the shader holds it. */
+    @Nullable
+    private static MaterialValue valueBetween(MaterialParamType type, MaterialParameterValue value, float along) {
+        float[] a = value.from;
+        float[] b = value.values;
+        return switch (type) {
+            case FLOAT -> value.scalar ? MaterialValue.scalar(between(a[0], b[0], along)) : null;
+            case VEC3 ->
+                value.scalar
+                        ? null
+                        : MaterialValue.vec3(
+                                between(a[0], b[0], along), between(a[1], b[1], along), between(a[2], b[2], along));
+            case VEC4 ->
+                value.scalar
+                        ? null
+                        : MaterialValue.vec4(
+                                between(a[0], b[0], along),
+                                between(a[1], b[1], along),
+                                between(a[2], b[2], along),
+                                between(a[3], b[3], along));
+            case COLOR ->
+                value.scalar
+                        ? null
+                        : MaterialValue.color(
+                                between(a[0], b[0], along),
+                                between(a[1], b[1], along),
+                                between(a[2], b[2], along),
+                                between(a[3], b[3], along));
+            default -> null;
+        };
+    }
+
+    private static float between(float from, float to, float along) {
+        return from + (to - from) * along;
     }
 
     // ------------------------------------------------------------------ overlays (doc 48 §5.5)

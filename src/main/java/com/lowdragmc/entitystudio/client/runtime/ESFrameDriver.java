@@ -26,6 +26,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 
 /**
@@ -144,6 +145,8 @@ public final class ESFrameDriver {
         // enough — and clearing a list workers are still reading goes wrong quietly, so the wait
         // is unconditional.
         ESAnimParallel.await();
+        // a tick that threw never reached its end; what this frame sets is the frame's either way
+        FrameTime.endTick();
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return;
@@ -155,6 +158,21 @@ public final class ESFrameDriver {
         lastDeltaSeconds = measurePassSeconds();
         // the cloths F3+B lists are this frame's: a frame whose outlines were never drawn leaves none behind
         ClothInstance.clearPrepared();
+    }
+
+    /**
+     * Opens the client's tick ({@link FrameTime#tickInProgress}): first, so every other handler of the tick, the
+     * entities' ticks, the editor's scenes and the screens' are inside it.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onTickStart(ClientTickEvent.Pre event) {
+        FrameTime.beginTick();
+    }
+
+    /** Closes it, last: what is set from here until the next tick, a packet's or a frame's, is not the tick's. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onTickEnd(ClientTickEvent.Post event) {
+        FrameTime.endTick();
     }
 
     @SubscribeEvent

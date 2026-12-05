@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -67,9 +68,12 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.IntPredicate;
 import net.minecraft.client.GraphicsStatus;
@@ -84,6 +88,9 @@ import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -176,6 +183,7 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String AT_NOON = "es.shader_graph.at_noon";
     private static final String AT_NIGHT = "es.shader_graph.at_night";
     private static final String LIGHT_BLOCKS = "es.shader_graph.light_blocks";
+    private static final String RAMP = "es.shader_graph.ramp";
 
     private static final int WALL_HALF_WIDTH = 8;
     private static final int WALL_DEPTH = 3;
@@ -505,6 +513,7 @@ public class ShaderGraphScenario implements UIScenario {
                     ctx.log("half blue " + blue + ", half red " + red);
                     return blue > SEEN && red < 100;
                 });
+        betweenTicks(s);
 
         // The glint scrolls with the wall clock; speed 0 holds its streak still, so the A/B reads the same every run.
         // A settle runs after the step it is handed to.
@@ -574,6 +583,206 @@ public class ShaderGraphScenario implements UIScenario {
                             && green > SEEN
                             && blue < 100;
                 });
+    }
+
+    /**
+     * The tinted sphere's brightness set from the client's own ticks, as an Event Tick sets it: up and back down a step
+     * a tick, then three values each set in one tick alone. Every frame is drawn, in its material and on the screen,
+     * between what the tick it is in and the tick before it set, by how far into the tick it is; a value set alone shows
+     * at once, from a tick or from a frame.
+     */
+    private static void betweenTicks(ScenarioBuilder s) {
+        s.teardown("stop setting the sphere's brightness", ctx -> {
+            Ramp ramp = ctx.get(RAMP);
+            if (ramp != null) {
+                NeoForge.EVENT_BUS.unregister(ramp);
+            }
+        });
+        s.step("set the tinted sphere's brightness tick by tick", ctx -> {
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    ctx.require("the props are on this side", renderer != null);
+                    Ramp ramp = ctx.put(RAMP, new Ramp(renderer, 0.5f));
+                    for (int i = 0; i <= 20; i++) {
+                        ramp.queued.add(0.1f + 0.04f * i);
+                    }
+                    for (int i = 1; i <= 20; i++) {
+                        ramp.queued.add(0.9f - 0.04f * i);
+                    }
+                    for (float once : new float[] {0.3f, 0.6f, 0.2f}) {
+                        ramp.queued.add(Float.NaN);
+                        ramp.queued.add(Float.NaN);
+                        ramp.queued.add(once);
+                    }
+                    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, ramp);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("every frame drawn until it stops", ctx -> {
+                    Ramp ramp = ctx.get(RAMP);
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    if (renderer != null && renderer.materialForSlot(0) instanceof MaterialData material) {
+                        ramp.frames.add(new double[] {
+                            FrameTime.ticks(),
+                            FrameTime.partialTicks(),
+                            renderer.withParameterValues(material)
+                                    .param(BRIGHTNESS)
+                                    .asFloat(),
+                            pureBlue(EsUiTest.screenSnapshot())
+                        });
+                    }
+                    return ramp.done();
+                })
+                .check("set inside the client's ticks, every one", ctx -> {
+                    Ramp ramp = ctx.get(RAMP);
+                    ctx.log("set " + ramp.setAt.size() + ", outside a tick " + ramp.outsideTick);
+                    return !ramp.outsideTick && ramp.setAt.size() == 44;
+                })
+                .check("every frame drew, in its material and on the screen, what it is between its ticks", ctx -> {
+                    Ramp ramp = ctx.get(RAMP);
+                    double worstValue = 0;
+                    double worstPixel = 0;
+                    int measured = 0;
+                    int between = 0;
+                    int alone = 0;
+                    for (double[] frame : ramp.frames) {
+                        long tick = (long) frame[0];
+                        float along = (float) frame[1];
+                        float expected = ramp.expected(tick, along);
+                        worstValue = Math.max(worstValue, Math.abs(frame[2] - expected));
+                        if (frame[3] >= 0) {
+                            measured++;
+                            worstPixel = Math.max(worstPixel, Math.abs(frame[3] - expected * 255.0));
+                        }
+                        Float now = ramp.setAt.get(tick);
+                        Float before = ramp.setAt.get(tick - 1);
+                        if (now != null && before != null) {
+                            if (Math.min(Math.abs(expected - now), Math.abs(expected - before)) >= 4f / 255f) {
+                                between++;
+                            }
+                        } else if (now != null && tick > ramp.rampEnd) {
+                            alone++;
+                        }
+                    }
+                    ctx.log("frames " + ramp.frames.size() + " over " + (ramp.lastTick - ramp.firstTick + 1)
+                            + " ticks, measured on screen " + measured + "; between two ticks' values " + between
+                            + ", in a tick that set one alone " + alone + "; worst off: value " + worstValue
+                            + ", pixel " + worstPixel);
+                    return worstValue <= 1e-5
+                            && measured >= ramp.frames.size() * 9 / 10
+                            && worstPixel <= 3
+                            && between >= 5
+                            && alone >= 1;
+                })
+                .step("set during a frame", ctx -> renderer(ctx, TINTED_SPHERE)
+                        .setScalarParameterValueOnMaterials(BRIGHTNESS, 0.7f))
+                .check("the next frame draws it", ctx -> {
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    float drawn = renderer.materialForSlot(0) instanceof MaterialData material
+                            ? renderer.withParameterValues(material)
+                                    .param(BRIGHTNESS)
+                                    .asFloat()
+                            : -1f;
+                    int blue = pureBlue(EsUiTest.screenSnapshot());
+                    ctx.log("value " + drawn + ", blue " + blue);
+                    return drawn == 0.7f && Math.abs(blue - 0.7 * 255) <= 3;
+                })
+                .step("stop, and give it back its half brightness", ctx -> {
+                    NeoForge.EVENT_BUS.unregister(ctx.<Ramp>get(RAMP));
+                    renderer(ctx, TINTED_SPHERE).setScalarParameterValueOnMaterials(BRIGHTNESS, 0.5f);
+                });
+    }
+
+    /**
+     * Sets the tinted sphere's brightness from the client's tick, one queued value a tick ({@code NaN} sets nothing that
+     * tick), and remembers what each tick set and what a frame in it should draw.
+     */
+    private static final class Ramp implements Consumer<ClientTickEvent.Post> {
+        private final MeshRendererBase renderer;
+        private final float initial;
+        private final ArrayDeque<Float> queued = new ArrayDeque<>();
+        private final Map<Long, Float> setAt = new HashMap<>();
+        private final List<double[]> frames = new ArrayList<>();
+        private long firstTick = -1;
+        private long lastTick = -1;
+        /** The tick the ramp's last value was set in: after it, every value is set alone. */
+        private long rampEnd = Long.MAX_VALUE;
+
+        private boolean outsideTick;
+
+        private Ramp(MeshRendererBase renderer, float initial) {
+            this.renderer = renderer;
+            this.initial = initial;
+        }
+
+        @Override
+        public void accept(ClientTickEvent.Post event) {
+            Float next = queued.poll();
+            if (next == null) {
+                return;
+            }
+            long tick = FrameTime.ticks();
+            if (firstTick < 0) {
+                firstTick = tick;
+            }
+            lastTick = tick;
+            if (queued.size() == 9) {
+                rampEnd = tick;
+            }
+            if (next.isNaN()) {
+                return;
+            }
+            outsideTick |= FrameTime.tickInProgress() == FrameTime.NO_TICK;
+            renderer.setScalarParameterValueOnMaterials(BRIGHTNESS, next);
+            setAt.put(tick, next);
+        }
+
+        /**
+         * What a frame {@code along} into {@code tick} should draw: between the two ticks' values when both set one, the
+         * tick's own when only it did, else the last one set before it.
+         */
+        private float expected(long tick, float along) {
+            Float now = setAt.get(tick);
+            if (now != null) {
+                Float before = setAt.get(tick - 1);
+                return before == null || !(along < 1f) ? now : before + (now - before) * along;
+            }
+            float last = initial;
+            long lastSet = Long.MIN_VALUE;
+            for (Map.Entry<Long, Float> set : setAt.entrySet()) {
+                if (set.getKey() < tick && set.getKey() > lastSet) {
+                    lastSet = set.getKey();
+                    last = set.getValue();
+                }
+            }
+            return last;
+        }
+
+        /** Every value set, and a whole tick drawn after the last. */
+        private boolean done() {
+            return queued.isEmpty() && lastTick >= 0 && FrameTime.ticks() > lastTick + 1;
+        }
+    }
+
+    /** The blue the most pixels of nothing but blue have — the tinted sphere's — or -1 when too few are to be it. */
+    private static int pureBlue(int[] screen) {
+        int[] counts = new int[256];
+        int total = 0;
+        for (int abgr : screen) {
+            int blue = (abgr >> 16) & 0xFF;
+            if ((abgr & 0xFF) <= 8 && ((abgr >> 8) & 0xFF) <= 8 && blue >= 12) {
+                counts[blue]++;
+                total++;
+            }
+        }
+        if (total < SEEN / 2) {
+            return -1;
+        }
+        int most = 0;
+        for (int blue = 1; blue < counts.length; blue++) {
+            if (counts[blue] > counts[most]) {
+                most = blue;
+            }
+        }
+        return most;
     }
 
     /**
