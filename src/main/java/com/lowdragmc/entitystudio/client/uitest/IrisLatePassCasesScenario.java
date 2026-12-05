@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -16,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -102,7 +102,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
         s.step(
                 "register a checker graph; a big sphere wearing it, a small es:lit one, and a morphed es:lit one",
                 ctx -> {
-                    ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
+                    ShaderGraphs.register(CHECKER, ShaderGraphFixtures.checkerboard());
                     PackScenes.registerSolidTexture(WHITE, 0xFF_FF_FF_FF);
                     String mesh = ShaderGraphScenario.write(
                             ctx,

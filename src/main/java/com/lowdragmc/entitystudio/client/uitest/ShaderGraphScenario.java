@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.checkerboard;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
@@ -13,6 +14,7 @@ import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
 
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
@@ -43,12 +45,16 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.lighting.MixLightNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.range.OneMinusNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneDepthNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.LightMapTextureNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.OverlayTextureNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VaryingCustomVec4Block;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -128,7 +134,9 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String DEPTH = "es_uitest:depth";
     private static final String LIGHTMAPPED = "es_uitest:lightmapped";
     private static final String GLOWING = "es_uitest:glowing";
-    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH, DEPTH, LIGHTMAPPED, GLOWING);
+    private static final String VANILLA_NODES = "es_uitest:vanilla_nodes";
+    private static final List<String> GRAPHS =
+            List.of(CHECKER, TINTED, SEE_THROUGH, DEPTH, LIGHTMAPPED, GLOWING, VANILLA_NODES);
     private static final String MANY_TEXTURES = "es_uitest:many_textures";
 
     private static final String ACCENT = "Accent";
@@ -305,16 +313,17 @@ public class ShaderGraphScenario implements UIScenario {
 
     private static void registerAndLink(ScenarioBuilder s) {
         s.step(
-                "register graphs in code: a checker, a tinted colour, one minus what is behind, its depth, and a yellow"
-                        + " by the level's light and glowing",
+                "register graphs in code: a checker, a tinted colour, one minus what is behind, its depth, a yellow"
+                        + " by the level's light and glowing, and one reading vanilla's lights, lightmap and overlay",
                 ctx -> {
                     ctx.put(WRITTEN, new ArrayList<Runnable>());
-                    ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
+                    ShaderGraphs.register(CHECKER, checkerboard());
                     ShaderGraphs.register(TINTED, tintedGraph());
                     ShaderGraphs.register(SEE_THROUGH, seeThroughGraph());
                     ShaderGraphs.register(DEPTH, depthGraph());
                     ShaderGraphs.register(LIGHTMAPPED, yellowGraph(VertexColorNode.MODE_BLOCK));
                     ShaderGraphs.register(GLOWING, yellowGraph(VertexColorNode.MODE_COLOR));
+                    ShaderGraphs.register(VANILLA_NODES, vanillaNodesGraph());
                 });
         s.check("a graph registered in code is a shader, by its id and by the picker's spelling of it", ctx -> {
             ShaderDescription byId = Shaders.byId(TINTED);
@@ -941,6 +950,28 @@ public class ShaderGraphScenario implements UIScenario {
         wire(graph, multiply, "a", out(vertexColor, "out"));
         wire(graph, multiply, "b", read(graph, exposed(graph, "Base", TypeHandles.COLOR, 0xFFFFFF00)));
         wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(multiply, "out"));
+        return graph;
+    }
+
+    /**
+     * Vanilla's two lights mixed in the vertex stage, times its lightmap and overlay textures: the nodes reading what
+     * vanilla binds, which until KilaGraph 21.1.0.17.3 compiled without declaring it and so never linked.
+     */
+    private static ESShaderGraph vanillaNodesGraph() {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel lit = addBlock(graph, ShaderGraphBuilder.vertexStage(graph), VaryingCustomVec4Block.class);
+        wire(graph, lit, "value", out(addNode(graph, MixLightNode.class), "litColor"));
+        NodeModel lightmap = addNode(graph, SamplerTexture2DNode.class);
+        wire(graph, lightmap, "sampler", out(addNode(graph, LightMapTextureNode.class), "sampler"));
+        NodeModel overlay = addNode(graph, SamplerTexture2DNode.class);
+        wire(graph, overlay, "sampler", out(addNode(graph, OverlayTextureNode.class), "sampler"));
+        NodeModel lightmapped = addNode(graph, MultiplyNode.class);
+        wire(graph, lightmapped, "a", out(lit, "value"));
+        wire(graph, lightmapped, "b", out(lightmap, "color"));
+        NodeModel overlaid = addNode(graph, MultiplyNode.class);
+        wire(graph, overlaid, "a", out(lightmapped, "out"));
+        wire(graph, overlaid, "b", out(overlay, "color"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(overlaid, "out"));
         return graph;
     }
 

@@ -85,15 +85,48 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
 
     /**
      * The position the vertex stage transforms: the camera-relative one our vertex stage fetched — what every shader of
-     * ours transforms — or what a Position block drives. KilaGraph's own adds {@code ModelOffset}, a terrain uniform
-     * nothing sets for us.
+     * ours transforms — or what a Position block drives, which is in object space as in KilaGraph's and Unity's graphs
+     * (the Position node's Object output, moved), so it goes through the object's transform. KilaGraph's own adds
+     * {@code ModelOffset}, a terrain uniform nothing sets for us.
      */
     @Override
     protected ShaderExpr modelPosition() {
-        if (isAnyPreview() || isPositionDisplaced()) {
+        if (isAnyPreview()) {
             return super.modelPosition();
         }
+        if (isPositionDisplaced()) {
+            return new ShaderExpr(
+                    "(" + VERTEX_DATA + ".ObjectToWorld * vec4("
+                            + super.modelPosition().code() + ", 1.0)).xyz",
+                    GlslType.VEC3);
+        }
         return new ShaderExpr(VERTEX_DATA + ".Position", GlslType.VEC3);
+    }
+
+    /**
+     * From the camera-relative position, as {@code gl_Position} is: KilaGraph's derives it from the object position,
+     * which is its vertex input but not ours.
+     */
+    @Override
+    protected ShaderExpr viewSpacePosition() {
+        if (isAnyPreview()) {
+            return super.viewSpacePosition();
+        }
+        String mv = useBuiltinUniform("ModelViewMat", GlslType.MAT4);
+        return new ShaderExpr("(" + mv + " * vec4(" + meshPosition().code() + ", 1.0)).xyz", GlslType.VEC3);
+    }
+
+    /** The camera-relative position plus the camera's: see {@link #viewSpacePosition()}. */
+    @Override
+    protected ShaderExpr worldSpacePosition() {
+        if (isAnyPreview()) {
+            return super.worldSpacePosition();
+        }
+        String iView = transformField("IViewMat", GlslType.MAT4).code();
+        return new ShaderExpr(
+                "((" + iView + " * vec4(" + viewSpacePosition().code() + ", 1.0)).xyz + "
+                        + cameraWorldPos().code() + ")",
+                GlslType.VEC3);
     }
 
     /**

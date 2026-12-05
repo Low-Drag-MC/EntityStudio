@@ -179,6 +179,16 @@ public class InputAssetEditorView<T extends IConfigurable> extends View implemen
         return working;
     }
 
+    /** The rows, for a view that puts them beside something else (a material's preview). */
+    protected Inspector inspector() {
+        return inspector;
+    }
+
+    /** Moves on every edit: what something showing the working copy compares to know it changed. */
+    protected int editVersion() {
+        return version;
+    }
+
     public boolean isDirty() {
         return version != savedVersion;
     }
@@ -229,11 +239,15 @@ public class InputAssetEditorView<T extends IConfigurable> extends View implemen
 
     // ---- closing ----
 
-    /** Unsaved edits are the author's to keep — the same prompt every document editor here shows. */
+    /**
+     * Unsaved edits are the author's to keep — the same prompt every document editor here shows. Closed through
+     * {@link #closeImmediately}, where the tab's Close Others and Close All close it too, so a view letting go of
+     * something on close has one place to do it.
+     */
     @Override
     protected void onClose() {
         if (!isDirty()) {
-            removeSelf();
+            closeImmediately();
             return;
         }
         Dialog.showCancelableCheck(
@@ -243,7 +257,7 @@ public class InputAssetEditorView<T extends IConfigurable> extends View implemen
                             if (shouldSave && !save()) {
                                 return; // the write failed and said so; keep the document open
                             }
-                            removeSelf();
+                            closeImmediately();
                         },
                         () -> {})
                 .show(this);

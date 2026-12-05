@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.client.material.CapePasses;
 import com.lowdragmc.entitystudio.client.material.ElytraPasses;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.client.material.shadergraph.BuiltinShaderGraphs;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
 import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
@@ -210,6 +211,7 @@ public final class ESClientRuntime {
                 MaterialPassProviders.register(EquippedElytraMaterial.TYPE, ElytraPasses.INSTANCE);
                 // and the shader graphs, shaders a material names by the graph asset (doc 77 §3.1)
                 ShaderGraphs.install();
+                BuiltinShaderGraphs.register();
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);

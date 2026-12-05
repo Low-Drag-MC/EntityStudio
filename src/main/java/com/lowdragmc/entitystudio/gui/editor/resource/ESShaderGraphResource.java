@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.gui.editor.view.ESShaderGraphView;
 import com.lowdragmc.kilagraph.editor.RenderTypeGraphResource;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
@@ -12,9 +14,9 @@ import net.minecraft.nbt.CompoundTag;
 /**
  * EntityStudio's editor resource for {@link ESShaderGraph} assets ({@code .es_shader_graph}).
  *
- * <p>Reuses KilaGraph's graph serialization and {@code RenderTypeGraphResourceProviderContainer} (double-click
- * opens {@link ESShaderGraphView} with live preview and editable blend/depth/cull defaults), while storing
- * assets in ES's own project library and exposing built-in starter graphs for immediate testing.
+ * <p>Reuses KilaGraph's graph serialization, and its page ({@link ESShaderGraphContainer}: a double-click opens
+ * {@link ESShaderGraphView} with live preview and editable blend/depth/cull defaults), while storing assets in ES's
+ * own project library. The graphs code registers ({@code ShaderGraphs.register}) are listed in its registered folder.
  */
 public class ESShaderGraphResource extends RenderTypeGraphResource {
 
@@ -25,7 +27,12 @@ public class ESShaderGraphResource extends RenderTypeGraphResource {
     @Override
     public void buildBuiltin(BuiltinResourceProvider<CompoundTag> provider) {
         provider.addResource("default_mesh", serializeGraph(createGraph()));
-        provider.addResource("hologram_checker", serializeGraph(ESShaderGraph.createCheckerboardStarter()));
+    }
+
+    @Override
+    public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
+            IResourceProvider<CompoundTag> provider) {
+        return RegisteredFolders.decorate(new ESShaderGraphContainer(this, provider));
     }
 
     @Override

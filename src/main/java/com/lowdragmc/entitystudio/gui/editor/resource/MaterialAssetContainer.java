@@ -11,7 +11,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
-import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -19,6 +18,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Materials are created and edited here, the way input assets are: {@code +} in the panel makes one, a double-click
@@ -64,6 +64,40 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
     }
 
     /**
+     * The library's own folder for materials, where a material made outside this panel goes (a shader graph's Create
+     * Material): the Resources panel's page of it when one is showing, so the new material shows there at once, else
+     * one in no window. Null with no writable folder.
+     */
+    @Nullable
+    public static MaterialAssetContainer library(Editor editor) {
+        IResourceProvider<Material> provider = ResourceFolders.library(MaterialResource.INSTANCE);
+        if (provider == null) {
+            return null;
+        }
+        for (var page : ResourcePages.showing(editor, MaterialResource.INSTANCE, provider)) {
+            if (page instanceof MaterialAssetContainer materials && page.getModularUI() != null) {
+                return materials;
+            }
+        }
+        MaterialAssetContainer container = new MaterialAssetContainer(provider);
+        container.setEditor(editor);
+        return container;
+    }
+
+    /**
+     * A new material on {@code shaderRef}, its parameters at the shader's defaults, put in this page's folder under
+     * {@code name} or the first free name after it, as one undo step. Where it went, or null when the folder did not
+     * take it.
+     */
+    @Nullable
+    public IResourcePath createOn(String shaderRef, String name) {
+        String free = NewResourceNames.free(resourceProvider, name);
+        addNewResource(MaterialData.defaultMaterial(free).withShader(shaderRef), free);
+        IResourcePath at = resourceProvider.createSubPath(free);
+        return resourceProvider.hasResource(at) ? at : null;
+    }
+
+    /**
      * {@link #openForEdit} for a material in {@code provider}, which a copy just made from a tab usually is: the
      * original is imported or built in, and the copy lands in a library this panel does not show.
      */
@@ -83,10 +117,9 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
         UUID uuid = UUID.randomUUID();
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        InputAssetEditorView<MaterialDocument> view = new InputAssetEditorView<>(
+        MaterialEditorView view = new MaterialEditorView(
                 MaterialDocument.of(asset),
                 writable,
-                Icons.MATERIAL,
                 edited -> save(provider, pathOf(uuid, pathCache), edited),
                 () -> copyAndOpen(provider, pathOf(uuid, pathCache)));
         view.setAssetPath(path);

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
@@ -15,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -107,7 +107,7 @@ public class IrisCustomShaderScenario implements UIScenario {
 
     private static void props(ScenarioBuilder s) {
         s.step("register a checker graph and one reading the scene; spheres wearing them", ctx -> {
-            ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
+            ShaderGraphs.register(CHECKER, ShaderGraphFixtures.checkerboard());
             ShaderGraphs.register(SEE_THROUGH, ShaderGraphScenario.seeThroughGraph());
             String mesh = ShaderGraphScenario.write(
                     ctx,

@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.material.TextureSource;
+import com.lowdragmc.entitystudio.core.material.TextureSourceType;
+import com.lowdragmc.entitystudio.core.material.TextureSourceTypes;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -630,17 +632,22 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     /**
      * Sets every texture parameter of that name, on every material this renderer draws with, to the texture
      * named the way an author can type it: {@code namespace:path.png} for a texture a resource pack
-     * supplies, or the name of a texture an import wrote.
+     * supplies, a texture source's id ({@code es:player_skin}, or one another mod registered) for what that source
+     * draws, or the name of a texture an import wrote.
      *
      * @param parameterName the parameter's name in the shader
-     * @param texture       {@code minecraft:textures/block/stone.png}, or an imported texture's name
+     * @param texture       {@code minecraft:textures/block/stone.png}, {@code es:player_skin}, or an imported texture's
+     *                      name
      */
     @ScriptCallable(name = "setTextureParameterValueOnMaterials", each = true, category = "es_material")
     public void setTextureParameterValueOnMaterials(String parameterName, String texture) {
         setTextureParameterValueOnMaterials(parameterName, textureFromText(texture));
     }
 
-    /** A resource-pack texture for {@code namespace:path.png}, otherwise an imported texture by name. */
+    /**
+     * A resource-pack texture for {@code namespace:path.png}, a registered texture source with its default settings
+     * for its id, otherwise an imported texture by name.
+     */
     static TextureBinding textureFromText(@Nullable String texture) {
         if (texture == null || texture.isBlank()) {
             return TextureBinding.NONE;
@@ -649,7 +656,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         ResourceLocation location = text.endsWith(".png") && text.indexOf(':') > 0 && !text.contains("(")
                 ? ResourceLocation.tryParse(text)
                 : null;
-        return location != null ? TextureBinding.of(new GameTextureSource(location)) : TextureBinding.named(text);
+        if (location != null) {
+            return TextureBinding.of(new GameTextureSource(location));
+        }
+        TextureSourceType<?> source = TextureSourceTypes.byId(text);
+        return source != null ? TextureBinding.of(source.create()) : TextureBinding.named(text);
     }
 
     private void setMaterialParameter(MaterialParameterValue value) {

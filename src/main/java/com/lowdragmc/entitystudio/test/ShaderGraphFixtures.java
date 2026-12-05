@@ -1,39 +1,45 @@
 package com.lowdragmc.entitystudio.test;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
-import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.procedural.CheckerboardNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
-/** Shader graphs built in code the way the editor builds them, so what is saved with the graph is what a test wired. */
+/** {@link ShaderGraphBuilder} for tests, which place nothing: what is saved with the graph is what a test wired. */
 public final class ShaderGraphFixtures {
 
     private ShaderGraphFixtures() {}
 
     /** A graph with its two stages and nothing on them, so what a test wires is the whole of it. */
     public static ESShaderGraph emptyGraph() {
-        return new ESShaderGraph() {
-            @Override
-            protected void initializeDefaultEntityShader() {}
-        };
+        return ShaderGraphBuilder.empty();
     }
 
     public static ContextNodeModel fragment(ESShaderGraph graph) {
-        return (ContextNodeModel) graph.getFragmentStageModel();
+        return ShaderGraphBuilder.fragmentStage(graph);
+    }
+
+    /** A magenta and cyan checkerboard, unlit: colours a test finds on screen whatever lights the scene. */
+    public static ESShaderGraph checkerboard() {
+        ESShaderGraph graph = emptyGraph();
+        addBlock(graph, ShaderGraphBuilder.vertexStage(graph), VertexModelPositionBlock.class);
+        NodeModel checker = addNode(graph, CheckerboardNode.class);
+        ShaderGraphBuilder.constant(checker, "colorA", new Vector3f(1.0f, 0.1f, 0.85f));
+        ShaderGraphBuilder.constant(checker, "colorB", new Vector3f(0.0f, 0.95f, 1.0f));
+        ShaderGraphBuilder.constant(checker, "frequency", new Vector2f(8f, 6f));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(checker, "out"));
+        return graph;
     }
 
     public static RenderTypeGraph.Settings settings(
@@ -41,77 +47,40 @@ public final class ShaderGraphFixtures {
             RenderTypeGraph.Settings.DepthTest depthTest,
             boolean depthWrite,
             boolean cull) {
-        return new RenderTypeGraph.Settings(
-                VertexFormatPresets.ENTITY,
-                RenderTypeGraph.Settings.VertexFormatMode.TRIANGLES,
-                blend,
-                depthTest,
-                depthWrite,
-                cull,
-                RenderTypeGraph.Settings.OutputTarget.MAIN,
-                false,
-                false);
+        return ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull);
     }
 
     /** A blackboard variable a material can set. */
     public static VariableDeclarationModelBase exposed(
             ESShaderGraph graph, String name, TypeHandle type, Object defaultValue) {
-        var variable = (VariableDeclarationModelBase)
-                graph.graphModel.createVariable(name, type, defaultValue, VariableKind.INPUT);
-        variable.setScope(VariableScope.EXPOSED);
-        return variable;
+        return ShaderGraphBuilder.exposed(graph, name, type, defaultValue);
     }
 
     /** A node reading the variable, its output port. */
     public static PortModel read(ESShaderGraph graph, VariableDeclarationModelBase variable) {
-        return graph.graphModel
-                .createVariableNode(variable, new Vector2f(), null, null)
-                .getOutputPort();
+        return ShaderGraphBuilder.read(graph, variable, 0, 0);
     }
 
     /** A node as the editor adds one, so it is saved with the graph. */
     public static NodeModel addNode(ESShaderGraph graph, Class<? extends Node> type) {
-        var data = new GraphNodeCreationData(graph.graphModel, new Vector2f(), SpawnFlags.DEFAULT, null);
-        return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, type);
+        return ShaderGraphBuilder.node(graph, type, 0, 0);
     }
 
     /** A block in a stage, as the editor inserts one: parent known before its ports are made. */
     public static NodeModel addBlock(ESShaderGraph graph, ContextNodeModel stage, Class<? extends BlockNode> type) {
-        BlockNode node;
-        try {
-            node = type.getConstructor().newInstance();
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-        var block = new CustomBlockNodeModelImpl();
-        block.setGraphModel(graph.graphModel);
-        block.setSpawnFlags(SpawnFlags.DEFAULT);
-        block.initCustomNode(node);
-        block.setContextNodeModel(stage);
-        block.onCreateNode();
-        stage.insertBlock(block, -1);
-        return block;
+        return ShaderGraphBuilder.block(graph, stage, type);
     }
 
     /** Sets a node's option as its configurator does, ports redefined after. */
     public static void option(NodeModel node, String id, Object value) {
-        for (NodeOption option : node.getNodeOptions()) {
-            if (option.id.equals(id)) {
-                node.getInputConstantsById()
-                        .get(option.portModel.getUniqueName())
-                        .setValue(value);
-                node.defineNode();
-                return;
-            }
-        }
-        throw new IllegalArgumentException("no option " + id);
+        ShaderGraphBuilder.option(node, id, value);
     }
 
     public static void wire(ESShaderGraph graph, NodeModel to, String input, PortModel from) {
-        graph.graphModel.createWire(to.getInputsById().get(input), from);
+        ShaderGraphBuilder.wire(graph, to, input, from);
     }
 
     public static PortModel out(NodeModel node, String id) {
-        return node.getOutputsById().get(id);
+        return ShaderGraphBuilder.out(node, id);
     }
 }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.checkerboard;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
@@ -362,7 +363,7 @@ public final class ShaderGraphGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aGraphPlacesItsVerticesAsOurShadersDo(GameTestHelper helper) {
-        List<ESShaderGraph> graphs = List.of(emptyGraph(), ESShaderGraph.createCheckerboardStarter());
+        List<ESShaderGraph> graphs = List.of(emptyGraph(), checkerboard());
         for (int i = 0; i < graphs.size(); i++) {
             String which = i == 0 ? "with no Position block: " : "with an unwired Position block: ";
             CompiledShaderGraph compiled =

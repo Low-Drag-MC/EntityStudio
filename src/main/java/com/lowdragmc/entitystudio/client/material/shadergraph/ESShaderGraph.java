@@ -5,21 +5,12 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
-import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.vertex.VertexAttributeInputNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.procedural.CheckerboardNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexPositionBlock;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.CustomBlockNodeModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.ArrayList;
@@ -28,8 +19,6 @@ import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
-import org.joml.Vector3f;
 
 /**
  * A shader graph: a {@link RenderTypeGraph} compiled through {@link ESShaderCompiler} over our vertex stages, and a
@@ -135,48 +124,5 @@ public class ESShaderGraph extends RenderTypeGraph {
             text.append(line.getString());
         }
         return text.toString();
-    }
-
-    /** Starter graph: procedural magenta/cyan checkerboard wired to BaseColor (great for quick Iris testing). */
-    public static ESShaderGraph createCheckerboardStarter() {
-        return new ESShaderGraph() {
-            @Override
-            protected void initializeDefaultEntityShader() {
-                if (!(getVertexStageModel() instanceof ContextNodeModel vertexStage)
-                        || !(getFragmentStageModel() instanceof ContextNodeModel fragmentStage)) {
-                    return;
-                }
-                addBlock(vertexStage, new VertexModelPositionBlock());
-                NodeModel checker = createNode(CheckerboardNode.class, 0, 0);
-                setConst(checker, "colorA", new Vector3f(1.0f, 0.1f, 0.85f));
-                setConst(checker, "colorB", new Vector3f(0.0f, 0.95f, 1.0f));
-                setConst(checker, "frequency", new Vector2f(8f, 6f));
-
-                NodeModel baseColor = addBlock(fragmentStage, new FragmentBaseColorBlock());
-                PortModel out = checker.getOutputsById().get("out");
-                PortModel in = baseColor.getInputsById().get("color");
-                if (out != null && in != null) {
-                    graphModel.createWire(in, out);
-                }
-            }
-
-            private NodeModel addBlock(ContextNodeModel contextModel, BlockNode userNode) {
-                var block = new CustomBlockNodeModelImpl();
-                block.setGraphModel(graphModel);
-                block.setSpawnFlags(SpawnFlags.DEFAULT);
-                block.initCustomNode(userNode);
-                block.setContextNodeModel(contextModel);
-                block.onCreateNode();
-                contextModel.insertBlock(block, -1);
-                return block;
-            }
-
-            private static void setConst(NodeModel node, String portId, Object value) {
-                var constant = node.getInputConstantsById().get(portId);
-                if (constant != null) {
-                    constant.setValue(value);
-                }
-            }
-        };
     }
 }

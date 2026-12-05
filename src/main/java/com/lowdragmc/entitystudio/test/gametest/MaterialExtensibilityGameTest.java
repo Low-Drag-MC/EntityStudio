@@ -336,9 +336,9 @@ public final class MaterialExtensibilityGameTest {
     }
 
     /**
-     * What a script's texture means: a resource-pack location is a game texture, anything else an imported
-     * name, and a scalar of the same name stays a scalar. That a draw uses what a script sets is
-     * {@code es_ares_wither_queen}'s (her aim circle's tint, as drawn).
+     * What a script's texture means: a resource-pack location is a game texture, a registered source's id that
+     * source, anything else an imported name, and a scalar of the same name stays a scalar. That a draw uses what a
+     * script sets is {@code es_ares_wither_queen}'s (her aim circle's tint, as drawn).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -354,6 +354,16 @@ public final class MaterialExtensibilityGameTest {
                 drawn.baseColor().source() instanceof GameTextureSource source
                         && source.location().equals(ResourceLocation.withDefaultNamespace("textures/block/stone.png")));
         assertTrue(helper, "the asset is untouched", plain.baseColor().isEmpty());
+        renderer.setTextureParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, " es:player_skin ");
+        assertTrue(
+                helper,
+                "a texture source's id is that source",
+                renderer.withParameterValues(plain).usesPlayerSkin());
+        renderer.setTextureParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, BuiltinTextureSources.WHITE.id());
+        assertTrue(
+                helper,
+                "whichever source it names",
+                renderer.withParameterValues(plain).baseColor().isSourceOf(BuiltinTextureSources.WHITE));
         renderer.setTextureParameterValueOnMaterials(BuiltinShaders.BASE_COLOR, "hf_murasama");
         assertEq(
                 helper,
