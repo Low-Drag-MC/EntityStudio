@@ -312,4 +312,99 @@ class IKRetargetSolverTest {
         assertEquals(1f, Math.abs(outRot.dot(q45)), 1e-3f, "RetargetClipNode must retarget rotation live");
         assertEquals(1.5f, out.ty(1), 1e-4f, "RetargetClipNode must preserve target bone length");
     }
+
+    /** A target whose IK root hangs under a bone turned half round, as the built-in player's hips hang under root. */
+    private static Skeleton turnedTarget() {
+        Joint[] joints = {new Joint("Root", -1), new Joint("Pelvis", 0), new Joint("Spine", 1)};
+        LocalPose bind = new LocalPose(3);
+        Quaternionf half = new Quaternionf().rotationY((float) Math.PI);
+        for (int i = 0; i < 3; i++) {
+            bind.setTranslation(i, 0f, i == 0 ? 0f : 1f, 0f);
+            bind.setRotation(i, 0f, 0f, 0f, 1f);
+            bind.setScale(i, 1f, 1f, 1f);
+        }
+        bind.setRotation(0, half.x, half.y, half.z, half.w);
+        return new Skeleton(joints, bind);
+    }
+
+    @Test
+    void theFirstCallTurnsTheRootUnderATurnedParentAsEveryLaterCallDoes() {
+        Skeleton src = chainSkeleton(new String[] {"Hips", "Spine"}, 1f, 1f);
+        Skeleton tgt = turnedTarget();
+        IKRetargetSolver solver = IKRetargetSolver.compile(
+                new IKRetargeter("src", "tgt", List.of(), Map.of(), 0f, 1f),
+                new IKRig("src", "Hips", List.of()),
+                src,
+                new IKRig("tgt", "Pelvis", List.of()),
+                tgt);
+
+        LocalPose srcPose = new LocalPose(2);
+        src.copyBindPoseTo(srcPose);
+        Quaternionf turn = new Quaternionf().rotationY((float) Math.toRadians(20));
+        srcPose.setRotation(0, turn.x, turn.y, turn.z, turn.w);
+
+        LocalPose first = new LocalPose(3);
+        solver.retarget(srcPose, first);
+        LocalPose second = new LocalPose(3);
+        solver.retarget(srcPose, second);
+
+        ModelPose model = new ModelPose(3);
+        model.computeFrom(tgt, first);
+        Quaternionf pelvis = model.matrix(1).getNormalizedRotation(new Quaternionf());
+        Quaternionf expected = new Quaternionf(turn).mul(new Quaternionf().rotationY((float) Math.PI));
+        assertEquals(1f, Math.abs(pelvis.dot(expected)), 1e-4f, "the first call turns the pelvis by the hips' turn");
+        Quaternionf a = first.getRotation(1, new Quaternionf());
+        Quaternionf b = second.getRotation(1, new Quaternionf());
+        assertEquals(1f, Math.abs(a.dot(b)), 1e-5f, "and the second call agrees");
+    }
+
+    @Test
+    void bakedRotationKeysStayOnOneHemisphereAsTrackRequires() {
+        Skeleton src = chainSkeleton(new String[] {"Hips", "Spine"}, 1f, 1f);
+        Skeleton tgt = chainSkeleton(new String[] {"Pelvis", "Spine"}, 1f, 1f);
+        IKRetargetSolver solver = IKRetargetSolver.compile(
+                new IKRetargeter("src", "tgt", List.of(), Map.of(), 0f, 1f),
+                new IKRig("src", "Hips", List.of()),
+                src,
+                new IKRig("tgt", "Pelvis", List.of()),
+                tgt);
+
+        // a whole turn: each solved frame's quaternion comes out of a matrix, whose sign is its own
+        int keys = 37;
+        float[] times = new float[keys];
+        float[] values = new float[keys * 4];
+        Quaternionf q = new Quaternionf();
+        for (int k = 0; k < keys; k++) {
+            times[k] = k / (float) (keys - 1);
+            q.rotationY((float) Math.toRadians(10 * k));
+            values[k * 4] = q.x;
+            values[k * 4 + 1] = q.y;
+            values[k * 4 + 2] = q.z;
+            values[k * 4 + 3] = q.w;
+        }
+        Clip turning = new Clip(
+                "turn",
+                1f,
+                true,
+                new Track[] {new Track("Hips", TrackPath.ROTATION, Interpolation.LINEAR, times, values)},
+                Clip.NO_NOTIFIES,
+                null);
+
+        Clip baked = IKRetargetBake.bake(turning, solver, "es:tgt", 30f);
+
+        Track pelvis = null;
+        for (int i = 0; i < baked.trackCount(); i++) {
+            Track track = baked.track(i);
+            if (track.jointName().equals("Pelvis") && track.path() == TrackPath.ROTATION) {
+                pelvis = track;
+            }
+        }
+        assertNotNull(pelvis);
+        float[] rot = pelvis.copyValues();
+        for (int k = 4; k < rot.length; k += 4) {
+            float dot =
+                    rot[k] * rot[k - 4] + rot[k + 1] * rot[k - 3] + rot[k + 2] * rot[k - 2] + rot[k + 3] * rot[k - 1];
+            assertTrue(dot >= 0f, "keys " + (k / 4 - 1) + " and " + k / 4 + " are on opposite hemispheres");
+        }
+    }
 }

@@ -65,10 +65,24 @@ public final class IKRetargetBake {
                 transValues[j][f * 3] = tgtPose.tx(j);
                 transValues[j][f * 3 + 1] = tgtPose.ty(j);
                 transValues[j][f * 3 + 2] = tgtPose.tz(j);
-                rotValues[j][f * 4] = tgtPose.rx(j);
-                rotValues[j][f * 4 + 1] = tgtPose.ry(j);
-                rotValues[j][f * 4 + 2] = tgtPose.rz(j);
-                rotValues[j][f * 4 + 3] = tgtPose.rw(j);
+                float[] rot = rotValues[j];
+                int at = f * 4;
+                rot[at] = tgtPose.rx(j);
+                rot[at + 1] = tgtPose.ry(j);
+                rot[at + 2] = tgtPose.rz(j);
+                rot[at + 3] = tgtPose.rw(j);
+                // onto the previous key's hemisphere, as Track requires: each frame is solved on its own and may
+                // come out as -q, and a blend between q and -q passes through nothing
+                if (f > 0
+                        && rot[at] * rot[at - 4]
+                                        + rot[at + 1] * rot[at - 3]
+                                        + rot[at + 2] * rot[at - 2]
+                                        + rot[at + 3] * rot[at - 1]
+                                < 0f) {
+                    for (int c = 0; c < 4; c++) {
+                        rot[at + c] = -rot[at + c];
+                    }
+                }
             }
         }
 

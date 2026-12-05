@@ -220,7 +220,18 @@ public final class IKRetargetSolver {
             scratchQ2.set(srcModelRotScratch[srcRoot]).mul(scratchQ1).normalize();
             // desiredTgtModelRot = deltaModelRot * tgtRetargetModelRot
             scratchQ3.set(scratchQ2).mul(tgtRetargetModelRot[tgtRoot]).normalize();
-            writeModelRotationToLocal(targetOut, tgtRoot, scratchQ3);
+            // Not writeModelRotationToLocal: tgtModelScratch is not computed yet this call — it holds the last call's
+            // pose, or nothing on the first one, which turned the first baked frame of a clip half round. Above the
+            // root everything is still in the retarget pose.
+            int tgtRootParent = targetSkeleton.joint(tgtRoot).parent();
+            if (tgtRootParent >= 0) {
+                scratchQ3
+                        .premul(scratchQ1
+                                .set(tgtRetargetModelRot[tgtRootParent])
+                                .conjugate())
+                        .normalize();
+            }
+            targetOut.setRotation(tgtRoot, scratchQ3.x, scratchQ3.y, scratchQ3.z, scratchQ3.w);
 
             // Root translation delta in model space, scaled by rootScale (Y) and rootScale * strideScale (XZ)
             srcModelScratch.matrix(srcRoot).getTranslation(scratchV1);
@@ -229,7 +240,6 @@ public final class IKRetargetSolver {
             scratchV1.y *= rootScale;
             scratchV1.z *= rootScale * strideScale;
             // Convert model-space delta into tgtRoot's parent space
-            int tgtRootParent = targetSkeleton.joint(tgtRoot).parent();
             if (tgtRootParent >= 0) {
                 tgtModelScratch.computeFrom(targetSkeleton, targetOut);
                 tgtModelScratch
