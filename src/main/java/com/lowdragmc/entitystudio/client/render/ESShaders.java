@@ -58,6 +58,32 @@ public final class ESShaders {
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[studio] the physics editor's body shader is unavailable", e);
         }
+        selectionOutline = null;
+        try {
+            ShaderInstance outline = new ShaderInstance(
+                    event.getResourceProvider(),
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "es_selection_outline"),
+                    DefaultVertexFormat.POSITION);
+            if (GL20.glGetProgrami(outline.getId(), GL20.GL_LINK_STATUS) != GL11.GL_TRUE) {
+                EntityStudio.LOGGER.warn(
+                        "[studio] the editor's selection outline did not link: {}",
+                        GL20.glGetProgramInfoLog(outline.getId()));
+                outline.close();
+            } else {
+                event.registerShader(outline, shader -> selectionOutline = shader);
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("[studio] the editor's selection outline is unavailable", e);
+        }
+    }
+
+    @Nullable
+    private static ShaderInstance selectionOutline;
+
+    /** The outline an editor's viewport draws round what is selected; null where it did not load, and none is drawn. */
+    @Nullable
+    public static ShaderInstance selectionOutline() {
+        return selectionOutline;
     }
 
     @Nullable

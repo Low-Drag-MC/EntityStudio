@@ -104,6 +104,9 @@ public final class DrawMaterial {
      */
     private static final Map<ShaderDescription, Layout> LAYOUTS = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /** See {@link #writeDepthForMasks}. Render thread. */
+    private static boolean depthForMasks;
+
     private final ShaderDescription shader;
     private final ShaderProgram program;
     private final MaterialData material;
@@ -404,8 +407,16 @@ public final class DrawMaterial {
                     case EQUAL -> GL11.GL_EQUAL;
                     case ALWAYS -> GL11.GL_ALWAYS;
                 });
-        RenderSystem.depthMask(depthWrite());
+        RenderSystem.depthMask(depthWrite() || depthForMasks);
         program.setup();
+    }
+
+    /**
+     * While on, every pass writes depth whatever its shader says: an editor drawing which pixels a body covers (its
+     * picking, its selection outline), where a pass that blends covers them as much as one that does not.
+     */
+    public static void writeDepthForMasks(boolean on) {
+        depthForMasks = on;
     }
 
     /** Puts back what {@link #applyState()} changed: the state every entity draw expects to find. */

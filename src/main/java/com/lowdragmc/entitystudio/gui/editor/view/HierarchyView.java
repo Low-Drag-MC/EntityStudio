@@ -537,15 +537,22 @@ public class HierarchyView extends View {
         session.prefabs.instantiate(parent, skeleton, name);
     }
 
-    /** Expands down to and selects the given object (notifying the session). */
+    /** Expands down to, selects (notifying the session) and scrolls to the given object's row. */
     public void select(ESObject object) {
         var node = findNode(rootNode, object);
         if (node != null) {
             treeList.expandNodeAlongPath(node);
             treeList.setSelected(List.of(node), true);
+            // a row the expansion just made is laid out a frame later; the delayed scroll waits for it
+            scroller.scrollToChildDelayed(treeList.getNodeUIs().get(node));
         } else {
             session.select(object);
         }
+    }
+
+    /** No row selected, the session not told: it is the one clearing. */
+    public void clearSelection() {
+        treeList.setSelected(List.of(), false);
     }
 
     @Nullable

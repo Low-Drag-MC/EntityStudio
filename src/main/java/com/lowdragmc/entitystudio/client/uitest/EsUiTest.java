@@ -68,6 +68,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * What every EntityStudio scenario needs: opening the editor, getting fixtures into the library,
@@ -1020,6 +1021,28 @@ public final class EsUiTest {
     }
 
     // ---- gestures ----
+
+    /** Where a point of the prefab editor's scene is on screen, from its viewport's camera. */
+    public static float[] prefabViewPoint(TestContext ctx, Vector3f world) {
+        var scene = prefab(ctx).sceneView.sceneEditor.scene;
+        var camera = scene.getRenderer();
+        ctx.require("the viewport has a renderer", camera != null);
+        Vector3f eye = camera.getEyePos();
+        Vector3f forward = new Vector3f(camera.getLookAt()).sub(eye).normalize();
+        Vector3f right = new Vector3f(forward).cross(camera.getWorldUp()).normalize();
+        Vector3f up = new Vector3f(right).cross(forward).normalize();
+        Vector3f offset = new Vector3f(world).sub(eye);
+        float width = scene.getContentWidth(), height = scene.getPaddingHeight();
+        float depth = offset.dot(forward);
+        ctx.require("the point is in front of the camera", depth > 1e-4f);
+        float tan = (float) Math.tan(Math.toRadians(camera.getFov() * 0.5));
+        float x = offset.dot(right) / (depth * tan * (width / height));
+        float y = offset.dot(up) / (depth * tan);
+        ctx.require("the point is inside the viewport", Math.abs(x) <= 1 && Math.abs(y) <= 1);
+        return new float[] {
+            scene.getContentX() + (x * 0.5f + 0.5f) * width, scene.getContentY() + (0.5f - y * 0.5f) * height
+        };
+    }
 
     /** Resolves a selector to its centre, for {@link #drag}. */
     public static Function<TestContext, float[]> at(String selector) {

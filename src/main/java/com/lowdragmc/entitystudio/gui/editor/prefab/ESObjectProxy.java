@@ -1,22 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
-import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
-import com.lowdragmc.entitystudio.client.prefab.RenderBox;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneRendering;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
-import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
@@ -39,8 +31,11 @@ import org.joml.Matrix4f;
  * at its skeleton's, a mounted one at a joint's), so the tree is drawn once by the shared {@link PrefabRenderWalk}
  * from the root's pose stack, the walk the world uses. Each proxy drawing its own object would apply the transform
  * twice for every component that is not a plain rigid mesh.
+ *
+ * <p>Not one of LDLib2's interactables: a click is answered from what is drawn, by the adapter
+ * ({@link PrefabSceneAdapter#click}), where a scene object's shape could only be a box round it.
  */
-public class ESObjectProxy extends SceneObject implements ISceneRendering, ISceneInteractable {
+public class ESObjectProxy extends SceneObject implements ISceneRendering {
 
     private final ESObject data;
     /**
@@ -106,43 +101,27 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
             } finally {
                 LatePass.flushViewport();
             }
+            // the selected object's outline over the meshes, under what follows (PrefabSceneAdapter)
+            adapter.drawSelectionOutline(bufferSource);
             // and whatever the viewport wants over them (PrefabSceneAdapter.setOverlay)
             adapter.drawOverlay(poseStack, bufferSource);
             // and every gizmo in the tree, last and with the depth test off, not each proxy its own: see
             // PrefabSceneAdapter.drawGizmos
             adapter.drawGizmos(poseStack, bufferSource, partialTicks);
+            // a click waiting for this frame's pixels
+            adapter.pickIfAsked(bufferSource);
         }
     }
 
     @Override
     public void drawInternal(PoseStack poseStack, MultiBufferSource bufferSource, float partialTicks) {}
 
-    // ---- picking ----
-
     /**
-     * What a click has to hit to select this object, in scene space.
-     *
-     * <p>Moved here rather than left where {@link ComponentGizmos#pickShape} builds it, because
-     * {@link ISceneInteractable#clip} would otherwise transform the ray by this proxy's transform, which is identity.
-     * The data object's {@code ESTransform} is the one that means anything, and it is not LDLib2's {@code Transform},
-     * so the ray cannot be handed it.
+     * What this object's gizmos can be clicked on, in scene space ({@link ComponentGizmos#pickShape} moved there).
      *
      * <p>Moved and uniformly scaled, never rotated, deliberately: a pick box that sheared with a rotated object would
      * stop agreeing with the handle drawn at its centre.
-     *
-     * <p>Nothing at all for the object already selected. Clicking its gizmo cannot change the selection, so the box
-     * could only swallow the click, and a swallowed click here is a left-drag that does not reach the camera: a dead
-     * zone exactly where the author is looking.
      */
-    @Override
-    public VoxelShape getCollisionShape() {
-        if (EditorVisibility.isHidden(data) || (adapter != null && adapter.isSelected(data))) {
-            return Shapes.empty(); // hidden means not there, for a click as much as for the eye
-        }
-        return Shapes.or(gizmoShape(false), boundsShape());
-    }
-
-    /** What this object's gizmos can be clicked on, in scene space. */
     VoxelShape gizmoShape(boolean selected) {
         VoxelShape local = ComponentGizmos.pickShape(data, selected);
         if (local.isEmpty()) {
@@ -169,73 +148,5 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
                             box.maxZ * scale));
         }
         return picked.move(world.m30(), world.m31(), world.m32());
-    }
-
-    /**
-     * Where this object's renderers draw, in scene space: each one's culling box ({@link RenderBounds#boxOf}), so a
-     * click on the model itself selects it, not only one on its gizmos. A box rather than the triangles, which is why
-     * a hit on it gives way to anything more specific under the cursor ({@link #onMouseClick}).
-     */
-    VoxelShape boundsShape() {
-        VoxelShape shape = Shapes.empty();
-        for (AABB box : rendererBoxes()) {
-            shape = Shapes.or(shape, Shapes.create(box));
-        }
-        return shape;
-    }
-
-    /** The volume of the smallest of this object's renderer boxes the ray passes through; infinite for none. */
-    double smallestBoxHit(Ray ray) {
-        double smallest = Double.POSITIVE_INFINITY;
-        for (AABB box : rendererBoxes()) {
-            if (ray.clip(Shapes.create(box)) != null) {
-                smallest = Math.min(smallest, box.getXsize() * box.getYsize() * box.getZsize());
-            }
-        }
-        return smallest;
-    }
-
-    private List<AABB> rendererBoxes() {
-        if (!data.isVisibleInTree() || EditorVisibility.isHiddenInTree(data)) {
-            return List.of();
-        }
-        List<AABB> boxes = new ArrayList<>();
-        RenderBox box = new RenderBox();
-        for (ESComponent component : data.components()) {
-            if (component.isActive() && RenderBounds.boxOf(component, box) && !box.isEmpty()) {
-                AABB aabb = new AABB(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
-                if (aabb.getXsize() > 1e-6 && aabb.getYsize() > 1e-6 && aabb.getZsize() > 1e-6) {
-                    boxes.add(aabb);
-                }
-            }
-        }
-        return boxes;
-    }
-
-    /**
-     * Selects this object and consumes the click, which stops it reaching whatever the ray continues into behind this
-     * gizmo: {@code ScenePicking} offers interactables nearest first and stops at the first that says yes, as
-     * {@link ISceneInteractable#onMouseClick} documents (LDLib2 does so since 2.2.38.6; before, every interactable
-     * heard every click and the last to act won).
-     *
-     * <p>Through the adapter that owns this proxy, which hands it to whoever owns the selection: in the prefab editor
-     * {@code ESEditor}, because the Hierarchy, the Inspector, the transport bar and the transform gizmo move together.
-     * Not {@code ESEditor.current()}: a proxy belongs to one document, so in a preview panel or with a second editor
-     * open the click landed in a window the author was not clicking in. Where nobody owns a selection the click is not
-     * taken, so the ray carries on to whatever is behind it.
-     */
-    @Override
-    public boolean onMouseClick(Ray mouseRay) {
-        // false: the shape above is already in scene space, so there is nothing to transform
-        if (clip(mouseRay, false) == null || adapter == null) {
-            return false;
-        }
-        // A gizmo hit is taken at once. A renderer's box is only a stand-in for the model, and the nearest face along
-        // the ray is usually a body's box round everything it carries, so a box hit passes when a gizmo or a smaller
-        // box is under the cursor too (a sword in a hand, a collider inside the body).
-        if (mouseRay.clip(gizmoShape(false)) == null && adapter.hasMoreSpecificHit(this, mouseRay)) {
-            return false;
-        }
-        return adapter.select(data);
     }
 }

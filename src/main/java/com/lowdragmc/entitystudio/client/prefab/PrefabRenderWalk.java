@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.List;
+import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Draws a prefab tree: walk it, and let every renderer component queue itself (design doc 17 §2).
@@ -32,6 +34,14 @@ public final class PrefabRenderWalk {
     private PrefabRenderWalk() {}
 
     public static void render(ESObject object, PrefabRenderContext context) {
+        render(object, context, null);
+    }
+
+    /**
+     * The same, telling {@code eachObject} about every object with components just before they are drawn: how the
+     * editor's picking tells one object's pixels from the next one's.
+     */
+    public static void render(ESObject object, PrefabRenderContext context, @Nullable Consumer<ESObject> eachObject) {
         // a rig is mostly bones, and a bone carries nothing to draw: skipping the branch is one
         // check, walking it is a call per joint per entity per frame
         if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
@@ -40,6 +50,27 @@ public final class PrefabRenderWalk {
         if (context.isHiddenInEditor(object)) {
             return;
         }
+        if (eachObject != null && !object.components().isEmpty()) {
+            eachObject.accept(object);
+        }
+        drawComponents(object, context);
+        List<ESObject> children = object.childObjects();
+        for (int i = 0; i < children.size(); i++) {
+            render(children.get(i), context, eachObject);
+        }
+    }
+
+    /** {@code object}'s own renderers and none of its children's, if the walk would reach it at all. */
+    public static void renderOwn(ESObject object, PrefabRenderContext context) {
+        for (ESObject at = object; at != null; at = at.parent()) {
+            if (!at.isEnabled() || !at.isVisible() || context.isHiddenInEditor(at)) {
+                return;
+            }
+        }
+        drawComponents(object, context);
+    }
+
+    private static void drawComponents(ESObject object, PrefabRenderContext context) {
         PerspectivePass pass = context.pass();
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
@@ -54,10 +85,6 @@ public final class PrefabRenderWalk {
                                     || RenderBounds.drawnInEditor(component, context.poseStack()))) {
                 ComponentDrawers.draw(component, context);
             }
-        }
-        List<ESObject> children = object.childObjects();
-        for (int i = 0; i < children.size(); i++) {
-            render(children.get(i), context);
         }
     }
 

@@ -1,0 +1,14 @@
+{
+  "vertex": "es:es_selection_outline",
+  "fragment": "es:es_selection_outline",
+  "samplers": [
+    { "name": "SelectionDepth" },
+    { "name": "SceneDepth" }
+  ],
+  "uniforms": [
+    { "name": "SceneProj", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },
+    { "name": "TexelSize", "type": "float", "count": 2, "values": [0.0, 0.0] },
+    { "name": "OutlineColor", "type": "float", "count": 3, "values": [1.0, 1.0, 1.0] },
+    { "name": "HasSceneDepth", "type": "float", "count": 1, "values": [0.0] }
+  ]
+}

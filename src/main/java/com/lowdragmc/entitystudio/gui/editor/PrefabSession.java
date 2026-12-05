@@ -119,7 +119,7 @@ public final class PrefabSession {
         sceneView.sceneEditor.topBar.addChild(play);
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
-        sceneView.adapter.setOnSelect(this::select);
+        sceneView.adapter.setOnPick(this::picked);
         sceneView.setFocus(ViewportNavigation.subtree(() -> selected != null ? selected : tree.root()));
         sceneView.adapter.setInspectorFocus(component ->
                 editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
@@ -217,6 +217,39 @@ public final class PrefabSession {
         sceneView.sceneEditor.setTransformGizmoTarget(
                 proxy == null ? null : proxy.data().transform());
         editor.inspectorView.inspect(new ESObjectInspector(object, proxy, this));
+    }
+
+    /**
+     * A click in the Scene (Unreal's {@code SCSEditorViewportClient::ProcessClick}): what is drawn under it is selected
+     * as a click on its Hierarchy row selects it, the row unfolded to and scrolled into view; a click on nothing clears
+     * the selection.
+     */
+    private void picked(@Nullable ESObject object) {
+        if (object == null) {
+            clearSelection();
+        } else {
+            hierarchyView.select(object);
+        }
+    }
+
+    /** Nothing selected: the Hierarchy's rows, the transform gizmo and the Inspector let go of this document's object. */
+    public void clearSelection() {
+        hierarchyView.clearSelection();
+        if (selected == null) {
+            return;
+        }
+        selected = null;
+        sceneView.adapter.setSelected(null);
+        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
+        // the tool the author chose stays for the next thing selected: losing its target sets it to none
+        TransformGizmo.Mode tool = gizmo.getMode();
+        sceneView.sceneEditor.setTransformGizmoTarget(null);
+        gizmo.setMode(tool);
+        ESObject root = tree.root();
+        if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                && (shown.object() == root || shown.object().isDescendantOf(root))) {
+            editor.inspectorView.clear();
+        }
     }
 
     /** The selection shown in the Inspector again; false when nothing is selected. */

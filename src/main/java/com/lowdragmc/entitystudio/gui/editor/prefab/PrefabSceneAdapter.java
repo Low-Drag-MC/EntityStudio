@@ -9,6 +9,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -24,6 +27,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -67,12 +71,24 @@ public class PrefabSceneAdapter {
 
     public PrefabSceneAdapter(SceneEditor sceneEditor) {
         this.sceneEditor = sceneEditor;
+        // captured on the editor, as SceneEditor captures it: a press on a transform handle is stopped there before
+        // it reaches the scene, and this has to see that press too
+        sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, this::onPress, true);
+        sceneEditor.scene.addEventListener(UIEvents.MOUSE_UP, this::onRelease);
+        sceneEditor.addEventListener(UIEvents.TICK, event -> deliverPick());
     }
 
     /** Points the scene at a prefab tree, replacing whatever was there. Null clears. */
     public void show(@Nullable PrefabInstance newTree) {
         ESObject newRoot = newTree == null ? null : newTree.root();
         this.tree = newTree;
+        pendingPick = null;
+        pendingFallback = null;
+        picked = false;
+        pickedObject = null;
+        if (newTree == null && selection != null) {
+            selection.close();
+        }
         // clear everything, as Photon's clearScene does: targeted removal missed objects registered through side
         // paths, leaving the old model rendering into the next project
         for (var sceneObject : new ArrayList<>(sceneEditor.getAllSceneObjects())) {
@@ -92,24 +108,26 @@ public class PrefabSceneAdapter {
     }
 
     /**
-     * Where a click in this viewport sends its selection. Null is the ordinary case: the preview panels build an
-     * adapter of their own and have no Hierarchy or Inspector to select into. Asking a static for "the editor"
-     * instead selected a preview rig's object into the prefab editor's panel, an object from a tree it does not own.
+     * Where a click in this viewport sends what it picked: an object, or null for a click on nothing. Null here is the
+     * ordinary case: the preview panels build an adapter of their own and have no Hierarchy or Inspector to select
+     * into, and a click there only turns the camera. Asking a static for "the editor" instead selected a preview rig's
+     * object into the prefab editor's panel, an object from a tree it does not own.
      */
     @Nullable
-    private Consumer<ESObject> onSelect;
+    private Consumer<@Nullable ESObject> onPick;
 
-    public void setOnSelect(@Nullable Consumer<ESObject> onSelect) {
-        this.onSelect = onSelect;
-    }
+    /** What picking and the outline draw with; there only while somebody owns a selection. */
+    @Nullable
+    private ViewportSelection selection;
 
-    /** Sends a click's object to whoever owns the selection. Answers whether anybody took it. */
-    boolean select(ESObject object) {
-        if (onSelect == null) {
-            return false;
+    public void setOnPick(@Nullable Consumer<@Nullable ESObject> onPick) {
+        this.onPick = onPick;
+        if (onPick != null && selection == null) {
+            selection = new ViewportSelection();
+        } else if (onPick == null && selection != null) {
+            selection.close();
+            selection = null;
         }
-        onSelect.accept(object);
-        return true;
     }
 
     /** Told by the editor when the Hierarchy selection moves. */
@@ -121,26 +139,172 @@ public class PrefabSceneAdapter {
         return selected == object;
     }
 
+    /** Whether {@code object}'s gizmos are drawn, and so clicked, as the one being edited. */
+    private boolean asSelected(ESObject object) {
+        return !selectionDriven || isSelected(object);
+    }
+
+    // ---- clicks ----
+
+    /** A press that moves more than this many GUI pixels before it is let go turned the camera, and picks nothing. */
+    private static final float CLICK_SLOP = 2f;
+
+    private boolean pressed;
+    private boolean pressedOnTool;
+    private float pressX;
+    private float pressY;
+
+    /** A click waiting for the next frame's pixels ({@link #pickIfAsked}). */
+    @Nullable
+    private Ray pendingPick;
+
+    /** That frame's answer, waiting for the UI tick ({@link #deliverPick}). */
+    private boolean picked;
+
+    @Nullable
+    private ESObject pickedObject;
+
+    /** The selected object, when its own gizmo is under a waiting click: what the click means if no pixel is. */
+    @Nullable
+    private ESObject pendingFallback;
+
+    private void onPress(UIEvent event) {
+        pressed = event.button == 0 && event.target == sceneEditor.scene && onPick != null;
+        if (!pressed) {
+            return;
+        }
+        pressX = event.x;
+        pressY = event.y;
+        // a handle of the transform gizmo takes the press itself and drags
+        TransformGizmo tool = sceneEditor.getTransformGizmo();
+        pressedOnTool = tool.isActive()
+                && sceneEditor
+                        .getMouseRay()
+                        .map(ray -> tool.pickHandle(ray) != null)
+                        .orElse(false);
+    }
+
     /**
-     * Whether a click that hit only {@code proxy}'s renderer box belongs to something else under the ray: another
-     * object's gizmo, or a smaller renderer box. The selected object's box counts as well, though it takes no clicks:
-     * a click on a selected sword inside its body's box then reaches nobody, and the selection stays on the sword.
-     * Its gizmos do not, as {@link ESObjectProxy#getCollisionShape} lets clicks through them.
+     * Selects on the release, as Unreal and Unity do, and only for a press that did not move: a left drag anywhere,
+     * the model included, turns the camera, and a handle of the transform gizmo is a drag of its own.
      */
-    boolean hasMoreSpecificHit(ESObjectProxy proxy, Ray ray) {
-        double own = proxy.smallestBoxHit(ray);
-        for (ESObjectProxy other : proxies.values()) {
-            if (other == proxy || EditorVisibility.isHidden(other.data())) {
+    private void onRelease(UIEvent event) {
+        if (event.button != 0 || !pressed) {
+            return;
+        }
+        pressed = false;
+        if (pressedOnTool
+                || event.target != sceneEditor.scene
+                || Math.abs(event.x - pressX) > CLICK_SLOP
+                || Math.abs(event.y - pressY) > CLICK_SLOP) {
+            return;
+        }
+        sceneEditor.getMouseRay().ifPresent(this::click);
+    }
+
+    /**
+     * A click that did not drag: another object's gizmo under it first, as gizmos are drawn over the meshes; then what
+     * is drawn under the cursor, found the next frame ({@link #pickIfAsked}); then the selected object's own gizmo,
+     * last because a collider's box round a sword in a hand would otherwise keep every click on the hand on the sword.
+     */
+    void click(Ray ray) {
+        if (onPick == null) {
+            return;
+        }
+        // a click supersedes one still waiting for its frame
+        picked = false;
+        pickedObject = null;
+        pendingPick = null;
+        ESObject gizmo = gizmoUnder(ray, false);
+        if (gizmo != null) {
+            pendingFallback = null;
+            onPick.accept(gizmo);
+            return;
+        }
+        pendingPick = ray;
+        pendingFallback = gizmoUnder(ray, true);
+    }
+
+    /**
+     * The object whose gizmo the ray reaches first, of those drawn ({@link ComponentGizmos#pickShape}): of the
+     * selected object, or of the others.
+     */
+    @Nullable
+    private ESObject gizmoUnder(Ray ray, boolean ofSelected) {
+        ESObject nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (ESObjectProxy proxy : proxies.values()) {
+            ESObject object = proxy.data();
+            if (isSelected(object) != ofSelected || EditorVisibility.isHiddenInTree(object)) {
                 continue;
             }
-            if (!isSelected(other.data()) && ray.clip(other.gizmoShape(false)) != null) {
-                return true;
-            }
-            if (other.smallestBoxHit(ray) < own) {
-                return true;
+            BlockHitResult hit = ray.clip(proxy.gizmoShape(asSelected(object)));
+            if (hit != null) {
+                double distance = hit.getLocation().distanceToSqr(ray.startPos().x, ray.startPos().y, ray.startPos().z);
+                if (distance < nearestDistance) {
+                    nearest = object;
+                    nearestDistance = distance;
+                }
             }
         }
-        return false;
+        return nearest;
+    }
+
+    /** Answers a click no gizmo took, from this frame's pixels. Called by the root proxy, after it has drawn. */
+    void pickIfAsked(MultiBufferSource buffers) {
+        Ray ray = pendingPick;
+        ESObject fallback = pendingFallback;
+        PrefabInstance tree = this.tree;
+        pendingPick = null;
+        pendingFallback = null;
+        if (ray == null
+                || selection == null
+                || tree == null
+                || !(buffers instanceof MultiBufferSource.BufferSource source)) {
+            return;
+        }
+        List<ESObject> roots = new ArrayList<>();
+        PrefabGroup group = tree.group();
+        if (group == null) {
+            roots.add(tree.root());
+        } else {
+            for (PrefabInstance each : group.trees()) {
+                if (!each.isDestroyed()) {
+                    roots.add(each.root());
+                }
+            }
+        }
+        ESObject drawn = selection.pick(ray, roots, this::shows, source);
+        pickedObject = drawn != null ? drawn : fallback;
+        picked = true;
+    }
+
+    /**
+     * Hands a frame's pick to its owner on the UI tick rather than in the draw that found it: what it sets off
+     * rebuilds panels, while the UI is being drawn.
+     */
+    private void deliverPick() {
+        if (!picked) {
+            return;
+        }
+        picked = false;
+        ESObject object = pickedObject;
+        pickedObject = null;
+        // gone from the document since: nothing to select, and not a click on nothing either
+        if (onPick != null && (object == null || shows(object))) {
+            onPick.accept(object);
+        }
+    }
+
+    /** The outline round the selected object's renderers, over the meshes and under every gizmo. */
+    void drawSelectionOutline(MultiBufferSource buffers) {
+        ESObject object = selected;
+        if (selection != null
+                && object != null
+                && shows(object)
+                && buffers instanceof MultiBufferSource.BufferSource source) {
+            selection.outline(object, source);
+        }
     }
 
     /** What the Hierarchy has selected in this viewport's document, or null. */
@@ -445,7 +609,7 @@ public class PrefabSceneAdapter {
                         poseStack,
                         buffers,
                         partialTicks,
-                        !selectionDriven || isSelected(object),
+                        asSelected(object),
                         chainFocus == null ? null : chainFocus.get(),
                         inspectorFocus));
         List<ESObject> children = object.childObjects();
