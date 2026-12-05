@@ -244,6 +244,47 @@ public final class MaterialParameterSmoothingGameTest {
         helper.succeed();
     }
 
+    /**
+     * With the renderer's Smooth Parameters off, a value set tick after tick shows as it is set; turned off while one is
+     * on its way, it is drawn where it was set from the next frame; turned back on, values move again from the second
+     * tick that sets them.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void withSmoothingOffEveryValueShowsAtOnce(GameTestHelper helper) {
+        ESCommonComponents.register();
+        Shaders.register(SHADER);
+        MeshRendererComponent renderer = new MeshRendererComponent();
+        MaterialData pass = material("smoothing");
+        FrameTime.install(() -> along);
+        try {
+            assertTrue(helper, "on unless turned off", renderer.smoothsParameters());
+            renderer.setSmoothParameters(false);
+            tick(() -> renderer.setScalarParameterValueOnMaterials(AMOUNT, 0.2f));
+            tick(() -> renderer.setScalarParameterValueOnMaterials(AMOUNT, 0.6f));
+            assertEq(helper, "off, set tick after tick, at once", 0.6f, amount(renderer, pass, 0.5f), 0f);
+            tick(() -> setThree(renderer, 0f));
+            tick(() -> setThree(renderer, 1f));
+            along = 0.5f;
+            MaterialData off = renderer.withParameterValues(pass);
+            assertFloats(helper, "a vector too", new float[] {1f, 1f, 1f}, off, OFFSET);
+            assertFloats(helper, "and a colour", new float[] {1f, 1f, 1f, 1f}, off, TINT);
+
+            renderer.setSmoothParameters(true);
+            tick(() -> renderer.setScalarParameterValueOnMaterials(AMOUNT, 0.2f));
+            assertEq(helper, "back on, the first tick's shows at once", 0.2f, amount(renderer, pass, 0f), 0f);
+            tick(() -> renderer.setScalarParameterValueOnMaterials(AMOUNT, 0.6f));
+            assertEq(helper, "and the second tick's moves", 0.4f, amount(renderer, pass, 0.5f), 1e-6f);
+            renderer.setSmoothParameters(false);
+            assertEq(helper, "turned off on its way, where it was set", 0.6f, amount(renderer, pass, 0.5f), 0f);
+        } finally {
+            FrameTime.install(null);
+            FrameTime.endTick();
+            along = 1f;
+        }
+        helper.succeed();
+    }
+
     /** Only the thread running the tick is in it: a server's thread, beside the client's, sets nothing that moves. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

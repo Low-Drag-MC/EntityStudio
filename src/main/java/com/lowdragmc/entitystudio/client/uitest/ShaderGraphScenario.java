@@ -108,7 +108,9 @@ import org.joml.Vector4f;
  *   <li><b>A graph lights itself, or does not</b>: by the level's light (Vertex Color's block mode) it darkens at
  *       midnight and a block's light brings it back; glowing (its colour mode) it stays as it is.</li>
  *   <li><b>A graph registered in code</b> is a shader, named as the editor's picker names it too.</li>
- *   <li><b>A script's parameter values reach a graph</b>: a scalar and a colour, each against the frame before.</li>
+ *   <li><b>A script's parameter values reach a graph</b>: a scalar and a colour, each against the frame before. Set
+ *       from the client's ticks, every frame draws the value between its ticks; with the renderer's smoothing off,
+ *       what its tick set. An object moved from the client's ticks is drawn between them too, on the screen.</li>
  *   <li><b>A glint lands on a graph's pass</b>. It tests depth EQUAL, so it lands only where the graph put its vertices
  *       exactly where the glint's program does: the same frame with and without it, the glint held still.</li>
  *   <li><b>A graph reading the scene reads what is behind it</b>: one minus the scene's colour, over a wall striped in
@@ -184,6 +186,8 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String AT_NIGHT = "es.shader_graph.at_night";
     private static final String LIGHT_BLOCKS = "es.shader_graph.light_blocks";
     private static final String RAMP = "es.shader_graph.ramp";
+    private static final String UNSMOOTHED = "es.shader_graph.unsmoothed";
+    private static final String GLIDE = "es.shader_graph.glide";
 
     private static final int WALL_HALF_WIDTH = 8;
     private static final int WALL_DEPTH = 3;
@@ -514,6 +518,8 @@ public class ShaderGraphScenario implements UIScenario {
                     return blue > SEEN && red < 100;
                 });
         betweenTicks(s);
+        withoutSmoothing(s);
+        objectBetweenTicks(s);
 
         // The glint scrolls with the wall clock; speed 0 holds its streak still, so the A/B reads the same every run.
         // A settle runs after the step it is handed to.
@@ -601,7 +607,12 @@ public class ShaderGraphScenario implements UIScenario {
         s.step("set the tinted sphere's brightness tick by tick", ctx -> {
                     MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
                     ctx.require("the props are on this side", renderer != null);
-                    Ramp ramp = ctx.put(RAMP, new Ramp(renderer, 0.5f));
+                    Ramp ramp = ctx.put(
+                            RAMP,
+                            new Ramp(
+                                    value -> renderer.setScalarParameterValueOnMaterials(BRIGHTNESS, value),
+                                    0.5f,
+                                    true));
                     for (int i = 0; i <= 20; i++) {
                         ramp.queued.add(0.1f + 0.04f * i);
                     }
@@ -618,17 +629,7 @@ public class ShaderGraphScenario implements UIScenario {
                 .timeoutMs(20_000)
                 .waitUntil("every frame drawn until it stops", ctx -> {
                     Ramp ramp = ctx.get(RAMP);
-                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
-                    if (renderer != null && renderer.materialForSlot(0) instanceof MaterialData material) {
-                        ramp.frames.add(new double[] {
-                            FrameTime.ticks(),
-                            FrameTime.partialTicks(),
-                            renderer.withParameterValues(material)
-                                    .param(BRIGHTNESS)
-                                    .asFloat(),
-                            pureBlue(EsUiTest.screenSnapshot())
-                        });
-                    }
+                    recordBrightness(ctx, ramp);
                     return ramp.done();
                 })
                 .check("set inside the client's ticks, every one", ctx -> {
@@ -691,13 +692,239 @@ public class ShaderGraphScenario implements UIScenario {
                 });
     }
 
+    /** One frame of a brightness ramp: its tick, how far into it, the value its material draws, the blue on screen. */
+    private static void recordBrightness(TestContext ctx, Ramp ramp) {
+        MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+        if (renderer != null && renderer.materialForSlot(0) instanceof MaterialData material) {
+            ramp.frames.add(new double[] {
+                FrameTime.ticks(),
+                FrameTime.partialTicks(),
+                renderer.withParameterValues(material).param(BRIGHTNESS).asFloat(),
+                pureBlue(EsUiTest.screenSnapshot())
+            });
+        }
+    }
+
     /**
-     * Sets the tinted sphere's brightness from the client's tick, one queued value a tick ({@code NaN} sets nothing that
-     * tick), and remembers what each tick set and what a frame in it should draw.
+     * The brightness set tick after tick again, two values in turn, with the renderer's Smooth Parameters off: every
+     * frame draws what its own tick set, in its material and on the screen, where a smoothed one would be between.
+     */
+    private static void withoutSmoothing(ScenarioBuilder s) {
+        s.teardown("stop setting the sphere's brightness unsmoothed", ctx -> {
+            Ramp ramp = ctx.get(UNSMOOTHED);
+            if (ramp != null) {
+                NeoForge.EVENT_BUS.unregister(ramp);
+            }
+            MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+            if (renderer != null) {
+                renderer.setSmoothParameters(true);
+            }
+        });
+        s.step("turn the tinted sphere's smoothing off, and set its brightness tick by tick", ctx -> {
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    ctx.require("the props are on this side", renderer != null);
+                    renderer.setSmoothParameters(false);
+                    Ramp ramp = ctx.put(
+                            UNSMOOTHED,
+                            new Ramp(
+                                    value -> renderer.setScalarParameterValueOnMaterials(BRIGHTNESS, value),
+                                    0.5f,
+                                    false));
+                    for (int i = 0; i < 16; i++) {
+                        ramp.queued.add(i % 2 == 0 ? 0.2f : 0.8f);
+                    }
+                    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, ramp);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("every frame drawn until it stops", ctx -> {
+                    Ramp ramp = ctx.get(UNSMOOTHED);
+                    recordBrightness(ctx, ramp);
+                    return ramp.done();
+                })
+                .check("every frame drew what its own tick set, none between", ctx -> {
+                    Ramp ramp = ctx.get(UNSMOOTHED);
+                    double worstValue = 0;
+                    double worstPixel = 0;
+                    int measured = 0;
+                    int wouldMove = 0;
+                    for (double[] frame : ramp.frames) {
+                        long tick = (long) frame[0];
+                        float along = (float) frame[1];
+                        float expected = ramp.expected(tick, along);
+                        worstValue = Math.max(worstValue, Math.abs(frame[2] - expected));
+                        if (frame[3] >= 0) {
+                            measured++;
+                            worstPixel = Math.max(worstPixel, Math.abs(frame[3] - expected * 255.0));
+                        }
+                        Float before = ramp.setAt.get(tick - 1);
+                        if (ramp.setAt.containsKey(tick) && before != null && along > 0.2f && along < 0.8f) {
+                            wouldMove++;
+                        }
+                    }
+                    ctx.log("set " + ramp.setAt.size() + ", frames " + ramp.frames.size() + ", measured on screen "
+                            + measured + "; mid-tick where a smoothed one would move " + wouldMove
+                            + "; worst off: value " + worstValue + ", pixel " + worstPixel);
+                    return !ramp.outsideTick
+                            && ramp.setAt.size() == 16
+                            && worstValue <= 1e-5
+                            && measured >= ramp.frames.size() * 9 / 10
+                            && worstPixel <= 3
+                            && wouldMove >= 5;
+                })
+                .step("smoothing back on, and its half brightness", ctx -> {
+                    NeoForge.EVENT_BUS.unregister(ctx.<Ramp>get(UNSMOOTHED));
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    renderer.setSmoothParameters(true);
+                    renderer.setScalarParameterValueOnMaterials(BRIGHTNESS, 0.5f);
+                });
+    }
+
+    /**
+     * The tinted sphere moved from the client's own ticks, as an Event Tick moves an object: across a little and back
+     * a step a tick, then three places each set in one tick alone. Every frame draws it, in its tree and on the screen,
+     * between where the tick it is in and the tick before it put it, by how far into the tick it is; one place set alone
+     * it is at at once. On the screen, the sphere's middle against where it should be is a straight line.
+     */
+    private static void objectBetweenTicks(ScenarioBuilder s) {
+        s.teardown("stop moving the tinted sphere", ctx -> {
+            Ramp glide = ctx.get(GLIDE);
+            if (glide != null) {
+                NeoForge.EVENT_BUS.unregister(glide);
+            }
+            MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+            if (renderer != null && renderer.owner() != null) {
+                renderer.owner().transform().localPosition(1f, 0.9f, 0f);
+            }
+        });
+        s.step("move the tinted sphere tick by tick", ctx -> {
+                    MeshRendererBase renderer = renderer(ctx, TINTED_SPHERE);
+                    ctx.require("the props are on this side", renderer != null && renderer.owner() != null);
+                    ESObject sphere = renderer.owner();
+                    // a fifth of a block either way: a gap's worth, so it never meets its neighbours
+                    Ramp glide = ctx.put(GLIDE, new Ramp(x -> sphere.transform().localPosition(x, 0.9f, 0f), 1f, true));
+                    for (int i = 0; i <= 10; i++) {
+                        glide.queued.add(1f - 0.02f * i);
+                    }
+                    for (int i = 1; i <= 20; i++) {
+                        glide.queued.add(0.8f + 0.02f * i);
+                    }
+                    for (int i = 1; i <= 10; i++) {
+                        glide.queued.add(1.2f - 0.02f * i);
+                    }
+                    for (float once : new float[] {0.85f, 1.15f, 1f}) {
+                        glide.queued.add(Float.NaN);
+                        glide.queued.add(Float.NaN);
+                        glide.queued.add(once);
+                    }
+                    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, glide);
+                })
+                .timeoutMs(20_000)
+                .waitUntil("every frame drawn until it stops", ctx -> {
+                    Ramp glide = ctx.get(GLIDE);
+                    ESObject sphere = renderer(ctx, TINTED_SPHERE).owner();
+                    glide.frames.add(new double[] {
+                        FrameTime.ticks(),
+                        FrameTime.partialTicks(),
+                        sphere.transform().localMatrix().m30(),
+                        blueMiddle(EsUiTest.screenSnapshot(), ctx.mc().getMainRenderTarget().width)
+                    });
+                    return glide.done();
+                })
+                .check("set inside the client's ticks, every one", ctx -> {
+                    Ramp glide = ctx.get(GLIDE);
+                    ctx.log("set " + glide.setAt.size() + ", outside a tick " + glide.outsideTick);
+                    return !glide.outsideTick && glide.setAt.size() == 44;
+                })
+                .check("every frame drew it, in its tree and on the screen, where it is between its ticks", ctx -> {
+                    Ramp glide = ctx.get(GLIDE);
+                    double worstPlace = 0;
+                    int between = 0;
+                    int alone = 0;
+                    // the sphere's middle on the screen against where it should be: a straight line, fitted
+                    double n = 0;
+                    double sumX = 0;
+                    double sumY = 0;
+                    double sumXX = 0;
+                    double sumXY = 0;
+                    for (double[] frame : glide.frames) {
+                        long tick = (long) frame[0];
+                        float expected = glide.expected(tick, (float) frame[1]);
+                        worstPlace = Math.max(worstPlace, Math.abs(frame[2] - expected));
+                        if (frame[3] >= 0) {
+                            n++;
+                            sumX += expected;
+                            sumY += frame[3];
+                            sumXX += (double) expected * expected;
+                            sumXY += expected * frame[3];
+                        }
+                        Float now = glide.setAt.get(tick);
+                        Float before = glide.setAt.get(tick - 1);
+                        if (now != null && before != null) {
+                            if (Math.min(Math.abs(expected - now), Math.abs(expected - before)) >= 0.004f) {
+                                between++;
+                            }
+                        } else if (now != null && tick > glide.rampEnd) {
+                            alone++;
+                        }
+                    }
+                    double slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+                    double offset = (sumY - slope * sumX) / n;
+                    double worstPixel = 0;
+                    // and against where it would be drawn were it not smoothed — at its tick's place all tick — which
+                    // the screen must be clearly further from: what tells drawing between ticks from not
+                    double worstSnapped = 0;
+                    for (double[] frame : glide.frames) {
+                        if (frame[3] >= 0) {
+                            double expected = glide.expected((long) frame[0], (float) frame[1]);
+                            double snapped = glide.expected((long) frame[0], 1f);
+                            worstPixel = Math.max(worstPixel, Math.abs(frame[3] - (offset + slope * expected)));
+                            worstSnapped = Math.max(worstSnapped, Math.abs(frame[3] - (offset + slope * snapped)));
+                        }
+                    }
+                    double travel = Math.abs(slope) * 0.4;
+                    ctx.log("frames " + glide.frames.size() + " over " + (glide.lastTick - glide.firstTick + 1)
+                            + " ticks, measured on screen " + (int) n + "; between two ticks' places " + between
+                            + ", in a tick that set one alone " + alone + "; worst off: place " + worstPlace
+                            + ", screen " + worstPixel + " px off a line crossing " + travel + " px, "
+                            + worstSnapped + " px off where unsmoothed would be");
+                    return worstPlace <= 1e-5
+                            && n >= glide.frames.size() * 9 / 10
+                            && travel >= 40
+                            && worstPixel <= 1.0
+                            && worstSnapped >= 2.0
+                            && between >= 5
+                            && alone >= 1;
+                })
+                .step("stop, and put it back", ctx -> {
+                    NeoForge.EVENT_BUS.unregister(ctx.<Ramp>get(GLIDE));
+                    renderer(ctx, TINTED_SPHERE).owner().transform().localPosition(1f, 0.9f, 0f);
+                });
+    }
+
+    /** Across the screen, where the middle of the pixels of nothing but blue is — the tinted sphere's — or -1. */
+    private static double blueMiddle(int[] screen, int width) {
+        long sum = 0;
+        int total = 0;
+        for (int i = 0; i < screen.length; i++) {
+            int abgr = screen[i];
+            if ((abgr & 0xFF) <= 8 && ((abgr >> 8) & 0xFF) <= 8 && ((abgr >> 16) & 0xFF) >= 12) {
+                sum += i % width;
+                total++;
+            }
+        }
+        return total < SEEN / 2 ? -1 : (double) sum / total;
+    }
+
+    /**
+     * Sets one number from the client's tick — the tinted sphere's brightness, or where it stands — one queued value a
+     * tick ({@code NaN} sets nothing that tick), and remembers what each tick set and what a frame in it should draw.
      */
     private static final class Ramp implements Consumer<ClientTickEvent.Post> {
-        private final MeshRendererBase renderer;
+        private final Consumer<Float> set;
         private final float initial;
+        /** Whether a value set tick after tick should be drawn between the ticks: the renderer's Smooth Parameters. */
+        private final boolean smooth;
+
         private final ArrayDeque<Float> queued = new ArrayDeque<>();
         private final Map<Long, Float> setAt = new HashMap<>();
         private final List<double[]> frames = new ArrayList<>();
@@ -708,9 +935,10 @@ public class ShaderGraphScenario implements UIScenario {
 
         private boolean outsideTick;
 
-        private Ramp(MeshRendererBase renderer, float initial) {
-            this.renderer = renderer;
+        private Ramp(Consumer<Float> set, float initial, boolean smooth) {
+            this.set = set;
             this.initial = initial;
+            this.smooth = smooth;
         }
 
         @Override
@@ -731,19 +959,19 @@ public class ShaderGraphScenario implements UIScenario {
                 return;
             }
             outsideTick |= FrameTime.tickInProgress() == FrameTime.NO_TICK;
-            renderer.setScalarParameterValueOnMaterials(BRIGHTNESS, next);
+            set.accept(next);
             setAt.put(tick, next);
         }
 
         /**
-         * What a frame {@code along} into {@code tick} should draw: between the two ticks' values when both set one, the
-         * tick's own when only it did, else the last one set before it.
+         * What a frame {@code along} into {@code tick} should draw: between the two ticks' values when both set one and
+         * it is smoothed, the tick's own when only it did or it is not, else the last one set before it.
          */
         private float expected(long tick, float along) {
             Float now = setAt.get(tick);
             if (now != null) {
                 Float before = setAt.get(tick - 1);
-                return before == null || !(along < 1f) ? now : before + (now - before) * along;
+                return before == null || !smooth || !(along < 1f) ? now : before + (now - before) * along;
             }
             float last = initial;
             long lastSet = Long.MIN_VALUE;

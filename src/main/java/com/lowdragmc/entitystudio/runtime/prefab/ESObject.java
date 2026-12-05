@@ -613,16 +613,23 @@ public class ESObject implements ESTarget, Destroyable {
                     mount);
             return false;
         }
-        Matrix4f world = new Matrix4f(transform.localToWorld());
-        String wasMount = attachMount;
-        String wasObject = attachObject;
-        setAttachment(mount, object);
-        if (attachStatus() == AttachStatus.LOOP) {
-            setAttachment(wasMount, wasObject);
-            return false;
+        // where the tick has it, kept against where the tick has the new parent: a frame's in-between place kept would
+        // stay off the server's copy after the move stopped
+        boolean asOfTick = ESTransform.beginAsOfTick();
+        try {
+            Matrix4f world = new Matrix4f(transform.localToWorld());
+            String wasMount = attachMount;
+            String wasObject = attachObject;
+            setAttachment(mount, object);
+            if (attachStatus() == AttachStatus.LOOP) {
+                setAttachment(wasMount, wasObject);
+                return false;
+            }
+            transform.settle(world, locationRule, rotationRule, scaleRule);
+            return true;
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
         }
-        transform.settle(world, locationRule, rotationRule, scaleRule);
-        return true;
     }
 
     /**
@@ -639,9 +646,14 @@ public class ESObject implements ESTarget, Destroyable {
         if (attachMount.isEmpty()) {
             return;
         }
-        Matrix4f world = new Matrix4f(transform.localToWorld());
-        setAttachment("", "");
-        transform.settle(world, kept(locationRule), kept(rotationRule), kept(scaleRule));
+        boolean asOfTick = ESTransform.beginAsOfTick();
+        try {
+            Matrix4f world = new Matrix4f(transform.localToWorld());
+            setAttachment("", "");
+            transform.settle(world, kept(locationRule), kept(rotationRule), kept(scaleRule));
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
+        }
     }
 
     private static AttachmentRule kept(@Nullable DetachmentRule rule) {
@@ -668,7 +680,15 @@ public class ESObject implements ESTarget, Destroyable {
      * {@link PrefabInstance#hostToWorld(Matrix4f, float, double, double, double)}.
      */
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
-        Matrix4f local = transform.localToWorld();
+        // asked as of the tick, the whole of it as of the tick: the body where its tick put it and a part between
+        // ticks is somewhere neither is drawn nor was
+        boolean asOfTick = !(partialTicks < 1f) && ESTransform.beginAsOfTick();
+        Matrix4f local;
+        try {
+            local = transform.localToWorld();
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
+        }
         PrefabInstance owner = tree;
         return owner == null
                 ? dest.set(local)
@@ -1123,7 +1143,16 @@ public class ESObject implements ESTarget, Destroyable {
             throw new IllegalStateException("'" + name + "' is part of a nested prefab ("
                     + prefabLink.instance().prefab() + ") and stays where that prefab put it");
         }
-        Matrix4f world = keepWorldTransform ? new Matrix4f(transform.localToWorld()) : null;
+        Matrix4f world = null;
+        if (keepWorldTransform) {
+            // kept where the tick has it, as an attachment keeps it
+            boolean asOfTick = ESTransform.beginAsOfTick();
+            try {
+                world = new Matrix4f(transform.localToWorld());
+            } finally {
+                ESTransform.endAsOfTick(asOfTick);
+            }
+        }
         ESObject wasUnder = parent;
         if (parent != null) {
             parent.children.remove(this);
@@ -1143,12 +1172,19 @@ public class ESObject implements ESTarget, Destroyable {
             // against the space the local TRS is expressed in, which for a mount is the joint's basis and not the new
             // parent's world: inverting the parent's world would bake the joint matrix into the local TRS, and the
             // mount branch would apply it a second time on the next frame
-            Matrix4f local =
-                    AffineInverse.invert(transform.parentSpace(new Matrix4f())).mul(world);
+            Matrix4f space = new Matrix4f();
+            boolean asOfTick = ESTransform.beginAsOfTick();
+            try {
+                transform.parentSpace(space);
+            } finally {
+                ESTransform.endAsOfTick(asOfTick);
+            }
+            Matrix4f local = AffineInverse.invert(space).mul(world);
             local.getTranslation(transform.localPosition());
             local.getScale(transform.localScale());
             Rotations.of(local, transform.localRotation()).normalize();
         }
+        transform.stopMoving();
         // last, once the parent chain, the shape counters and the transform have settled, so no component is told
         // anything about a half-reparented tree. Here rather than at the call sites: reparenting moves whole subtrees
         // between trees (or to none), and a path that forgot would leave them resolving assets against a library they

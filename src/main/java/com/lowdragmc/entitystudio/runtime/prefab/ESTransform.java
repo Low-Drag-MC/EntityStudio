@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import java.util.Arrays;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -121,13 +122,16 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     public void localPosition(float x, float y, float z) {
+        willSet(POSITION);
         localPosition.set(x, y, z);
+        wasSet(POSITION);
         owner.stateChanged();
     }
 
     /**
      * Moves this object within its parent — the Inspector's Position row. A bone an animation is driving takes
-     * the next pose over it.
+     * the next pose over it. Set tick after tick, the object is drawn moving smoothly from one tick's place to the
+     * next; set once, it is there at once.
      *
      * @param position where, in the parent's space
      */
@@ -135,19 +139,25 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ConfigSetter(field = "localPosition")
     @ScriptCallable(name = "setLocalPosition", keywords = "relative location")
     public void localPosition(Vector3f position) {
+        willSet(POSITION);
         localPosition.set(position);
+        wasSet(POSITION);
         owner.stateChanged();
     }
 
     @Override
     @ConfigSetter(field = "localRotation")
     public void localRotation(Quaternionf value) {
+        willSet(ROTATION);
         localRotation.set(value);
+        wasSet(ROTATION);
         owner.stateChanged();
     }
 
     public void localScale(float x, float y, float z) {
+        willSet(SCALE);
         localScale.set(x, y, z);
+        wasSet(SCALE);
         owner.stateChanged();
     }
 
@@ -155,7 +165,8 @@ public final class ESTransform implements ITransform, IConfigurable {
      * Scales this object within its parent — the Inspector's Scale row.
      *
      * <p>Local only: there is no Set World Scale. Get World Scale is the product of every parent's scale, which can be
-     * read but not written.
+     * read but not written. Set tick after tick, the scale is drawn changing smoothly from one tick's to the next; set
+     * once, it shows at once.
      *
      * @param scale the three factors
      * @implNote No world write because "set it to 2" could only be honoured by dividing the parents' product out, and
@@ -165,7 +176,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ConfigSetter(field = "localScale")
     @ScriptCallable(name = "setLocalScale", keywords = "relative scale 3d")
     public void localScale(Vector3f scale) {
+        willSet(SCALE);
         localScale.set(scale);
+        wasSet(SCALE);
         owner.stateChanged();
     }
 
@@ -181,13 +194,16 @@ public final class ESTransform implements ITransform, IConfigurable {
     }
 
     /**
-     * Turns this object within its parent, in degrees around Y, then X, then Z.
+     * Turns this object within its parent, in degrees around Y, then X, then Z. Set tick after tick, the object is
+     * drawn turning smoothly from one tick's rotation to the next, the short way round; set once, it is turned at once.
      *
      * @param rotation x pitch, y yaw, z roll — the Inspector's three
      */
     @ScriptCallable(name = "setLocalRotation", keywords = "relative rotation")
     public void setLocalRotationDegrees(Vector3f rotation) {
+        willSet(ROTATION);
         localRotation.set(fromDegrees(rotation));
+        wasSet(ROTATION);
         owner.stateChanged();
     }
 
@@ -290,6 +306,9 @@ public final class ESTransform implements ITransform, IConfigurable {
      * <p>A bone an animation is driving cannot be moved, and says so rather than appearing to work: the next pose
      * would overwrite it. Same rule as the editor's gizmo.
      *
+     * <p>Set tick after tick, the object is drawn moving smoothly from one tick's place to the next; set once, it is
+     * there at once.
+     *
      * @param position where, in the level
      * @return whether it was written — false on a driven bone
      * @implNote Unreal's {@code SetWorldLocation}, Unity's {@code transform.position}.
@@ -308,7 +327,8 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     /**
      * Turns this object to face a direction in the level. Refused on a bone an animation is driving, as Set World
-     * Position is.
+     * Position is. Set tick after tick, the object is drawn turning smoothly from one tick's rotation to the next, the
+     * short way round; set once, it is turned at once.
      *
      * @param rotation x pitch, y yaw, z roll in degrees, in the level — the three Get World Rotation answers
      * @return whether it was written — false on a driven bone
@@ -397,8 +417,31 @@ public final class ESTransform implements ITransform, IConfigurable {
 
     // ---- matrices ----
 
-    /** This object's own TRS as a matrix. Valid until the next call on this transform. */
+    /**
+     * This object's own TRS as a matrix. Valid until the next call on this transform.
+     *
+     * <p>Between client ticks, the TRS where the frame draws it: a part set in one tick and the tick before it too is
+     * drawn between the two, by how far the frame is into the tick ({@link FrameTime#partialTicks}), as an entity's
+     * position is drawn between its ticks. Inside a tick, on a server, and inside {@link #beginAsOfTick}, the TRS as
+     * it was set. So everything that asks during a frame — the drawing, a camera, an effect following the object, a
+     * pose's root — sees the same place, and everything a tick does, or a frame does as of the tick, sees where the tick
+     * put it.
+     *
+     * @implNote Unreal ticks on the frame, so a transform set every tick there is one set every frame and needs no
+     *     interpolating; ours are set at 20 Hz and drawn at the display's rate. The TRS fields stay what was set:
+     *     {@link #localPosition()} and the Inspector read them, never the drawn place.
+     */
     public Matrix4f localMatrix() {
+        Between between = this.between;
+        if (between != null && between.movingTick == FrameTime.ticks()) {
+            float along = FrameTime.tickInProgress() == FrameTime.NO_TICK
+                            && AS_OF_TICK.get()[0] == 0
+                    ? FrameTime.partialTicks()
+                    : 1f;
+            if (along < 1f) {
+                return between.drawn(this, along, localMatrix);
+            }
+        }
         return localMatrix.translationRotateScale(
                 localPosition.x,
                 localPosition.y,
@@ -497,6 +540,8 @@ public final class ESTransform implements ITransform, IConfigurable {
             case SNAP_TO_TARGET -> localScale.set(1f);
             default -> {}
         }
+        // hung from somewhere else, it is not on its way from where it hung before
+        stopMoving();
         owner.stateChanged();
     }
 
@@ -523,8 +568,17 @@ public final class ESTransform implements ITransform, IConfigurable {
      * object's world — see {@link ESObject#setParent} for what conflating the two costs.
      */
     public void setWorldPosition(float x, float y, float z) {
-        Vector3f local = AffineInverse.invert(parentSpace(new Matrix4f())).transformPosition(new Vector3f(x, y, z));
+        Matrix4f parent = new Matrix4f();
+        boolean asOfTick = beginAsOfTick();
+        try {
+            parentSpace(parent);
+        } finally {
+            endAsOfTick(asOfTick);
+        }
+        Vector3f local = AffineInverse.invert(parent).transformPosition(new Vector3f(x, y, z));
+        willSet(POSITION);
         localPosition.set(local);
+        wasSet(POSITION);
         owner.stateChanged();
     }
 
@@ -564,10 +618,162 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (isDrivenByPose()) {
             return;
         }
-        Quaternionf parent =
-                Rotations.of(parentSpace(new Matrix4f()), new Quaternionf()).normalize();
+        Matrix4f space = new Matrix4f();
+        boolean asOfTick = beginAsOfTick();
+        try {
+            parentSpace(space);
+        } finally {
+            endAsOfTick(asOfTick);
+        }
+        Quaternionf parent = Rotations.of(space, new Quaternionf()).normalize();
+        willSet(ROTATION);
         localRotation.set(parent.invert().mul(rotation));
+        wasSet(ROTATION);
         owner.stateChanged();
+    }
+
+    // ---- drawn between ticks ----
+
+    private static final int POSITION = 0;
+    private static final int ROTATION = 1;
+    private static final int SCALE = 2;
+
+    /**
+     * How the TRS was set tick after tick ({@link #localMatrix}), made the first time a setter runs inside a client
+     * tick: null on every transform no tick has moved, which is most of them — bones, an editor's, every server's.
+     */
+    @Nullable
+    private Between between;
+
+    /**
+     * Position, rotation and scale as they were set tick after tick, each on its own: a rotation set once while the
+     * position moves every tick turns at once. The rule is the material values' ({@code MeshRendererBase}): set in a
+     * client tick when the tick before set it too, a part moves from where that tick left it; set again in the same
+     * tick, it still moves from there, to the newer value; set anywhere else, or after a tick that left it alone, it
+     * does not move.
+     */
+    private static final class Between {
+
+        /** Per part: the client tick it was last set in, or {@link FrameTime#NO_TICK} when that was not in a tick. */
+        private final long[] tick = {FrameTime.NO_TICK, FrameTime.NO_TICK, FrameTime.NO_TICK};
+
+        /** Per part: whether the tick before its {@link #tick} set it too, which is what lets it move. */
+        private final boolean[] continued = new boolean[3];
+
+        /** Per part: whether the frames after its {@link #tick} draw it between where it was and where it is. */
+        private final boolean[] moving = new boolean[3];
+
+        /** The last client tick a part started moving in; nothing moves in the frames of any other. */
+        private long movingTick = FrameTime.NO_TICK;
+
+        /** What the tick before left each part at: what the frames after the tick move from. */
+        private final Vector3f fromPosition = new Vector3f();
+
+        private final Quaternionf fromRotation = new Quaternionf();
+        private final Vector3f fromScale = new Vector3f(1f);
+
+        /** Scratch for the drawn TRS, rewritten by every {@link #drawn}. */
+        private final Vector3f position = new Vector3f();
+
+        private final Quaternionf rotation = new Quaternionf();
+        private final Vector3f scale = new Vector3f();
+
+        private boolean movesNow(int part) {
+            return moving[part] && tick[part] == movingTick;
+        }
+
+        private Matrix4f drawn(ESTransform transform, float along, Matrix4f dest) {
+            Vector3f p = movesNow(POSITION)
+                    ? fromPosition.lerp(transform.localPosition, along, position)
+                    : transform.localPosition;
+            Quaternionf r = movesNow(ROTATION)
+                    ? fromRotation.slerp(transform.localRotation, along, rotation)
+                    : transform.localRotation;
+            Vector3f s = movesNow(SCALE) ? fromScale.lerp(transform.localScale, along, scale) : transform.localScale;
+            return dest.translationRotateScale(p.x, p.y, p.z, r.x, r.y, r.z, r.w, s.x, s.y, s.z);
+        }
+    }
+
+    /** Before a setter writes {@code part}: which tick it is set in, and what it moves from if it moves. */
+    private void willSet(int part) {
+        long tick = FrameTime.tickInProgress();
+        Between between = this.between;
+        if (between == null) {
+            if (tick == FrameTime.NO_TICK) {
+                return;
+            }
+            between = this.between = new Between();
+        }
+        if (tick == FrameTime.NO_TICK) {
+            between.continued[part] = false;
+        } else if (between.tick[part] == tick - 1) {
+            between.continued[part] = true;
+            switch (part) {
+                case POSITION -> between.fromPosition.set(localPosition);
+                case ROTATION -> between.fromRotation.set(localRotation);
+                default -> between.fromScale.set(localScale);
+            }
+        } else if (between.tick[part] != tick) {
+            between.continued[part] = false;
+        }
+        between.tick[part] = tick;
+    }
+
+    /** After a setter wrote {@code part}: whether the frames after this tick draw it moving. */
+    private void wasSet(int part) {
+        Between between = this.between;
+        if (between == null) {
+            return;
+        }
+        boolean moves = between.continued[part]
+                && switch (part) {
+                    case POSITION -> !between.fromPosition.equals(localPosition);
+                    case ROTATION -> !between.fromRotation.equals(localRotation);
+                    default -> !between.fromScale.equals(localScale);
+                };
+        between.moving[part] = moves;
+        if (moves) {
+            between.movingTick = between.tick[part];
+            anyMovingTick = between.movingTick;
+        }
+    }
+
+    /** The last client tick any transform started moving in: while it is not the current one, nothing is between. */
+    private static long anyMovingTick = FrameTime.NO_TICK;
+
+    /** How many {@link #beginAsOfTick} stretches this thread is in. */
+    private static final ThreadLocal<int[]> AS_OF_TICK = ThreadLocal.withInitial(() -> new int[1]);
+
+    /**
+     * Opens a stretch on this thread in which every transform answers where the tick put it, between ticks too: for
+     * what a frame does that is not drawing — a level place asked as of the tick, a place worked out to be written
+     * back, which a body at its tick and its parts between would get neither way right. Close it with
+     * {@link #endAsOfTick} and what this answered; stretches nest. Costs nothing while nothing moves.
+     *
+     * @return whether a stretch was opened, for {@link #endAsOfTick}
+     */
+    static boolean beginAsOfTick() {
+        if (anyMovingTick != FrameTime.ticks()) {
+            return false;
+        }
+        AS_OF_TICK.get()[0]++;
+        return true;
+    }
+
+    static void endAsOfTick(boolean begun) {
+        if (begun) {
+            AS_OF_TICK.get()[0]--;
+        }
+    }
+
+    /** Written by something that is not a move — a copy, a load, a new parent: drawn where it is from now on. */
+    void stopMoving() {
+        Between between = this.between;
+        if (between != null) {
+            Arrays.fill(between.tick, FrameTime.NO_TICK);
+            Arrays.fill(between.continued, false);
+            Arrays.fill(between.moving, false);
+        }
     }
 
     // ---- copying and serialization ----
@@ -576,6 +782,7 @@ public final class ESTransform implements ITransform, IConfigurable {
         localPosition.set(other.localPosition);
         localRotation.set(other.localRotation);
         localScale.set(other.localScale);
+        stopMoving();
         owner.stateChanged();
     }
 
@@ -605,6 +812,7 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (s.length == 3) {
             localScale.set(s[0], s[1], s[2]);
         }
+        stopMoving();
         owner.stateChanged();
     }
 

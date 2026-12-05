@@ -1368,6 +1368,8 @@
   "es.renderer.sort_mode.tips": "'distance' reorders this mesh's own triangles back to front before drawing, which is what a translucent model needs when its surfaces overlap each other — opaque and cutout are settled by the depth buffer and gain nothing. It costs an index buffer per copy and takes this renderer out of instanced batching.",
   "es.renderer.cast_shadow": "Cast Shadow",
   "es.renderer.cast_shadow.tips": "Whether this mesh casts a shadow, whatever its materials are; overlay materials never do. Only a shader pack draws shadows, so without one this changes nothing.",
+  "es.renderer.smooth_parameters": "Smooth Parameters",
+  "es.renderer.smooth_parameters.tips": "Whether a number set on the materials every tick is drawn moving smoothly from one tick's value to the next. Off, each value shows as it is set: for one that jumps, such as a fraction wrapping from 0.9 back to 0.1, which would otherwise sweep back across that tick.",
   "es.renderer.hidden_in_first_person": "Hidden In First Person",
   "es.renderer.hidden_in_first_person.tips": "Bones shrunk away while this mesh is seen from inside its own body, in first person — the head of a body drawn again for first person, which would otherwise fill the camera. Each takes the bones below it with it. Nothing changes in third person.",
   "es.renderer.cloth": "Cloth",

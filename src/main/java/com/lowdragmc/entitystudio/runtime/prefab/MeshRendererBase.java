@@ -80,6 +80,18 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptProperty(readOnly = true, getter = "castsShadow", category = "es_rendering")
     private boolean castShadow = true;
 
+    /**
+     * Whether a number set on the materials every tick is drawn moving smoothly from one tick's value to the next. Off,
+     * each value shows as it is set: for one that jumps, such as a fraction wrapping from 0.9 back to 0.1, which would
+     * otherwise sweep back across that tick.
+     *
+     * @implNote Ours, as the smoothing is ({@link #withParameterValues}): Unreal draws a value where its frame-rate
+     *     tick set it.
+     */
+    @Configurable(name = "es.renderer.smooth_parameters", tips = "es.renderer.smooth_parameters.tips")
+    @ScriptProperty(readOnly = true, getter = "smoothsParameters", category = "es_material")
+    private boolean smoothParameters = true;
+
     @Override
     public BoundsSettings boundsSettings() {
         return bounds;
@@ -585,7 +597,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * <p>A number set in one client tick and the tick before it too is drawn between the two, by how far the frame is
      * into the tick ({@link FrameTime#partialTicks}), as an entity's position is drawn between its ticks: the frames
      * after a tick start at what the tick before it left and reach what it set as the next tick begins. One set alone
-     * (the first, one after a pause, one set during a frame, a texture) is drawn as it is from the next frame on.
+     * (the first, one after a pause, one set during a frame, a texture) is drawn as it is from the next frame on, and
+     * so is every value while {@link #smoothParameters} is off.
      *
      * @implNote Unreal ticks on the frame, so a value set every tick there is a value set every frame and needs no
      *     interpolating; ours are set at 20 Hz and drawn at the display's rate. The values are interpolated, not the
@@ -597,7 +610,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         MaterialData settled = settledParameterValues(pass);
         long tick = FrameTime.ticks();
-        if (movingTick != tick) {
+        if (movingTick != tick || !smoothParameters) {
             return settled;
         }
         float along = FrameTime.partialTicks();
@@ -667,8 +680,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * Sets every scalar parameter of that name, on every material this renderer draws with: this renderer's alone, the
      * material assets untouched. A material whose shader has no float parameter of the name is left as it is. Set
      * tick after tick, the value is drawn moving smoothly from one tick's to the next; set once, it shows at once. A
-     * value that jumps back, such as a fraction wrapping from 0.9 to 0.1, sweeps back across that tick, so leave the
-     * wrapping to the shader.
+     * value that jumps back, such as a fraction wrapping from 0.9 to 0.1, sweeps back across that tick: leave the
+     * wrapping to the shader, or turn the renderer's Smooth Parameters off.
      *
      * @param parameterName  the parameter's name in the shader
      * @param parameterValue its value
@@ -776,7 +789,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return;
         }
         String key = MaterialParameterValue.kind(scalar, texture) + ":" + name;
-        long tick = texture == null ? FrameTime.tickInProgress() : FrameTime.NO_TICK;
+        long tick = texture == null && smoothParameters ? FrameTime.tickInProgress() : FrameTime.NO_TICK;
         MaterialParameterValue set = materialParameters.get(key);
         if (set == null) {
             set = new MaterialParameterValue(name, scalar, values, texture);
@@ -972,6 +985,22 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_rendering")
     public void setCastShadow(boolean newCastShadow) {
         castShadow = newCastShadow;
+    }
+
+    public boolean smoothsParameters() {
+        return smoothParameters;
+    }
+
+    /**
+     * Sets whether numbers set on the materials every tick are drawn moving smoothly between the ticks. Turned off,
+     * a value on its way shows where it was last set from the next frame on. A change on this renderer only: not sent
+     * to the other side.
+     *
+     * @param smooth whether to smooth them
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setSmoothParameters(boolean smooth) {
+        smoothParameters = smooth;
     }
 
     private List<String> overlayRefs(boolean slot, int slotIndex) {
