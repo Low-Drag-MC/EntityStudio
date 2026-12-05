@@ -234,12 +234,12 @@ public final class ShaderGraphGameTest {
     }
 
     /**
-     * What is behind a surface is there to read only once the opaque world is drawn: a graph that reads it must be
-     * translucent, and an opaque one says so rather than drawing black.
+     * A graph of any blend may read what is behind it, an opaque one too: whatever reads the scene is drawn after the
+     * particles, over a copy of the frame, so nothing about its blend leaves it nothing to read (doc 77 §8.7).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void readingTheSceneTakesATranslucentGraph(GameTestHelper helper) {
+    public static void anyBlendMayReadTheScene(GameTestHelper helper) {
         ESShaderGraph graph = emptyGraph();
         ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
         NodeModel screen = addNode(graph, ScreenPositionNode.class);
@@ -254,12 +254,13 @@ public final class ShaderGraphGameTest {
         graph.setSettings(settings(
                 RenderTypeGraph.Settings.BlendMode.OPAQUE, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
         GraphShader opaque = GraphShader.compile("es_test:refract_opaque", graph);
-        assertTrue(
+        assertTrue(helper, "an opaque one compiles", opaque.error() == null);
+        assertTrue(helper, "and asks for the scene", opaque.samplesScene());
+        assertEq(
                 helper,
-                "an opaque one is refused, with why",
-                opaque.error() != null
-                        && opaque.error().getContents() instanceof TranslatableContents contents
-                        && contents.getKey().equals("es.shader_graph.error.scene_on_opaque"));
+                "and stays opaque",
+                BlendMode.OPAQUE,
+                opaque.description().defaults().blend());
 
         graph.setSettings(settings(
                 RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,

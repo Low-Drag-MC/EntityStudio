@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.BuiltInUIs;
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -18,6 +20,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -56,6 +59,7 @@ public class WorldUIModesScenario implements UIScenario {
     private static final String BILLBOARD_FROM_ABOVE = "es.world_ui_modes.billboard_above";
     private static final String ONE_SIDED = "es.world_ui_modes.one_sided";
     private static final String BLEND_REFERENCE = "es.world_ui_modes.blend_reference";
+    private static final String BUILT_IN_FRAME = "es.world_ui_modes.built_in_frame";
     private static final String ORIGINAL_POSITION = "es.world_ui_modes.original_position";
     private static final String PANEL_PIXEL = "es.world_ui_modes.panel_pixel";
     private static final String FLAT_COLUMNS = "es.world_ui_modes.flat_columns";
@@ -269,6 +273,7 @@ public class WorldUIModesScenario implements UIScenario {
                 ui.setBlendMode(WorldUIBlendMode.TRANSPARENT);
             }
         });
+        material(s);
 
         // ---- a half-transparent element lands halfway, not a quarter of the way
         // ⚠️ The canvas stores colour already multiplied by its alpha, and it used to be blended as
@@ -458,6 +463,72 @@ public class WorldUIModesScenario implements UIScenario {
                 });
 
         WorldUIFixture.cleanUp(s);
+    }
+
+    /**
+     * With a material the panel is a mesh drawn with it: the built-in World UI material (unlit, the picture as its base
+     * colour) has to show what the built-in masked drawing shows, sampled the right way up — turned over, the label and
+     * the fill trade places and most of the panel differs — from this World UI's picture; and the tint has to reach it.
+     */
+    private static void material(ScenarioBuilder s) {
+        s.teardown("stop recording what the meshes draw with", ctx -> MeshDrawing.recordTextures(false));
+        s.step("draw it masked, the built-in way", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setBlendMode(WorldUIBlendMode.MASKED);
+                    }
+                })
+                .settleMs(800)
+                .step("photograph it", ctx -> {
+                    ctx.put(BUILT_IN_FRAME, EsUiTest.screenSnapshot());
+                    ctx.put(BLEND_REFERENCE, WorldUIPixels.countBarRed(ctx));
+                })
+                .step("draw it with the World UI material instead", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        MeshDrawing.recordTextures(true);
+                        ui.setMaterial(MaterialData.WORLD_UI);
+                    }
+                })
+                .settleMs(800)
+                .screenshot("world_ui_modes_material")
+                .check("drawn as a mesh with it, sampling this World UI's picture", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    List<ResourceLocation> passes = MeshDrawing.recordedPassesForMaterial(MaterialData.WORLD_UI);
+                    ResourceLocation picture = ui == null ? null : ui.renderTarget();
+                    ctx.log("passes " + passes + ", picture " + picture);
+                    return passes != null && passes.size() == 1 && picture != null && picture.equals(passes.get(0));
+                })
+                .check("and it shows what the built-in drawing showed", ctx -> {
+                    int reference = ctx.<Integer>get(BLEND_REFERENCE);
+                    int now = WorldUIPixels.countBarRed(ctx);
+                    int differing = EsUiTest.pixelsDiffering(EsUiTest.screenSnapshot(), ctx.get(BUILT_IN_FRAME), 24);
+                    ctx.log("bar pixels: built in " + reference + ", material " + now + "; pixels differing "
+                            + differing);
+                    double ratio = reference == 0 ? 0 : (double) now / reference;
+                    return ratio > 0.9 && ratio < 1.1 && differing < reference / 4;
+                })
+                .step("tint it green", ctx -> {
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setTintColorAndOpacity(new HDRColor(0f, 1f, 0f, 1f, 1f));
+                    }
+                })
+                .settleMs(400)
+                .check("the tint reaches the material: the red fill times green is black", ctx -> {
+                    int tinted = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels tinted green: " + tinted);
+                    return tinted < ctx.<Integer>get(BLEND_REFERENCE) / 20;
+                })
+                .step("back to the built-in drawing", ctx -> {
+                    MeshDrawing.recordTextures(false);
+                    WorldUIComponent ui = WorldUIFixture.component(ctx);
+                    if (ui != null) {
+                        ui.setMaterial("");
+                        ui.setTintColorAndOpacity(HDRColor.white());
+                        ui.setBlendMode(WorldUIBlendMode.TRANSPARENT);
+                    }
+                });
     }
 
     /**

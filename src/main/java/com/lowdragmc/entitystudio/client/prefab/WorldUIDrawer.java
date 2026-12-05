@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
@@ -10,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
@@ -34,6 +37,11 @@ import org.joml.Vector4f;
  * all of that keeps working, as for an editor in its own OS window. Unreal does the same for
  * {@code EWidgetSpace::World}: {@code FWidgetRenderer} into a {@code UTextureRenderTarget2D}, then a material on a
  * mesh.
+ *
+ * <p>Two ways to draw the quad. With no material, a vanilla render type through the text shader, which a shader pack
+ * draws as it draws a name tag. With one ({@link WorldUIComponent#resolvedMaterial()}), the geometry as a mesh
+ * ({@link WorldUIPanel}) drawn as a mesh renderer's section is, which samples the picture through the World UI texture
+ * source.
  *
  * <p>The camera comes from the model-view matrix, not the entity dispatcher.
  * {@code EntityRenderDispatcher.cameraOrientation()} and distance from the pose's origin (vanilla's name tag) are
@@ -85,10 +93,10 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         if (!hasSurface(component)) {
             return;
         }
-        // Not into a shader pack's shadow map: the pass re-runs entity rendering from the sun, so a health bar would
-        // cast a rectangle on the ground (turned to face the sun, since its orientation comes from the model-view),
-        // and every UI the player cannot see would count as seen and keep redrawing.
-        if (IrisCompat.isShadowPass()) {
+        // A shader pack's shadow pass re-runs entity rendering from the sun; a panel goes into it only when it casts.
+        // Drawn there, it counts as seen: its shadow is its picture's shape.
+        boolean shadowPass = IrisCompat.isShadowPass();
+        if (shadowPass && !component.castsShadow()) {
             return;
         }
         PoseStack poseStack = context.poseStack();
@@ -106,6 +114,31 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                     && !component.boundsSettings().drawnAt(distance, distance, Entity.getViewScale())) {
                 return;
             }
+            Quaternionf camera = shadowPass
+                    // the shadow pass's view is the sun's: turned to it, a billboard's shadow would be of a panel
+                    // nobody sees
+                    ? new Quaternionf(
+                            Minecraft.getInstance().gameRenderer.getMainCamera().rotation())
+                    : viewInverse.getNormalizedRotation(new Quaternionf());
+
+            if (!component.materialRef().isEmpty()) {
+                // drawn as a mesh is: the picture is the material's to sample (the World UI source), which is what
+                // counts it as seen; one that has not resolved draws as an unassigned slot does
+                applyFacing(component, poseStack, camera, shadowPass);
+                Mesh panel = WorldUIPanel.mesh(component, canvas(component));
+                if (panel != null) {
+                    MeshDrawing.drawWithMaterial(
+                            context,
+                            component,
+                            panel,
+                            component.resolvedMaterial(),
+                            new MaterialDrawContext(
+                                    VanillaDrawing.hostFor(component), owner, component.isEditorTree(), component),
+                            pass -> WorldUIPanel.tinted(component, pass),
+                            component.castsShadow());
+                }
+                return;
+            }
 
             // Only now, after the distance test, does the interface count as seen: otherwise a UI half a kilometre
             // away is still laid out and rendered off-screen every frame, and WorldUITickMode.AUTOMATIC ("while
@@ -119,7 +152,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                 return;
             }
 
-            applyFacing(component, poseStack, viewInverse);
+            applyFacing(component, poseStack, camera, shadowPass);
             VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture));
             emit(component, poseStack.last().pose(), consumer);
         } finally {
@@ -169,25 +202,39 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      * turned any other way than the picture is an outline of something else.
      */
     public static void applyFacing(WorldUIComponent component, PoseStack poseStack) {
-        applyFacing(component, poseStack, RenderSystem.getModelViewMatrix().invert(new Matrix4f()));
+        applyFacing(
+                component,
+                poseStack,
+                RenderSystem.getModelViewMatrix().invert(new Matrix4f()).getNormalizedRotation(new Quaternionf()),
+                false);
     }
 
-    private static void applyFacing(WorldUIComponent component, PoseStack poseStack, Matrix4f viewInverse) {
-        switch (component.facing()) {
-            case COMPONENT -> {
-                // Nothing to do but the flip below: the object's own basis is the answer.
+    /**
+     * @param camera     the camera's rotation in the pose's space, which a billboard turns to
+     * @param shadowPass whether the pose has a shader pack's shadow view in it ({@code IrisCompat.shadowModelView}),
+     *                   which a billboard is turned inside of, as it stands in the level
+     */
+    private static void applyFacing(
+            WorldUIComponent component, PoseStack poseStack, Quaternionf camera, boolean shadowPass) {
+        if (component.facing() != WorldUIFacing.COMPONENT) {
+            PoseStack.Pose last = poseStack.last();
+            Matrix4f view = shadowPass ? IrisCompat.shadowModelView(new Matrix4f()) : null;
+            if (view != null) {
+                last.pose().set(new Matrix4f(view).invert().mul(last.pose()));
             }
-            case BILLBOARD -> {
-                keepPositionAndScale(poseStack.last());
-                poseStack.mulPose(viewInverse.getNormalizedRotation(new Quaternionf()));
-            }
-            case BILLBOARD_Y -> {
-                keepPositionAndScale(poseStack.last());
+            keepPositionAndScale(last);
+            if (component.facing() == WorldUIFacing.BILLBOARD) {
+                poseStack.mulPose(camera);
+            } else {
                 // The camera's heading alone, from its right vector rather than its forward one: a camera pitches
                 // about its own right, so this stays defined looking straight down, where forward has no horizontal
                 // part left.
-                Vector3f right = viewInverse.transformDirection(new Vector3f(1f, 0f, 0f));
+                Vector3f right = camera.transform(new Vector3f(1f, 0f, 0f));
                 poseStack.mulPose(new Quaternionf().rotationY((float) Math.atan2(-right.z, right.x)));
+            }
+            if (view != null) {
+                last.pose().set(new Matrix4f(view).mul(last.pose()));
+                last.normal().set(new Matrix3f(view).mul(last.normal()));
             }
         }
         // One flip for all three: a canvas counts y downwards and every basis above has it up.

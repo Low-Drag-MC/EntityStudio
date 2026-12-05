@@ -79,12 +79,10 @@ public final class GraphShader {
                             stage.affinity() == StageAffinity.VERTEX_ONLY
                                     ? "es.shader_graph.stage.vertex"
                                     : "es.shader_graph.stage.fragment"));
-        } else if ((compiled.usesSceneColor() || compiled.usesSceneDepth())
-                && blendOf(compiled.settings()) == BlendMode.OPAQUE) {
-            // Unreal's rule: what is behind a surface is only there to sample once the opaque world is drawn, so only
-            // a translucent material may read it (doc 77 D7)
-            error = Component.translatable("es.shader_graph.error.scene_on_opaque");
         }
+        // Scene Color and Scene Depth on an opaque graph are no error, where Unreal refuses Scene Depth on one: a pass
+        // that reads the scene is drawn late over a copy of the frame whatever its blend (LatePass; one that does not
+        // blend once the opaque world is drawn), so there is something behind it to read (doc 77 §8.7)
         try {
             Map<String, String> uniforms = new HashMap<>();
             List<MaterialParam> params = params(graph, compiled, uniforms);

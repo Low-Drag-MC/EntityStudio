@@ -95,6 +95,8 @@ import org.joml.Vector4f;
  *       two colours, against the same frame without it. Black (nothing copied) or a stretched copy both miss.</li>
  *   <li><b>A graph reading the scene's depth reads the wall's</b>: its distance in blocks, as grey, against the distance
  *       from the camera to the wall.</li>
+ *   <li><b>And it shows through stained glass in front of it</b>: it does not blend, so it is drawn before the
+ *       translucent terrain, which is laid over it; drawn after, the glass's depth would hide it.</li>
  *   <li><b>A graph needing more textures than a draw binds</b> builds no program and says why.</li>
  *   <li><b>The render caches let go</b> (a model imported again): the graphs draw again with the programs they had.</li>
  *   <li><b>A graph registered again</b> under the same id is what its materials draw from then on.</li>
@@ -186,10 +188,11 @@ public class ShaderGraphScenario implements UIScenario {
         });
         takeBackWhatWasWritten(s);
         s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
-        s.teardownServer("take the wall and the stand down, and give the day its time back", sc -> {
+        s.teardownServer("take the walls and the stand down, and give the day its time back", sc -> {
             BlockPos origin = sc.get(ORIGIN);
             if (origin != null) {
                 wall(sc.level(), origin, true);
+                glass(sc.level(), origin, true);
             }
             removeStands(sc);
             Long time = sc.get(DAY_TIME);
@@ -418,6 +421,7 @@ public class ShaderGraphScenario implements UIScenario {
 
         seeThrough(s, "shader_graph_see_through");
         s.check("the one reading the depth reads the wall's", ShaderGraphScenario::readsTheWallsDepth);
+        throughGlass(s);
 
         s.settleMs(400)
                 .step("a script halves the tinted sphere's brightness", ctx -> renderer(ctx, TINTED_SPHERE)
@@ -539,6 +543,39 @@ public class ShaderGraphScenario implements UIScenario {
                     ctx.log("changed " + changed + ", of them one minus the scene " + inverted);
                     return changed > SEEN && inverted > changed * 0.9;
                 });
+    }
+
+    /**
+     * The sphere reading the scene, which does not blend, behind stained glass: drawn after the translucent terrain it
+     * would fail the depth test against the glass's depth and not be there at all; drawn before it, the glass is laid
+     * over it as over any opaque surface. Its colour through the glass is the glass's to decide, so only that it shows.
+     */
+    private static void throughGlass(ScenarioBuilder s) {
+        s.settleMs(1000)
+                .server(
+                        "a wall of stained glass between the camera and the props",
+                        sc -> glass(sc.level(), sc.get(ORIGIN), false))
+                .settleMs(400)
+                .step("hide the sphere reading the scene", ctx -> visible(ctx, SEE_THROUGH_SPHERE, false))
+                .step("photograph the glass without it", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
+                .settleMs(400)
+                .step("show it again", ctx -> visible(ctx, SEE_THROUGH_SPHERE, true))
+                .step("photograph it through the glass", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
+                .screenshot("shader_graph_see_through_glass")
+                .check("it shows through the glass in front of it", ctx -> {
+                    int[] without = ctx.get(WITHOUT);
+                    int[] with = ctx.get(WITH);
+                    int changed = 0;
+                    for (int i = 0; i < Math.min(with.length, without.length); i++) {
+                        if (distance(with[i], without[i]) > 24) {
+                            changed++;
+                        }
+                    }
+                    ctx.log("changed behind the glass " + changed);
+                    return changed > SEEN;
+                })
+                .settleMs(1000)
+                .server("the glass taken down", sc -> glass(sc.level(), sc.get(ORIGIN), true));
     }
 
     /**
@@ -674,7 +711,10 @@ public class ShaderGraphScenario implements UIScenario {
         return graph;
     }
 
-    /** One minus the scene's colour where the surface is, translucent as reading the scene requires (D7). */
+    /**
+     * One minus the scene's colour where the surface is. Opaque, writing depth: reading the scene takes no translucent
+     * blend (doc 77 §8.7), and the translucent case draws the same way but for its place in the queue.
+     */
     static ESShaderGraph seeThroughGraph() {
         ESShaderGraph graph = emptyGraph();
         NodeModel scene = addNode(graph, SceneColorNode.class);
@@ -682,10 +722,7 @@ public class ShaderGraphScenario implements UIScenario {
         wire(graph, inverse, "a", out(scene, "out"));
         wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(inverse, "out"));
         graph.setSettings(settings(
-                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,
-                RenderTypeGraph.Settings.DepthTest.LEQUAL,
-                false,
-                true));
+                RenderTypeGraph.Settings.BlendMode.OPAQUE, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
         return graph;
     }
 
@@ -814,6 +851,16 @@ public class ShaderGraphScenario implements UIScenario {
                     : ((dx & 1) == 0 ? Blocks.LIME_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
             for (int dy = -3; dy <= 5; dy++) {
                 level.setBlockAndUpdate(origin.offset(dx, dy, WALL_DEPTH), block);
+            }
+        }
+    }
+
+    /** A wall of stained glass two blocks before the props, between them and the camera; or air again. */
+    private static void glass(ServerLevel level, BlockPos origin, boolean remove) {
+        var block = (remove ? Blocks.AIR : Blocks.WHITE_STAINED_GLASS).defaultBlockState();
+        for (int dx = -WALL_HALF_WIDTH; dx <= WALL_HALF_WIDTH; dx++) {
+            for (int dy = -3; dy <= 5; dy++) {
+                level.setBlockAndUpdate(origin.offset(dx, dy, -2), block);
             }
         }
     }

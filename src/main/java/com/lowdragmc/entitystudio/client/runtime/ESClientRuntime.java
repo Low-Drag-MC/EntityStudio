@@ -281,6 +281,11 @@ public final class ESClientRuntime {
             LatePass.openLevel();
             return;
         }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+            // the passes reading the scene that do not blend, before anything translucent (doc 77 §8.7)
+            LatePass.flushBeforeTranslucent(event.getModelViewMatrix(), event.getProjectionMatrix());
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             // the passes drawn over the finished world: under a pack, after its deferred lighting, so what they draw
             // is not lit over again (doc 77 §3.4)

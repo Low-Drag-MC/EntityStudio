@@ -210,6 +210,9 @@ public final class WorldUINodesGameTest {
 
     private static final String SETTINGS_REF = "estest:world_ui_settings";
 
+    /** A material reference Set Material writes and Get Material reads back; nothing resolves it, nothing has to. */
+    private static final String PANEL_MATERIAL = "file(Panel.material)";
+
     /**
      * Begin Play: every setter, each with a value that is not the default — so a node that set
      * nothing, set the wrong field or dropped its constant on the way through the graph's NBT would
@@ -245,8 +248,26 @@ public final class WorldUINodesGameTest {
         GraphAuthoring.setInputConstant(tint, "value", new HDRColor(0f, 1f, 0f, 1f, 1f));
         NodeModel tickMode = set(model, tint, "tickMode", x);
         GraphAuthoring.setInputConstant(tickMode, "value", WorldUITickMode.DISABLED);
+        NodeModel castShadow = set(model, tickMode, "castShadow", x);
+        GraphAuthoring.setInputConstant(castShadow, "value", true);
+        NodeModel material = call(model, castShadow, "setMaterial", x);
+        GraphAuthoring.setInputConstant(material, "material", PANEL_MATERIAL);
 
-        last = tickMode;
+        last = material;
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addGetter(model, WorldUIComponent.class, "castShadow", new Vector2f(x[0], 200)),
+                "value",
+                "castShadow",
+                x);
+        last = read(
+                model,
+                last,
+                GraphAuthoring.addFunction(model, WorldUIComponent.class, "getMaterial", new Vector2f(x[0], 200)),
+                MemberNodes.RESULT,
+                "material",
+                x);
         last = read(
                 model,
                 last,
@@ -404,6 +425,10 @@ public final class WorldUINodesGameTest {
                 new HDRColor(0f, 1f, 0f, 1f, 1f),
                 ui.tintColorAndOpacity());
         assertEq(helper, "Set Tick Mode", WorldUITickMode.DISABLED, ui.tickMode());
+        assertEq(helper, "Set Cast Shadow", true, ui.castsShadow());
+        assertEq(helper, "Set Material", PANEL_MATERIAL, ui.materialRef());
+        assertEq(helper, "Get Cast Shadow", true, runner.variable("castShadow"));
+        assertEq(helper, "Get Material", PANEL_MATERIAL, runner.variable("material"));
 
         assertEq(helper, "Get Draw Width", 120, runner.variable("drawWidth"));
         assertEq(helper, "Get Draw Height", 30, runner.variable("drawHeight"));

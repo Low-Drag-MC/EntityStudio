@@ -32,8 +32,12 @@ import org.lwjgl.opengl.GL30;
  *       take (skinned with no room in the deformation pool): the pack draws the level with its own programs
  *       and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's depth,
  *       and laid over it ({@link IrisLateTarget});
- *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), drawn into
- *       the frame — Unreal's rule that the scene is there to sample once the opaque world is drawn.
+ *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
+ *       its blend, drawn into the frame once the rest of it is there to read: a section whose first such pass does
+ *       not blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the
+ *       translucent entity layers and the particles are drawn over it as over any opaque surface — drawn after them,
+ *       the depth water, stained glass and vanilla's translucent particles write would hide it where they stand in
+ *       front of it (doc 77 §8.7); the rest after the particles, reading all of it.
  * </ul>
  *
  * <p>What such a pass samples is a copy made before the first of them is drawn, never the target being drawn into. A
@@ -62,7 +66,8 @@ public final class LatePass {
             int packedOverlay,
             int sortedIndices,
             boolean instanced,
-            boolean overPack) {
+            boolean overPack,
+            boolean beforeTranslucent) {
 
         /**
          * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in
@@ -79,6 +84,9 @@ public final class LatePass {
             .thenComparingInt(draw -> draw.material().order());
 
     private static final List<QueuedDraw> QUEUE = new ArrayList<>();
+    /** The part of the queue {@link #flushBeforeTranslucent} draws, taken out of it. */
+    private static final List<QueuedDraw> BEFORE_TRANSLUCENT = new ArrayList<>();
+
     private static final SceneCopy SCENE_COLOR = new SceneCopy(false);
     private static final SceneCopy SCENE_DEPTH = new SceneCopy(true);
 
@@ -125,6 +133,15 @@ public final class LatePass {
     }
 
     /**
+     * Whether the passes a section queues from {@code first} on are drawn once the opaque world is, not after the
+     * particles: without a pack, in the level, when {@code first} does not blend. Asked of the first a section queues,
+     * so the passes after it follow it there, in order, whatever their own blend.
+     */
+    public static boolean drawsBeforeTranslucent(DrawMaterial first) {
+        return levelOpen && !viewportOpen && !first.blends() && !IrisCompat.isUsingShaderPack();
+    }
+
+    /**
      * Whether a section drawn with our programs whatever its materials are — skinned with no room in the deformation
      * pool — is drawn here: under a pack, while it draws the level, it has nowhere else to go.
      */
@@ -137,6 +154,7 @@ public final class LatePass {
      *
      * @param instanced whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
      * @param overPack  an overlay of ours over a pass the pack drew
+     * @param beforeTranslucent what {@link #drawsBeforeTranslucent} said of the first pass the section queued
      */
     public static void queue(
             MeshRenderData data,
@@ -149,7 +167,8 @@ public final class LatePass {
             int packedOverlay,
             int sortedIndices,
             boolean instanced,
-            boolean overPack) {
+            boolean overPack,
+            boolean beforeTranslucent) {
         QUEUE.add(new QueuedDraw(
                 data,
                 section,
@@ -162,7 +181,8 @@ public final class LatePass {
                 packedOverlay,
                 sortedIndices,
                 instanced && sortedIndices < 0,
-                overPack));
+                overPack,
+                beforeTranslucent));
     }
 
     /**
@@ -189,15 +209,44 @@ public final class LatePass {
         }
     }
 
+    /**
+     * Draws the sections queued to be drawn once the opaque world is ({@link #drawsBeforeTranslucent}): from the
+     * level's {@code AFTER_BLOCK_ENTITIES} stage, where vanilla has drawn its terrain's opaque layers and flushed its
+     * entities' and block entities' opaque buffers, and is yet to draw anything translucent. What they read is that.
+     */
+    public static void flushBeforeTranslucent(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
+        if (!levelOpen || QUEUE.isEmpty() || IrisCompat.isUsingShaderPack()) {
+            return;
+        }
+        int kept = 0;
+        for (int i = 0; i < QUEUE.size(); i++) {
+            QueuedDraw draw = QUEUE.get(i);
+            if (draw.beforeTranslucent()) {
+                BEFORE_TRANSLUCENT.add(draw);
+            } else {
+                QUEUE.set(kept++, draw);
+            }
+        }
+        QUEUE.subList(kept, QUEUE.size()).clear();
+        if (!BEFORE_TRANSLUCENT.isEmpty()) {
+            drawLevel(BEFORE_TRANSLUCENT, false, modelViewMatrix, projectionMatrix);
+        }
+    }
+
     /** Draws what was queued: from the level's {@code AFTER_PARTICLES} stage, with its camera. */
     public static void flush(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         levelOpen = false;
         if (QUEUE.isEmpty()) {
             return;
         }
-        boolean pack = IrisCompat.isUsingShaderPack();
+        drawLevel(QUEUE, IrisCompat.isUsingShaderPack(), modelViewMatrix, projectionMatrix);
+    }
+
+    /** Draws {@code queued} into the level's frame, or under a pack into the late target over it, and empties it. */
+    private static void drawLevel(
+            List<QueuedDraw> queued, boolean pack, Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         boolean samples = false;
-        for (QueuedDraw draw : QUEUE) {
+        for (QueuedDraw draw : queued) {
             samples |= draw.material().samplesScene();
         }
         int savedFbo = GlStateManager.getBoundFramebuffer();
@@ -213,7 +262,7 @@ public final class LatePass {
             size = target == null ? null : IrisLateTarget.drawSize(target);
             framebuffer = size == null || size[0] <= 0 || size[1] <= 0 ? 0 : IrisLateTarget.bind(target, size);
             if (framebuffer == 0) {
-                QUEUE.clear();
+                queued.clear();
                 restoreFramebuffer(savedFbo, savedViewport);
                 return;
             }
@@ -245,7 +294,7 @@ public final class LatePass {
         Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
         RenderSystem.setProjectionMatrix(new Matrix4f(projectionMatrix), VertexSorting.DISTANCE_TO_ORIGIN);
         try {
-            drawQueued(sceneColor, sceneDepth);
+            drawQueued(queued, sceneColor, sceneDepth);
         } finally {
             modelViewStack.popMatrix();
             RenderSystem.applyModelViewMatrix();
@@ -288,7 +337,7 @@ public final class LatePass {
             sceneDepth = depth == 0 ? 0 : SCENE_DEPTH.copy(savedFbo, depth);
         }
         try {
-            drawQueued(sceneColor, sceneDepth);
+            drawQueued(QUEUE, sceneColor, sceneDepth);
         } finally {
             restoreFramebuffer(savedFbo, savedViewport);
         }
@@ -313,13 +362,13 @@ public final class LatePass {
         return width == window.getWidth() && height == window.getHeight();
     }
 
-    private static void drawQueued(int sceneColor, int sceneDepth) {
+    private static void drawQueued(List<QueuedDraw> queued, int sceneColor, int sceneDepth) {
         SceneTextures.set(sceneColor, sceneDepth);
         flushing = true;
         try {
-            QUEUE.sort(ORDER);
+            queued.sort(ORDER);
             for (int phase = 0; phase <= 2; phase++) {
-                drawPhase(phase);
+                drawPhase(queued, phase);
                 if (phase == OVER_PACK) {
                     overPack = false;
                     RenderSystem.polygonOffset(0f, 0f);
@@ -332,11 +381,11 @@ public final class LatePass {
             RenderSystem.polygonOffset(0f, 0f);
             RenderSystem.disablePolygonOffset();
             SceneTextures.clear();
-            QUEUE.clear();
+            queued.clear();
         }
     }
 
-    private static void drawPhase(int phase) {
+    private static void drawPhase(List<QueuedDraw> queued, int phase) {
         overPack = phase == OVER_PACK;
         if (overPack) {
             // as vanilla draws a decal over the block under it
@@ -346,7 +395,7 @@ public final class LatePass {
         boolean canBatch = InstanceBatcher.isAvailable();
         PoseStack scratch = new PoseStack();
         int batched = 0;
-        for (QueuedDraw draw : QUEUE) {
+        for (QueuedDraw draw : queued) {
             if (draw.phase() != phase) {
                 continue;
             }
@@ -421,6 +470,7 @@ public final class LatePass {
     /** Forgets everything held: a logout, or a model imported again. */
     public static void releaseAll() {
         QUEUE.clear();
+        BEFORE_TRANSLUCENT.clear();
         levelOpen = false;
         viewportOpen = false;
         flushing = false;

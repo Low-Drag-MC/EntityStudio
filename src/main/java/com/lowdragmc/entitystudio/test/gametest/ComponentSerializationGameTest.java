@@ -652,6 +652,9 @@ public final class ComponentSerializationGameTest {
         // floats a byte cannot hold, and an intensity: the colour is kept as written, not quantised (doc 49)
         ui.setTintColorAndOpacity(new HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f));
         ui.setBackgroundColor(new HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f));
+        assertTrue(helper, "a panel casts no shadow until asked", !ui.castsShadow());
+        ui.setCastShadow(true);
+        ui.setMaterial("file(Panel.material)");
 
         WorldUIComponent reloaded = (WorldUIComponent) roundTrip(helper, ui);
         assertEq(helper, "template", "file(Plate.ui)", reloaded.template().ref());
@@ -673,6 +676,8 @@ public final class ComponentSerializationGameTest {
         assertEq(helper, "cylinder arc", 90f, ((WorldUIGeometry.Cylinder) reloaded.geometry()).arcAngle(), 1e-6f);
         assertEq(helper, "tint", new HDRColor(0.3f, 0.6f, 0.123f, 0.5f, 2f), reloaded.tintColorAndOpacity());
         assertEq(helper, "background", new HDRColor(0.0625f, 0.125f, 0.1875f, 0.25f, 1f), reloaded.backgroundColor());
+        assertTrue(helper, "cast shadow", reloaded.castsShadow());
+        assertEq(helper, "material", "file(Panel.material)", reloaded.materialRef());
         helper.succeed();
     }
 

@@ -42,8 +42,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -215,6 +217,8 @@ public final class MeshDrawing {
         if (recording != null && host != null) {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
+        UnaryOperator<MaterialData> values = renderer::withParameterValues;
+        boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
         for (int s = 0; s < mesh.submeshCount(); s++) {
             if (s == simulatedOnly) {
                 continue;
@@ -228,29 +232,14 @@ public final class MeshDrawing {
                 }
                 continue;
             }
-            MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             Material slotMaterial = renderer.materialForSlot(submesh.materialSlot());
-            List<DrawMaterial> passes =
-                    passes(renderer, slotMaterial, submesh.materialSlot(), materialContext, overlays);
-            if (recording != null) {
-                String key = slotMaterial == null ? "" : slotMaterial.name();
-                List<ResourceLocation> textures = new ArrayList<>(passes.size());
-                for (DrawMaterial pass : passes) {
-                    textures.add(pass.texture());
-                }
-                passesByMaterial.put(key, textures);
-                if (!passes.isEmpty()) {
-                    DrawMaterial first = passes.get(0);
-                    recording.put(key, first.texture());
-                    tintsByMaterial.put(key, new float[] {first.r(), first.g(), first.b(), first.a()});
-                }
-                if (host != null && !passes.isEmpty()) {
-                    recordingByEntity
-                            .computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
-                            .put(key, passes.get(0).texture());
-                    passesByEntity.get(host.getId()).add(textures);
-                }
-            }
+            List<DrawMaterial> passes = passes(
+                    slotMaterial,
+                    overlays ? renderer.overlaysForSlot(submesh.materialSlot()) : List.of(),
+                    values,
+                    materialContext,
+                    overlays);
+            record(host, slotMaterial, passes);
             if (passes.isEmpty()) {
                 if (skinnedRenderer != null && skinnedRenderer.fallbackWhenHidden() && materialContext.preview()) {
                     passes = List.of(DrawMaterial.of(CLOTH_PREVIEW_FALLBACK, false, null, materialContext, 0));
@@ -262,158 +251,134 @@ public final class MeshDrawing {
                 tellsCloth = false;
                 worn.noteDrawn();
             }
+            drawSection(
+                    context,
+                    renderer,
+                    mesh,
+                    gpuMesh,
+                    s,
+                    passes,
+                    pose,
+                    palette,
+                    deformSlot,
+                    cloth,
+                    morphed,
+                    instanced,
+                    sortedIndices);
+        }
+        poseStack.popPose();
+    }
 
-            // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
-            // a fixed eye), rigid geometry drawn at the subject's transform while the character around it deforms.
-            boolean skinned = palette != null && submesh.isSkinned();
-            // So it keeps the rigid path even inside a deformed mesh. The compute pass did write its vertices (the
-            // skin stream pins an unweighted vertex to joint 0), but drawing them would move a prop by the root bone.
-            DeformPool.Slot sectionSlot = skinned ? deformSlot : null;
-            SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
-            RenderPath path = sectionSlot != null
-                    ? RenderPath.COMPUTE_DEFORMED
-                    : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
-            // A cloth's section with no room in the pool, or no compute stage, has only the CPU to blend it on: the
-            // vertex shader skins and knows nothing of the cloth.
-            boolean clothSection = cloth != null && skinned && s == cloth.renderSubmesh();
-            boolean cpuOnly = clothSection && sectionSlot == null;
-            if (clothSection) {
-                RenderPaths.countCloth(!cpuOnly);
+    /**
+     * Draws geometry no renderer holds with one material, at the pose stack's top — a World UI's panel. Every section
+     * goes as a renderer's rigid section does, so the material is drawn the way it is on a mesh: lit, under a shader
+     * pack, after the particles, into a shadow.
+     *
+     * @param owner  what the geometry is drawn for, which a pack's batch keeps its posed vertices against
+     * @param values the material of each pass as it is to be drawn
+     */
+    public static void drawWithMaterial(
+            PrefabRenderContext context,
+            Object owner,
+            Mesh mesh,
+            @Nullable Material material,
+            MaterialDrawContext materialContext,
+            UnaryOperator<MaterialData> values,
+            boolean castsShadow) {
+        boolean shadowPass = IrisCompat.isShadowPass();
+        if (!castsShadow && shadowPass) {
+            return;
+        }
+        MeshRenderData gpuMesh = MeshRenderCache.get(mesh);
+        PoseStack.Pose pose = context.poseStack().last();
+        for (int s = 0; s < mesh.submeshCount(); s++) {
+            List<DrawMaterial> passes = passes(material, List.of(), values, materialContext, !shadowPass);
+            record(null, material, passes);
+            if (!passes.isEmpty()) {
+                drawSection(context, owner, mesh, gpuMesh, s, passes, pose, null, null, null, false, false, -1);
             }
-            // A morphed subject draws its own copy of the vertices, deformed on the CPU, the one case where the mesh's
-            // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
-            // an instanced draw or a pack's batch.
-            boolean onTheGpu = gpuMesh != null && !cpuOnly;
-            boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
-            if (onTheGpu && LatePass.takes(passes.get(0))) {
-                // the whole section after the particles, its overlays with it in order, so each lands on the pass
-                // under it (doc 77 §3.4)
-                StudioProfiler.beginSubmit();
-                if (sectionSlot != null) {
-                    DeformScheduler.runQueuedWork();
-                }
-                boolean shadowPass = IrisCompat.isShadowPass();
-                for (DrawMaterial pass : passes) {
-                    if (!shadowPass) {
-                        LatePass.queue(
-                                gpuMesh,
-                                section,
-                                sectionPalette,
-                                sectionSlot,
-                                pose,
-                                pass,
-                                context.packedLight(),
-                                MeshDrawCall.defaultOverlay(),
-                                sortedIndices,
-                                instanced,
-                                false);
-                    } else if (pass.castsShadow()) {
-                        // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
-                        // what ours would draw undistorted
-                        IrisDrawCall.draw(
-                                mesh,
-                                gpuMesh,
-                                section,
-                                skinned,
-                                sectionSlot,
-                                pose,
-                                pass,
-                                context.packedLight(),
-                                MeshDrawCall.defaultOverlay(),
-                                sortedIndices);
-                    }
-                }
-                StudioProfiler.endSubmit();
-                // only its shadow is the pack's
-                RenderPaths.count(shadowPass ? RenderPath.SHADER_PACK : path);
-                continue;
+        }
+    }
+
+    /** What a scenario reads of one section's passes ({@link #recordTextures}); nothing while nothing records. */
+    private static void record(@Nullable Entity host, @Nullable Material slotMaterial, List<DrawMaterial> passes) {
+        if (recording == null) {
+            return;
+        }
+        String key = slotMaterial == null ? "" : slotMaterial.name();
+        List<ResourceLocation> textures = new ArrayList<>(passes.size());
+        for (DrawMaterial pass : passes) {
+            textures.add(pass.texture());
+        }
+        passesByMaterial.put(key, textures);
+        if (!passes.isEmpty()) {
+            DrawMaterial first = passes.get(0);
+            recording.put(key, first.texture());
+            tintsByMaterial.put(key, new float[] {first.r(), first.g(), first.b(), first.a()});
+        }
+        if (host != null && !passes.isEmpty()) {
+            recordingByEntity
+                    .computeIfAbsent(host.getId(), id -> new LinkedHashMap<>())
+                    .put(key, passes.get(0).texture());
+            passesByEntity.get(host.getId()).add(textures);
+        }
+    }
+
+    /**
+     * Draws one section's passes by the first path that can take them: after the particles, in a pack's batch, through
+     * a pack's program, by our programs after the pack, instanced, one draw, or on the CPU.
+     *
+     * @param owner     what the section is drawn for: the renderer, which a pack's batch keeps a subject against
+     * @param instanced whether the section may join an instanced draw
+     */
+    private static void drawSection(
+            PrefabRenderContext context,
+            Object owner,
+            Mesh mesh,
+            @Nullable MeshRenderData gpuMesh,
+            int s,
+            List<DrawMaterial> passes,
+            PoseStack.Pose pose,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot deformSlot,
+            @Nullable ClothInstance cloth,
+            boolean morphed,
+            boolean instanced,
+            int sortedIndices) {
+        SubMesh submesh = mesh.submesh(s);
+        MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
+        // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
+        // a fixed eye), rigid geometry drawn at the subject's transform while the character around it deforms.
+        boolean skinned = palette != null && submesh.isSkinned();
+        // So it keeps the rigid path even inside a deformed mesh. The compute pass did write its vertices (the
+        // skin stream pins an unweighted vertex to joint 0), but drawing them would move a prop by the root bone.
+        DeformPool.Slot sectionSlot = skinned ? deformSlot : null;
+        SkinPalette sectionPalette = sectionSlot != null ? null : skinned ? palette : null;
+        RenderPath path = sectionSlot != null
+                ? RenderPath.COMPUTE_DEFORMED
+                : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
+        // A cloth's section with no room in the pool, or no compute stage, has only the CPU to blend it on: the
+        // vertex shader skins and knows nothing of the cloth.
+        boolean clothSection = cloth != null && skinned && s == cloth.renderSubmesh();
+        boolean cpuOnly = clothSection && sectionSlot == null;
+        if (clothSection) {
+            RenderPaths.countCloth(!cpuOnly);
+        }
+        // A morphed subject draws its own copy of the vertices, deformed on the CPU, the one case where the mesh's
+        // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
+        // an instanced draw or a pack's batch.
+        boolean onTheGpu = gpuMesh != null && !cpuOnly;
+        if (onTheGpu && LatePass.takes(passes.get(0))) {
+            // the whole section after the particles, its overlays with it in order, so each lands on the pass
+            // under it (doc 77 §3.4)
+            StudioProfiler.beginSubmit();
+            if (sectionSlot != null) {
+                DeformScheduler.runQueuedWork();
             }
-            if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
-                passes = queueLateOverlays(
-                        passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices, instanced);
-            }
-            // Before the instanced branch, and that order is the decision: a pack's entity program has no
-            // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
-            // would silently win. A pass of our own left here outside the shadow pass (the hands', a screen's: drawn
-            // after the late pass's window) is drawn our way, the section's other passes with it; in the shadow pass
-            // the pack's shadow program casts it.
-            boolean ownPass = false;
+            boolean shadowPass = IrisCompat.isShadowPass();
+            boolean beforeTranslucent = LatePass.drawsBeforeTranslucent(passes.get(0));
             for (DrawMaterial pass : passes) {
-                ownPass |= pass.ownUnderPack();
-            }
-            if (onTheGpu && IrisCompat.isUsingShaderPack() && (!ownPass || IrisCompat.isShadowPass())) {
-                // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
-                StudioProfiler.beginSubmit();
-                boolean batched = sortedIndices < 0
-                        && !morphed
-                        && IrisBatch.queue(
-                                renderer,
-                                mesh,
-                                gpuMesh,
-                                section,
-                                deformSlot,
-                                palette != null && mesh.isSkinned(),
-                                pose,
-                                passes,
-                                context.packedLight(),
-                                MeshDrawCall.defaultOverlay(),
-                                context.bufferSource());
-                StudioProfiler.endSubmit();
-                if (batched) {
-                    RenderPaths.count(RenderPath.SHADER_PACK);
-                    continue;
-                }
-                StudioProfiler.beginSubmit();
-                if (sectionSlot != null) {
-                    // the pack draws from the pool, so the dispatch has to have happened (a latency fix, as below)
-                    DeformScheduler.runQueuedWork();
-                }
-                boolean shaded = IrisDrawCall.draw(
-                        mesh,
-                        gpuMesh,
-                        section,
-                        skinned,
-                        sectionSlot,
-                        pose,
-                        passes.get(0),
-                        context.packedLight(),
-                        MeshDrawCall.defaultOverlay(),
-                        sortedIndices);
-                // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
-                // half a section. A pass the pack has no program for is left out rather than drawn our way on top
-                for (int p = 1; shaded && p < passes.size(); p++) {
-                    if (IrisDrawCall.draw(
-                            mesh,
-                            gpuMesh,
-                            section,
-                            skinned,
-                            sectionSlot,
-                            pose,
-                            passes.get(p),
-                            context.packedLight(),
-                            MeshDrawCall.defaultOverlay(),
-                            sortedIndices)) {
-                        RenderPaths.countDrawCall();
-                    }
-                }
-                StudioProfiler.endSubmit();
-                if (shaded) {
-                    StudioProfiler.countDraw();
-                    RenderPaths.count(RenderPath.SHADER_PACK);
-                    RenderPaths.countDrawCall();
-                    continue;
-                }
-                // fell through on purpose: false means this subject cannot go through the pack's program, so ours
-                // draw it, as below
-            }
-            if (onTheGpu && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
-                // what the pack's programs cannot take (skinned with no room in the pool) is drawn by ours after the
-                // pack, as a pass of ours is
-                StudioProfiler.beginSubmit();
-                if (sectionSlot != null) {
-                    DeformScheduler.runQueuedWork();
-                }
-                for (DrawMaterial pass : passes) {
+                if (!shadowPass) {
                     LatePass.queue(
                             gpuMesh,
                             section,
@@ -425,116 +390,235 @@ public final class MeshDrawing {
                             MeshDrawCall.defaultOverlay(),
                             sortedIndices,
                             instanced,
-                            false);
-                }
-                StudioProfiler.endSubmit();
-                RenderPaths.count(path);
-                continue;
-            }
-            if (onTheGpu && instanced && InstanceBatcher.isAvailable()) {
-                // instanced path: queue it, and the whole crowd goes out in one call per group at
-                // the end of the entity pass — pass by pass, so every overlay lands on its base
-                StudioProfiler.beginSubmit();
-                for (DrawMaterial pass : passes) {
-                    InstanceBatcher.enqueue(
+                            false,
+                            beforeTranslucent);
+                } else if (pass.castsShadow()) {
+                    // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
+                    // what ours would draw undistorted
+                    IrisDrawCall.draw(
+                            mesh,
                             gpuMesh,
                             section,
-                            pass,
-                            pose.pose(),
-                            sectionPalette,
+                            skinned,
                             sectionSlot,
+                            pose,
+                            pass,
                             context.packedLight(),
-                            MeshDrawCall.defaultOverlay());
+                            MeshDrawCall.defaultOverlay(),
+                            sortedIndices);
                 }
-                StudioProfiler.endSubmit();
-                // counted here though the draw happens at the flush: the batcher counts calls, not sections
-                RenderPaths.count(path);
-                continue;
             }
-            if (gpuMesh != null && !cpuOnly) {
-                StudioProfiler.beginSubmit();
-                if (sectionSlot != null) {
-                    // This subject's deformation runs now, with its barrier, because a GUI draw is not inside the
-                    // frame's batched flush. A latency fix, not the only flush: the level still renders behind an open
-                    // screen, so the world's AFTER_ENTITIES handler flushes what the viewport queued, a frame later.
-                    // Without this the preview would draw last frame's pose (and, on the very first frame, a stretch of
-                    // pool nobody had written yet).
-                    DeformScheduler.runQueuedWork();
+            StudioProfiler.endSubmit();
+            // only its shadow is the pack's
+            RenderPaths.count(shadowPass ? RenderPath.SHADER_PACK : path);
+            return;
+        }
+        if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
+            passes = queueLateOverlays(
+                    passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices, instanced);
+        }
+        // Before the instanced branch, and that order is the decision: a pack's entity program has no
+        // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
+        // would silently win. A pass of our own left here outside the shadow pass (the hands', a screen's: drawn
+        // after the late pass's window) is drawn our way, the section's other passes with it; in the shadow pass
+        // the pack's shadow program casts it.
+        boolean ownPass = false;
+        for (DrawMaterial pass : passes) {
+            ownPass |= pass.ownUnderPack();
+        }
+        if (onTheGpu && IrisCompat.isUsingShaderPack() && (!ownPass || IrisCompat.isShadowPass())) {
+            // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
+            StudioProfiler.beginSubmit();
+            boolean batched = sortedIndices < 0
+                    && !morphed
+                    && IrisBatch.queue(
+                            owner,
+                            mesh,
+                            gpuMesh,
+                            section,
+                            deformSlot,
+                            palette != null && mesh.isSkinned(),
+                            pose,
+                            passes,
+                            context.packedLight(),
+                            MeshDrawCall.defaultOverlay(),
+                            context.bufferSource());
+            StudioProfiler.endSubmit();
+            if (batched) {
+                RenderPaths.count(RenderPath.SHADER_PACK);
+                return;
+            }
+            StudioProfiler.beginSubmit();
+            if (sectionSlot != null) {
+                // the pack draws from the pool, so the dispatch has to have happened (a latency fix, as below)
+                DeformScheduler.runQueuedWork();
+            }
+            boolean shaded = IrisDrawCall.draw(
+                    mesh,
+                    gpuMesh,
+                    section,
+                    skinned,
+                    sectionSlot,
+                    pose,
+                    passes.get(0),
+                    context.packedLight(),
+                    MeshDrawCall.defaultOverlay(),
+                    sortedIndices);
+            // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
+            // half a section. A pass the pack has no program for is left out rather than drawn our way on top
+            for (int p = 1; shaded && p < passes.size(); p++) {
+                if (IrisDrawCall.draw(
+                        mesh,
+                        gpuMesh,
+                        section,
+                        skinned,
+                        sectionSlot,
+                        pose,
+                        passes.get(p),
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay(),
+                        sortedIndices)) {
+                    RenderPaths.countDrawCall();
                 }
-                boolean drawn = MeshDrawCall.draw(
+            }
+            StudioProfiler.endSubmit();
+            if (shaded) {
+                StudioProfiler.countDraw();
+                RenderPaths.count(RenderPath.SHADER_PACK);
+                RenderPaths.countDrawCall();
+                return;
+            }
+            // fell through on purpose: false means this subject cannot go through the pack's program, so ours
+            // draw it, as below
+        }
+        if (onTheGpu && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
+            // what the pack's programs cannot take (skinned with no room in the pool) is drawn by ours after the
+            // pack, as a pass of ours is
+            StudioProfiler.beginSubmit();
+            if (sectionSlot != null) {
+                DeformScheduler.runQueuedWork();
+            }
+            for (DrawMaterial pass : passes) {
+                LatePass.queue(
                         gpuMesh,
                         section,
                         sectionPalette,
                         sectionSlot,
                         pose,
-                        passes.get(0),
+                        pass,
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
-                        sortedIndices);
-                for (int p = 1; drawn && p < passes.size(); p++) {
-                    if (MeshDrawCall.draw(
-                            gpuMesh,
-                            section,
-                            sectionPalette,
-                            sectionSlot,
-                            pose,
-                            passes.get(p),
-                            context.packedLight(),
-                            MeshDrawCall.defaultOverlay(),
-                            sortedIndices)) {
-                        RenderPaths.countDrawCall();
-                    }
-                }
-                StudioProfiler.endSubmit();
-                if (drawn) {
-                    StudioProfiler.countDraw();
-                    RenderPaths.count(path);
-                    RenderPaths.countDrawCall();
-                    continue;
-                }
-            }
-
-            // The CPU fallback honours the blend mode and nothing else a material says: a vanilla RenderType is a
-            // fixed bundle of state (its cull mode and 0.1 cutoff are baked in), so this path cannot agree with the
-            // two above — one more reason it is a fallback and counted. Each pass goes through the render type its
-            // shader names for this (a glint through vanilla's entityGlintDirect), which the buffer source draws
-            // after the entity batches. Skinning and re-submission are separate halves because different work fixes
-            // them: skinning moves to the vertex shader, re-submission is fixed by uploading the mesh once.
-            if (skinned) {
-                // the GPU path was expected and did not happen: the shader failed to load or the mesh has no uploaded
-                // buffer. Correct, but an order of magnitude slower and silent, so it is counted and scenarios assert
-                // the count stays zero.
-                StudioProfiler.beginSkin();
-                SKINNER.skin(submesh, palette);
-                if (cpuOnly) {
-                    cloth.blend(SKINNER.positions(), SKINNER.normals());
-                }
-                StudioProfiler.endSkin();
-            }
-            StudioProfiler.beginSubmit();
-            for (DrawMaterial pass : passes) {
-                VertexConsumer consumer = context.bufferSource().getBuffer(pass.cpuRenderType());
-                MeshDrawHelper.drawSubMesh(
-                        consumer,
-                        pose,
-                        submesh,
-                        skinned ? SKINNER.positions() : submesh.positions(),
-                        skinned ? SKINNER.normals() : submesh.normals(),
-                        pass.r(),
-                        pass.g(),
-                        pass.b(),
-                        pass.a(),
-                        context.packedLight(),
-                        pass.packTexture());
-                RenderPaths.countDrawCall();
+                        sortedIndices,
+                        instanced,
+                        false,
+                        false);
             }
             StudioProfiler.endSubmit();
-            StudioProfiler.countDraw();
-            // Both branches, not just the skinned one: re-submitting a rigid mesh's vertices every frame is the same
-            // fault as skinning them on the CPU (the 22 µs a submesh doc 08 §6.2 measured), and went uncounted.
-            RenderPaths.count(RenderPath.CPU);
+            RenderPaths.count(path);
+            return;
         }
-        poseStack.popPose();
+        if (onTheGpu && instanced && InstanceBatcher.isAvailable()) {
+            // instanced path: queue it, and the whole crowd goes out in one call per group at
+            // the end of the entity pass — pass by pass, so every overlay lands on its base
+            StudioProfiler.beginSubmit();
+            for (DrawMaterial pass : passes) {
+                InstanceBatcher.enqueue(
+                        gpuMesh,
+                        section,
+                        pass,
+                        pose.pose(),
+                        sectionPalette,
+                        sectionSlot,
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay());
+            }
+            StudioProfiler.endSubmit();
+            // counted here though the draw happens at the flush: the batcher counts calls, not sections
+            RenderPaths.count(path);
+            return;
+        }
+        if (gpuMesh != null && !cpuOnly) {
+            StudioProfiler.beginSubmit();
+            if (sectionSlot != null) {
+                // This subject's deformation runs now, with its barrier, because a GUI draw is not inside the
+                // frame's batched flush. A latency fix, not the only flush: the level still renders behind an open
+                // screen, so the world's AFTER_ENTITIES handler flushes what the viewport queued, a frame later.
+                // Without this the preview would draw last frame's pose (and, on the very first frame, a stretch of
+                // pool nobody had written yet).
+                DeformScheduler.runQueuedWork();
+            }
+            boolean drawn = MeshDrawCall.draw(
+                    gpuMesh,
+                    section,
+                    sectionPalette,
+                    sectionSlot,
+                    pose,
+                    passes.get(0),
+                    context.packedLight(),
+                    MeshDrawCall.defaultOverlay(),
+                    sortedIndices);
+            for (int p = 1; drawn && p < passes.size(); p++) {
+                if (MeshDrawCall.draw(
+                        gpuMesh,
+                        section,
+                        sectionPalette,
+                        sectionSlot,
+                        pose,
+                        passes.get(p),
+                        context.packedLight(),
+                        MeshDrawCall.defaultOverlay(),
+                        sortedIndices)) {
+                    RenderPaths.countDrawCall();
+                }
+            }
+            StudioProfiler.endSubmit();
+            if (drawn) {
+                StudioProfiler.countDraw();
+                RenderPaths.count(path);
+                RenderPaths.countDrawCall();
+                return;
+            }
+        }
+
+        // The CPU fallback honours the blend mode and nothing else a material says: a vanilla RenderType is a
+        // fixed bundle of state (its cull mode and 0.1 cutoff are baked in), so this path cannot agree with the
+        // two above — one more reason it is a fallback and counted. Each pass goes through the render type its
+        // shader names for this (a glint through vanilla's entityGlintDirect), which the buffer source draws
+        // after the entity batches. Skinning and re-submission are separate halves because different work fixes
+        // them: skinning moves to the vertex shader, re-submission is fixed by uploading the mesh once.
+        if (skinned) {
+            // the GPU path was expected and did not happen: the shader failed to load or the mesh has no uploaded
+            // buffer. Correct, but an order of magnitude slower and silent, so it is counted and scenarios assert
+            // the count stays zero.
+            StudioProfiler.beginSkin();
+            SKINNER.skin(submesh, palette);
+            if (cpuOnly) {
+                cloth.blend(SKINNER.positions(), SKINNER.normals());
+            }
+            StudioProfiler.endSkin();
+        }
+        StudioProfiler.beginSubmit();
+        for (DrawMaterial pass : passes) {
+            VertexConsumer consumer = context.bufferSource().getBuffer(pass.cpuRenderType());
+            MeshDrawHelper.drawSubMesh(
+                    consumer,
+                    pose,
+                    submesh,
+                    skinned ? SKINNER.positions() : submesh.positions(),
+                    skinned ? SKINNER.normals() : submesh.normals(),
+                    pass.r(),
+                    pass.g(),
+                    pass.b(),
+                    pass.a(),
+                    context.packedLight(),
+                    pass.packTexture());
+            RenderPaths.countDrawCall();
+        }
+        StudioProfiler.endSubmit();
+        StudioProfiler.countDraw();
+        // Both branches, not just the skinned one: re-submitting a rigid mesh's vertices every frame is the same
+        // fault as skinning them on the CPU (the 22 µs a submesh doc 08 §6.2 measured), and went uncounted.
+        RenderPaths.count(RenderPath.CPU);
     }
 
     /**
@@ -553,11 +637,13 @@ public final class MeshDrawing {
             int sortedIndices,
             boolean instanced) {
         List<DrawMaterial> now = null;
+        boolean beforeTranslucent = false;
         for (int p = 1; p < passes.size(); p++) {
             DrawMaterial pass = passes.get(p);
             if (LatePass.takes(pass)) {
                 if (now == null) {
                     now = new ArrayList<>(passes.subList(0, p));
+                    beforeTranslucent = LatePass.drawsBeforeTranslucent(pass);
                 }
                 LatePass.queue(
                         gpuMesh,
@@ -571,7 +657,8 @@ public final class MeshDrawing {
                         sortedIndices,
                         instanced,
                         // over what the pack drew only while it draws the level: in an editor's viewport ours drew it
-                        LatePass.takesOurs());
+                        LatePass.takesOurs(),
+                        beforeTranslucent);
             } else if (now != null) {
                 now.add(pass);
             }
@@ -606,17 +693,17 @@ public final class MeshDrawing {
     }
 
     /**
-     * One section's passes for this draw: its slot's material's, then its overlays', each with this renderer's
-     * parameter values on it ({@link MeshRendererBase#withParameterValues}).
+     * One section's passes for this draw: its slot's material's, then its overlays', each as {@code values} has it —
+     * with a renderer's parameter values on it ({@link MeshRendererBase#withParameterValues}).
      *
      * <p>None at all when the slot's material makes none (no armor in that slot), and then no overlays either: a
      * glint over nothing would be a glint on the air. An unassigned slot, or a kind this client cannot draw, draws
      * visibly unassigned.
      */
     private static List<DrawMaterial> passes(
-            MeshRendererBase renderer,
             @Nullable Material slotMaterial,
-            int slot,
+            List<Material> overlays,
+            UnaryOperator<MaterialData> values,
             MaterialDrawContext context,
             boolean withOverlays) {
         // A pair of lists per depth, not one shared scratch: a resolver may draw (a camera's picture), and a draw
@@ -638,7 +725,7 @@ public final class MeshDrawing {
                 return out;
             }
             if (withOverlays) {
-                for (Material overlay : renderer.overlaysForSlot(slot)) {
+                for (Material overlay : overlays) {
                     MaterialPassProviders.collect(overlay, context, true, collected);
                 }
             }
@@ -649,11 +736,7 @@ public final class MeshDrawing {
                     continue;
                 }
                 out.add(DrawMaterial.of(
-                        renderer.withParameterValues(pass.material()),
-                        pass.overlay(),
-                        pass.packItem(),
-                        context,
-                        out.size()));
+                        values.apply(pass.material()), pass.overlay(), pass.packItem(), context, out.size()));
             }
             return out;
         } finally {

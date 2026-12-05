@@ -855,6 +855,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         MATERIAL_REVISION.incrementAndGet();
     }
 
+    /** How many times {@link #notifyMaterialsChanged} has been called: what a holder of a resolved material compares. */
+    public static long materialRevision() {
+        return MATERIAL_REVISION.get();
+    }
+
     private long seenMaterialRevision = -1L;
 
     protected void resolve() {

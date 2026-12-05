@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -263,6 +264,40 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer, Pe
     @ScriptProperty(getter = "backgroundColor", setter = "setBackgroundColor")
     private HDRColor backgroundColor = new HDRColor(0f, 0f, 0f, 0f, 1f);
 
+    /**
+     * What the panel is drawn with instead of the built-in drawing. Empty draws it as an interface: unlit, as Blend
+     * Mode, Depth Test and Two Sided say. With a material the panel's shape is a mesh drawn with it as a Mesh Renderer
+     * draws one — lit or not, under a shader pack or not, blended and sided as the material says — and the picture
+     * reaches it where the material binds the World UI texture source, which on this panel is this component's. Tint
+     * is multiplied into the material's Tint, where it has one.
+     *
+     * @implNote Unreal's {@code OverrideMaterials[0]}: set, it replaces the pass-through material Blend Mode and Two
+     *     Sided pick ({@code UWidgetComponent::GetMaterial}), which gets the picture as its {@code SlateUI} parameter and
+     *     the tint as {@code TintColorAndOpacity}.
+     */
+    @Configurable(name = "es.ui.material", tips = "es.ui.material.tips")
+    @ESAssetRef(ESAssetKinds.MATERIAL_ID)
+    private AssetRef material = AssetRef.EMPTY;
+
+    /**
+     * Whether the panel casts a shadow, which only a shader pack draws. Off by default: a bar's or a name plate's shadow
+     * on the ground is seldom wanted. A billboard's shadow is of the panel as the player sees it, turned to the camera.
+     *
+     * @implNote Unreal's {@code CastShadow}, on by default there.
+     */
+    @Configurable(name = "es.ui.cast_shadow", tips = "es.ui.cast_shadow.tips")
+    @ScriptProperty(getter = "castsShadow", setter = "setCastShadow")
+    private boolean castShadow = false;
+
+    @Nullable
+    private Material resolvedMaterial;
+
+    @Nullable
+    private String resolvedMaterialFor;
+
+    private long resolvedMaterialRevision = -1L;
+    private final AssetRetry materialRetry = new AssetRetry();
+
     /** Max draw distance 32 rather than none: a chunk holds far more entities than a level holds actors. */
     @Configurable(name = "es.bounds", tips = "es.bounds.tips", subConfigurable = true)
     private final BoundsSettings bounds = new BoundsSettings(32f);
@@ -514,6 +549,67 @@ public class WorldUIComponent extends ESComponent implements BoundedRenderer, Pe
 
     public void setBackgroundColor(HDRColor backgroundColor) {
         this.backgroundColor = new HDRColor(backgroundColor);
+    }
+
+    /**
+     * The material the panel is drawn with, as a reference; empty for the built-in drawing.
+     *
+     * @implNote Unreal's {@code GetMaterial(0)}, which answers the pass-through material when none is set.
+     */
+    @ScriptCallable(name = "getMaterial", pure = true)
+    public String materialRef() {
+        return material.ref();
+    }
+
+    /**
+     * Draws the panel with a material, or with the built-in drawing again for an empty one. A change on this side only:
+     * not sent to the other.
+     *
+     * @param material the material, or empty for the built-in drawing
+     * @implNote Unreal's {@code SetMaterial(0, Material)}, not replicated either.
+     */
+    @ScriptCallable
+    public void setMaterial(@ScriptPin(kind = "asset:" + ESAssetKinds.MATERIAL_ID) String material) {
+        this.material = material == null || material.isEmpty() ? AssetRef.EMPTY : AssetRef.of(material);
+    }
+
+    /**
+     * The material named, resolved: null for none, and while the reference does not resolve, which is tried again
+     * less and less often.
+     */
+    @Nullable
+    public Material resolvedMaterial() {
+        if (material.isEmpty()) {
+            return null;
+        }
+        long revision = MeshRendererBase.materialRevision();
+        if (!material.ref().equals(resolvedMaterialFor)) {
+            materialRetry.reset();
+        } else if (revision == resolvedMaterialRevision && (resolvedMaterial != null || materialRetry.waiting())) {
+            return resolvedMaterial;
+        }
+        resolvedMaterialFor = material.ref();
+        resolvedMaterialRevision = revision;
+        resolvedMaterial = assets().get(ESAssetKinds.MATERIAL, material.ref());
+        if (resolvedMaterial == null) {
+            materialRetry.failed();
+        } else {
+            materialRetry.resolved();
+        }
+        return resolvedMaterial;
+    }
+
+    public boolean castsShadow() {
+        return castShadow;
+    }
+
+    /**
+     * Sets whether the panel casts a shadow. A change on this side only: not sent to the other.
+     *
+     * @implNote Unreal's {@code SetCastShadow}, not replicated either.
+     */
+    public void setCastShadow(boolean castShadow) {
+        this.castShadow = castShadow;
     }
 
     /**

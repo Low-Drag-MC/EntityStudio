@@ -165,7 +165,7 @@ public final class TextureSourceResolvers {
                 (source, context) -> whole(PlayerSkinTexture.resolve(context), ResolvedTexture.Filter.AS_IS));
         register(
                 BuiltinTextureSources.WORLD_UI,
-                (source, context) -> whole(worldUi(context.owner()), ResolvedTexture.Filter.AS_IS));
+                (source, context) -> whole(worldUi(context), ResolvedTexture.Filter.AS_IS));
         register(BuiltinTextureSources.WHITE, (source, context) -> whole(white(), ResolvedTexture.Filter.AS_IS));
         // a game texture is filtered the way vanilla's render types ask theirs to be, every time it is used
         register(
@@ -204,14 +204,18 @@ public final class TextureSourceResolvers {
     }
 
     /**
-     * The picture of the World UI on the renderer's own object. Asking for it is a sighting, which is
-     * what keeps a World UI with no surface of its own redrawn while a mesh shows it.
+     * The picture of the World UI drawing its own panel with this material, or else of the one on the renderer's own
+     * object. Asking for it is a sighting, which is what keeps a World UI with no surface of its own redrawn while a
+     * mesh shows it.
      *
      * <p>An object with no World UI is a mistake worth seeing, so it draws the missing texture. No
      * object at all (an asset tile), or a World UI whose first picture is a frame away, draws nothing.
      */
-    private static ResourceLocation worldUi(@Nullable ESObject owner) {
-        WorldUIComponent ui = owner == null ? null : owner.getComponent(WorldUIComponent.class);
+    private static ResourceLocation worldUi(MaterialDrawContext context) {
+        ESObject owner = context.owner();
+        WorldUIComponent ui = context.worldUi() != null
+                ? context.worldUi()
+                : owner == null ? null : owner.getComponent(WorldUIComponent.class);
         if (owner != null && ui == null) {
             return MissingTextureAtlasSprite.getLocation();
         }
