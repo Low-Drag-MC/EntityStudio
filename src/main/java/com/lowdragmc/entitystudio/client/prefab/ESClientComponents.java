@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
@@ -22,10 +23,12 @@ import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
@@ -101,8 +104,7 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(ItemRendererComponent.TYPE), new ItemStackTexture(Items.DIAMOND_SWORD));
         ComponentIcons.register(ESComponents.of(InventoryRendererComponent.TYPE), new ItemStackTexture(Items.CHEST));
         ComponentIcons.register(ESComponents.of(BlockRendererComponent.TYPE), new ItemStackTexture(Items.STONE));
-        // the glyph LDLib2's own UIResource uses, so a world UI looks the same here as in the library it points into
-        ComponentIcons.register(ESComponents.of(WorldUIComponent.TYPE), Icons.WIDGET_BASIC);
+        ComponentIcons.register(ESComponents.of(PlayerSkinComponent.TYPE), new ItemStackTexture(Items.PLAYER_HEAD));
         ComponentIcons.register(ESComponents.of(CameraComponent.TYPE), Icons.CAMERA);
         // no glyph in Icons says "a light" either
         ComponentIcons.register(ESComponents.of(LightComponent.TYPE), new ItemStackTexture(Items.LANTERN));
@@ -114,14 +116,16 @@ public final class ESClientComponents {
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");
         icon("animation_blueprint", "abp");
+        icon(AnimLayerOverlayComponent.TYPE, "component_anim_layer_overlay");
+        icon(FollowPoseComponent.TYPE, "component_follow_pose");
         icon(ControlRigComponent.TYPE, "control_rig");
         icon(StateTreeComponent.TYPE, "state_tree");
         icon(ScriptComponent.TYPE, "blueprint");
         icon(InputContextComponent.TYPE, "input_context");
         icon(SequencePlayerComponent.TYPE, "sequence");
         icon(AIPerceptionComponent.TYPE, "sense");
-        // temporary_mover keeps the default: no author places one
         icon("character_movement", "component_character_movement");
+        icon(TemporaryMoverComponent.TYPE, "component_temporary_mover");
         icon(BodyShapeComponent.TYPE, "component_body_shape");
         icon(ColliderComponent.TYPE, "component_collider");
         icon(RadialForceComponent.TYPE, "component_radial_force");
@@ -135,6 +139,8 @@ public final class ESClientComponents {
         icon(NavModifierComponent.TYPE, "component_nav_modifier");
         icon(PerceptionStimuliSourceComponent.TYPE, "component_stimuli_source");
         icon(AbilitySystemComponent.TYPE, "component_ability_system");
+        icon(AbilityGrantComponent.TYPE, "component_ability_grant");
+        icon(WorldUIComponent.TYPE, "component_world_ui");
         icon(BossBarComponent.TYPE, "component_boss_bar");
         icon(HUDComponent.TYPE, "component_hud");
         icon(WorldReticleComponent.TYPE, "component_world_reticle");

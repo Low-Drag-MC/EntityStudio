@@ -898,6 +898,59 @@ def c_physics_constraint():
     return img
 
 
+def c_temporary_mover():
+    img = canvas()
+    # the mover's arrows, lent for a while: a clock over them
+    arrow = rect(13, 8, 18, 15) | {(x, 2 + i) for i in range(6) for x in range(15 - i, 17 + i)}
+    draw(img, Part(set().union(*(turned(arrow, q) for q in range(4))), AMBER))
+    draw(img, Part(disc(17, 17, 13), LIGHT))
+    put(img, rect(23, 19, 23, 23) | rect(24, 23, 26, 23), INK)
+    return img
+
+
+def c_world_ui():
+    img = canvas()
+    # a panel standing in the world on a post
+    put(img, ellipse(16, 28.5, 8, 2.5), SHADOW)
+    draw(img, Part(rect(15, 21, 16, 28), STEEL), Part(rect(3, 3, 28, 20), DARK))
+    fill(img, rect(3, 3, 28, 6), BLUE)
+    put(img, rect(6, 10, 18, 11) | rect(6, 14, 14, 15), LIGHT[0])
+    fill(img, rbox(19, 13, 25, 17, 1), GREEN)
+    return img
+
+
+def c_ability_grant():
+    img = canvas()
+    # an ability, and what it is given with
+    draw(img, Part(bolt(3, 2, BOLT_BIG), YELLOW), Part(rect(18, 20, 28, 23) | rect(21, 17, 24, 26), GREEN))
+    return img
+
+
+def c_anim_layer_overlay():
+    img = canvas()
+    # layers stacked, the one laid over the rest on top in the layer interface's blue (green read as a grass block)
+    for top, colors in ((15, STEEL), (10, GRAY), (5, BLUE)):
+        faces = iso_box(4, 12, top, 1)
+        draw(img, Part(faces[0] | faces[1] | faces[2], colors))
+        fill(img, faces[1] | faces[2], (darken(colors[0]), darken(colors[0])))
+    return img
+
+
+def c_follow_pose():
+    img = canvas()
+    # a limb, and another in the same pose a step behind it
+
+    def limb(dx, dy):
+        return (line(5 + dx, 17 + dy, 11 + dx, 11 + dy, 2) | line(11 + dx, 11 + dy, 21 + dx, 6 + dy, 2),
+                disc(2 + dx, 14 + dy, 6), disc(9 + dx, 9 + dy, 5))
+
+    bones, root, elbow = limb(0, 0)
+    draw(img, Part(bones, GRAY), Part(root | elbow, STEEL))
+    bones, root, elbow = limb(6, 8)
+    draw(img, Part(bones, LIGHT), Part(root, GRAY), Part(elbow, CYAN))
+    return img
+
+
 COMPONENTS = {
     "character_movement": c_character_movement,
     "body_shape": c_body_shape,
@@ -924,6 +977,11 @@ COMPONENTS = {
     "spring_arm": c_spring_arm,
     "rigid_body": c_rigid_body,
     "physics_constraint": c_physics_constraint,
+    "temporary_mover": c_temporary_mover,
+    "world_ui": c_world_ui,
+    "ability_grant": c_ability_grant,
+    "anim_layer_overlay": c_anim_layer_overlay,
+    "follow_pose": c_follow_pose,
 }
 
 
