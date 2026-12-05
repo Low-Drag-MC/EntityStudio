@@ -42,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.range.OneMinusNode;
@@ -86,11 +87,13 @@ import org.joml.Vector4f;
  * runs the graph's program, and what the graph reads and what a script sets reach the screen.
  *
  * <ul>
- *   <li><b>Every vertex variant links</b>, for four graphs and for the built-in shaders, all on the one vertex stage
- *       ({@code es_vertex.glsl}).</li>
+ *   <li><b>Every vertex variant links</b>, for every graph here and for the built-in shaders, all on the one vertex
+ *       stage ({@code es_vertex.glsl}).</li>
  *   <li><b>Each kind of body draws the graph</b>: two rigid spheres batched into one draw, one drawn alone, a skinned
  *       character on the vertex shader and on the compute pass. The checker's colours are on the screen and no pass
  *       fell back to the plain lit shader. A graph's colour is not lit, so its pixels are its colours exactly.</li>
+ *   <li><b>A graph lights itself, or does not</b>: by the level's light (Vertex Color's block mode) it darkens at
+ *       midnight and a block's light brings it back; glowing (its colour mode) it stays as it is.</li>
  *   <li><b>A graph registered in code</b> is a shader, named as the editor's picker names it too.</li>
  *   <li><b>A script's parameter values reach a graph</b>: a scalar and a colour, each against the frame before.</li>
  *   <li><b>A glint lands on a graph's pass</b>. It tests depth EQUAL, so it lands only where the graph put its vertices
@@ -123,7 +126,9 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String TINTED = "es_uitest:tinted";
     private static final String SEE_THROUGH = "es_uitest:see_through";
     private static final String DEPTH = "es_uitest:depth";
-    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH, DEPTH);
+    private static final String LIGHTMAPPED = "es_uitest:lightmapped";
+    private static final String GLOWING = "es_uitest:glowing";
+    private static final List<String> GRAPHS = List.of(CHECKER, TINTED, SEE_THROUGH, DEPTH, LIGHTMAPPED, GLOWING);
     private static final String MANY_TEXTURES = "es_uitest:many_textures";
 
     private static final String ACCENT = "Accent";
@@ -137,6 +142,8 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String TINTED_SPHERE = "Tinted";
     private static final String SEE_THROUGH_SPHERE = "SeeThrough";
     private static final String DEPTH_SPHERE = "Depth";
+    private static final String LIGHTMAPPED_SPHERE = "Lightmapped";
+    private static final String GLOWING_SPHERE = "Glowing";
 
     /** What {@link #write} put in the library, each a way to take it back out. */
     static final String WRITTEN = "es.shader_graph.written";
@@ -158,6 +165,9 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String WITH = "es.shader_graph.with";
     private static final String AGAIN = "es.shader_graph.again";
     private static final String PROGRAM = "es.shader_graph.program";
+    private static final String AT_NOON = "es.shader_graph.at_noon";
+    private static final String AT_NIGHT = "es.shader_graph.at_night";
+    private static final String LIGHT_BLOCKS = "es.shader_graph.light_blocks";
 
     private static final int WALL_HALF_WIDTH = 8;
     private static final int WALL_DEPTH = 3;
@@ -208,6 +218,7 @@ public class ShaderGraphScenario implements UIScenario {
                 glass(sc.level(), origin, true);
             }
             removeStands(sc);
+            lightBlocks(sc, false);
             Long time = sc.get(DAY_TIME);
             if (time != null) {
                 sc.level().setDayTime(time);
@@ -293,13 +304,18 @@ public class ShaderGraphScenario implements UIScenario {
     }
 
     private static void registerAndLink(ScenarioBuilder s) {
-        s.step("register four graphs in code: a checker, a tinted colour, one minus what is behind, its depth", ctx -> {
-            ctx.put(WRITTEN, new ArrayList<Runnable>());
-            ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
-            ShaderGraphs.register(TINTED, tintedGraph());
-            ShaderGraphs.register(SEE_THROUGH, seeThroughGraph());
-            ShaderGraphs.register(DEPTH, depthGraph());
-        });
+        s.step(
+                "register graphs in code: a checker, a tinted colour, one minus what is behind, its depth, and a yellow"
+                        + " by the level's light and glowing",
+                ctx -> {
+                    ctx.put(WRITTEN, new ArrayList<Runnable>());
+                    ShaderGraphs.register(CHECKER, ESShaderGraph.createCheckerboardStarter());
+                    ShaderGraphs.register(TINTED, tintedGraph());
+                    ShaderGraphs.register(SEE_THROUGH, seeThroughGraph());
+                    ShaderGraphs.register(DEPTH, depthGraph());
+                    ShaderGraphs.register(LIGHTMAPPED, yellowGraph(VertexColorNode.MODE_BLOCK));
+                    ShaderGraphs.register(GLOWING, yellowGraph(VertexColorNode.MODE_COLOR));
+                });
         s.check("a graph registered in code is a shader, by its id and by the picker's spelling of it", ctx -> {
             ShaderDescription byId = Shaders.byId(TINTED);
             ShaderDescription picked = Shaders.byId(RegistryRefs.pickerRef(TINTED));
@@ -386,6 +402,16 @@ public class ShaderGraphScenario implements UIScenario {
                             .withShader(BuiltinShaders.UNLIT_ID)
                             .withBlend(BlendMode.TRANSLUCENT)
                             .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 0f, 0f, 0.6f)));
+            String lightmapped = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgLightmapped",
+                    MaterialData.defaultMaterial("SgLightmapped").withShader(LIGHTMAPPED));
+            String glowing = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgGlowing",
+                    MaterialData.defaultMaterial("SgGlowing").withShader(GLOWING));
             ctx.put(CHECKER_MATERIAL, checker);
             ctx.put(SPHERE_MESH, mesh);
             ctx.put(SEE_THROUGH_MATERIAL, seeThrough);
@@ -396,6 +422,9 @@ public class ShaderGraphScenario implements UIScenario {
             sphere(root, TINTED_SPHERE, 1f, 0.9f, mesh, tinted, false);
             sphere(root, SEE_THROUGH_SPHERE, 3f, 0.9f, mesh, seeThrough, true);
             sphere(root, DEPTH_SPHERE, 0f, 2.8f, mesh, depth, true);
+            // the camera faces south: +x is the left of the screen
+            sphere(root, LIGHTMAPPED_SPHERE, 2f, 2.8f, mesh, lightmapped, true);
+            sphere(root, GLOWING_SPHERE, -2f, 2.8f, mesh, glowing, true);
             ctx.put(PREFAB, EsFixtures.writePrefab("ShaderGraphProps", root));
         });
 
@@ -425,11 +454,11 @@ public class ShaderGraphScenario implements UIScenario {
                     return magenta > SEEN && cyan > SEEN;
                 })
                 .check("the two checkers shared a draw", ctx -> {
-                    // five spheres; the two checkers one draw, the two in the late pass one each, the tinted one
+                    // seven spheres; the two checkers one draw, every other one its own
                     int sections = RenderPaths.lastFrame(RenderPath.RIGID);
                     int calls = RenderPaths.drawCallsLastFrame();
                     ctx.log("sections " + sections + ", draw calls " + calls);
-                    return sections == 5 && calls == 4;
+                    return sections == 7 && calls == 6;
                 })
                 .check("the graph registered in code, named as the picker names it, alone", ctx -> {
                     int red = count(EsUiTest.screenSnapshot(), RED);
@@ -442,6 +471,7 @@ public class ShaderGraphScenario implements UIScenario {
                     return RenderPaths.plainFallbacks() == 0 && RenderPaths.total(RenderPath.RIGID) > 0;
                 }));
 
+        lightmap(s);
         seeThrough(s, "shader_graph_see_through");
         s.check("the one reading the depth reads the wall's", ShaderGraphScenario::readsTheWallsDepth);
         throughGlass(s);
@@ -535,6 +565,95 @@ public class ShaderGraphScenario implements UIScenario {
                             && green > SEEN
                             && blue < 100;
                 });
+    }
+
+    /**
+     * Two graphs alike but for how their Vertex Color is lit: by the level's light (its block mode, the lightmap) and
+     * not at all (its colour mode, glowing). At midnight the first darkens and the second does not; a block's light where
+     * they stand brings the first back.
+     */
+    private static void lightmap(ScenarioBuilder s) {
+        s.step("measure the two yellows at noon", ctx -> ctx.put(AT_NOON, yellows(ctx)))
+                .settleMs(2000)
+                .server("midnight", sc -> command(sc, "time set 18000"))
+                .check("lit by the level it darkens at night, glowing it does not", ctx -> {
+                    double[] noon = ctx.get(AT_NOON);
+                    double[] night = ctx.put(AT_NIGHT, yellows(ctx));
+                    ctx.log("lit by the level: noon " + describe(noon, 0) + ", midnight " + describe(night, 0)
+                            + "; glowing: noon " + describe(noon, 1) + ", midnight " + describe(night, 1));
+                    return noon[2] > SEEN
+                            && noon[3] > SEEN
+                            && (night[2] < SEEN / 4.0 || night[0] < noon[0] * 0.5)
+                            && Math.abs(night[1] - noon[1]) < noon[1] * 0.05;
+                })
+                .settleMs(2000)
+                .server("light blocks where the props stand", sc -> lightBlocks(sc, true))
+                .check("a block's light brings it back, the glowing one as it was", ctx -> {
+                    double[] night = ctx.get(AT_NIGHT);
+                    double[] lit = yellows(ctx);
+                    ctx.log("lit by the level: by a light block " + describe(lit, 0) + "; glowing " + describe(lit, 1));
+                    return lit[2] > SEEN
+                            && lit[0] > Math.max(night[0], 8) * 2
+                            && Math.abs(lit[1] - night[1]) < night[1] * 0.05;
+                })
+                .settleMs(1500)
+                .server("noon again, the light blocks taken away", sc -> {
+                    lightBlocks(sc, false);
+                    command(sc, "time set 6000");
+                });
+    }
+
+    /**
+     * How bright the yellow is on each half of the screen, by its brighter channel: the sphere lit by the level on the
+     * left, the glowing one on the right; then how many pixels of it each half has.
+     */
+    private static double[] yellows(TestContext ctx) {
+        int width = ctx.mc().getMainRenderTarget().width;
+        int[] screen = EsUiTest.screenSnapshot();
+        long[] sum = new long[2];
+        int[] pixels = new int[2];
+        for (int i = 0; i < screen.length; i++) {
+            int r = screen[i] & 0xFF;
+            int g = (screen[i] >> 8) & 0xFF;
+            int b = (screen[i] >> 16) & 0xFF;
+            int high = Math.max(r, g);
+            if (high < 8 || b * 5 > high || Math.min(r, g) * 4 < high * 3) {
+                continue;
+            }
+            int side = i % width < width / 2 ? 0 : 1;
+            sum[side] += high;
+            pixels[side]++;
+        }
+        return new double[] {
+            pixels[0] == 0 ? 0 : (double) sum[0] / pixels[0],
+            pixels[1] == 0 ? 0 : (double) sum[1] / pixels[1],
+            pixels[0],
+            pixels[1]
+        };
+    }
+
+    private static String describe(double[] yellows, int side) {
+        return String.format("%.1f over %d pixels", yellows[side], (int) yellows[side + 2]);
+    }
+
+    private static void command(ServerContext sc, String command) {
+        var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        sc.server().getCommands().performPrefixedCommand(source, command);
+    }
+
+    /** Light blocks, which nothing sees, where the props stand and above: block light 15 there; or the air again. */
+    private static void lightBlocks(ServerContext sc, boolean place) {
+        List<BlockPos> placed = sc.get(LIGHT_BLOCKS);
+        if (!place) {
+            if (placed != null) {
+                placed.forEach(pos -> sc.level().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()));
+            }
+            return;
+        }
+        BlockPos at = BlockPos.containing(sc.<Vec3>get(SUBJECT_AT));
+        List<BlockPos> positions = List.of(at, at.above(), at.above(2));
+        positions.forEach(pos -> sc.level().setBlockAndUpdate(pos, Blocks.LIGHT.defaultBlockState()));
+        sc.put(LIGHT_BLOCKS, positions);
     }
 
     /**
@@ -810,6 +929,18 @@ public class ShaderGraphScenario implements UIScenario {
             }
         }
         wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", sum);
+        return graph;
+    }
+
+    /** Yellow times the mesh's colour as {@code mode} lights it: by the level's light, or not at all. */
+    private static ESShaderGraph yellowGraph(String mode) {
+        ESShaderGraph graph = emptyGraph();
+        NodeModel vertexColor = addNode(graph, VertexColorNode.class);
+        option(vertexColor, "mode", mode);
+        NodeModel multiply = addNode(graph, MultiplyNode.class);
+        wire(graph, multiply, "a", out(vertexColor, "out"));
+        wire(graph, multiply, "b", read(graph, exposed(graph, "Base", TypeHandles.COLOR, 0xFFFFFF00)));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(multiply, "out"));
         return graph;
     }
 
