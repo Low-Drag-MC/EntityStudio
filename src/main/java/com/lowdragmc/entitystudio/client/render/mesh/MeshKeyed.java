@@ -53,6 +53,20 @@ public final class MeshKeyed<V> {
         return kept;
     }
 
+    /** Lets go of one mesh's value now, for a holder done with the mesh before the collector is. */
+    public void release(Mesh mesh) {
+        sweep();
+        probe.mesh = mesh;
+        try {
+            V value = values.remove(probe);
+            if (value != null) {
+                release.accept(value);
+            }
+        } finally {
+            probe.mesh = null;
+        }
+    }
+
     /** Lets go of the value of every mesh nothing holds any more. */
     public void sweep() {
         for (Reference<? extends Mesh> gone; (gone = collected.poll()) != null; ) {

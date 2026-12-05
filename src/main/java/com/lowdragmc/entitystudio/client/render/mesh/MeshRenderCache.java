@@ -45,6 +45,11 @@ public final class MeshRenderCache {
         MESHES.clear();
     }
 
+    /** Deletes one mesh's buffers now, for its only user replacing it: nothing else may still draw it. */
+    public static void release(Mesh mesh) {
+        MESHES.release(mesh);
+    }
+
     /** Deletes the buffers of every mesh nothing holds any more. Once a frame. */
     public static void sweep() {
         MESHES.sweep();

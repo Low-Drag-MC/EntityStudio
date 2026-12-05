@@ -272,7 +272,7 @@ public final class MeshDrawing {
     /**
      * Draws geometry no renderer holds with one material, at the pose stack's top — a World UI's panel. Every section
      * goes as a renderer's rigid section does, so the material is drawn the way it is on a mesh: lit, under a shader
-     * pack, after the particles, into a shadow.
+     * pack, late, into a shadow.
      *
      * @param owner  what the geometry is drawn for, which a pack's batch keeps its posed vertices against
      * @param values the material of each pass as it is to be drawn
@@ -325,7 +325,7 @@ public final class MeshDrawing {
     }
 
     /**
-     * Draws one section's passes by the first path that can take them: after the particles, in a pack's batch, through
+     * Draws one section's passes by the first path that can take them: late, in a pack's batch, through
      * a pack's program, by our programs after the pack, instanced, one draw, or on the CPU.
      *
      * @param owner     what the section is drawn for: the renderer, which a pack's batch keeps a subject against
@@ -369,7 +369,7 @@ public final class MeshDrawing {
         // an instanced draw or a pack's batch.
         boolean onTheGpu = gpuMesh != null && !cpuOnly;
         if (onTheGpu && LatePass.takes(passes.get(0))) {
-            // the whole section after the particles, its overlays with it in order, so each lands on the pass
+            // the whole section late, its overlays with it in order, so each lands on the pass
             // under it (doc 77 §3.4)
             StudioProfiler.beginSubmit();
             if (sectionSlot != null) {

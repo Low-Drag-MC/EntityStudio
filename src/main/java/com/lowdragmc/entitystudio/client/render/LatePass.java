@@ -25,19 +25,21 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL30;
 
 /**
- * The passes drawn after the level's particles rather than with their entity (design doc 77 §3.4):
+ * The passes drawn later in the level than with their entity (design doc 77 §3.4):
  *
  * <ul>
  *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
- *       take (skinned with no room in the deformation pool): the pack draws the level with its own programs
- *       and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's depth,
- *       and laid over it ({@link IrisLateTarget});
+ *       take (skinned with no room in the deformation pool), after the particles: the pack draws the level with its own
+ *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
+ *       depth, and laid over it ({@link IrisLateTarget});
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
- *       its blend, drawn into the frame once the rest of it is there to read: a section whose first such pass does
- *       not blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the
- *       translucent entity layers and the particles are drawn over it as over any opaque surface — drawn after them,
- *       the depth water, stained glass and vanilla's translucent particles write would hide it where they stand in
- *       front of it (doc 77 §8.7); the rest after the particles, reading all of it.
+ *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
+ *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the
+ *       particles and the last of vanilla's translucent sheets are drawn over it as over any opaque surface — drawn
+ *       after them, the depth water, stained glass and vanilla's translucent particles write would hide it where they
+ *       stand in front of it (doc 77 §8.7); the rest after the particles, reading all of it. What blends and writes
+ *       depth while the entities are drawn — a translucent pass of ours, a slime's outer layer — still hides one
+ *       behind it, as it hides anything drawn after it.
  * </ul>
  *
  * <p>What such a pass samples is a copy made before the first of them is drawn, never the target being drawn into. A
@@ -150,7 +152,7 @@ public final class LatePass {
     }
 
     /**
-     * Queues a pass to draw after the particles.
+     * Queues a pass to draw late.
      *
      * @param instanced whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
      * @param overPack  an overlay of ours over a pass the pack drew
@@ -211,8 +213,10 @@ public final class LatePass {
 
     /**
      * Draws the sections queued to be drawn once the opaque world is ({@link #drawsBeforeTranslucent}): from the
-     * level's {@code AFTER_BLOCK_ENTITIES} stage, where vanilla has drawn its terrain's opaque layers and flushed its
-     * entities' and block entities' opaque buffers, and is yet to draw anything translucent. What they read is that.
+     * level's {@code AFTER_BLOCK_ENTITIES} stage, where vanilla has drawn its terrain's opaque layers, its entities and
+     * most of its block entities, and is yet to draw its translucent terrain and particles. What they read is that: the
+     * items and the few block entities still in vanilla's shared buffers are not in it yet, though in front of them
+     * the depth test still holds.
      */
     public static void flushBeforeTranslucent(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
         if (!levelOpen || QUEUE.isEmpty() || IrisCompat.isUsingShaderPack()) {

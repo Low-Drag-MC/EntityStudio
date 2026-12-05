@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIPanel;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
@@ -41,6 +42,7 @@ public final class ESRenderCaches {
      * nothing drew it, a released texture not drawn lately (doc 66 §7.1). Render thread, once a frame.
      */
     public static void sweep() {
+        WorldUIPanel.sweep();
         MeshRenderCache.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
@@ -56,11 +58,12 @@ public final class ESRenderCaches {
         MorphedMeshes.releaseAll();
         SortedMeshes.releaseAll();
         IrisMeshCache.releaseAll();
+        WorldUIPanel.releaseAll();
         // the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
         // and the shader pack's batch pool beside it (doc 37 §8)
         IrisBatch.releaseAll();
-        // the passes drawn after the particles, the scene they read and their target under a pack (doc 77 §3.4)
+        // the passes drawn late, the scene they read and their target under a pack (doc 77 §3.4)
         LatePass.releaseAll();
         // the shader graphs found by reference, compiled against the library this session had
         ShaderGraphs.forget();

@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -83,6 +84,9 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
     @Override
     public void draw(WorldUIComponent component, PrefabRenderContext context) {
         var owner = component.owner();
+        if (component.materialRef().isEmpty()) {
+            WorldUIPanel.forget(component);
+        }
         // Not a component that has stopped: the walk draws by the switches alone, and a stopped one reaching seen()
         // would be given an interface and a framebuffer that the next frame takes back, every frame it was drawn.
         if (owner == null || !component.isActive() || !WorldUIs.hasSomethingToShow(component)) {
@@ -120,11 +124,12 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                     ? new Quaternionf(
                             Minecraft.getInstance().gameRenderer.getMainCamera().rotation())
                     : viewInverse.getNormalizedRotation(new Quaternionf());
+            Matrix4f shadowView = shadowPass ? IrisCompat.shadowModelView(new Matrix4f()) : null;
 
             if (!component.materialRef().isEmpty()) {
                 // drawn as a mesh is: the picture is the material's to sample (the World UI source), which is what
                 // counts it as seen; one that has not resolved draws as an unassigned slot does
-                applyFacing(component, poseStack, camera, shadowPass);
+                applyFacing(component.facing(), poseStack, camera, shadowView);
                 Mesh panel = WorldUIPanel.mesh(component, canvas(component));
                 if (panel != null) {
                     MeshDrawing.drawWithMaterial(
@@ -152,8 +157,8 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                 return;
             }
 
-            applyFacing(component, poseStack, camera, shadowPass);
-            VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture));
+            applyFacing(component.facing(), poseStack, camera, shadowView);
+            VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture, shadowPass));
             emit(component, poseStack.last().pose(), consumer);
         } finally {
             poseStack.popPose();
@@ -164,14 +169,18 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      * The render type for a component's blend mode and depth setting. All three draw through vanilla's text shader,
      * which never shades by the normal ({@link ESRenderTypes#worldUiSolid}): an interface keeps its colour whichever
      * mode it is in, and there is one vertex format below rather than two.
+     *
+     * <p>Always depth-tested in a shadow pass: drawn through everything there, it would overwrite the depth of whatever
+     * stands nearer the sun, and cut a hole in that one's shadow.
      */
-    private static RenderType renderType(WorldUIComponent component, ResourceLocation texture) {
+    private static RenderType renderType(WorldUIComponent component, ResourceLocation texture, boolean shadowPass) {
+        boolean depthTest = component.depthTest() || shadowPass;
         if (component.blendMode() == WorldUIBlendMode.TRANSPARENT) {
             // Pre-multiplied, because the canvas is — see ESRenderTypes#worldUiTransparent.
-            return ESRenderTypes.worldUiTransparent(texture, component.depthTest());
+            return ESRenderTypes.worldUiTransparent(texture, depthTest);
         }
         // MASKED and OPAQUE are the same draw; OPAQUE differs in how its canvas was finished.
-        return ESRenderTypes.worldUiSolid(texture, component.depthTest());
+        return ESRenderTypes.worldUiSolid(texture, depthTest);
     }
 
     /**
@@ -203,27 +212,26 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      */
     public static void applyFacing(WorldUIComponent component, PoseStack poseStack) {
         applyFacing(
-                component,
+                component.facing(),
                 poseStack,
                 RenderSystem.getModelViewMatrix().invert(new Matrix4f()).getNormalizedRotation(new Quaternionf()),
-                false);
+                null);
     }
 
     /**
      * @param camera     the camera's rotation in the pose's space, which a billboard turns to
-     * @param shadowPass whether the pose has a shader pack's shadow view in it ({@code IrisCompat.shadowModelView}),
-     *                   which a billboard is turned inside of, as it stands in the level
+     * @param shadowView a shader pack's shadow view the pose has in it ({@code IrisCompat.shadowModelView}): a
+     *                   billboard is turned inside of it, as it stands in the level
      */
-    private static void applyFacing(
-            WorldUIComponent component, PoseStack poseStack, Quaternionf camera, boolean shadowPass) {
-        if (component.facing() != WorldUIFacing.COMPONENT) {
+    static void applyFacing(
+            WorldUIFacing facing, PoseStack poseStack, Quaternionf camera, @Nullable Matrix4f shadowView) {
+        if (facing != WorldUIFacing.COMPONENT) {
             PoseStack.Pose last = poseStack.last();
-            Matrix4f view = shadowPass ? IrisCompat.shadowModelView(new Matrix4f()) : null;
-            if (view != null) {
-                last.pose().set(new Matrix4f(view).invert().mul(last.pose()));
+            if (shadowView != null) {
+                last.pose().set(new Matrix4f(shadowView).invert().mul(last.pose()));
             }
             keepPositionAndScale(last);
-            if (component.facing() == WorldUIFacing.BILLBOARD) {
+            if (facing == WorldUIFacing.BILLBOARD) {
                 poseStack.mulPose(camera);
             } else {
                 // The camera's heading alone, from its right vector rather than its forward one: a camera pitches
@@ -232,9 +240,9 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                 Vector3f right = camera.transform(new Vector3f(1f, 0f, 0f));
                 poseStack.mulPose(new Quaternionf().rotationY((float) Math.atan2(-right.z, right.x)));
             }
-            if (view != null) {
-                last.pose().set(new Matrix4f(view).mul(last.pose()));
-                last.normal().set(new Matrix3f(view).mul(last.normal()));
+            if (shadowView != null) {
+                last.pose().set(new Matrix4f(shadowView).mul(last.pose()));
+                last.normal().set(new Matrix3f(shadowView).mul(last.normal()));
             }
         }
         // One flip for all three: a canvas counts y downwards and every basis above has it up.

@@ -42,6 +42,11 @@ public final class IrisMeshCache {
         MESHES.clear();
     }
 
+    /** Deletes one mesh's stream now, beside {@code MeshRenderCache.release}. */
+    public static void release(Mesh mesh) {
+        MESHES.release(mesh);
+    }
+
     /** Deletes the stream of every mesh nothing holds any more. Once a frame. */
     public static void sweep() {
         MESHES.sweep();

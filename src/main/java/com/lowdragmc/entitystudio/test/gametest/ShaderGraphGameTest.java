@@ -234,8 +234,8 @@ public final class ShaderGraphGameTest {
     }
 
     /**
-     * A graph of any blend may read what is behind it, an opaque one too: whatever reads the scene is drawn after the
-     * particles, over a copy of the frame, so nothing about its blend leaves it nothing to read (doc 77 §8.7).
+     * A graph of any blend may read what is behind it, an opaque one too: whatever reads the scene is drawn late, over a
+     * copy of the frame, so nothing about its blend leaves it nothing to read (doc 77 §8.7).
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

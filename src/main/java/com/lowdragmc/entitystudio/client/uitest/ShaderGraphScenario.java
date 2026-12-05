@@ -20,8 +20,10 @@ import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
@@ -61,7 +63,9 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.IntPredicate;
+import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -96,7 +100,9 @@ import org.joml.Vector4f;
  *   <li><b>A graph reading the scene's depth reads the wall's</b>: its distance in blocks, as grey, against the distance
  *       from the camera to the wall.</li>
  *   <li><b>And it shows through stained glass in front of it</b>: it does not blend, so it is drawn before the
- *       translucent terrain, which is laid over it; drawn after, the glass's depth would hide it.</li>
+ *       translucent terrain, which is laid over it; drawn after, the glass's depth would hide it. So does such a pass
+ *       as an overlay on a body drawn with its entity, a translucent overlay over it, and the sphere under
+ *       Fabulous!.</li>
  *   <li><b>A graph needing more textures than a draw binds</b> builds no program and says why.</li>
  *   <li><b>The render caches let go</b> (a model imported again): the graphs draw again with the programs they had.</li>
  *   <li><b>A graph registered again</b> under the same id is what its materials draw from then on.</li>
@@ -138,6 +144,8 @@ public class ShaderGraphScenario implements UIScenario {
     private static final String PREFAB = "es.shader_graph.prefab";
     private static final String CHECKER_MATERIAL = "es.shader_graph.checker_material";
     private static final String SEE_THROUGH_MATERIAL = "es.shader_graph.see_through_material";
+    private static final String VEIL_MATERIAL = "es.shader_graph.veil_material";
+    private static final String GRAPHICS = "es.shader_graph.graphics";
     private static final String SPHERE_MESH = "es.shader_graph.sphere_mesh";
     private static final String IN_EDITOR = "es.shader_graph.in_editor";
     private static final String ORIGIN = "es.shader_graph.origin";
@@ -175,11 +183,16 @@ public class ShaderGraphScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restorePlayerOnTeardown(s);
-        s.teardown("give the pool back its own rule, and the glint its speed", ctx -> {
+        s.teardown("give the pool back its own rule, the glint its speed and the graphics their mode", ctx -> {
             DeformPolicy.forceDeform(null);
             Double speed = ctx.get(GLINT_SPEED);
             if (speed != null) {
                 ctx.mc().options.glintSpeed().set(speed);
+            }
+            GraphicsStatus graphics = ctx.get(GRAPHICS);
+            if (graphics != null && ctx.mc().options.graphicsMode().get() != graphics) {
+                ctx.mc().options.graphicsMode().set(graphics);
+                ctx.mc().levelRenderer.allChanged();
             }
         });
         s.teardown("unregister the graphs", ctx -> {
@@ -364,9 +377,19 @@ public class ShaderGraphScenario implements UIScenario {
                     MaterialResource.INSTANCE,
                     "SgDepth",
                     MaterialData.defaultMaterial("SgDepth").withShader(DEPTH));
+            // laid over a pass that reads the scene: blends, reads nothing
+            String veil = write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "SgVeil",
+                    MaterialData.defaultMaterial("SgVeil")
+                            .withShader(BuiltinShaders.UNLIT_ID)
+                            .withBlend(BlendMode.TRANSLUCENT)
+                            .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 0f, 0f, 0.6f)));
             ctx.put(CHECKER_MATERIAL, checker);
             ctx.put(SPHERE_MESH, mesh);
             ctx.put(SEE_THROUGH_MATERIAL, seeThrough);
+            ctx.put(VEIL_MATERIAL, veil);
             ESObject root = new ESObject("ShaderGraphProps");
             sphere(root, CHECKER_A, -3f, 0.9f, mesh, checker, true);
             sphere(root, CHECKER_B, -1f, 0.9f, mesh, checker, true);
@@ -546,36 +569,69 @@ public class ShaderGraphScenario implements UIScenario {
     }
 
     /**
-     * The sphere reading the scene, which does not blend, behind stained glass: drawn after the translucent terrain it
-     * would fail the depth test against the glass's depth and not be there at all; drawn before it, the glass is laid
-     * over it as over any opaque surface. Its colour through the glass is the glass's to decide, so only that it shows.
+     * What reads the scene and does not blend, behind stained glass: drawn after the translucent terrain it would fail
+     * the depth test against the glass's depth and not be there at all; drawn before it, the glass is laid over it as
+     * over any opaque surface. Its colour through the glass is the glass's to decide, so only that it shows. The sphere
+     * reading the scene; such a pass as an overlay on a checker drawn with its entity; a translucent veil over the
+     * sphere, which goes where the pass under it goes; and the sphere again under Fabulous!, whose translucent terrain
+     * has a target of its own.
      */
     private static void throughGlass(ScenarioBuilder s) {
         s.settleMs(1000)
                 .server(
                         "a wall of stained glass between the camera and the props",
-                        sc -> glass(sc.level(), sc.get(ORIGIN), false))
-                .settleMs(400)
-                .step("hide the sphere reading the scene", ctx -> visible(ctx, SEE_THROUGH_SPHERE, false))
-                .step("photograph the glass without it", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
-                .settleMs(400)
-                .step("show it again", ctx -> visible(ctx, SEE_THROUGH_SPHERE, true))
-                .step("photograph it through the glass", ctx -> ctx.put(WITH, EsUiTest.screenSnapshot()))
-                .screenshot("shader_graph_see_through_glass")
-                .check("it shows through the glass in front of it", ctx -> {
-                    int[] without = ctx.get(WITHOUT);
-                    int[] with = ctx.get(WITH);
-                    int changed = 0;
-                    for (int i = 0; i < Math.min(with.length, without.length); i++) {
-                        if (distance(with[i], without[i]) > 24) {
-                            changed++;
-                        }
-                    }
-                    ctx.log("changed behind the glass " + changed);
-                    return changed > SEEN;
+                        sc -> glass(sc.level(), sc.get(ORIGIN), false));
+        showsThroughGlass(
+                s,
+                "the sphere reading the scene",
+                ctx -> visible(ctx, SEE_THROUGH_SPHERE, false),
+                ctx -> visible(ctx, SEE_THROUGH_SPHERE, true));
+        s.screenshot("shader_graph_see_through_glass");
+        showsThroughGlass(
+                s,
+                "an overlay reading the scene on a checker",
+                ctx -> renderer(ctx, CHECKER_A).setOverlayMaterial("", false, 0),
+                ctx -> renderer(ctx, CHECKER_A).setOverlayMaterial(ctx.get(SEE_THROUGH_MATERIAL), false, 0));
+        showsThroughGlass(
+                s,
+                "a veil over the sphere reading the scene",
+                ctx -> renderer(ctx, CHECKER_A).setOverlayMaterial("", false, 0),
+                ctx -> renderer(ctx, SEE_THROUGH_SPHERE).setOverlayMaterial(ctx.get(VEIL_MATERIAL), false, 0));
+        s.step("the veil taken off", ctx -> renderer(ctx, SEE_THROUGH_SPHERE).setOverlayMaterial("", false, 0))
+                .settleMs(2500)
+                .step("Fabulous! graphics", ctx -> {
+                    ctx.put(GRAPHICS, ctx.mc().options.graphicsMode().get());
+                    ctx.mc().options.graphicsMode().set(GraphicsStatus.FABULOUS);
+                    // the option alone does not make the targets the level is drawn into under it
+                    ctx.mc().levelRenderer.allChanged();
+                });
+        showsThroughGlass(
+                s,
+                "the sphere reading the scene, under Fabulous!",
+                ctx -> visible(ctx, SEE_THROUGH_SPHERE, false),
+                ctx -> visible(ctx, SEE_THROUGH_SPHERE, true));
+        s.settleMs(2500)
+                .step("the graphics as they were", ctx -> {
+                    ctx.mc().options.graphicsMode().set(ctx.get(GRAPHICS));
+                    ctx.mc().levelRenderer.allChanged();
                 })
                 .settleMs(1000)
                 .server("the glass taken down", sc -> glass(sc.level(), sc.get(ORIGIN), true));
+    }
+
+    /** The frame before {@code show} and after it: what it shows has to be there behind the glass. */
+    private static void showsThroughGlass(
+            ScenarioBuilder s, String what, Consumer<TestContext> before, Consumer<TestContext> show) {
+        s.settleMs(400)
+                .step("without " + what, before::accept)
+                .step("photograph the glass", ctx -> ctx.put(WITHOUT, EsUiTest.screenSnapshot()))
+                .settleMs(400)
+                .step("with " + what, show::accept)
+                .check(what + " shows through the glass in front of it", ctx -> {
+                    int changed = EsUiTest.pixelsDiffering(EsUiTest.screenSnapshot(), ctx.get(WITHOUT), 24);
+                    ctx.log(what + ": changed behind the glass " + changed);
+                    return changed > SEEN;
+                });
     }
 
     /**
