@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.math.Ray;
@@ -268,15 +269,25 @@ public class PrefabSceneAdapter {
      * the world, so the editor pumps it, here and in {@link #updateTick} only.
      *
      * <p>Seen is always true: the window is open on the document.
+     *
+     * <p>A tree in a {@link PrefabGroup} (a preview of a prefab with Pre-mounts) brings the others with it, each run
+     * whole before the next in attachment order: what follows another's pose reads it as posed this frame.
      */
     void updateFrame(float deltaSeconds) {
+        PrefabInstance tree = this.tree;
         if (tree != null) {
             long started = System.nanoTime();
             float scaled = deltaSeconds * timeScale;
-            tree.updateFrame(scaled, true);
-            // the worker halves ran inline, so the frame's end follows at once: a document's notifies light up the
-            // timeline on the frame they cross
-            tree.afterFrame(scaled);
+            PrefabGroup group = tree.group();
+            if (group == null) {
+                frame(tree, scaled);
+            } else {
+                for (PrefabInstance each : group.inFrameOrder()) {
+                    if (!each.isDestroyed()) {
+                        frame(each, scaled);
+                    }
+                }
+            }
             // Measured around the tree's own two calls and nothing else: the viewport's "anim" readout, which
             // separates a heavy rig from a busy machine. A preview runs at full rate, never throttled by the
             // update-rate optimisation, since nothing measures how big it is on screen.
@@ -285,6 +296,13 @@ public class PrefabSceneAdapter {
                 afterFrame.run();
             }
         }
+    }
+
+    private static void frame(PrefabInstance tree, float scaled) {
+        tree.updateFrame(scaled, true);
+        // the worker halves ran inline, so the frame's end follows at once: a document's notifies light up the
+        // timeline on the frame they cross
+        tree.afterFrame(scaled);
     }
 
     private final PreviewStats.Smoothed animationTime = new PreviewStats.Smoothed();
@@ -332,18 +350,22 @@ public class PrefabSceneAdapter {
      * or looked out of. Null is every object, as the viewport shows them for editing.
      */
     public void drawContent(PoseStack poseStack, MultiBufferSource buffers, @Nullable PerspectivePass pass) {
-        ESObject root = root();
-        if (root != null) {
-            PrefabRenderWalk.render(
-                    root,
-                    new PrefabRenderContext(
-                            poseStack,
-                            buffers,
-                            LightTexture.FULL_BRIGHT,
-                            false,
-                            EditorVisibility::isHidden,
-                            null,
-                            pass));
+        PrefabInstance tree = this.tree;
+        if (tree == null) {
+            return;
+        }
+        PrefabRenderContext context = new PrefabRenderContext(
+                poseStack, buffers, LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden, null, pass);
+        PrefabGroup group = tree.group();
+        if (group == null) {
+            PrefabRenderWalk.render(tree.root(), context);
+            return;
+        }
+        // the others are drawn and run, not mirrored: nothing of them is picked, moved or shown a gizmo of
+        for (PrefabInstance each : group.trees()) {
+            if (!each.isDestroyed()) {
+                PrefabRenderWalk.render(each.root(), context);
+            }
         }
     }
 
@@ -445,8 +467,19 @@ public class PrefabSceneAdapter {
     }
 
     void updateTick() {
-        if (tree != null) {
+        PrefabInstance tree = this.tree;
+        if (tree == null) {
+            return;
+        }
+        PrefabGroup group = tree.group();
+        if (group == null) {
             tree.updateTick();
+            return;
+        }
+        for (PrefabInstance each : group.inFrameOrder()) {
+            if (!each.isDestroyed()) {
+                each.updateTick();
+            }
         }
     }
 }

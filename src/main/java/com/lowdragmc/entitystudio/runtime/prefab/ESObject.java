@@ -872,7 +872,7 @@ public class ESObject implements ESTarget, Destroyable {
      */
     @ScriptCallable(name = "getMountId", pure = true)
     public String mountId() {
-        return tree == null || tree.entity() == null ? "" : tree.entity().mountIdOf(tree);
+        return tree == null ? "" : tree.mountId();
     }
 
     /**

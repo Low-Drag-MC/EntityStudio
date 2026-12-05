@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -42,9 +44,26 @@ public final class PreviewStats {
 
     private PreviewStats() {}
 
-    /** Everything drawn under {@code root}, itself included. Null, or a tree with nothing in it, is zero. */
+    /**
+     * Everything drawn under {@code root}, itself included, and in the trees drawn beside its tree (a prefab previewed
+     * with its Pre-mounts). Null, or a tree with nothing in it, is zero.
+     */
     public static Counts of(@Nullable ESObject root) {
-        return root == null ? Counts.NONE : count(root, Counts.NONE);
+        if (root == null) {
+            return Counts.NONE;
+        }
+        PrefabInstance tree = root.tree();
+        PrefabGroup group = tree == null || tree.root() != root ? null : tree.group();
+        if (group == null) {
+            return count(root, Counts.NONE);
+        }
+        Counts counts = Counts.NONE;
+        for (PrefabInstance each : group.trees()) {
+            if (!each.isDestroyed()) {
+                counts = count(each.root(), counts);
+            }
+        }
+        return counts;
     }
 
     private static Counts count(ESObject object, Counts counts) {

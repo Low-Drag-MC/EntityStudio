@@ -653,14 +653,42 @@ public final class PrefabInstance {
     }
 
     /**
+     * The trees this one stands with when it is on no entity — a preview of a prefab with Pre-mounts — or null.
+     */
+    @Nullable
+    public PrefabGroup group() {
+        return group;
+    }
+
+    /** Set by {@link PrefabGroup#join}. */
+    void setGroup(@Nullable PrefabGroup group) {
+        this.group = group;
+    }
+
+    @Nullable
+    private PrefabGroup group;
+
+    /**
      * The tree on another mount of the same entity — where an object attached to that mount looks for its target
-     * ({@link ESObject#attachTarget}). Null on no entity, for a mount the entity does not have, and for this tree's own.
+     * ({@link ESObject#attachTarget}) — or of the same {@link #group()} on none. Null for a mount there is none of, and
+     * for this tree's own.
      */
     @Nullable
     public PrefabInstance beside(String mountId) {
         ESEntityRuntime runtime = entity;
-        PrefabInstance found = runtime == null ? null : runtime.instance(mountId);
+        PrefabGroup group = this.group;
+        PrefabInstance found = runtime != null ? runtime.instance(mountId) : group != null ? group.get(mountId) : null;
         return found == this || found == null || found.destroyed ? null : found;
+    }
+
+    /** The mount this tree is on, of its entity or else its {@link #group()}; empty on neither. */
+    public String mountId() {
+        ESEntityRuntime runtime = entity;
+        if (runtime != null) {
+            return runtime.mountIdOf(this);
+        }
+        PrefabGroup group = this.group;
+        return group == null ? "" : group.idOf(this);
     }
 
     /**

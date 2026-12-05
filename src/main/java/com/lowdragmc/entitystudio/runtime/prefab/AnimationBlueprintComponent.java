@@ -3967,7 +3967,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** Whether {@link #mainBlueprint} is the main however the others are switched ({@code ESEntityRuntime.ranksFirst}). */
     private transient boolean mainBlueprintFirst;
 
-    /** Hands the graph the main blueprint's montages; nothing when this is the main or the tree is on no entity. */
+    /**
+     * Hands the graph the main blueprint's montages; nothing when this is the main or the tree is on no entity and in no
+     * {@link PrefabGroup}.
+     */
     private void feedMainMontages(@Nullable PrefabInstance tree) {
         AnimGraphInstance graph = instance();
         if (graph == null) {
@@ -3976,9 +3979,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         ESEntityRuntime entity = tree == null ? null : tree.entity();
         int epoch = entity == null ? 0 : entity.shapeEpoch();
         AnimationBlueprintComponent main = mainBlueprint;
-        // one found below the first rank may stand in for one switched off, and switching it back on changes no epoch:
-        // asked again every frame then, by a graph that shows it
-        if (entity != mainBlueprintOf
+        PrefabGroup group = entity == null && tree != null ? tree.group() : null;
+        if (group != null) {
+            // a preview's few trees, which tell of no change: asked every frame
+            main = group.find(AnimationBlueprintComponent.class);
+            mainBlueprint = null;
+            mainBlueprintOf = null;
+        } else if (entity != mainBlueprintOf
                 || epoch != mainBlueprintEpoch
                 || main == null
                 || !main.isActive()

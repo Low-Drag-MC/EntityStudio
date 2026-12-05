@@ -986,7 +986,7 @@ public final class ESEntityRuntime {
      *
      * @param attachedTo {@code [i][j]}: some object of tree i is attached to an object of tree j
      */
-    static int[] wavesOf(boolean[][] attachedTo) {
+    public static int[] wavesOf(boolean[][] attachedTo) {
         int count = attachedTo.length;
         boolean[][] reach = new boolean[count][];
         for (int i = 0; i < count; i++) {

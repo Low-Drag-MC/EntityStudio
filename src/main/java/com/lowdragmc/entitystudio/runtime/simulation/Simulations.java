@@ -370,7 +370,15 @@ public final class Simulations {
      */
     public static List<ESMount> placed(
             ResourceLocation prefab, @Nullable ESObject root, List<PreMounts.Issue> leftOut) {
-        PreMounts.Plan plan = preMounts(prefab, root);
+        return placed(prefab, root, preMounts(prefab, root), leftOut);
+    }
+
+    /**
+     * {@link #placed(ResourceLocation, ESObject, List)} with the Pre-mounts resolved by the caller, against the prefabs
+     * its side has: an editor preview puts up the same trees (doc 76 §10.8).
+     */
+    public static List<ESMount> placed(
+            ResourceLocation prefab, @Nullable ESObject root, PreMounts.Plan plan, List<PreMounts.Issue> leftOut) {
         boolean bodyWorn = plan.first().stream().anyMatch(mount -> ESMount.BODY.equals(mount.id()));
         List<ESMount> mounts = new ArrayList<>();
         for (PreMounts.Issue issue : plan.issues()) {
