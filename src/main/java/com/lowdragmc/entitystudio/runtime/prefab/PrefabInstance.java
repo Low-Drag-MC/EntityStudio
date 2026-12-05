@@ -681,6 +681,20 @@ public final class PrefabInstance {
         return found == this || found == null || found.destroyed ? null : found;
     }
 
+    /** Every tree {@link #beside} can find: the others on this tree's entity, or of its {@link #group()} on none. */
+    public List<PrefabInstance> besides() {
+        ESEntityRuntime runtime = entity;
+        PrefabGroup group = this.group;
+        List<PrefabInstance> trees = runtime != null ? runtime.all() : group != null ? group.trees() : List.of();
+        List<PrefabInstance> others = new ArrayList<>(trees.size());
+        for (PrefabInstance each : trees) {
+            if (each != this && !each.destroyed) {
+                others.add(each);
+            }
+        }
+        return others;
+    }
+
     /** The mount this tree is on, of its entity or else its {@link #group()}; empty on neither. */
     public String mountId() {
         ESEntityRuntime runtime = entity;

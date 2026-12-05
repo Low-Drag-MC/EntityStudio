@@ -267,7 +267,7 @@ public final class ClothWindScriptGameTest {
     }
 
     /** {@code root}, then {@code tail1} a block and a half up and two links of {@link #LINK} hanging straight down. */
-    private static Skeleton tail() {
+    static Skeleton tail() {
         Joint[] joints = {
             new Joint("root", -1), new Joint("tail1", 0), new Joint("tail2", 1), new Joint("tail3", 2),
         };
@@ -301,7 +301,7 @@ public final class ClothWindScriptGameTest {
     }
 
     /** Frames as the client's frame pass runs them: the render thread's half, the worker's, the frame's end. */
-    private static void frames(AnimationBlueprintComponent component, int count) {
+    static void frames(AnimationBlueprintComponent component, int count) {
         for (int i = 0; i < count; i++) {
             component.updateFrame(DT);
             component.evaluateFrame();
@@ -311,7 +311,7 @@ public final class ClothWindScriptGameTest {
 
     /** Where the chain's tip is in the blueprint's model space, or null with no pose. */
     @Nullable
-    private static Vector3f tip(AnimationBlueprintComponent component) {
+    static Vector3f tip(AnimationBlueprintComponent component) {
         ModelPose pose = component.modelPose();
         return pose == null || pose.size() <= TIP ? null : pose.matrix(TIP).getTranslation(new Vector3f());
     }

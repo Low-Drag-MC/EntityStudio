@@ -114,6 +114,39 @@ public final class AnimDynamicsSim {
     }
 
     /**
+     * The rig was teleported. The next {@link #apply} carries every body from where the space was to where it is,
+     * keeping its place against the rig and its momentum, and the next {@link #sampleMotion} starts measuring travel
+     * from there instead of reading the jump as a blow. A chain in Component space, or relative to one of the rig's
+     * own bones, has nothing to carry, its space having jumped with the rig; its travel alone is forgotten.
+     *
+     * @implNote Unreal's {@code FAnimNode_AnimDynamics::InitPhysics} for {@code ETeleportType::TeleportPhysics}
+     *     ({@code AnimNode_AnimDynamics.cpp:1164-1193}): each body through the component space it had to the one it
+     *     has, {@code PreviousCompWorldSpaceTM} set to now.
+     */
+    public void teleport() {
+        teleportAsked = true;
+        hasPrevious = false;
+    }
+
+    /** {@link #teleport} was asked and {@link #apply} has not yet carried the bodies. */
+    private boolean teleportAsked;
+
+    private final Matrix4f spaceBefore = new Matrix4f();
+    private final Matrix4f spaceUndone = new Matrix4f();
+    private final Matrix4f spaceMove = new Matrix4f();
+    private final Quaternionf spaceTurn = new Quaternionf();
+
+    /** The bodies through the jump from {@code before} to {@link #modelToSim}. */
+    private void carryBodies(Matrix4f before) {
+        modelToSim.mul(AffineInverse.of(before, spaceUndone), spaceMove);
+        Rotations.of(spaceMove, spaceTurn);
+        normalise(spaceTurn);
+        for (int i = 0, n = chain.bodyCount(); i < n; i++) {
+            chain.body(i).carry(spaceMove, spaceTurn);
+        }
+    }
+
+    /**
      * The render-thread half, per frame: the world's gravity and the rig's scale, turned into the simulation's space —
      * what the rig is this frame, as opposed to how it moves, which is {@link #sampleMotion}'s and arrives on its own
      * clock.
@@ -140,6 +173,10 @@ public final class AnimDynamicsSim {
             @Nullable WindQuery wind) {
         framesMeasured++;
         lastRigToWorld.set(rigToWorld);
+        // set here and not in spaceToWorld: sampleMotion calls that with the tick's matrix, and apply steps in the
+        // frame's
+
+        actorSpace.set(modelToActor);
         // The rig's scale is not a detail. The import bakes its fit into the asset, so this is 1 on a rig
         // nothing scales, but anything that scales the rig into the world changes it, and every length and
         // acceleration crossing between the world and the simulation goes through it. Missed, a rig eighty
@@ -264,10 +301,7 @@ public final class AnimDynamicsSim {
             Matrix4f rigToWorld, Matrix4f modelToActor, AnimDynamicsSettings settings, Matrix4f dest) {
         switch (settings.simulationSpace) {
             case World -> dest.identity();
-            case Actor -> {
-                actorSpace.set(modelToActor);
-                dest.set(rigToWorld).mul(AffineInverse.of(modelToActor, scratchMatrixB));
-            }
+            case Actor -> dest.set(rigToWorld).mul(AffineInverse.of(modelToActor, scratchMatrixB));
             case Component -> dest.set(rigToWorld);
             default -> dest.set(rigToWorld).mul(simToModel); // RootRelative / BoneRelative
         }
@@ -445,7 +479,21 @@ public final class AnimDynamicsSim {
         float unitsPerBlock = settings.simulationSpace == AnimPhysSimSpaceType.World ? 1f : modelUnitsPerBlock;
         spaceUnitsPerBlock = unitsPerBlock;
         settings.copyScaledInto(inModelUnits, unitsPerBlock);
+        // only the spaces left behind in the level: the rig's own spaces jumped with it, and a carry there would
+        // move the bodies by how the animation moved the root or bone since the last frame
+        boolean carry = teleportAsked
+                && chain.isBuilt()
+                && !needsRebuild
+                && (settings.simulationSpace == AnimPhysSimSpaceType.World
+                        || settings.simulationSpace == AnimPhysSimSpaceType.Actor);
+        teleportAsked = false;
+        if (carry) {
+            spaceBefore.set(modelToSim);
+        }
         ModelPose pose = intoSimulationSpace(skeleton, model, settings);
+        if (carry) {
+            carryBodies(spaceBefore);
+        }
         if (definitions != builtFrom || settings.chain != builtChain || scaleChanged(unitsPerBlock)) {
             needsRebuild = true;
         }

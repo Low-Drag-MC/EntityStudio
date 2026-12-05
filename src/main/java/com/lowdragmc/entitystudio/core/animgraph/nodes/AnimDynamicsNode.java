@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.control.AlphaSettings;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType;
 import com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -197,6 +198,19 @@ public final class AnimDynamicsNode extends AnimNode {
      */
     public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float seconds) {
         state(instance).sim.sampleMotion(rigToWorld, modelToActor, seconds, settings);
+    }
+
+    /**
+     * Unreal's {@code ResetDynamics}, as {@code ResetAnimInstanceDynamics} calls it, from the game thread before the
+     * graph is evaluated: carried along with a jump ({@link AnimDynamicsSim#teleport}), or rebuilt on the animation.
+     */
+    public void resetDynamics(AnimGraphInstance instance, RigidBodyTeleportType type) {
+        AnimDynamicsSim sim = state(instance).sim;
+        if (type == RigidBodyTeleportType.ResetPhysics) {
+            sim.reset();
+        } else {
+            sim.teleport();
+        }
     }
 
     /** The simulation for one instance of this graph — for the editor's gizmo and for tests. */

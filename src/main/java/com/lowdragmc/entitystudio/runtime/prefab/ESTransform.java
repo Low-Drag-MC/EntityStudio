@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Rotations;
@@ -128,21 +129,31 @@ public final class ESTransform implements ITransform, IConfigurable {
         owner.stateChanged();
     }
 
+    /** Moves this object within its parent: a move, not a teleport ({@link #setLocalPosition}). */
+    @Override
+    @ConfigSetter(field = "localPosition")
+    public void localPosition(Vector3f position) {
+        willSet(POSITION);
+        localPosition.set(position);
+        wasSet(POSITION);
+        owner.stateChanged();
+    }
+
     /**
      * Moves this object within its parent — the Inspector's Position row. A bone an animation is driving takes
      * the next pose over it. Set tick after tick, the object is drawn moving smoothly from one tick's place to the
      * next; set once, it is there at once.
      *
      * @param position where, in the parent's space
+     * @param teleport a jump rather than a move: drawn there at once even when set tick after tick, and the physics on
+     *     it and everything under it is carried there instead of being pushed, swung or dragged across the gap
      */
-    @Override
-    @ConfigSetter(field = "localPosition")
     @ScriptCallable(name = "setLocalPosition", keywords = "relative location")
-    public void localPosition(Vector3f position) {
-        willSet(POSITION);
-        localPosition.set(position);
-        wasSet(POSITION);
-        owner.stateChanged();
+    public void setLocalPosition(Vector3f position, @ScriptPin(defaultValue = "false") boolean teleport) {
+        localPosition(position);
+        if (teleport) {
+            teleported(POSITION);
+        }
     }
 
     @Override
@@ -198,13 +209,23 @@ public final class ESTransform implements ITransform, IConfigurable {
      * drawn turning smoothly from one tick's rotation to the next, the short way round; set once, it is turned at once.
      *
      * @param rotation x pitch, y yaw, z roll — the Inspector's three
+     * @param teleport a jump rather than a turn: drawn turned at once even when set tick after tick, and the physics on
+     *     it and everything under it is carried round with it instead of being swung
      */
     @ScriptCallable(name = "setLocalRotation", keywords = "relative rotation")
-    public void setLocalRotationDegrees(Vector3f rotation) {
+    public void setLocalRotationDegrees(Vector3f rotation, @ScriptPin(defaultValue = "false") boolean teleport) {
         willSet(ROTATION);
         localRotation.set(fromDegrees(rotation));
         wasSet(ROTATION);
         owner.stateChanged();
+        if (teleport) {
+            teleported(ROTATION);
+        }
+    }
+
+    /** {@link #setLocalRotationDegrees(Vector3f, boolean)} as a turn, not a teleport. */
+    public void setLocalRotationDegrees(Vector3f rotation) {
+        setLocalRotationDegrees(rotation, false);
     }
 
     // ---- in the level (doc 47: what a script calls "world") ----
@@ -310,18 +331,23 @@ public final class ESTransform implements ITransform, IConfigurable {
      * there at once.
      *
      * @param position where, in the level
+     * @param teleport a jump rather than a move: drawn there at once even when set tick after tick, and the physics on
+     *     it and everything under it is carried there instead of being pushed, swung or dragged across the gap
      * @return whether it was written — false on a driven bone
      * @implNote Unreal's {@code SetWorldLocation}, Unity's {@code transform.position}.
      */
     @ScriptCallable(
             name = "setWorldPosition",
             keywords = {"world location", "position"})
-    public boolean setLevelPosition(Vector3f position) {
+    public boolean setLevelPosition(Vector3f position, @ScriptPin(defaultValue = "false") boolean teleport) {
         if (isDrivenByPose()) {
             return false;
         }
         Vector3f inTree = levelToTree().transformPosition(new Vector3f(position));
         setWorldPosition(inTree.x, inTree.y, inTree.z);
+        if (teleport) {
+            teleported(POSITION);
+        }
         return true;
     }
 
@@ -331,17 +357,22 @@ public final class ESTransform implements ITransform, IConfigurable {
      * short way round; set once, it is turned at once.
      *
      * @param rotation x pitch, y yaw, z roll in degrees, in the level — the three Get World Rotation answers
+     * @param teleport a jump rather than a turn: drawn turned at once even when set tick after tick, and the physics on
+     *     it and everything under it is carried round with it instead of being swung
      * @return whether it was written — false on a driven bone
      * @implNote Unreal's {@code SetWorldRotation}.
      */
     @ScriptCallable(name = "setWorldRotation")
-    public boolean setLevelRotationDegrees(Vector3f rotation) {
+    public boolean setLevelRotationDegrees(Vector3f rotation, @ScriptPin(defaultValue = "false") boolean teleport) {
         if (isDrivenByPose()) {
             return false;
         }
         Quaternionf inTree =
                 Rotations.of(levelToTree(), new Quaternionf()).normalize().mul(fromDegrees(rotation));
         rotation(inTree);
+        if (teleport) {
+            teleported(ROTATION);
+        }
         return true;
     }
 
@@ -764,6 +795,29 @@ public final class ESTransform implements ITransform, IConfigurable {
         if (begun) {
             AS_OF_TICK.get()[0]--;
         }
+    }
+
+    /**
+     * {@code part} was just written as a teleport: drawn where it is from now on, a later write in the same tick moves
+     * from there, and the object's components and everything under it are told ({@link ESObject#teleported}).
+     *
+     * @implNote Unreal's {@code bTeleport}, which is a physics flag alone: Unreal draws a component where it was put.
+     *     Ours draws a part set tick after tick between the ticks, so a teleport also has to end that.
+     */
+    private void teleported(int part) {
+        Between between = this.between;
+        if (between != null) {
+            between.moving[part] = false;
+            if (between.tick[part] != FrameTime.NO_TICK) {
+                between.continued[part] = true;
+                switch (part) {
+                    case POSITION -> between.fromPosition.set(localPosition);
+                    case ROTATION -> between.fromRotation.set(localRotation);
+                    default -> between.fromScale.set(localScale);
+                }
+            }
+        }
+        owner.teleported();
     }
 
     /** Written by something that is not a move — a copy, a load, a new parent: drawn where it is from now on. */

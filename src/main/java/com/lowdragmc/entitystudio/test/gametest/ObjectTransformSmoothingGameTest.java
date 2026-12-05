@@ -172,6 +172,81 @@ public final class ObjectTransformSmoothingGameTest {
     }
 
     /**
+     * Set with Teleport, a part moving tick after tick is drawn where it was put at once, on its own: a rotation moving
+     * beside it still turns. A set after it in the same tick moves from where the teleport put it, and the tick after
+     * moves on from there as after any other. The rotation and the level writes the same.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportIsDrawnWhereItWasPut(GameTestHelper helper) {
+        ESObject object = new ESObject("mover");
+        FrameTime.install(() -> along);
+        try {
+            tick(() -> {
+                object.transform().localPosition(0f, 0f, 0f);
+                object.transform().setLocalRotationDegrees(new Vector3f(0f, 0f, 0f));
+            });
+            tick(() -> {
+                object.transform().localPosition(1f, 0f, 0f);
+                object.transform().setLocalRotationDegrees(new Vector3f(0f, 40f, 0f));
+            });
+            assertX(helper, "on its way", 0.5f, object, 0.5f);
+            tick(() -> {
+                object.transform().setLocalPosition(new Vector3f(10f, 0f, 0f), true);
+                object.transform().setLocalRotationDegrees(new Vector3f(0f, 80f, 0f));
+            });
+            assertX(helper, "teleported, there at the tick's start", 10f, object, 0f);
+            assertX(helper, "and all through it", 10f, object, 0.5f);
+            assertEq(
+                    helper,
+                    "the rotation beside it still turns",
+                    60f,
+                    yaw(object.transform().localMatrix()),
+                    1e-3f);
+            tick(() -> object.transform().localPosition(12f, 0f, 0f));
+            assertX(helper, "the tick after moves on from where it was put", 11f, object, 0.5f);
+            tick(() -> {
+                object.transform().setLocalPosition(new Vector3f(20f, 0f, 0f), true);
+                object.transform().localPosition(22f, 0f, 0f);
+            });
+            assertX(
+                    helper,
+                    "set again after the teleport in its tick, it moves from where that put it",
+                    21f,
+                    object,
+                    0.5f);
+
+            tick(() -> object.transform().setLocalRotationDegrees(new Vector3f(0f, 10f, 0f)));
+            tick(() -> object.transform().setLocalRotationDegrees(new Vector3f(0f, -100f, 0f), true));
+            along = 0.5f;
+            assertEq(
+                    helper,
+                    "a rotation teleported is turned at once",
+                    -100f,
+                    yaw(object.transform().localMatrix()),
+                    1e-3f);
+
+            tick(() -> object.transform().localPosition(0f, 0f, 0f));
+            tick(() -> object.transform().setLevelPosition(new Vector3f(30f, 0f, 0f), true));
+            assertX(helper, "placed in the level as a teleport, there at once", 30f, object, 0.5f);
+            tick(() -> object.transform().setLevelRotationDegrees(new Vector3f(0f, 50f, 0f), false));
+            tick(() -> object.transform().setLevelRotationDegrees(new Vector3f(0f, 90f, 0f), true));
+            along = 0.5f;
+            assertEq(
+                    helper,
+                    "and turned in the level the same",
+                    90f,
+                    yaw(object.transform().localMatrix()),
+                    1e-3f);
+        } finally {
+            FrameTime.install(null);
+            FrameTime.endTick();
+            along = 1f;
+        }
+        helper.succeed();
+    }
+
+    /**
      * What is not a move stops one: a new parent, a load, a copy. What another thread sets never moves (a server's,
      * beside the client's tick). An object only ever set during frames, an editor's, is never drawn anywhere else.
      */

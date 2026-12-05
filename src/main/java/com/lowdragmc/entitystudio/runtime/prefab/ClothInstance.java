@@ -103,6 +103,8 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private boolean prepared;
     /** Not simulated last frame (beyond its size bracket, switched off, still being built): starts again from rest */
     private boolean asleep;
+    /** The renderer's object was teleported since the last frame ({@link #teleported()}) */
+    private boolean teleportTold;
     /** Past its renderer's size threshold, as settled; and for how many frames the measurement has said otherwise */
     private boolean beyondSize;
 
@@ -122,6 +124,11 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         this.renderer = renderer;
     }
 
+    /** The renderer's object was teleported: its next simulated frame is a teleport, as its body's jumping is. */
+    void teleported() {
+        teleportTold = true;
+    }
+
     // ---- the render thread's half ----
 
     @Override
@@ -131,6 +138,9 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
         prepared = false;
         preparedBy = source;
+        // a cloth that sleeps through it wakes from rest, which is more than a teleport
+        boolean told = teleportTold;
+        teleportTold = false;
         ClothInteractor controls = renderer.clothInteractor();
         readBack(controls);
         if (controls.recreations() != appliedRecreations) {
@@ -179,7 +189,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         if (asleep || frame.resumed) {
             running.teleportAndReset();
             asleep = false;
-        } else if (frame.teleported) {
+        } else if (frame.teleported || told) {
             // after the jump check, as Unreal merges a teleported component's move: a long one still resets it
             running.movedByTeleport();
         }

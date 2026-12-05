@@ -2203,6 +2203,16 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
+     * The physics asset's bodies are carried along at the next tick, simulated ones too, rather than dragged there.
+     *
+     * @implNote Unreal's skeletal mesh {@code OnUpdateTransform}: {@code UpdateKinematicBonesToAnim} with the teleport.
+     */
+    @Override
+    public void onTeleported() {
+        physics.teleported();
+    }
+
+    /**
      * Also on detach, which is not the same event: {@link #onDisable()} covers a component that was running. A
      * hand-built tree nobody has adopted never runs ({@code isActive()} needs an owner), yet {@link #bindBones()} works
      * there, so a component removed from one would keep its rig hostage. The release is idempotent, so covering both is

@@ -703,6 +703,64 @@ public final class PoseSourcePhysicsGameTest {
         helper.succeed();
     }
 
+    /**
+     * Told its object was teleported (a script's Set Position with Teleport), the next tick carries every body along
+     * however short the way — a block, far under what counts as a jump by itself — and flings nothing. Moved the same
+     * block untold, the head is driven there over the tick and the braid swung.
+     */
+    @GameTest(template = "empty", batch = "es_pose_physics_teleport")
+    @PrefixGameTestTemplate(false)
+    public static void toldOfATeleportTheNextTickCarriesTheBodiesHoweverShortTheWay(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        float[] worstChange = new float[2];
+        for (int told = 0; told < 2; told++) {
+            try (PreviewPhysicsScene scene = new PreviewPhysicsScene()) {
+                Rig rig = new Rig(model, 0, 3, 0);
+                rig.physics.setScene(scene);
+                rig.physics.setPhysicsAsset(assetOf(model));
+                rig.physics.setSimulatePhysics(true);
+                rig.physics.setBodySimulatePhysics("head", false);
+                for (int i = 0; i < 30; i++) {
+                    rig.place.translateLocal(0.04, 0, 0);
+                    scene.advance(FRAME);
+                    rig.evaluate();
+                }
+                PhysicsAssetInstance bodies = rig.physics.instance();
+                int count = bodies.bodyCount();
+                Vector3d[] at = new Vector3d[count];
+                Vector3f[] speed = new Vector3f[count];
+                for (int i = 0; i < count; i++) {
+                    at[i] = bodies.body(i).position(new Vector3d());
+                    speed[i] = bodies.body(i).linearVelocity(new Vector3f());
+                }
+                rig.place.translateLocal(1, 0, 0);
+                if (told == 1) {
+                    rig.physics.teleported();
+                }
+                scene.tick();
+                rig.evaluate();
+                for (int i = 0; i < count; i++) {
+                    float change = bodies.body(i).linearVelocity(new Vector3f()).distance(speed[i]);
+                    worstChange[told] = Math.max(worstChange[told], change);
+                    if (told == 1) {
+                        String bone = bodies.bodySource(i).bone;
+                        Vector3d now = bodies.body(i).position(new Vector3d());
+                        assertTrue(
+                                helper,
+                                bone + " a block on: " + at[i] + " -> " + now,
+                                now.distance(new Vector3d(at[i]).add(1, 0, 0)) < 0.3);
+                    }
+                }
+            }
+        }
+        assertTrue(
+                helper,
+                "untold, the block is a move: something is flung, its speed changed by " + worstChange[0],
+                worstChange[0] > 5);
+        assertTrue(helper, "told, nothing is: changed by at most " + worstChange[1], worstChange[1] < 3);
+        helper.succeed();
+    }
+
     /** Whose the pulls in these tests are: a physical animation component's would be its own */
     static final Object PULLER = new Object();
 

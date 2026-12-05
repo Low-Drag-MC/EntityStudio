@@ -214,6 +214,117 @@ class AnimDynamicsSimTest {
     }
 
     /**
+     * Teleported (Unreal's {@code TeleportPhysics}), a World-space chain is carried across the jump as it hung: in the
+     * rig's own space its tip is where it was. Left alone across the same jump, two blocks sideways and well inside the
+     * reset distance, it stays behind in the level and is dragged after the rig.
+     */
+    @Test
+    void aTeleportCarriesAWorldSpaceChainAsItHung() {
+        float[] off = new float[2];
+        for (int told = 0; told < 2; told++) {
+            AnimDynamicsSettings settings = new AnimDynamicsSettings();
+            settings.simulationSpace = AnimPhysSimSpaceType.World;
+            settings.gravityScale = 0f;
+            AnimDynamicsSim sim = new AnimDynamicsSim();
+            Matrix4f rigToWorld = new Matrix4f();
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+            frames(sim, settings, 10);
+            Vector3f before = tip();
+            rigToWorld.translation(0f, 0f, 2f);
+            if (told == 1) {
+                sim.teleport();
+            }
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+            frames(sim, settings, 1);
+            off[told] = tip().distance(before);
+        }
+        assertTrue(off[0] > 0.3f, "left alone it is dragged: its tip " + off[0] + " off");
+        assertTrue(off[1] < 1e-3f, "teleported it is carried as it hung: its tip " + off[1] + " off");
+    }
+
+    /**
+     * Teleported, a chain measuring the rig's travel starts again from where the rig now is, so the jump is no blow;
+     * the same jump untold is a tick's worth of acceleration at once.
+     */
+    @Test
+    void aTeleportIsNotReadAsABlow() {
+        float[] peak = new float[2];
+        for (int told = 0; told < 2; told++) {
+            AnimDynamicsSettings settings = new AnimDynamicsSettings();
+            settings.gravityScale = 0f;
+            settings.componentLinearAccScale = 1f;
+            settings.componentLinearVelScale = 1f;
+            AnimDynamicsSim sim = new AnimDynamicsSim();
+            Matrix4f rigToWorld = new Matrix4f();
+            for (int tick = 0; tick < 4; tick++) {
+                sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+                sim.sampleMotion(rigToWorld, IDENTITY, 1f / 20f, settings);
+                frames(sim, settings, 3);
+            }
+            sim.resetPeaks();
+            rigToWorld.translation(0f, 0f, 2f);
+            if (told == 1) {
+                sim.teleport();
+            }
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+            sim.sampleMotion(rigToWorld, IDENTITY, 1f / 20f, settings);
+            peak[told] = sim.peakExternalAcceleration();
+        }
+        assertTrue(peak[0] > 1f, "untold the jump is a blow: " + peak[0]);
+        assertEquals(0f, peak[1], 0f, "teleported it is none");
+    }
+
+    /**
+     * Teleported with a turn, a quarter turn about a point a block off the rig, a World-space chain is turned across
+     * the jump as well as moved: in the rig's own space its tip is where it was.
+     */
+    @Test
+    void aTeleportTurnsTheChainWithTheRig() {
+        float[] off = new float[2];
+        for (int told = 0; told < 2; told++) {
+            AnimDynamicsSettings settings = new AnimDynamicsSettings();
+            settings.simulationSpace = AnimPhysSimSpaceType.World;
+            settings.gravityScale = 0f;
+            AnimDynamicsSim sim = new AnimDynamicsSim();
+            Matrix4f rigToWorld = new Matrix4f();
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+            frames(sim, settings, 10);
+            Vector3f before = tip();
+            rigToWorld.translation(1f, 0f, 0f).rotateY((float) Math.PI / 2f).translate(-1f, 0f, 0f);
+            if (told == 1) {
+                sim.teleport();
+            }
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings);
+            frames(sim, settings, 1);
+            off[told] = tip().distance(before);
+        }
+        assertTrue(off[0] > 0.3f, "left alone it is dragged round: its tip " + off[0] + " off");
+        assertTrue(off[1] < 1e-3f, "teleported it is turned as it hung: its tip " + off[1] + " off");
+    }
+
+    /**
+     * An Actor-space chain steps in the frame's Actor space, not the tick's. Sampled with the tick's matrices, here a
+     * block behind the frame's, it is not dragged over to the tick's place every tick.
+     */
+    @Test
+    void anActorSpaceChainStepsInTheFramesSpaceNotTheTicks() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.simulationSpace = AnimPhysSimSpaceType.Actor;
+        settings.gravityScale = 0f;
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        sim.measure(IDENTITY, IDENTITY, 9.8f, settings);
+        frames(sim, settings, 10);
+        Vector3f rest = tip();
+        Matrix4f behind = new Matrix4f().translation(0f, 0f, -1f);
+        for (int tick = 0; tick < 4; tick++) {
+            sim.measure(IDENTITY, IDENTITY, 9.8f, settings);
+            sim.sampleMotion(behind, behind, 1f / 20f, settings);
+            frames(sim, settings, 3);
+        }
+        assertTrue(tip().distance(rest) < 1e-3f, "it hangs as it did: its tip " + tip().distance(rest) + " off");
+    }
+
+    /**
      * A steady speed pushes the chain back only through the velocity scale (Unreal's
      * {@code ComponentLinearVelScale}). At a steady run the acceleration is nothing, so the acceleration scale alone
      * tells the solver nothing; the velocity scale tells it the speed, the only thing that makes a cape stream out

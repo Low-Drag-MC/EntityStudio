@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animdynamics;
 
 import org.joml.Matrix3f;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -198,6 +199,20 @@ public final class AnimPhysBody {
         nextOrientation.set(turn);
         linearMomentum.zero();
         angularMomentum.zero();
+        refreshWorldTensor();
+    }
+
+    /**
+     * Moved and turned along with a jump of the space it hangs in, its momentum kept — what a teleport needs.
+     *
+     * @param move the jump, in the simulation's space
+     * @param turn the jump's turn
+     */
+    public void carry(Matrix4f move, Quaternionf turn) {
+        move.transformPosition(position);
+        turn.mul(orientation, orientation).normalize();
+        nextPosition.set(position);
+        nextOrientation.set(orientation);
         refreshWorldTensor();
     }
 

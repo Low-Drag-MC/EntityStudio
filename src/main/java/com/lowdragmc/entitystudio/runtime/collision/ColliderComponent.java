@@ -1605,13 +1605,27 @@ public class ColliderComponent extends ESComponent {
         double x = solidOrigin.x + solidPosition.x;
         double y = solidOrigin.y + solidPosition.y;
         double z = solidOrigin.z + solidPosition.z;
-        if (!(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
+        if (solidTeleported || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
             solid.teleport(x, y, z, solidTurn);
         } else {
             solid.moveTo(x, y, z, solidTurn, TICK_SECONDS);
         }
+        solidTeleported = false;
         solid.setEnabled(true);
         solidAt.set(x, y, z);
+    }
+
+    /** The object was teleported since the solid was last placed: it is put there next, not driven there. */
+    private transient boolean solidTeleported;
+
+    /**
+     * The solid shape is put where its object went at its next placing, not driven through what lay between.
+     *
+     * @implNote Unreal's {@code SetBodyTransform} with {@code TeleportPhysics}.
+     */
+    @Override
+    public void onTeleported() {
+        solidTeleported = true;
     }
 
     /**

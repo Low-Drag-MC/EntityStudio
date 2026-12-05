@@ -783,6 +783,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      */
     public void onSimulationRollback() {}
 
+    /**
+     * This component's object, or an object above it, was just put somewhere as a teleport — a script's Set Position
+     * or Set Rotation with Teleport on: a jump, not a move. What follows the object physically goes along with it,
+     * not pushed, swept or swung across the gap: a kinematic body is put there rather than driven, a simulation hanging
+     * off it is carried along. Called where the write ran, on that side only.
+     *
+     * @implNote Unreal's {@code OnUpdateTransform} with a teleport type other than {@code None}.
+     */
+    public void onTeleported() {}
+
     // ---- authored data (the asset) ----
 
     /**

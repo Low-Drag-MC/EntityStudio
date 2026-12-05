@@ -996,11 +996,24 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         host.modelToWorld(modelToWorld, 1f);
         double dx = modelToWorld.m30() - lastPlace.m30(), dy = modelToWorld.m31() - lastPlace.m31();
         double dz = modelToWorld.m32() - lastPlace.m32();
-        if (placeKnown && dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT) {
+        boolean told = teleportTold;
+        teleportTold = false;
+        if (placeKnown && (told || dx * dx + dy * dy + dz * dz > TELEPORT * TELEPORT)) {
             teleport(new Matrix4d(lastPlace));
         }
         lastPlace.set(modelToWorld);
         placeKnown = true;
+    }
+
+    /** The source's object was teleported since the last tick looked ({@link #teleported()}). */
+    private boolean teleportTold;
+
+    /**
+     * The source's object, or one above it, was teleported however short the way: the next tick carries the bodies
+     * from where that one saw the source to where it is then ({@link #teleport}), as one further than a move goes is.
+     */
+    public void teleported() {
+        teleportTold = true;
     }
 
     /** UE's {@code WakeAllRigidBodies}. */

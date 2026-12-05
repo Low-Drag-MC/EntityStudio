@@ -292,6 +292,37 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
+     * This object was just put somewhere as a teleport: every component that went with it hears so
+     * ({@link ESComponent#onTeleported}), as Unreal passes a teleport down its attachment tree
+     * ({@code UpdateChildTransforms}). What went with it is what hangs from it ({@link ESTransform#parentSpace}): its
+     * subtree less what is attached to another mount, and whatever another mount has attached to it or under it.
+     */
+    void teleported() {
+        forEachInSubtree(object -> object.toldIfHangingFrom(this));
+        PrefabInstance tree = this.tree;
+        if (tree != null) {
+            for (PrefabInstance other : tree.besides()) {
+                other.root().forEachInSubtree(object -> object.toldIfHangingFrom(this));
+            }
+        }
+    }
+
+    private void toldIfHangingFrom(ESObject moved) {
+        ESObject at = this;
+        // bounded like closesLoop: attachTarget refuses a loop, but a walk must not trust that to end
+        for (int steps = 0; at != null && steps < 4096; steps++) {
+            if (at == moved) {
+                for (int i = 0; i < components.size(); i++) {
+                    components.get(i).onTeleported();
+                }
+                return;
+            }
+            ESObject target = at.attachTarget();
+            at = target != null ? target : at.parent;
+        }
+    }
+
+    /**
      * Visible here and at every parent. Not the whole of "will it be drawn": a switched-off object is not drawn
      * either.
      *

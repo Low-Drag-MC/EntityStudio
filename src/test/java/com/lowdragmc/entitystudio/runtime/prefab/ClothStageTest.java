@@ -718,6 +718,32 @@ class ClothStageTest {
                 "taken back");
     }
 
+    /**
+     * The body's object set half a block along with Teleport — what a script's Set Position does with it on — makes the
+     * next frame a teleport, and only it; set there without, the frame is an ordinary one: half a block is far under the
+     * cloth's own teleport distance.
+     */
+    @Test
+    void itsBodysObjectTeleportedTheNextFrameIsATeleport() {
+        Rig rig = rig(false);
+        rig.start();
+        rig.frames(5);
+        ClothSimulation simulation = rig.cloth().simulation();
+        ESObject body = rig.source().owner();
+        assertNextFrame(
+                rig,
+                simulation,
+                () -> body.transform().setLocalPosition(new Vector3f(0.5f, 0f, 0f), false),
+                ClothSimulation.TeleportMode.NONE,
+                "moved");
+        assertNextFrame(
+                rig,
+                simulation,
+                () -> body.transform().setLocalPosition(new Vector3f(1f, 0f, 0f), true),
+                ClothSimulation.TeleportMode.TELEPORT,
+                "teleported");
+    }
+
     private static void assertNextFrame(
             Rig rig, ClothSimulation simulation, Runnable ask, ClothSimulation.TeleportMode expected, String what) {
         ask.run();

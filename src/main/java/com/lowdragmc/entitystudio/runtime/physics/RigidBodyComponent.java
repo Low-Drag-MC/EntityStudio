@@ -310,6 +310,18 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         relock();
     }
 
+    /**
+     * A kinematic body is put where its object went at its next drive, as it is past the teleport distance: still, and
+     * not driven through what lay between.
+     *
+     * @implNote Unreal's {@code SetBodyTransform} with {@code TeleportPhysics}: a global pose rather than a kinematic
+     *     target. A simulating body is its object's driver here, not driven by it, and is left as it is.
+     */
+    @Override
+    public void onTeleported() {
+        drivenAt.set(Double.NaN);
+    }
+
     /** Between ticks a simulating body is drawn where the physics has it then. */
     @Override
     public void updateFrame(float deltaSeconds) {

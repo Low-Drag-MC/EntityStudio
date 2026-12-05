@@ -3081,6 +3081,21 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
+     * Its Rigid Body and Anim Dynamics nodes are carried along at the next frame, as {@link #resetAnimInstanceDynamics}
+     * with TeleportPhysics does, and the physics asset's bodies at the next tick.
+     *
+     * @implNote Unreal's skeletal mesh {@code OnUpdateTransform}: {@code ResetAnimInstanceDynamics(Teleport)}.
+     */
+    @Override
+    public void onTeleported() {
+        super.onTeleported();
+        teleportTold = true;
+    }
+
+    /** The object was teleported since the last frame fed the nodes ({@link #onTeleported}). */
+    private transient boolean teleportTold;
+
+    /**
      * Gives the fresh instance its Event Graph — per instance, never shared. The binding is shared across a crowd, but
      * the runner holds this entity's executor (value slots, memo generation, damped values' memory); sharing one would
      * make a thousand foxes agree on a single smoothed speed.
@@ -4067,6 +4082,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * large.
      */
     private void preUpdateAnimDynamics(float deltaSeconds) {
+        boolean teleported = teleportTold;
+        teleportTold = false;
         var instance = instance();
         if (instance == null) {
             return;
@@ -4080,6 +4097,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the rig's place in its prefab — Unreal's Actor space, which a chain simulating in
         // "Actor" space keeps and which "World" space strips the entity's part off with
         animDynamicsModelToActor.set(rig.transform().localToWorld());
+        // and as the last tick left it, for the once-a-tick motion samples: a rig a script moves tick after tick is
+        // drawn between its ticks, and a sample taken there would be a different way into each tick
+        boolean asOfTick = ESTransform.beginAsOfTick();
+        try {
+            animDynamicsTickModelToActor.set(asOfTick ? rig.transform().localToWorld() : animDynamicsModelToActor);
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
+        }
         if (tree == null || tree.level() == null) {
             // a document or a preview: in no level, so the rig's own space is the only frame there
             // is — and whatever moves it (a root motion preview) moves it per frame, so the frame is
@@ -4095,9 +4120,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // GetComponentTransform(), cached for the worker by the game thread
         instance.setRigToWorld(animDynamicsMatrix);
         feedControlRigs(instance);
-        preUpdateRigidBodies(instance, tree, host, deltaSeconds);
+        preUpdateRigidBodies(instance, tree, host, deltaSeconds, teleported);
         if (instance.animDynamicsNodes().isEmpty()) {
             return;
+        }
+        if (teleported) {
+            for (var chain : instance.animDynamicsNodes()) {
+                chain.resetDynamics(instance, RigidBodyTeleportType.TeleportPhysics);
+            }
         }
         float gravity = gravityOf(tree);
         // the level's wind, for the chains that feel it; in an editor's preview, the preview's own wind if it has one
@@ -4131,9 +4161,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
         tree.hostToWorld(animDynamicsTickMatrix, 1f, 0.0, 0.0, 0.0, hostTurn);
-        animDynamicsTickMatrix.mul(animDynamicsModelToActor);
+        animDynamicsTickMatrix.mul(animDynamicsTickModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
-            chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsModelToActor, elapsed * TICK_SECONDS);
+            chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsTickModelToActor, elapsed * TICK_SECONDS);
         }
     }
 
@@ -4186,9 +4216,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * running graph and its layers: the asset each simulates (its own, else this pose source's), where the rig is —
      * relative to a whole block near it, as a float far out is centimetres off — gravity and the world's clock, and
      * once a tick where the rig was at the tick, which is what the simulation space's movement is measured from.
+     *
+     * @param teleported the rig's object was teleported since the last frame ({@link #onTeleported})
      */
     private void preUpdateRigidBodies(
-            AnimGraphInstance instance, @Nullable PrefabInstance tree, @Nullable Entity host, float deltaSeconds) {
+            AnimGraphInstance instance,
+            @Nullable PrefabInstance tree,
+            @Nullable Entity host,
+            float deltaSeconds,
+            boolean teleported) {
         // this frame's radial pushes, taken whether or not a node is here to use them (Unreal resets them every tick)
         rigidBodyRadial = radialForNodes(tree);
         var nodes = instance.nodesOf(RigidBodyNode.class);
@@ -4247,7 +4283,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                             rigidBodySampleAnchor.y,
                             rigidBodySampleAnchor.z,
                             hostTurn)
-                    .mul(animDynamicsModelToActor);
+                    .mul(animDynamicsTickModelToActor);
             // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
             // move further than a dash is one
             jumped = rigidBodyLastSample != null
@@ -4264,6 +4300,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 && rigidBodyTeleports != Integer.MIN_VALUE
                 && teleports != Integer.MIN_VALUE;
         rigidBodyTeleports = teleports;
+        jumped |= teleported;
         rigidBodyGravity.set(0f, -gravityOf(tree), 0f);
         rigidBodyFrameSeconds = deltaSeconds;
         feedRigidBodies(instance, sample, sampleTime, jumped);
@@ -4298,18 +4335,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Resets the physics of this body's Rigid Body nodes at their next evaluation: after moving the body somewhere by
-     * hand, so what hangs off it is not dragged across the gap.
+     * Resets the physics of this body's Rigid Body and Anim Dynamics nodes at their next evaluation: after moving the
+     * body somewhere by hand, so what hangs off it is not dragged across the gap.
      *
      * @param type TeleportPhysics carries the bodies along with the body as they hang now; ResetPhysics puts them back
      *             to the animation, still
-     * @implNote Unreal's {@code ResetAnimInstanceDynamics}.
+     * @implNote Unreal's {@code ResetAnimInstanceDynamics}, which reaches every node's {@code ResetDynamics}. Linked
+     *     layers' Anim Dynamics nodes are not fed at all yet, so they are not reset either.
      */
     @ScriptCallable(category = "es_physics")
     public void resetAnimInstanceDynamics(RigidBodyTeleportType type) {
         AnimGraphInstance instance = instance();
         if (instance != null) {
             forEachRigidBody(instance, (node, at) -> node.resetDynamics(at, type));
+            for (var chain : instance.animDynamicsNodes()) {
+                chain.resetDynamics(instance, type);
+            }
         }
     }
 
@@ -4546,6 +4587,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private final transient Matrix4f animDynamicsTickMatrix = new Matrix4f();
     private final transient Matrix4f animDynamicsModelToActor = new Matrix4f();
+    /** {@link #animDynamicsModelToActor} as the last tick left it, not as it is drawn */
+    private final transient Matrix4f animDynamicsTickModelToActor = new Matrix4f();
     /** Scratch for the host's turn in {@code hostToWorld}, so the per-frame placements allocate nothing. */
     private final transient Quaternionf hostTurn = new Quaternionf();
     /** The host tick the chains last sampled their motion at; −1 until they have. */

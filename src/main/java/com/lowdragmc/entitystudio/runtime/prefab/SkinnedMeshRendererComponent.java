@@ -1022,6 +1022,21 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     }
 
     /**
+     * The cloth's next frame is a teleport: carried along, not thrown by the jump — and, past the teleport distance
+     * with Reset After Teleport on, put back to rest, as a jump of its body's is.
+     *
+     * @implNote Unreal's {@code UpdateClothTransform(TeleportPhysics)} from {@code OnUpdateTransform}
+     *     ({@code p.ClothPhysics.OnUpdateTransformTeleport}, on by default).
+     */
+    @Override
+    public void onTeleported() {
+        ClothInstance running = clothInstance;
+        if (running != null) {
+            running.teleported();
+        }
+    }
+
+    /**
      * Wears {@code asset} itself rather than the one {@link #clothRef()} names — a cloth that is not in the library as it
      * is now, such as one open in an editor with unsaved changes. Changing it in place is fine as long as it says so
      * ({@link ClothAsset#changed()}). Not saved; null goes back to the reference.
