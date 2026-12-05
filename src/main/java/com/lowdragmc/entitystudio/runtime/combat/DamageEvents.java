@@ -54,7 +54,8 @@ public final class DamageEvents {
      * One arrival of damage.
      *
      * @param victim a living body, or one with an ability system and no {@code hurt()} — a {@code StudioEntity} prop,
-     *               told {@link Incoming} by its ability system ({@code AbilitySystemComponent.damage})
+     *               told {@link Incoming} by its ability system ({@code AbilitySystemComponent.damage}) — or something
+     *               not alive an effect's damage reached, told by {@link UnlivingTarget}
      * @param amount what arrived — before this body's own mitigations for {@link Incoming}, what got
      *               through them after
      * @param hit    where it landed on the victim ({@link EsDamage#hitOf}); null for a creeper, for fall

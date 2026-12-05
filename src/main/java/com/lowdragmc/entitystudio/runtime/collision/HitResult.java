@@ -398,7 +398,8 @@ public record HitResult(
 
     /**
      * The nearest hit on each entity, nearest first — one per body, however many of its parts were met: what to damage
-     * from when a sweep went through a head and a chest.
+     * from when a sweep went through a head and a chest. A vanilla part's hit counts for its owner
+     * ({@link Body#ownerOf}): a sweep through a dragon's head and neck is one hit on the dragon.
      *
      * @param hits a trace's hits, nearest first
      */
@@ -407,8 +408,9 @@ public record HitResult(
         List<HitResult> out = new ArrayList<>(hits.size());
         List<Entity> seen = new ArrayList<>(hits.size());
         for (HitResult each : hits) {
-            if (each.entity() != null && !seen.contains(each.entity())) {
-                seen.add(each.entity());
+            Entity owner = Body.ownerOf(each.entity());
+            if (owner != null && !seen.contains(owner)) {
+                seen.add(owner);
                 out.add(each);
             }
         }
@@ -416,7 +418,8 @@ public record HitResult(
     }
 
     /**
-     * The entities a list of hits met, each once, in the order they were first met.
+     * The entities a list of hits met, each once, in the order they were first met — a vanilla part's owner for the part
+     * ({@link Body#ownerOf}).
      *
      * @param hits the hits
      */
@@ -424,8 +427,9 @@ public record HitResult(
     public static List<Entity> entities(List<HitResult> hits) {
         List<Entity> out = new ArrayList<>(hits.size());
         for (HitResult each : hits) {
-            if (each.entity() != null && !out.contains(each.entity())) {
-                out.add(each.entity());
+            Entity owner = Body.ownerOf(each.entity());
+            if (owner != null && !out.contains(owner)) {
+                out.add(owner);
             }
         }
         return out;

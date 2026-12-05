@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.mixin.LivingEntityInvoker;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
@@ -40,6 +41,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -381,7 +383,9 @@ public final class EsDamage {
             }
             HitResult hit = struckFrom(level, part, origin, causer, left, preventionChannel);
             if (hit != null) {
-                reached.computeIfAbsent(victim, e -> new ArrayList<>(2)).add(hit);
+                // a vanilla part's for its owner: one blow per body, as Unreal's is one per actor
+                reached.computeIfAbsent(Body.ownerOf(victim), e -> new ArrayList<>(2))
+                        .add(hit);
             }
         }
         RadialDamage.Params params =
@@ -405,7 +409,9 @@ public final class EsDamage {
             if (victim.isInvulnerableTo(source) || TeamDamageGate.refuses(source, victim)) {
                 continue;
             }
-            deal(victim, params.damageAt(radial.distance()), source);
+            // in by what is nearest, a part of it when that is a part
+            Entity nearest = hits.get(0).entity();
+            deal(nearest != null ? nearest : victim, params.damageAt(radial.distance()), source);
             victims.add(victim);
         }
         return victims;
@@ -525,6 +531,11 @@ public final class EsDamage {
     /**
      * Hands {@code source} to {@code hurt()} — the one door every apply goes through.
      *
+     * <p>Through a part when one was hit ({@link #partStruck}): {@code target} itself when it is a vanilla part, or
+     * the part of {@code target} the source's hit met. The owner works out what a blow on that part is worth — a
+     * dragon's head takes it whole, anywhere else a quarter and one, and the dragon itself takes it as its body does
+     * ({@code EnderDragon.hurt}) — as it does for vanilla's melee and arrows, which hurt the part they met.
+     *
      * @return what got through: for a living body what {@code LivingDamageEvent.Post} reported reaching
      *         the health bar, 0 when refused; for anything else {@code amount} if it accepted the hit.
      *         Unreal's {@code ApplyDamage} answers its {@code ActualDamage} the same way. Nothing is
@@ -547,11 +558,24 @@ public final class EsDamage {
             return 0f;
         }
         source.resetDealt();
-        boolean took = target.hurt(source, amount);
-        if (target instanceof LivingEntity) {
+        Entity body = Body.ownerOf(target);
+        boolean took = partStruck(target, source).hurt(source, amount);
+        if (body instanceof LivingEntity) {
             return source.dealt();
         }
         return took ? amount : 0f;
+    }
+
+    /** What a blow on {@code target} goes in by — see {@link #deal}. */
+    private static Entity partStruck(Entity target, EsDamageSource source) {
+        if (target instanceof PartEntity<?>) {
+            return target;
+        }
+        HitResult hit = source.hit();
+        Entity struck = hit == null ? null : hit.entity();
+        return struck instanceof PartEntity<?> part && part.getParent() == target && !struck.isRemoved()
+                ? struck
+                : target;
     }
 
     /**

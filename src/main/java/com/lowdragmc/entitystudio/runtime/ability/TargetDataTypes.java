@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
@@ -226,7 +227,8 @@ public final class TargetDataTypes {
     }
 
     public static HitResult readHit(CompoundTag in, Level level) {
-        Entity entity = in.contains("entity", Tag.TAG_INT) ? level.getEntity(in.getInt("entity")) : null;
+        // a trace meets a dragon's parts, never the dragon
+        Entity entity = in.contains("entity", Tag.TAG_INT) ? Body.byId(level, in.getInt("entity")) : null;
         ColliderComponent volume = entity != null
                         && in.contains("volume", Tag.TAG_COMPOUND)
                         && NetObjects.read(in.getCompound("volume"), level) instanceof ColliderComponent found

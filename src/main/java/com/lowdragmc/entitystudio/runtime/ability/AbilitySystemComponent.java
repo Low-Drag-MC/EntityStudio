@@ -68,6 +68,7 @@ import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.body.BodyDeath;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.*;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
@@ -1827,7 +1828,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         sendHitEvent(this, actions.eventToInstigator, hit, context);
         if (actions.eventToTarget.isValid()) {
-            AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+            AbilitySystemComponent victim = AbilitySystems.of(Body.ownerOf(hit.target()));
             if (victim != null) {
                 sendHitEvent(victim, actions.eventToTarget, hit, context);
             }
@@ -1854,17 +1855,16 @@ public class AbilitySystemComponent extends ESComponent
         entry.giveTo(spec);
         spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
-        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+        // a vanilla part's owner: the dragon for its head (Body.ownerOf)
+        Entity struck = Body.ownerOf(hit.target());
+        AbilitySystemComponent victim = AbilitySystems.of(struck);
         if (victim != null) {
             victim.applyEffect(spec, sourceId);
             return;
         }
         // a body with no ability system still takes it — see PlainBodyTarget; almost nothing a character fights in
         // Minecraft has one
-        var plain = PlainBodyTarget.of(hit.target(), hostEntity());
-        if (plain != null) {
-            plain.apply(spec, sourceId);
-        }
+        PlainBodyTarget.applyTo(struck, hostEntity(), spec, sourceId);
     }
 
     /**
@@ -1875,12 +1875,13 @@ public class AbilitySystemComponent extends ESComponent
         if (!tag.isValid()) {
             return;
         }
-        AbilitySystemComponent victim = AbilitySystems.of(hit.target());
+        Entity struck = Body.ownerOf(hit.target());
+        AbilitySystemComponent victim = AbilitySystems.of(struck);
         GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
         to.handleGameplayEvent(new GameplayEventData(
                 tag,
                 hit.attacker(),
-                hit.target(),
+                struck,
                 0f,
                 hit.actions().attackTags,
                 targetTags,
@@ -9013,7 +9014,7 @@ public class AbilitySystemComponent extends ESComponent
                     what);
             return null;
         }
-        AbilitySystemComponent system = AbilitySystems.of(named);
+        AbilitySystemComponent system = AbilitySystems.of(Body.ownerOf(named));
         if (system == null) {
             ESRpc.warnOnce(
                     "apply-effect-victim-no-asc:" + named.getType(),
@@ -9220,7 +9221,9 @@ public class AbilitySystemComponent extends ESComponent
         int applied = 0;
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
         for (TargetData entry : targets.entries()) {
-            for (Entity actor : entry.actors()) {
+            for (Entity named : entry.actors()) {
+                // a vanilla part's owner: the dragon for its head (Body.ownerOf)
+                Entity actor = Body.ownerOf(named);
                 // one spec per target: a spec carries the magnitudes it captured, and one that snapshots the
                 // victim's armour would otherwise read the first victim's for all of them
                 EffectSpec spec = specFor.apply(entry);
@@ -9235,10 +9238,9 @@ public class AbilitySystemComponent extends ESComponent
                     }
                     continue;
                 }
-                var plain = PlainBodyTarget.of(actor, hostEntity());
                 // counted only when it landed — the count is the node's output. A body with no ability system has
                 // nothing a client could predict into
-                if (plain != null && isAuthority() && plain.apply(spec, sourceId)) {
+                if (isAuthority() && PlainBodyTarget.applyTo(actor, hostEntity(), spec, sourceId)) {
                     applied++;
                 }
             }

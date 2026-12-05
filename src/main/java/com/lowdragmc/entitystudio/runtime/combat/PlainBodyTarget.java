@@ -126,6 +126,21 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return parked != null ? parked : new PlainBodyTarget(living, attacker, false);
     }
 
+    /**
+     * Applies {@code spec} to a body with no ability system: a living one through this, anything else through
+     * {@link UnlivingTarget} — an end crystal, a boat — which takes an instant effect's damage and keeps nothing.
+     *
+     * @return whether anything landed
+     */
+    public static boolean applyTo(@Nullable Entity victim, @Nullable Entity attacker, EffectSpec spec, int sourceId) {
+        PlainBodyTarget living = of(victim, attacker);
+        if (living != null) {
+            return living.apply(spec, sourceId);
+        }
+        UnlivingTarget thing = UnlivingTarget.of(victim, attacker);
+        return thing != null && thing.apply(spec, sourceId);
+    }
+
     /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
     static PlainBodyTarget parked(LivingEntity body, @Nullable Entity attacker) {
         return new PlainBodyTarget(body, attacker, true);

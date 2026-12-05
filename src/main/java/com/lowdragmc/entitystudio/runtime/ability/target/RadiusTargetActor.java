@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
@@ -88,7 +89,8 @@ public class RadiusTargetActor extends GameplayAbilityTargetActor {
                 .byObjectTypes(CollisionChannels.BODY_ID)
                 .multi();
         for (OverlapResult overlap : overlaps) {
-            Entity body = overlap.entity();
+            // a vanilla part's owner: the dragon itself is not pickable, its parts are
+            Entity body = Body.ownerOf(overlap.entity());
             if (body instanceof LivingEntity && !hitActors.contains(body) && passesFilter(body)) {
                 hitActors.add(body);
             }

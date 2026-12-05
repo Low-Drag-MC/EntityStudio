@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import org.jetbrains.annotations.Nullable;
@@ -58,9 +59,10 @@ public record TargetDataFilter(
 
     /**
      * Whether {@code body} stays — Unreal's {@code FilterPassesForActor}, behind its handle's null test: no body never
-     * passes a filter.
+     * passes a filter. A vanilla part is asked as its owner ({@link Body#ownerOf}).
      */
     public boolean passes(@Nullable Entity body) {
+        body = Body.ownerOf(body);
         if (body == null) {
             return false;
         }

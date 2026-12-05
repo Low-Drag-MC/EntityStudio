@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -134,8 +135,9 @@ public final class CombatLibrary {
             boolean hitAllies) {
         Hit hit = context.extra(Hit.class);
         Entity self = context.hostEntity();
-        // answering a hit this body TOOK: the other side is the one who swung, and the blame is ours
-        boolean taken = hit != null && self != null && hit.target() == self;
+        // answering a hit this body TOOK: the other side is the one who swung, and the blame is ours. A hit on a
+        // vanilla part is its owner's (Body.ownerOf)
+        boolean taken = hit != null && self != null && Body.ownerOf(hit.target()) == self;
         Entity victim = damagedActor;
         if (victim == null && hit != null) {
             victim = taken ? hit.attacker() : hit.target();
@@ -159,10 +161,11 @@ public final class CombatLibrary {
             return 0f;
         }
         if (bypassCooldown) {
-            victim.invulnerableTime = 0;
+            // the owner's timer, not a part's: a part's hurt() is its owner's
+            Body.ownerOf(victim).invulnerableTime = 0;
         }
         // on the body the hit struck, the attack's own Hit Allies counts too (TeamDamageGate)
-        float actual = hit != null && hit.target() == victim
+        float actual = hit != null && Body.ownerOf(hit.target()) == Body.ownerOf(victim)
                 ? EsDamage.applyPoint(hit, baseDamage, blame, damageCauser, damageType, hitAllies)
                 : EsDamage.apply(victim, baseDamage, blame, damageCauser, damageType, hitAllies);
         if (actual > 0f && knockback > 0f && blame != null) {

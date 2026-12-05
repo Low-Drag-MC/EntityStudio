@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -30,6 +31,9 @@ import org.joml.Vector3f;
 public final class KeptHit {
 
     private final int targetId;
+    /** Who the hit is on: {@link #targetId}, or the owner of the vanilla part that was ({@link Body#ownerOf}). */
+    private final int bodyId;
+
     private final WeakReference<ColliderComponent> volume;
     private final WeakReference<ColliderComponent> myVolume;
     private final String partName;
@@ -78,6 +82,7 @@ public final class KeptHit {
     private KeptHit(HitResult result, @Nullable Attack attack) {
         Entity entity = result.entity();
         this.targetId = entity == null ? 0 : entity.getId();
+        this.bodyId = entity == null ? 0 : Body.ownerOf(entity).getId();
         this.volume = new WeakReference<>(result.volume());
         this.myVolume = new WeakReference<>(result.myVolume());
         this.partName = result.partName();
@@ -136,9 +141,9 @@ public final class KeptHit {
         return targetId;
     }
 
-    /** Whether {@code entity} is the body this hit. */
+    /** Whether {@code entity} is the body this hit — the owner of the vanilla part it hit, or that part. */
     public boolean isOn(@Nullable Entity entity) {
-        return entity != null && targetId != 0 && entity.getId() == targetId;
+        return entity != null && targetId != 0 && (entity.getId() == targetId || entity.getId() == bodyId);
     }
 
     /** The part's name as it was — {@code Head} — or empty for a plain body or a block. */
@@ -200,7 +205,7 @@ public final class KeptHit {
      * null where they are gone.
      */
     public HitResult result(@Nullable Level level) {
-        Entity entity = level == null || targetId == 0 ? null : level.getEntity(targetId);
+        Entity entity = level == null || targetId == 0 ? null : Body.byId(level, targetId);
         return new HitResult(
                 entity,
                 live(volume, entity),

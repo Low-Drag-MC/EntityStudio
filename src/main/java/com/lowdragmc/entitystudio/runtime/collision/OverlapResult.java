@@ -70,13 +70,14 @@ public record OverlapResult(
 
     /**
      * The entities in a list of results, each once, in order — Unreal's {@code ...OverlapActors} answer,
-     * where the list itself has a row per volume.
+     * where the list itself has a row per volume. A vanilla part is its owner here ({@link Body#ownerOf}).
      */
     public static List<Entity> entities(List<OverlapResult> results) {
         List<Entity> out = new ArrayList<>(results.size());
         for (OverlapResult each : results) {
-            if (each.entity() != null && !out.contains(each.entity())) {
-                out.add(each.entity());
+            Entity owner = Body.ownerOf(each.entity());
+            if (owner != null && !out.contains(owner)) {
+                out.add(owner);
             }
         }
         return out;
