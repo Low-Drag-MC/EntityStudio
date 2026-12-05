@@ -391,15 +391,10 @@ public class ClothScenario implements UIScenario {
     private static void flag(ScenarioBuilder s) {
         s.server("spawn two flags side by side", sc -> {
             ClothExample.Built built = sc.get(BUILT);
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             for (int i = 0; i < 2; i++) {
-                sc.server()
-                        .getCommands()
-                        .performPrefixedCommand(
-                                sc.player()
-                                        .createCommandSourceStack()
-                                        .withPermission(4)
-                                        .withSuppressedOutput(),
-                                "es spawn " + built.flag());
+                sc.server().getCommands().performPrefixedCommand(source, "es spawn " + built.flag());
             }
             List<Entity> flags = new ArrayList<>();
             for (Entity entity : sc.level().getAllEntities()) {
@@ -408,6 +403,14 @@ public class ClothScenario implements UIScenario {
                 }
             }
             flags.sort(Comparator.comparingInt(Entity::getId));
+            // es spawn sets a body down facing its caller; these were laid out facing the way the player looks. Facing
+            // the player, the second flag's breeze reaches the first against its own and the two cancel there.
+            for (Entity flag : flags) {
+                sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                source, "execute as " + flag.getStringUUID() + " at @s run tp @s ~ ~ ~ ~180 ~");
+            }
             Entity second = flags.getLast();
             second.teleportTo(second.getX() + 3, second.getY(), second.getZ());
         });
