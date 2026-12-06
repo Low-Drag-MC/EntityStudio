@@ -1,12 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.view.ESShaderGraphView;
 import com.lowdragmc.kilagraph.editor.RenderTypeGraphResource;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
@@ -48,6 +50,11 @@ public class ESShaderGraphResource extends RenderTypeGraphResource {
     @Override
     public Supplier<? extends GraphView> getGraphViewFactory() {
         return ESShaderGraphView::new;
+    }
+
+    @Override
+    public IGuiTexture getIcon() {
+        return ESIcons.SHADER_GRAPH;
     }
 
     @Override

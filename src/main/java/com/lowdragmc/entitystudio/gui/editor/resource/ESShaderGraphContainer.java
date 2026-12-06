@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.kilagraph.editor.RenderTypeGraphResourceProviderContainer;
 import com.lowdragmc.kilagraph.rendertype.gui.RenderTypeGraphEditorView;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
@@ -32,6 +34,12 @@ public class ESShaderGraphContainer extends RenderTypeGraphResourceProviderConta
     public ESShaderGraphContainer(ESShaderGraphResource resource, IResourceProvider<CompoundTag> provider) {
         super(resource, provider);
         this.resource = resource;
+        setUiSupplier(path -> new UIElement()
+                .layout(layout -> {
+                    layout.widthPercent(100);
+                    layout.heightPercent(100);
+                })
+                .style(style -> style.backgroundTexture(ESIcons.SHADER_GRAPH_BG)));
         // the built-in graphs by their names (Rim Light), in the panel and the picker, not es:rim_light
         nameSupplier = RegisteredFolders.names(provider, nameSupplier);
         setOnMenu((container, menu) -> {

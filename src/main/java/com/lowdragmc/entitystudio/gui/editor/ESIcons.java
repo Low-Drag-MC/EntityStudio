@@ -85,6 +85,9 @@ public final class ESIcons {
     public static SpriteTexture TARGETING_PRESET_BG = Icons.icon(EntityStudio.MODID, "targeting_preset_bg");
     // its cells draw the curve itself (CurveThumbnail)
     public static SpriteTexture CURVE = Icons.icon(EntityStudio.MODID, "curve");
+    // Photon's shader graph icon, in the frame of these
+    public static SpriteTexture SHADER_GRAPH = Icons.icon(EntityStudio.MODID, "shader_graph");
+    public static SpriteTexture SHADER_GRAPH_BG = Icons.icon(EntityStudio.MODID, "shader_graph_bg");
 
     // the transport (Persona's, left to right); drawn by tools/make_transport_icons.py
     public static SpriteTexture TRANSPORT_TO_START = Icons.icon(EntityStudio.MODID, "transport_to_start");

@@ -16,7 +16,10 @@ An asset icon is written twice: ``<name>.png`` (type strip, pickers, editor tabs
 Re-run after changing a shape:
 python tools/make_asset_icons.py
 """
+import glob
+import io
 import os
+import zipfile
 
 from PIL import Image
 
@@ -630,6 +633,32 @@ def curve():
     return img
 
 
+def photon_icon(name):
+    """One of Photon's 24-pixel GUI icons, out of the Photon jar at the version gradle.properties names (Gradle's
+    cache, then Maven local)."""
+    with open("gradle.properties", encoding="utf-8") as f:
+        version = next(line.split("=", 1)[1].strip() for line in f if line.startswith("photon_version="))
+    home = os.path.expanduser("~")
+    jars = glob.glob(os.path.join(home, ".gradle", "caches", "modules-2", "files-2.1", "com.lowdragmc.photon",
+                                  "photon-neoforge-*", version, "*", "photon-neoforge-*-" + version + "*.jar"))
+    jars += glob.glob(os.path.join(home, ".m2", "repository", "com", "lowdragmc", "photon", "photon-neoforge-*",
+                                   version, "photon-neoforge-*-" + version + "*.jar"))
+    jars = [jar for jar in jars if not jar.endswith("-sources.jar")]
+    if not jars:
+        raise SystemExit("no Photon " + version + " jar; run a Gradle build first")
+    with zipfile.ZipFile(jars[0]) as jar:
+        return Image.open(io.BytesIO(jar.read("assets/photon/textures/gui/icon/" + name + ".png"))).convert("RGBA")
+
+
+def shader_graph():
+    # Photon's, so a shader graph looks the same in both editors; centred at its own size, which scaled to 32
+    # would lose whole rows
+    img = canvas()
+    art = photon_icon("shadergraph")
+    img.alpha_composite(art, ((S - art.width) // 2, (S - art.height) // 2))
+    return img
+
+
 ICONS = {
     "source_model": source_model,
     "ik_rig": ik_rig,
@@ -660,6 +689,7 @@ ICONS = {
     "anim_layer_interface": anim_layer_interface,
     "targeting_preset": targeting_preset,
     "curve": curve,
+    "shader_graph": shader_graph,
 }
 
 
