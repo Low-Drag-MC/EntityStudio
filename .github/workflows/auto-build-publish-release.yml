@@ -1,0 +1,410 @@
+name: Auto Build, Publish, Releasing
+
+on:
+  workflow_dispatch:
+    inputs:
+      publishMaven:
+        description: 'Whether to publish to Maven'
+        required: true
+        type: boolean
+        default: true
+      publishCurseForge:
+        description: 'Whether to publish to CurseForge'
+        required: true
+        type: boolean
+        default: true
+      publishModrinth:
+        description: 'Whether to publish to Modrinth'
+        required: true
+        type: boolean
+        default: true
+      versionType:
+        description: 'Version type'
+        required: true
+        type: choice
+        options:
+          - 'alpha'
+          - 'beta'
+          - 'release'
+        default: 'alpha'
+      dryRun:
+        description: 'Dry run (build only, no publishing)'
+        required: false
+        type: boolean
+        default: false
+
+env:
+  JAVA_VERSION: '21'
+  JAVA_DISTRIBUTION: 'temurin'
+
+jobs:
+  validate:
+    name: Validate & Pre-checks
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      should-publish: ${{ steps.check.outputs.should-publish }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - name: Get version from gradle.properties
+        id: version
+        run: |
+          VERSION=$(grep -E "^mod_version\s*=" gradle.properties | cut -d'=' -f2 | tr -d ' \r')
+          if [ -z "$VERSION" ]; then
+            echo "❌ Could not find mod_version in gradle.properties"
+            exit 1
+          fi
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Project version: $VERSION"
+
+      - name: Check publish conditions
+        id: check
+        run: |
+          SHOULD_PUBLISH="false"
+          if [[ "${{ inputs.dryRun }}" == "false" && ("${{ inputs.publishMaven }}" == "true" || "${{ inputs.publishCurseForge }}" == "true" || "${{ inputs.publishModrinth }}" == "true") ]]; then
+            SHOULD_PUBLISH="true"
+          fi
+          echo "should-publish=$SHOULD_PUBLISH" >> $GITHUB_OUTPUT
+          echo "Should publish: $SHOULD_PUBLISH"
+
+      # mc-publish fails on a changelog-file glob that matches nothing — after Maven, which runs beside it, may
+      # already have published. Stop here instead.
+      - name: Check changelog
+        if: ${{ steps.check.outputs.should-publish == 'true' && (inputs.publishCurseForge || inputs.publishModrinth) }}
+        run: |
+          if ! ls CHANGELOG.* > /dev/null 2>&1; then
+            echo "❌ No CHANGELOG.* in the repository root; CurseForge and Modrinth take the version's notes from it"
+            exit 1
+          fi
+
+  build:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    needs: validate
+    strategy:
+      matrix:
+        include:
+          - name: "Main Build"
+            gradle-tasks: "build test"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1000
+          fetch-tags: true
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Grant execute permission
+        run: chmod +x gradlew
+
+      - name: Build and test
+        run: ./gradlew ${{ matrix.gradle-tasks }} --stacktrace
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.daemon=true -Dorg.gradle.parallel=true"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-artifacts-${{ matrix.name }}
+          path: |
+            build/libs/
+            build/reports/
+          retention-days: 7
+
+      - name: Upload test results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results-${{ matrix.name }}
+          path: build/test-results/
+          retention-days: 7
+
+  publish-maven:
+    name: Publish to Maven
+    runs-on: ubuntu-latest
+    needs: [validate, build]
+    if: ${{ needs.validate.outputs.should-publish == 'true' && inputs.publishMaven }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1000
+          fetch-tags: true
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+
+      - name: Grant execute permission
+        run: chmod +x gradlew
+
+      - name: Publish to Maven
+        run: ./gradlew publish --stacktrace
+        env:
+          MAVEN_PASS: ${{ secrets.MAVEN_PASS }}
+          MAVEN_USER: ${{ secrets.MAVEN_USER }}
+          GRADLE_OPTS: "-Dorg.gradle.daemon=true"
+
+      - name: Maven publish summary
+        run: |
+          echo "## Maven Publish Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- Version: ${{ needs.validate.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ✅ Published successfully" >> $GITHUB_STEP_SUMMARY
+
+  publish-curseforge:
+    name: Publish to CurseForge
+    runs-on: ubuntu-latest
+    needs: [validate, build]
+    if: ${{ needs.validate.outputs.should-publish == 'true' && inputs.publishCurseForge }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1000
+          fetch-tags: true
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts-Main Build
+          path: build/
+
+      - name: Verify build artifacts
+        run: |
+          if ! ls build/libs/*-all.jar > /dev/null 2>&1; then
+            echo "❌ Build artifacts not found!"
+            echo "Available files in build/:"
+            find build/ -type f -name "*.jar" || echo "No JAR files found"
+            exit 1
+          fi
+          echo "✅ Build artifacts verified:"
+          ls -la build/libs/
+
+      - name: Publish to CurseForge
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          curseforge-id: 1837255
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN }}
+
+          # The FIRST match is the file players download: the jarJar'd `-all` jar, which carries KilaGraph and
+          # MineBox3D. The thin jar is not uploaded — without those two it does not load, and MineBox3D is on
+          # Maven only. Sources follow as an additional file.
+          files: |
+            build/libs/*-all.jar
+            build/libs/*-sources.jar
+
+          name: EntityStudio-1.21.1-${{ needs.validate.outputs.version }}-neoforge
+          version: mc1.21.1-${{ needs.validate.outputs.version }}-neoforge
+          version-type: ${{ inputs.versionType }}
+          changelog-file: CHANGELOG.*
+
+          # Given here, these replace what mc-publish would read from neoforge.mods.toml, which lists the
+          # jarJar'd KilaGraph and MineBox3D as required. LDLib2 and Photon are installed by the player.
+          # CurseForge by slug: a numeric id goes through a lookup that silently drops the dependency on failure.
+          dependencies: |
+            ldlib2(required){curseforge:ldlib}
+            photon(required){curseforge:photon}
+            kilagraph(embedded){curseforge:kilagraph}
+
+          loaders: |
+            neoforge
+          game-versions: |
+            1.21.1
+          game-version-filter: none
+          java: |
+            21
+          retry-attempts: 3
+          retry-delay: 10000
+          fail-mode: fail
+
+      - name: CurseForge publish summary
+        run: |
+          echo "## CurseForge Publish Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- Version: ${{ needs.validate.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Version Type: ${{ inputs.versionType }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ✅ Published successfully" >> $GITHUB_STEP_SUMMARY
+
+  publish-modrinth:
+    name: Publish to Modrinth
+    runs-on: ubuntu-latest
+    needs: [validate, build]
+    if: ${{ needs.validate.outputs.should-publish == 'true' && inputs.publishModrinth }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1000
+          fetch-tags: true
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: build-artifacts-Main Build
+          path: build/
+
+      - name: Verify build artifacts
+        run: |
+          if ! ls build/libs/*-all.jar > /dev/null 2>&1; then
+            echo "❌ Build artifacts not found!"
+            echo "Available files in build/:"
+            find build/ -type f -name "*.jar" || echo "No JAR files found"
+            exit 1
+          fi
+          echo "✅ Build artifacts verified:"
+          ls -la build/libs/
+
+      - name: Publish to Modrinth
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: i6nAqFFA
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+
+          # The FIRST match is the primary_file: the jarJar'd `-all` jar (see the CurseForge job).
+          files: |
+            build/libs/*-all.jar
+            build/libs/*-sources.jar
+
+          name: EntityStudio-1.21.1-${{ needs.validate.outputs.version }}-neoforge
+          version: mc1.21.1-${{ needs.validate.outputs.version }}-neoforge
+          version-type: ${{ inputs.versionType }}
+          changelog-file: CHANGELOG.*
+
+          # Replaces what mc-publish would read from neoforge.mods.toml (see the CurseForge job). Modrinth by
+          # project id: LDLib2's versions are on the `ldlib` project, Photon's on `photon-editor`.
+          dependencies: |
+            ldlib2(required){modrinth:B1CBVXHX}
+            photon(required){modrinth:gzevkJbM}
+            kilagraph(embedded){modrinth:zZO0N3W6}
+
+          loaders: |
+            neoforge
+          game-versions: |
+            1.21.1
+          game-version-filter: none
+          java: |
+            21
+          # Modrinth throws transient 500s (database_error) now and then; give it room to recover.
+          retry-attempts: 5
+          retry-delay: 60000
+          fail-mode: fail
+
+      - name: Modrinth publish summary
+        run: |
+          echo "## Modrinth Publish Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- Version: ${{ needs.validate.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Version Type: ${{ inputs.versionType }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Status: ✅ Published successfully" >> $GITHUB_STEP_SUMMARY
+
+  summary:
+    name: Build & Publish Summary
+    runs-on: ubuntu-latest
+    needs: [validate, build, publish-maven, publish-curseforge, publish-modrinth]
+    if: always()
+    steps:
+      - name: Generate final summary
+        run: |
+          echo "# 🚀 Build & Publish Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 📋 Configuration" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version**: ${{ needs.validate.outputs.version }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Version Type**: ${{ inputs.versionType }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Dry Run**: ${{ inputs.dryRun }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Maven Publish**: ${{ inputs.publishMaven }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **CurseForge Publish**: ${{ inputs.publishCurseForge }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Modrinth Publish**: ${{ inputs.publishModrinth }}" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "## 📊 Job Results" >> $GITHUB_STEP_SUMMARY
+
+          VALIDATE_STATUS="${{ needs.validate.result }}"
+          BUILD_STATUS="${{ needs.build.result }}"
+          MAVEN_STATUS="${{ needs.publish-maven.result }}"
+          CURSEFORGE_STATUS="${{ needs.publish-curseforge.result }}"
+          MODRINTH_STATUS="${{ needs.publish-modrinth.result }}"
+
+          echo "- **Validation**: $([ "$VALIDATE_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $VALIDATE_STATUS")" >> $GITHUB_STEP_SUMMARY
+          echo "- **Build**: $([ "$BUILD_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $BUILD_STATUS")" >> $GITHUB_STEP_SUMMARY
+
+          if [[ "${{ inputs.publishMaven }}" == "true" && "${{ inputs.dryRun }}" == "false" ]]; then
+            echo "- **Maven Publish**: $([ "$MAVEN_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $MAVEN_STATUS")" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [[ "${{ inputs.publishCurseForge }}" == "true" && "${{ inputs.dryRun }}" == "false" ]]; then
+            echo "- **CurseForge Publish**: $([ "$CURSEFORGE_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $CURSEFORGE_STATUS")" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [[ "${{ inputs.publishModrinth }}" == "true" && "${{ inputs.dryRun }}" == "false" ]]; then
+            echo "- **Modrinth Publish**: $([ "$MODRINTH_STATUS" == "success" ] && echo "✅ Success" || echo "❌ $MODRINTH_STATUS")" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [[ "$VALIDATE_STATUS" == "success" && "$BUILD_STATUS" == "success" ]]; then
+            if [[ "${{ inputs.dryRun }}" == "true" ]]; then
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo "## 🔍 Dry Run Completed" >> $GITHUB_STEP_SUMMARY
+              echo "Build completed successfully. No publishing was performed." >> $GITHUB_STEP_SUMMARY
+            else
+              echo "" >> $GITHUB_STEP_SUMMARY
+              echo "## 🎉 All Operations Completed Successfully!" >> $GITHUB_STEP_SUMMARY
+            fi
+          else
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "## ❌ Some Operations Failed" >> $GITHUB_STEP_SUMMARY
+            echo "Please check the job logs for details." >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Check overall status
+        run: |
+          if [[ "${{ needs.validate.result }}" != "success" || "${{ needs.build.result }}" != "success" ]]; then
+            echo "Validation or build failed, marking workflow as failed"
+            exit 1
+          fi
+
+          if [[ "${{ inputs.dryRun }}" == "false" ]]; then
+            if [[ "${{ inputs.publishMaven }}" == "true" && "${{ needs.publish-maven.result }}" != "success" ]]; then
+              echo "Maven publish failed, marking workflow as failed"
+              exit 1
+            fi
+
+            if [[ "${{ inputs.publishCurseForge }}" == "true" && "${{ needs.publish-curseforge.result }}" != "success" ]]; then
+              echo "CurseForge publish failed, marking workflow as failed"
+              exit 1
+            fi
+
+            if [[ "${{ inputs.publishModrinth }}" == "true" && "${{ needs.publish-modrinth.result }}" != "success" ]]; then
+              echo "Modrinth publish failed, marking workflow as failed"
+              exit 1
+            fi
+          fi
+
+          echo "All requested operations completed successfully!"
