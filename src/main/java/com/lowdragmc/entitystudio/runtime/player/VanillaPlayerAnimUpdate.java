@@ -70,8 +70,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String LEFT_WEIGHT = "LeftWeight";
     public static final String UPPER = "UpperAction";
     public static final String UPPER_WEIGHT = "UpperWeight";
-    /** The view's pitch, degrees, down positive, clamped to ±60: the bow's aim. */
+    /** The view's pitch, degrees, down positive, clamped to ±60: the bow's and the crossbow's aim. */
     public static final String AIM_PITCH = "AimPitch";
+    /**
+     * Half the head's yaw while a bow is drawn (and let go) or a crossbow shouldered, as Modify Bone angles in the
+     * body's space, for the waist and the chest each: the item points where the head looks, as vanilla's arms follow the
+     * head then ({@code HumanoidModel.poseRightArm}), and {@link #HEAD_YAW} turns the head by what is left.
+     */
+    public static final String AIM_YAW = "AimYaw";
     /** The play rate of an action whose clip follows the item (a crossbow's charge time). */
     public static final String ACTION_RATE = "ActionRate";
 
@@ -141,6 +147,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(UPPER, VarType.INT),
             new Variable(UPPER_WEIGHT, VarType.FLOAT),
             new Variable(AIM_PITCH, VarType.FLOAT),
+            new Variable(AIM_YAW, VarType.VECTOR),
             new Variable(ACTION_RATE, VarType.FLOAT, 1f),
             new Variable(HEAD_PITCH, VarType.VECTOR),
             new Variable(HEAD_YAW, VarType.VECTOR),
@@ -283,8 +290,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     private static final float TURN_LIMIT = HEAD_YAW_LIMIT;
     /**
-     * With an item in use the body steps from this, and is left no further behind than vanilla leaves it: a bow drawn
-     * points where the body faces.
+     * With an item in use, or a loaded crossbow up, the body steps from this, and is left no further behind than vanilla
+     * leaves it: a bow drawn points where the body faces, and the trunk turns for the rest ({@link #AIM_YAW}).
      */
     private static final float TURN_START_USING = 20f;
     /**
@@ -327,6 +334,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int upper;
     private int upperWeight;
     private int aimPitch;
+    private int aimYaw;
     private int actionRate;
     private int headPitchSlot;
     private int headYawSlot;
@@ -362,6 +370,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float rightNow;
     private float leftNow;
     private float upperNow;
+    /** How far the upper body is in an aim that follows the head's yaw ({@link #AIM_YAW}). */
+    private float aimingNow;
     /** The action each arm's vanilla pose is for ({@link #RIGHT_ARM_AIM}), kept while it fades out, and how far in. */
     private ArmAction rightAimed = ArmAction.HOLD;
 
@@ -549,6 +559,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         upper = slot(instance, UPPER);
         upperWeight = slot(instance, UPPER_WEIGHT);
         aimPitch = slot(instance, AIM_PITCH);
+        aimYaw = slot(instance, AIM_YAW);
         actionRate = slot(instance, ACTION_RATE);
         headPitchSlot = slot(instance, HEAD_PITCH);
         headYawSlot = slot(instance, HEAD_YAW);
@@ -798,7 +809,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         }
         float view = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
         turnBlocked = Math.max(0f, turnBlocked - dt);
-        boolean using = ItemUseLibrary.isUsingItem(body);
+        boolean using = ItemUseLibrary.isUsingItem(body)
+                || ItemUseLibrary.getArmPose(body, HumanoidArm.RIGHT) == ItemArmPose.CROSSBOW_HOLD
+                || ItemUseLibrary.getArmPose(body, HumanoidArm.LEFT) == ItemArmPose.CROSSBOW_HOLD;
         boolean steps = !body.isBlocking() && turnBlocked == 0f;
         float start = using ? TURN_START_USING : TURN_START;
         if (turning && (crouched != turnCrouched || !steps)) {
@@ -1053,6 +1066,18 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             upperPose = whole.ordinal();
         }
         upperNow = approach(upperNow, whole != null ? 1f : 0f, dt);
+        // the shot too: its bow is still up where the arrow went
+        boolean aiming = whole != null
+                && switch (whole) {
+                    case BOW_AIM_RIGHT,
+                            BOW_AIM_LEFT,
+                            BOW_SHOOT_RIGHT,
+                            BOW_SHOOT_LEFT,
+                            CROSSBOW_HOLD_RIGHT,
+                            CROSSBOW_HOLD_LEFT -> true;
+                    default -> false;
+                };
+        aimingNow = approach(aimingNow, aiming ? 1f : 0f, dt);
         put(instance, upper, upperPose);
         put(instance, upperWeight, upperNow);
         put(instance, aimPitch, Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -60f, 60f));
@@ -1202,7 +1227,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         // a negative turn about +X; turning right is a negative turn about +Y. Two variables, applied pitch first and
         // the yaw over it, because one Modify Bone turns about the body's axes and would roll a head turned aside.
         put(instance, headPitchSlot, -headPitch, 0f, 0f);
-        put(instance, headYawSlot, 0f, -headYaw, 0f);
+        // an aim's trunk takes the yaw at full weight, so the head's weight is in its share; a blueprint without the
+        // variable keeps it all on the head
+        float aimed = aimYaw < 0 ? 0f : aimingNow * headNow;
+        put(instance, aimYaw, 0f, -headYaw * aimed / 2f, 0f);
+        put(instance, headYawSlot, 0f, -headYaw * (1f - aimed), 0f);
         put(instance, headWeight, headNow);
         // the arms that go with the head, where it does: a lying body's are its clip's
         boolean crouching = body.isCrouching();

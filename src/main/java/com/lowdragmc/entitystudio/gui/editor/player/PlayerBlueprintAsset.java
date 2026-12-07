@@ -174,22 +174,27 @@ public final class PlayerBlueprintAsset {
         NodeModel tilted = turn(model, upperBody, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 2050f);
         NodeModel nodding = turn(
                 model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
+        // a bow drawn or a crossbow shouldered points where the head looks, as vanilla's arms do: the trunk turns by
+        // the head's yaw, half at the waist and half at the chest, and the head by what is left. After the pitch, so
+        // the head nodded about the body's axes goes round with the chest
+        NodeModel waist = turn(model, nodding, "spine", VanillaPlayerAnimUpdate.AIM_YAW, null, 2650f);
+        NodeModel chest = turn(model, waist, "chest", VanillaPlayerAnimUpdate.AIM_YAW, null, 2950f);
         NodeModel looking = turn(
-                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2650f);
-        NodeModel fullBody = addNode(model, SlotEditorNode.class, new Vector2f(2950f, 0f));
+                model, chest, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 3250f);
+        NodeModel fullBody = addNode(model, SlotEditorNode.class, new Vector2f(3550f, 0f));
         setOption(fullBody, "slotName", PlayerAnimLayers.SLOT_FULL_BODY);
         wire(model, looking, "pose", fullBody, "source");
         // the cape is cloth and turns with the body by itself (doc 72 §9): only where it hangs from moves, off a
         // chestplate. These two set their bones against the chest, so they go after a full-body montage, which would
         // otherwise put the cape back on the chestplate and fold the wings
-        NodeModel caped = moved(model, fullBody, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 3250f);
-        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 3550f);
-        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 3850f);
-        NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 4150f, 0f);
+        NodeModel caped = moved(model, fullBody, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 3850f);
+        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 4150f);
+        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 4450f);
+        NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 4750f, 0f);
         // last, about the feet: every turn above is in the body's own space and goes round with it
-        NodeModel facing = turn(model, postProcess, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 4450f);
+        NodeModel facing = turn(model, postProcess, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 5050f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(4750f, 0f));
+        output.setPosition(new Vector2f(5350f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
@@ -371,14 +376,16 @@ public final class PlayerBlueprintAsset {
                     switch (action) {
                         case BOW_AIM_RIGHT -> aim(model, PlayerBlendSpaces.BOW_RIGHT, y);
                         case BOW_AIM_LEFT -> aim(model, PlayerBlendSpaces.BOW_LEFT, y);
-                        case BOW_SHOOT_RIGHT -> clip(model, "bow_shoot_right", false, null, 1f, y);
-                        case BOW_SHOOT_LEFT -> clip(model, "bow_shoot_left", false, null, 1f, y);
+                        // the shot's clips are longer than the game shows it, so the space looping them never
+                        // shows the string let go twice
+                        case BOW_SHOOT_RIGHT -> aim(model, PlayerBlendSpaces.BOW_SHOT_RIGHT, y);
+                        case BOW_SHOOT_LEFT -> aim(model, PlayerBlendSpaces.BOW_SHOT_LEFT, y);
                         case CROSSBOW_CHARGE_RIGHT ->
                             clip(model, "crossbow_charge_right", false, VanillaPlayerAnimUpdate.ACTION_RATE, 1f, y);
                         case CROSSBOW_CHARGE_LEFT ->
                             clip(model, "crossbow_charge_left", false, VanillaPlayerAnimUpdate.ACTION_RATE, 1f, y);
-                        case CROSSBOW_HOLD_RIGHT -> clip(model, "crossbow_hold_right", true, null, 1f, y);
-                        case CROSSBOW_HOLD_LEFT -> clip(model, "crossbow_hold_left", true, null, 1f, y);
+                        case CROSSBOW_HOLD_RIGHT -> aim(model, PlayerBlendSpaces.CROSSBOW_RIGHT, y);
+                        case CROSSBOW_HOLD_LEFT -> aim(model, PlayerBlendSpaces.CROSSBOW_LEFT, y);
                         case THROW_RIGHT -> clip(model, "trident_throw_right", false, null, 1f, y);
                         case THROW_LEFT -> clip(model, "trident_throw_left", false, null, 1f, y);
                         case HURT -> clip(model, "hurt", false, null, 1f, y);

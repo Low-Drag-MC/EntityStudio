@@ -35,10 +35,22 @@ public final class PlayerBlendSpaces {
     public static final String SNEAK = "sneak";
     public static final String CRAWL = "crawl";
     public static final String FLY = "fly";
-    /** Drawing a bow, over the view's pitch (degrees, down positive, as vanilla's): one per hand holding it. */
+    /**
+     * Drawing a bow, over the view's pitch (degrees, down positive, as vanilla's): one per hand holding it. The bow, the
+     * shot after it and the shouldered crossbow are each posed on the item where the game draws it at five pitches
+     * ({@link #AIM_PITCHES}); a blend of two holds the other hand on the string or the stock within a pixel.
+     */
     public static final String BOW_RIGHT = "bow_aim_right";
 
     public static final String BOW_LEFT = "bow_aim_left";
+    /** The bow let go, the string hand springing back, at the pitch it was drawn at. */
+    public static final String BOW_SHOT_RIGHT = "bow_shoot_right";
+
+    public static final String BOW_SHOT_LEFT = "bow_shoot_left";
+    /** A charged crossbow shouldered, over the view's pitch. */
+    public static final String CROSSBOW_RIGHT = "crossbow_hold_right";
+
+    public static final String CROSSBOW_LEFT = "crossbow_hold_left";
     /**
      * A step on the spot, standing or sneaking, over how far it turns (degrees, right positive as vanilla counts yaw):
      * each side's step at its clip's own angle and standing between, so a smaller turn is a step blended with standing.
@@ -48,8 +60,24 @@ public final class PlayerBlendSpaces {
     public static final String SNEAK_TURN = "sneak_turn";
 
     /** Every one, by the name its reference ends in ({@link #ref}). */
-    public static final List<String> NAMES =
-            List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT, TURN, SNEAK_TURN);
+    public static final List<String> NAMES = List.of(
+            LOCOMOTION,
+            SNEAK,
+            CRAWL,
+            FLY,
+            BOW_RIGHT,
+            BOW_LEFT,
+            BOW_SHOT_RIGHT,
+            BOW_SHOT_LEFT,
+            CROSSBOW_RIGHT,
+            CROSSBOW_LEFT,
+            TURN,
+            SNEAK_TURN);
+
+    /** The view's pitches an aim is posed at, and the part each one's clip has in its name (the model generator's). */
+    private static final float[] AIM_PITCHES = {-60f, -30f, 0f, 30f, 60f};
+
+    private static final String[] AIM_PARTS = {"up_", "up30_", "", "down30_", "down_"};
 
     /** How fast the walk's planted foot goes back at rate 1 (the model generator's {@code WALK_CLIP_SPEED}). */
     public static final float WALK_CLIP_SPEED = 1.9f;
@@ -97,8 +125,12 @@ public final class PlayerBlendSpaces {
             case SNEAK -> eightWay(SNEAK, "sneak_", SNEAK_SPEED);
             case CRAWL -> fourWay(CRAWL, "crawl_idle", "crawl_", CRAWL_SPEED);
             case FLY -> fourWay(FLY, "fly_hover", "fly_", FLY_SPEED);
-            case BOW_RIGHT -> aim(BOW_RIGHT, "right");
-            case BOW_LEFT -> aim(BOW_LEFT, "left");
+            case BOW_RIGHT -> aim(BOW_RIGHT, "bow_aim_", "right");
+            case BOW_LEFT -> aim(BOW_LEFT, "bow_aim_", "left");
+            case BOW_SHOT_RIGHT -> aim(BOW_SHOT_RIGHT, "bow_shoot_", "right");
+            case BOW_SHOT_LEFT -> aim(BOW_SHOT_LEFT, "bow_shoot_", "left");
+            case CROSSBOW_RIGHT -> aim(CROSSBOW_RIGHT, "crossbow_hold_", "right");
+            case CROSSBOW_LEFT -> aim(CROSSBOW_LEFT, "crossbow_hold_", "left");
             default -> null;
         };
     }
@@ -107,15 +139,12 @@ public final class PlayerBlendSpaces {
         return PlayerModelAssets.blendSpaceRef(name);
     }
 
-    private static BlendSpace aim(String name, String hand) {
-        return new BlendSpace(
-                name,
-                new BlendSpace.Axis("Pitch", -60f, 60f),
-                null,
-                List.of(
-                        sample("bow_aim_up_" + hand, -60f, 0f),
-                        sample("bow_aim_" + hand, 0f, 0f),
-                        sample("bow_aim_down_" + hand, 60f, 0f)));
+    private static BlendSpace aim(String name, String prefix, String hand) {
+        List<BlendSpace.Sample> samples = new ArrayList<>();
+        for (int i = 0; i < AIM_PITCHES.length; i++) {
+            samples.add(sample(prefix + AIM_PARTS[i] + hand, AIM_PITCHES[i], 0f));
+        }
+        return new BlendSpace(name, new BlendSpace.Axis("Pitch", -60f, 60f), null, samples);
     }
 
     /**

@@ -1198,6 +1198,38 @@ public final class PlayerPrefabGameTest {
 
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
+    public static void aDrawnBowAndAShoulderedCrossbowPointWhereTheHeadLooks(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            // short of where a body using an item steps round after the view
+            headAt(player, player.yBodyRot + 15f);
+            frames(instance, 6);
+            String head = VanillaPlayerAnimUpdate.HEAD_YAW;
+            String trunk = VanillaPlayerAnimUpdate.AIM_YAW;
+            assertEq(helper, "not aiming, the head turns alone", -15f, vector(instance, head).y, 1e-4f);
+            assertEq(helper, "and the trunk not at all", 0f, vector(instance, trunk).y, 1e-4f);
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 6);
+            // vanilla's arms follow the head while drawing (HumanoidModel.poseRightArm): here the trunk takes the turn,
+            // half at the waist and half at the chest, and the head turns no further than the chest
+            assertEq(helper, "drawing, the waist and the chest share it", -7.5f, vector(instance, trunk).y, 1e-4f);
+            assertEq(helper, "and the head has none left", 0f, vector(instance, head).y, 1e-4f);
+            player.stopUsingItem();
+            frames(instance, 30);
+            assertEq(helper, "the shot over, the trunk is square again", 0f, vector(instance, trunk).y, 1e-4f);
+
+            ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+            crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+            player.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
+            frames(instance, 6);
+            assertEq(helper, "a loaded crossbow too", -7.5f, vector(instance, trunk).y, 1e-4f);
+        });
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
     public static void aBowShootsAndATridentIsThrownWhenLetGo(GameTestHelper helper) {
         onAPlayer(helper, (player, instance) -> {
             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
