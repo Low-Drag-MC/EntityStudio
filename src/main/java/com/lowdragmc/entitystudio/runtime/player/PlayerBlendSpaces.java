@@ -11,12 +11,14 @@ import org.jetbrains.annotations.Nullable;
  * The built-in player's blend spaces: speed in blocks per second against the direction of travel, in degrees from the
  * way the body faces, positive to its right (Unreal's {@code CalculateDirection}).
  *
- * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295, creative flight 10.92; and {@value #STROLL},
- * a player slowed by an item in use or soul sand. The model generator paces each moving clip so a planted foot covers
- * its row's speed at rate 1, and between rows the rate stays 1 (doc 71 §15).
+ * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295, creative flight 10.92. The model generator
+ * paces each moving clip so a planted foot covers its row's speed at rate 1, and between rows the rate stays 1 (doc 71
+ * §15).
  *
- * <p>Walking plays {@code trot_*}, a run's legs under a walk's upper body: a player's legs, 0.6 blocks to the ankle,
- * cannot walk 4.3 blocks a second without sliding.
+ * <p>But for the walk: a player's legs, 0.6 blocks to the ankle, cannot walk 4.3 blocks a second without sliding, and a
+ * run's legs that could hop (doc 71 §26). The walk's clips are paced to {@value #WALK_CLIP_SPEED}, a stride every 0.7
+ * seconds, and play at every walking speed: slowed under that one, so a player slowed by an item in use or soul sand
+ * keeps its feet to the ground, and at rate 1 over it, the feet sliding.
  *
  * <p>The walk and the sneak have no standing in them: standing is its own state
  * ({@link VanillaPlayerAnimUpdate.BaseState#STAND}), and the space starts its phase again each time the body sets off.
@@ -49,7 +51,9 @@ public final class PlayerBlendSpaces {
     public static final List<String> NAMES =
             List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT, TURN, SNEAK_TURN);
 
-    public static final float STROLL = 1.6f;
+    /** How fast the walk's planted foot goes back at rate 1 (the model generator's {@code WALK_CLIP_SPEED}). */
+    public static final float WALK_CLIP_SPEED = 1.9f;
+
     public static final float WALK = 4.317f;
     public static final float SPRINT = 5.612f;
     public static final float SNEAK_SPEED = 1.295f;
@@ -143,13 +147,12 @@ public final class PlayerBlendSpaces {
     private static BlendSpace locomotion() {
         List<BlendSpace.Sample> samples = new ArrayList<>();
         for (int i = 0; i < EIGHT.length; i++) {
-            samples.add(sample("walk_" + EIGHT[i], STROLL, EIGHT_ANGLES[i]));
-            samples.add(sample("trot_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
+            samples.add(sample("walk_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
             // vanilla sprints only with forward held; off the forward line a sprint is a run
             String sprint = EIGHT[i].equals("forward") ? "sprint_forward" : "run_" + EIGHT[i];
             samples.add(sample(sprint, SPRINT, EIGHT_ANGLES[i]));
         }
-        return new BlendSpace(LOCOMOTION, speed(STROLL, SPRINT), direction(), samples);
+        return new BlendSpace(LOCOMOTION, speed(WALK, SPRINT), direction(), samples);
     }
 
     /** One row of clips, twice: a space needs two rows to stand on, and anything slower is held at the lower. */

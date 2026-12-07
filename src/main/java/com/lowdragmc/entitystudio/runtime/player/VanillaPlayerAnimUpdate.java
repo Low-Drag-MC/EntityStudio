@@ -692,10 +692,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * How fast the state's clip plays. Each moving clip covers its blend space row's speed at rate 1
-     * ({@link PlayerBlendSpaces}), so the rate is 1 between rows and the speed over the nearest row's outside them: the
-     * feet keep to the ground, and a body coming to a stop slows its stride before it stands. Crawling and swimming
-     * keep a cadence that reads as moving instead (a crawl's knees cover a fifth of a crawling player's speed).
+     * How fast the state's clip plays ({@link #locomotionRate} for the moving space): a body coming to a stop slows its
+     * stride before it stands. Crawling and swimming keep a cadence that reads as moving instead (a crawl's knees cover
+     * a fifth of a crawling player's speed).
      */
     private static float rate(BaseState state, float horizontal, float vy) {
         return switch (state) {
@@ -713,10 +712,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         };
     }
 
-    /** The stroll slowed under a stroll, 1 up to a sprint, past it (Speed, a push) the sprint sped up, to 2. */
+    /**
+     * The walk slowed under the speed its feet keep to the ground at, 1 up to a sprint, past it (Speed, a push) the
+     * sprint sped up, to 2.
+     */
     static float locomotionRate(float speed) {
-        if (speed < PlayerBlendSpaces.STROLL) {
-            return speed / PlayerBlendSpaces.STROLL;
+        if (speed < PlayerBlendSpaces.WALK_CLIP_SPEED) {
+            return speed / PlayerBlendSpaces.WALK_CLIP_SPEED;
         }
         return Mth.clamp(speed / PlayerBlendSpaces.SPRINT, 1f, 2f);
     }

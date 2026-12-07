@@ -58,7 +58,7 @@ class PlayerCapeTest {
         Phase rest = body.phase("idle", 0, 2f);
         assertTrue(rest.endAngle > 2f && rest.endAngle < 8f, "at rest tipped out as vanilla's 6: " + rest);
 
-        Phase walk = body.phase("trot_forward", WALK, 2f);
+        Phase walk = body.phase("walk_forward", WALK, 2f);
         assertTrue(walk.meanAngle > 25f && walk.meanAngle < 55f, "streams out behind a walk: " + walk);
         Phase stopped = body.phase("idle", 0, 1.5f);
         assertTrue(stopped.endAngle < 12f, "and falls back once the body stops: " + stopped);
@@ -122,8 +122,8 @@ class PlayerCapeTest {
 
     /**
      * The boxes the cape meets are the body's own: each one, on its bone at rest, is the box round the body mesh's
-     * vertices that bone moves, reaching over a soft crease into the next by its half a pixel. Copied by hand from the
-     * generator's table, so a change there shows here.
+     * vertices that bone carries at least half of, reaching half a pixel into the next (the torso's bones share it over
+     * bands four pixels high, doc 71 §26). Copied by hand from the generator's table, so a change there shows here.
      */
     @Test
     void itsBodyBoxesAreTheBodyMeshs() {
@@ -159,7 +159,8 @@ class PlayerCapeTest {
                 for (int v = 0; v < section.vertexCount(); v++) {
                     for (int k = 0; k < 4; k++) {
                         int joint = section.joints()[4 * v + k] & 0xFF;
-                        if (section.weights()[4 * v + k] > 0
+                        // at least half, a weight's float noise under it allowed
+                        if (section.weights()[4 * v + k] > 0.49f
                                 && skin.skinJointName(joint).equals(part.bone)) {
                             grow(mesh, corner.set(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]));
                         }
@@ -170,7 +171,7 @@ class PlayerCapeTest {
             for (int axis : new int[] {0, 2, 3, 5}) {
                 assertTrue(Math.abs(made[axis] - mesh[axis]) < 1e-4f, "as wide and as deep: " + says);
             }
-            // up and down, past a crease the bone shares with the next by up to the crease's half a pixel either side
+            // up and down, past where the bone hands the body to the next by up to half a pixel
             float crease = 0.5f * PlayerCape.PIXEL + 1e-4f;
             assertTrue(made[1] <= mesh[1] + 1e-4f && made[1] >= mesh[1] - crease, "its foot: " + says);
             assertTrue(made[4] >= mesh[4] - 1e-4f && made[4] <= mesh[4] + crease, "its top: " + says);
@@ -197,7 +198,7 @@ class PlayerCapeTest {
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
         Body body = new Body(DT);
-        body.phase("trot_forward", WALK, 5f);
+        body.phase("walk_forward", WALK, 5f);
         long id = Thread.currentThread().threadId();
         long before = threads.getThreadAllocatedBytes(id);
         long allocated = 0;

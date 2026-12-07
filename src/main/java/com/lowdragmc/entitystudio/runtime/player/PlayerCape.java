@@ -92,9 +92,10 @@ public final class PlayerCape {
     }
 
     /**
-     * What the cape meets: the torso's three parts and the thighs, each a box the size of the model's, on its bone. A box
-     * and not a capsule: a block body has flat sides and square corners, and a capsule the width of the back would stand
-     * proud of it at the middle or leave its corners bare.
+     * What the cape meets: the torso's three parts and the thighs, each a box the size of the model's, on its bone. The
+     * torso's bones share it over bands (doc 71 §26): each box is where its bone carries at least half, and half a pixel
+     * into the next, so a bend opens no gap between two. A box and not a capsule: a block body has flat sides and square
+     * corners, and a capsule the width of the back would stand proud of it at the middle or leave its corners bare.
      */
     static PhysicsAsset collision() {
         PhysicsAsset asset = new PhysicsAsset();

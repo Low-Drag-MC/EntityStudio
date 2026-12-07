@@ -121,7 +121,7 @@ class PlayerBundleBakeTest {
         assertEquals(168, cloak.submesh(PlayerModelAssets.CLOAK_DRAWN).vertexCount(), "every face cut into the grid");
         assertEquals(54, cloak.submesh(PlayerModelAssets.CLOAK_SHEET).vertexCount(), "a 6 x 9 sheet");
         assertEquals(0, cloak.submesh(PlayerModelAssets.CLOAK_SHEET).materialSlot());
-        assertEquals(104, assets.clips().size());
+        assertEquals(96, assets.clips().size());
         // a turn on the spot carries how far it turns, for the update that turns the body under it
         for (String turn : List.of("turn_left", "turn_right", "sneak_turn_left", "sneak_turn_right")) {
             Clip clip = assets.clips().get(turn);
@@ -134,7 +134,7 @@ class PlayerBundleBakeTest {
             assertTrue(clip.curveIndexOf(VanillaPlayerAnimUpdate.TURN_PHASE_CURVE) >= 0, turn);
         }
         for (String clip : List.of(
-                "idle", "trot_forward", "sprint_forward", "sneak_idle", "jump_start", "swing_right", "swing_left")) {
+                "idle", "walk_forward", "sprint_forward", "sneak_idle", "jump_start", "swing_right", "swing_left")) {
             assertTrue(assets.clips().containsKey(clip), clip);
         }
     }

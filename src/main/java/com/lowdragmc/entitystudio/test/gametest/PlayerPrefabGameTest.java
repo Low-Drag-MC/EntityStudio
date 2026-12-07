@@ -210,22 +210,22 @@ public final class PlayerPrefabGameTest {
                         && update.factory().get() != first);
         BlendSpace moving = PlayerModelAssets.INSTANCE.find(
                 ESAssetKinds.BLEND_SPACE, PlayerBlendSpaces.ref(PlayerBlendSpaces.LOCOMOTION));
-        // the walk at a walking player's speed is the run's legs under the walk's upper body (doc 71 §15)
+        // one walk at every walking speed, slowed by the rate under the speed its feet keep to (doc 71 §26)
         assertEq(
                 helper,
                 "a player walking ahead walks",
-                PlayerModelAssets.clipRef("trot_forward"),
+                PlayerModelAssets.clipRef("walk_forward"),
                 sampleAt(moving, PlayerBlendSpaces.WALK, 0f));
         assertEq(
                 helper,
                 "walking sideways too",
-                PlayerModelAssets.clipRef("trot_right"),
+                PlayerModelAssets.clipRef("walk_right"),
                 sampleAt(moving, PlayerBlendSpaces.WALK, 90f));
         assertEq(
                 helper,
-                "a slowed player walks slower",
-                PlayerModelAssets.clipRef("walk_forward"),
-                sampleAt(moving, PlayerBlendSpaces.STROLL, 0f));
+                "a slowed player walks the same walk: the space holds anything slower at the walk's row",
+                PlayerBlendSpaces.WALK,
+                moving == null ? null : moving.axisX().min());
         // standing is a state of its own (doc 71 §16), not a row: nothing in the space at speed 0
         assertEq(helper, "standing is not in the walk", null, sampleAt(moving, 0f, 0f));
         assertEq(
