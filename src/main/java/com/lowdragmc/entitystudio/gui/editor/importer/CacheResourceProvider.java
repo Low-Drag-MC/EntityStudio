@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
@@ -21,8 +20,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The one read-only provider per resource type over the whole derived-resource cache (Unity's {@code Library/}): it
- * enumerates {@code cache/<uuid>/<kind>/*.nbt} across all source uuids, so a single instance attached as a builtin
- * provider exposes every parsed sub-resource of its kind to the matching resource panel.
+ * enumerates {@code cache/<uuid>/<kind>/*.nbt} across all source uuids in every namespace's cache
+ * ({@link SourceCache#cacheRoots}), so a single instance attached as a builtin provider exposes every parsed
+ * sub-resource of its kind to the matching resource panel.
  *
  * <p>Read-only by design, cache content is reference-only: {@link #addResource} refuses, {@link #removeResource}
  * returns null, and rename / edit / remove are disabled in the UI. Only {@link SourceCache} (re)generates the cache.
@@ -36,8 +36,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     private final ResourceInstance<T> resourceInstance;
-    /** {@code <gamedir>/ldlib2/assets/es/cache} — parent of all uuid folders. */
-    private final File cacheRoot;
     /** Sub-folder inside each uuid folder holding this type: {@link ImportedKind#folder}. */
     private final String kind;
 
@@ -77,7 +75,6 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
 
     public CacheResourceProvider(ResourceInstance<T> resourceInstance, String kind) {
         this.resourceInstance = resourceInstance;
-        this.cacheRoot = new File(LDLib2.getAssetsDir(), "es/cache");
         this.kind = kind;
         this.resourceSuffix = resourceInstance.resource.getFileExtension();
         checkAndUpdateResourceProvider();
@@ -103,13 +100,13 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return FileResourceProvider.TYPE;
     }
 
-    /** A cache path of this kind: {@code <cacheRoot>/<uuid>/<kind>/<name><suffix>}. */
+    /** A cache path of this kind: {@code <a cache root>/<uuid>/<kind>/<name><suffix>}. */
     public boolean supportResourcePath(IResourcePath path) {
         if (path instanceof FilePath filePath && filePath.file.getName().endsWith(resourceSuffix)) {
             var kindDir = filePath.file.getParentFile();
             if (kindDir == null || !kind.equals(kindDir.getName())) return false;
             var uuidDir = kindDir.getParentFile();
-            return uuidDir != null && cacheRoot.equals(uuidDir.getParentFile());
+            return uuidDir != null && SourceCache.isCacheRoot(uuidDir.getParentFile());
         }
         return false;
     }
@@ -207,7 +204,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
      */
     @Override
     public IResourcePath createSubPath(String name) {
-        return new FilePath(new File(cacheRoot, name + resourceSuffix));
+        return new FilePath(new File(SourceCache.cacheRoot(), name + resourceSuffix));
     }
 
     @Override
@@ -312,10 +309,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     // ------------------------------ scanning ------------------------------
 
     /**
-     * Rescans {@code cache/*}{@code /<kind>/*<suffix>}; called every screen tick by the resource container. Detects
-     * added / changed / removed files via {@code lastModified}, keeping decoded values otherwise. Uuid folders are
-     * visited in sorted order so duplicate plain names resolve deterministically: the first keeps the plain name, later
-     * ones are tagged with their source model.
+     * Rescans {@code cache/*}{@code /<kind>/*<suffix>} in every cache root; called every screen tick by the resource
+     * container. Detects added / changed / removed files via {@code lastModified}, keeping decoded values otherwise.
+     * The roots in their order, and each one's uuid folders in sorted order, so duplicate plain names resolve
+     * deterministically: the first keeps the plain name, later ones are tagged with their source model.
      *
      * @return true if anything changed (the container then reloads its UI).
      */
@@ -329,8 +326,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // built fresh and published at the end, so a reader on another thread only sees a complete list
             var paths = new HashMap<IResourcePath, File>();
             var ordered = new ArrayList<IResourcePath>();
-            var uuidDirs = cacheRoot.listFiles(File::isDirectory);
-            if (uuidDirs != null) {
+            // asked every scan: a mod mounted while the game runs is picked up by the next
+            for (var cacheRoot : SourceCache.cacheRoots()) {
+                var uuidDirs = cacheRoot.listFiles(File::isDirectory);
+                if (uuidDirs == null) continue;
                 Arrays.sort(uuidDirs, Comparator.comparing(File::getName));
                 for (var uuidDir : uuidDirs) {
                     var files = new File(uuidDir, kind).listFiles((dir, name) -> name.endsWith(resourceSuffix));
@@ -388,7 +387,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             }
             return changed;
         } catch (Exception e) {
-            EntityStudio.LOGGER.error("Failed to rescan cache provider {} under {}", kind, cacheRoot, e);
+            EntityStudio.LOGGER.error("Failed to rescan cache provider {}", kind, e);
             return false;
         }
     }

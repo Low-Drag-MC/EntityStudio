@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.scene;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
@@ -230,8 +231,12 @@ public class ESSceneProject implements IProject {
         /** Refuses a name no id could hold — the editor turns this into a message naming the rule. */
         @Override
         public void saveProjectToFile(IProject project, File file) throws Exception {
-            if (SceneLoader.idFor(file) == null) {
+            ResourceLocation id = SceneLoader.idFor(file);
+            if (id == null) {
                 throw new IllegalArgumentException(SceneLoader.NAMING_RULE);
+            }
+            if (SceneLoader.isReadOnly(id)) {
+                throw new IllegalArgumentException(PrefabLoader.READ_ONLY_RULE);
             }
             if (!(project instanceof ESSceneProject scene)) {
                 super.saveProjectToFile(project, file);

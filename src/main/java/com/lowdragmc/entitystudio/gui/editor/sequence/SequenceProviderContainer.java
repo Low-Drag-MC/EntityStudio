@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -46,8 +47,9 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
                 .style(style -> style.backgroundTexture(ESIcons.SEQUENCE_BG)));
     }
 
+    /** Asked of the path, not the provider, for the reason {@code ClipProviderContainer.isWritable} gives. */
     public static boolean isWritable(@Nullable IResourcePath path) {
-        return path instanceof FilePath;
+        return path instanceof FilePath filePath && !AssetMounts.isReadOnly(filePath.file);
     }
 
     /** Or brings the tab already open on it to the front. */

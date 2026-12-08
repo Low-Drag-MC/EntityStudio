@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.cliplink;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
+import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -39,6 +40,10 @@ public final class LinkFiles {
      * @return false when the file is not there or could not be written
      */
     public static boolean changeEditorSegment(File file, Consumer<CompoundTag> change) {
+        if (AssetMounts.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+            return false;
+        }
         try {
             CompoundTag nbt = file.isFile() ? NbtFiles.read(file.toPath()) : null;
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
@@ -67,6 +72,10 @@ public final class LinkFiles {
      * game reads of it, which leaves out the editor segment (corrections, preview, link); this puts the file back whole.
      */
     public static boolean copyWhole(File from, File to) {
+        if (AssetMounts.isReadOnly(to)) {
+            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", to);
+            return false;
+        }
         try {
             if (!from.isFile()) {
                 return false;

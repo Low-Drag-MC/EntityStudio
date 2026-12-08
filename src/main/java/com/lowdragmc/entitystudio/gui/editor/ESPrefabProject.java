@@ -319,6 +319,9 @@ public class ESPrefabProject implements IProject {
             if (id == null) {
                 throw new IllegalArgumentException(PrefabLoader.NAMING_RULE);
             }
+            if (PrefabLoader.isReadOnly(id)) {
+                throw new IllegalArgumentException(PrefabLoader.READ_ONLY_RULE);
+            }
             // through the library, which drops the templates built from this file as it writes (doc 42 §6.5)
             if (project instanceof ESPrefabProject prefab) {
                 CompoundTag tag = prefab.serializeNBT(Platform.getFrozenRegistry());

@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -59,7 +60,7 @@ public final class ClipFiles {
     }
 
     /**
-     * True for anything under the derived-import library's cache ({@code SourceCache.cacheRoot}).
+     * True for anything under a derived-import library's cache ({@link SourceCache#cacheRoots}).
      *
      * <p>The copy dialog refuses these because {@code SourceCache.ensureParsed} deletes the whole
      * {@code cache/<uuid>} folder and re-parses whenever the source model or its import settings change: a clip
@@ -69,7 +70,7 @@ public final class ClipFiles {
      * nobody, and this used to refuse it for its name.
      */
     public static boolean isInsideCache(@Nullable File file) {
-        return isInside(file, SourceCache.cacheRoot());
+        return SourceCache.cacheRoots().stream().anyMatch(root -> isInside(file, root));
     }
 
     /** Whether {@code file} is {@code root} or anywhere under it — path arithmetic, no disk. */
@@ -161,6 +162,10 @@ public final class ClipFiles {
     }
 
     private static boolean write(File file, String name, CompoundTag data) {
+        if (AssetMounts.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+            return false;
+        }
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {

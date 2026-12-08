@@ -53,7 +53,7 @@ public final class PrefabBuilder {
      */
     @Nullable
     public static ESObject instantiate(ESObject parent, SourceModel source, boolean withPhysics) {
-        File dir = SourceCache.cacheDir(source.uuid());
+        File dir = SourceCache.cacheDir(source);
         if (!dir.isDirectory()) {
             return null;
         }
@@ -354,7 +354,7 @@ public final class PrefabBuilder {
 
     /** The skeleton asset a source imported: what a graph's tables are looked up on. */
     public static String skeletonRefOf(SourceModel source) {
-        return skeletonRefOf(SourceCache.cacheDir(source.uuid()));
+        return skeletonRefOf(SourceCache.cacheDir(source));
     }
 
     /** The skeleton asset this source imported. */

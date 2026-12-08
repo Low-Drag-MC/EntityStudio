@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -602,7 +603,10 @@ public final class NestedPrefabEditing {
                 links);
     }
 
-    /** The object's name as a prefab name in {@code directory}, numbered when taken; null outside a prefab folder. */
+    /**
+     * The object's name as a prefab name in {@code directory}, numbered when taken; null outside a prefab folder, or
+     * in a mod's copy, which takes no new files.
+     */
     @Nullable
     private static ResourceLocation newPrefabId(String name, File directory, PrefabUtility.Library library) {
         String stem = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
@@ -612,6 +616,9 @@ public final class NestedPrefabEditing {
         for (int n = 0; ; n++) {
             ResourceLocation id =
                     PrefabLoader.idFor(new File(directory, (n == 0 ? stem : stem + "_" + n) + PrefabFile.EXTENSION));
+            if (id != null && PrefabLoader.isReadOnly(id)) {
+                return null;
+            }
             if (id == null || !library.exists(id)) {
                 return id;
             }
@@ -707,11 +714,16 @@ public final class NestedPrefabEditing {
         if (mui == null) {
             return;
         }
+        // mods' prefabs too: placing one is what a mod's are for
+        Map<File, String> roots = AssetFolders.pickerRoots();
         Dialog.showFileDialog(
                         "es.prefab.replace.pick",
-                        PrefabLoader.assetsRoot(),
+                        List.copyOf(roots.keySet()),
+                        roots::get,
                         true,
+                        null,
                         Dialog.suffixFilter(PrefabFile.EXTENSION),
+                        Dialog.FileFeature.ALL,
                         file -> {
                             ResourceLocation prefab = file == null ? null : PrefabLoader.idFor(file);
                             if (prefab != null) {

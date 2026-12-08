@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -40,7 +39,10 @@ public final class AssetFile {
 
     private AssetFile() {}
 
-    /** The file a library reference names, or null for a reference of any other shape. */
+    /**
+     * The file a library reference names, or null for a reference of any other shape: in its namespace's folder
+     * ({@link AssetFolders}), which for a mod's assets is not under the assets directory.
+     */
     @Nullable
     public static File fileFor(@Nullable String ref) {
         if (ref == null || !ref.startsWith(FILE_PREFIX) || !ref.endsWith(FILE_SUFFIX)) {
@@ -50,18 +52,14 @@ public final class AssetFile {
         if (relative.isEmpty() || relative.contains("..")) {
             return null;
         }
-        return new File(LDLib2.getAssetsDir(), relative);
+        return AssetFolders.fileAt(relative);
     }
 
-    /** The reference that names {@code file}, or null when it is not under the assets directory. */
+    /** The reference that names {@code file}, or null when it is in no namespace's folder. */
     @Nullable
     public static String refFor(File file) {
-        String root = LDLib2.getAssetsDir().getAbsolutePath().replace('\\', '/');
-        String path = file.getAbsolutePath().replace('\\', '/');
-        if (!path.startsWith(root + "/")) {
-            return null;
-        }
-        return FILE_PREFIX + path.substring(root.length() + 1) + FILE_SUFFIX;
+        String path = AssetFolders.libraryPathOf(file);
+        return path == null ? null : FILE_PREFIX + path + FILE_SUFFIX;
     }
 
     /** Writes an asset in the layout the editor's library reads — what a server-side fixture uses. */
@@ -134,16 +132,25 @@ public final class AssetFile {
             }
         }
 
-        /** Every {@code <name>.<type>.nbt} under the assets directory, at any depth. */
+        /** Every {@code <name>.<type>.nbt} in every namespace's folder ({@link AssetFolders#all}), at any depth. */
         @Override
         public List<String> refs(ESAssetKind<?> kind) {
-            File root = LDLib2.getAssetsDir();
-            if (kind.fileType() == null || !serves.test(kind) || !root.isDirectory()) {
+            if (kind.fileType() == null || !serves.test(kind)) {
                 return List.of();
             }
             String suffix = "." + kind.fileType() + ".nbt";
             List<String> refs = new ArrayList<>();
-            try (var files = Files.walk(root.toPath())) {
+            for (File folder : AssetFolders.all().values()) {
+                collect(folder, suffix, refs);
+            }
+            return refs;
+        }
+
+        private static void collect(File folder, String suffix, List<String> refs) {
+            if (!folder.isDirectory()) {
+                return;
+            }
+            try (var files = Files.walk(folder.toPath())) {
                 files.filter(path -> path.getFileName().toString().endsWith(suffix))
                         .forEach(path -> {
                             String ref = refFor(path.toFile());
@@ -152,9 +159,8 @@ public final class AssetFile {
                             }
                         });
             } catch (IOException | UncheckedIOException e) {
-                EntityStudio.LOGGER.warn("[es] could not list the {} assets", kind.fileType(), e);
+                EntityStudio.LOGGER.warn("[es] could not list the {} assets in {}", suffix, folder, e);
             }
-            return refs;
         }
     }
 

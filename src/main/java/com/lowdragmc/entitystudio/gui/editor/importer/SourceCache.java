@@ -4,14 +4,18 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import java.io.File;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -86,21 +90,67 @@ public final class SourceCache {
         var instance = resource.getResourceInstance();
         var provider = new CacheResourceProvider<>(instance, kind);
         instance.addBuiltinProvider(provider);
+        // LDLib2 offers each folder of a mod's that holds files of a type, its cache's among them: those files are
+        // this provider's, and listed twice they would be two of everything
+        List<IResourceProvider<T>> listedTwice = new ArrayList<>();
+        for (var providers : instance.getBuiltinProviders().values()) {
+            for (var other : providers) {
+                if (other instanceof FileResourceProvider<T> files && ClipFiles.isInsideCache(files.resourceLocation)) {
+                    listedTwice.add(other);
+                }
+            }
+        }
+        listedTwice.forEach(instance::removeBuiltinProvider);
         EntityStudio.LOGGER.info(
                 "[studio]   {} {} in {} ms", provider.size(), kind, (System.nanoTime() - started) / 1_000_000);
     }
 
+    /** {@code es}'s managed model files: where its examples find theirs. */
     public static File sourcesDir() {
-        return new File(LDLib2.getAssetsDir(), "es/sources");
+        return AssetFolders.importSources(AssetFolders.IMPORT_NAMESPACE);
     }
 
+    /** The managed copy of a source's model file. */
+    public static File sourceFile(SourceModel source) {
+        return new File(AssetFolders.importSources(source.namespace()), source.fileName());
+    }
+
+    /** The cache folder of the source {@code uuid} in {@code es}. */
     public static File cacheDir(String uuid) {
         return new File(cacheRoot(), uuid);
     }
 
-    /** Where every source's cache folder is: the one {@code cache} folder that is ours to rebuild. */
+    public static File cacheDir(SourceModel source) {
+        return new File(AssetFolders.importCache(source.namespace()), source.uuid());
+    }
+
+    /** Where every {@code es} source's cache folder is. */
     public static File cacheRoot() {
-        return new File(LDLib2.getAssetsDir(), "es/cache");
+        return AssetFolders.importCache(AssetFolders.IMPORT_NAMESPACE);
+    }
+
+    /** Every namespace's cache folder ({@link AssetFolders#importCaches}), {@code es}'s first. */
+    public static List<File> cacheRoots() {
+        return AssetFolders.importCaches();
+    }
+
+    /** Whether {@code dir} is one of the {@link #cacheRoots}. */
+    public static boolean isCacheRoot(@Nullable File dir) {
+        if (dir == null) {
+            return false;
+        }
+        Path path = dir.getAbsoluteFile().toPath().normalize();
+        for (File root : cacheRoots()) {
+            if (path.equals(root.getAbsoluteFile().toPath().normalize())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A mod's copy, imported by its author: never parsed again here, nor deleted. */
+    public static boolean isReadOnly(SourceModel source) {
+        return AssetFolders.isReadOnly(source.namespace());
     }
 
     /**
@@ -120,6 +170,9 @@ public final class SourceCache {
     public static int checkAll() {
         int[] checked = {0};
         AssetLookup.forEachEntry(SourceModelResource.INSTANCE, (name, model) -> {
+            if (isReadOnly(model)) {
+                return;
+            }
             checked[0]++;
             if (!stampMatches(model)) {
                 ensureParsed(model);
@@ -135,13 +188,13 @@ public final class SourceCache {
      */
     private static boolean stampMatches(SourceModel source) {
         init();
-        File file = new File(sourcesDir(), source.fileName());
+        File file = sourceFile(source);
         ModelImporter importer = ModelImporter.forFile(file);
         if (!file.isFile() || importer == null) {
             return false;
         }
         try {
-            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source), "manifest.nbt").toPath());
             return manifest != null
                     && manifest.contains("fileLength")
                     && manifest.getLong("fileLength") == file.length()
@@ -171,16 +224,22 @@ public final class SourceCache {
     /**
      * Parses (or re-parses when stale) a source into its cache. Writes no prefab: dragging the source into a Hierarchy
      * builds its tree ({@link PrefabBuilder}), and the author saves that as a prefab if they want one.
+     *
+     * <p>A mod's copy is left as its author parsed it ({@link #isReadOnly}): its cache is what the mod ships and every
+     * reference in it points into, and the copy is only made again when the mod's jar changes.
      */
     public static List<ImportIssue> ensureParsed(SourceModel source) {
         init(); // first import must show up too, even before the source panel was built
         List<ImportIssue> issues = new ArrayList<>();
-        File file = new File(sourcesDir(), source.fileName());
+        if (isReadOnly(source)) {
+            return issues;
+        }
+        File file = sourceFile(source);
         if (!file.isFile()) {
             issues.add(ImportIssue.error("source_missing", "Source file missing: " + file));
             return issues;
         }
-        File dir = cacheDir(source.uuid());
+        File dir = cacheDir(source);
         String sourceHash = hash(file);
         ModelImporter importer = ModelImporter.forFile(file);
         if (importer == null) {
@@ -204,10 +263,13 @@ public final class SourceCache {
         return issues;
     }
 
-    /** Cascade removal: cache folder and the managed source file. */
+    /** Cascade removal: cache folder and the managed source file. Neither of a mod's copy ({@link #isReadOnly}). */
     public static void remove(SourceModel source) {
-        deleteRecursively(cacheDir(source.uuid()));
-        File file = new File(sourcesDir(), source.fileName());
+        if (isReadOnly(source)) {
+            return;
+        }
+        deleteRecursively(cacheDir(source));
+        File file = sourceFile(source);
         if (file.isFile() && !file.delete()) {
             EntityStudio.LOGGER.warn("Could not delete managed source file {}", file);
         }
@@ -317,7 +379,7 @@ public final class SourceCache {
     public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
         Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
         try {
-            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source.uuid()), "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source), "manifest.nbt").toPath());
             if (manifest == null || !manifest.contains("contents", Tag.TAG_COMPOUND)) {
                 return contents;
             }

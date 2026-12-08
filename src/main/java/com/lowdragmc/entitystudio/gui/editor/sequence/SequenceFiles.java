@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -53,6 +54,10 @@ public final class SequenceFiles {
      * @return false when it could not be written, the cause logged
      */
     public static boolean write(File file, Sequence sequence, @Nullable CompoundTag editor) {
+        if (AssetMounts.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+            return false;
+        }
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {

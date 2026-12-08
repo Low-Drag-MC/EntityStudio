@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -88,6 +89,12 @@ public final class ModelImportDialog {
 
     private final File file;
     private final Request request;
+    /**
+     * Where a source import keeps its file and cache: the namespace of the folder its entry is added to, which is the
+     * request's folder when it adds one, and the library's otherwise ({@link AssetFolders#importNamespaceOf}).
+     */
+    private final String namespace;
+
     private ModelImport.Scan scan;
     private Map<ImportedKind, List<String>> contents;
     /** The library's source of this same file, which a source import can write over. */
@@ -115,7 +122,10 @@ public final class ModelImportDialog {
         this.request = request;
         this.mode = request.only() != null ? Mode.ASSETS : request.mode();
         this.folder = request.folder();
-        this.existing = ModelImport.existingSource(file);
+        this.namespace = request.addSource() != null
+                ? AssetFolders.importNamespaceOf(request.folder())
+                : AssetFolders.IMPORT_NAMESPACE;
+        this.existing = ModelImport.existingSource(file, namespace);
         ImportSettings start = existing != null ? existing.getValue().settings() : ImportSettings.DEFAULT;
         if (request.only() == ImportedKind.PHYSICS) {
             // a model dropped on the physics asset panel asks for one
@@ -257,9 +267,11 @@ public final class ModelImportDialog {
         return true;
     }
 
-    /** The folder a provider writes its files into, or the library's default one. */
+    /** The folder a provider writes its files into, or the library's default one for one that takes none. */
     public static File folderOf(@Nullable IResourceProvider<?> provider) {
-        return provider instanceof FileResourceProvider<?> files ? files.resourceLocation : defaultFolder();
+        return provider instanceof FileResourceProvider<?> files && !files.isReadOnly()
+                ? files.resourceLocation
+                : defaultFolder();
     }
 
     /**
@@ -552,7 +564,7 @@ public final class ModelImportDialog {
         var policy = existing != null ? onConflict : ModelImport.OnConflict.KEEP_BOTH;
         ModelImport.SourceImport outcome;
         try {
-            outcome = ModelImport.intoSource(file, settings, policy);
+            outcome = ModelImport.intoSource(file, settings, policy, namespace);
         } catch (IOException e) {
             EntityStudio.LOGGER.error("Failed to import {} as a source model", file, e);
             end(null);

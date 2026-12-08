@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -83,6 +84,10 @@ public class SourceModelResource extends Resource<SourceModel> {
         CompoundTag tag = new CompoundTag();
         tag.putString("file", source.fileName());
         tag.putString("uuid", source.uuid());
+        // absent is es: every source written before a namespace was kept is one
+        if (!AssetFolders.IMPORT_NAMESPACE.equals(source.namespace())) {
+            tag.putString("namespace", source.namespace());
+        }
         CompoundTag settings = new CompoundTag();
         settings.putFloat("scale", source.settings().scale());
         settings.putBoolean("rotateY180", source.settings().rotateY180());
@@ -127,7 +132,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                             ImportSelection.fromTag(settings.getCompound("selection")),
                             // absent reads as false, which is the default: nothing baked
                             settings.getBoolean("bakeHelperJoints"),
-                            settings.getBoolean("createPhysicsAsset")));
+                            settings.getBoolean("createPhysicsAsset")),
+                    compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE);
         }
         return SourceModel.create("missing.glb");
     }
@@ -170,7 +176,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         IConfigurable settings = ImportSettingsEditor.of(
                 () -> current[0].settings(),
                 changed -> {
-                    current[0] = new SourceModel(current[0].fileName(), current[0].uuid(), changed);
+                    current[0] = current[0].withSettings(changed);
                     provider.addResource(path, current[0]);
                     ImportSettingsEditor.apply(current[0]);
                 },
@@ -186,7 +192,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     /** Scans {@code cache/<uuid>/} for parsed sub-resources, in fixed kind order, names sorted. */
     private static List<SubResourceEntry> listSubResources(SourceModel source) {
         List<SubResourceEntry> entries = new ArrayList<>();
-        File dir = SourceCache.cacheDir(source.uuid());
+        File dir = SourceCache.cacheDir(source);
         for (ImportedKind kind : ImportedKind.values()) {
             File[] files = new File(dir, kind.folder).listFiles((d, name) -> name.endsWith(".nbt"));
             if (files == null) continue;
@@ -619,7 +625,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                         file,
                         new ModelImportDialog.Request(
                                 ModelImportDialog.Mode.SOURCE,
-                                ModelImportDialog.defaultFolder(),
+                                // the folder the source is added to: whose namespace keeps its file and cache
+                                ModelImportDialog.folderOf(container.resourceProvider),
                                 null,
                                 (name, source) -> {
                                     // the panel the Import was picked from, as a drop on it would be

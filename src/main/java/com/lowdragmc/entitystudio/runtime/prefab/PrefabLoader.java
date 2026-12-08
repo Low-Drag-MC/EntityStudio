@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -47,19 +47,17 @@ public final class PrefabLoader {
 
     private PrefabLoader() {}
 
-    /** {@code <gamedir>/ldlib2/assets} — the root a namespace folder sits directly under. */
-    public static File assetsRoot() {
-        return LDLib2.getAssetsDir();
-    }
-
     /** The file an id names, whether or not it exists. */
     public static File fileFor(ResourceLocation id) {
         return new File(folderFor(id.getNamespace()), id.getPath() + PrefabFile.EXTENSION);
     }
 
-    /** The folder one namespace's prefabs live in. Where a save dialog should open. */
+    /**
+     * The folder one namespace's prefabs live in, in the namespace's folder ({@link AssetFolders}: a mod's are where
+     * its assets are). Where a save dialog should open.
+     */
     public static File folderFor(String namespace) {
-        return new File(assetsRoot(), namespace + "/" + FOLDER);
+        return new File(AssetFolders.of(namespace), FOLDER);
     }
 
     /**
@@ -68,21 +66,12 @@ public final class PrefabLoader {
      */
     @Nullable
     public static ResourceLocation idFor(File file) {
-        String root = assetsRoot().getAbsolutePath().replace('\\', '/');
-        String path = file.getAbsolutePath().replace('\\', '/');
-        if (!path.startsWith(root + "/") || !path.endsWith(PrefabFile.EXTENSION)) {
-            return null;
-        }
-        String relative = path.substring(root.length() + 1, path.length() - PrefabFile.EXTENSION.length());
-        int folder = relative.indexOf('/' + FOLDER + '/');
-        if (folder < 0) {
-            return null;
-        }
-        String namespace = relative.substring(0, folder);
-        String id = relative.substring(folder + FOLDER.length() + 2);
-        return ResourceLocation.isValidNamespace(namespace) && ResourceLocation.isValidPath(id)
-                ? ResourceLocation.fromNamespaceAndPath(namespace, id)
-                : null;
+        return AssetFolders.idFor(file, FOLDER, PrefabFile.EXTENSION);
+    }
+
+    /** Whether nothing may write the prefab an id names: it is a mod's. */
+    public static boolean isReadOnly(ResourceLocation id) {
+        return AssetFolders.isReadOnly(id.getNamespace());
     }
 
     /**
@@ -132,6 +121,10 @@ public final class PrefabLoader {
         /** Writes the file and drops every template built from it at once. */
         @Override
         public boolean write(ResourceLocation id, CompoundTag file) {
+            if (isReadOnly(id)) {
+                EntityStudio.LOGGER.error("[es] {} is a mod's prefab and cannot be written", id);
+                return false;
+            }
             boolean written = new PrefabFile(fileFor(id)).writeTag(file);
             templates.invalidate(id);
             return written;
@@ -173,16 +166,11 @@ public final class PrefabLoader {
      */
     public static List<ResourceLocation> list() {
         List<ResourceLocation> found = new ArrayList<>();
-        File[] namespaces = assetsRoot().listFiles(File::isDirectory);
-        if (namespaces == null) {
-            return found;
-        }
-        for (File namespace : namespaces) {
-            if (!ResourceLocation.isValidNamespace(namespace.getName())) {
-                continue;
+        AssetFolders.all().forEach((namespace, folder) -> {
+            if (ResourceLocation.isValidNamespace(namespace)) {
+                collect(new File(folder, FOLDER), namespace, "", found);
             }
-            collect(new File(namespace, FOLDER), namespace.getName(), "", found);
-        }
+        });
         return found;
     }
 
@@ -210,6 +198,10 @@ public final class PrefabLoader {
             }
         }
     }
+
+    /** Why a mod's prefab or scene is not saved, in words, for the one place a human sees the refusal. */
+    public static final String READ_ONLY_RULE =
+            "this is what a mod ships and cannot be changed; save it under a name of your own instead";
 
     /** What a name has to look like, in words, for the one place a human sees the refusal. */
     public static final String NAMING_RULE =
@@ -257,6 +249,10 @@ public final class PrefabLoader {
      * @return false when it could not be written, having said why
      */
     public static boolean write(ResourceLocation id, ESObject root) {
+        if (isReadOnly(id)) {
+            EntityStudio.LOGGER.error("[es] {} is a mod's prefab and cannot be written", id);
+            return false;
+        }
         File file = fileFor(id);
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {

@@ -2,15 +2,12 @@ package com.lowdragmc.entitystudio.runtime.ai.perception;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.TeamSettingsCodec;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -36,9 +33,6 @@ public final class TeamSettingsTables {
     /** The file suffix a table is saved under; the resource name is {@link TeamSettingsCodec#TYPE}. */
     public static final String SUFFIX = "." + TeamSettingsCodec.TYPE + ".nbt";
 
-    /** The import cache and the model files, under the library root; see {@code TagTables.SKIPPED}. */
-    private static final Set<String> SKIPPED = Set.of("es/cache", "es/sources");
-
     /** The paths the last read declared, so that the next can take back a table no longer there. */
     private static Set<String> declared = Set.of();
 
@@ -58,16 +52,16 @@ public final class TeamSettingsTables {
         Teams.resetOverrides();
     }
 
-    /** Reads and declares every table under the library root; returns how many were read. */
+    /** Reads and declares every table in the library, mods' included ({@link AssetFolders}); returns how many. */
     public static int load() {
-        File root;
+        Map<String, File> namespaces;
         try {
-            root = LDLib2.getAssetsDir();
+            namespaces = AssetFolders.all();
         } catch (RuntimeException e) {
             // no game directory — a unit test, or a launcher that has not decided one
             return 0;
         }
-        return load(root);
+        return load(namespaces);
     }
 
     /**
@@ -79,25 +73,18 @@ public final class TeamSettingsTables {
         Teams.removeSource(Teams.EDITOR);
     }
 
-    /** {@link #load()} against an explicit root, for tests. */
-    public static synchronized int load(@Nullable File root) {
+    /** {@link #load()} against an explicit root laid out as the assets directory is, for tests. */
+    public static int load(@Nullable File root) {
         if (root == null || !root.isDirectory()) {
             return 0;
         }
-        List<File> files = new ArrayList<>();
-        File[] namespaces = root.listFiles(File::isDirectory);
-        if (namespaces == null) {
-            return 0;
-        }
-        for (File namespace : namespaces) {
-            collect(root, namespace, files);
-        }
-        TreeMap<String, File> byPath = new TreeMap<>();
-        for (File file : files) {
-            byPath.put(root.toPath().relativize(file.toPath()).toString().replace('\\', '/'), file);
-        }
+        return load(AssetFolders.under(root));
+    }
+
+    private static synchronized int load(Map<String, File> namespaces) {
         Set<String> now = new LinkedHashSet<>();
-        for (Map.Entry<String, File> table : byPath.entrySet()) {
+        for (Map.Entry<String, File> table :
+                AssetFolders.collect(namespaces, SUFFIX).entrySet()) {
             TeamSettings settings = read(table.getValue());
             if (settings != null) {
                 Teams.declare(table.getKey(), settings);
@@ -111,23 +98,6 @@ public final class TeamSettingsTables {
         }
         declared = Set.copyOf(now);
         return now.size();
-    }
-
-    private static void collect(File root, File dir, List<File> into) {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            return;
-        }
-        for (File child : children) {
-            if (child.isDirectory()) {
-                if (!SKIPPED.contains(
-                        root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
-                    collect(root, child, into);
-                }
-            } else if (child.getName().endsWith(SUFFIX)) {
-                into.add(child);
-            }
-        }
     }
 
     /** The table in a file, or null when it is not one. */

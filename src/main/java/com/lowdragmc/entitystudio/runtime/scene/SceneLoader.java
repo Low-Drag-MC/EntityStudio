@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import java.io.File;
 import java.util.ArrayList;
@@ -49,27 +50,18 @@ public final class SceneLoader {
     }
 
     public static File folderFor(String namespace) {
-        return new File(PrefabLoader.assetsRoot(), namespace + "/" + FOLDER);
+        return new File(AssetFolders.of(namespace), FOLDER);
     }
 
     /** The id a file under a scene folder would have, or null when it is not one — a name nothing could load. */
     @Nullable
     public static ResourceLocation idFor(File file) {
-        String root = PrefabLoader.assetsRoot().getAbsolutePath().replace('\\', '/');
-        String path = file.getAbsolutePath().replace('\\', '/');
-        if (!path.startsWith(root + "/") || !path.endsWith(SceneFile.EXTENSION)) {
-            return null;
-        }
-        String relative = path.substring(root.length() + 1, path.length() - SceneFile.EXTENSION.length());
-        int folder = relative.indexOf('/' + FOLDER + '/');
-        if (folder < 0) {
-            return null;
-        }
-        String namespace = relative.substring(0, folder);
-        String id = relative.substring(folder + FOLDER.length() + 2);
-        return ResourceLocation.isValidNamespace(namespace) && ResourceLocation.isValidPath(id)
-                ? ResourceLocation.fromNamespaceAndPath(namespace, id)
-                : null;
+        return AssetFolders.idFor(file, FOLDER, SceneFile.EXTENSION);
+    }
+
+    /** Whether nothing may write the scene an id names: it is a mod's. */
+    public static boolean isReadOnly(ResourceLocation id) {
+        return AssetFolders.isReadOnly(id.getNamespace());
     }
 
     /** What a name has to look like, for the one place a human sees the refusal. */
@@ -81,14 +73,11 @@ public final class SceneLoader {
      */
     public static List<ResourceLocation> list() {
         List<ResourceLocation> found = new ArrayList<>();
-        File[] namespaces = PrefabLoader.assetsRoot().listFiles(File::isDirectory);
-        if (namespaces != null) {
-            for (File namespace : namespaces) {
-                if (ResourceLocation.isValidNamespace(namespace.getName())) {
-                    collect(new File(namespace, FOLDER), namespace.getName(), "", found);
-                }
+        AssetFolders.all().forEach((namespace, folder) -> {
+            if (ResourceLocation.isValidNamespace(namespace)) {
+                collect(new File(folder, FOLDER), namespace, "", found);
             }
-        }
+        });
         found.sort(null);
         return found;
     }

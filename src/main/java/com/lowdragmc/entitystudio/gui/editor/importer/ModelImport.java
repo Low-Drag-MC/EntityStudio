@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -267,12 +268,17 @@ public final class ModelImport {
         return picked.getName().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9_.-]", "_");
     }
 
-    /** The source in the library whose managed file {@code picked} would be copied over, if any. */
+    /**
+     * The source in the library whose managed file {@code picked} would be copied over in {@code namespace}'s
+     * {@code sources/}, if any.
+     */
     @Nullable
-    public static Map.Entry<IResourcePath, SourceModel> existingSource(File picked) {
+    public static Map.Entry<IResourcePath, SourceModel> existingSource(File picked, String namespace) {
         String managed = managedName(picked);
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
-            if (entry.getValue().fileName().equals(managed) && entry.getKey() instanceof FilePath) {
+            if (entry.getValue().fileName().equals(managed)
+                    && entry.getValue().namespace().equals(namespace)
+                    && entry.getKey() instanceof FilePath) {
                 return entry;
             }
         }
@@ -280,7 +286,8 @@ public final class ModelImport {
     }
 
     /**
-     * Copies {@code picked} into the managed {@code sources/} folder and parses it into its cache.
+     * Copies {@code picked} into {@code namespace}'s managed {@code sources/} folder and parses it into its cache
+     * ({@link AssetFolders#importNamespaceOf}: a mod's own when the source is added to its folder).
      *
      * <p>{@link OnConflict#REPLACE} with a source of that file already in the library writes over it and keeps its
      * identity: same file name, same uuid, so the cache folder every prefab and blueprint points into is the one
@@ -291,18 +298,21 @@ public final class ModelImport {
      * <p>A new source that fails to parse is taken out again, file and cache. A replaced one is not put back: its old
      * file is gone, and the report says why the new one did not import.
      */
-    public static SourceImport intoSource(File picked, ImportSettings settings, OnConflict onConflict)
+    public static SourceImport intoSource(File picked, ImportSettings settings, OnConflict onConflict, String namespace)
             throws IOException {
-        File dir = SourceCache.sourcesDir();
+        if (AssetFolders.isReadOnly(namespace)) {
+            throw new IOException(namespace + " is what a mod ships and cannot be changed");
+        }
+        File dir = AssetFolders.importSources(namespace);
         Files.createDirectories(dir.toPath());
-        var existing = onConflict == OnConflict.REPLACE ? existingSource(picked) : null;
+        var existing = onConflict == OnConflict.REPLACE ? existingSource(picked, namespace) : null;
         if (existing != null) {
             SourceModel old = existing.getValue();
             File target = new File(dir, old.fileName());
             if (!target.exists() || !Files.isSameFile(picked.toPath(), target.toPath())) {
                 Files.copy(picked.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
-            SourceModel source = new SourceModel(old.fileName(), old.uuid(), settings);
+            SourceModel source = old.withSettings(settings);
             writeEntry((FilePath) existing.getKey(), source);
             List<ImportIssue> issues = SourceCache.ensureParsed(source);
             return new SourceImport(
@@ -317,7 +327,7 @@ public final class ModelImport {
             target = new File(dir, stem + "_" + counter + extension);
         }
         Files.copy(picked.toPath(), target.toPath());
-        SourceModel source = new SourceModel(target.getName(), UUID.randomUUID().toString(), settings);
+        SourceModel source = new SourceModel(target.getName(), UUID.randomUUID().toString(), settings, namespace);
         List<ImportIssue> issues = SourceCache.ensureParsed(source);
         SourceImport outcome = new SourceImport(source, ModelImporter.baseName(target.getName()), null, issues);
         if (outcome.failed()) {

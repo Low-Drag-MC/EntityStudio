@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -1801,6 +1802,7 @@ public class ESEditor extends Editor {
             saveAsNamed(
                     ESPrefabProject.TYPE,
                     PrefabFile.EXTENSION,
+                    PrefabLoader::folderFor,
                     PrefabLoader::idFor,
                     new Refusal("es.prefab.bad_name", PrefabLoader.NAMING_RULE),
                     id -> session.prefabs.wouldHoldItselfAs(id)
@@ -1812,6 +1814,7 @@ public class ESEditor extends Editor {
             saveAsNamed(
                     ESSceneProject.TYPE,
                     SceneFile.EXTENSION,
+                    SceneLoader::folderFor,
                     SceneLoader::idFor,
                     new Refusal("es.scene.bad_name", SceneLoader.NAMING_RULE),
                     id -> null,
@@ -1827,17 +1830,31 @@ public class ESEditor extends Editor {
     private void saveAsNamed(
             ProjectType type,
             String extension,
+            Function<String, File> folderOf,
             Function<File, ResourceLocation> idFor,
             Refusal badName,
             Function<ResourceLocation, Refusal> otherwise,
             @Nullable File defaultSaveFile,
             @Nullable Runnable onFinish) {
-        File root = type.getRootSavePath(getCurrentProject(), LDLib2.getAssetsDir());
+        // es's folder, then the same folder of each mod whose files can be written here (its dev run), named by
+        // namespace: where the loader finds it by an id in that namespace
+        Map<File, String> roots = new LinkedHashMap<>();
+        roots.put(type.getRootSavePath(getCurrentProject(), LDLib2.getAssetsDir()), AssetFolders.IMPORT_NAMESPACE);
+        for (String namespace : AssetFolders.writableMods()) {
+            roots.putIfAbsent(folderOf.apply(namespace), namespace);
+        }
         File initial = defaultSaveFile != null
                 ? defaultSaveFile
                 : type.getDefaultSaveFile(getCurrentProject(), LDLib2.getAssetsDir());
         Dialog.showFileDialog(
-                        "ldlib.gui.editor.tips.save_as", root, false, initial, Dialog.suffixFilter(extension), file -> {
+                        "ldlib.gui.editor.tips.save_as",
+                        List.copyOf(roots.keySet()),
+                        roots::get,
+                        false,
+                        initial,
+                        Dialog.suffixFilter(extension),
+                        Dialog.FileFeature.ALL,
+                        file -> {
                             if (file == null || file.isDirectory()) {
                                 if (onFinish != null) {
                                     onFinish.run();

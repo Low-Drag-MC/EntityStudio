@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.AssetNames;
-import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.mojang.blaze3d.platform.NativeImage;
@@ -203,7 +203,8 @@ public final class ESTextureCache {
     /**
      * The file a texture reference names: a path reference ({@code file(...)}) is that file, which is
      * how a material imported as a separate asset binds the texture written next to it; anything else
-     * is a name, looked up in every source cache's textures folder ({@code cache/<uuid>/textures/}).
+     * is a name, looked up in every source cache's textures folder ({@code cache/<uuid>/textures/}), every
+     * namespace's cache ({@link AssetFolders#importCaches}).
      *
      * <p>Through the same naming rule the importer wrote with. A material stores the texture's name as it was in the
      * model file; the file on disk is that name made filesystem-safe. Asking for the raw name worked only where the two
@@ -216,14 +217,15 @@ public final class ESTextureCache {
         }
         String stem = AssetNames.fileSafe(textureName);
         if (stem.isEmpty()) return null;
-        File cacheRoot = new File(LDLib2.getAssetsDir(), "es/cache");
-        File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
-        if (uuidDirs == null) return null;
-        for (File uuidDir : uuidDirs) {
-            File texturesDir = new File(uuidDir, "textures");
-            for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
-                File file = new File(texturesDir, candidate);
-                if (file.isFile()) return file;
+        for (File cacheRoot : AssetFolders.importCaches()) {
+            File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
+            if (uuidDirs == null) continue;
+            for (File uuidDir : uuidDirs) {
+                File texturesDir = new File(uuidDir, "textures");
+                for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
+                    File file = new File(texturesDir, candidate);
+                    if (file.isFile()) return file;
+                }
             }
         }
         return null;

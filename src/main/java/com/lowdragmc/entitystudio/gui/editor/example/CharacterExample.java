@@ -1444,8 +1444,7 @@ public final class CharacterExample {
         if (!source.settings().rotateY180()) {
             return source;
         }
-        SourceModel fixed = new SourceModel(
-                source.fileName(), source.uuid(), source.settings().facingAuthoredForward());
+        SourceModel fixed = source.withSettings(source.settings().facingAuthoredForward());
         // the cache is keyed on (content, settings), so this re-parses: everything derived from the old setting is
         // baked the wrong way round
         SourceCache.ensureParsed(fixed);

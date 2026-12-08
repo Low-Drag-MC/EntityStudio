@@ -260,19 +260,21 @@ public final class PreviewSubjects {
 
     /** The {@code es_source} entry a cache folder belongs to, as a subject — when it has meshes. */
     public static PreviewSubject sourceWithGeometry(@Nullable String uuid) {
-        if (uuid == null || uuid.isEmpty() || !hasGeometry(uuid)) {
+        if (uuid == null || uuid.isEmpty()) {
             return PreviewSubject.NONE;
         }
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             if (uuid.equals(entry.getValue().uuid())) {
-                return PreviewSubject.source(entry.getKey().getPathWithType());
+                return hasGeometry(entry.getValue())
+                        ? PreviewSubject.source(entry.getKey().getPathWithType())
+                        : PreviewSubject.NONE;
             }
         }
         return PreviewSubject.NONE;
     }
 
-    private static boolean hasGeometry(String uuid) {
-        String[] meshes = new File(SourceCache.cacheDir(uuid), "mesh").list();
+    private static boolean hasGeometry(SourceModel source) {
+        String[] meshes = new File(SourceCache.cacheDir(source), "mesh").list();
         return meshes != null && meshes.length > 0;
     }
 
@@ -333,7 +335,7 @@ public final class PreviewSubjects {
         float bestScore = MATCH_THRESHOLD;
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
             SourceModel source = entry.getValue();
-            if (!hasGeometry(source.uuid())) {
+            if (!hasGeometry(source)) {
                 continue;
             }
             Skeleton candidate = importedSkeleton(source);
@@ -362,8 +364,8 @@ public final class PreviewSubjects {
     /** Read off the cached skeleton file: the question is about a source, and the library indexes rigs. */
     @Nullable
     private static Skeleton importedSkeleton(SourceModel source) {
-        File[] files = new File(SourceCache.cacheDir(source.uuid()), "skeleton")
-                .listFiles((dir, name) -> name.endsWith(".nbt"));
+        File[] files =
+                new File(SourceCache.cacheDir(source), "skeleton").listFiles((dir, name) -> name.endsWith(".nbt"));
         if (files == null || files.length == 0) {
             return null;
         }

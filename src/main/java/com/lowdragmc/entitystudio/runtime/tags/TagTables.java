@@ -3,12 +3,10 @@ package com.lowdragmc.entitystudio.runtime.tags;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import java.io.File;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -30,67 +28,38 @@ public final class TagTables {
     /** The file suffix a table is saved under; the resource name is {@link TagTableCodec#TYPE}. */
     public static final String SUFFIX = "." + TagTableCodec.TYPE + ".nbt";
 
-    /**
-     * The import cache and the model files, under the library root — generated and binary, never a table. Those
-     * two folders and no other: a folder of an author's own that happens to be called {@code cache} is read.
-     */
-    private static final Set<String> SKIPPED = Set.of("es/cache", "es/sources");
-
     private TagTables() {}
 
-    /** Reads and declares every table under the library root; returns how many were read. */
+    /** Reads and declares every table in the library, mods' included ({@link AssetFolders}); returns how many. */
     public static int load() {
-        File root;
+        Map<String, File> namespaces;
         try {
-            root = LDLib2.getAssetsDir();
+            namespaces = AssetFolders.all();
         } catch (RuntimeException e) {
             // no game directory — a unit test, or a launcher that has not decided one
             return 0;
         }
-        return load(root);
+        return load(namespaces);
     }
 
-    /** {@link #load()} against an explicit root, for tests. */
-    public static int load(File root) {
-        if (root == null || !root.isDirectory()) {
-            return 0;
-        }
-        List<File> files = new ArrayList<>();
-        File[] namespaces = root.listFiles(File::isDirectory);
-        if (namespaces == null) {
-            return 0;
-        }
-        for (File namespace : namespaces) {
-            collect(root, namespace, files);
-        }
+    /** {@link #load()} against an explicit root laid out as the assets directory is, for tests. */
+    public static int load(@Nullable File root) {
+        return load(AssetFolders.under(root));
+    }
+
+    private static int load(Map<String, File> namespaces) {
         int read = 0;
-        for (File file : files) {
-            GameplayTagTable table = read(file);
+        for (Map.Entry<String, File> file :
+                AssetFolders.collect(namespaces, SUFFIX).entrySet()) {
+            GameplayTagTable table = read(file.getValue());
             if (table != null) {
                 // the source is what the picker shows beside a tag: the path under the library, which needs no game
                 // directory to compute
-                table.applyTo(root.toPath().relativize(file.toPath()).toString().replace('\\', '/'));
+                table.applyTo(file.getKey());
                 read++;
             }
         }
         return read;
-    }
-
-    private static void collect(File root, File dir, List<File> into) {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            return;
-        }
-        for (File child : children) {
-            if (child.isDirectory()) {
-                if (!SKIPPED.contains(
-                        root.toPath().relativize(child.toPath()).toString().replace('\\', '/'))) {
-                    collect(root, child, into);
-                }
-            } else if (child.getName().endsWith(SUFFIX)) {
-                into.add(child);
-            }
-        }
     }
 
     /** The table in a file, or null when it is not one. */

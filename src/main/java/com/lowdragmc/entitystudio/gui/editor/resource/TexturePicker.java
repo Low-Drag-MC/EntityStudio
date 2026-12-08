@@ -10,10 +10,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -83,11 +85,14 @@ final class TexturePicker {
             }
         }
         Map<String, String> textures = new LinkedHashMap<>();
-        File[] caches = SourceCache.cacheRoot().listFiles(File::isDirectory);
-        if (caches == null) {
-            return textures;
+        List<File> caches = new ArrayList<>();
+        for (File root : SourceCache.cacheRoots()) {
+            File[] listed = root.listFiles(File::isDirectory);
+            if (listed != null) {
+                caches.addAll(List.of(listed));
+            }
         }
-        Arrays.sort(caches, Comparator.comparing(cache -> modelOf.getOrDefault(cache.getName(), cache.getName())));
+        caches.sort(Comparator.comparing(cache -> modelOf.getOrDefault(cache.getName(), cache.getName())));
         for (File cache : caches) {
             File[] files = new File(cache, "textures").listFiles(File::isFile);
             if (files == null) {

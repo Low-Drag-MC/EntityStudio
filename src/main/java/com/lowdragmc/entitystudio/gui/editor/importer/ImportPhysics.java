@@ -39,7 +39,7 @@ public final class ImportPhysics {
         File uuidFolder = kindFolder == null ? null : kindFolder.getParentFile();
         if (uuidFolder == null
                 || !ImportedKind.PHYSICS.folder.equals(kindFolder.getName())
-                || !SourceCache.cacheRoot().equals(uuidFolder.getParentFile())) {
+                || !SourceCache.isCacheRoot(uuidFolder.getParentFile())) {
             return PreviewSubject.NONE;
         }
         for (var entry : AssetLookup.listEntries(SourceModelResource.INSTANCE)) {
@@ -55,7 +55,7 @@ public final class ImportPhysics {
         SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
         File[] made = source == null
                 ? null
-                : new File(SourceCache.cacheDir(source.uuid()), ImportedKind.PHYSICS.folder)
+                : new File(SourceCache.cacheDir(source), ImportedKind.PHYSICS.folder)
                         .listFiles((dir, name) -> name.endsWith(".nbt"));
         return made == null || made.length == 0 ? "" : new FilePath(made[0]).getPathWithType();
     }
