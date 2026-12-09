@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -64,11 +66,12 @@ public final class SceneFile {
      */
     @Nullable
     public static CompoundTag read(File file, long maxBytes) {
-        if (!file.isFile()) {
+        // through the namespace's layers: one a mod's jar ships is read from there
+        if (!AssetFiles.isFile(file)) {
             return null;
         }
-        try {
-            CompoundTag tag = NbtIo.readCompressed(file.toPath(), NbtAccounter.create(maxBytes));
+        try (InputStream in = AssetFiles.open(file)) {
+            CompoundTag tag = NbtIo.readCompressed(in, NbtAccounter.create(maxBytes));
             if (tag.getInt(VERSION_KEY) > VERSION) {
                 EntityStudio.LOGGER.error(
                         "[es] scene {} is version {} but this build understands {}",

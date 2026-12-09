@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -29,11 +29,8 @@ public final class SequenceFiles {
     /** Null when the file is not there or cannot be read as one. */
     @Nullable
     public static Read read(File file) {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = AssetFile.readNbt(file);
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }
@@ -54,8 +51,8 @@ public final class SequenceFiles {
      * @return false when it could not be written, the cause logged
      */
     public static boolean write(File file, Sequence sequence, @Nullable CompoundTag editor) {
-        if (AssetMounts.isReadOnly(file)) {
-            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+        if (AssetFiles.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} comes from a mod or a resource pack and cannot be written", file);
             return false;
         }
         try {

@@ -9,9 +9,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -86,19 +87,23 @@ final class TexturePicker {
         }
         Map<String, String> textures = new LinkedHashMap<>();
         List<File> caches = new ArrayList<>();
+        // through the layers: a mod's jar ships its caches and their textures
         for (File root : SourceCache.cacheRoots()) {
-            File[] listed = root.listFiles(File::isDirectory);
-            if (listed != null) {
-                caches.addAll(List.of(listed));
+            for (FileUtility.DirEntry entry : AssetFiles.list(root)) {
+                if (entry.directory()) {
+                    caches.add(entry.file());
+                }
             }
         }
         caches.sort(Comparator.comparing(cache -> modelOf.getOrDefault(cache.getName(), cache.getName())));
         for (File cache : caches) {
-            File[] files = new File(cache, "textures").listFiles(File::isFile);
-            if (files == null) {
-                continue;
+            List<File> files = new ArrayList<>();
+            for (FileUtility.DirEntry entry : AssetFiles.list(new File(cache, "textures"))) {
+                if (entry.regularFile()) {
+                    files.add(entry.file());
+                }
             }
-            Arrays.sort(files);
+            files.sort(null);
             String model = modelOf.getOrDefault(cache.getName(), cache.getName());
             for (File file : files) {
                 String name = file.getName();

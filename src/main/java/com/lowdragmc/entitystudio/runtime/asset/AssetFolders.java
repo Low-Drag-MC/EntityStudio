@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
 import com.lowdragmc.lowdraglib2.LDLib2;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
+import com.lowdragmc.lowdraglib2.utils.PackAssets;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,10 +15,10 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Where each namespace's files are: in its mount when it has one ({@link AssetMounts}: a mod's assets, copied out of
- * its jar or, in its dev run, its source folder), else in {@code ldlib2/assets/<namespace>/}. What the loaders that
- * name files by id ({@code PrefabLoader}, {@code SceneLoader}) and the asset listing go through, so a mod's files are
- * found by the same ids on both sides.
+ * Where each namespace's files are: in its mount when it has one ({@link AssetMounts}: in a mod's dev run, its source
+ * folder), else in {@code ldlib2/assets/<namespace>/}, over what the packs hold for it — the resource packs, then the
+ * mods' jars ({@link AssetFiles}). What the loaders that name files by id ({@code PrefabLoader}, {@code SceneLoader})
+ * and the asset listing go through, so a mod's files are found by the same ids on both sides.
  */
 public final class AssetFolders {
 
@@ -34,8 +37,9 @@ public final class AssetFolders {
     }
 
     /**
-     * Every namespace folder that is read, by namespace: those under the assets directory, then the mounts. A mounted
-     * namespace's folder under the assets directory is left out, as nothing reads it.
+     * Every namespace folder that is read, by namespace: those under the assets directory — the mods' jars' among them,
+     * read through the layers — then the mounts. A mounted namespace's folder under the assets directory is left out,
+     * as nothing reads it.
      */
     public static Map<String, File> all() {
         Map<String, File> folders = under(LDLib2.getAssetsDir());
@@ -97,12 +101,6 @@ public final class AssetFolders {
                 : null;
     }
 
-    /** Whether nothing may write into the namespace: it is a mod's copy. */
-    public static boolean isReadOnly(String namespace) {
-        AssetMounts.Mount mount = AssetMounts.get(namespace);
-        return mount != null && !mount.isWritable();
-    }
-
     /**
      * Where a namespace keeps the models imported into it, the managed {@code sources/} and their {@code cache/}:
      * {@code es}'s own folder for {@code es}, as it always was, and an {@code es} folder inside any other namespace's,
@@ -113,7 +111,10 @@ public final class AssetFolders {
         return IMPORT_NAMESPACE.equals(namespace) ? folder : new File(folder, IMPORT_NAMESPACE);
     }
 
-    /** Every namespace that can hold imports: {@code es}, then every mount. */
+    /**
+     * Every namespace that can hold imports: {@code es}, then every mount, then every namespace whose imports a mod's
+     * jar ships (read-only there, see {@link #isShipped}).
+     */
     public static List<String> importNamespaces() {
         List<String> namespaces = new ArrayList<>();
         namespaces.add(IMPORT_NAMESPACE);
@@ -122,7 +123,20 @@ public final class AssetFolders {
                 namespaces.add(mount.getNamespace());
             }
         }
+        for (String namespace : PackAssets.namespaces()) {
+            if (!namespaces.contains(namespace) && AssetFiles.isDirectory(importCache(namespace))) {
+                namespaces.add(namespace);
+            }
+        }
         return namespaces;
+    }
+
+    /**
+     * Whether {@code file} is only in the packs — what a mod's jar or a resource pack ships — and so read-only: it is
+     * read and copied from there, and a file of the same path of one's own lies over it ({@link AssetFiles}).
+     */
+    public static boolean isShipped(File file) {
+        return AssetFiles.isReadOnly(file);
     }
 
     /**
@@ -139,28 +153,24 @@ public final class AssetFolders {
         return roots;
     }
 
-    /** The mods whose files can be written here: those whose source folder this dev run reads. */
+    /** The mods whose files can be written here: the mounted ones, those whose source folder this dev run reads. */
     public static List<String> writableMods() {
         List<String> namespaces = new ArrayList<>();
         for (AssetMounts.Mount mount : AssetMounts.all()) {
-            if (mount.isWritable()) {
-                namespaces.add(mount.getNamespace());
-            }
+            namespaces.add(mount.getNamespace());
         }
         return namespaces;
     }
 
     /**
-     * The namespace a model imported into {@code folder} keeps its file and cache in: the mod's whose folder it is in
-     * while that can be written, so what a mod ships names nothing outside it; {@code es} for any other folder, as
-     * before mods had folders.
+     * The namespace a model imported into {@code folder} keeps its file and cache in: the mounted mod's whose folder it
+     * is in, so what a mod ships names nothing outside it; {@code es} for any other folder, as before mods had folders.
      */
     public static String importNamespaceOf(@Nullable File folder) {
         if (folder != null) {
-            for (AssetMounts.Mount mount : AssetMounts.all()) {
-                if (mount.isWritable() && mount.contains(folder)) {
-                    return mount.getNamespace();
-                }
+            AssetMounts.Mount mount = AssetMounts.containing(folder);
+            if (mount != null) {
+                return mount.getNamespace();
             }
         }
         return IMPORT_NAMESPACE;
@@ -198,25 +208,27 @@ public final class AssetFolders {
     }
 
     /**
-     * The folders directly under {@code root}, by name: a library laid out as the assets directory is. Every folder,
-     * a name no id could hold included, since a file there is still named by its path; what looks things up by id
-     * skips those itself.
+     * The folders directly under {@code root}, by name: a library laid out as the assets directory is, the namespaces
+     * the mods' jars hold assets in among them when it is that directory ({@link AssetFiles#list}). Every folder, a
+     * name no id could hold included, since a file there is still named by its path; what looks things up by id skips
+     * those itself.
      */
     public static Map<String, File> under(@Nullable File root) {
         Map<String, File> folders = new LinkedHashMap<>();
-        File[] namespaces = root == null ? null : root.listFiles(File::isDirectory);
-        if (namespaces != null) {
-            for (File namespace : namespaces) {
-                folders.put(namespace.getName(), namespace);
+        if (root != null) {
+            for (FileUtility.DirEntry entry : AssetFiles.list(root)) {
+                if (entry.directory()) {
+                    folders.put(entry.file().getName(), entry.file());
+                }
             }
         }
         return folders;
     }
 
     /**
-     * Every file whose name ends with {@code suffix} in the namespaces' folders, by its path in the library
-     * ({@code <namespace>/<path>}), in path order, which is the same on every machine. Imports' sources and cache are
-     * not looked in ({@link #isImportData}).
+     * Every file whose name ends with {@code suffix} in the namespaces' folders, through the layers, by its path in the
+     * library ({@code <namespace>/<path>}), in path order, which is the same on every machine. Imports' sources and
+     * cache are not looked in ({@link #isImportData}).
      */
     public static TreeMap<String, File> collect(Map<String, File> namespaces, String suffix) {
         TreeMap<String, File> found = new TreeMap<>();
@@ -225,17 +237,14 @@ public final class AssetFolders {
     }
 
     private static void collect(File dir, String libraryPath, String suffix, Map<String, File> into) {
-        File[] children = dir.listFiles();
-        if (children == null) {
-            return;
-        }
-        for (File child : children) {
+        for (FileUtility.DirEntry entry : AssetFiles.list(dir)) {
+            File child = entry.file();
             String path = libraryPath + "/" + child.getName();
-            if (child.isDirectory()) {
+            if (entry.directory()) {
                 if (!isImportData(path)) {
                     collect(child, path, suffix, into);
                 }
-            } else if (child.getName().endsWith(suffix)) {
+            } else if (entry.regularFile() && child.getName().endsWith(suffix)) {
                 into.put(path, child);
             }
         }

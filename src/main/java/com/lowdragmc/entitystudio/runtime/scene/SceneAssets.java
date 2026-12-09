@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
@@ -55,7 +56,8 @@ public final class SceneAssets implements AssetSource {
             return null;
         }
         File file = SceneLoader.fileFor(id);
-        long stamp = file.isFile() ? file.lastModified() : -1L;
+        // through the layers: one only in the packs is stamped by their last reload
+        long stamp = AssetFiles.isFile(file) ? AssetFiles.lastModified(file) : -1L;
         SceneClip kept = kept(id, stamp);
         if (kept != null) {
             return kind.cast(kept);

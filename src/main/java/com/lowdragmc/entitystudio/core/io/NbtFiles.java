@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.io;
 
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import net.minecraft.nbt.CompoundTag;
@@ -35,10 +36,15 @@ public final class NbtFiles {
         if (!Files.exists(path)) {
             return null;
         }
-        try (var in = new DataInputStream(new FastBufferedInputStream(Files.newInputStream(path)))) {
+        return read(Files.newInputStream(path), path);
+    }
+
+    /** {@link #read(Path)} off a stream, which is closed after: a file a pack hands out. {@code source} names it. */
+    public static CompoundTag read(InputStream stream, Object source) throws IOException {
+        try (var in = new DataInputStream(new FastBufferedInputStream(stream))) {
             return NbtIo.read(in, NbtAccounter.unlimitedHeap());
         } catch (RuntimeException e) {
-            throw new IOException("not a whole NBT file: " + path, e);
+            throw new IOException("not a whole NBT file: " + source, e);
         }
     }
 }

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
@@ -18,7 +19,6 @@ import com.lowdragmc.entitystudio.gui.editor.montage.MontageDocument;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceFiles;
@@ -29,12 +29,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.tags.TagTables;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.PackAssets;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.Arrays;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
@@ -46,10 +48,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4f;
 
 /**
- * A namespace whose files are in a folder of its own ({@link AssetMounts}): a mod's, as its dev run reads them from its
- * source folder and as an installed mod's copy is read. The server finds its prefabs and assets by the ids and
- * references that name them; a model imported into it keeps its cache there and is referenced through the namespace;
- * and once the folder is a mod's copy, nothing writes, re-parses or deletes in it.
+ * A namespace whose files are in a folder of its own ({@link AssetMounts}), as a mod's dev run reads them from its
+ * source folder: the server finds its prefabs and assets by the ids and references that name them, and a model imported
+ * into it keeps its cache there and is referenced through the namespace. And what an installed mod's jar ships, read
+ * through the layers and never written over.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ModAssetFoldersGameTest {
@@ -64,7 +66,7 @@ public final class ModAssetFoldersGameTest {
         String namespace = "es_mount_files";
         File folder = folder(namespace);
         try {
-            AssetMounts.mount(namespace, folder, true, AssetMounts.Kind.CUSTOM, namespace);
+            AssetMounts.mount(namespace, folder, AssetMounts.Kind.CUSTOM, namespace);
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(namespace, "hello/probe");
             helper.assertTrue(PrefabLoader.write(id, new ESObject("probe")), "the dev folder takes a prefab");
             File prefab = PrefabLoader.fileFor(id);
@@ -84,16 +86,9 @@ public final class ModAssetFoldersGameTest {
                             .refs(ESAssetKinds.BLUEPRINT)
                             .contains(ref),
                     "the asset is listed");
-
-            // the same folder as an installed mod's copy
-            long written = prefab.lastModified();
-            AssetMounts.mount(namespace, folder, false, AssetMounts.Kind.CUSTOM, namespace);
-            helper.assertTrue(PrefabLoader.isReadOnly(id), "a mod's copy is read-only");
-            helper.assertFalse(PrefabLoader.write(id, new ESObject("changed")), "a mod's copy takes no prefab");
-            helper.assertTrue(prefab.lastModified() == written, "the prefab was written over");
+            helper.assertFalse(PrefabLoader.isReadOnly(id), "the dev folder is read-only");
             helper.assertTrue(
-                    new PrefabLoader.Cache().template(id) != null, "the server reads the prefab out of the copy");
-            helper.assertTrue(same(asset, AssetFile.fileFor(ref)), "the reference still names the copy's file");
+                    new PrefabLoader.Cache().template(id) != null, "the server reads the prefab out of the folder");
             helper.succeed();
         } finally {
             AssetMounts.unmount(namespace);
@@ -108,7 +103,7 @@ public final class ModAssetFoldersGameTest {
         File folder = folder(namespace);
         SourceModel source = new SourceModel("probe.glb", UUID, ImportSettings.DEFAULT, namespace);
         try {
-            AssetMounts.mount(namespace, folder, true, AssetMounts.Kind.CUSTOM, namespace);
+            AssetMounts.mount(namespace, folder, AssetMounts.Kind.CUSTOM, namespace);
             SourceCache.init();
             File cache = SourceCache.cacheDir(source);
             helper.assertTrue(
@@ -136,14 +131,6 @@ public final class ModAssetFoldersGameTest {
             helper.assertTrue(
                     tables.keySet().equals(Set.of(namespace + "/cache/own" + TagTables.SUFFIX)),
                     "the tables read are " + tables.keySet());
-
-            // a mod's copy: never parsed again (its model file is not even there), never deleted
-            AssetMounts.mount(namespace, folder, false, AssetMounts.Kind.CUSTOM, namespace);
-            File mesh = new File(cache, ImportedKind.MESH.folder + "/body" + ImportedKind.MESH.extension());
-            helper.assertTrue(SourceCache.ensureParsed(source).isEmpty(), "a mod's import reports a problem");
-            helper.assertTrue(mesh.isFile(), "checking a mod's import deleted its cache");
-            SourceCache.remove(source);
-            helper.assertTrue(mesh.isFile(), "removing a mod's source deleted its cache");
             helper.succeed();
         } finally {
             AssetMounts.unmount(namespace);
@@ -155,62 +142,47 @@ public final class ModAssetFoldersGameTest {
         }
     }
 
+    /**
+     * On what a mod's jar really ships: LDLib2's UI examples, {@code ldlib2/resources/examples/} in its namespace. The
+     * editors' readers read it from the jar; nothing of theirs writes over it, which would put a file of theirs in the
+     * game folder in its place.
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theEditorsWriteNothingIntoAModsCopy(GameTestHelper helper) {
-        String namespace = "es_mount_editors";
-        File folder = folder(namespace);
-        File clip = new File(folder, "clips/walk" + ClipFiles.EXTENSION);
-        File montage = new File(folder, "montages/swing" + MontageResource.INSTANCE.getFileExtension());
-        File sequence = new File(folder, "sequences/intro" + SequenceFiles.EXTENSION);
-        File elsewhere = new File(folder.getParentFile(), namespace + "_outside" + ClipFiles.EXTENSION);
+    public static void theEditorsWriteNothingOverWhatAModShips(GameTestHelper helper) {
+        // LDLib2 registers it with its resource type, which a dedicated server may never make
+        PackAssets.registerSuffix(".ui.nbt");
+        File shipped = new File(LDLib2.getAssetsDir(), "ldlib2/resources/examples/example_layout.ui.nbt");
+        File elsewhere = new File(folder("es_pack_editors"), "outside" + ClipFiles.EXTENSION);
         try {
-            // what the read-only phase is refused, taken while the folder can be written
-            AssetMounts.mount(namespace, folder, true, AssetMounts.Kind.CUSTOM, namespace);
-            helper.assertTrue(ClipFiles.write(clip, ClipDocument.empty("walk")), "the dev folder takes a clip");
-            helper.assertTrue(
-                    MontageFiles.write(montage, MontageDocument.empty("swing")), "the dev folder takes a montage");
-            helper.assertTrue(
-                    SequenceFiles.write(sequence, SequenceResource.empty(), null), "the dev folder takes a sequence");
-            helper.assertTrue(
-                    LinkFiles.changeEditorSegment(clip, editor -> editor.putString("probe", "a")),
-                    "the dev folder takes a clip's editor data");
+            helper.assertFalse(shipped.exists(), "the game folder holds " + shipped + ", the jar's cannot be tested");
+            helper.assertTrue(AssetFolders.isShipped(shipped), "what LDLib2's jar ships is not read-only");
+            CompoundTag read = AssetFile.readNbt(shipped);
+            helper.assertTrue(read != null && !read.isEmpty(), "the asset reader does not read it from the jar");
+
+            helper.assertFalse(ClipFiles.write(shipped, ClipDocument.empty("changed")), "a clip is written over it");
+            helper.assertFalse(
+                    MontageFiles.write(shipped, MontageDocument.empty("changed")), "a montage is written over it");
+            helper.assertFalse(
+                    SequenceFiles.write(shipped, SequenceResource.empty(), null), "a sequence is written over it");
+            helper.assertFalse(
+                    LinkFiles.changeEditorSegment(shipped, data -> data.putString("probe", "b")),
+                    "its editor data is written");
             helper.assertTrue(ClipFiles.write(elsewhere, ClipDocument.empty("other")), "seeded " + elsewhere);
-            helper.assertTrue(LinkFiles.copyWhole(elsewhere, clip), "the dev folder takes a copy over a clip");
-            byte[] clipBytes = bytes(clip);
-            byte[] montageBytes = bytes(montage);
-            byte[] sequenceBytes = bytes(sequence);
-
-            AssetMounts.mount(namespace, folder, false, AssetMounts.Kind.CUSTOM, namespace);
-            helper.assertFalse(ClipFiles.write(clip, ClipDocument.empty("changed")), "a mod's copy takes a clip");
+            helper.assertFalse(LinkFiles.copyWhole(elsewhere, shipped), "a file is copied over it");
             helper.assertFalse(
-                    MontageFiles.write(montage, MontageDocument.empty("changed")), "a mod's copy takes a montage");
-            CompoundTag editor = new CompoundTag();
-            editor.putString("probe", "b");
-            helper.assertFalse(
-                    SequenceFiles.write(sequence, SequenceResource.empty(), editor), "a mod's copy takes a sequence");
-            helper.assertFalse(
-                    LinkFiles.changeEditorSegment(clip, data -> data.putString("probe", "b")),
-                    "a mod's copy takes a clip's editor data");
-            helper.assertTrue(ClipFiles.write(elsewhere, ClipDocument.empty("changed")), "rewrote " + elsewhere);
-            helper.assertFalse(LinkFiles.copyWhole(elsewhere, clip), "a mod's copy takes a copy over a clip");
-            helper.assertTrue(Arrays.equals(clipBytes, bytes(clip)), "the clip was written over");
-            helper.assertTrue(Arrays.equals(montageBytes, bytes(montage)), "the montage was written over");
-            helper.assertTrue(Arrays.equals(sequenceBytes, bytes(sequence)), "the sequence was written over");
+                    ClipProviderContainer.isWritable(new FilePath(shipped)), "the clip editor would save over it");
+            helper.assertFalse(shipped.exists(), "something was written in its place");
+            helper.assertTrue(read.equals(AssetFile.readNbt(shipped)), "it reads differently");
             helper.succeed();
-        } finally {
-            AssetMounts.unmount(namespace);
-            deleteRecursively(folder);
-            //noinspection ResultOfMethodCallIgnored
-            elsewhere.delete();
-        }
-    }
-
-    private static byte[] bytes(File file) {
-        try {
-            return Files.readAllBytes(file.toPath());
         } catch (IOException e) {
-            throw new IllegalStateException("could not read " + file, e);
+            helper.fail("could not read " + shipped + ": " + e);
+        } finally {
+            deleteRecursively(elsewhere.getParentFile());
+            if (shipped.isFile()) {
+                //noinspection ResultOfMethodCallIgnored
+                shipped.delete();
+            }
         }
     }
 

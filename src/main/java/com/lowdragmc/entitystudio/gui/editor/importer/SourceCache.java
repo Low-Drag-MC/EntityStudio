@@ -7,17 +7,21 @@ import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -148,9 +152,34 @@ public final class SourceCache {
         return false;
     }
 
-    /** A mod's copy, imported by its author: never parsed again here, nor deleted. */
+    /**
+     * What a mod's jar ships, imported by its author: its cache, or some of it, is only in the packs ({@link AssetFiles}).
+     * Never parsed again here, nor deleted.
+     */
     public static boolean isReadOnly(SourceModel source) {
-        return AssetFolders.isReadOnly(source.namespace());
+        return AssetFiles.holdsPacked(cacheDir(source));
+    }
+
+    /**
+     * The files in one folder of a cache ({@link ImportedKind#folder}) whose names end with {@code suffix}, sorted by
+     * name, through the layers: a mod's jar ships its cache.
+     */
+    public static File[] cached(File cacheDir, String folder, String suffix) {
+        List<File> found = new ArrayList<>();
+        for (FileUtility.DirEntry entry : AssetFiles.list(new File(cacheDir, folder))) {
+            if (entry.regularFile() && entry.file().getName().endsWith(suffix)) {
+                found.add(entry.file());
+            }
+        }
+        found.sort(Comparator.comparing(File::getName));
+        return found.toArray(File[]::new);
+    }
+
+    /** The first of {@link #cached} in a source's cache, or null when there is none. */
+    @Nullable
+    public static File firstCached(SourceModel source, String folder, String suffix) {
+        File[] files = cached(cacheDir(source), folder, suffix);
+        return files.length == 0 ? null : files[0];
     }
 
     /**
@@ -225,8 +254,8 @@ public final class SourceCache {
      * Parses (or re-parses when stale) a source into its cache. Writes no prefab: dragging the source into a Hierarchy
      * builds its tree ({@link PrefabBuilder}), and the author saves that as a prefab if they want one.
      *
-     * <p>A mod's copy is left as its author parsed it ({@link #isReadOnly}): its cache is what the mod ships and every
-     * reference in it points into, and the copy is only made again when the mod's jar changes.
+     * <p>What a mod's jar ships is left as its author parsed it ({@link #isReadOnly}): its cache is read from the jar,
+     * and every reference in it points there.
      */
     public static List<ImportIssue> ensureParsed(SourceModel source) {
         init(); // first import must show up too, even before the source panel was built
@@ -263,7 +292,7 @@ public final class SourceCache {
         return issues;
     }
 
-    /** Cascade removal: cache folder and the managed source file. Neither of a mod's copy ({@link #isReadOnly}). */
+    /** Cascade removal: cache folder and the managed source file. Neither of what a mod ships ({@link #isReadOnly}). */
     public static void remove(SourceModel source) {
         if (isReadOnly(source)) {
             return;
@@ -379,7 +408,7 @@ public final class SourceCache {
     public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
         Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
         try {
-            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source), "manifest.nbt").toPath());
+            CompoundTag manifest = AssetFile.readNbt(new File(cacheDir(source), "manifest.nbt"));
             if (manifest == null || !manifest.contains("contents", Tag.TAG_COMPOUND)) {
                 return contents;
             }

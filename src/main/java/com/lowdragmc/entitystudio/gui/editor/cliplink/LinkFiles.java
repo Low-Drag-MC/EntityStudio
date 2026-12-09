@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.cliplink;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.function.Consumer;
@@ -40,8 +42,8 @@ public final class LinkFiles {
      * @return false when the file is not there or could not be written
      */
     public static boolean changeEditorSegment(File file, Consumer<CompoundTag> change) {
-        if (AssetMounts.isReadOnly(file)) {
-            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+        if (AssetFiles.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} comes from a mod or a resource pack and cannot be written", file);
             return false;
         }
         try {
@@ -72,15 +74,15 @@ public final class LinkFiles {
      * game reads of it, which leaves out the editor segment (corrections, preview, link); this puts the file back whole.
      */
     public static boolean copyWhole(File from, File to) {
-        if (AssetMounts.isReadOnly(to)) {
-            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", to);
+        if (AssetFiles.isReadOnly(to)) {
+            EntityStudio.LOGGER.error("[es] {} comes from a mod or a resource pack and cannot be written", to);
             return false;
         }
-        try {
-            if (!from.isFile()) {
-                return false;
-            }
-            Files.copy(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        if (!AssetFiles.isFile(from)) {
+            return false;
+        }
+        try (InputStream in = AssetFiles.open(from)) {
+            Files.copy(in, to.toPath(), StandardCopyOption.REPLACE_EXISTING);
             return true;
         } catch (IOException e) {
             EntityStudio.LOGGER.error("Failed to carry {} over to {}", from, to, e);
@@ -90,11 +92,8 @@ public final class LinkFiles {
 
     @Nullable
     private static CompoundTag data(File file) {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = AssetFile.readNbt(file);
             return nbt != null && nbt.contains("data", Tag.TAG_COMPOUND) ? nbt.getCompound("data") : null;
         } catch (IOException | RuntimeException e) {
             EntityStudio.LOGGER.warn("Cannot read {}", file, e);

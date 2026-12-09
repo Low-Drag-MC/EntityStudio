@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.lang.ref.WeakReference;
 import java.util.*;
@@ -326,15 +327,16 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // built fresh and published at the end, so a reader on another thread only sees a complete list
             var paths = new HashMap<IResourcePath, File>();
             var ordered = new ArrayList<IResourcePath>();
-            // asked every scan: a mod mounted while the game runs is picked up by the next
+            // asked every scan: a mod mounted while the game runs is picked up by the next. Through the layers
+            // (AssetFiles): a mod's jar ships its caches, listed from memory, so this stays as cheap as it was.
             for (var cacheRoot : SourceCache.cacheRoots()) {
-                var uuidDirs = cacheRoot.listFiles(File::isDirectory);
-                if (uuidDirs == null) continue;
-                Arrays.sort(uuidDirs, Comparator.comparing(File::getName));
+                var uuidDirs = new ArrayList<File>();
+                for (var entry : AssetFiles.list(cacheRoot)) {
+                    if (entry.directory()) uuidDirs.add(entry.file());
+                }
+                uuidDirs.sort(Comparator.comparing(File::getName));
                 for (var uuidDir : uuidDirs) {
-                    var files = new File(uuidDir, kind).listFiles((dir, name) -> name.endsWith(resourceSuffix));
-                    if (files == null) continue;
-                    Arrays.sort(files, Comparator.comparing(File::getName));
+                    var files = SourceCache.cached(uuidDir, kind, resourceSuffix);
                     for (var file : files) {
                         var path = new FilePath(file);
                         var plain = plainName(file);
@@ -355,7 +357,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                         paths.put(path, file);
                         ordered.add(path);
                         var seen = resourcesLastModified.get(file);
-                        long stamp = file.lastModified();
+                        long stamp = AssetFiles.lastModified(file);
                         if (seen != null && seen == stamp) {
                             continue;
                         }
@@ -396,7 +398,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     @Nullable
     private T readResourceFromFile(File file) {
         try {
-            var nbt = NbtFiles.read(file.toPath());
+            var nbt = AssetFile.readNbt(file);
             if (nbt != null && nbt.getString("type").equals(resourceInstance.resource.getName())) {
                 var resource =
                         resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());

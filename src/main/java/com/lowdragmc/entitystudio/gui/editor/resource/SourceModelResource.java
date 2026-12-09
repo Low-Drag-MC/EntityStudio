@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportReport;
@@ -13,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -40,8 +40,6 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,10 +192,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         List<SubResourceEntry> entries = new ArrayList<>();
         File dir = SourceCache.cacheDir(source);
         for (ImportedKind kind : ImportedKind.values()) {
-            File[] files = new File(dir, kind.folder).listFiles((d, name) -> name.endsWith(".nbt"));
-            if (files == null) continue;
-            Arrays.sort(files, Comparator.comparing(File::getName));
-            for (File file : files) {
+            for (File file : SourceCache.cached(dir, kind.folder, ".nbt")) {
                 entries.add(new SubResourceEntry(kind, file, stripSuffix(file.getName(), kind.extension())));
             }
         }
@@ -606,7 +601,7 @@ public class SourceModelResource extends Resource<SourceModel> {
     @Nullable
     private static Object loadSubAsset(SubResourceEntry entry) {
         try {
-            CompoundTag wrapper = NbtFiles.read(entry.file().toPath());
+            CompoundTag wrapper = AssetFile.readNbt(entry.file());
             if (wrapper == null) return null;
             // FileResourceProvider's on-disk wrapper: { type: <resource name>, data: <payload> }
             return entry.kind().decode(wrapper.getCompound("data"));

@@ -1,14 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.client.scene.FBOWorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -118,7 +119,7 @@ public final class MeshThumbnails {
     private record Key(IResourcePath path, long modified, long length) {
         static Key of(IResourcePath path) {
             return path instanceof FilePath file
-                    ? new Key(path, file.file.lastModified(), file.file.length())
+                    ? new Key(path, AssetFiles.lastModified(file.file), AssetFiles.length(file.file))
                     : new Key(path, 0L, 0L);
         }
     }
@@ -255,7 +256,7 @@ public final class MeshThumbnails {
                         }
                         try {
                             // the library's own wrapper: {type, data}, the type checked as the provider checks it
-                            CompoundTag nbt = NbtFiles.read(file.file.toPath());
+                            CompoundTag nbt = AssetFile.readNbt(file.file);
                             Mesh mesh = nbt != null
                                             && type.equals(nbt.getString("type"))
                                             && nbt.get("data") instanceof CompoundTag data

@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.montage;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -25,11 +25,8 @@ public final class MontageFiles {
     /** The document behind a file, editor segment and all; null when it cannot be read as one. */
     @Nullable
     public static MontageDocument read(File file) {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = AssetFile.readNbt(file);
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }
@@ -42,8 +39,8 @@ public final class MontageFiles {
 
     /** @return false when it could not be written; the caller reports it, this logs the cause. */
     public static boolean write(File file, MontageDocument document) {
-        if (AssetMounts.isReadOnly(file)) {
-            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+        if (AssetFiles.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} comes from a mod or a resource pack and cannot be written", file);
             return false;
         }
         try {

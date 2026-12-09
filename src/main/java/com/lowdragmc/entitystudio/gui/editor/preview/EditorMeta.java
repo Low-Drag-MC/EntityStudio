@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -213,7 +214,7 @@ public final class EditorMeta {
     private static boolean isDead(String key) {
         try {
             IResourcePath path = IResourcePath.parse(key);
-            return path instanceof FilePath filePath && !filePath.file.exists();
+            return path instanceof FilePath filePath && !AssetFiles.exists(filePath.file);
         } catch (Exception unparseable) {
             return true; // a key nothing can read again is a record nothing can ever find
         }

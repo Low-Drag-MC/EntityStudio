@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.editor.resource.*;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -86,7 +87,7 @@ public final class AssetLookup {
                 return true;
             }
         }
-        return path instanceof FilePath file && file.file.isFile();
+        return path instanceof FilePath file && AssetFiles.isFile(file.file);
     }
 
     /**

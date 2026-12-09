@@ -53,11 +53,8 @@ public final class ImportPhysics {
     /** The physics asset in the cache of the source model {@code sourceRef} names, or {@code ""}. */
     public static String madeWith(String sourceRef) {
         SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
-        File[] made = source == null
-                ? null
-                : new File(SourceCache.cacheDir(source), ImportedKind.PHYSICS.folder)
-                        .listFiles((dir, name) -> name.endsWith(".nbt"));
-        return made == null || made.length == 0 ? "" : new FilePath(made[0]).getPathWithType();
+        File made = source == null ? null : SourceCache.firstCached(source, ImportedKind.PHYSICS.folder, ".nbt");
+        return made == null ? "" : new FilePath(made).getPathWithType();
     }
 
     /**

@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.nio.file.Path;
@@ -229,7 +230,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         if (ref == null || ref.isEmpty() || editor == null || editor.resourceView == null) {
             return null;
         }
-        if (!(IResourcePath.parse(ref) instanceof FilePath path) || !path.file.isFile()) {
+        if (!(IResourcePath.parse(ref) instanceof FilePath path) || !AssetFiles.isFile(path.file)) {
             return null;
         }
         // normalized only to ask whether it is inside: the browser compares by path, and the file as the reference

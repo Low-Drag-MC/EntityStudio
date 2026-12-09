@@ -4,16 +4,17 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.lang.ref.WeakReference;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -82,11 +83,46 @@ public final class AssetFile {
         }
     }
 
+    /**
+     * An NBT file through its namespace's layers ({@link AssetFiles}): the one in its folder, else the topmost pack's —
+     * a mod's jar or a resource pack. Null when no layer holds it.
+     */
+    @Nullable
+    public static CompoundTag readNbt(File file) throws IOException {
+        if (file.isFile()) {
+            return NbtFiles.read(file.toPath());
+        }
+        if (!AssetFiles.isFile(file)) {
+            return null;
+        }
+        return NbtFiles.read(AssetFiles.open(file), file);
+    }
+
+    /**
+     * Every file under {@code folder} through the layers, at any depth, whose name ends with {@code suffix}, each with
+     * its path below {@code folder} ({@code a/b.x}).
+     */
+    public static void walk(File folder, String suffix, BiConsumer<String, File> into) {
+        walk(folder, "", suffix, into);
+    }
+
+    private static void walk(File folder, String prefix, String suffix, BiConsumer<String, File> into) {
+        for (FileUtility.DirEntry entry : AssetFiles.list(folder)) {
+            File file = entry.file();
+            String path = prefix + file.getName();
+            if (entry.directory()) {
+                walk(file, path + "/", suffix, into);
+            } else if (entry.regularFile() && file.getName().endsWith(suffix)) {
+                into.accept(path, file);
+            }
+        }
+    }
+
     /** The {@code data} of an asset file of the given type, or null when it is not one or cannot be read. */
     @Nullable
     public static CompoundTag read(File file, String type) {
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = readNbt(file);
             if (nbt == null || !type.equals(nbt.getString("type"))) {
                 return null;
             }
@@ -132,7 +168,10 @@ public final class AssetFile {
             }
         }
 
-        /** Every {@code <name>.<type>.nbt} in every namespace's folder ({@link AssetFolders#all}), at any depth. */
+        /**
+         * Every {@code <name>.<type>.nbt} in every namespace's folder ({@link AssetFolders#all}), at any depth, what
+         * the packs hold there included.
+         */
         @Override
         public List<String> refs(ESAssetKind<?> kind) {
             if (kind.fileType() == null || !serves.test(kind)) {
@@ -141,26 +180,14 @@ public final class AssetFile {
             String suffix = "." + kind.fileType() + ".nbt";
             List<String> refs = new ArrayList<>();
             for (File folder : AssetFolders.all().values()) {
-                collect(folder, suffix, refs);
+                walk(folder, suffix, (path, file) -> {
+                    String ref = refFor(file);
+                    if (ref != null) {
+                        refs.add(ref);
+                    }
+                });
             }
             return refs;
-        }
-
-        private static void collect(File folder, String suffix, List<String> refs) {
-            if (!folder.isDirectory()) {
-                return;
-            }
-            try (var files = Files.walk(folder.toPath())) {
-                files.filter(path -> path.getFileName().toString().endsWith(suffix))
-                        .forEach(path -> {
-                            String ref = refFor(path.toFile());
-                            if (ref != null) {
-                                refs.add(ref);
-                            }
-                        });
-            } catch (IOException | UncheckedIOException e) {
-                EntityStudio.LOGGER.warn("[es] could not list the {} assets in {}", suffix, folder, e);
-            }
         }
     }
 
@@ -231,16 +258,17 @@ public final class AssetFile {
                 return held;
             }
             File file = fileFor(ref);
-            if (file == null || !file.isFile()) {
+            // in its namespace's folder, or else in the packs (a mod's jar): those are stamped by their last reload
+            if (file == null || !AssetFiles.isFile(file)) {
                 parsed.remove(ref);
                 return null;
             }
-            long modified = file.lastModified();
+            long modified = AssetFiles.lastModified(file);
             if (known != null && known.modified() == modified) {
                 parsed.replace(ref, known, known.checked(now, writes));
                 return held;
             }
-            Unreadable version = new Unreadable(modified, file.length(), writes);
+            Unreadable version = new Unreadable(modified, AssetFiles.length(file), writes);
             if (version.equals(unreadable.get(ref))) {
                 return null;
             }

@@ -42,6 +42,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -103,8 +104,8 @@ public final class ClipLinks {
 
     @Nullable
     private static CompoundTag segment(File file) {
-        long modified = file.lastModified();
-        long length = file.length();
+        long modified = AssetFiles.lastModified(file);
+        long length = AssetFiles.length(file);
         Segment known = SEGMENTS.get(file);
         if (known != null && known.modified == modified && known.length == length) {
             return known.tag;
@@ -206,7 +207,7 @@ public final class ClipLinks {
     }
 
     private static boolean exists(IResourcePath path) {
-        return path instanceof FilePath file ? file.file.isFile() : false;
+        return path instanceof FilePath file && AssetFiles.isFile(file.file);
     }
 
     // The folder a clip and its sequence are in can be moved or renamed in the library, which tells neither file: each
@@ -218,7 +219,7 @@ public final class ClipLinks {
     private static IResourcePath followMovedSequence(IResourcePath clip, ClipLink.OnClip link) {
         File clipFile = clip instanceof FilePath file ? file.file : null;
         File found = clipFile == null ? null : ClipLink.follow(clipFile, link.relative());
-        if (found == null || !found.isFile()) {
+        if (found == null || !AssetFiles.isFile(found)) {
             return null;
         }
         FilePath sequence = new FilePath(found);
@@ -236,7 +237,7 @@ public final class ClipLinks {
     private static IResourcePath followMovedClip(IResourcePath sequence, ClipLink.OnSequence link) {
         File sequenceFile = sequence instanceof FilePath file ? file.file : null;
         File found = sequenceFile == null ? null : ClipLink.follow(sequenceFile, link.relative());
-        if (found == null || !found.isFile()) {
+        if (found == null || !AssetFiles.isFile(found)) {
             return null;
         }
         FilePath clip = new FilePath(found);
@@ -636,13 +637,14 @@ public final class ClipLinks {
     }
 
     private static ResourceLocation freePrefab(String word) {
-        String name = ClipLink.freeName(word, taken -> PrefabLoader.fileFor(PrefabLoader.defaultId(taken))
-                .exists());
+        // free in every layer: a name only a mod ships is taken, or the new file would lie over it
+        String name = ClipLink.freeName(
+                word, taken -> AssetFiles.exists(PrefabLoader.fileFor(PrefabLoader.defaultId(taken))));
         return PrefabLoader.defaultId(name);
     }
 
     static File freeFile(File dir, String plain, String extension) {
-        String name = ClipLink.freeName(plain, taken -> new File(dir, taken + extension).exists());
+        String name = ClipLink.freeName(plain, taken -> AssetFiles.exists(new File(dir, taken + extension)));
         return new File(dir, name + extension);
     }
 

@@ -45,6 +45,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.reflect.Field;
@@ -1211,7 +1212,7 @@ final class StateTreeNodeEditor {
         if (editor == null
                 || editor.resourceView == null
                 || !(IResourcePath.parse(graph.ref()) instanceof FilePath path)
-                || !path.file.isFile()) {
+                || !AssetFiles.isFile(path.file)) {
             return;
         }
         editor.resourceView.tabView.selectTab(editor.resourceView.getAssetBrowserTab());

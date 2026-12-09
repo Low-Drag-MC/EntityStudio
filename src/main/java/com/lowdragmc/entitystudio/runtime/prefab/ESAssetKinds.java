@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.statetree.StateTreeAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
 import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
+import com.lowdragmc.lowdraglib2.utils.PackAssets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -400,6 +401,10 @@ public final class ESAssetKinds {
         ESAssetKind<?> taken = KINDS.putIfAbsent(kind.id(), kind);
         if (taken != null && taken != kind) {
             throw new IllegalStateException("the asset kind '" + kind.id() + "' is registered already");
+        }
+        if (kind.fileType() != null) {
+            // a mod's jar holding its files is a mod with assets, listed and read with the library, on either side
+            PackAssets.registerSuffix("." + kind.fileType() + ".nbt");
         }
         return kind;
     }

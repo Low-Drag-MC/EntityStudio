@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -269,9 +270,7 @@ public final class ModelImportDialog {
 
     /** The folder a provider writes its files into, or the library's default one for one that takes none. */
     public static File folderOf(@Nullable IResourceProvider<?> provider) {
-        return provider instanceof FileResourceProvider<?> files && !files.isReadOnly()
-                ? files.resourceLocation
-                : defaultFolder();
+        return provider instanceof FileResourceProvider<?> files ? files.resourceLocation : defaultFolder();
     }
 
     /**
@@ -399,10 +398,12 @@ public final class ModelImportDialog {
 
     /** An asset's row: its name, and where it lands when that is not simply under its name. */
     private Component rowLabel(ImportedKind kind, String name) {
-        if (mode != Mode.ASSETS || !new File(folder, name + kind.extension()).exists()) {
+        File file = new File(folder, name + kind.extension());
+        if (mode != Mode.ASSETS || !AssetFiles.exists(file)) {
             return Component.literal(name);
         }
-        if (onConflict == ModelImport.OnConflict.REPLACE) {
+        // what a mod or a resource pack ships is never replaced, only kept beside (ModelImport.free)
+        if (onConflict == ModelImport.OnConflict.REPLACE && !AssetFiles.isReadOnly(file)) {
             return Component.translatable("es.import.row.replaces", name);
         }
         File renamed = ModelImport.target(folder, kind, name, ModelImport.OnConflict.KEEP_BOTH);
@@ -414,7 +415,7 @@ public final class ModelImportDialog {
     private boolean anyConflict() {
         for (var entry : contents.entrySet()) {
             for (String name : entry.getValue()) {
-                if (new File(folder, name + entry.getKey().extension()).exists()) {
+                if (AssetFiles.exists(new File(folder, name + entry.getKey().extension()))) {
                     return true;
                 }
             }

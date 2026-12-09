@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -30,11 +32,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>The {@code prefabs/} segment and the extension are the loader's business, not part of the id, as with Minecraft's
  * own loaders ({@code minecraft:block/stone} is {@code assets/minecraft/models/block/stone.json}).
  *
- * <p>Resolved against the disk, deliberately, for now. The layout is the one {@code PathPackResources} uses for
- * {@code PackType.CLIENT_RESOURCES}, so reading through a {@code ResourceManager} later moves no asset. Doing it today
- * would mean choosing between {@code assets/} (which the server cannot see) and {@code data/} (which is not sent to
- * clients), a decision with a network-sync question attached; reading the folder works on both sides and prejudges
- * nothing.
+ * <p>Resolved through the namespace's layers ({@link AssetFolders}): its folder, then the packs that side loaded, the
+ * topmost first — a resource pack over a mod's jar. A mod's jar is read on both sides; a dedicated server has data
+ * packs where a client has resource packs.
  *
  * <p>Stateless. Each side's library keeps its own {@link Cache}, invalidated by the file's timestamp. One shared cache
  * would be a static table of trees reachable from both sides of a single-player game, with "callers copy it; they never
@@ -69,9 +69,9 @@ public final class PrefabLoader {
         return AssetFolders.idFor(file, FOLDER, PrefabFile.EXTENSION);
     }
 
-    /** Whether nothing may write the prefab an id names: it is a mod's. */
+    /** Whether nothing may write the prefab an id names: it is only in the packs, what a mod or a resource pack ships. */
     public static boolean isReadOnly(ResourceLocation id) {
-        return AssetFolders.isReadOnly(id.getNamespace());
+        return AssetFolders.isShipped(fileFor(id));
     }
 
     /**
@@ -137,7 +137,7 @@ public final class PrefabLoader {
 
         @Override
         public boolean exists(ResourceLocation id) {
-            return fileFor(id).isFile();
+            return AssetFiles.isFile(fileFor(id));
         }
 
         public void clear() {
@@ -145,7 +145,10 @@ public final class PrefabLoader {
         }
     }
 
-    /** The prefab files, as a baker's source: read from {@link #fileFor}, stamped by modification time. */
+    /**
+     * The prefab files, as a baker's source: read from {@link #fileFor} through its namespace's layers, stamped by
+     * modification time (one only in the packs, by their last reload).
+     */
     private static final PrefabTemplates.Source FILES = new PrefabTemplates.Source() {
         @Nullable
         @Override
@@ -156,7 +159,7 @@ public final class PrefabLoader {
         @Override
         public long stamp(ResourceLocation id) {
             File file = fileFor(id);
-            return file.isFile() ? file.lastModified() : -1L;
+            return AssetFiles.isFile(file) ? AssetFiles.lastModified(file) : -1L;
         }
     };
 
@@ -175,14 +178,11 @@ public final class PrefabLoader {
     }
 
     private static void collect(File dir, String namespace, String prefix, List<ResourceLocation> out) {
-        File[] entries = dir.listFiles();
-        if (entries == null) {
-            return;
-        }
-        for (File entry : entries) {
-            if (entry.isDirectory()) {
+        for (FileUtility.DirEntry listed : AssetFiles.list(dir)) {
+            File entry = listed.file();
+            if (listed.directory()) {
                 collect(entry, namespace, prefix + entry.getName() + "/", out);
-            } else if (entry.getName().endsWith(PrefabFile.EXTENSION)) {
+            } else if (listed.regularFile() && entry.getName().endsWith(PrefabFile.EXTENSION)) {
                 String path =
                         prefix + entry.getName().substring(0, entry.getName().length() - PrefabFile.EXTENSION.length());
                 if (ResourceLocation.isValidPath(path)) {
@@ -200,8 +200,8 @@ public final class PrefabLoader {
     }
 
     /** Why a mod's prefab or scene is not saved, in words, for the one place a human sees the refusal. */
-    public static final String READ_ONLY_RULE =
-            "this is what a mod ships and cannot be changed; save it under a name of your own instead";
+    public static final String READ_ONLY_RULE = "this comes from a mod or a resource pack and is read-only; override it"
+            + " in the asset browser first, or save it under a name of your own";
 
     /** What a name has to look like, in words, for the one place a human sees the refusal. */
     public static final String NAMING_RULE =

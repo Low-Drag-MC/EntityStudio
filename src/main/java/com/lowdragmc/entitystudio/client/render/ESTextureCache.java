@@ -5,9 +5,10 @@ import com.lowdragmc.entitystudio.core.io.AssetNames;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.io.File;
-import java.io.FileInputStream;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -79,7 +80,7 @@ public final class ESTextureCache {
         if (file == null) {
             return null;
         }
-        try (var in = new FileInputStream(file)) {
+        try (var in = AssetFiles.open(file)) {
             return new Prefetched(textureName, file, NativeImage.read(in));
         } catch (Exception e) {
             return null; // the draw reads it again and says why
@@ -182,7 +183,7 @@ public final class ESTextureCache {
             EntityStudio.LOGGER.debug("Preview texture '{}' not found in any cache", textureName);
             return MissingTextureAtlasSprite.getLocation();
         }
-        try (var in = new FileInputStream(file)) {
+        try (var in = AssetFiles.open(file)) {
             return register(file, NativeImage.read(in));
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to load preview texture {}", file, e);
@@ -209,22 +210,23 @@ public final class ESTextureCache {
      * <p>Through the same naming rule the importer wrote with. A material stores the texture's name as it was in the
      * model file; the file on disk is that name made filesystem-safe. Asking for the raw name worked only where the two
      * coincide, which for an uppercase name is "on Windows but not on Linux" and for a non-ASCII one is nowhere.
+     *
+     * <p>Through the layers ({@link AssetFiles}): a mod's jar ships its caches and the textures in them.
      */
     @Nullable
     private static File findTexture(String textureName) {
         if (IResourcePath.parse(textureName) instanceof FilePath path) {
-            return path.file.isFile() ? path.file : null;
+            return AssetFiles.isFile(path.file) ? path.file : null;
         }
         String stem = AssetNames.fileSafe(textureName);
         if (stem.isEmpty()) return null;
         for (File cacheRoot : AssetFolders.importCaches()) {
-            File[] uuidDirs = cacheRoot.listFiles(File::isDirectory);
-            if (uuidDirs == null) continue;
-            for (File uuidDir : uuidDirs) {
-                File texturesDir = new File(uuidDir, "textures");
+            for (FileUtility.DirEntry uuidDir : AssetFiles.list(cacheRoot)) {
+                if (!uuidDir.directory()) continue;
+                File texturesDir = new File(uuidDir.file(), "textures");
                 for (String candidate : new String[] {stem, stem + ".png", stem + ".jpg"}) {
                     File file = new File(texturesDir, candidate);
-                    if (file.isFile()) return file;
+                    if (AssetFiles.isFile(file)) return file;
                 }
             }
         }

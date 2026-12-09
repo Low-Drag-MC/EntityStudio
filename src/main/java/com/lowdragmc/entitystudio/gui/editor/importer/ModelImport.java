@@ -13,8 +13,10 @@ import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
@@ -173,7 +175,7 @@ public final class ModelImport {
                 String name = texture.fileName();
                 File file = new File(folder, name);
                 // the same picture is not a conflict: the file already there is used as it is
-                if (!file.isFile() || !Arrays.equals(Files.readAllBytes(file.toPath()), texture.data())) {
+                if (!samePicture(file, texture.data())) {
                     int dot = name.lastIndexOf('.');
                     file = free(folder, name.substring(0, dot), name.substring(dot), onConflict);
                     boolean existed = file.isFile();
@@ -234,16 +236,30 @@ public final class ModelImport {
         return bound;
     }
 
-    /** {@code name + extension} in {@code folder}, or the first free {@code name_N} when keeping both. */
+    /**
+     * {@code name + extension} in {@code folder}, or the first free {@code name_N} when keeping both. Free in every layer
+     * ({@link AssetFiles}): a file only a mod or a resource pack ships is kept beside even when replacing, as writing it
+     * would put a file of ours over theirs.
+     */
     private static File free(File folder, String name, String extension, OnConflict onConflict) {
         File file = new File(folder, name + extension);
-        if (onConflict == OnConflict.REPLACE) {
+        if (onConflict == OnConflict.REPLACE && !AssetFiles.isReadOnly(file)) {
             return file;
         }
-        for (int n = 1; file.exists(); n++) {
+        for (int n = 1; AssetFiles.exists(file); n++) {
             file = new File(folder, name + "_" + n + extension);
         }
         return file;
+    }
+
+    /** Whether a texture already at {@code file}, in any layer, is this one: then it is used as it is. */
+    private static boolean samePicture(File file, byte[] data) throws IOException {
+        if (!AssetFiles.isFile(file)) {
+            return false;
+        }
+        try (InputStream in = AssetFiles.open(file)) {
+            return Arrays.equals(in.readAllBytes(), data);
+        }
     }
 
     // ------------------------------------------------------------------ source model
@@ -300,14 +316,15 @@ public final class ModelImport {
      */
     public static SourceImport intoSource(File picked, ImportSettings settings, OnConflict onConflict, String namespace)
             throws IOException {
-        if (AssetFolders.isReadOnly(namespace)) {
-            throw new IOException(namespace + " is what a mod ships and cannot be changed");
-        }
         File dir = AssetFolders.importSources(namespace);
         Files.createDirectories(dir.toPath());
         var existing = onConflict == OnConflict.REPLACE ? existingSource(picked, namespace) : null;
         if (existing != null) {
             SourceModel old = existing.getValue();
+            if (SourceCache.isReadOnly(old)) {
+                // its cache is read from the packs and never rebuilt, so replacing it would leave the old model in use
+                throw new IOException(old.fileName() + " comes from a mod or a resource pack and cannot be replaced");
+            }
             File target = new File(dir, old.fileName());
             if (!target.exists() || !Files.isSameFile(picked.toPath(), target.toPath())) {
                 Files.copy(picked.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);

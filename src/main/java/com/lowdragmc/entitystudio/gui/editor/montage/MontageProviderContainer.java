@@ -18,7 +18,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
@@ -59,7 +59,7 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
 
     /** Asked of the path, not the provider, for the reason {@code ClipProviderContainer.isWritable} gives. */
     public static boolean isWritable(@Nullable IResourcePath path) {
-        return path instanceof FilePath filePath && !AssetMounts.isReadOnly(filePath.file);
+        return path instanceof FilePath filePath && !AssetFiles.isReadOnly(filePath.file);
     }
 
     /** Opens a montage in an editor tab, or brings the one that is already open to the front. */

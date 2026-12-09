@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.RegistryAccess;
@@ -28,7 +29,7 @@ public final class SceneStage {
     /** Whether the scene has a file; whether that file reads is known only once it is read. */
     public static boolean exists(ResourceLocation id) {
         try {
-            return SceneLoader.fileFor(SceneLoader.checkId(id)).isFile();
+            return AssetFiles.isFile(SceneLoader.fileFor(SceneLoader.checkId(id)));
         } catch (IllegalArgumentException e) {
             return false;
         }

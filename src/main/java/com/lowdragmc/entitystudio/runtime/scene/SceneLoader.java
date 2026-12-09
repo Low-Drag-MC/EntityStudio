@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,9 +61,9 @@ public final class SceneLoader {
         return AssetFolders.idFor(file, FOLDER, SceneFile.EXTENSION);
     }
 
-    /** Whether nothing may write the scene an id names: it is a mod's. */
+    /** Whether nothing may write the scene an id names: it is only in the packs, what a mod or a resource pack ships. */
     public static boolean isReadOnly(ResourceLocation id) {
-        return AssetFolders.isReadOnly(id.getNamespace());
+        return AssetFolders.isShipped(fileFor(id));
     }
 
     /** What a name has to look like, for the one place a human sees the refusal. */
@@ -83,15 +85,12 @@ public final class SceneLoader {
     }
 
     private static void collect(File dir, String namespace, String prefix, List<ResourceLocation> out) {
-        File[] entries = dir.listFiles();
-        if (entries == null) {
-            return;
-        }
-        for (File entry : entries) {
+        for (FileUtility.DirEntry listed : AssetFiles.list(dir)) {
+            File entry = listed.file();
             String name = entry.getName();
-            if (entry.isDirectory()) {
+            if (listed.directory()) {
                 collect(entry, namespace, prefix + name + "/", out);
-            } else if (name.endsWith(SceneFile.EXTENSION)) {
+            } else if (listed.regularFile() && name.endsWith(SceneFile.EXTENSION)) {
                 String path = prefix + name.substring(0, name.length() - SceneFile.EXTENSION.length());
                 if (ResourceLocation.isValidPath(path)) {
                     out.add(ResourceLocation.fromNamespaceAndPath(namespace, path));

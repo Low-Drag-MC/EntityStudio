@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,7 +55,7 @@ final class SequenceSceneObjects {
         } catch (IllegalArgumentException e) {
             return List.of();
         }
-        long stamp = file.isFile() ? file.lastModified() : -1L;
+        long stamp = AssetFiles.isFile(file) ? AssetFiles.lastModified(file) : -1L;
         if (scene.equals(readScene) && stamp == readStamp) {
             return read;
         }

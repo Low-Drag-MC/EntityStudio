@@ -25,7 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.util.Map;
 import java.util.UUID;
@@ -120,12 +120,13 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
      * Whether a clip stored here can be saved over. Asked of the path, not the provider, on purpose: the same file
      * is reachable through the resource panel (where the cache provider says no) and through the asset browser
      * (where {@code ResourceBehaviorCache} fabricates a writable file provider over whatever folder the file is in,
-     * and would say yes), and the wrong answer writes into a folder the next re-import deletes, or into a mod's copy.
+     * and would say yes), and the wrong answer writes into a folder the next re-import deletes, or over what a mod or
+     * a resource pack ships.
      */
     public static boolean isWritable(@Nullable IResourcePath path) {
         return path instanceof FilePath filePath
                 && !ClipFiles.isInsideCache(filePath.file)
-                && !AssetMounts.isReadOnly(filePath.file);
+                && !AssetFiles.isReadOnly(filePath.file);
     }
 
     // ------------------------------------------------------------------ opening

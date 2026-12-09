@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -9,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -54,7 +55,8 @@ public final class PrefabBuilder {
     @Nullable
     public static ESObject instantiate(ESObject parent, SourceModel source, boolean withPhysics) {
         File dir = SourceCache.cacheDir(source);
-        if (!dir.isDirectory()) {
+        // through the layers, as every read of the cache here: a mod's jar ships its cache
+        if (!AssetFiles.isDirectory(dir)) {
             return null;
         }
         String base = ModelImporter.baseName(source.fileName());
@@ -68,7 +70,7 @@ public final class PrefabBuilder {
         // material bindings come from the import manifest (meshes are pure geometry): the renderer's materials are
         // assigned explicitly here, Unity's sharedMaterials semantics
         CompoundTag meshMaterials = readManifestBindings(dir);
-        File[] meshFiles = new File(dir, ImportedKind.MESH.folder).listFiles((d, name) -> name.endsWith(".nbt"));
+        File[] meshFiles = SourceCache.cached(dir, ImportedKind.MESH.folder, ".nbt");
         float height = 0f;
         if (meshFiles != null) {
             for (File meshFile : meshFiles) {
@@ -113,10 +115,8 @@ public final class PrefabBuilder {
 
         // sources with clips get an Animation component on the model root, ready to play, so an imported model moves
         // before any graph is authored
-        File[] clipFiles = new File(dir, ImportedKind.ANIMATION.folder).listFiles((d, name) -> name.endsWith(".nbt"));
-        File[] physicsFiles = withPhysics
-                ? new File(dir, ImportedKind.PHYSICS.folder).listFiles((d, name) -> name.endsWith(".nbt"))
-                : null;
+        File[] clipFiles = SourceCache.cached(dir, ImportedKind.ANIMATION.folder, ".nbt");
+        File[] physicsFiles = withPhysics ? SourceCache.cached(dir, ImportedKind.PHYSICS.folder, ".nbt") : null;
         boolean clips = clipFiles != null && clipFiles.length > 0;
         boolean physics = physicsFiles != null && physicsFiles.length > 0;
         if (clips || physics) {
@@ -259,7 +259,7 @@ public final class PrefabBuilder {
         }
         File meshDir = filePath.file.getParentFile();
         File cacheDir = meshDir == null ? null : meshDir.getParentFile();
-        if (cacheDir == null || !new File(cacheDir, "manifest.nbt").isFile()) {
+        if (cacheDir == null || !AssetFiles.isFile(new File(cacheDir, "manifest.nbt"))) {
             return new String[0];
         }
         ListTag slotNames = readManifestBindings(cacheDir).getList(meshName, Tag.TAG_STRING);
@@ -349,7 +349,7 @@ public final class PrefabBuilder {
         File file = new File(
                 new File(cacheDir, ImportedKind.MATERIAL.folder),
                 materialName + MaterialResource.INSTANCE.getFileExtension());
-        return file.isFile() ? refOf(file) : materialName;
+        return AssetFiles.isFile(file) ? refOf(file) : materialName;
     }
 
     /** The skeleton asset a source imported: what a graph's tables are looked up on. */
@@ -359,18 +359,18 @@ public final class PrefabBuilder {
 
     /** The skeleton asset this source imported. */
     private static String skeletonRefOf(File cacheDir) {
-        File[] files = new File(cacheDir, ImportedKind.SKELETON.folder).listFiles((d, name) -> name.endsWith(".nbt"));
-        return files == null || files.length == 0 ? "" : refOf(files[0]);
+        File[] files = SourceCache.cached(cacheDir, ImportedKind.SKELETON.folder, ".nbt");
+        return files.length == 0 ? "" : refOf(files[0]);
     }
 
     @Nullable
     private static Skeleton readSkeleton(File cacheDir) {
-        File[] files = new File(cacheDir, ImportedKind.SKELETON.folder).listFiles((d, name) -> name.endsWith(".nbt"));
-        if (files == null || files.length == 0) {
+        File[] files = SourceCache.cached(cacheDir, ImportedKind.SKELETON.folder, ".nbt");
+        if (files.length == 0) {
             return null;
         }
         try {
-            CompoundTag wrapper = NbtFiles.read(files[0].toPath());
+            CompoundTag wrapper = AssetFile.readNbt(files[0]);
             if (wrapper != null && wrapper.contains("data")) {
                 return SkeletonCodec.read(wrapper.getCompound("data"));
             }
@@ -382,7 +382,7 @@ public final class PrefabBuilder {
 
     private static CompoundTag readManifestBindings(File cacheDir) {
         try {
-            CompoundTag manifest = NbtFiles.read(new File(cacheDir, "manifest.nbt").toPath());
+            CompoundTag manifest = AssetFile.readNbt(new File(cacheDir, "manifest.nbt"));
             if (manifest != null) {
                 return manifest.getCompound("meshMaterials");
             }

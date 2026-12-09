@@ -31,12 +31,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.preload.BuiltinPreloads;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAssets;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRegistries;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.tags.TagTables;
+import com.lowdragmc.lowdraglib2.utils.PackAssets;
 import com.mojang.logging.LogUtils;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
@@ -60,6 +62,17 @@ public class EntityStudio {
         // type on first lookup, so registering after the first component is read would leave that
         // type permanently resolved to the wrong (default) accessor.
         ESAccessors.registerAll();
+        // a mod's jar holding files of these is a mod with assets, listed and read with the library on either side
+        // (an asset kind's own files are registered with the kind); a dedicated server has no editor to name them
+        for (String suffix : new String[] {
+            PrefabFile.EXTENSION,
+            SceneFile.EXTENSION,
+            TagTables.SUFFIX,
+            CollisionSettingsTables.SUFFIX,
+            TeamSettingsTables.SUFFIX
+        }) {
+            PackAssets.registerSuffix(suffix);
+        }
         ESEntities.register(modEventBus);
         ESAttachments.register(modEventBus);
         SceneRegistries.register(modEventBus);

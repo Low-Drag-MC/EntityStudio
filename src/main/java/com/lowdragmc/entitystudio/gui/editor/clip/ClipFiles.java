@@ -2,16 +2,16 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.utils.AssetMounts;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -105,11 +105,8 @@ public final class ClipFiles {
      */
     @Nullable
     public static ClipDocument read(File file) {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = AssetFile.readNbt(file);
             if (nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)) {
                 return null;
             }
@@ -127,11 +124,8 @@ public final class ClipFiles {
      */
     @Nullable
     public static Clip readPlayed(File file) {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            CompoundTag nbt = NbtFiles.read(file.toPath());
+            CompoundTag nbt = AssetFile.readNbt(file);
             return nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)
                     ? null
                     : ClipCodec.read(nbt.getCompound("data"));
@@ -162,8 +156,8 @@ public final class ClipFiles {
     }
 
     private static boolean write(File file, String name, CompoundTag data) {
-        if (AssetMounts.isReadOnly(file)) {
-            EntityStudio.LOGGER.error("[es] {} is in a mod's own copy and cannot be written", file);
+        if (AssetFiles.isReadOnly(file)) {
+            EntityStudio.LOGGER.error("[es] {} comes from a mod or a resource pack and cannot be written", file);
             return false;
         }
         try {

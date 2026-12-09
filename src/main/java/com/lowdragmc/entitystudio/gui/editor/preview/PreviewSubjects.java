@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.preview;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
@@ -9,11 +8,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
@@ -169,7 +170,7 @@ public final class PreviewSubjects {
             case PREFAB -> {
                 ResourceLocation id = ResourceLocation.tryParse(subject.ref());
                 yield id != null
-                        && (PrefabLoader.fileFor(id).isFile() || Prefabs.has(id))
+                        && (AssetFiles.isFile(PrefabLoader.fileFor(id)) || Prefabs.has(id))
                         && !PreviewRig.skeletonRefOf(subject).isEmpty();
             }
         };
@@ -364,13 +365,13 @@ public final class PreviewSubjects {
     /** Read off the cached skeleton file: the question is about a source, and the library indexes rigs. */
     @Nullable
     private static Skeleton importedSkeleton(SourceModel source) {
-        File[] files =
-                new File(SourceCache.cacheDir(source), "skeleton").listFiles((dir, name) -> name.endsWith(".nbt"));
-        if (files == null || files.length == 0) {
+        // through the layers: a mod's jar may ship the cache
+        File skeleton = SourceCache.firstCached(source, "skeleton", ".nbt");
+        if (skeleton == null) {
             return null;
         }
         try {
-            CompoundTag wrapper = NbtFiles.read(files[0].toPath());
+            CompoundTag wrapper = AssetFile.readNbt(skeleton);
             return wrapper != null && wrapper.contains("data") ? SkeletonCodec.read(wrapper.getCompound("data")) : null;
         } catch (Exception e) {
             return null; // an unreadable cache entry is simply not a candidate

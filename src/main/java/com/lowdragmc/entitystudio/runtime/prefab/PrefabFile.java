@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.io.NbtFiles;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import java.io.File;
@@ -66,11 +66,9 @@ public record PrefabFile(File file) {
     /** Null when missing or unreadable. */
     @Nullable
     public CompoundTag readTag() {
-        if (!file.isFile()) {
-            return null;
-        }
         try {
-            return NbtFiles.read(file.toPath());
+            // through the namespace's layers: one a mod's jar ships is read from there
+            return AssetFile.readNbt(file);
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read prefab {}", file, e);
             return null;
