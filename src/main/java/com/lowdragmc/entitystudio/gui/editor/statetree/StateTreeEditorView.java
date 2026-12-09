@@ -49,6 +49,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
@@ -465,7 +466,7 @@ public class StateTreeEditorView extends View implements DocumentSave {
                             File file = picked.getName().endsWith(suffix)
                                     ? picked
                                     : new File(picked.getParentFile(), picked.getName() + suffix);
-                            if (file.exists()) {
+                            if (AssetFiles.exists(file)) {
                                 Dialog.showNotification(
                                                 "es.state_tree.editor.new_asset.title",
                                                 "es.state_tree.editor.new_asset.taken",

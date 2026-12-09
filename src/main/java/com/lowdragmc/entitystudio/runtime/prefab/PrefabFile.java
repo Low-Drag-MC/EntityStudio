@@ -67,7 +67,6 @@ public record PrefabFile(File file) {
     @Nullable
     public CompoundTag readTag() {
         try {
-            // through the namespace's layers: one a mod's jar ships is read from there
             return AssetFile.readNbt(file);
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to read prefab {}", file, e);
@@ -81,6 +80,9 @@ public record PrefabFile(File file) {
 
     /** Written beside the file and moved over it, so a crash or a concurrent read never sees half a prefab. */
     boolean writeTag(CompoundTag tag) {
+        if (AssetFile.refusesWrite(file)) {
+            return false;
+        }
         try {
             File parent = file.getParentFile();
             if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {

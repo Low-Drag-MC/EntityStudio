@@ -604,8 +604,8 @@ public final class NestedPrefabEditing {
     }
 
     /**
-     * The object's name as a prefab name in {@code directory}, numbered when taken; null outside a prefab folder, or
-     * in a mod's copy, which takes no new files.
+     * The object's name as a prefab name in {@code directory}, numbered when taken, by a mod's file too; null outside a
+     * prefab folder.
      */
     @Nullable
     private static ResourceLocation newPrefabId(String name, File directory, PrefabUtility.Library library) {
@@ -616,9 +616,6 @@ public final class NestedPrefabEditing {
         for (int n = 0; ; n++) {
             ResourceLocation id =
                     PrefabLoader.idFor(new File(directory, (n == 0 ? stem : stem + "_" + n) + PrefabFile.EXTENSION));
-            if (id != null && PrefabLoader.isReadOnly(id)) {
-                return null;
-            }
             if (id == null || !library.exists(id)) {
                 return id;
             }
@@ -714,7 +711,6 @@ public final class NestedPrefabEditing {
         if (mui == null) {
             return;
         }
-        // mods' prefabs too: placing one is what a mod's are for
         Map<File, String> roots = AssetFolders.pickerRoots();
         Dialog.showFileDialog(
                         "es.prefab.replace.pick",

@@ -332,7 +332,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                     .show(editor);
             return;
         }
-        if (file.exists()) {
+        if (AssetFiles.exists(file)) {
             Dialog.showCheckBox("es.clip.copy.title", "es.clip.copy.overwrite", confirmed -> {
                         if (confirmed) {
                             writeAndOpen(editor, clip, current, file);

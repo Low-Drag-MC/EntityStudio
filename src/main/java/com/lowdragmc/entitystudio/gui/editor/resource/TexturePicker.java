@@ -87,7 +87,6 @@ final class TexturePicker {
         }
         Map<String, String> textures = new LinkedHashMap<>();
         List<File> caches = new ArrayList<>();
-        // through the layers: a mod's jar ships its caches and their textures
         for (File root : SourceCache.cacheRoots()) {
             for (FileUtility.DirEntry entry : AssetFiles.list(root)) {
                 if (entry.directory()) {

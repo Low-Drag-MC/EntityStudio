@@ -327,8 +327,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // built fresh and published at the end, so a reader on another thread only sees a complete list
             var paths = new HashMap<IResourcePath, File>();
             var ordered = new ArrayList<IResourcePath>();
-            // asked every scan: a mod mounted while the game runs is picked up by the next. Through the layers
-            // (AssetFiles): a mod's jar ships its caches, listed from memory, so this stays as cheap as it was.
+            // asked every scan: a mod mounted while the game runs is picked up by the next
             for (var cacheRoot : SourceCache.cacheRoots()) {
                 var uuidDirs = new ArrayList<File>();
                 for (var entry : AssetFiles.list(cacheRoot)) {

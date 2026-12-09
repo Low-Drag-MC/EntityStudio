@@ -56,7 +56,6 @@ public final class SceneAssets implements AssetSource {
             return null;
         }
         File file = SceneLoader.fileFor(id);
-        // through the layers: one only in the packs is stamped by their last reload
         long stamp = AssetFiles.isFile(file) ? AssetFiles.lastModified(file) : -1L;
         SceneClip kept = kept(id, stamp);
         if (kept != null) {

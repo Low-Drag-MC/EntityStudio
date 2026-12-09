@@ -1061,7 +1061,7 @@ public final class ClipLinks {
                                 return;
                             }
                             Runnable bake = () -> bakeToClip(view, slot, file, link);
-                            if (file.exists()) {
+                            if (AssetFiles.exists(file)) {
                                 confirm(
                                         editor,
                                         Component.translatable("es.clip_link.bake.overwrite", file.getName()),

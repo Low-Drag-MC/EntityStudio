@@ -27,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventDispatcher;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.util.List;
@@ -319,7 +320,7 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
                             File file = picked.getName().endsWith(suffix)
                                     ? picked
                                     : new File(picked.getParentFile(), picked.getName() + suffix);
-                            if (file.exists()) {
+                            if (AssetFiles.exists(file)) {
                                 Dialog.showNotification("es.curve.save.title", "es.curve.save.taken", null)
                                         .show(editor);
                                 return;

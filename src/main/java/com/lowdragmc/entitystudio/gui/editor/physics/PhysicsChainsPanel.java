@@ -28,6 +28,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.util.List;
@@ -314,7 +315,7 @@ public class PhysicsChainsPanel extends UIElement {
                     File file = picked.getName().endsWith(suffix)
                             ? picked
                             : new File(picked.getParentFile(), picked.getName() + suffix);
-                    if (file.exists()) {
+                    if (AssetFiles.exists(file)) {
                         Dialog.showNotification(SAVE_TITLE, "es.curve.save.taken", null)
                                 .show(editor);
                         return;

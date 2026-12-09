@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
@@ -140,6 +141,9 @@ public enum ImportedKind {
      * every reader in the library takes without knowing who wrote it.
      */
     public void write(File file, Object asset) throws IOException {
+        if (AssetFile.refusesWrite(file)) {
+            throw new IOException("read-only: " + file);
+        }
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             throw new IOException("cannot create " + parent);

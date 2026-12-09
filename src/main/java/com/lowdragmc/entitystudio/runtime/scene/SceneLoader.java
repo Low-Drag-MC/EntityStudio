@@ -63,7 +63,7 @@ public final class SceneLoader {
 
     /** Whether nothing may write the scene an id names: it is only in the packs, what a mod or a resource pack ships. */
     public static boolean isReadOnly(ResourceLocation id) {
-        return AssetFolders.isShipped(fileFor(id));
+        return AssetFiles.isReadOnly(fileFor(id));
     }
 
     /** What a name has to look like, for the one place a human sees the refusal. */

@@ -62,8 +62,8 @@ public class EntityStudio {
         // type on first lookup, so registering after the first component is read would leave that
         // type permanently resolved to the wrong (default) accessor.
         ESAccessors.registerAll();
-        // a mod's jar holding files of these is a mod with assets, listed and read with the library on either side
-        // (an asset kind's own files are registered with the kind); a dedicated server has no editor to name them
+        // a mod's jar holding files of these is a mod with assets (an asset kind's own are registered with the kind):
+        // here, as a dedicated server has no editor to register them
         for (String suffix : new String[] {
             PrefabFile.EXTENSION,
             SceneFile.EXTENSION,

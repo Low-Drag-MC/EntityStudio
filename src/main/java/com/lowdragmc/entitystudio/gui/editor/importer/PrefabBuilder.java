@@ -55,7 +55,6 @@ public final class PrefabBuilder {
     @Nullable
     public static ESObject instantiate(ESObject parent, SourceModel source, boolean withPhysics) {
         File dir = SourceCache.cacheDir(source);
-        // through the layers, as every read of the cache here: a mod's jar ships its cache
         if (!AssetFiles.isDirectory(dir)) {
             return null;
         }
@@ -71,45 +70,43 @@ public final class PrefabBuilder {
         // assigned explicitly here, Unity's sharedMaterials semantics
         CompoundTag meshMaterials = readManifestBindings(dir);
         File[] meshFiles = SourceCache.cached(dir, ImportedKind.MESH.folder, ".nbt");
-        float height = 0f;
-        if (meshFiles != null) {
-            for (File meshFile : meshFiles) {
-                String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
-                String meshRef = refOf(meshFile);
-                ESObject meshObject = new ESObject(meshName);
-                // Which renderer follows from whether the mesh carries joint influences: a static model given a
-                // skinned renderer binds no bones, logs it once and draws its bind pose for ever, which for a model
-                // with no bones is indistinguishable from working.
-                Mesh imported = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
-                MeshRendererBase renderer;
-                if (imported == null || imported.isSkinned()) {
-                    var skinnedRenderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
-                    renderer = skinnedRenderer;
-                    skinnedRenderer.setMeshName(meshRef);
-                    // this holds both halves (the bones it just made and the mesh's joint name table), so it writes
-                    // the array down instead of leaving the renderer to work it out at draw time
-                    height = Math.max(height, bindRenderer(skinnedRenderer, meshRef, skeleton, bones));
-                } else {
-                    renderer = meshObject.addComponent(new MeshRendererComponent());
-                    renderer.setMeshName(meshRef);
-                    height = Math.max(height, measureHeight(imported));
-                }
-                ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
-                String[] materials = new String[slotNames.size()];
-                for (int slot = 0; slot < materials.length; slot++) {
-                    String material = slotNames.getString(slot);
-                    // a material the source leaves out leaves its slot empty, not a name, which would find some
-                    // other model's material that happens to share it
-                    materials[slot] = source.settings().selection().includes(ImportedKind.MATERIAL, material)
-                            ? materialRef(dir, material)
-                            : "";
-                }
-                renderer.setMaterials(materials);
-                modelRoot.addChild(meshObject);
-            }
-        }
-        if (meshFiles == null || meshFiles.length == 0) {
+        if (meshFiles.length == 0) {
             return null;
+        }
+        float height = 0f;
+        for (File meshFile : meshFiles) {
+            String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
+            String meshRef = refOf(meshFile);
+            ESObject meshObject = new ESObject(meshName);
+            // Which renderer follows from whether the mesh carries joint influences: a static model given a
+            // skinned renderer binds no bones, logs it once and draws its bind pose for ever, which for a model
+            // with no bones is indistinguishable from working.
+            Mesh imported = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
+            MeshRendererBase renderer;
+            if (imported == null || imported.isSkinned()) {
+                var skinnedRenderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
+                renderer = skinnedRenderer;
+                skinnedRenderer.setMeshName(meshRef);
+                // this holds both halves (the bones it just made and the mesh's joint name table), so it writes
+                // the array down instead of leaving the renderer to work it out at draw time
+                height = Math.max(height, bindRenderer(skinnedRenderer, meshRef, skeleton, bones));
+            } else {
+                renderer = meshObject.addComponent(new MeshRendererComponent());
+                renderer.setMeshName(meshRef);
+                height = Math.max(height, measureHeight(imported));
+            }
+            ListTag slotNames = meshMaterials.getList(meshName, Tag.TAG_STRING);
+            String[] materials = new String[slotNames.size()];
+            for (int slot = 0; slot < materials.length; slot++) {
+                String material = slotNames.getString(slot);
+                // a material the source leaves out leaves its slot empty, not a name, which would find some
+                // other model's material that happens to share it
+                materials[slot] = source.settings().selection().includes(ImportedKind.MATERIAL, material)
+                        ? materialRef(dir, material)
+                        : "";
+            }
+            renderer.setMaterials(materials);
+            modelRoot.addChild(meshObject);
         }
         modelRoot.setUnitHeight(height);
 
@@ -117,7 +114,7 @@ public final class PrefabBuilder {
         // before any graph is authored
         File[] clipFiles = SourceCache.cached(dir, ImportedKind.ANIMATION.folder, ".nbt");
         File[] physicsFiles = withPhysics ? SourceCache.cached(dir, ImportedKind.PHYSICS.folder, ".nbt") : null;
-        boolean clips = clipFiles != null && clipFiles.length > 0;
+        boolean clips = clipFiles.length > 0;
         boolean physics = physicsFiles != null && physicsFiles.length > 0;
         if (clips || physics) {
             var animation = modelRoot.addComponent(new AnimationComponent());

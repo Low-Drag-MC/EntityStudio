@@ -75,6 +75,8 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
+import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.lang.ref.WeakReference;
@@ -1077,7 +1079,7 @@ public class ESEditor extends Editor {
      */
     public void openPrefab(ResourceLocation prefab) {
         File file = PrefabLoader.fileFor(prefab);
-        if (!file.isFile()) {
+        if (!AssetFiles.isFile(file)) {
             return;
         }
         if (showIfOpen(getWindow(), file)) {
@@ -1840,8 +1842,8 @@ public class ESEditor extends Editor {
         // namespace: where the loader finds it by an id in that namespace
         Map<File, String> roots = new LinkedHashMap<>();
         roots.put(type.getRootSavePath(getCurrentProject(), LDLib2.getAssetsDir()), AssetFolders.IMPORT_NAMESPACE);
-        for (String namespace : AssetFolders.writableMods()) {
-            roots.putIfAbsent(folderOf.apply(namespace), namespace);
+        for (AssetMounts.Mount mount : AssetMounts.all()) {
+            roots.putIfAbsent(folderOf.apply(mount.getNamespace()), mount.getNamespace());
         }
         File initial = defaultSaveFile != null
                 ? defaultSaveFile

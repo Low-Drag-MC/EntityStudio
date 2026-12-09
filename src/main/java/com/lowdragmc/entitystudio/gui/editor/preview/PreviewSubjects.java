@@ -275,8 +275,7 @@ public final class PreviewSubjects {
     }
 
     private static boolean hasGeometry(SourceModel source) {
-        String[] meshes = new File(SourceCache.cacheDir(source), "mesh").list();
-        return meshes != null && meshes.length > 0;
+        return SourceCache.firstCached(source, "mesh", "") != null;
     }
 
     /**
@@ -365,7 +364,6 @@ public final class PreviewSubjects {
     /** Read off the cached skeleton file: the question is about a source, and the library indexes rigs. */
     @Nullable
     private static Skeleton importedSkeleton(SourceModel source) {
-        // through the layers: a mod's jar may ship the cache
         File skeleton = SourceCache.firstCached(source, "skeleton", ".nbt");
         if (skeleton == null) {
             return null;

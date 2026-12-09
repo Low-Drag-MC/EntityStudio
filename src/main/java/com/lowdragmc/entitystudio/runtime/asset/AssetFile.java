@@ -42,7 +42,7 @@ public final class AssetFile {
 
     /**
      * The file a library reference names, or null for a reference of any other shape: in its namespace's folder
-     * ({@link AssetFolders}), which for a mod's assets is not under the assets directory.
+     * ({@link AssetFolders}), which for a mounted namespace is not under the assets directory.
      */
     @Nullable
     public static File fileFor(@Nullable String ref) {
@@ -65,6 +65,9 @@ public final class AssetFile {
 
     /** Writes an asset in the layout the editor's library reads — what a server-side fixture uses. */
     public static boolean write(File file, String type, CompoundTag data) {
+        if (refusesWrite(file)) {
+            return false;
+        }
         File parent = file.getParentFile();
         if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
             EntityStudio.LOGGER.error("[es] could not create {}", parent);
@@ -84,8 +87,21 @@ public final class AssetFile {
     }
 
     /**
+     * Whether {@code file} is only in a mod's jar or a resource pack, said in the log: written, it would quietly become
+     * the game folder's copy lying over theirs. Every writer of a file in a namespace asks.
+     */
+    public static boolean refusesWrite(File file) {
+        if (!AssetFiles.isReadOnly(file)) {
+            return false;
+        }
+        EntityStudio.LOGGER.error("[es] {} is from {} and cannot be written", file, AssetFiles.sourceOf(file));
+        return true;
+    }
+
+    /**
      * An NBT file through its namespace's layers ({@link AssetFiles}): the one in its folder, else the topmost pack's —
-     * a mod's jar or a resource pack. Null when no layer holds it.
+     * a mod's jar or a resource pack. Null when no layer holds it. Not {@link AssetFiles#readNbt}: a file in its folder
+     * is read buffered ({@link NbtFiles}).
      */
     @Nullable
     public static CompoundTag readNbt(File file) throws IOException {

@@ -113,7 +113,8 @@ public final class AssetFolders {
 
     /**
      * Every namespace that can hold imports: {@code es}, then every mount, then every namespace whose imports a mod's
-     * jar ships (read-only there, see {@link #isShipped}).
+     * jar ships (read-only, {@link AssetFiles#isReadOnly}). No other: an import only ever lands in {@code es} or a
+     * mounted namespace ({@link #importNamespaceOf}).
      */
     public static List<String> importNamespaces() {
         List<String> namespaces = new ArrayList<>();
@@ -132,14 +133,6 @@ public final class AssetFolders {
     }
 
     /**
-     * Whether {@code file} is only in the packs — what a mod's jar or a resource pack ships — and so read-only: it is
-     * read and copied from there, and a file of the same path of one's own lies over it ({@link AssetFiles}).
-     */
-    public static boolean isShipped(File file) {
-        return AssetFiles.isReadOnly(file);
-    }
-
-    /**
      * What a file picker that finds assets by id shows, by the label of its row: the assets directory, then each
      * mount's folder under its namespace.
      */
@@ -151,15 +144,6 @@ public final class AssetFolders {
             roots.putIfAbsent(mount.getDirectory(), mount.getNamespace());
         }
         return roots;
-    }
-
-    /** The mods whose files can be written here: the mounted ones, those whose source folder this dev run reads. */
-    public static List<String> writableMods() {
-        List<String> namespaces = new ArrayList<>();
-        for (AssetMounts.Mount mount : AssetMounts.all()) {
-            namespaces.add(mount.getNamespace());
-        }
-        return namespaces;
     }
 
     /**

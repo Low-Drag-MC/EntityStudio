@@ -180,7 +180,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                 },
                 SourceCache.contentsOf(selected));
         editor.inspectorView.clear();
-        editor.inspectorView.inspect(settings);
+        // a mod's source, or one whose cache a mod ships: settings changed there would never be imported
+        editor.inspectorView.inspect(settings).setActive(provider.canEdit(path) && !SourceCache.isReadOnly(selected));
         return settings;
     }
 

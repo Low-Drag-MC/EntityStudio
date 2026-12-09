@@ -53,8 +53,8 @@ public final class PrefabLoader {
     }
 
     /**
-     * The folder one namespace's prefabs live in, in the namespace's folder ({@link AssetFolders}: a mod's are where
-     * its assets are). Where a save dialog should open.
+     * The folder one namespace's prefabs live in, in the namespace's folder ({@link AssetFolders}). Where a save dialog
+     * should open.
      */
     public static File folderFor(String namespace) {
         return new File(AssetFolders.of(namespace), FOLDER);
@@ -71,7 +71,7 @@ public final class PrefabLoader {
 
     /** Whether nothing may write the prefab an id names: it is only in the packs, what a mod or a resource pack ships. */
     public static boolean isReadOnly(ResourceLocation id) {
-        return AssetFolders.isShipped(fileFor(id));
+        return AssetFiles.isReadOnly(fileFor(id));
     }
 
     /**
@@ -121,10 +121,6 @@ public final class PrefabLoader {
         /** Writes the file and drops every template built from it at once. */
         @Override
         public boolean write(ResourceLocation id, CompoundTag file) {
-            if (isReadOnly(id)) {
-                EntityStudio.LOGGER.error("[es] {} is a mod's prefab and cannot be written", id);
-                return false;
-            }
             boolean written = new PrefabFile(fileFor(id)).writeTag(file);
             templates.invalidate(id);
             return written;
@@ -249,16 +245,6 @@ public final class PrefabLoader {
      * @return false when it could not be written, having said why
      */
     public static boolean write(ResourceLocation id, ESObject root) {
-        if (isReadOnly(id)) {
-            EntityStudio.LOGGER.error("[es] {} is a mod's prefab and cannot be written", id);
-            return false;
-        }
-        File file = fileFor(id);
-        File parent = file.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-            EntityStudio.LOGGER.error("[es] could not create {}", parent);
-            return false;
-        }
-        return new PrefabFile(file).write(root);
+        return new PrefabFile(fileFor(id)).write(root);
     }
 }

@@ -27,11 +27,14 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.asset.TagTableCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.tags.TagTables;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.AssetMounts;
 import com.lowdragmc.lowdraglib2.utils.PackAssets;
 import java.io.File;
@@ -42,6 +45,8 @@ import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounter;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -66,7 +71,7 @@ public final class ModAssetFoldersGameTest {
         String namespace = "es_mount_files";
         File folder = folder(namespace);
         try {
-            AssetMounts.mount(namespace, folder, AssetMounts.Kind.CUSTOM, namespace);
+            AssetMounts.mount(namespace, folder, namespace);
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(namespace, "hello/probe");
             helper.assertTrue(PrefabLoader.write(id, new ESObject("probe")), "the dev folder takes a prefab");
             File prefab = PrefabLoader.fileFor(id);
@@ -103,7 +108,7 @@ public final class ModAssetFoldersGameTest {
         File folder = folder(namespace);
         SourceModel source = new SourceModel("probe.glb", UUID, ImportSettings.DEFAULT, namespace);
         try {
-            AssetMounts.mount(namespace, folder, AssetMounts.Kind.CUSTOM, namespace);
+            AssetMounts.mount(namespace, folder, namespace);
             SourceCache.init();
             File cache = SourceCache.cacheDir(source);
             helper.assertTrue(
@@ -156,7 +161,7 @@ public final class ModAssetFoldersGameTest {
         File elsewhere = new File(folder("es_pack_editors"), "outside" + ClipFiles.EXTENSION);
         try {
             helper.assertFalse(shipped.exists(), "the game folder holds " + shipped + ", the jar's cannot be tested");
-            helper.assertTrue(AssetFolders.isShipped(shipped), "what LDLib2's jar ships is not read-only");
+            helper.assertTrue(AssetFiles.isReadOnly(shipped), "what LDLib2's jar ships is not read-only");
             CompoundTag read = AssetFile.readNbt(shipped);
             helper.assertTrue(read != null && !read.isEmpty(), "the asset reader does not read it from the jar");
 
@@ -172,6 +177,18 @@ public final class ModAssetFoldersGameTest {
             helper.assertFalse(LinkFiles.copyWhole(elsewhere, shipped), "a file is copied over it");
             helper.assertFalse(
                     ClipProviderContainer.isWritable(new FilePath(shipped)), "the clip editor would save over it");
+            helper.assertFalse(
+                    AssetFile.write(shipped, TagTableCodec.TYPE, new CompoundTag()), "an asset is written over it");
+            helper.assertFalse(new PrefabFile(shipped).write(new ESObject("changed")), "a prefab is written over it");
+            helper.assertFalse(SceneFile.write(shipped, new CompoundTag()), "a scene is written over it");
+            boolean imported;
+            try {
+                ImportedKind.SKELETON.write(shipped, skeleton());
+                imported = true;
+            } catch (IOException e) {
+                imported = false;
+            }
+            helper.assertFalse(imported, "an import is written over it");
             helper.assertFalse(shipped.exists(), "something was written in its place");
             helper.assertTrue(read.equals(AssetFile.readNbt(shipped)), "it reads differently");
             helper.succeed();
@@ -184,6 +201,33 @@ public final class ModAssetFoldersGameTest {
                 shipped.delete();
             }
         }
+    }
+
+    /**
+     * A file of ES's own of a name no pack hands out ({@code player/LICENSE}, capitals): read from the mod by that
+     * name, as a model's import names its files, read-only, and said where from.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aModsFileOfAnyNameIsRead(GameTestHelper helper) {
+        File license = new File(LDLib2.getAssetsDir(), EntityStudio.MODID + "/player/LICENSE");
+        helper.assertFalse(license.exists(), "the game folder holds " + license + ", the mod's cannot be tested");
+        helper.assertTrue(AssetFiles.isFile(license) && AssetFiles.isReadOnly(license), "not a read-only file");
+        helper.assertTrue(AssetFiles.sourceOf(license) != null, "read from nowhere");
+        try (var in = AssetFiles.open(license)) {
+            helper.assertTrue(in.readAllBytes().length > 0, "read empty");
+        } catch (IOException e) {
+            helper.fail("could not read " + license + ": " + e);
+        }
+        // the bundle is gzipped, as the jar's player model reader expects, so this decodes every byte read
+        File model = new File(license.getParentFile(), "es_player.nbt");
+        try (var in = AssetFiles.open(model)) {
+            CompoundTag read = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
+            helper.assertTrue(!read.isEmpty(), "the mod's model package is not read beside it");
+        } catch (IOException e) {
+            helper.fail("could not read " + model + ": " + e);
+        }
+        helper.succeed();
     }
 
     /** A fresh folder in the game directory, outside {@code ldlib2/assets}, where no mount may be. */

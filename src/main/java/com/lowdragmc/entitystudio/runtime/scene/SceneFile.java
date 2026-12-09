@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
@@ -66,7 +67,6 @@ public final class SceneFile {
      */
     @Nullable
     public static CompoundTag read(File file, long maxBytes) {
-        // through the namespace's layers: one a mod's jar ships is read from there
         if (!AssetFiles.isFile(file)) {
             return null;
         }
@@ -89,6 +89,9 @@ public final class SceneFile {
 
     /** Written beside the file and moved over it, so a crash or a concurrent read never sees half a scene. */
     public static boolean write(File file, CompoundTag tag) {
+        if (AssetFile.refusesWrite(file)) {
+            return false;
+        }
         Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
         try {
             File parent = file.getParentFile();

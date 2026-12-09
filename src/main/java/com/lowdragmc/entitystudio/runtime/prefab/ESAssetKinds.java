@@ -403,7 +403,6 @@ public final class ESAssetKinds {
             throw new IllegalStateException("the asset kind '" + kind.id() + "' is registered already");
         }
         if (kind.fileType() != null) {
-            // a mod's jar holding its files is a mod with assets, listed and read with the library, on either side
             PackAssets.registerSuffix("." + kind.fileType() + ".nbt");
         }
         return kind;

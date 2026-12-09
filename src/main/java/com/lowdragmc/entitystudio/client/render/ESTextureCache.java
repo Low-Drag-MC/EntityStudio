@@ -210,8 +210,6 @@ public final class ESTextureCache {
      * <p>Through the same naming rule the importer wrote with. A material stores the texture's name as it was in the
      * model file; the file on disk is that name made filesystem-safe. Asking for the raw name worked only where the two
      * coincide, which for an uppercase name is "on Windows but not on Linux" and for a non-ASCII one is nowhere.
-     *
-     * <p>Through the layers ({@link AssetFiles}): a mod's jar ships its caches and the textures in them.
      */
     @Nullable
     private static File findTexture(String textureName) {
