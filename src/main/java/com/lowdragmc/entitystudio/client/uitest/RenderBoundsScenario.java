@@ -75,17 +75,23 @@ public class RenderBoundsScenario implements UIScenario {
         // before the player is taken home: a prop left behind in an unloaded chunk is a later scenario's subject
         s.teardownServer("the prop gone", EsUiTest::discardAllSubjects);
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("the prefabs out of the library", ctx -> {
+            for (String name : new String[] {"RenderBoundsPair", "RenderBoundsEditorPair", "RenderBoundsHat"}) {
+                EsFixtures.deletePrefabNamed(ctx, name);
+            }
+        });
         s.step(
                 "a prop of two blocks ten apart",
                 ctx -> ctx.put(
                         PAIR, EsFixtures.writePrefab("RenderBoundsPair", pair()).toString()));
 
         // an editor's view culls a renderer at a time by its own frustum, as the level does (doc 79 §6.7). The two
-        // blocks alone: an effect or a camera would draw the scene a second way (its preview)
+        // blocks alone: an effect or a camera would draw the scene a second way (its preview). The level still draws
+        // behind the editor, so nothing may stand in it that draws either block
+        EsUiTest.clearSubjects(s);
         EsUiTest.openEditorWithProject(s);
-        s.step("the two blocks alone, open in the editor", ctx -> ESEditor.current()
+        s.settleMs(1500).step("the two blocks alone, open in the editor", ctx -> ESEditor.current()
                 .openPrefab(EsFixtures.writePrefab("RenderBoundsEditorPair", editorPair())));
-        s.settleMs(1500);
         editorLooksAt(s, GOLD, 0f);
         s.check("the editor's camera on the gold block, the diamond block behind it", ctx -> {
             float gold = editorDepth(ctx, GOLD), diamond = editorDepth(ctx, DIAMOND);
@@ -113,7 +119,6 @@ public class RenderBoundsScenario implements UIScenario {
             ctx.mc().setScreen(null);
         });
 
-        EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE)
                 .server("out to open ground", sc -> {
                     var player = sc.player();
@@ -136,8 +141,7 @@ public class RenderBoundsScenario implements UIScenario {
                         ctx -> place(ctx, GOLD) != null
                                 && Math.abs(EsUiTest.nearestStudioEntity(ctx).getYRot()) < 0.01);
         // where the two are, worked out from Minecraft's own conventions rather than from the transform the culling
-        // uses:
-        // spawned facing south (yaw 0), a model turned its half turn puts a local x of −5 at the world's +5
+        // uses: spawned facing south (yaw 0), a model turned its half turn puts a local x of −5 at the world's +5
         s.check("the blocks are where a prop facing south draws them", ctx -> {
             StudioEntity prop = EsUiTest.nearestStudioEntity(ctx);
             Vec3 gold = place(ctx, GOLD).subtract(prop.position());
@@ -246,9 +250,8 @@ public class RenderBoundsScenario implements UIScenario {
                 ctx -> handle(ctx).lastDrawnNanos() == ctx.<Long>get(DRAWN));
 
         // a vanilla body wearing a prefab, past its distance: drawn for the hat's renderer never culled by distance
-        // alone —
-        // not the rest of the hat, not its own model. Past it with Minecraft's Entity Distance at its lowest, which
-        // vanilla takes up each frame (LevelRenderer.setupRender)
+        // alone, not the rest of the hat, not its own model. Past it with Minecraft's Entity Distance at its lowest,
+        // which vanilla takes up each frame (LevelRenderer.setupRender)
         s.step("a hat: an iron block never culled by distance, a copper block culled", ctx -> {
             ctx.put(HAT, EsFixtures.writePrefab("RenderBoundsHat", hat()).toString());
             ctx.put(DISTANCE_SCALING, ctx.mc().options.entityDistanceScaling().get());
@@ -310,9 +313,8 @@ public class RenderBoundsScenario implements UIScenario {
                 "all of it: the iron block, and the pig's own model",
                 ctx -> drew(VanillaDrawing.recordedDraws(), "iron_block") && PIG_DRAWN.get() > 0);
 
-        // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7), where it
-        // was never culled at all. Laid out as the prop was, three blocks ahead with no turn of its own, so the blocks
-        // fall where the prop's did
+        // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7). Laid out as
+        // the prop was, three blocks ahead with no turn of its own, so the blocks fall where the prop's did
         s.step(
                 "this client's own tree three blocks north: an emerald block and a lapis block, as the prop's two",
                 ctx -> {
@@ -409,13 +411,12 @@ public class RenderBoundsScenario implements UIScenario {
 
     /** The editor's camera four blocks off {@code name}'s block, on the side {@code yaw} turns it to, level with it. */
     private static void editorLooksAt(ScenarioBuilder s, String name, float yaw) {
-        s.step("the editor's camera on the " + name + " block", ctx -> {
+        s.settleMs(300).step("the editor's camera on the " + name + " block", ctx -> {
             var scene = EsUiTest.prefab(ctx).sceneView.sceneEditor.scene;
             scene.setZoom(4f);
             scene.setCenter(editorBlock(name));
             scene.setCameraYawAndPitch(yaw, 0f);
         });
-        s.settleMs(300);
     }
 
     /** How far in front of the editor's camera {@code name}'s block is; behind it, below zero. */

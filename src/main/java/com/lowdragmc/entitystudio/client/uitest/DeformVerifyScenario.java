@@ -65,6 +65,7 @@ public class DeformVerifyScenario implements UIScenario {
     private static final String RESULT = "deform_result";
     private static final String EXPECTED = "deform_expected";
     private static final String AVAILABLE = "deform_available";
+    private static final String POOL_RESIZE = "deform_pool_resize";
     /** The character this scenario drops into the editor's open prefab, so it can take it out again. */
     private static final String PREVIEW_MODEL = "deform_preview_model";
     /** The viewport as the vertex-shader path drew it, to compare the compute path against. */
@@ -256,6 +257,74 @@ public class DeformVerifyScenario implements UIScenario {
                     return worst <= 1;
                 }));
 
+        // ------------------------------------------------------------------ the pool resizing under a subject
+        //
+        // A subject standing still skips its dispatch and draws what it wrote frames ago, so its vertices must
+        // survive the pool growing for a crowd and shrinking once the crowd has gone: copied across, every slot
+        // where it was. Read back after each, against what was written.
+        s.step("grow the pool past a held subject, then let it shrink back", ctx -> {
+            if (!(Boolean) ctx.get(AVAILABLE)) {
+                return;
+            }
+            Mesh mesh = EsFixtures.skinnedTestMesh();
+            MeshRenderData data = new MeshRenderData(mesh);
+            SkinDeform skinning = new SkinDeform();
+            DeformPool pool = new DeformPool();
+            try {
+                int vertices = data.streams().vertexCount();
+                DeformPool.Slot slot = pool.acquire(mesh, vertices);
+                ctx.require("the pool had room", slot != null);
+                SkinPalette palette = new SkinPalette(mesh);
+                palette.update(new Matrix4f[] {
+                    new Matrix4f().translate(1f, 0f, 0f),
+                    new Matrix4f().rotateY(1f).translate(0f, 2f, 0f)
+                });
+                skinning.beginFrame();
+                int subjectBase = skinning.addSubject(slot.offset(), skinning.addPalette(palette));
+                skinning.uploadPalettes();
+                ctx.require("the dispatch was issued", skinning.dispatchGroup(data, pool, subjectBase, 1));
+                float[] written = pool.readBack(slot);
+                ctx.require("something was written", !Arrays.equals(written, new float[written.length]));
+                int least = pool.capacity();
+
+                ctx.require("a crowd's worth fitted", pool.acquire(new Object(), least * 2) != null);
+                int grown = pool.capacity();
+                boolean keptGrowing = Arrays.equals(written, pool.readBack(slot));
+                // the crowd is never asked for again; the subject is, every frame, without dispatching
+                for (int frame = 0; frame <= 61; frame++) {
+                    pool.acquire(mesh, vertices);
+                    pool.endFrame();
+                }
+                int shrunk = pool.capacity();
+                boolean keptShrinking = pool.slotOf(mesh) == slot && Arrays.equals(written, pool.readBack(slot));
+                int slotsLeft = pool.slotCount();
+                for (int frame = 0; frame <= 61; frame++) {
+                    pool.endFrame();
+                }
+                ctx.log("pool " + least + " -> " + grown + " -> " + shrunk + " vertices, then " + pool.bytes()
+                        + " B once nothing asked");
+                ctx.put(POOL_RESIZE, new Object[] {
+                    grown > least,
+                    keptGrowing,
+                    shrunk == least,
+                    slotsLeft == 1,
+                    keptShrinking,
+                    pool.bytes() == 0 && pool.bufferId() == 0
+                });
+            } finally {
+                pool.close();
+                skinning.close();
+                data.close();
+            }
+        });
+        s.group("a held subject's vertices outlive the pool resizing around it", g -> g.check(
+                        "it grew for the crowd", ctx -> poolResize(ctx, 0))
+                .check("with the subject's vertices copied across", ctx -> poolResize(ctx, 1))
+                .check("then shrank back once the crowd was gone", ctx -> poolResize(ctx, 2))
+                .check("the subject still holding its slot", ctx -> poolResize(ctx, 3))
+                .check("where it was, its vertices copied again", ctx -> poolResize(ctx, 4))
+                .check("and gave everything back once nothing asked", ctx -> poolResize(ctx, 5)));
+
         // ------------------------------------------------------------------ and in the world
         //
         // The arithmetic being right is half of it. The other half is that a real entity actually
@@ -273,9 +342,9 @@ public class DeformVerifyScenario implements UIScenario {
 
         // ------------------------------------------------ the EDITOR preview, which is its own host
         //
-        // ⚠️⚠️⚠️ The editor does not reach the frame's batched flush — it draws inside a GUI — so it
-        // runs its own batch of one and its own memory barrier, inline, in MeshDrawing. That is a
-        // second call site for the whole deformation pipeline and it is exercised by nothing else.
+        // The editor does not reach the level's flush: it draws inside a GUI, and runs what its viewport
+        // queued, deformation first, once it has drawn its prefab (PrefabSceneAdapter.drawContent). That is
+        // a second call site for the whole deformation pipeline and it is exercised by nothing else.
         //
         // It used to be exercised by everything, because the policy said "the editor always
         // deforms". Turning that off (doc 35 §7) closed the coverage with it, which is exactly the
@@ -338,7 +407,7 @@ public class DeformVerifyScenario implements UIScenario {
                         // asserted in prose: the two paths draw the SAME PICTURE. Everything else here
                         // counts — which path was taken, how many dispatches, how much pool — and a counter
                         // cannot see a mesh collapsed into a dot. A mutation that dropped the editor's
-                        // inline dispatch, leaving it drawing from a stretch of pool nobody had written,
+                        // own dispatch, leaving it drawing from a stretch of pool nobody had written,
                         // SURVIVED every other check in this file.
                         //
                         // Not pixel-exact: the compute path re-quantises the skinned normal to eight bits
@@ -603,6 +672,11 @@ public class DeformVerifyScenario implements UIScenario {
 
     /** The skinned renderer of the character this scenario put in the editor's preview. */
     @Nullable
+    private static boolean poolResize(TestContext ctx, int which) {
+        Object[] result = ctx.get(POOL_RESIZE);
+        return !(Boolean) ctx.get(AVAILABLE) || (result != null && (Boolean) result[which]);
+    }
+
     private static SkinnedMeshRendererComponent previewRenderer(TestContext ctx) {
         ESObject model = ctx.get(PREVIEW_MODEL);
         if (model == null) {

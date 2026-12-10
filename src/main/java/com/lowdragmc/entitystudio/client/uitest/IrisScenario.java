@@ -117,7 +117,7 @@ public class IrisScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
-        // the fox
+        // the fox comes from dev-assets
         options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "render", "iris")
                 .guiScale(2)
@@ -127,7 +127,13 @@ public class IrisScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // before the player is taken home: a prop left behind in an unloaded chunk is a later scenario's subject
+        s.teardownServer("the props gone", EsUiTest::discardAllSubjects);
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("the props' assets out of the library", ctx -> {
+            EsFixtures.removeMeshPair(ctx);
+            EsFixtures.removeGlassProp(ctx);
+        });
         s.step("ask what this client is running", ctx -> {
             ctx.log("Iris installed = " + IrisCompat.isModInstalled() + ", version = '" + IrisCompat.irisVersion()
                     + "'");
@@ -183,8 +189,8 @@ public class IrisScenario implements UIScenario {
                             player.getYRot(),
                             player.getXRot());
                 })
-                .step("start counting", ctx -> RenderPaths.resetTotals())
-                .settleMs(600);
+                .settleMs(600)
+                .step("start counting", ctx -> RenderPaths.resetTotals());
 
         s.group("a rigid mesh is rasterised by the pack", g -> g.check("the shader-pack path was taken", ctx -> {
                             logPaths(ctx);
@@ -230,9 +236,9 @@ public class IrisScenario implements UIScenario {
         //
         // One draw takes both (IrisBatch groups by material, not by mesh), each subject reading its own mesh's indices
         // and posed from its own mesh's geometry, both from shared pools. Counted; then the batched frame against the
-        // same pair drawn one by one (IrisDrawCall, each mesh's own buffers), which must look the same. ⚠️ Not "each
-        // side changed and the gap did not" alone: these two meshes drawn with each other's indices stay inside their
-        // own outlines (the reviewer's finding), so only a comparison with the right picture catches it.
+        // same pair drawn one by one (IrisDrawCall, each mesh's own buffers), which must look the same. Not "each side
+        // changed and the gap did not" alone: these two meshes drawn with each other's indices stay inside their own
+        // outlines, so only a comparison with the right picture catches it.
         s.step(
                         "author two different meshes in one material",
                         ctx -> ctx.put(EsFixtures.MESH_PAIR_PREFAB, EsFixtures.createMeshPairPrefab()))
@@ -256,24 +262,26 @@ public class IrisScenario implements UIScenario {
                             player.getZ() - facing.z * 6,
                             player.getYRot(),
                             player.getXRot());
-                })
-                .settleMs(900);
+                });
+        PackScenes.waitUntilStill(s, "the pair in shot");
         s.group(
                         "both meshes go out in one draw a pass",
                         g -> g.check("one for the level, and one for the shadow map if it took them", ctx -> {
                             int shadowSubjects = IrisDrawCall.shadowDrawsLastFrame();
+                            int levelSections = RenderPaths.lastFrame(RenderPath.SHADER_PACK) - shadowSubjects;
                             int expected = 1 + (shadowSubjects > 0 ? 1 : 0);
                             ctx.log("draws last frame = " + RenderPaths.drawCallsLastFrame()
-                                    + ", subjects in the shadow " + "pass = " + shadowSubjects + " (expects " + expected
-                                    + " draws)");
-                            return RenderPaths.drawCallsLastFrame() == expected;
+                                    + ", sections in the level = " + levelSections + ", subjects in the shadow pass = "
+                                    + shadowSubjects + " (expects 2 sections in " + expected + " draws)");
+                            // both drawn, or one draw says nothing about batching
+                            return levelSections == 2 && RenderPaths.drawCallsLastFrame() == expected;
                         }))
                 .screenshot("12_two_meshes_one_draw");
         s.step("remember the frame with them in it", ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()))
                 // sorted by distance, a subject is drawn on its own with its mesh's own buffers (MeshDrawing)
                 .step("have them drawn one by one instead", ctx -> pairRenderers(ctx)
-                        .forEach(renderer -> renderer.setSortMode(MeshSortMode.DISTANCE)))
-                .settleMs(900);
+                        .forEach(renderer -> renderer.setSortMode(MeshSortMode.DISTANCE)));
+        PackScenes.waitUntilStill(s, "drawn one by one");
         s.group("drawn one by one, the pair looks the same", g -> g.check("they went out one by one", ctx -> {
                     int shadowSubjects = IrisDrawCall.shadowDrawsLastFrame();
                     int expected = 2 + (shadowSubjects > 0 ? 2 : 0);
@@ -317,9 +325,9 @@ public class IrisScenario implements UIScenario {
                             player.getXRot());
                 })
                 .waitUntil("its tree is up", ctx -> propRenderer(ctx) != null)
+                .settleMs(900)
                 .step("give its renderer the enchantment glint as an overlay", ctx -> propRenderer(ctx)
-                        .setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0))
-                .settleMs(900);
+                        .setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0));
         // Not "the pack has one" first: the program is handed out only while the level is drawn
         // (IrisBridge.entityShader), and every pack has one, as Iris compiles each of its keys from
         // fallback sources when a pack does not
@@ -403,8 +411,8 @@ public class IrisScenario implements UIScenario {
                             player.getYRot(),
                             player.getXRot());
                 })
-                .step("start counting", ctx -> RenderPaths.resetTotals())
-                .settleMs(900);
+                .settleMs(900)
+                .step("start counting", ctx -> RenderPaths.resetTotals());
 
         s.group("a skinned character is deformed in compute and rasterised by the pack", g -> g.check(
                                 "the shader-pack path was taken", ctx -> {
@@ -506,19 +514,19 @@ public class IrisScenario implements UIScenario {
                 // either "our geometry is wrong here" or "that is what a fox looks like from above".
                 // Shooting the identical framing the character section uses — known good — answers
                 // which, in the same run, without changing anything else.
+                .settleMs(800)
                 .server("first, the framing that is known to work", sc -> {
                     double[] at = sc.get(SUBJECT_POS);
                     sc.player().connection.teleport(at[0], at[1] + 1, at[2] - 6, 0f, 0f);
                 })
-                .settleMs(800)
                 .screenshot("29_same_subject_known_framing")
+                .settleMs(1200)
                 .server("stand off from it and look slightly down", sc -> {
                     double[] at = sc.get(SUBJECT_POS);
                     // yaw 0 faces +Z, so standing back along -Z looks straight at it; the pitch is
                     // atan(2 / 6) so the line of sight lands on the subject with ground beyond it
                     sc.player().connection.teleport(at[0], at[1] + 2, at[2] - 6, 0f, 18f);
                 })
-                .settleMs(1200)
                 .step("remember the frame with it casting", IrisScenario::captureWith)
                 .screenshot("30_shadow_under_pack")
                 .step(
@@ -589,6 +597,27 @@ public class IrisScenario implements UIScenario {
                             + DeformScheduler.pool().bytes() + " B");
                     return held[0] > 0 && held[1] > 0;
                 }));
+
+        // and taken up again from nothing: the pool, the arrays naming it and the passes' tables made afresh
+        s.server("the prop once more", sc -> {
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.PROP_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .timeoutMs(20_000)
+                .waitUntil("it reaches the client", ctx -> propRenderer(ctx) != null)
+                .timeoutMs(10_000)
+                .waitUntil(
+                        "drawn through the batch again",
+                        ctx -> IrisBatch.residentSubjects() > 0
+                                && IrisBatch.gpuBytes() > 0
+                                && RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0);
+        EsUiTest.clearSubjects(s);
     }
 
     /** The spawned prop's renderer on this client, or null while its tree has not arrived. */
@@ -637,8 +666,8 @@ public class IrisScenario implements UIScenario {
 
     /**
      * The mesh pair's A/B by columns, over the lower half of the frame only: the pair stands below the camera, and
-     * the clouds that move between two snapshots are above the horizon. The pair is centred on the view (spawned at
-     * the camera, which then backed straight off), with five blocks between the two meshes: some 400 pixels at the
+     * the clouds that move between two snapshots are above the horizon. The pair is centred on the view (spawned where
+     * the player stood, who then backed straight off), with five blocks between the two meshes: some 400 pixels at the
      * 85 or so to a block measured at 1920 wide, against a band of 96.
      */
     private static boolean pairInPlace(TestContext ctx) {

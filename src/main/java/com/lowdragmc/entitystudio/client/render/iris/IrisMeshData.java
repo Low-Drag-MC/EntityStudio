@@ -196,6 +196,22 @@ public final class IrisMeshData implements AutoCloseable {
                 GL15.GL_UNSIGNED_INT,
                 section.indexByteOffset(),
                 section.baseVertex());
+        if (geometrySource != data.geometryBuffer()) {
+            // An array not bound when a buffer is deleted keeps that buffer's storage alive: left pointing at the
+            // deformation pool, it would hold the pool's old buffer after the pool grows, shrinks or is freed.
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, data.geometryBuffer());
+            pointer(
+                    locations.position,
+                    VertexFormatElement.POSITION,
+                    MeshStreams.POSITION_OFFSET,
+                    MeshStreams.GEOMETRY_STRIDE);
+            pointer(
+                    locations.normal,
+                    VertexFormatElement.NORMAL,
+                    MeshStreams.NORMAL_OFFSET,
+                    MeshStreams.GEOMETRY_STRIDE);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        }
         GlStateManager._glBindVertexArray(0);
         // or vanilla's next immediate draw in the format it bound last is issued against no array
         // (MeshRenderData.unbind)

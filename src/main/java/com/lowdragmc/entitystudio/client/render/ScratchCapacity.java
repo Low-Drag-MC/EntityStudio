@@ -54,8 +54,8 @@ public final class ScratchCapacity {
     /**
      * Once a frame, after its requests.
      *
-     * @return true when the capacity was cut back: the owner lets its buffer go, to make it again at the new
-     *         {@link #capacity()} when next asked; 0 when nothing was
+     * @return true when the capacity was cut back (to 0 when nothing was asked for): the owner lets its buffer go, to
+     *         make it again at the new {@link #capacity()} when next asked
      */
     public boolean endFrame() {
         if (capacity == 0 || ++framesUnneeded <= KEEP_FRAMES) {

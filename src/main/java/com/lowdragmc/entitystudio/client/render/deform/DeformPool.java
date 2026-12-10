@@ -149,19 +149,12 @@ public final class DeformPool implements AutoCloseable {
      * good, as nothing makes them dispatch again.
      */
     private void ensureCapacity(int vertices) {
-        if (allocator.largestFree() >= vertices) {
+        // -1 at the budget too: whoever does not fit is turned away
+        int capacity = allocator.growTarget(vertices, MINIMUM_VERTICES, budgetBytes() / MeshStreams.GEOMETRY_STRIDE);
+        if (capacity < 0) {
             return;
         }
-        int budgetVertices = budgetBytes() / MeshStreams.GEOMETRY_STRIDE;
-        if (allocator.capacity() >= budgetVertices) {
-            return; // at the budget: whoever does not fit is turned away
-        }
-        int wanted = Math.max(allocator.capacity() * 2, allocator.used() + vertices);
-        int capacity = Math.min(budgetVertices, Math.max(wanted, MINIMUM_VERTICES));
-        if (capacity <= allocator.capacity()) {
-            return;
-        }
-        resize(capacity, allocator.capacity());
+        resize(capacity, allocator.highWater());
         allocator.extend(capacity);
         warnedFull = false;
         EntityStudio.LOGGER.info(
@@ -206,8 +199,8 @@ public final class DeformPool implements AutoCloseable {
      * and the whole of it once nothing is held. Every slot stays where it is, its vertices copied, so a subject that
      * skips its dispatch next frame still finds them.
      *
-     * <p>At the end of the frame, after every flush that reads the pool: a draw later in the frame (the hands, a
-     * preview) fetches the buffer when it draws ({@link #bufferId}), as it does after a growth.
+     * <p>After the level's flush: a draw later in the frame (a late pass, the hands, an editor's viewport) fetches the
+     * buffer when it draws ({@link #bufferId}), as it does after a growth.
      */
     private void trim() {
         int target = allocator.shrinkTarget(MINIMUM_VERTICES);

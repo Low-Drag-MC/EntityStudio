@@ -81,10 +81,12 @@ public final class ClientLocalPrefabs {
         }
     }
 
-    /** Frames on end a shadow pass ran with trees standing and never reached them, before it is said. */
+    /**
+     * Consecutive frames a pack's shadow pass reached entities without this hook, before it is recorded as a
+     * degradation.
+     */
     private static final int SHADOWLESS_FRAMES = 120;
 
-    /** The frame {@link #renderShadow} last ran in. */
     private static int shadowFrame = Integer.MIN_VALUE;
 
     private static int shadowlessFrames;

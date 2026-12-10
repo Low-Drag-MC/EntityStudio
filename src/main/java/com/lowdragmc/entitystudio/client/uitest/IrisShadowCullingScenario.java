@@ -32,8 +32,8 @@ import org.joml.Vector3f;
 
 /**
  * <b>What goes into a shader pack's shadow map</b> (doc 79 §6.8): a renderer whose shadow cannot fall in view is left
- * out, as Unreal culls a shadow's casters a primitive at a time, and a prefab standing in the level with no entity is
- * in it at all.
+ * out, as Unreal culls a shadow's casters a primitive at a time, and a prefab placed in the level with no entity casts a
+ * shadow at all.
  *
  * <p>On a stone floor in the air at noon, the camera eight blocks over it looking down, one layout twice — a prop's
  * prefab, then the same placed with no entity: a block before the camera, one twenty blocks behind it, and a broad slab
@@ -62,27 +62,24 @@ public class IrisShadowCullingScenario implements UIScenario {
     private static final String PLACED = "es.iris_shadow_culling.placed";
     private static final String FRAMES = "es.iris_shadow_culling.frames";
     private static final String WITHOUT = "es.iris_shadow_culling.without";
+    private static final String WEATHER_WAS = "es.iris_shadow_culling.weather_was";
 
     private static final String AHEAD = "Ahead";
     private static final String BEHIND = "Behind";
     private static final String SLAB = "Slab";
 
-    /** How far over the land the floor is laid, half its side, and how much air is cleared over it. */
+    // how far over the land the floor is laid, half its side, and how much air is cleared over it
     private static final int FLOOR_UP = 24;
-
     private static final int HALF = 24;
     private static final int CLEAR = 36;
 
-    /** The camera's eye over the floor, and its pitch: the picture's top edge is then below the horizon. */
+    // the camera's eye over the floor, and its pitch: the picture's top edge is then below the horizon
     private static final double EYE_UP = 8;
-
     private static final float PITCH = 45f;
 
-    /**
-     * Where the block before the camera is, and the slab over it; the block behind, and the witness beside it. The slab
-     * is over the eye by little enough that a sun forty degrees off overhead (BSL's path) still shades the floor under
-     * its middle: its shadow moves less than half its side.
-     */
+    // where the block before the camera is, and the slab over it; the block behind, and the witness beside it. The slab
+    // is over the eye by little enough that a sun forty degrees off overhead (BSL's path) still shades the floor under
+    // its middle: its shadow moves less than half its side
     private static final float AHEAD_BY = 6f;
 
     private static final float BEHIND_BY = 20f;
@@ -117,12 +114,19 @@ public class IrisShadowCullingScenario implements UIScenario {
                 EsFixtures.deletePrefab(ctx, id == null ? null : ResourceLocation.parse(id));
             }
         });
-        EsUiTest.restorePlayerOnTeardown(s);
-        PackScenes.restoreTimeOnTeardown(s);
+        // before the player is taken home, while its chunks are still loaded
         s.teardownServer("the floor gone", sc -> {
             int[] floor = sc.get(FLOOR);
             if (floor != null) {
                 fill(sc, floor, 0, 0, "air");
+            }
+        });
+        EsUiTest.restorePlayerOnTeardown(s);
+        PackScenes.restoreTimeOnTeardown(s);
+        s.teardownServer("the weather as it was", sc -> {
+            boolean[] was = sc.get(WEATHER_WAS);
+            if (was != null && (was[0] || was[1])) {
+                PackScenes.command(sc, was[1] ? "weather thunder" : "weather rain");
             }
         });
         EsUiTest.clearSubjects(s);
@@ -159,6 +163,11 @@ public class IrisShadowCullingScenario implements UIScenario {
                 sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
             }
             PackScenes.command(sc, "time set 6000");
+            if (sc.get(WEATHER_WAS) == null) {
+                sc.put(
+                        WEATHER_WAS,
+                        new boolean[] {sc.level().isRaining(), sc.level().isThundering()});
+            }
             PackScenes.command(sc, "weather clear");
             player.connection.teleport(x + 0.5, floor[1] + 1 + EYE_UP - 1.62, z + 0.5, 0f, PITCH);
         });
@@ -185,7 +194,7 @@ public class IrisShadowCullingScenario implements UIScenario {
 
         culledInTheShadowMap(s, "the prop", ctx -> prop(ctx, LAYOUT), "gold_block", "diamond_block", "quartz_block");
 
-        // the same layout standing in the level by itself: before, never drawn into a shadow map at all
+        // the same layout standing in the level by itself, no entity under it
         s.server("the prop of three gone, the witness kept", sc -> {
             String id = sc.get(LAYOUT);
             for (var entity : sc.level().getAllEntities()) {
@@ -263,6 +272,10 @@ public class IrisShadowCullingScenario implements UIScenario {
             boolean witness = drew(shadow, "emerald_block");
             ctx.log("the one-block prop behind the camera " + (witness ? "kept" : "culled")
                     + " by the pack's shadow frustum: the block behind must be too");
+            if (witness) {
+                ctx.log("INCONCLUSIVE for this pack: it keeps what is behind the camera, so culling a renderer there is"
+                        + " not tested by it");
+            }
             return drew(shadow, ahead) && drew(shadow, slab) && drew(shadow, behind) == witness;
         });
         s.step("stop recording", ctx -> VanillaDrawing.recordDraws(false));

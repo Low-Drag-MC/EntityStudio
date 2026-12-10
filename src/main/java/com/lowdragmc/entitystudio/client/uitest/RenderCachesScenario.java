@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.client.CameraType;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -46,15 +47,16 @@ import org.joml.Vector4f;
 /**
  * <b>What is kept between frames is thrown away the frame it stops being true</b> (doc 79 §6.9): a still prop's
  * passes and boxes are kept, and each thing they are worked out from changes what is drawn and culled by on the very
- * next frame — a material swapped, saved, a value set, the programs rebuilt; an object moved through its setter or
+ * next frame — a material swapped, saved, an overlay put on and off, a value set, the programs rebuilt, and what
+ * nothing tells it about by age; an object moved through its setter or
  * through the vector it hands out, switched off, a block made air, an object added, a bounds setting, the prop moved.
  * A skin and an armor slot are never kept; a tree moving every frame is walked; either cache switched off works out
  * everything every frame.
  *
  * <p>Every check of a change is made in the same breath as the change or on the very next frame, well inside the fewest
  * frames anything is kept before it is worked out again ({@code MaterialPassCache.MAX_AGE} / 2,
- * {@code RenderBounds.WALK_AGAIN_FRAMES}): a change missed would still be the old answer then. Not a poll later: a poll
- * is a client tick, and several frames are drawn in one.
+ * {@code RenderBounds.WALK_AGAIN_FRAMES}): a change missed would still be the old answer then. Not waited for: a wait
+ * passes once the answer comes right, which a change missed also does, once it is worked out again.
  */
 @LDLRegisterClient(
         name = "es_render_caches",
@@ -74,7 +76,7 @@ public class RenderCachesScenario implements UIScenario {
     private static final String MOVES = "es.render_caches.moves";
     private static final String OFFSET = "es.render_caches.offset";
 
-    /** What a frame does at its start and its end while something moves every frame; null while nothing does. */
+    /** What a frame does at its start and its end while something moves every frame. */
     private static final class Moving {
         private Runnable start, end;
         private boolean started;
@@ -84,6 +86,7 @@ public class RenderCachesScenario implements UIScenario {
         private boolean keptWhileMoving;
     }
 
+    /** Null while nothing moves. */
     @Nullable
     private static Moving MOVING;
 
@@ -101,6 +104,8 @@ public class RenderCachesScenario implements UIScenario {
     private static float[] firstTint;
 
     private static double firstWide;
+
+    private static int firstPasses;
 
     private static final Consumer<RenderFrameEvent.Pre> FRAME_START = event -> {
         running = armed;
@@ -166,6 +171,12 @@ public class RenderCachesScenario implements UIScenario {
             Boolean bounds = ctx.get(BOUNDS_CACHE_WAS);
             ESClientConfig.setMaterialCache(materials == null || materials);
             ESClientConfig.setStaticBoundsCache(bounds == null || bounds);
+        });
+        s.teardown("the prop's assets out of the library", ctx -> {
+            EsFixtures.removeAsset(ctx, MeshResource.INSTANCE, "RenderCachesCube");
+            EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, RED_NAME);
+            EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, BLUE_NAME);
+            EsFixtures.deletePrefabNamed(ctx, "RenderCachesProp");
         });
         s.step("both caches on; a cube in red, one in the wearer's skin, one in chest armor, two blocks", ctx -> {
             ctx.put(MATERIAL_CACHE_WAS, ESClientConfig.materialCache());
@@ -252,7 +263,35 @@ public class RenderCachesScenario implements UIScenario {
             return kept != null && kept != ctx.get(BEFORE);
         });
 
-        // the slot's material is another object: told by what was kept for it, as nothing else changes
+        // what nothing tells it about is caught by age: worked out afresh however still the prop stands
+        s.step("what is kept now remembered", ctx -> ctx.put(BEFORE, MaterialPassCache.kept(renderer(ctx, CUBE), 0)));
+        s.timeoutMs(3_000).waitUntil("worked out afresh by age alone, within a second or so", ctx -> {
+            List<DrawMaterial> kept = MaterialPassCache.kept(renderer(ctx, CUBE), 0);
+            return kept != null && kept != ctx.get(BEFORE);
+        });
+
+        // an overlay is another list over the same slot material
+        s.step("a blue overlay put over the red cube", ctx -> {
+            renderer(ctx, CUBE).setOverlayMaterial(ctx.get(BLUE), false, 0);
+            countPassesNextFrame();
+        });
+        s.timeoutMs(5_000).waitUntil("the next frame drawn", ctx -> caught);
+        s.check("drawn with it the very next frame", ctx -> {
+            ctx.log("passes " + firstPasses);
+            return firstPasses == 2;
+        });
+        s.step("the overlay taken off", ctx -> {
+            renderer(ctx, CUBE).setOverlayMaterial("", false, 0);
+            countPassesNextFrame();
+        });
+        s.timeoutMs(5_000).waitUntil("the next frame drawn", ctx -> caught);
+        s.check("drawn without it the very next frame", ctx -> {
+            ctx.log("passes " + firstPasses);
+            return firstPasses == 1;
+        });
+
+        // the slot's material swapped for another: nothing else about the section changes, so only the material's
+        // own identity can tell what was kept is stale
         drawnNextFrame(s, "the slot's material swapped for the blue one", BLUE_NAME, 0f, 0f, 1f, false, ctx -> renderer(
                         ctx, CUBE)
                 .setMaterials(new String[] {ctx.get(BLUE)}));
@@ -281,6 +320,16 @@ public class RenderCachesScenario implements UIScenario {
         drawnNextFrame(s, "its tint set red", BLUE_NAME, 1f, 0f, 0f, false, ctx -> renderer(ctx, CUBE)
                 .setColorParameterValueOnMaterials(BuiltinShaders.TINT, new Vector4f(1f, 0f, 0f, 1f)));
         s.step("the material cache on", ctx -> ESClientConfig.setMaterialCache(true));
+    }
+
+    /** How many passes the red cube is drawn with in the first whole frame after this step, into {@link #firstPasses}. */
+    private static void countPassesNextFrame() {
+        MeshDrawing.recordTextures(true);
+        firstPasses = -1;
+        afterNextFrame(() -> {
+            List<ResourceLocation> passes = MeshDrawing.recordedPassesForMaterial(RED_NAME);
+            firstPasses = passes == null ? 0 : passes.size();
+        });
     }
 
     /** {@code what} done, and in the same breath what the cube's section kept found gone: none of it may be drawn. */
@@ -394,8 +443,8 @@ public class RenderCachesScenario implements UIScenario {
         s.timeoutMs(5_000).waitUntil("still there: kept again", ctx -> RenderBounds.keeps(tree(ctx)));
 
         // moved every frame through the vector, at the frame's start: each frame culls it by where it is, and nothing
-        // is
-        // written down only to be thrown away the next
+        // is written down only to be thrown away the next. Thirty frames, inside the forty a tree that keeps changing
+        // is walked for before it is tried again (RenderBounds.WALK_ONLY_FRAMES)
         s.step("the right block moved at the start of every frame", ctx -> {
             StudioEntity prop = EsUiTest.nearestStudioEntity(ctx);
             PrefabInstance tree = tree(ctx);
@@ -562,7 +611,6 @@ public class RenderCachesScenario implements UIScenario {
         return Math.abs(box(ctx).getXsize() - wide) < 1e-3;
     }
 
-    /** The player turned to look straight at {@code at}. */
     private static void aim(TestContext ctx, Vec3 at) {
         var player = ctx.mc().player;
         Vec3 eye = player.getEyePosition();

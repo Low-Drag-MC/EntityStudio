@@ -248,6 +248,10 @@ class DeformAllocatorTest {
         small.allocate(10);
         assertEquals(1 << 16, small.shrinkTarget(1 << 16), "never under the minimum while anything is held");
 
+        DeformAllocator half = new DeformAllocator(1 << 20);
+        half.allocate(300_000);
+        assertEquals(524_288, half.shrinkTarget(1 << 16), "exactly half is half or less");
+
         DeformAllocator budgeted = new DeformAllocator(1_290_555);
         budgeted.allocate(600_000);
         assertEquals(
@@ -255,6 +259,38 @@ class DeformAllocatorTest {
                 budgeted.shrinkTarget(1 << 16),
                 "a pool the budget stopped short of a power of two shrinks only when that halves it");
         assertEquals(-1, new DeformAllocator(0).shrinkTarget(1 << 16), "an empty pool has nothing to give");
+    }
+
+    @Test
+    void growingWithAHoleBelowAHeldStretchMakesRoomPastIt() {
+        DeformAllocator pool = new DeformAllocator(1 << 16);
+        int below = pool.allocate(4_000);
+        pool.allocate(56_000);
+        pool.free(below, 4_000);
+        assertEquals(60_000, pool.highWater());
+
+        int target = pool.growTarget(75_000, 1 << 16, Integer.MAX_VALUE);
+        assertEquals(135_000, target, "sized from where the held stretch ends, not from what is in use");
+        pool.extend(target);
+        assertEquals(60_000, pool.allocate(75_000));
+        assertEquals(-1, pool.shrinkTarget(1 << 16), "what was grown for is not cut back the same frame");
+    }
+
+    @Test
+    void growTargetDoublesWithinItsBoundsAndSaysWhenGrowingCannotHelp() {
+        DeformAllocator empty = new DeformAllocator(0);
+        assertEquals(1 << 16, empty.growTarget(10, 1 << 16, Integer.MAX_VALUE), "never under the minimum");
+
+        DeformAllocator pool = new DeformAllocator(1 << 16);
+        pool.allocate(60_000);
+        assertEquals(-1, pool.growTarget(5_000, 1 << 16, Integer.MAX_VALUE), "it fits already");
+        assertEquals(1 << 17, pool.growTarget(10_000, 1 << 16, Integer.MAX_VALUE), "doubled");
+        assertEquals(80_000, pool.growTarget(10_000, 1 << 16, 80_000), "up to the limit");
+        assertEquals(
+                -1,
+                pool.growTarget(30_000, 1 << 16, 80_000),
+                "growing to the limit would still not fit it: turned away rather than grown for nothing");
+        assertEquals(-1, pool.growTarget(10_000, 1 << 16, 50_000), "a limit lowered under the pool never shrinks it");
     }
 
     @Test

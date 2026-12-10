@@ -38,9 +38,11 @@ import org.joml.Vector3f;
  * by where each renderer draws ({@link IComponentDrawer#bounds}), then each renderer by the frustum and its
  * {@link BoundsSettings} ({@link #drawn}). A renderer that cannot say where it draws (an effect, a World UI at its own
  * size) is culled by distance only, measured to its object, and keeps a prop with no box of its own from being culled.
+ * Trees placed without an entity ({@link #cullPlaced}) and an editor's views ({@link #drawnInEditor}) are culled the
+ * same way.
  *
- * <p>Render thread only; the tables hold one frame and are cleared by the next ({@link #rollFrame}) or on leaving the
- * world ({@link #clear}). A still tree's boxes are kept between frames ({@link #walkTree}).
+ * <p>Render thread only; the tables hold one frame and are cleared at its end ({@link #endFrame}). A still tree's
+ * boxes are kept between frames ({@link #walkTree}).
  */
 public final class RenderBounds {
 
@@ -71,7 +73,7 @@ public final class RenderBounds {
 
     private RenderBounds() {}
 
-    /** Drops every entity and component held, what is kept of still trees too: leaving the world. */
+    /** Drops every entity and component held, what is kept of still trees too: leaving the world, or a re-import. */
     public static void clear() {
         endFrame();
         frame = Integer.MIN_VALUE;
@@ -193,7 +195,7 @@ public final class RenderBounds {
     public static Cull cullFor(Entity entity, boolean shadowPass) {
         if (shadowPass) {
             cullingBox(entity);
-            // as in the picture, vanilla's never-culled entity has no frustum for its renderers to be culled by
+            // as in the main pass, vanilla's never-culled entity has no frustum for its renderers to be culled by
             boolean prop = entity instanceof StudioEntity studio && !studio.hasBox();
             return new Cull(entity.noCulling && !prop ? null : shadowFrustum(), BEYOND.contains(entity));
         }
@@ -367,7 +369,7 @@ public final class RenderBounds {
         view.invert(VIEW_SCRATCH).getTranslation(VIEW_EYE);
     }
 
-    /** What a renderer's box is grown by for the frustum, as {@link #walk} grows the world's. */
+    /** What a renderer's box is grown by for the frustum: one at the frustum's edge is not lost a frame early. */
     private static final float SEEN_MARGIN = 0.25f;
 
     private static final RenderBox VIEWED = new RenderBox();
@@ -537,9 +539,8 @@ public final class RenderBounds {
                 known = false;
                 continue;
             }
-            // grown a little, as the entity's is: a renderer at the frustum's edge is not lost a frame early
             double xs = world.getXsize(), ys = world.getYsize(), zs = world.getZsize();
-            Seen seen = new Seen(world.inflate(0.25), Math.sqrt(xs * xs + ys * ys + zs * zs) / 2);
+            Seen seen = new Seen(world.inflate(SEEN_MARGIN), Math.sqrt(xs * xs + ys * ys + zs * zs) / 2);
             COMPONENTS.put(component, seen);
             if (capturing != null) {
                 capturing.seen(component, seen);
@@ -642,6 +643,7 @@ public final class RenderBounds {
         } finally {
             capturing = null;
         }
+        kept.dropTail();
         kept.grew = grew;
         System.arraycopy(GROWN, 0, kept.box, 0, 6);
         kept.known = known;
@@ -722,6 +724,14 @@ public final class RenderBounds {
             }
             placedFor[placedCount] = component;
             places[placedCount++] = place;
+        }
+
+        /** Lets go of what a longer walk left past this one's end: components the tree no longer has. */
+        private void dropTail() {
+            Arrays.fill(seenFor, seenCount, seenFor.length, null);
+            Arrays.fill(seen, seenCount, seen.length, null);
+            Arrays.fill(placedFor, placedCount, placedFor.length, null);
+            Arrays.fill(places, placedCount, places.length, null);
         }
 
         /** Puts back what the walk it was kept from put in the frame's tables; as {@link #walk}, whether it grew. */

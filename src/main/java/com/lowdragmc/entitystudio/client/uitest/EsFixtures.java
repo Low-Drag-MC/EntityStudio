@@ -54,6 +54,7 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.vector.VectorNodes;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
@@ -999,6 +1000,32 @@ public final class EsFixtures {
         }
     }
 
+    /** {@link #deletePrefab}, by the name {@link #writePrefab} was given. */
+    public static void deletePrefabNamed(TestContext ctx, String name) {
+        String path = PrefabLoader.nameFrom(name);
+        deletePrefab(ctx, path == null ? null : PrefabLoader.defaultId(path));
+    }
+
+    /**
+     * Deletes every resource of that name from the library, for a scenario's teardown. The library survives the run,
+     * so a fixture left there is in every later scenario's library: that is how one scenario's leftover mesh once
+     * turned es_anim_dynamics red, in a shard it ran alone in.
+     */
+    public static void removeAsset(TestContext ctx, Resource<?> resource, String name) {
+        var provider = EsUiTest.fileProvider(resource);
+        if (provider == null) {
+            return;
+        }
+        List<IResourcePath> doomed = new ArrayList<>();
+        for (var entry : provider) {
+            if (name.equals(provider.getResourceName(entry.getKey()))) {
+                doomed.add(entry.getKey());
+            }
+        }
+        ctx.log("removing " + doomed.size() + " leftover " + name);
+        doomed.forEach(provider::removeResource);
+    }
+
     // ---- graph plumbing ----
 
     private static NodeModel addState(AnimStateMachineGraphModel model, String name, Vector2f at) {
@@ -1088,6 +1115,14 @@ public final class EsFixtures {
                 CharacterExample.writeAsset(MeshResource.INSTANCE, "MeshPairPyramid", propPyramid()),
                 material));
         return writePrefab("MeshPair", root);
+    }
+
+    /** Takes what {@link #createMeshPairPrefab} wrote back out of the library. */
+    public static void removeMeshPair(TestContext ctx) {
+        removeAsset(ctx, MaterialResource.INSTANCE, "MeshPairMaterial");
+        removeAsset(ctx, MeshResource.INSTANCE, "MeshPairCube");
+        removeAsset(ctx, MeshResource.INSTANCE, "MeshPairPyramid");
+        deletePrefab(ctx, ctx.get(MESH_PAIR_PREFAB));
     }
 
     private static ESObject meshPairPart(String name, float x, String mesh, String material) {
@@ -1236,6 +1271,13 @@ public final class EsFixtures {
         return writePrefab("GlassProp", root);
     }
 
+    /** Takes what {@link #createGlassPropPrefab} wrote back out of the library. */
+    public static void removeGlassProp(TestContext ctx) {
+        removeAsset(ctx, MeshResource.INSTANCE, "GlassPropCube");
+        removeAsset(ctx, MaterialResource.INSTANCE, "GlassPropMaterial");
+        deletePrefab(ctx, ctx.get(GLASS_PROP_PREFAB));
+    }
+
     public static final String GLASS_OVER_BOX_PREFAB = "es.glass_over_box_prefab";
 
     /**
@@ -1243,6 +1285,8 @@ public final class EsFixtures {
      * group (instancing is off on it) and the box can, so the pane is reached first and the box drawn by the flush:
      * the order a batch has to get right (doc 79 §6.3). Unlit, so the colours on screen are the materials' own. The
      * pane lies over the box, to be looked down through: however the body is turned, the view from above is the same.
+     * Beside them, out from under the pane, a blue box: the same mesh and program as the red one in a material of its
+     * own, so the two go out as two instanced groups, each to be drawn with its own texture.
      */
     public static ResourceLocation createGlassOverBoxPrefab() {
         String cube = CharacterExample.writeAsset(MeshResource.INSTANCE, "GlassOverBoxCube", propCube());
@@ -1273,7 +1317,27 @@ public final class EsFixtures {
                     MaterialResource.INSTANCE, "GlassOverBoxBox", unlitBlock("GlassOverBoxBox", "red_concrete"))
         });
         root.addChild(box);
+
+        ESObject blue = new ESObject("BlueBox");
+        blue.transform().localPosition().set(4, 1, 0);
+        blue.transform().localScale().set(2, 2, 2);
+        var blueRenderer = blue.addComponent(new MeshRendererComponent());
+        blueRenderer.setMeshName(cube);
+        blueRenderer.setMaterials(new String[] {
+            CharacterExample.writeAsset(
+                    MaterialResource.INSTANCE, "GlassOverBoxBlue", unlitBlock("GlassOverBoxBlue", "blue_concrete"))
+        });
+        root.addChild(blue);
         return writePrefab("GlassOverBox", root);
+    }
+
+    /** Takes what {@link #createGlassOverBoxPrefab} wrote back out of the library. */
+    public static void removeGlassOverBox(TestContext ctx) {
+        removeAsset(ctx, MeshResource.INSTANCE, "GlassOverBoxCube");
+        removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxPane");
+        removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxBox");
+        removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxBlue");
+        deletePrefab(ctx, ctx.get(GLASS_OVER_BOX_PREFAB));
     }
 
     private static MaterialData unlitBlock(String name, String block) {

@@ -233,7 +233,7 @@ public final class MaterialPassCache {
         ENTRIES.values().removeIf(entry -> frame - entry.usedInFrame > KEEP_FRAMES);
     }
 
-    /** Drops everything kept: leaving the world. */
+    /** Drops everything kept: leaving the world, or a re-import. */
     public static void releaseAll() {
         ENTRIES.clear();
     }

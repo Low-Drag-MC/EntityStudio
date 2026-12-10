@@ -54,9 +54,8 @@ import org.lwjgl.system.MemoryUtil;
  * once for every draw that follows with the same, the way Unreal sorts its mesh draw commands and skips the state a
  * command shares with the one before it.
  *
- * <p>The level flushes once a frame at {@code AFTER_ENTITIES}; an editor's viewport flushes what it queued when it has
- * drawn its prefab ({@code PrefabSceneAdapter.drawContent}), so a scene shows as fast there as in the level, through
- * the same programs.
+ * <p>The level flushes at {@code AFTER_ENTITIES} and its late passes after that ({@code LatePass}); an editor's viewport
+ * flushes what it queued when it has drawn its prefab ({@code PrefabSceneAdapter.drawContent}).
  */
 public final class InstanceBatcher {
 
@@ -125,7 +124,7 @@ public final class InstanceBatcher {
          * the order is not free.
          */
         private int queued;
-        /** Whether it can be drawn before or after any other group of its phase and the picture is the same. */
+        /** {@link #orderFree(DrawMaterial)} for its material. */
         private boolean orderFree;
 
         private int materialRank;
@@ -181,7 +180,7 @@ public final class InstanceBatcher {
 
     private static final ScratchCapacity GROUP_ROOM = new ScratchCapacity(64);
 
-    /** Floats the frame's one upload holds room for, here and in {@link #instanceBuffer}. */
+    /** Floats {@link #uploadBuffer} holds room for. */
     private static final ScratchCapacity UPLOAD_ROOM = new ScratchCapacity(4096);
 
     private static int groupsUsed;
@@ -386,13 +385,15 @@ public final class InstanceBatcher {
             releaseGroups();
             return;
         }
-        // submitting is this as much as the queueing is: the per-draw path's draws are timed as submit too
+        // timed as submit, as the per-draw path's draws are
         StudioProfiler.beginSubmit();
         DRAWN_ORDERS.clear();
         List<Group> drawing = resolve();
         drawing.sort(DRAWING_ORDER);
         // stable: within a phase they stay as they were queued
         LOOSE.sort(BY_PHASE);
+        // before any program's samplers are bound: making the buffer texture binds texture 0 on the active unit
+        ensureBuffers();
         boolean uploaded = uploadAll(drawing);
 
         Minecraft minecraft = Minecraft.getInstance();
@@ -429,7 +430,7 @@ public final class InstanceBatcher {
                 useMaterial(program, state);
             }
             if (!uploaded) {
-                // too much for one buffer: the group's own, as every draw had before doc 79
+                // too much for one buffer texture: each group uploads its own
                 upload(group.data, group.floats);
                 group.base = 0;
             }
@@ -627,8 +628,10 @@ public final class InstanceBatcher {
     /** Forgets this frame's grouping; the pooled arrays stay ({@link #GROUP_POOL}). */
     private static void releaseGroups() {
         GROUP_ROOM.request(groupsUsed);
-        // what a group was drawn with goes with the frame, as its key does: a reload may close either, and a material
-        // holds the subject it was drawn for
+        // what the groups were drawn with goes with the frame: a reload may close a program or a mesh, and a material
+        // holds its textures
+        MATERIAL_RANKS.clear();
+        MESH_RANKS.clear();
         for (int i = 0; i < groupsUsed; i++) {
             Group group = GROUP_POOL.get(i);
             group.key = null;
@@ -718,10 +721,7 @@ public final class InstanceBatcher {
         bindInstanceData(shader);
     }
 
-    /**
-     * Another material on the program already in use: its state, textures and values. Every value goes up again
-     * ({@code Uniform.set} always marks it dirty), the program's other uniforms stay as they were.
-     */
+    /** Another material on the program already in use: its state, textures and values. */
     private static void useMaterial(ShaderInstance shader, DrawMaterial material) {
         material.applyState();
         material.upload(shader);
@@ -732,6 +732,8 @@ public final class InstanceBatcher {
     private static void drawGroup(Group group) {
         GroupKey key = group.key;
         MeshRenderData mesh = key.mesh();
+        // every group, not when they change: each apply() uploads every uniform the program declares, these two back
+        // at their declared defaults
         if (strideLocation >= 0) {
             GL20.glUniform1i(strideLocation, HEADER_TEXELS + group.paletteTexels);
         }
@@ -774,7 +776,7 @@ public final class InstanceBatcher {
 
     /**
      * Looks up the three uniforms this class owns, and points the program's instance sampler at the frame's buffer.
-     * Once a program, not once a group: the groups are drawn program by program.
+     * When the program changes, not once a group.
      */
     private static void bindInstanceData(ShaderInstance shader) {
         int program = shader.getId();
@@ -785,7 +787,6 @@ public final class InstanceBatcher {
             samplerLocation = GL20.glGetUniformLocation(program, "InstanceData");
         }
         if (samplerLocation >= 0) {
-            ensureBuffers(); // it may have been let go, and a flush too big for one upload binds it before uploading
             RenderSystem.activeTexture(GL15.GL_TEXTURE0 + INSTANCE_TEXTURE_UNIT);
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, instanceTexture);
             GL20.glUniform1i(samplerLocation, INSTANCE_TEXTURE_UNIT);

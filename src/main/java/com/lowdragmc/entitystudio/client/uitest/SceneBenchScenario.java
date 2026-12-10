@@ -54,11 +54,11 @@ import org.joml.Matrix4f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SceneBenchScenario implements UIScenario {
 
-    /** Objects in the scene; every other one has a second section in a second material. */
+    /** Objects in the scene; every other one has a second section, in a material drawn at random as the first is. */
     private static final int OBJECTS = 1800;
 
     private static final float SPACING = 1.5f;
-    /** Where the assets are written, a prefix so the teardown takes back exactly these. */
+    /** What every asset written is named from, so the teardown takes back exactly these. */
     private static final String NAME = "BenchScene";
 
     private static final String[] SPRITES = {
@@ -100,6 +100,8 @@ public class SceneBenchScenario implements UIScenario {
     private static final String FPS_LIMIT = "es.bench_scene_fps_limit";
     private static final String VSYNC = "es.bench_scene_vsync";
     private static final String LAST_SAMPLE = "es.bench_scene_last_sample";
+    private static final String CACHES_WERE = "es.bench_scene_caches_were";
+    private static final String GAME_MODE = "es.bench_scene_game_mode";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -120,6 +122,7 @@ public class SceneBenchScenario implements UIScenario {
             var options = ctx.mc().options;
             ctx.put(FPS_LIMIT, options.framerateLimit().get());
             ctx.put(VSYNC, options.enableVsync().get());
+            ctx.put(CACHES_WERE, new boolean[] {ESClientConfig.materialCache(), ESClientConfig.staticBoundsCache()});
             options.framerateLimit().set(260);
             options.enableVsync().set(false);
         });
@@ -132,6 +135,9 @@ public class SceneBenchScenario implements UIScenario {
         withCachesOff(s, "editor");
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
+        s.server(
+                "remember the game mode",
+                sc -> sc.put(GAME_MODE, sc.player().gameMode.getGameModeForPlayer()));
         s.setGameMode(GameType.SPECTATOR).server("stand at the mark, facing +z", sc -> {
             var player = sc.player();
             sc.put(HOME, player.position());
@@ -195,11 +201,13 @@ public class SceneBenchScenario implements UIScenario {
             if (home != null) {
                 sc.player().connection.teleport(home.x, home.y, home.z, 0f, 0f);
             }
-            sc.player().setGameMode(GameType.CREATIVE);
+            GameType mode = sc.get(GAME_MODE);
+            sc.player().setGameMode(mode == null ? GameType.CREATIVE : mode);
         });
-        s.teardown("both render caches on", ctx -> {
-            ESClientConfig.setMaterialCache(true);
-            ESClientConfig.setStaticBoundsCache(true);
+        s.teardown("both render caches as they were", ctx -> {
+            boolean[] were = ctx.get(CACHES_WERE);
+            ESClientConfig.setMaterialCache(were == null || were[0]);
+            ESClientConfig.setStaticBoundsCache(were == null || were[1]);
         });
         s.teardown("put the frame cap back", ctx -> {
             Integer limit = ctx.get(FPS_LIMIT);
@@ -226,9 +234,10 @@ public class SceneBenchScenario implements UIScenario {
             ESClientConfig.setStaticBoundsCache(false);
         });
         measure(s, where + ", caches off", 1);
-        s.step("and on", ctx -> {
-            ESClientConfig.setMaterialCache(true);
-            ESClientConfig.setStaticBoundsCache(true);
+        s.step("and back as they were", ctx -> {
+            boolean[] were = ctx.get(CACHES_WERE);
+            ESClientConfig.setMaterialCache(were[0]);
+            ESClientConfig.setStaticBoundsCache(were[1]);
         });
     }
 

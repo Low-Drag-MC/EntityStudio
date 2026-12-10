@@ -73,7 +73,8 @@ import org.lwjgl.system.MemoryUtil;
  * parts of the subjects after it. Blended crowds are not sorted among themselves, as they were not before.
  *
  * <p>Left to {@link IrisDrawCall}, one by one: depth-sorted indices (the whole subject, as its sort covers every
- * section), morphs, a skinned subject the deformation pool had no room for, and anything drawn outside those two
+ * section), morphs, a mesh with no triangles, a subject the deformation pool or this batch's own pool had no room for,
+ * and anything drawn outside those two
  * windows (the first-person layer, a body drawn after {@code AFTER_ENTITIES}, an editor's viewport).
  */
 public final class IrisBatch {
@@ -99,7 +100,7 @@ public final class IrisBatch {
     /** The posing kernel's storage buffers take points 0..7 (es_iris_pose.comp). */
     private static final int STORAGE_BINDINGS = 8;
 
-    /** The fewest groups a dispatch's x may count to that every driver takes (GL_MAX_COMPUTE_WORK_GROUP_COUNT). */
+    /** GL's guaranteed minimum for GL_MAX_COMPUTE_WORK_GROUP_COUNT[0]. */
     private static final int MAX_GROUPS = 65535;
 
     /** Those drawn as authored first; then by mesh, which is all a skinned mesh's dispatch needs of the order. */
@@ -230,7 +231,6 @@ public final class IrisBatch {
     /** Chunks of 64 vertices the posing dispatch's table holds room for. */
     private static final ScratchCapacity CHUNK_ROOM = new ScratchCapacity(4096);
 
-    /** Draws one multi-draw's arguments hold room for. */
     private static final ScratchCapacity ENTRY_ROOM = new ScratchCapacity(256);
 
     @Nullable
@@ -473,9 +473,8 @@ public final class IrisBatch {
         if (compute == null) {
             return;
         }
-        // those drawn as authored first, every mesh of them in one dispatch, 64 of a subject's vertices to a group;
-        // then the skinned, grouped by mesh as the skinning is, a dispatch per mesh with y the subject, because the
-        // sections of a skinned mesh drawn as authored are that mesh's uniforms
+        // those drawn as authored first, every mesh of them in one dispatch; then the skinned, a dispatch per mesh,
+        // because a skinned mesh's rigid ranges are that mesh's uniforms
         List<Subject> subjects = new ArrayList<>(pass.order);
         subjects.sort(POSING_ORDER);
         int n = subjects.size();
@@ -741,7 +740,6 @@ public final class IrisBatch {
         }
     }
 
-    /** The pass tables let go, to be made again at {@link #SUBJECT_ROOM}'s size when next asked. */
     private static void freeSubjectTables() {
         if (subjectsBuffer != null) {
             subjectsBuffer.close();
@@ -869,7 +867,6 @@ public final class IrisBatch {
         }
     }
 
-    /** What this holds on the GPU: the pool, and the passes' tables. */
     public static long gpuBytes() {
         return POOL.bytes() + subjectsCapacity + posesCapacity + chunksCapacity;
     }

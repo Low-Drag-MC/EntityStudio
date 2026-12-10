@@ -7,15 +7,11 @@ import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -68,6 +64,10 @@ public class StaticMeshScenario implements UIScenario {
     private static final String SORTED_FROM = "sorted_from";
 
     private static final String BOX_ALONE = "box_alone";
+    private static final String WITH_BLUE = "with_blue";
+
+    /** The blue box's top seen from six blocks is tens of thousands of pixels; a stray edge is not. */
+    private static final int BLUE_BOX_PIXELS = 2000;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -417,45 +417,54 @@ public class StaticMeshScenario implements UIScenario {
                 .settleMs(400);
         // straight down from above the pane: eye height is 1.62
         EsUiTest.frameSubject(s, 0, 8 - 1.62, 0, 0f, 90f);
-        s.step("hide the pane", ctx -> ctx.require("found the pane", setPaneVisible(ctx, false)))
-                .settleMs(600)
+        s.settleMs(600)
+                .step("hide the pane", ctx -> ctx.require("found the pane", setVisible(ctx, "Pane", false)))
                 .step("read the box alone", ctx -> ctx.put(BOX_ALONE, WorldUIPixels.pixelAt(0.5, 0.5)))
                 .check("the camera is on the red box", ctx -> {
                     int[] box = ctx.get(BOX_ALONE);
                     ctx.log("box alone = " + Arrays.toString(box));
                     return box[0] > box[1] + 40 && box[0] > box[2] + 40;
                 })
-                .step("show the pane", ctx -> ctx.require("found the pane", setPaneVisible(ctx, true)))
                 .settleMs(600)
-                .check("the box shows through the pane, and the pane over it", ctx -> {
-                    int[] box = ctx.get(BOX_ALONE);
-                    int[] through = WorldUIPixels.pixelAt(0.5, 0.5);
-                    ctx.log("through the pane = " + Arrays.toString(through) + ", box alone = " + Arrays.toString(box));
-                    // still red: the box is under the pane, not hidden by it; and paler: the pane is over it, not
-                    // painted over by it
-                    return through[0] > through[1] + 20 && through[1] > box[1] + 20;
-                })
+                .step("show the pane", ctx -> ctx.require("found the pane", setVisible(ctx, "Pane", true)))
+                .check("the box shows through the pane, and the pane over it", StaticMeshScenario::boxThroughPane)
                 .screenshot("90_glass_over_box");
 
-        // ⚠️⚠️⚠️ AND TAKE THE GLASS PROP'S ASSETS BACK OUT OF THE LIBRARY. The library lives in the
-        // shard's run directory and SURVIVES THE RUN, so a fixture that writes one leaves it for
-        // every scenario in every later run — which is how adding this feature turned es_anim_dynamics
-        // red on an assertion about physics, in a shard it was running alone in. The OBJ source
-        // above is removed for exactly this reason; the mesh and material need it just as much.
-        s.teardown("take the see-through prop back out of the library", ctx -> {
-            removeAsset(ctx, MeshResource.INSTANCE, "GlassPropCube");
-            removeAsset(ctx, MaterialResource.INSTANCE, "GlassPropMaterial");
-            removeAsset(ctx, MeshResource.INSTANCE, "GlassOverBoxCube");
-            removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxPane");
-            removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxBox");
+        // the blue box beside them, in a group of its own after or before the red box's: drawn with the red box's
+        // texture, what it adds to the picture would be red
+        s.step("remember the frame with the blue box", ctx -> ctx.put(WITH_BLUE, EsUiTest.screenSnapshot()))
+                .settleMs(600)
+                .step("hide the blue box", ctx -> ctx.require("found the blue box", setVisible(ctx, "BlueBox", false)))
+                .check("what the blue box drew was blue", StaticMeshScenario::blueBoxWasBlue)
+                .settleMs(600)
+                .step("show the blue box", ctx -> ctx.require("found the blue box", setVisible(ctx, "BlueBox", true)));
+
+        // the pane in a group as well: a blended group goes out after every group free to go in any order
+        s.settleMs(600)
+                .step("let the pane join a group", ctx -> {
+                    int[] found = {0};
+                    forEachProp(ctx, renderer -> {
+                        if ("Pane".equals(renderer.owner().name())) {
+                            renderer.setGpuInstancing(true);
+                            found[0]++;
+                        }
+                    });
+                    ctx.require("found the pane", found[0] > 0);
+                })
+                .check("grouped, the box still shows through the pane", StaticMeshScenario::boxThroughPane)
+                .screenshot("91_glass_over_box_grouped");
+
+        s.teardown("take the see-through props back out of the library", ctx -> {
+            EsFixtures.removeGlassProp(ctx);
+            EsFixtures.removeGlassOverBox(ctx);
         });
     }
 
-    /** Shows or hides the pane of every subject's tree; false when there was none. */
-    private static boolean setPaneVisible(TestContext ctx, boolean visible) {
+    /** Shows or hides the object of that name in every subject's tree; false when there was none. */
+    private static boolean setVisible(TestContext ctx, String name, boolean visible) {
         int[] found = {0};
         forEachProp(ctx, renderer -> {
-            if ("Pane".equals(renderer.owner().name())) {
+            if (name.equals(renderer.owner().name())) {
                 renderer.owner().setVisible(visible);
                 found[0]++;
             }
@@ -463,20 +472,37 @@ public class StaticMeshScenario implements UIScenario {
         return found[0] > 0;
     }
 
-    /** Deletes every resource of that name from the library, so a later run does not inherit it. */
-    private static void removeAsset(TestContext ctx, Resource<?> resource, String name) {
-        var provider = EsUiTest.fileProvider(resource);
-        if (provider == null) {
-            return;
+    private static boolean boxThroughPane(TestContext ctx) {
+        int[] box = ctx.get(BOX_ALONE);
+        int[] through = WorldUIPixels.pixelAt(0.5, 0.5);
+        ctx.log("through the pane = " + Arrays.toString(through) + ", box alone = " + Arrays.toString(box));
+        // still red: the box is under the pane, not hidden by it; and paler: the pane is over it, not painted over by
+        // it
+        return through[0] > through[1] + 20 && through[1] > box[1] + 20;
+    }
+
+    /** Of the pixels hiding the blue box changed, nearly all were blue: what it drew, it drew in its own texture. */
+    private static boolean blueBoxWasBlue(TestContext ctx) {
+        int[] with = ctx.get(WITH_BLUE);
+        int[] without = EsUiTest.screenSnapshot();
+        if (with.length != without.length) {
+            ctx.log("the frame changed size between the two");
+            return false;
         }
-        List<IResourcePath> doomed = new ArrayList<>();
-        for (var entry : provider) {
-            if (name.equals(provider.getResourceName(entry.getKey()))) {
-                doomed.add(entry.getKey());
+        int changed = 0;
+        int blue = 0;
+        for (int i = 0; i < with.length; i++) {
+            if (!PackScenes.differs(with[i], without[i])) {
+                continue;
+            }
+            changed++;
+            int p = with[i];
+            if (PackScenes.blue(p) > PackScenes.red(p) + 40 && PackScenes.blue(p) > PackScenes.green(p) + 40) {
+                blue++;
             }
         }
-        ctx.log("removing " + doomed.size() + " leftover " + name);
-        doomed.forEach(provider::removeResource);
+        ctx.log("hiding the blue box changed " + changed + " pixels, " + blue + " of them blue");
+        return changed > BLUE_BOX_PIXELS && blue > changed * 0.9;
     }
 
     /** Where any spawned prop was last sorted from, in its own model space. */

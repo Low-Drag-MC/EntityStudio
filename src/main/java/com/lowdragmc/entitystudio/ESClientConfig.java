@@ -41,8 +41,9 @@ public final class ESClientConfig {
                                 + " (52 bytes per vertex); one that does not fit is drawn on its own,"
                                 + " which looks identical and costs a draw call. Beside that, each"
                                 + " distinct model among them is kept once (its vertices and triangles,"
-                                + " some 20 bytes per vertex), only as much as is in use.",
-                        "Takes effect on the next world load.")
+                                + " some 20 to 40 bytes per vertex), only as much as is in use.",
+                        "Raised, it is used the next time more room is needed; lowered, what is held past it is"
+                                + " given back as the characters using it leave.")
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
         MATERIAL_CACHE = builder.comment(
                         "Whether what each part of a model is drawn with (its material, textures and settings) is",

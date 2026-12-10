@@ -60,8 +60,8 @@ in uvec4 Weights;
 //   5     deformed: (poolBase, unused, unused, unused); skinned: the bone palette, three affine rows per bone, from here
 uniform samplerBuffer InstanceData;
 uniform int InstanceStride;
-// Where this draw's instances start: one buffer holds the whole frame's, every draw's block after the one before, so
-// it is uploaded once a frame rather than once a draw (design doc 79 §4.1).
+// Where this draw's instances start: one buffer holds every draw of a flush, each draw's block after the one before,
+// so it is uploaded once a flush rather than once a draw (design doc 79 §4.1).
 uniform int InstanceBase;
 #else
 // The subject's own transform, SEPARATE from ModelViewMat, and the separation is the point. Folded in, it draws in

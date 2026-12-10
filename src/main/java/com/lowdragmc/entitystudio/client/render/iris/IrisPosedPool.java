@@ -59,7 +59,7 @@ final class IrisPosedPool implements AutoCloseable {
     /** The least each buffer is while it holds anything, in its own units. */
     private static final int MINIMUM = 64 * 1024;
 
-    /** One subject's stretch, and which mesh's static streams were copied into it. */
+    /** One subject's stretch, which mesh's static streams were copied into it, and that mesh's share. */
     static final class Slot {
         private final int offset;
         private final int vertices;
@@ -180,16 +180,7 @@ final class IrisPosedPool implements AutoCloseable {
     @Nullable
     private ShaderSSBO extra;
 
-    /**
-     * Every pooled mesh's indices, so one multi-draw can take subjects of different meshes: the element buffer is the
-     * one thing a draw cannot change between its subjects.
-     */
     private final Stretches indices = new Stretches(Integer.BYTES);
-
-    /**
-     * Every pooled mesh's geometry as authored, so one posing dispatch can take subjects of different meshes: the
-     * storage buffer it reads is the one thing a dispatch cannot change between them.
-     */
     private final Stretches sources = new Stretches(MeshStreams.GEOMETRY_STRIDE);
 
     private final DeformAllocator allocator = new DeformAllocator(0);
@@ -204,13 +195,13 @@ final class IrisPosedPool implements AutoCloseable {
     /**
      * The subject's stretch, its static streams copied in when it is new or its mesh changed.
      *
-     * @return null when the budget is spent: the subject is then drawn on its own
+     * @return null when the budget is spent or the mesh has no triangles: the subject is then drawn on its own
      */
     @Nullable
     Slot acquire(Object owner, MeshRenderData mesh, IrisMeshData compat) {
         RenderSystem.assertOnRenderThread();
         int vertices = mesh.streams().vertexCount();
-        if (!GlCaps.canDeformOnGpu() || vertices <= 0) {
+        if (!GlCaps.canDeformOnGpu() || vertices <= 0 || mesh.streams().indexCount() <= 0) {
             return null;
         }
         Slot existing = slots.get(owner);
@@ -238,10 +229,6 @@ final class IrisPosedPool implements AutoCloseable {
             return null;
         }
         MeshShare shared = shareOf(mesh);
-        if (shared == null) {
-            allocator.free(offset, vertices);
-            return null;
-        }
         copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
         copy(compat.extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
         Slot slot = new Slot(offset, vertices, mesh, shared);
@@ -251,19 +238,14 @@ final class IrisPosedPool implements AutoCloseable {
     }
 
     /**
-     * The mesh's shared indices and geometry, copied in for its first subject; null for a mesh with no triangles,
-     * which has nothing to batch. A morphed mesh, whose geometry is rewritten, never comes here: it is drawn one by
-     * one.
+     * The mesh's shared indices and geometry, copied in for its first subject. A morphed mesh, whose geometry is
+     * rewritten, never comes here: it is drawn one by one.
      */
-    @Nullable
     private MeshShare shareOf(MeshRenderData mesh) {
         MeshShare shared = shares.get(mesh);
         if (shared == null) {
             int indexCount = mesh.streams().indexCount();
             int vertexCount = mesh.streams().vertexCount();
-            if (indexCount <= 0) {
-                return null;
-            }
             int indexOffset = indices.allocate(indexCount);
             int sourceOffset = sources.allocate(vertexCount);
             copy(mesh.indexBuffer(), indices.buffer, indexOffset, indexCount, Integer.BYTES);
@@ -305,20 +287,12 @@ final class IrisPosedPool implements AutoCloseable {
     }
 
     private void ensureCapacity(int vertices) {
-        if (allocator.largestFree() >= vertices) {
-            return;
-        }
         // the same bytes as the deformation pool, not the same vertices: this pool costs 52 bytes a vertex, that one 16
-        int budgetVertices = DeformPool.budgetBytes() / BYTES_PER_VERTEX;
-        if (allocator.capacity() >= budgetVertices) {
+        int capacity = allocator.growTarget(vertices, MINIMUM, DeformPool.budgetBytes() / BYTES_PER_VERTEX);
+        if (capacity < 0) {
             return;
         }
-        int wanted = Math.max(allocator.capacity() * 2, allocator.used() + vertices);
-        int capacity = Math.min(budgetVertices, Math.max(wanted, MINIMUM));
-        if (capacity <= allocator.capacity()) {
-            return;
-        }
-        resizeAll(capacity, allocator.capacity());
+        resizeAll(capacity, allocator.highWater());
         allocator.extend(capacity);
         warnedFull = false;
         EntityStudio.LOGGER.info(
@@ -363,8 +337,7 @@ final class IrisPosedPool implements AutoCloseable {
     /**
      * Gives back what is past the last stretch in use, in each buffer, once that is half of it or more
      * ({@link DeformAllocator#shrinkTarget}), and everything once nothing is in use: a shader pack turned off, or a
-     * scene left. Nothing moves; a subject's static streams and a mesh's indices are copied across, as they are not
-     * written again.
+     * scene left. Nothing moves, and what is held is copied across.
      */
     private void trim() {
         int target = allocator.shrinkTarget(MINIMUM);

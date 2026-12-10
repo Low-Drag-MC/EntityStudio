@@ -99,8 +99,10 @@ public final class DeformAllocator {
      *
      * <p>Unreal's rule for its GPU scene, the closest thing it has to these pools: sized every frame to the power of
      * two over the allocator's high-water mark ({@code GPUScene.cpp}, {@code RoundUpToPowerOfTwo(GetMaxSize())}),
-     * growing and shrinking alike, the contents copied, nothing moved. A stretch only goes once unasked for a while,
-     * which is the hysteresis that keeps a subject coming and going from resizing every frame.
+     * growing and shrinking alike, the contents copied, nothing moved. For a pool whose size is a power of two that
+     * power only drops once it is half the pool or less; "half or less" says the same of a pool the budget left at
+     * another size. A stretch only goes once unasked for a while, which is what keeps a subject coming and going from
+     * resizing every frame.
      */
     public int shrinkTarget(int minimum) {
         if (capacity == 0) {
@@ -112,6 +114,24 @@ public final class DeformAllocator {
         }
         int target = Math.max(minimum, ceilPowerOfTwo(high));
         return target <= capacity / 2 ? target : -1;
+    }
+
+    /**
+     * What to grow the pool to so that {@code vertices} more fit, at least {@code minimum} and at most {@code limit}; -1
+     * when they fit already, or when no growth within the limit would fit them.
+     *
+     * <p>Sized from {@link #highWater()}, not from what is in use: room is only added at the end, so with a hole below
+     * a reserved stretch a pool sized from use stayed too short, and the frame's {@link #shrinkTarget} cut it back —
+     * grown and cut every frame, the subject never let in.
+     */
+    public int growTarget(int vertices, int minimum, int limit) {
+        if (largestFree() >= vertices) {
+            return -1;
+        }
+        int high = highWater();
+        long wanted = Math.max((long) capacity * 2, (long) high + vertices);
+        int target = (int) Math.min(limit, Math.max(wanted, minimum));
+        return target > capacity && target - high >= vertices ? target : -1;
     }
 
     /** The power of two at or over {@code n}, for a positive {@code n} that has one in an int. */

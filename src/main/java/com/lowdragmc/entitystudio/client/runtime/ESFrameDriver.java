@@ -288,8 +288,8 @@ public final class ESFrameDriver {
         if (minecraft.level != null) {
             finishFrame(minecraft.level);
         }
-        // what this frame drew is not kept past it: a body gone would otherwise stay, and all it holds with it — an
-        // unloaded prefab's meshes among them — until something else is drawn
+        // a body gone would otherwise stay held, and all it holds with it (an unloaded prefab's meshes among them),
+        // until something else is drawn; only what is kept of still trees outlives the frame, and that ages out
         RenderBounds.endFrame();
         MoverVisualOffset.forget();
     }

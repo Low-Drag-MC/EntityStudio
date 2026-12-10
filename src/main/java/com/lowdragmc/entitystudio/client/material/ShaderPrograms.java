@@ -121,7 +121,6 @@ public final class ShaderPrograms {
      */
     private static final Map<String, Built> BUILT = new HashMap<>();
 
-    /** Bumped whenever built programs are thrown away, for what keeps something worked out from one. Render thread. */
     private static int epoch;
 
     /** How many times built programs have been thrown away: what a kept pass compares ({@code MaterialPassCache}). */

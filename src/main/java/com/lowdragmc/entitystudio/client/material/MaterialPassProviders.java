@@ -25,7 +25,6 @@ public final class MaterialPassProviders {
     }
 
     private static final Map<String, Provider<?>> BY_ID = new ConcurrentHashMap<>();
-    /** The kinds {@linkplain #registerFixed registered fixed}. */
     private static final Set<String> FIXED = ConcurrentHashMap.newKeySet();
 
     private static final Set<String> UNDRAWABLE_REPORTED = ConcurrentHashMap.newKeySet();

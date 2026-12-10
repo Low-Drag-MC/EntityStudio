@@ -134,7 +134,6 @@ public final class DrawMaterial {
 
     private final int order;
 
-    /** See {@link #fixed()}. */
     private final boolean fixed;
 
     private final BatchKey batchKey;

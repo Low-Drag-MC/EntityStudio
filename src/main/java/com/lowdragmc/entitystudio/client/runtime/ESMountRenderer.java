@@ -184,10 +184,10 @@ public final class ESMountRenderer {
      *                        AFTER_ENTITIES, and the living-entity hooks also fire outside that pass
      *                        — the inventory doll most obviously — where a queued instance is never
      *                        flushed and is then drawn on the next frame's world flush against the
-     *                        world camera with the GUI's 30x mirrored matrix. (The editor's viewport
-     *                        batches because it flushes what it queued itself.) An {@code EntityRenderer} is only ever
-     *                        the world pass, and it is where the instancing that makes 1510 entities
-     *                        one draw call lives.
+     *                        world camera with the GUI's 30x mirrored matrix. An {@code EntityRenderer}
+     *                        is the world pass, and it is where the instancing that makes 1510
+     *                        entities one draw call lives. (The editor's viewport batches too: it
+     *                        flushes what it queued itself.)
      */
     public static void drawMounts(
             IESEntity studio,

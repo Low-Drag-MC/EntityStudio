@@ -544,8 +544,8 @@ public final class MeshDrawing {
                 && !InstanceBatcher.orderFree(passes.get(0))
                 && InstanceBatcher.isAvailable()
                 && !IrisCompat.isUsingShaderPack()) {
-            // where a flush follows, one that blends waits for it, so the groups' opaque surfaces are under it rather
-            // than drawn after it (doc 79 §6.3)
+            // where a flush follows, a section whose order matters (one that blends, say) waits for it, so the groups'
+            // opaque surfaces are under it rather than drawn after it (doc 79 §6.3)
             StudioProfiler.beginSubmit();
             InstanceBatcher.defer(
                     gpuMesh,
