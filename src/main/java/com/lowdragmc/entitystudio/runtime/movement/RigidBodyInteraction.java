@@ -21,8 +21,9 @@ public enum RigidBodyInteraction {
     PUSHES,
 
     /**
-     * It is a rigid body itself, moved by the physics — Unreal's ChaosMover backend ({@link PhysicsMovementTarget}).
-     * Its client predicts it and the bodies around it, and re-runs the physics where the server disagrees.
+     * It is a rigid body itself, moved by the physics — Unreal's ChaosMover backend ({@link PhysicsBodyTarget}): a
+     * character's capsule unless its mover gives another body. Its client predicts it and the bodies around it, and
+     * re-runs the physics where the server disagrees.
      */
     PHYSICS
 }

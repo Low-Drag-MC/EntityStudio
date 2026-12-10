@@ -10,32 +10,34 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 /**
- * A client predicting its own physics character (doc 61 §3.9), answering what MineBox3D asks: around where the bodies
- * are simulated here, which physics tick each of its frames went into, which synced body is its own. When the level's
- * physics runs again from a tick the server disagreed about, its frames run again, each on its recorded input
- * (Unreal's resimulation of a physics character).
+ * A client predicting the body it steers on the physics backend (doc 61 §3.9) — its character's capsule, or the car it
+ * drives — answering what MineBox3D asks: around where the bodies are simulated here, which physics tick each of its
+ * frames went into, which synced body is its own. When the level's physics runs again from a tick the server disagreed
+ * about, its frames run again, each on its recorded input (Unreal's resimulation of a physics character).
  */
 final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.TickListener {
 
     private final MovementComponent mover;
-    private final PhysicsMovementTarget physical;
+    private final PhysicsBodyTarget physical;
     private final LevelPhysics physics;
     private final long ownTag;
+    private final String ownName;
     /** The next frame run again is a run's first, which starts from its own recorded start. */
     private boolean first = true;
 
     private boolean closed;
 
-    PhysicsPrediction(MovementComponent mover, PhysicsMovementTarget physical) {
+    PhysicsPrediction(MovementComponent mover, PhysicsBodyTarget physical) {
         this.mover = mover;
         this.physical = physical;
         this.physics = physical.physics();
         this.ownTag = EntityShapes.tagOf(physical.entity());
+        this.ownName = mover.physicsBodyName();
         physics.addTickListener(this);
         physics.sync().setPredictor(this);
     }
 
-    boolean isFor(PhysicsMovementTarget target) {
+    boolean isFor(PhysicsBodyTarget target) {
         return !closed && target == physical;
     }
 
@@ -74,13 +76,21 @@ final class PhysicsPrediction implements SyncedBodies.Predictor, LevelPhysics.Ti
 
     @Override
     public boolean isOwn(long tag, @Nullable String name) {
-        return tag == ownTag && PhysicsMovementTarget.BODY_NAME.equals(name);
+        return tag == ownTag && ownName.equals(name);
     }
 
-    /** Another's character is followed, not simulated, as Unreal leaves remote characters out of a resimulation. */
+    /**
+     * The body another mover moves in the physics is followed, not simulated, as Unreal leaves remote characters out of
+     * a resimulation: the server runs it on input this client does not have.
+     */
     @Override
     public boolean simulates(long tag, @Nullable String name) {
-        return !PhysicsMovementTarget.BODY_NAME.equals(name);
+        if (name == null) {
+            return true;
+        }
+        Entity entity = EntityShapes.entityOf(physics.level(), tag);
+        MovementComponent other = entity == null ? null : DrivenEntities.drivingMover(entity);
+        return other == null || !other.isPhysicsBackend() || !name.equals(other.physicsBodyName());
     }
 
     @Nullable

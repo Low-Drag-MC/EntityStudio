@@ -127,22 +127,12 @@ public final class ServerPrediction {
          * in the world when they are on different things, or one on nothing.
          */
         public double distanceSquared(MovementComponent mover, Entity entity) {
-            double dx, dy, dz;
-            var state = mover.state();
-            if (!base.isNone()
-                    && state.hasMovementBase()
-                    && state.movementBaseKind() == base.kind()
-                    && state.movementBaseKey() == base.key()
-                    && state.movementBasePart() == base.part()) {
-                dx = state.relativeX() - base.x();
-                dy = state.relativeY() - base.y();
-                dz = state.relativeZ() - base.z();
-            } else {
-                dx = entity.getX() - x;
-                dy = entity.getY() - y;
-                dz = entity.getZ() - z;
-            }
-            return dx * dx + dy * dy + dz * dz;
+            return end().distanceSquared(MoveEnd.of(mover, entity));
+        }
+
+        /** What is compared of it: all of it but the track position, which only says why they differ. */
+        public MoveEnd end() {
+            return new MoveEnd(x, y, z, yaw, mode, modifiers, base);
         }
     }
 
@@ -521,14 +511,8 @@ public final class ServerPrediction {
             if (everCorrected && lastAppliedSeq - lastCorrectionSeq < CORRECTION_COOLDOWN) {
                 return null;
             }
-            // Unreal's FMoverSyncState::ShouldReconcile: the position, the mode and which modifiers are on the body.
-            // The last two do not show in the position until they have moved it wrongly (or ever, for a modifier that
-            // only slows a turn), so the client would predict a body the server is not running
-            boolean agrees = claim.distanceSquared(mover, entity)
-                            <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE
-                    && claim.mode().equals(mover.state().modeId)
-                    && claim.modifiers() == MoveBatch.modifiersOf(mover.state());
-            if (agrees) {
+            // the mover's, the same question its client asks of a correction before taking it
+            if (mover.endedAlike(claim.end(), MoveEnd.of(mover, entity))) {
                 return null;
             }
             everCorrected = true;

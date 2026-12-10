@@ -47,6 +47,8 @@ public final class ESComponentType {
      * animation (how it looks), but what the body is and can do, which every other category asks it about.
      */
     public static final String GAMEPLAY = "es.category.gameplay";
+    /** What a body sounds like, apart from what its animations and cues play at a moment. */
+    public static final String AUDIO = "es.category.audio";
     /** The category of a kind that names none (Unity's Miscellaneous). */
     public static final String MISCELLANEOUS = "es.category.miscellaneous";
 

@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
@@ -110,6 +111,8 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(LightComponent.TYPE), new ItemStackTexture(Items.LANTERN));
         // Photon draws it, over the finished picture: nothing of it is a mesh with bounds
         ComponentDrawers.drawnElsewhere(ESComponents.of(LightComponent.TYPE));
+        // nor "a sound": the note block is the game's own thing that plays one
+        ComponentIcons.register(ESComponents.of(AudioComponent.TYPE), new ItemStackTexture(Items.NOTE_BLOCK));
         // nor "a wind": the wind charge is the one thing in the game that looks like moving air
         ComponentIcons.register(ESComponents.of(WindSourceComponent.TYPE), new ItemStackTexture(Items.WIND_CHARGE));
         ComponentIcons.register(ESComponents.of(WalkForwardComponent.TYPE), Icons.RIGHT);

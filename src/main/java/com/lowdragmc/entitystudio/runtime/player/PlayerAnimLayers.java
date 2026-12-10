@@ -17,7 +17,8 @@ import java.util.List;
  * <ul>
  *   <li>the stance — the body's poses standing, moving, sneaking, jumping and turning on the spot, and the upper body's
  *       standing pose — is the main hand's;
- *   <li>each hand's grip on what it holds is that hand's.
+ *   <li>each hand's grip on what it holds is that hand's;
+ *   <li>sitting on what the player rides is the prefab worn for riding it.
  * </ul>
  *
  * <p>Two overlays implementing the same layer: the later one runs it ({@code AnimationBlueprintComponent}).
@@ -48,6 +49,8 @@ public final class PlayerAnimLayers {
     public static final String TURN = "Turn";
     /** The same, sneaking. No input. */
     public static final String SNEAK_TURN = "SneakTurn";
+    /** Sitting on what the player rides, unless rowing a boat. No input. */
+    public static final String RIDE = "Ride";
 
     /**
      * The main hand's arm holding what it holds. Takes the built-in hold pose of that arm — the right one, or the left
@@ -83,6 +86,7 @@ public final class PlayerAnimLayers {
             JUMP_LAND,
             TURN,
             SNEAK_TURN,
+            RIDE,
             MAIN_HAND_HOLD,
             OFF_HAND_HOLD,
             UPPER_BODY_POSE,

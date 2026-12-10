@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.ability.target.WorldReticleComponent;
 import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionStimuliSourceComponent;
+import com.lowdragmc.entitystudio.runtime.audio.AudioComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
@@ -272,6 +273,11 @@ public final class ESCommonComponents {
         // first person) it would never come on, or be left where it was
         shipped(ESComponentType.of(LightComponent.TYPE, LightComponent::new)
                 .category(ESComponentType.RENDERING)
+                .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        // A sound playing where its object is, heard on a client through runtime/audio/SoundPlayback. Frame visibility
+        // ALWAYS, for the light's reason: a car's engine goes on behind the player, out of view
+        shipped(ESComponentType.of(AudioComponent.TYPE, AudioComponent::new)
+                .category(ESComponentType.AUDIO)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
         // Wind where its object is, for every cloth and physics chain in the level (doc 72 §4.8), beside the light as
         // the other thing a prefab puts into the level around it. Both sides, though only a client's frame reads it;

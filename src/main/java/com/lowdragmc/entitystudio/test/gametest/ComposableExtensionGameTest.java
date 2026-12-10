@@ -1212,6 +1212,14 @@ public final class ComposableExtensionGameTest {
                 helper,
                 "⭐ and not moving",
                 !differs(player.pose(moving, false, null), player.pose(moving, false, idleOverlay), leg));
+        int riding = VanillaPlayerAnimUpdate.BaseState.RIDE.ordinal();
+        AnimGraphInstance rideOverlay = player.overlay(PlayerAnimLayers.RIDE, false, "estest:cx_idle_pose");
+        assertTrue(
+                helper,
+                "⭐ a Ride overlay changes riding",
+                differs(player.pose(riding, false, null), player.pose(riding, false, rideOverlay), leg));
+        rideOverlay = player.overlay(PlayerAnimLayers.RIDE, false, "estest:cx_idle_pose");
+        assertTrue(helper, "⭐ and not standing", !differs(standing, player.pose(stand, false, rideOverlay), leg));
 
         for (boolean leftHanded : new boolean[] {false, true}) {
             LocalPose holding = player.pose(stand, leftHanded, null);

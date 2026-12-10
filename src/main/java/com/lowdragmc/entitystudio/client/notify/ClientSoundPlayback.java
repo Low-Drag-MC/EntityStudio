@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -33,6 +34,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
     public SoundHandle play(
             ESObject body,
             String sound,
+            SoundSource category,
             float volume,
             float pitch,
             String bone,
@@ -56,12 +58,23 @@ public final class ClientSoundPlayback implements SoundPlayback {
         if (event == null) {
             return null;
         }
+        // The sound engine stops whatever plays on a slider at 0 the tick after it starts (SoundEngine.tickNonPaused);
+        // a loop kept going by whoever holds it would otherwise be started and stopped every tick. The master slider is
+        // the listener's gain and stops nothing
+        if (category != SoundSource.MASTER && Minecraft.getInstance().options.getSoundSourceVolume(category) <= 0f) {
+            return null;
+        }
         PoseSourceComponent source = body.getComponentInParent(PoseSourceComponent.class);
         BoneLocator bones = source == null ? BoneLocator.NONE : new PoseBoneLocator(source);
-        Playing playing =
-                new Playing(event, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
+        Playing playing = new Playing(
+                event, category, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
         Minecraft.getInstance().getSoundManager().play(playing);
         return playing;
+    }
+
+    @Override
+    public void preview(SoundEvent sound, float volume, float pitch) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, volume));
     }
 
     /** One sound: placed once or every tick, played once or again and again, faded out when stopped. */
@@ -73,14 +86,17 @@ public final class ClientSoundPlayback implements SoundPlayback {
         private final BoneLocator bones;
         private final String bone;
         private final boolean follow;
-        private final float fullVolume;
         private final Vector3f placed = new Vector3f();
+        /** The volume asked for; {@link #volume} is what plays, a fade's share of it while one goes on. */
+        private float fullVolume;
+
         private int fadeTicks;
         private int fadeLeft = -1;
         private float fadeVolume;
 
         Playing(
                 SoundEvent event,
+                SoundSource category,
                 float volume,
                 float pitch,
                 @Nullable Entity host,
@@ -90,7 +106,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
                 @Nullable Vec3 at,
                 boolean follow,
                 boolean looping) {
-            super(event, SoundSource.NEUTRAL, SoundInstance.createUnseededRandom());
+            super(event, category, SoundInstance.createUnseededRandom());
             this.volume = volume;
             this.fullVolume = volume;
             this.pitch = pitch;
@@ -107,6 +123,15 @@ public final class ClientSoundPlayback implements SoundPlayback {
             } else {
                 place();
             }
+        }
+
+        /**
+         * A loop starts even silent, as vanilla's minecart does: its volume can be raised while it plays (an engine
+         * idling at 0), and without this the engine would drop it at the start (SoundEngine.play).
+         */
+        @Override
+        public boolean canStartSilent() {
+            return looping;
         }
 
         @Override
@@ -153,6 +178,26 @@ public final class ClientSoundPlayback implements SoundPlayback {
             this.fadeTicks = ticks;
             this.fadeLeft = ticks;
             this.fadeVolume = Math.clamp(fadeVolume, 0f, 1f);
+        }
+
+        @Override
+        public void setVolume(float volume) {
+            fullVolume = volume;
+            if (fadeLeft < 0) {
+                this.volume = volume;
+            }
+        }
+
+        @Override
+        public void setPitch(float pitch) {
+            this.pitch = pitch;
+        }
+
+        @Override
+        public void setPosition(double x, double y, double z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
         }
     }
 }

@@ -56,6 +56,8 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -605,6 +607,7 @@ public class LooseGameplayCueGameTest {
         public SoundHandle play(
                 ESObject body,
                 String sound,
+                SoundSource category,
                 float volume,
                 float pitch,
                 String bone,
@@ -625,8 +628,20 @@ public class LooseGameplayCueGameTest {
                     playing = false;
                     heard.add(sound + " fading " + fadeSeconds + " to " + fadeVolume);
                 }
+
+                @Override
+                public void setVolume(float volume) {}
+
+                @Override
+                public void setPitch(float pitch) {}
+
+                @Override
+                public void setPosition(double x, double y, double z) {}
             };
         }
+
+        @Override
+        public void preview(SoundEvent sound, float volume, float pitch) {}
     }
 
     /**

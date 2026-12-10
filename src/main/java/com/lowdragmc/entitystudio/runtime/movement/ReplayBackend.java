@@ -55,7 +55,9 @@ public final class ReplayBackend implements MoveBackend {
         /** For a physics character (doc 61 §3.9): the physics tick it went into, and its body's start. */
         long physicsTick = Long.MIN_VALUE;
 
-        final PhysicsMovementTarget.Memo memo = new PhysicsMovementTarget.Memo();
+        /** Made by the target the first time, then written over: one kind of target to a mover at a time. */
+        @Nullable
+        PhysicsBodyTarget.Memo memo;
         /** {@link #before} holds the server's state ({@link #serverStateAfter}), which a physics re-run starts from. */
         boolean fromServer;
     }
@@ -90,9 +92,9 @@ public final class ReplayBackend implements MoveBackend {
         frame.before.capture(mover, entity);
         frame.tick = sequence++;
         frame.fromServer = false;
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             frame.physicsTick = physical.nextTick();
-            frame.memo.copyFrom(physical.pulledTo());
+            frame.memo = physical.remember(frame.memo);
         } else {
             frame.physicsTick = Long.MIN_VALUE;
         }
@@ -121,7 +123,7 @@ public final class ReplayBackend implements MoveBackend {
      * @return whether a frame went into that tick
      */
     boolean rerunPhysicsTick(
-            MovementComponent mover, Entity entity, PhysicsMovementTarget physical, long physicsTick, boolean first) {
+            MovementComponent mover, Entity entity, PhysicsBodyTarget physical, long physicsTick, boolean first) {
         int index = -1;
         for (int i = 0; i < stored; i++) {
             int at = (oldest() + i) % frames.length;
@@ -135,13 +137,17 @@ public final class ReplayBackend implements MoveBackend {
         Frame frame = frames[index];
         if (first) {
             mover.rollBackTo(frame.before, entity, frame.tick);
-            physical.rewind(frame.memo);
+            if (frame.memo != null) {
+                physical.rewind(frame.memo);
+            } else {
+                physical.keepTheBody();
+            }
         } else if (frame.fromServer) {
             mover.rollBackTo(frame.before, entity, frame.tick);
             physical.keepTheBody();
         }
         mover.pullPhysics(physical);
-        frame.memo.copyFrom(physical.pulledTo());
+        frame.memo = physical.remember(frame.memo);
         frame.before.capture(mover, entity);
         mover.sampleEnv(entity, true);
         mover.solve(frame.input, physical);
@@ -157,7 +163,7 @@ public final class ReplayBackend implements MoveBackend {
      * @return the physics tick of the frame it was put into, or {@link Long#MIN_VALUE} when there is no next frame held
      *         or the physics cannot re-run from it
      */
-    long serverStateAfter(PhysicsMovementTarget physical, int tick, MoveSnapshot server) {
+    long serverStateAfter(PhysicsBodyTarget physical, int tick, MoveSnapshot server) {
         int next = indexOf(tick + 1);
         if (next < 0
                 || frames[next].physicsTick == Long.MIN_VALUE
@@ -178,11 +184,7 @@ public final class ReplayBackend implements MoveBackend {
      * @return the physics tick to re-run from, or {@link Long#MIN_VALUE} when it was taken now
      */
     long correctPhysicsAfter(
-            MovementComponent mover,
-            Entity entity,
-            PhysicsMovementTarget physical,
-            int tick,
-            MoveSnapshot authoritative) {
+            MovementComponent mover, Entity entity, PhysicsBodyTarget physical, int tick, MoveSnapshot authoritative) {
         long from = serverStateAfter(physical, tick, authoritative);
         if (from != Long.MIN_VALUE) {
             return from;

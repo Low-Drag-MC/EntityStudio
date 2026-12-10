@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.audio;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,26 +16,32 @@ public interface SoundPlayback {
     /**
      * Plays a registered sound.
      *
-     * @param body    the body it belongs to — what it follows, and whose world it plays in
-     * @param sound   the sound event's id, {@code namespace:path}
-     * @param volume  how loud
-     * @param pitch   how high
-     * @param bone    a bone of the body to play at; empty for the body itself
-     * @param at      a place to play at instead of the body; null for none
-     * @param follow  move with the body (or the bone) while it plays
-     * @param looping play it again each time it ends, until stopped
-     * @return the sound; null when this side plays nothing, the sound is not registered or the body is in no world
+     * @param body     the body it belongs to — what it follows, and whose world it plays in
+     * @param sound    the sound event's id, {@code namespace:path}
+     * @param category the volume slider it answers to in the player's sound options
+     * @param volume   how loud
+     * @param pitch    how high
+     * @param bone     a bone of the body to play at; empty for the body itself
+     * @param at       a place to play at instead of the body; null for none
+     * @param follow   move with the body (or the bone) while it plays
+     * @param looping  play it again each time it ends, until stopped
+     * @return the sound; null when this side plays nothing, the sound is not registered, the body is in no world or the
+     *     player turned {@code category} all the way down
      */
     @Nullable
     SoundHandle play(
             ESObject body,
             String sound,
+            SoundSource category,
             float volume,
             float pitch,
             String bone,
             @Nullable Vec3 at,
             boolean follow,
             boolean looping);
+
+    /** Plays a sound once, flat, at the listener: an Inspector's Play button, hearing what was picked. */
+    void preview(SoundEvent sound, float volume, float pitch);
 
     /** A sound that is playing. */
     interface SoundHandle {
@@ -48,5 +56,17 @@ public interface SoundPlayback {
          * @param fadeVolume  the volume, of its own, it fades to before it stops
          */
         void stop(float fadeSeconds, float fadeVolume);
+
+        /**
+         * How loud it plays from the next tick on, a fade going on under it. A sound started louder than 1 is heard
+         * farther off, and keeps the reach it started with.
+         */
+        void setVolume(float volume);
+
+        /** How high it plays from the next tick on. Minecraft plays 0.5 to 2 and holds anything else to that. */
+        void setPitch(float pitch);
+
+        /** Moves it, for one played at a place rather than following its body. */
+        void setPosition(double x, double y, double z);
     }
 }

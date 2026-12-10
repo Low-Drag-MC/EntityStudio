@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.client.notify;
+package com.lowdragmc.entitystudio.runtime.audio;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -16,7 +16,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The sound row — a search over the registered sounds and a Play button, the way Photon's audio track chooses its
- * ({@code AudioTrackEditor}). Shared by the Play Sound notify and a cue's sounds.
+ * ({@code AudioTrackEditor}). Shared by the Play Sound notify, a cue's sounds and {@link AudioComponent}; common code,
+ * as that component is, and only built where there is an Inspector.
  */
 public final class SoundPickers {
 

@@ -53,8 +53,11 @@ import org.joml.Vector3fc;
  * <p>Each tick the mover first reads the body as the last steps left it ({@link #pull}) and puts the entity there, then
  * the modes run, then the level steps. Velocities are relative to the point it stands on, and it turns with what it
  * stands on, as UE's ground constraint has it. The mover keeps no movement base of its own: the joints carry the body.
+ *
+ * <p>A character's, upright: the physics target a mover gets unless it gives its own
+ * ({@link MovementComponent#createPhysicsTarget}).
  */
-public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysics.TickListener {
+public final class PhysicsMovementTarget extends PhysicsBodyTarget implements LevelPhysics.TickListener {
 
     /** m/s² of drive across the ground at least: UE's walking executor's 2000 N on its 100 kg character. */
     private static final float GROUND_ACCELERATION = 20;
@@ -164,7 +167,7 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      * What a frame starts from that the bodies do not hold (on the ground or thrown off it, what it stood on and how
      * that was turned), for a client running its frames again (doc 61 §3.9). The bodies' own state is the rewind's.
      */
-    public static final class Memo {
+    public static final class Memo implements PhysicsBodyTarget.Memo {
         private boolean grounded, airborne;
 
         @Nullable
@@ -327,33 +330,17 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
     }
 
-    /**
-     * Whether {@code entity} is moved as a body of its level's physics, which its proxy is left out for. On a client,
-     * another's character as well: its body is the server's, synced here.
-     */
-    public static boolean movesInThePhysics(Entity entity) {
-        MovementComponent mover = DrivenEntities.drivingMover(entity);
-        if (mover == null) {
-            return false;
-        }
-        if (mover.target() instanceof PhysicsMovementTarget physical && physical.isFor(entity)) {
-            return true;
-        }
-        return entity.level().isClientSide
-                && mover.role() == MovementRole.SIMULATED
-                && mover.isPhysicsBackend()
-                && mover.ownsTarget();
-    }
-
+    @Override
     public Body body() {
         return body;
     }
 
+    @Override
     public Entity entity() {
         return entity;
     }
 
-    /** Whether this still moves {@code entity}: its bodies alive, in the physics of the level the entity is in. */
+    @Override
     public boolean isFor(Entity entity) {
         return !destroyed
                 && entity == this.entity
@@ -377,9 +364,17 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         }
     }
 
+    @Override
+    protected void letGo() {
+        standOnTheGround();
+    }
+
     /** See {@link #pulledTo}. */
-    Memo pulledTo() {
-        return pulledTo;
+    @Override
+    protected PhysicsBodyTarget.Memo remember(@Nullable PhysicsBodyTarget.Memo into) {
+        Memo memo = into instanceof Memo own ? own : new Memo();
+        memo.copyFrom(pulledTo);
+        return memo;
     }
 
     /**
@@ -388,7 +383,9 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      * for a move by something else. That pull reads again what the frame's own read: on a ground turned meanwhile, only
      * the turn since.
      */
-    void rewind(Memo memo) {
+    @Override
+    protected void rewind(PhysicsBodyTarget.Memo remembered) {
+        Memo memo = (Memo) remembered;
         grounded = memo.grounded;
         airborne = memo.airborne;
         turnedWith = memo.turnedWith;
@@ -405,20 +402,18 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /** The entity put where it is, not moved by something else: the body stays the truth of where it is. */
-    void keepTheBody() {
+    @Override
+    protected void keepTheBody() {
         placed.set(entity.getX(), entity.getY(), entity.getZ());
     }
 
-    /** The physics tick the frame being run now goes into: the steps after it. */
-    long nextTick() {
-        return physics.ticks() + 1;
-    }
-
-    LevelPhysics physics() {
+    @Override
+    public LevelPhysics physics() {
         return physics;
     }
 
     /** Its bodies gone, and the joints with them. */
+    @Override
     public void destroy() {
         if (destroyed) {
             return;
@@ -455,7 +450,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
     }
 
     /** This tick's steps leave it where it is, as for an entity that did not tick: the world round it has not arrived. */
-    void holdStill() {
+    @Override
+    protected void holdStill() {
         heldStill = true;
     }
 
@@ -473,7 +469,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      *
      * @param turnsWithGround whether the facing turns with what it stands on: the mover's Ignore Base Rotation, off
      */
-    void pull(MoveState state, boolean turnsWithGround) {
+    @Override
+    protected void pull(MoveState state, boolean turnsWithGround) {
         if (!isValid()) {
             return;
         }
@@ -778,7 +775,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      *
      * @param groundMode whether the mode the frame ended in is one on the ground ({@code mover.is_on_ground})
      */
-    void drive(MoveState state, boolean groundMode) {
+    @Override
+    protected void drive(MoveState state, boolean groundMode) {
         if (!isValid()) {
             return;
         }
@@ -872,7 +870,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
      * much, m/s, as any body in the physics is shoved, and up past {@link #LIFT_OFF_SPEED} off the ground. The drive then
      * meets it with its limited force.
      */
-    void push(float vx, float vy, float vz) {
+    @Override
+    protected void push(float vx, float vy, float vz) {
         if (!isValid()) {
             return;
         }

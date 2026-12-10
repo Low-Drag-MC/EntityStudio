@@ -2,10 +2,10 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
-import com.lowdragmc.entitystudio.client.notify.SoundPickers;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
+import com.lowdragmc.entitystudio.runtime.audio.SoundPickers;
 import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.CueSound;

@@ -330,7 +330,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * prefab onto somebody else's entity is ours, so the rule is written down instead of structural.
      */
     public void setTarget(@Nullable IMovementTarget target, boolean owned) {
-        if (this.target instanceof PhysicsMovementTarget physical && physical != target) {
+        if (this.target instanceof PhysicsBodyTarget physical && physical != target) {
             endPhysics(physical); // its body would go on walking at its last ask, for good
         }
         this.target = target;
@@ -1711,7 +1711,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (entity == null || !(backend instanceof ReplayBackend replay)) {
             return;
         }
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             // its frames are run again with the physics, from the tick the late one went into (doc 61 §3.9)
             long from = replay.physicsTickOf(earliestLate);
             if (from != Long.MIN_VALUE) {
@@ -2998,7 +2998,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (entity != null && IESEntity.of(entity).esBodyFrame() == this) {
             IESEntity.of(entity).esSetBodyFrame(null);
         }
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             endPhysics(physical);
             // the entity's own again, as it was before the body was made
             target = new EntityMovementTarget(physical.entity());
@@ -3874,7 +3874,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         while ((state = receivedFrameStates.poll()) != null) {
             if (entity != null
                     && backend instanceof ReplayBackend replay
-                    && target instanceof PhysicsMovementTarget physical
+                    && target instanceof PhysicsBodyTarget physical
                     && state.into(frameStateSnapshot, this, entity)) {
                 replay.serverStateAfter(physical, state.seq(), frameStateSnapshot);
             }
@@ -3904,7 +3904,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 || correction.teleport() // the place may agree and the velocity not: a teleport stops the body
                 || entity == null
                 || !(backend instanceof ReplayBackend replay)
-                || target instanceof PhysicsMovementTarget) {
+                || target instanceof PhysicsBodyTarget) {
             return; // a physics character's is the server's state for a frame, kept as its frame states are
         }
         MoveState own;
@@ -3918,7 +3918,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             }
             own = next.state();
         }
-        if (!correction.into(correctionSnapshot, this, entity) || !endedAlike(own, correctionSnapshot.state())) {
+        if (!correction.into(correctionSnapshot, this, entity)
+                || !endedAlike(MoveEnd.of(own), MoveEnd.of(correctionSnapshot.state()))) {
             return;
         }
         pendingCorrection = null;
@@ -3926,26 +3927,25 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         scheduled.ranThrough(correction.seq());
     }
 
-    /** {@link #dropCorrectionAlreadyAgreedWith}'s comparison: the server's, on two states. */
-    private static boolean endedAlike(MoveState own, MoveState server) {
-        if (!own.modeId.equals(server.modeId) || MoveBatch.modifiersOf(own) != MoveBatch.modifiersOf(server)) {
-            return false;
-        }
-        double dx, dy, dz;
-        if (own.hasMovementBase()
-                && server.hasMovementBase()
-                && own.movementBaseKind() == server.movementBaseKind()
-                && own.movementBaseKey() == server.movementBaseKey()
-                && own.movementBasePart() == server.movementBasePart()) {
-            dx = own.relativeX() - server.relativeX();
-            dy = own.relativeY() - server.relativeY();
-            dz = own.relativeZ() - server.relativeZ();
-        } else {
-            dx = own.locationX() - server.locationX();
-            dy = own.locationY() - server.locationY();
-            dz = own.locationZ() - server.locationZ();
-        }
-        return dx * dx + dy * dy + dz * dz <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE;
+    /**
+     * Whether where the client ended a move and where the server ended it are the same — Unreal's
+     * {@code FMoverSyncState::ShouldReconcile}. Asked by the server of the client's claim, to decide whether to send a
+     * correction, and by the client of a correction before it takes it: one answer for both, so a mover that compares
+     * more of its own overrides this alone and both ends compare the same.
+     *
+     * <p>By default the position (within {@link MoveCorrection#POSITION_TOLERANCE}), the mode and which modifiers are
+     * on the body. The last two do not show in the position until they have moved it wrongly, or ever for a modifier
+     * that only slows a turn, so the client would predict a body the server is not running. A body whose heading can be
+     * off while it is still in the right place (a car) adds its yaw.
+     *
+     * <p>Not asked for a body moved in the physics: its state goes to its client every frame and the client runs its
+     * frames again where its body is off (doc 61).
+     */
+    protected boolean endedAlike(MoveEnd client, MoveEnd server) {
+        return client.mode().equals(server.mode())
+                && client.modifiers() == server.modifiers()
+                && client.distanceSquared(server)
+                        <= MoveCorrection.POSITION_TOLERANCE * MoveCorrection.POSITION_TOLERANCE;
     }
 
     /**
@@ -3973,7 +3973,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         // what the server ran by the move it names is in its state — see ScheduledMovementQueue.ranThrough
         scheduled.ranThrough(correction.seq());
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             // put in where the physics runs again from, before this frame (doc 61)
             long from = replay.correctPhysicsAfter(this, entity, physical, correction.seq(), correctionSnapshot);
             if (from != Long.MIN_VALUE) {
@@ -4157,7 +4157,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 && ownsTarget
                 && !entity.isPassenger()
                 && (predicting || !entity.level().isClientSide);
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             if (wanted && physical.isFor(entity)) {
                 if (predicting && (physicsPrediction == null || !physicsPrediction.isFor(physical))) {
                     predictWith(physical);
@@ -4170,7 +4170,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             endPhysics(physical);
             target = new EntityMovementTarget(entity);
         } else if (wanted && target instanceof EntityMovementTarget) {
-            PhysicsMovementTarget physical = PhysicsMovementTarget.create(entity);
+            PhysicsBodyTarget physical = createPhysicsTarget(entity);
             if (physical != null) {
                 target = physical;
                 if (predicting) {
@@ -4180,31 +4180,52 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
     }
 
+    /**
+     * The body this mover moves on the physics backend, made when the backend is switched on and the body is this
+     * mover's to move; null to stay off it for now (no physics in this level, a box too small), asked again next tick.
+     * A character's capsule by default: a mover whose body is something else (a car, free to turn over) gives its own,
+     * named {@link #physicsBodyName}.
+     */
+    @Nullable
+    protected PhysicsBodyTarget createPhysicsTarget(Entity entity) {
+        return PhysicsMovementTarget.create(entity);
+    }
+
+    /**
+     * What the body {@link #createPhysicsTarget} makes is named. With its entity's tag, how a client tells that body
+     * from the others synced to it: its own is predicted, another's mover's is only followed (doc 61 §3.9), the rest are
+     * simulated round it. So a mover that names its body otherwise says so here, on every side, whether or not it made
+     * one there.
+     */
+    public String physicsBodyName() {
+        return PhysicsMovementTarget.BODY_NAME;
+    }
+
     /** The copy predicting a physics character's body, on its client; null otherwise. */
     @Nullable
     private PhysicsPrediction physicsPrediction;
 
-    private void predictWith(PhysicsMovementTarget physical) {
+    private void predictWith(PhysicsBodyTarget physical) {
         if (physicsPrediction != null) {
             physicsPrediction.close();
         }
         physicsPrediction = new PhysicsPrediction(this, physical);
     }
 
-    /** A physics target done with: the client's prediction of it ended, the feet on the blocks, its bodies gone. */
-    private void endPhysics(PhysicsMovementTarget physical) {
+    /** A physics target done with: the client's prediction of it ended, the entity let go of, its bodies gone. */
+    private void endPhysics(PhysicsBodyTarget physical) {
         if (physicsPrediction != null) {
             physicsPrediction.close();
             physicsPrediction = null;
         }
         if (physical.isFor(physical.entity())) {
-            physical.standOnTheGround();
+            physical.letGo();
         }
         physical.destroy();
     }
 
     /** The body as the last steps left it, the shoves since in it: what a physics character's frame starts from. */
-    void pullPhysics(PhysicsMovementTarget physical) {
+    void pullPhysics(PhysicsBodyTarget physical) {
         var character = settings.characterMovement();
         physical.pull(state, character == null || !character.ignoreBaseRotation);
     }
@@ -4266,7 +4287,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         if (role == MovementRole.AUTONOMOUS && MovementHolds.isHeld(entity)) {
             // the world around it has not arrived: held still, nothing predicted or asked — a body in the physics too
-            if (target instanceof PhysicsMovementTarget physical) {
+            if (target instanceof PhysicsBodyTarget physical) {
                 physical.holdStill();
             }
             return;
@@ -4275,7 +4296,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         double wasY = entity.getY();
         double wasZ = entity.getZ();
         absorbExternalPush(entity);
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             pullPhysics(physical); // doc 61
         }
         backend.tick(this, entity);
@@ -4384,7 +4405,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * What the body is to the level's rigid bodies ({@link RigidBodyInteraction}): walls to it, as to Unreal's Mover
      * (the default); pushed by its body's shape, as a vanilla entity is; or itself a rigid body — the physics backend,
-     * Unreal's ChaosMover (doc 61), driven by its modes through a {@link PhysicsMovementTarget}, its client predicting
+     * Unreal's ChaosMover (doc 61), driven by its modes through a {@link PhysicsBodyTarget}, its client predicting
      * it and running its frames again with the physics where the server disagrees ({@link PhysicsPrediction}).
      */
     @Configurable(name = "es.movement.rigid_bodies", tips = "es.movement.rigid_bodies.tips")
@@ -4403,9 +4424,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return rigidBodies == RigidBodyInteraction.PHYSICS;
     }
 
-    /** Whether the body is a rigid body the physics moves now: the backend on, and not kept off it (a seat). */
+    /** Whether the body is a rigid body the physics moves now: the backend on, and not kept off it (riding). */
     public boolean movesInThePhysics() {
-        return target instanceof PhysicsMovementTarget;
+        return target instanceof PhysicsBodyTarget;
     }
 
     /**
@@ -4512,7 +4533,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     (float) now.z);
             return;
         }
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             // a body in the physics is shoved as one (doc 61): into its velocity, which its drive then meets
             MoveDebug.push(
                     this,
@@ -6214,7 +6235,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (!env.groundLoaded) {
             // the world under it has not arrived (MoveEnv.groundLoaded): nothing runs, on every copy by its own world,
             // a replay's included, so the body is not simulated into the empty world
-            if (executor instanceof PhysicsMovementTarget physical) {
+            if (executor instanceof PhysicsBodyTarget physical) {
                 physical.holdStill();
             }
             return;
@@ -6278,7 +6299,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             }
             looks.stepOnTheFloor(moving, env.up);
         }
-        if (executor instanceof PhysicsMovementTarget physical) {
+        if (executor instanceof PhysicsBodyTarget physical) {
             // the frame's end drives the body (doc 61)
             physical.drive(state, isGroundedMode(state.modeId));
         }
@@ -6434,7 +6455,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (entity == null) {
             return;
         }
-        if (target instanceof PhysicsMovementTarget) {
+        if (target instanceof PhysicsBodyTarget) {
             // the joints carry it: what it stands on moves it in the physics, not as a base of this mover's (doc 61)
             state.setMovementBase(null);
             leftAt(entity);
@@ -6894,7 +6915,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (target instanceof EntityMovementTarget entityTarget) {
             return entityTarget.entity();
         }
-        if (target instanceof PhysicsMovementTarget physical) {
+        if (target instanceof PhysicsBodyTarget physical) {
             return physical.entity();
         }
         return super.hostEntity();

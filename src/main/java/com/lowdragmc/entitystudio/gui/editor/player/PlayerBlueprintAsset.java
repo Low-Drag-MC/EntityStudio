@@ -58,7 +58,7 @@ import org.joml.Vector2f;
  *
  * <ol>
  *   <li>The body: a Blend Poses by Int over {@link BaseState}, each a clip or a blend space; standing, moving,
- *       sneaking, jumping and turning on the spot each through its own layer ({@link PlayerAnimLayers}).
+ *       sneaking, jumping, turning on the spot and riding each through its own layer ({@link PlayerAnimLayers}).
  *   <li>The montage slot {@value #SLOT}.
  *   <li>The hands: a Layered Blend per Bone with three layers (upper body from the spine, right arm, left arm), each a
  *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight; an arm holding something
@@ -232,6 +232,7 @@ public final class PlayerBlueprintAsset {
         stateLayer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> clip(model, "jump_land", false, null, 1.4f, 0f));
         stateLayer(blueprint, PlayerAnimLayers.TURN, model -> turning(model, PlayerBlendSpaces.TURN, 0f));
         stateLayer(blueprint, PlayerAnimLayers.SNEAK_TURN, model -> turning(model, PlayerBlendSpaces.SNEAK_TURN, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.RIDE, model -> clip(model, "ride", true, null, 1f, 0f));
         for (String name : PlayerAnimLayers.ALL) {
             if (PlayerAnimLayers.takesInPose(name)) {
                 stateLayer(blueprint, name, model -> require(model, LayerInputPoseEditorNode.class));
@@ -341,7 +342,7 @@ public final class PlayerBlueprintAsset {
                         case CLIMB_IDLE -> clip(model, "climb_idle", true, null, 1f, y);
                         case GLIDE -> clip(model, "glide", true, null, 1f, y);
                         case RIPTIDE -> clip(model, "riptide", true, null, 1f, y);
-                        case RIDE -> clip(model, "ride", true, null, 1f, y);
+                        case RIDE -> call(model, PlayerAnimLayers.RIDE, null, PLAYER_X, y);
                         case ROW -> clip(model, "row", true, VanillaPlayerAnimUpdate.RATE, 1f, y);
                         case SLEEP -> clip(model, "sleep", true, null, 1f, y);
                         case DEATH -> clip(model, "death", false, null, 1f, y);

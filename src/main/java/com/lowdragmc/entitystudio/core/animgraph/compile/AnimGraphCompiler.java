@@ -780,8 +780,12 @@ public final class AnimGraphCompiler {
                                 node.stringOption("rootBoneToCopy", ""),
                                 nextStateSlot());
                     default -> {
-                        report.error(node.id(), "not a pose node: " + node.typeId());
-                        yield new BindPoseNode();
+                        PoseNodeCompiler added = PoseNodeCompilers.get(node.typeId());
+                        if (added == null) {
+                            report.error(node.id(), "not a pose node: " + node.typeId());
+                            yield new BindPoseNode();
+                        }
+                        yield compileAdded(added, index, node, visited, building);
                     }
                 };
         building.remove(node.id());
@@ -789,6 +793,65 @@ public final class AnimGraphCompiler {
         // passes through — so one call here covers the whole document
         registerDebugNode(node.id(), result);
         return result;
+    }
+
+    /**
+     * A pose node another mod added ({@link PoseNodeCompilers}), handed what ES's own nodes are compiled with. A
+     * compiler that throws fails this blueprint's compile with what it threw, not the load of everything after it.
+     */
+    private AnimNode compileAdded(
+            PoseNodeCompiler added, GraphIndex index, IRNode node, Set<UUID> visited, Set<UUID> building) {
+        PoseNodeCompiler.Context context = new PoseNodeCompiler.Context() {
+            @Override
+            public IRNode node() {
+                return node;
+            }
+
+            @Override
+            public AnimNode poseInput(String port) {
+                return AnimGraphCompiler.this.poseInput(index, node, port, visited, building, true);
+            }
+
+            @Override
+            public ValuePin valuePin(String port, float fallback) {
+                return AnimGraphCompiler.this.valuePin(index, node, port, fallback, visited);
+            }
+
+            @Override
+            public VectorPin vectorPin(String port, float x, float y, float z) {
+                return AnimGraphCompiler.this.vectorPin(index, node, port, x, y, z, visited);
+            }
+
+            @Override
+            public SkeletalControlNode.Links skeletalControlLinks() {
+                return AnimGraphCompiler.this.skeletalControlLinks(index, node, visited, building);
+            }
+
+            @Override
+            public int nextStateSlot() {
+                return AnimGraphCompiler.this.nextStateSlot();
+            }
+
+            @Override
+            public void error(String text) {
+                report.error(node.id(), text);
+            }
+
+            @Override
+            public void warning(String text) {
+                report.warning(node.id(), text);
+            }
+        };
+        try {
+            AnimNode compiled = added.compile(context);
+            if (compiled != null) {
+                return compiled;
+            }
+            report.error(node.id(), node.typeId() + " compiled to nothing");
+        } catch (RuntimeException e) {
+            report.error(node.id(), node.typeId() + " failed to compile: " + e);
+        }
+        return new BindPoseNode();
     }
 
     /**

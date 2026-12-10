@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -81,6 +82,15 @@ public record CueSound(
             return null;
         }
         Vec3 place = spawn.place();
-        return playback.play(spawn.anchor(), sound, volume, pitch, bone, place, attached && place == null, looping);
+        return playback.play(
+                spawn.anchor(),
+                sound,
+                SoundSource.NEUTRAL,
+                volume,
+                pitch,
+                bone,
+                place,
+                attached && place == null,
+                looping);
     }
 }

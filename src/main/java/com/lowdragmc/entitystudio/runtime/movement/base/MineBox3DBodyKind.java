@@ -12,7 +12,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
-import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
 import com.lowdragmc.entitystudio.runtime.movement.ServerPrediction;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -122,12 +122,13 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             return owner == null || ESEntityRuntime.of(owner) == null ? null : canBeBaseForCharacter(owner);
         });
         // a body the physics moves is its own body there: no proxy besides (doc 61 §3.6)
-        EntityShapes.exclude(PhysicsMovementTarget::movesInThePhysics);
-        // which of a physics character's frames each server tick ran, for its client to hold the bodies against (§3.9)
+        EntityShapes.exclude(PhysicsBodyTarget::movesInThePhysics);
+        // which of the frames of the body a player steers each server tick ran — their character's, or the car they
+        // drive — for their client to hold the bodies against (§3.9)
         SyncedBodies.setPrediction(new SyncedBodies.Prediction() {
             @Override
             public int frameOf(ServerPlayer player) {
-                var mover = DrivenEntities.drivingMover(player);
+                var mover = DrivenEntities.steeredMover(player);
                 ServerPrediction prediction = mover == null ? null : mover.peekPrediction();
                 int frame = prediction == null
                         ? ServerPrediction.NONE_HEARD
@@ -137,16 +138,15 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
 
             @Override
             public Vec3 centreOf(ServerPlayer player) {
-                return player.position();
+                Entity steered = DrivenEntities.steeredBody(player);
+                return steered == null ? player.position() : steered.position();
             }
 
             @Nullable
             @Override
             public Body ownBodyOf(ServerPlayer player) {
-                var mover = DrivenEntities.drivingMover(player);
-                return mover != null && mover.target() instanceof PhysicsMovementTarget physical
-                        ? physical.body()
-                        : null;
+                var mover = DrivenEntities.steeredMover(player);
+                return mover != null && mover.target() instanceof PhysicsBodyTarget physical ? physical.body() : null;
             }
         });
         // the client's own body predicted into the bodies before they arrive falls through them

@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.movement.MoveCorrection;
 import com.lowdragmc.entitystudio.runtime.movement.MoveSnapshot;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
@@ -88,7 +89,7 @@ public final class PhysicsBackendGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
                 .thenExecute(() -> {
-                    helper.assertTrue(PhysicsMovementTarget.movesInThePhysics(walker), "a body of the physics");
+                    helper.assertTrue(PhysicsBodyTarget.movesInThePhysics(walker), "a body of the physics");
                     helper.assertTrue(EntityShapes.isExcluded(walker), "with no proxy besides");
                     walking[0] = true;
                 })
@@ -593,7 +594,7 @@ public final class PhysicsBackendGameTest {
         MoverPrefabs.give(tiny, mover -> mover.setRigidBodies(RigidBodyInteraction.PHYSICS));
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertTrue(
-                        grown.tickCount > 5 && PhysicsMovementTarget.movesInThePhysics(grown) && grown.onGround(),
+                        grown.tickCount > 5 && PhysicsBodyTarget.movesInThePhysics(grown) && grown.onGround(),
                         "the pig a body, standing"))
                 .thenIdle(10)
                 .thenExecute(() -> {
@@ -601,7 +602,7 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(
                             Math.abs(top - grown.getBbHeight()) < 0.05,
                             "its capsule as tall as its box: " + top + " of " + grown.getBbHeight());
-                    helper.assertTrue(!PhysicsMovementTarget.movesInThePhysics(tiny), "a box too small: no body");
+                    helper.assertTrue(!PhysicsBodyTarget.movesInThePhysics(tiny), "a box too small: no body");
                     scale(grown, 2);
                 })
                 .thenExecuteAfter(15, () -> {
