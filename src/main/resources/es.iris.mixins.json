@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.lowdragmc.entitystudio.client.render.iris.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ShadowRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

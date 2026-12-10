@@ -58,24 +58,36 @@ public final class VanillaDrawing {
     @Nullable
     private static Set<String> recorded;
 
+    /** The same, of what a shader pack's shadow pass drew: the shadows cast, not the picture. */
+    @Nullable
+    private static Set<String> recordedShadow;
+
     private VanillaDrawing() {}
 
     /** Starts recording afresh, or stops. Off outside a scenario: it is a string built per draw. */
     public static void recordDraws(boolean on) {
         recorded = on ? new LinkedHashSet<>() : null;
+        recordedShadow = on ? new LinkedHashSet<>() : null;
     }
 
-    /** What has been submitted since {@link #recordDraws} switched recording on; empty when off. */
+    /** What has been submitted to the picture since {@link #recordDraws} switched recording on; empty when off. */
     public static Set<String> recordedDraws() {
         return recorded == null ? Set.of() : Set.copyOf(recorded);
     }
 
+    /** What a shader pack's shadow pass has had submitted since {@link #recordDraws}; empty when off. */
+    public static Set<String> recordedShadowDraws() {
+        return recordedShadow == null ? Set.of() : Set.copyOf(recordedShadow);
+    }
+
     /**
-     * Not in a shader pack's shadow pass, which draws the body again, held items and all, for the shadow it casts: what
-     * is recorded is what was drawn into the picture.
+     * Where a draw is recorded, null while nothing records. A shader pack's shadow pass draws the body again, held items
+     * and all, for the shadow it casts: that goes apart, so what {@link #recordedDraws} holds was drawn into the
+     * picture.
      */
-    private static boolean recording() {
-        return recorded != null && !IrisCompat.isShadowPass();
+    @Nullable
+    private static Set<String> recording() {
+        return recorded == null ? null : IrisCompat.isShadowPass() ? recordedShadow : recorded;
     }
 
     /**
@@ -130,8 +142,9 @@ public final class VanillaDrawing {
                         (host == null ? 0 : host.getId()) + displayContext.ordinal());
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recording()) {
-            recorded.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount() + " @"
+        Set<String> recording = recording();
+        if (recording != null) {
+            recording.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount() + " @"
                     + displayContext.getSerializedName());
         }
     }
@@ -191,8 +204,9 @@ public final class VanillaDrawing {
         }
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recording()) {
-            recorded.add("item " + BuiltInRegistries.ITEM.getKey(item) + " x" + stack.getCount() + " @worn_on_head");
+        Set<String> recording = recording();
+        if (recording != null) {
+            recording.add("item " + BuiltInRegistries.ITEM.getKey(item) + " x" + stack.getCount() + " @worn_on_head");
         }
     }
 
@@ -235,8 +249,9 @@ public final class VanillaDrawing {
                         null);
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recording()) {
-            recorded.add("block " + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " " + state);
+        Set<String> recording = recording();
+        if (recording != null) {
+            recording.add("block " + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " " + state);
         }
     }
 }

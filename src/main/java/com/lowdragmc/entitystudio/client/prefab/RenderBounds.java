@@ -60,6 +60,12 @@ public final class RenderBounds {
     @Nullable
     private static Frustum culledBy;
 
+    /** The frustum a shader pack's shadow pass last culled entities by, and the frame it did. */
+    @Nullable
+    private static Frustum shadowFrustum;
+
+    private static int shadowFrustumFrame = Integer.MIN_VALUE;
+
     private RenderBounds() {}
 
     /** Drops every entity and component held: leaving the world must not keep the last frame's alive. */
@@ -71,6 +77,8 @@ public final class RenderBounds {
         FLAGS.clear();
         BEYOND.clear();
         forget();
+        shadowFrustum = null;
+        shadowFrustumFrame = Integer.MIN_VALUE;
     }
 
     /**
@@ -79,6 +87,12 @@ public final class RenderBounds {
      */
     @Nullable
     public static Boolean shouldRender(Entity entity, Frustum frustum, double camX, double camY, double camZ) {
+        if (IrisCompat.isShadowPass()) {
+            // a pack's shadow pass asks about every entity before it draws any: the frustum is kept for the pass, not
+            // with the entity last asked
+            shadowFrustum = frustum;
+            shadowFrustumFrame = ESFrameDriver.frame();
+        }
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return null;
         }
@@ -145,21 +159,43 @@ public final class RenderBounds {
     }
 
     /**
-     * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none in a shadow pass or for
-     * an entity vanilla never culls), and whether it is drawn past its distance, for its never-distance-culled
-     * renderers only.
+     * How an entity's renderers are culled as it is drawn: the frustum it was culled by (none for an entity vanilla
+     * never culls), and whether it is drawn past its distance, for its never-distance-culled renderers only.
      */
     public record Cull(@Nullable Frustum frustum, boolean beyondReach) {}
 
-    /** In the world as just culled; in a shadow pass by draw distances only; null elsewhere (an inventory doll). */
+    /**
+     * In the world as just culled; in a shader pack's shadow pass by the frustum the pack culls its entities by, so a
+     * renderer whose shadow cannot fall in view is not drawn into the map (Unreal culls a shadow's casters a primitive
+     * at a time, {@code GatherShadowPrimitives}); null elsewhere (an inventory doll).
+     */
     @Nullable
     public static Cull cullFor(Entity entity, boolean shadowPass) {
         if (shadowPass) {
-            // a shader pack may cull its shadow pass by its own frustum without asking vanilla's culling first
             cullingBox(entity);
-            return new Cull(null, BEYOND.contains(entity));
+            // as in the picture, vanilla's never-culled entity has no frustum for its renderers to be culled by
+            boolean prop = entity instanceof StudioEntity studio && !studio.hasBox();
+            return new Cull(entity.noCulling && !prop ? null : shadowFrustum(), BEYOND.contains(entity));
         }
         return culled == entity ? new Cull(culledBy, BEYOND.contains(entity)) : null;
+    }
+
+    /**
+     * The frustum this frame's shadow pass culls entities by, as Iris handed it to {@link #shouldRender}; null when it
+     * has asked about none this frame (a body it draws without asking, a pack drawing no entities), which is then
+     * culled by draw distances only.
+     */
+    @Nullable
+    private static Frustum shadowFrustum() {
+        return shadowFrustumFrame == ESFrameDriver.frame() ? shadowFrustum : null;
+    }
+
+    /**
+     * Whether a shader pack's shadow pass has asked about entities this frame: it ran, and got as far as drawing them.
+     * One cut short (a shadow distance of 0) asks about none.
+     */
+    public static boolean shadowPassReachedEntities() {
+        return shadowFrustum() != null;
     }
 
     public static void forget() {

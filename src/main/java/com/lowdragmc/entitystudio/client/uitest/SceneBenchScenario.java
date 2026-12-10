@@ -95,6 +95,7 @@ public class SceneBenchScenario implements UIScenario {
 
     private static final String PREFAB = "es.bench_scene_prefab";
     private static final String HOME = "es.bench_scene_home";
+    private static final String DAY_TIME = "es.bench_scene_day_time";
     private static final String FPS_LIMIT = "es.bench_scene_fps_limit";
     private static final String VSYNC = "es.bench_scene_vsync";
     private static final String LAST_SAMPLE = "es.bench_scene_last_sample";
@@ -149,6 +150,26 @@ public class SceneBenchScenario implements UIScenario {
         for (int pass = 1; pass <= 2; pass++) {
             measure(s, "level", pass);
         }
+        // standing in it at noon, looking across: half of it behind the camera, as walking through a level is. From
+        // above, all of it is in view and casts into view, and a pack's shadow pass has nothing to leave out
+        // (doc 79 §6.8)
+        s.server("stand in the middle of it at noon, looking across", sc -> {
+            Vec3 home = sc.get(HOME);
+            sc.put(DAY_TIME, sc.level().getDayTime());
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "time set 6000");
+            sc.player().connection.teleport(home.x, home.y + 5.4, home.z + 4, 0f, 10f);
+        });
+        s.settleMs(3000).step("let the view settle", ctx -> {});
+        for (int pass = 1; pass <= 2; pass++) {
+            measure(s, "standing", pass);
+        }
 
         s.check("the bench produced measurements", ctx -> {
             StudioProfiler.Sample sample = ctx.get(LAST_SAMPLE);
@@ -159,6 +180,12 @@ public class SceneBenchScenario implements UIScenario {
                 .getCommands()
                 .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(), "es clear"));
+        s.teardownServer("give the day its time back", sc -> {
+            Long time = sc.get(DAY_TIME);
+            if (time != null) {
+                sc.level().setDayTime(time);
+            }
+        });
         s.teardownServer("put the player back", sc -> {
             Vec3 home = sc.get(HOME);
             if (home != null) {

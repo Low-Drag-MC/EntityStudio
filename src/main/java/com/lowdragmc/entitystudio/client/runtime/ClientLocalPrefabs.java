@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -59,6 +60,54 @@ public final class ClientLocalPrefabs {
      * deformed with the rest of the frame.
      */
     public static void render(
+            PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera, @Nullable Frustum frustum) {
+        watchShadowPass();
+        draw(poseStack, bufferSource, camera, frustum);
+    }
+
+    /**
+     * A shader pack's shadow pass, from Iris's own ({@code ShadowRendererMixin}): the trees drawn again from the sun,
+     * as the entities were just before, when the pack draws entities into its shadow map at all — culled by the
+     * frustum it culls them by, and each renderer's Cast Shadow heard as on a body. Iris fires no event a mod can draw
+     * in there; it calls its one compatibility (Immersive Engineering's) by name from the same place.
+     *
+     * @param modelView the shadow's view, as the entities are handed it
+     * @param camera    where the entities are drawn from in that view
+     */
+    public static void renderShadow(PoseStack modelView, MultiBufferSource bufferSource, Vec3 camera, Frustum frustum) {
+        shadowFrame = ESFrameDriver.frame();
+        if (IrisCompat.shadowRendersEntities()) {
+            draw(modelView, bufferSource, camera, frustum);
+        }
+    }
+
+    /** Frames on end a shadow pass ran with trees standing and never reached them, before it is said. */
+    private static final int SHADOWLESS_FRAMES = 120;
+
+    /** The frame {@link #renderShadow} last ran in. */
+    private static int shadowFrame = Integer.MIN_VALUE;
+
+    private static int shadowlessFrames;
+
+    /**
+     * Says once, as what the pack is not given (the degradations), when a pack's shadow pass drew its entities and the
+     * trees were not with them: Iris changed where they are drawn from, and its hook was let go without failing the
+     * game. A pass cut short before the entities (a shadow distance of 0) is not that.
+     */
+    private static void watchShadowPass() {
+        if (shadowFrame == ESFrameDriver.frame()
+                || !RenderBounds.shadowPassReachedEntities()
+                || LocalPrefabs.in(Minecraft.getInstance().level).isEmpty()) {
+            shadowlessFrames = 0;
+        } else if (++shadowlessFrames == SHADOWLESS_FRAMES) {
+            IrisCompat.degrade(
+                    "placed_prefab_shadows",
+                    "prefabs standing in the level with no entity cast no shadow: Iris's shadow pass never reached "
+                            + "ShadowRendererMixin (did its renderShadows change?)");
+        }
+    }
+
+    private static void draw(
             PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera, @Nullable Frustum frustum) {
         Level level = Minecraft.getInstance().level;
         for (PrefabInstance instance : LocalPrefabs.in(level)) {

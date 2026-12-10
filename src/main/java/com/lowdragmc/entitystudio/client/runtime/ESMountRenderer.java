@@ -224,8 +224,9 @@ public final class ESMountRenderer {
         // settings say which of them that draws
         PerspectivePass pass = FirstPersonBody.passFor(entity);
         // in the world a renderer out of view or out of its draw distances is skipped, in a shader pack's shadow pass
-        // one out of its draw distances — the same world, seen from the sun. Not in the hands' pass: it is drawn at a
-        // field of view of its own, which the level's frustum says nothing about, and it is only one body.
+        // one whose shadow cannot fall in view or out of its draw distances — the same world, seen from the sun. Not
+        // in the hands' pass: it is drawn at a field of view of its own, which the level's frustum says nothing about,
+        // and it is only one body.
         RenderBounds.Cull cull = pass == PerspectivePass.FIRST_PERSON_LAYER
                 ? null
                 : RenderBounds.cullFor(entity, IrisCompat.isShadowPass());

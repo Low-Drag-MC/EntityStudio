@@ -15,6 +15,11 @@ logoFile = "logo.png"
 [[mixins]]
 config = "${mod_id}.mixins.json"
 
+# the prefabs standing in the level with no entity, into a shader pack's shadow map (doc 79 §6.8)
+[[mixins]]
+config = "${mod_id}.iris.mixins.json"
+requiredMods = ["iris"]
+
 [[dependencies."${mod_id}"]]
 modId = "neoforge"
 type = "required"
