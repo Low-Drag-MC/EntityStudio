@@ -1068,6 +1068,37 @@ public final class EsFixtures {
         return writePrefab("Prop", root);
     }
 
+    /** Where the scenario stashes the two-mesh prefab it wrote. */
+    public static final String MESH_PAIR_PREFAB = "es.mesh_pair_prefab";
+
+    /**
+     * <b>Two different meshes in one material</b>: a cube 3 to one side and a pyramid 3 to the other, a five-block gap
+     * between them. Different vertex and index counts on purpose: a draw that took both with one mesh's indices would
+     * not come out as either.
+     */
+    public static ResourceLocation createMeshPairPrefab() {
+        String material = CharacterExample.writeAsset(
+                MaterialResource.INSTANCE, "MeshPairMaterial", MaterialData.defaultMaterial("MeshPairMaterial"));
+        ESObject root = new ESObject("MeshPair");
+        root.addChild(meshPairPart(
+                "Cube", -3f, CharacterExample.writeAsset(MeshResource.INSTANCE, "MeshPairCube", propCube()), material));
+        root.addChild(meshPairPart(
+                "Pyramid",
+                3f,
+                CharacterExample.writeAsset(MeshResource.INSTANCE, "MeshPairPyramid", propPyramid()),
+                material));
+        return writePrefab("MeshPair", root);
+    }
+
+    private static ESObject meshPairPart(String name, float x, String mesh, String material) {
+        ESObject part = new ESObject(name);
+        part.transform().localPosition().set(x, 0, 0);
+        var renderer = part.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        return part;
+    }
+
     /**
      * <b>A breastplate in the built-in chest armor material</b> — vanilla's chestplate geometry
      * ({@link #breastplateMesh()}), worn by whoever carries the prefab (doc 48 §5.6).
@@ -1323,6 +1354,62 @@ public final class EsFixtures {
             indices[i + 5] = base;
         }
         return new Mesh("PropCube", new String[0], new Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, positions, normals, uv0, null, null, null, indices)
+        });
+    }
+
+    /** A unit square pyramid at the origin, apex up: 16 vertices and 18 indices against the cube's 24 and 36. */
+    static Mesh propPyramid() {
+        float[] positions = new float[16 * 3];
+        float[] normals = new float[16 * 3];
+        float[] uv0 = new float[16 * 2];
+        int[] indices = new int[18];
+        Vector3f up = new Vector3f(0, 1, 0);
+        Vector3f apex = new Vector3f(0, 0.5f, 0);
+        float[][] sides = {{0, 0, 1}, {1, 0, 0}, {0, 0, -1}, {-1, 0, 0}};
+        for (int f = 0; f < 4; f++) {
+            Vector3f out = new Vector3f(sides[f][0], sides[f][1], sides[f][2]);
+            Vector3f right = up.cross(out, new Vector3f());
+            // left to right along the outside, then the apex: counter-clockwise seen from outside
+            Vector3f left = new Vector3f(out)
+                    .mul(0.5f)
+                    .sub(new Vector3f(right).mul(0.5f))
+                    .add(0, -0.5f, 0);
+            Vector3f rightCorner = new Vector3f(out)
+                    .mul(0.5f)
+                    .add(new Vector3f(right).mul(0.5f))
+                    .add(0, -0.5f, 0);
+            Vector3f normal = new Vector3f(rightCorner)
+                    .sub(left)
+                    .cross(new Vector3f(apex).sub(left))
+                    .normalize();
+            Vector3f[] corners = {left, rightCorner, apex};
+            for (int c = 0; c < 3; c++) {
+                int v = f * 3 + c;
+                positions[v * 3] = corners[c].x;
+                positions[v * 3 + 1] = corners[c].y;
+                positions[v * 3 + 2] = corners[c].z;
+                normals[v * 3] = normal.x;
+                normals[v * 3 + 1] = normal.y;
+                normals[v * 3 + 2] = normal.z;
+                uv0[v * 2] = c == 2 ? 0.5f : c;
+                uv0[v * 2 + 1] = c == 2 ? 1f : 0f;
+                indices[v] = v;
+            }
+        }
+        float[][] base = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
+        for (int c = 0; c < 4; c++) {
+            int v = 12 + c;
+            positions[v * 3] = base[c][0];
+            positions[v * 3 + 1] = -0.5f;
+            positions[v * 3 + 2] = base[c][1];
+            normals[v * 3 + 1] = -1f;
+            uv0[v * 2] = base[c][0] + 0.5f;
+            uv0[v * 2 + 1] = base[c][1] + 0.5f;
+        }
+        int[] baseIndices = {12, 13, 14, 14, 15, 12};
+        System.arraycopy(baseIndices, 0, indices, 12, 6);
+        return new Mesh("PropPyramid", new String[0], new Matrix4f[0], new SubMesh[] {
             new SubMesh(0, positions, normals, uv0, null, null, null, indices)
         });
     }

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -30,6 +31,10 @@ import org.lwjgl.opengl.GL42;
  * <p>A batched draw cannot read the mesh's own streams: its base vertex moves every attribute to the subject's
  * stretch, the static ones too. So the static ones are copied there, once per stretch, which is the copy vanilla makes
  * of a model's every vertex every frame.
+ *
+ * <p>Beside them, once per mesh rather than per subject, the mesh's indices and its geometry as authored: a draw binds
+ * one element buffer and a dispatch one input buffer, so subjects of different meshes share a draw or a dispatch only
+ * when their meshes' are in the same buffer.
  *
  * <p>Held per subject across frames and let go once unasked for, as {@link DeformPool} holds its slots, and grown the
  * same way, within the same budget of bytes.
@@ -54,16 +59,92 @@ final class IrisPosedPool implements AutoCloseable {
         private final int offset;
         private final int vertices;
         private final MeshRenderData copiedFrom;
+        private final MeshShare shared;
         private long usedInFrame;
 
-        private Slot(int offset, int vertices, MeshRenderData copiedFrom) {
+        private Slot(int offset, int vertices, MeshRenderData copiedFrom, MeshShare shared) {
             this.offset = offset;
             this.vertices = vertices;
             this.copiedFrom = copiedFrom;
+            this.shared = shared;
         }
 
         int offset() {
             return offset;
+        }
+
+        int vertices() {
+            return vertices;
+        }
+
+        /** Where its mesh's indices start in {@link #indexBuffer}, in bytes. */
+        long indexByteBase() {
+            return (long) shared.indexOffset * Integer.BYTES;
+        }
+
+        /** Where its mesh's own geometry starts in {@link #sourceBuffer}, in vertices. */
+        int sourceBase() {
+            return shared.sourceOffset;
+        }
+    }
+
+    /** One mesh's indices and geometry as authored, copied once and shared by every subject of that mesh. */
+    private static final class MeshShare {
+        final int indexOffset;
+        final int indexCount;
+        final int sourceOffset;
+        final int vertexCount;
+        int users;
+
+        MeshShare(int indexOffset, int indexCount, int sourceOffset, int vertexCount) {
+            this.indexOffset = indexOffset;
+            this.indexCount = indexCount;
+            this.sourceOffset = sourceOffset;
+            this.vertexCount = vertexCount;
+        }
+    }
+
+    /** One buffer of per-mesh stretches, grown as the subjects' are, within a quarter of their budget. */
+    private static final class Stretches {
+        final int stride;
+
+        @Nullable
+        ShaderSSBO buffer;
+
+        final DeformAllocator allocator = new DeformAllocator(0);
+
+        Stretches(int stride) {
+            this.stride = stride;
+        }
+
+        /** @return the stretch's start, or -1 when the budget is spent */
+        int allocate(int count) {
+            if (allocator.largestFree() < count) {
+                int budget = DeformPool.budgetBytes() / 4 / stride;
+                int wanted = Math.max(allocator.capacity() * 2, allocator.used() + count);
+                int capacity = Math.min(budget, Math.max(wanted, 64 * 1024));
+                if (capacity > allocator.capacity()) {
+                    buffer = grow(buffer, allocator.capacity(), capacity, stride);
+                    allocator.extend(capacity);
+                }
+            }
+            return allocator.allocate(count);
+        }
+
+        int id() {
+            return buffer == null ? 0 : buffer.id;
+        }
+
+        long bytes() {
+            return (long) allocator.capacity() * stride;
+        }
+
+        void close() {
+            if (buffer != null) {
+                buffer.close();
+                buffer = null;
+            }
+            allocator.reset(0);
         }
     }
 
@@ -79,8 +160,21 @@ final class IrisPosedPool implements AutoCloseable {
     @Nullable
     private ShaderSSBO extra;
 
+    /**
+     * Every pooled mesh's indices, so one multi-draw can take subjects of different meshes: the element buffer is the
+     * one thing a draw cannot change between its subjects.
+     */
+    private final Stretches indices = new Stretches(Integer.BYTES);
+
+    /**
+     * Every pooled mesh's geometry as authored, so one posing dispatch can take subjects of different meshes: the
+     * storage buffer it reads is the one thing a dispatch cannot change between them.
+     */
+    private final Stretches sources = new Stretches(MeshStreams.GEOMETRY_STRIDE);
+
     private final DeformAllocator allocator = new DeformAllocator(0);
     private final Map<Object, Slot> slots = new HashMap<>();
+    private final Map<MeshRenderData, MeshShare> shares = new IdentityHashMap<>();
     private long frameIndex;
     private boolean warnedFull;
 
@@ -105,28 +199,82 @@ final class IrisPosedPool implements AutoCloseable {
             return existing;
         }
         if (existing != null) {
-            allocator.free(existing.offset, existing.vertices);
+            free(existing);
             slots.remove(owner);
         }
+        // the subject's own stretch first: a subject turned away is turned away every pass, and asking for the mesh's
+        // share first would copy the mesh in and out again each time
         ensureCapacity(vertices);
         int offset = allocator.allocate(vertices);
-        if (offset < 0) {
+        MeshShare shared = offset < 0 ? null : shareOf(mesh);
+        if (shared == null) {
+            if (offset >= 0) {
+                allocator.free(offset, vertices);
+            }
             if (!warnedFull) {
                 warnedFull = true;
                 EntityStudio.LOGGER.info(
-                        "[studio] the shader pack's batch pool is full ({} of {} vertices used) — further subjects "
-                                + "are drawn one by one",
+                        "[studio] the shader pack's batch pool is full ({} of {} vertices, {} of {} indices, {} of {} "
+                                + "mesh vertices used) — further subjects are drawn one by one",
                         allocator.used(),
-                        allocator.capacity());
+                        allocator.capacity(),
+                        indices.allocator.used(),
+                        indices.allocator.capacity(),
+                        sources.allocator.used(),
+                        sources.allocator.capacity());
             }
             return null;
         }
         copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
         copy(compat.extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
-        Slot slot = new Slot(offset, vertices, mesh);
+        Slot slot = new Slot(offset, vertices, mesh, shared);
         slot.usedInFrame = frameIndex;
         slots.put(owner, slot);
         return slot;
+    }
+
+    /**
+     * The mesh's shared indices and geometry, copied in for its first subject; null when they do not fit. A morphed
+     * mesh, whose geometry is rewritten, never comes here: it is drawn one by one.
+     */
+    @Nullable
+    private MeshShare shareOf(MeshRenderData mesh) {
+        MeshShare shared = shares.get(mesh);
+        if (shared == null) {
+            int indexCount = mesh.streams().indexCount();
+            int vertexCount = mesh.streams().vertexCount();
+            if (indexCount <= 0) {
+                return null;
+            }
+            int indexOffset = indices.allocate(indexCount);
+            if (indexOffset < 0) {
+                return null;
+            }
+            int sourceOffset = sources.allocate(vertexCount);
+            if (sourceOffset < 0) {
+                indices.allocator.free(indexOffset, indexCount);
+                return null;
+            }
+            copy(mesh.indexBuffer(), indices.buffer, indexOffset, indexCount, Integer.BYTES);
+            copy(mesh.geometryBuffer(), sources.buffer, sourceOffset, vertexCount, MeshStreams.GEOMETRY_STRIDE);
+            shared = new MeshShare(indexOffset, indexCount, sourceOffset, vertexCount);
+            shares.put(mesh, shared);
+        }
+        shared.users++;
+        return shared;
+    }
+
+    private void release(MeshRenderData mesh, MeshShare shared) {
+        if (--shared.users == 0) {
+            indices.allocator.free(shared.indexOffset, shared.indexCount);
+            sources.allocator.free(shared.sourceOffset, shared.vertexCount);
+            shares.remove(mesh);
+        }
+    }
+
+    private void free(Slot slot) {
+        allocator.free(slot.offset, slot.vertices);
+        release(slot.copiedFrom, slot.shared);
     }
 
     private static void copy(int from, @Nullable ShaderSSBO to, int offset, int vertices, int stride) {
@@ -206,12 +354,20 @@ final class IrisPosedPool implements AutoCloseable {
         return extra == null ? 0 : extra.id;
     }
 
+    int indexBuffer() {
+        return indices.id();
+    }
+
+    int sourceBuffer() {
+        return sources.id();
+    }
+
     int generation() {
         return generation;
     }
 
     long bytes() {
-        return (long) allocator.capacity() * BYTES_PER_VERTEX;
+        return (long) allocator.capacity() * BYTES_PER_VERTEX + indices.bytes() + sources.bytes();
     }
 
     int slotCount() {
@@ -225,7 +381,7 @@ final class IrisPosedPool implements AutoCloseable {
         while (it.hasNext()) {
             Slot slot = it.next().getValue();
             if (frameIndex - slot.usedInFrame > KEEP_FRAMES) {
-                allocator.free(slot.offset, slot.vertices);
+                free(slot);
                 it.remove();
             }
         }
@@ -239,8 +395,11 @@ final class IrisPosedPool implements AutoCloseable {
             }
         }
         posed = frame = statics = extra = null;
+        indices.close();
+        sources.close();
         allocator.reset(0);
         slots.clear();
+        shares.clear();
         warnedFull = false;
         generation++;
     }

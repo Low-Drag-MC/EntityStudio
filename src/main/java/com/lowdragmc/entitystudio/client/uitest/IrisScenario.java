@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -18,6 +20,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
@@ -216,6 +221,69 @@ public class IrisScenario implements UIScenario {
         s.group(
                 "and the prop was actually on screen",
                 g -> g.check("the frame changed where it was", IrisScenario::visiblePixels));
+
+        // ----------------------------------------------------------------- two meshes, one material
+        //
+        // One draw takes both (IrisBatch groups by material, not by mesh), each subject reading its own mesh's indices
+        // and posed from its own mesh's geometry, both from shared pools. Counted; then the batched frame against the
+        // same pair drawn one by one (IrisDrawCall, each mesh's own buffers), which must look the same. ⚠️ Not "each
+        // side changed and the gap did not" alone: these two meshes drawn with each other's indices stay inside their
+        // own outlines (the reviewer's finding), so only a comparison with the right picture catches it.
+        s.step(
+                        "author two different meshes in one material",
+                        ctx -> ctx.put(EsFixtures.MESH_PAIR_PREFAB, EsFixtures.createMeshPairPrefab()))
+                .server("spawn them", sc -> {
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.MESH_PAIR_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .waitUntil("they reach the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .server("back off so both are in shot", sc -> {
+                    var player = sc.player();
+                    var facing = player.getLookAngle();
+                    player.connection.teleport(
+                            player.getX() - facing.x * 6,
+                            player.getY() + 1,
+                            player.getZ() - facing.z * 6,
+                            player.getYRot(),
+                            player.getXRot());
+                })
+                .settleMs(900);
+        s.group(
+                        "both meshes go out in one draw a pass",
+                        g -> g.check("one for the level, and one for the shadow map if it took them", ctx -> {
+                            int shadowSubjects = IrisDrawCall.shadowDrawsLastFrame();
+                            int expected = 1 + (shadowSubjects > 0 ? 1 : 0);
+                            ctx.log("draws last frame = " + RenderPaths.drawCallsLastFrame()
+                                    + ", subjects in the shadow " + "pass = " + shadowSubjects + " (expects " + expected
+                                    + " draws)");
+                            return RenderPaths.drawCallsLastFrame() == expected;
+                        }))
+                .screenshot("12_two_meshes_one_draw");
+        s.step("remember the frame with them in it", ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()))
+                // sorted by distance, a subject is drawn on its own with its mesh's own buffers (MeshDrawing)
+                .step("have them drawn one by one instead", ctx -> pairRenderers(ctx)
+                        .forEach(renderer -> renderer.setSortMode(MeshSortMode.DISTANCE)))
+                .settleMs(900);
+        s.group("drawn one by one, the pair looks the same", g -> g.check("they went out one by one", ctx -> {
+                    int shadowSubjects = IrisDrawCall.shadowDrawsLastFrame();
+                    int expected = 2 + (shadowSubjects > 0 ? 2 : 0);
+                    ctx.log("draws last frame = " + RenderPaths.drawCallsLastFrame() + ", subjects in the shadow "
+                            + "pass = " + shadowSubjects + " (expects " + expected + " draws)");
+                    ctx.put(ONE_BY_ONE, EsUiTest.screenSnapshot());
+                    return RenderPaths.drawCallsLastFrame() == expected;
+                })
+                .check("and the batched frame matches it", IrisScenario::batchedMatchesOneByOne));
+        EsUiTest.clearSubjects(s);
+        s.step("and the frame without them", IrisScenario::captureWithout);
+        s.group(
+                "and each was drawn where it stands, nothing between",
+                g -> g.check("both sides changed and the band between them did not", IrisScenario::pairInPlace));
 
         // ----------------------------------------------------------------- an overlay glint
         //
@@ -538,6 +606,87 @@ public class IrisScenario implements UIScenario {
                 + " dispatched, " + DeformScheduler.skippedLastFrame() + " skipped");
         logPaths(ctx);
     }
+
+    /**
+     * The mesh pair's A/B by columns, over the lower half of the frame only: the pair stands below the camera, and
+     * the clouds that move between two snapshots are above the horizon. The pair is centred on the view (spawned at
+     * the camera, which then backed straight off), with five blocks between the two meshes: some 400 pixels at the
+     * 85 or so to a block measured at 1920 wide, against a band of 96.
+     */
+    private static boolean pairInPlace(TestContext ctx) {
+        int[] with = ctx.get(WITH_SUBJECT);
+        int[] without = ctx.get(WITHOUT_SUBJECT);
+        var target = Minecraft.getInstance().getMainRenderTarget();
+        int width = target.width;
+        int height = target.height;
+        if (with.length != width * height || without.length != width * height) {
+            ctx.log("snapshots are " + with.length + " / " + without.length + " pixels, the frame " + width + "x"
+                    + height);
+            return false;
+        }
+        int band = width / 40;
+        int left = 0;
+        int right = 0;
+        int between = 0;
+        for (int y = height / 2; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                if (!differsBeyond(with[i], without[i], PIXEL_TOLERANCE)) {
+                    continue;
+                }
+                if (x < width / 2 - band) {
+                    left++;
+                } else if (x >= width / 2 + band) {
+                    right++;
+                } else {
+                    between++;
+                }
+            }
+        }
+        ctx.log("pixels changed: left " + left + ", right " + right + ", between " + between + " (needs each side > "
+                + PAIR_SIDE_PIXELS + ", between < " + PAIR_GAP_PIXELS + ")");
+        return left > PAIR_SIDE_PIXELS && right > PAIR_SIDE_PIXELS && between < PAIR_GAP_PIXELS;
+    }
+
+    /** The mesh pair's renderers on this client. */
+    private static List<MeshRendererComponent> pairRenderers(TestContext ctx) {
+        var entity = EsUiTest.studioEntity(ctx);
+        var tree = entity == null ? null : ESEntityRuntime.instance(entity, ESMount.BODY);
+        return tree == null
+                ? List.of()
+                : tree.root().getComponentsInChildren(MeshRendererComponent.class, new ArrayList<>());
+    }
+
+    /**
+     * The pair batched against the pair drawn one by one, over the lower half of the frame (the clouds above move
+     * between the two). The same program draws the same vertices either way; what may differ is an edge pixel or two
+     * where the two ways round the positions differently, and a pack's temporal filter.
+     */
+    private static boolean batchedMatchesOneByOne(TestContext ctx) {
+        int[] batched = ctx.get(WITH_SUBJECT);
+        int[] oneByOne = ctx.get(ONE_BY_ONE);
+        int width = Minecraft.getInstance().getMainRenderTarget().width;
+        int from = (batched.length / width / 2) * width;
+        int differing = 0;
+        for (int i = from; i < Math.min(batched.length, oneByOne.length); i++) {
+            if (differsBeyond(batched[i], oneByOne[i], PIXEL_TOLERANCE)) {
+                differing++;
+            }
+        }
+        ctx.log("pixels differing batched vs one by one = " + differing + " (needs < " + PAIR_MATCH_PIXELS + ")");
+        return differing < PAIR_MATCH_PIXELS;
+    }
+
+    private static final String ONE_BY_ONE = "iris_one_by_one";
+
+    /** The pyramid alone is some 5 000 pixels; either mesh posed or indexed from the other's is thousands off. */
+    private static final int PAIR_MATCH_PIXELS = 500;
+
+    /** A side of the pair is some 9 000 pixels for the cube, 5 000 for the pyramid. */
+    private static final int PAIR_SIDE_PIXELS = 1000;
+
+    /** The band between them is sky-free ground, still between two snapshots; a stray triangle is thousands. */
+    private static final int PAIR_GAP_PIXELS = 200;
 
     private static boolean visiblePixels(TestContext ctx) {
         int[] with = ctx.get(WITH_SUBJECT);

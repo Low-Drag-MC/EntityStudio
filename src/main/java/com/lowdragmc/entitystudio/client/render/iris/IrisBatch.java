@@ -25,6 +25,7 @@ import com.mojang.blaze3d.vertex.VertexFormatElement;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -55,8 +56,9 @@ import org.lwjgl.system.MemoryUtil;
  * of it put back, for every subject in every pass — measured at 7 µs a draw, against vanilla's handful of draws for a
  * crowd. Vanilla's crowd is one draw because its renderers write every vertex where it stands, camera-relative, on the
  * CPU; this does the same on the GPU ({@code es_iris_pose.comp}), into {@link IrisPosedPool}, after the skinning that
- * runs there under a pack anyway. Then every subject of one mesh section in one material is one
- * {@code glMultiDrawElementsBaseVertex}, with the level's ModelViewMat, as vanilla's entities are drawn.
+ * runs there under a pack anyway. Then every subject in one material, of whichever mesh, is one
+ * {@code glMultiDrawElementsBaseVertex}, with the level's ModelViewMat, as vanilla's entities are drawn: every pooled
+ * mesh's indices are in one buffer. The subjects drawn as authored are posed in one dispatch for the same reason.
  *
  * <p>Queued while the pack draws the level ({@link IrisCompat#drawsLevel}) and drawn when its entities go out: for the
  * level at {@code AFTER_ENTITIES} ({@link #flushLevel}), queued only from the start of the frame until then, so nothing
@@ -93,8 +95,21 @@ public final class IrisBatch {
         }
     }
 
-    /** The posing kernel's storage buffers take points 0..6 (es_iris_pose.comp). */
-    private static final int STORAGE_BINDINGS = 7;
+    /** The posing kernel's storage buffers take points 0..7 (es_iris_pose.comp). */
+    private static final int STORAGE_BINDINGS = 8;
+
+    /** The fewest groups a dispatch's x may count to that every driver takes (GL_MAX_COMPUTE_WORK_GROUP_COUNT). */
+    private static final int MAX_GROUPS = 65535;
+
+    /** Those drawn as authored first; then by mesh, which is all a skinned mesh's dispatch needs of the order. */
+    private static final Comparator<Subject> POSING_ORDER = (x, y) -> {
+        boolean xAuthored = x.deformedBase < 0;
+        boolean yAuthored = y.deformedBase < 0;
+        if (xAuthored != yAuthored) {
+            return xAuthored ? -1 : 1;
+        }
+        return xAuthored ? 0 : Integer.compare(System.identityHashCode(x.mesh), System.identityHashCode(y.mesh));
+    };
 
     private static final RenderType SHADOW_HOOK =
             ESRenderTypes.submitHook("es_iris_batch_shadow", IrisBatch::flushShadow);
@@ -145,7 +160,10 @@ public final class IrisBatch {
         }
     }
 
-    /** What may share a draw: one program, one material as it batches, one tint, item and entity, one mesh section. */
+    /**
+     * What may share a draw: one program, one material as it batches, one tint, item and entity. Any mesh and section,
+     * as every pooled mesh's indices are in one buffer ({@link IrisPosedPool#indexBuffer}).
+     */
     private record GroupKey(
             ShaderInstance shader,
             Object material,
@@ -155,8 +173,6 @@ public final class IrisBatch {
             float a,
             @Nullable ResourceLocation item,
             int entityId,
-            MeshRenderData mesh,
-            int section,
             int order) {}
 
     private record Entry(Subject subject, MeshSection section, DrawMaterial material, ShaderInstance shader) {}
@@ -213,11 +229,16 @@ public final class IrisBatch {
     @Nullable
     private static ShaderSSBO posesBuffer;
 
+    @Nullable
+    private static ShaderSSBO chunksBuffer;
+
     private static int subjectsCapacity;
     private static int posesCapacity;
+    private static int chunksCapacity;
 
     private static int[] subjectTable = new int[0];
     private static float[] poseTable = new float[0];
+    private static int[] chunkTable = new int[0];
 
     private static IntBuffer counts = MemoryUtil.memAllocInt(256);
     private static PointerBuffer offsets = MemoryUtil.memAllocPointer(256);
@@ -338,8 +359,6 @@ public final class IrisBatch {
                     material.a(),
                     material.packItem(),
                     subject.entityId,
-                    data,
-                    section.index(),
                     order);
             pass.groups
                     .computeIfAbsent(key, k -> new ArrayList<>())
@@ -439,36 +458,66 @@ public final class IrisBatch {
         if (compute == null) {
             return;
         }
-        // grouped by mesh, as the skinning is: one dispatch covers a mesh's subjects, y being the subject
+        // those drawn as authored first, every mesh of them in one dispatch, 64 of a subject's vertices to a group;
+        // then the skinned, grouped by mesh as the skinning is, a dispatch per mesh with y the subject, because the
+        // sections of a skinned mesh drawn as authored are that mesh's uniforms
         List<Subject> subjects = new ArrayList<>(pass.order);
-        subjects.sort((x, y) -> Integer.compare(System.identityHashCode(x.mesh), System.identityHashCode(y.mesh)));
+        subjects.sort(POSING_ORDER);
         int n = subjects.size();
-        if (subjectTable.length < n * 4) {
-            subjectTable = new int[Math.max(n * 4, 1024)];
+        if (subjectTable.length < n * 8) {
+            subjectTable = new int[Math.max(n * 8, 2048)];
         }
         if (poseTable.length < n * 24) {
             poseTable = new float[Math.max(n * 24, 6144)];
         }
+        int authored = 0;
+        int chunks = 0;
         for (int i = 0; i < n; i++) {
             Subject subject = subjects.get(i);
-            subjectTable[i * 4] = subject.deformedBase;
-            subjectTable[i * 4 + 1] = subject.slot.offset();
-            subjectTable[i * 4 + 2] = subject.overlay;
-            subjectTable[i * 4 + 3] = subject.light;
+            int vertices = subject.slot.vertices();
+            subjectTable[i * 8] = subject.deformedBase;
+            subjectTable[i * 8 + 1] = subject.slot.offset();
+            subjectTable[i * 8 + 2] = subject.overlay;
+            subjectTable[i * 8 + 3] = subject.light;
+            subjectTable[i * 8 + 4] = subject.slot.sourceBase();
+            subjectTable[i * 8 + 5] = vertices;
             rows(subject.placed, subject.normal, poseTable, i * 24);
+            if (subject.deformedBase < 0) {
+                authored++;
+                int groups = (vertices + ComputeProgram.GROUP_SIZE - 1) / ComputeProgram.GROUP_SIZE;
+                if (chunkTable.length < (chunks + groups) * 2) {
+                    chunkTable = Arrays.copyOf(chunkTable, Math.max((chunks + groups) * 2, chunkTable.length * 2));
+                }
+                for (int g = 0; g < groups; g++, chunks++) {
+                    chunkTable[chunks * 2] = i;
+                    chunkTable[chunks * 2 + 1] = g * ComputeProgram.GROUP_SIZE;
+                }
+            }
         }
-        if (subjectsBuffer == null || subjectsCapacity < n * 4 * Integer.BYTES) {
-            subjectsCapacity = Math.max(n * 4 * Integer.BYTES, 16 * 1024);
+        if (subjectsBuffer == null || subjectsCapacity < n * 8 * Integer.BYTES) {
+            subjectsCapacity = Math.max(n * 8 * Integer.BYTES, 32 * 1024);
             subjectsBuffer = replace(subjectsBuffer, subjectsCapacity);
         }
         if (posesBuffer == null || posesCapacity < n * 24 * Float.BYTES) {
             posesCapacity = Math.max(n * 24 * Float.BYTES, 64 * 1024);
             posesBuffer = replace(posesBuffer, posesCapacity);
         }
+        if (chunksBuffer == null || chunksCapacity < chunks * 2 * Integer.BYTES) {
+            chunksCapacity = Math.max(chunks * 2 * Integer.BYTES, 32 * 1024);
+            chunksBuffer = replace(chunksBuffer, chunksCapacity);
+        }
+        // orphaned first: the other pass's dispatch may still be reading them, and writing over that waits for it
         GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, subjectsBuffer.id);
-        GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(subjectTable, n * 4));
+        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, subjectsCapacity, GL15.GL_STREAM_DRAW);
+        GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(subjectTable, n * 8));
         GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, posesBuffer.id);
+        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, posesCapacity, GL15.GL_STREAM_DRAW);
         GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(poseTable, n * 24));
+        if (chunks > 0) {
+            GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, chunksBuffer.id);
+            GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, chunksCapacity, GL15.GL_STREAM_DRAW);
+            GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(chunkTable, chunks * 2));
+        }
         GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
 
         compute.use();
@@ -476,23 +525,29 @@ public final class IrisBatch {
         // the pack keeps its own buffers on these for the whole frame (StorageBindings)
         int[] bindings = StorageBindings.save(STORAGE_BINDINGS);
         try {
-            for (int start = 0; start < n; ) {
+            bind(0, POOL.sourceBuffer());
+            // never read for a subject drawn as authored, but a binding with no buffer is not left for a driver to
+            // judge
+            bind(1, pool != 0 ? pool : POOL.sourceBuffer());
+            bind(2, POOL.extraBuffer());
+            bind(3, POOL.posedBuffer());
+            bind(4, POOL.frameBuffer());
+            bind(5, subjectsBuffer.id);
+            bind(6, posesBuffer.id);
+            bind(7, chunksBuffer.id);
+            compute.setInt("Chunked", 1);
+            compute.setInt("RigidRangeCount", 0);
+            for (int start = 0; start < chunks; start += MAX_GROUPS) {
+                compute.setInt("ChunkBase", start);
+                GL43.glDispatchCompute(Math.min(MAX_GROUPS, chunks - start), 1, 1);
+            }
+            compute.setInt("Chunked", 0);
+            for (int start = authored; start < n; ) {
                 MeshRenderData mesh = subjects.get(start).mesh;
                 int end = start + 1;
                 while (end < n && subjects.get(end).mesh == mesh) {
                     end++;
                 }
-                bind(0, mesh.geometryBuffer());
-                // never read for a subject drawn as authored, but a binding with no buffer is not left for a driver
-                // to judge
-                bind(1, pool != 0 ? pool : mesh.geometryBuffer());
-                bind(2, POOL.extraBuffer());
-                bind(3, POOL.posedBuffer());
-                bind(4, POOL.frameBuffer());
-                bind(5, subjectsBuffer.id);
-                bind(6, posesBuffer.id);
-                int vertices = mesh.streams().vertexCount();
-                compute.setInt("VertexCount", vertices);
                 compute.setInt("SubjectBase", start);
                 int[] rigid = RIGID_RANGES.get(mesh);
                 int ranges = rigid == null ? 0 : rigid.length / 2;
@@ -501,7 +556,7 @@ public final class IrisBatch {
                     compute.setInt(RIGID_STARTS[r], rigid[r * 2]);
                     compute.setInt(RIGID_COUNTS[r], rigid[r * 2 + 1]);
                 }
-                compute.dispatch(vertices, end - start);
+                compute.dispatch(mesh.streams().vertexCount(), end - start);
                 start = end;
             }
         } finally {
@@ -608,16 +663,14 @@ public final class IrisBatch {
 
             IrisMeshData.Locations locations = bindArray(shader.getId());
             if (locations.position >= 0) {
-                MeshSection section = first.section();
-                GlStateManager._glBindBuffer(
-                        GL15.GL_ELEMENT_ARRAY_BUFFER, first.subject().mesh.indexBuffer());
+                GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, POOL.indexBuffer());
                 IrisMeshData.constant(locations.entityId, ENTITY_ID_NONE, 0, IrisCompat.itemId(material.packItem()));
                 boolean overrideLight = unlit && !pass.shadow && locations.uv2 >= 0;
                 if (overrideLight) {
                     GL20.glDisableVertexAttribArray(locations.uv2);
                     IrisMeshData.constant(locations.uv2, 240, 240, 0);
                 }
-                multiDraw(entries, section);
+                multiDraw(entries);
                 if (overrideLight) {
                     GL20.glEnableVertexAttribArray(locations.uv2);
                 }
@@ -640,7 +693,7 @@ public final class IrisBatch {
         }
     }
 
-    private static void multiDraw(List<Entry> entries, MeshSection section) {
+    private static void multiDraw(List<Entry> entries) {
         int n = entries.size();
         if (counts.capacity() < n) {
             MemoryUtil.memFree(counts);
@@ -655,9 +708,11 @@ public final class IrisBatch {
         offsets.clear();
         baseVertices.clear();
         for (Entry entry : entries) {
+            MeshSection section = entry.section();
+            IrisPosedPool.Slot slot = entry.subject().slot;
             counts.put(section.indexCount());
-            offsets.put(section.indexByteOffset());
-            baseVertices.put(entry.subject().slot.offset() + section.baseVertex());
+            offsets.put(slot.indexByteBase() + section.indexByteOffset());
+            baseVertices.put(slot.offset() + section.baseVertex());
         }
         counts.flip();
         offsets.flip();
@@ -774,8 +829,13 @@ public final class IrisBatch {
             posesBuffer.close();
             posesBuffer = null;
         }
+        if (chunksBuffer != null) {
+            chunksBuffer.close();
+            chunksBuffer = null;
+        }
         subjectsCapacity = 0;
         posesCapacity = 0;
+        chunksCapacity = 0;
         if (poseProgram != null) {
             poseProgram.close();
             poseProgram = null;

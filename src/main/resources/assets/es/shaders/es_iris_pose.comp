@@ -1,15 +1,16 @@
 #version 430
 
 // Under a shader pack: every subject's vertices put where they stand, camera-relative, the way vanilla's entity
-// renderers write theirs on the CPU (doc 37 §8). Then the subjects of one mesh and one material are one draw with one
-// ModelViewMat, the level's, instead of one draw each with their own; a pack's program has no gl_InstanceID to tell
-// them apart by.
+// renderers write theirs on the CPU (doc 37 §8). Then the subjects of one material are one draw with one ModelViewMat,
+// the level's, instead of one draw each with their own; a pack's program has no gl_InstanceID to tell them apart by.
 //
-// x is the vertex, y the subject, as in es_skin.comp: one dispatch per mesh.
+// Two ways to a dispatch. Chunked: every subject drawn as authored, of any mesh, in one dispatch, a group being 64 of
+// one subject's vertices (the chunk table says which). Otherwise x is the vertex and y the subject, as in
+// es_skin.comp: one dispatch per skinned mesh, whose sections drawn as authored are uniforms of that mesh.
 
 layout(local_size_x = 64) in;
 
-// ---- input: the mesh's own geometry stream, 16 bytes a vertex (es_skin.comp's layout) -----------------------------
+// ---- input: every pooled mesh's geometry as authored, 16 bytes a vertex (es_skin.comp's layout) -------------------
 layout(std430, binding = 0) readonly buffer GeometryIn {
     uvec4 bindPose[];
 };
@@ -34,7 +35,8 @@ layout(std430, binding = 4) writeonly buffer FrameOut {
     uint frame[];
 };
 
-// ---- input: per subject (deformedBase or -1 for one drawn as authored, outputBase, packed overlay, packed light) ----
+// ---- input: per subject, two: (deformedBase or -1 for one drawn as authored, outputBase, packed overlay, packed
+// light), then (where its mesh starts in GeometryIn, its vertex count, unused, unused) --------------------------------
 layout(std430, binding = 5) readonly buffer SubjectsIn {
     ivec4 subjects[];
 };
@@ -44,7 +46,13 @@ layout(std430, binding = 6) readonly buffer PosesIn {
     vec4 poses[];
 };
 
-uniform int VertexCount;
+// ---- input: per group of a chunked dispatch, (subject, its first vertex in this group) -----------------------------
+layout(std430, binding = 7) readonly buffer ChunksIn {
+    ivec2 chunks[];
+};
+
+uniform int Chunked;
+uniform int ChunkBase;
 uniform int SubjectBase;
 /** The sections of a skinned mesh drawn as authored (a blade on a hand): read from the bind pose, not the pool. */
 uniform int RigidRangeCount;
@@ -61,16 +69,27 @@ bool inRigidRange(int vertex) {
 }
 
 void main() {
-    int vertex = int(gl_GlobalInvocationID.x);
-    if (vertex >= VertexCount) {
+    int index;
+    int vertex;
+    if (Chunked != 0) {
+        ivec2 chunk = chunks[ChunkBase + int(gl_WorkGroupID.x)];
+        index = chunk.x;
+        vertex = chunk.y + int(gl_LocalInvocationID.x);
+    } else {
+        index = SubjectBase + int(gl_GlobalInvocationID.y);
+        vertex = int(gl_GlobalInvocationID.x);
+    }
+    ivec4 subject = subjects[index * 2];
+    ivec4 source = subjects[index * 2 + 1];
+    if (vertex >= source.y) {
         return;
     }
-    int index = SubjectBase + int(gl_GlobalInvocationID.y);
-    ivec4 subject = subjects[index];
     int deformedBase = subject.x;
     uint outputBase = uint(subject.y);
 
-    uvec4 src = deformedBase >= 0 && !inRigidRange(vertex) ? deformed[uint(deformedBase + vertex)] : bindPose[uint(vertex)];
+    uvec4 src = deformedBase >= 0 && !inRigidRange(vertex)
+            ? deformed[uint(deformedBase + vertex)]
+            : bindPose[uint(source.x + vertex)];
     vec4 position = vec4(uintBitsToFloat(src.x), uintBitsToFloat(src.y), uintBitsToFloat(src.z), 1.0);
     vec3 normal = unpackSnorm4x8(src.w).xyz;
 
