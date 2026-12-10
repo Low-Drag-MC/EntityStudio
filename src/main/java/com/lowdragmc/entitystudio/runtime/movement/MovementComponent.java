@@ -60,6 +60,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -3660,8 +3661,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     // and compared straight after, while the move just applied is still the newest thing both ends
                     // know; a tick later the client has moved on
                     MoveNetwork.correctIfNeeded(this, hostEntity());
-                    // a physics character's state goes every frame instead (doc 61 §3.9.4)
-                    MoveNetwork.sendFrameState(this, hostEntity());
+                    // a physics character's state goes every frame instead (doc 61 §3.9.4), once the level has taken
+                    // the frame's steps (FrameStateAfterTheSteps)
                     declareMovedWithoutAFrame();
                 } else {
                     gatherAndApply();
@@ -4159,12 +4160,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 && (predicting || !entity.level().isClientSide);
         if (target instanceof PhysicsBodyTarget physical) {
             if (wanted && physical.isFor(entity)) {
-                if (predicting && (physicsPrediction == null || !physicsPrediction.isFor(physical))) {
-                    predictWith(physical);
-                } else if (!predicting && physicsPrediction != null) {
-                    physicsPrediction.close();
-                    physicsPrediction = null;
-                }
+                runBeside(physical, predicting);
                 return;
             }
             endPhysics(physical);
@@ -4173,10 +4169,70 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             PhysicsBodyTarget physical = createPhysicsTarget(entity);
             if (physical != null) {
                 target = physical;
-                if (predicting) {
-                    predictWith(physical);
-                }
+                runBeside(physical, predicting);
             }
+        }
+    }
+
+    /**
+     * What runs beside a body in the physics on this side: on the client steering it, the prediction of it; on the
+     * server, the frame states sent to that client.
+     */
+    private void runBeside(PhysicsBodyTarget physical, boolean predicting) {
+        if (predicting) {
+            closeFrameStates();
+            if (physicsPrediction == null || !physicsPrediction.isFor(physical)) {
+                predictWith(physical);
+            }
+            return;
+        }
+        if (physicsPrediction != null) {
+            physicsPrediction.close();
+            physicsPrediction = null;
+        }
+        if (frameStateAfterTheSteps == null || frameStateAfterTheSteps.physics != physical.physics()) {
+            closeFrameStates();
+            frameStateAfterTheSteps = new FrameStateAfterTheSteps(physical.physics());
+        }
+    }
+
+    private void closeFrameStates() {
+        if (frameStateAfterTheSteps != null) {
+            frameStateAfterTheSteps.close();
+            frameStateAfterTheSteps = null;
+        }
+    }
+
+    /** On the server, what sends the driving client its frame states while the body is in the physics. */
+    @Nullable
+    private FrameStateAfterTheSteps frameStateAfterTheSteps;
+
+    /**
+     * Sends the client steering a body in the physics the state its frame left, after the level's physics has taken
+     * that frame's steps (doc 80 §11.7): what the steps change belongs to the frame as much as what the modes did — a
+     * car's wheels and engine run in them ({@code LevelPhysics.TickListener.beforeStep}) — and the client running the
+     * frame again starts the next one from it. Taken at the frame's end, it was a tick behind for those. A character's
+     * capsule changes nothing of the state in its steps, so its frame states are as before.
+     *
+     * @implNote Unreal's networked physics sends a physics frame's state after the physics has stepped it, from its
+     *     physics thread ({@code FNetworkPhysicsComponent}).
+     */
+    private final class FrameStateAfterTheSteps implements LevelPhysics.TickListener {
+        private final LevelPhysics physics;
+
+        FrameStateAfterTheSteps(LevelPhysics physics) {
+            this.physics = physics;
+            physics.addTickListener(this);
+        }
+
+        @Override
+        public void afterSteps(LevelPhysics physics) {
+            // nothing to send on a tick that ran no frame of the client's (ServerPrediction.frameStateFor)
+            MoveNetwork.sendFrameState(MovementComponent.this, hostEntity());
+        }
+
+        void close() {
+            physics.removeTickListener(this);
         }
     }
 
@@ -4218,6 +4274,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             physicsPrediction.close();
             physicsPrediction = null;
         }
+        closeFrameStates();
         if (physical.isFor(physical.entity())) {
             physical.letGo();
         }
