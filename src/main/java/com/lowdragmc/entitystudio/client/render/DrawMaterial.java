@@ -133,6 +133,10 @@ public final class DrawMaterial {
     private final ResourceLocation packItem;
 
     private final int order;
+
+    /** See {@link #fixed()}. */
+    private final boolean fixed;
+
     private final BatchKey batchKey;
 
     /**
@@ -159,14 +163,15 @@ public final class DrawMaterial {
         int packIndex = -1;
         ResolvedTexture resolvedNormal = null;
         ResolvedTexture resolvedSpecular = null;
+        boolean allFixed = true;
         for (int i = 0; i < params.length; i++) {
             MaterialParam param = params[i];
             var binding = material.texture(param.name());
             // whatever its binding means (a file by name, or a source the game supplies for this draw),
             // asked per draw and never cached by binding: the same one on two bodies is two
-            textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR)
-                    ? base
-                    : TextureSourceResolvers.resolve(binding, param.unbound(), context);
+            boolean based = base != null && param.name().equals(BuiltinShaders.BASE_COLOR);
+            textures[i] = based ? base : TextureSourceResolvers.resolve(binding, param.unbound(), context);
+            allFixed &= based || TextureSourceResolvers.fixed(binding);
             if (packIndex < 0 && param.name().equals(packParam)) {
                 packIndex = i;
             }
@@ -196,6 +201,7 @@ public final class DrawMaterial {
         this.overlay = overlay;
         this.packItem = packItem;
         this.order = order;
+        this.fixed = allFixed;
         this.batchKey = new BatchKey(this);
     }
 
@@ -304,6 +310,14 @@ public final class DrawMaterial {
 
     public int order() {
         return order;
+    }
+
+    /**
+     * Whether every texture it binds resolves the same for every draw and every body until the resources reload
+     * ({@link TextureSourceResolvers#fixed}): one that is may be kept between frames ({@code MaterialPassCache}).
+     */
+    public boolean fixed() {
+        return fixed;
     }
 
     /**

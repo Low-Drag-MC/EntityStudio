@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -128,6 +129,7 @@ public class SceneBenchScenario implements UIScenario {
         for (int pass = 1; pass <= 2; pass++) {
             measure(s, "editor", pass);
         }
+        withCachesOff(s, "editor");
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SPECTATOR).server("stand at the mark, facing +z", sc -> {
@@ -150,6 +152,7 @@ public class SceneBenchScenario implements UIScenario {
         for (int pass = 1; pass <= 2; pass++) {
             measure(s, "level", pass);
         }
+        withCachesOff(s, "level");
         // standing in it at noon, looking across: half of it behind the camera, as walking through a level is. From
         // above, all of it is in view and casts into view, and a pack's shadow pass has nothing to leave out
         // (doc 79 §6.8)
@@ -170,6 +173,7 @@ public class SceneBenchScenario implements UIScenario {
         for (int pass = 1; pass <= 2; pass++) {
             measure(s, "standing", pass);
         }
+        withCachesOff(s, "standing");
 
         s.check("the bench produced measurements", ctx -> {
             StudioProfiler.Sample sample = ctx.get(LAST_SAMPLE);
@@ -193,6 +197,10 @@ public class SceneBenchScenario implements UIScenario {
             }
             sc.player().setGameMode(GameType.CREATIVE);
         });
+        s.teardown("both render caches on", ctx -> {
+            ESClientConfig.setMaterialCache(true);
+            ESClientConfig.setStaticBoundsCache(true);
+        });
         s.teardown("put the frame cap back", ctx -> {
             Integer limit = ctx.get(FPS_LIMIT);
             Boolean vsync = ctx.get(VSYNC);
@@ -208,6 +216,19 @@ public class SceneBenchScenario implements UIScenario {
             EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
             removeAssets(ctx, MeshResource.INSTANCE);
             removeAssets(ctx, MaterialResource.INSTANCE);
+        });
+    }
+
+    /** One window more with the passes and the boxes worked out every frame, as without their caches (doc 79 §6.9). */
+    private static void withCachesOff(ScenarioBuilder s, String where) {
+        s.step("the material and bounds caches off", ctx -> {
+            ESClientConfig.setMaterialCache(false);
+            ESClientConfig.setStaticBoundsCache(false);
+        });
+        measure(s, where + ", caches off", 1);
+        s.step("and on", ctx -> {
+            ESClientConfig.setMaterialCache(true);
+            ESClientConfig.setStaticBoundsCache(true);
         });
     }
 

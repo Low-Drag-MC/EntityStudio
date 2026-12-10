@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
@@ -12,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -28,6 +30,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -37,7 +40,7 @@ import org.joml.Vector3f;
  * size) is culled by distance only, measured to its object, and keeps a prop with no box of its own from being culled.
  *
  * <p>Render thread only; the tables hold one frame and are cleared by the next ({@link #rollFrame}) or on leaving the
- * world ({@link #clear}).
+ * world ({@link #clear}). A still tree's boxes are kept between frames ({@link #walkTree}).
  */
 public final class RenderBounds {
 
@@ -68,9 +71,19 @@ public final class RenderBounds {
 
     private RenderBounds() {}
 
-    /** Drops every entity and component held: leaving the world must not keep the last frame's alive. */
+    /** Drops every entity and component held, what is kept of still trees too: leaving the world. */
     public static void clear() {
+        endFrame();
         frame = Integer.MIN_VALUE;
+        KEPT.clear();
+    }
+
+    /**
+     * Drops what this frame held, at its end: a body gone must not stay held, and all it holds with it, until something
+     * else is drawn. What is kept of a still tree stays for the next frame; that of a tree destroyed, or not drawn for a
+     * while, is let go here.
+     */
+    public static void endFrame() {
         ENTITIES.clear();
         COMPONENTS.clear();
         PLACES.clear();
@@ -79,6 +92,13 @@ public final class RenderBounds {
         forget();
         shadowFrustum = null;
         shadowFrustumFrame = Integer.MIN_VALUE;
+        int now = ESFrameDriver.frame();
+        if (now - keptSweptInFrame >= KEPT_UNUSED_FRAMES) {
+            keptSweptInFrame = now;
+            KEPT.entrySet()
+                    .removeIf(kept ->
+                            kept.getKey().isDestroyed() || now - kept.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
+        }
     }
 
     /**
@@ -218,7 +238,7 @@ public final class RenderBounds {
         Vec3 at = instance.placedPosition();
         // its frame runs inline (ClientLocalPrefabs.frame): no animation worker is writing its poses now
         instance.hostToWorld(TO_WORLD, 0f, at.x, at.y, at.z);
-        if (!walk(instance.root(), at.x, at.y, at.z, false) || !known) {
+        if (!walkTree(instance, at.x, at.y, at.z, false) || !known) {
             return new Cull(frustum, false);
         }
         AABB box = new AABB(GROWN[0], GROWN[1], GROWN[2], GROWN[3], GROWN[4], GROWN[5]);
@@ -362,6 +382,10 @@ public final class RenderBounds {
     private static void rollFrame() {
         int now = ESFrameDriver.frame();
         if (now != frame) {
+            keptLastFrame = frame == now - 1 ? keptThisFrame : 0;
+            walkedLastFrame = frame == now - 1 ? walkedThisFrame : 0;
+            keptThisFrame = 0;
+            walkedThisFrame = 0;
             frame = now;
             ENTITIES.clear();
             COMPONENTS.clear();
@@ -468,7 +492,7 @@ public final class RenderBounds {
                 continue;
             }
             instance.hostToWorld(TO_WORLD, partialTicks, ox, oy, oz);
-            grown |= walk(instance.root(), ox + drawn.x, oy + drawn.y, oz + drawn.z, grown);
+            grown |= walkTree(instance, ox + drawn.x, oy + drawn.y, oz + drawn.z, grown);
         }
         // a body with a box of its own is culled by it and what is known; a prop with none, only when all is known
         if (!known && !hasOwn) {
@@ -497,7 +521,11 @@ public final class RenderBounds {
             if (!boxOf(component, BOX)) {
                 known = false;
                 if (settings != null && settings.cullsByDistance() && component.owner() != null) {
-                    PLACES.put(component, placeOf(component.owner(), ox, oy, oz));
+                    Vec3 place = placeOf(component.owner(), ox, oy, oz);
+                    PLACES.put(component, place);
+                    if (capturing != null) {
+                        capturing.placed(component, place);
+                    }
                 }
                 continue;
             }
@@ -511,7 +539,11 @@ public final class RenderBounds {
             }
             // grown a little, as the entity's is: a renderer at the frustum's edge is not lost a frame early
             double xs = world.getXsize(), ys = world.getYsize(), zs = world.getZsize();
-            COMPONENTS.put(component, new Seen(world.inflate(0.25), Math.sqrt(xs * xs + ys * ys + zs * zs) / 2));
+            Seen seen = new Seen(world.inflate(0.25), Math.sqrt(xs * xs + ys * ys + zs * zs) / 2);
+            COMPONENTS.put(component, seen);
+            if (capturing != null) {
+                capturing.seen(component, seen);
+            }
             if (!started && !grew) {
                 GROWN[0] = world.minX;
                 GROWN[1] = world.minY;
@@ -535,6 +567,352 @@ public final class RenderBounds {
         }
         return grew;
     }
+
+    // ---- what is kept of a still tree (doc 79 §6.9)
+
+    /**
+     * {@link #walk} over a tree, or what it answered last time when nothing it reads has changed: walking every tree in
+     * a level every frame was a fifth of the render thread for the same boxes. Unreal works a component's bounds out
+     * when its transform changes ({@code USceneComponent::PropagateTransformUpdate}); ours are not told, a transform's
+     * vectors being written in place by anyone holding them, so what the walk reads is written down ({@link Tape}) and
+     * read again instead: the cheap half of the walk, without the matrices.
+     *
+     * <p>Kept only for a tree nothing of which moves by itself: no part bound to a joint, attached to another tree,
+     * hung from a spring arm, drawn between ticks, and only renderers whose bounds are their object's place and inputs
+     * named by their drawer ({@link IComponentDrawer#boundsInputs}). A tree that changes two frames running is walked
+     * for a while without being written down; every kept tree is walked afresh every so often all the same. Off with
+     * {@link ESClientConfig#staticBoundsCache}.
+     */
+    private static boolean walkTree(PrefabInstance instance, double ox, double oy, double oz, boolean started) {
+        ESObject root = instance.root();
+        if (!ESClientConfig.staticBoundsCache()) {
+            walkedThisFrame++;
+            return walk(root, ox, oy, oz, started);
+        }
+        int now = frame;
+        Kept kept = KEPT.get(instance);
+        if (kept == null) {
+            kept = new Kept();
+            KEPT.put(instance, kept);
+        }
+        kept.usedInFrame = now;
+        if (now - kept.walkOnlyUntil < 0) {
+            walkedThisFrame++;
+            return walk(root, ox, oy, oz, started);
+        }
+        boolean due = now - kept.walkAgainIn >= 0;
+        if (kept.holds && !due) {
+            if (kept.root == root
+                    && kept.structure == root.structureEpoch()
+                    && kept.sameHost(ox, oy, oz)
+                    && kept.tape.matches(root)) {
+                if (now != kept.keptInFrame) {
+                    kept.changes = 0;
+                }
+                keptThisFrame++;
+                return kept.replay(started);
+            }
+            kept.holds = false;
+            if (++kept.changes >= 2) {
+                // moving: written down only to be thrown away the next frame
+                kept.changes = 0;
+                kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
+                walkedThisFrame++;
+                return walk(root, ox, oy, oz, started);
+            }
+        }
+        walkedThisFrame++;
+        return keep(kept, instance, root, ox, oy, oz, started);
+    }
+
+    /** {@link #walk}, with what this tree alone adds written down in {@code kept}, and what it read when it may hold. */
+    private static boolean keep(
+            Kept kept, PrefabInstance instance, ESObject root, double ox, double oy, double oz, boolean started) {
+        double minX = GROWN[0], minY = GROWN[1], minZ = GROWN[2], maxX = GROWN[3], maxY = GROWN[4], maxZ = GROWN[5];
+        boolean knownBefore = known, neverCulledBefore = neverCulled, neverDistanceCullBefore = neverDistanceCull;
+        known = true;
+        neverCulled = false;
+        neverDistanceCull = false;
+        kept.seenCount = 0;
+        kept.placedCount = 0;
+        capturing = kept;
+        boolean grew;
+        try {
+            grew = walk(root, ox, oy, oz, false);
+        } finally {
+            capturing = null;
+        }
+        kept.grew = grew;
+        System.arraycopy(GROWN, 0, kept.box, 0, 6);
+        kept.known = known;
+        kept.neverCulled = neverCulled;
+        kept.neverDistanceCull = neverDistanceCull;
+        known = knownBefore && known;
+        neverCulled |= neverCulledBefore;
+        neverDistanceCull |= neverDistanceCullBefore;
+        if (started && grew) {
+            GROWN[0] = Math.min(GROWN[0], minX);
+            GROWN[1] = Math.min(GROWN[1], minY);
+            GROWN[2] = Math.min(GROWN[2], minZ);
+            GROWN[3] = Math.max(GROWN[3], maxX);
+            GROWN[4] = Math.max(GROWN[4], maxY);
+            GROWN[5] = Math.max(GROWN[5], maxZ);
+        }
+        int now = frame;
+        kept.holds = kept.tape.record(root);
+        if (!kept.holds) {
+            kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
+            return grew;
+        }
+        kept.root = root;
+        kept.structure = root.structureEpoch();
+        kept.host.set(TO_WORLD);
+        kept.ox = ox;
+        kept.oy = oy;
+        kept.oz = oz;
+        kept.keptInFrame = now;
+        // spread over the frames, so the trees kept in one frame are not all walked again in the same one
+        kept.walkAgainIn =
+                now + WALK_AGAIN_FRAMES + Math.floorMod(System.identityHashCode(instance), WALK_AGAIN_FRAMES);
+        return grew;
+    }
+
+    /** What {@link #walk} answered for one tree, and what it read to answer it. */
+    private static final class Kept {
+        private final Tape tape = new Tape();
+        private final Matrix4f host = new Matrix4f();
+        private double ox, oy, oz;
+
+        @Nullable
+        private ESObject root;
+
+        private int structure;
+
+        private ESComponent[] seenFor = new ESComponent[8];
+        private Seen[] seen = new Seen[8];
+        private int seenCount;
+        private ESComponent[] placedFor = new ESComponent[0];
+        private Vec3[] places = new Vec3[0];
+        private int placedCount;
+        private final double[] box = new double[6];
+        private boolean grew, known, neverCulled, neverDistanceCull;
+
+        /** Whether what is written here may be answered again. */
+        private boolean holds;
+
+        private int keptInFrame, walkAgainIn, walkOnlyUntil, changes, usedInFrame;
+
+        private boolean sameHost(double x, double y, double z) {
+            return ox == x && oy == y && oz == z && host.equals(TO_WORLD);
+        }
+
+        private void seen(ESComponent component, Seen box) {
+            if (seenCount == seen.length) {
+                seenFor = Arrays.copyOf(seenFor, seenCount * 2);
+                seen = Arrays.copyOf(seen, seenCount * 2);
+            }
+            seenFor[seenCount] = component;
+            seen[seenCount++] = box;
+        }
+
+        private void placed(ESComponent component, Vec3 place) {
+            if (placedCount == places.length) {
+                placedFor = Arrays.copyOf(placedFor, Math.max(4, placedCount * 2));
+                places = Arrays.copyOf(places, Math.max(4, placedCount * 2));
+            }
+            placedFor[placedCount] = component;
+            places[placedCount++] = place;
+        }
+
+        /** Puts back what the walk it was kept from put in the frame's tables; as {@link #walk}, whether it grew. */
+        private boolean replay(boolean started) {
+            for (int i = 0; i < seenCount; i++) {
+                COMPONENTS.put(seenFor[i], seen[i]);
+            }
+            for (int i = 0; i < placedCount; i++) {
+                PLACES.put(placedFor[i], places[i]);
+            }
+            RenderBounds.neverCulled |= neverCulled;
+            RenderBounds.neverDistanceCull |= neverDistanceCull;
+            RenderBounds.known &= known;
+            if (grew) {
+                for (int i = 0; i < 3; i++) {
+                    GROWN[i] = started ? Math.min(GROWN[i], box[i]) : box[i];
+                    GROWN[i + 3] = started ? Math.max(GROWN[i + 3], box[i + 3]) : box[i + 3];
+                }
+            }
+            return grew;
+        }
+    }
+
+    /**
+     * Everything {@link #walk} reads of a tree besides its shape ({@link ESObject#structureEpoch}), in the order it reads
+     * it: each object's switches and TRS, each component's switch, drawer inputs and bounds settings.
+     */
+    private static final class Tape {
+        private float[] values = new float[64];
+        private Object[] refs = new Object[16];
+        private int valueCount, refCount;
+        private boolean recording;
+        private int valueAt, refAt;
+
+        /** Writes the tree down; false when something in it may move by itself, and nothing is to be kept. */
+        private boolean record(ESObject root) {
+            recording = true;
+            valueCount = 0;
+            refCount = 0;
+            boolean still = read(root);
+            Arrays.fill(refs, refCount, refs.length, null);
+            return still;
+        }
+
+        /** Whether the tree reads as it was written down. */
+        private boolean matches(ESObject root) {
+            recording = false;
+            valueAt = 0;
+            refAt = 0;
+            return read(root) && valueAt == valueCount && refAt == refCount;
+        }
+
+        private boolean value(float value) {
+            if (recording) {
+                if (valueCount == values.length) {
+                    values = Arrays.copyOf(values, valueCount * 2);
+                }
+                values[valueCount++] = value;
+                return true;
+            }
+            return valueAt < valueCount && values[valueAt++] == value;
+        }
+
+        private boolean flag(boolean value) {
+            return value(value ? 1f : 0f);
+        }
+
+        private boolean ref(@Nullable Object value) {
+            if (recording) {
+                if (refCount == refs.length) {
+                    refs = Arrays.copyOf(refs, refCount * 2);
+                }
+                refs[refCount++] = value;
+                return true;
+            }
+            return refAt < refCount && refs[refAt++] == value;
+        }
+
+        /** As {@link #walk} goes; false at the first thing that differs, or that may move by itself. */
+        private boolean read(ESObject object) {
+            boolean enabled = object.isEnabled(), visible = object.isVisible();
+            if (!flag(enabled) || !flag(visible)) {
+                return false;
+            }
+            if (!enabled || !visible || !object.hasComponentsInSubtree()) {
+                return true;
+            }
+            ESTransform transform = object.transform();
+            if (transform.isBoundToJoint()
+                    || transform.movesBetweenTicks()
+                    || !object.attachedMount().isEmpty()) {
+                return false;
+            }
+            Vector3f p = transform.localPosition(), s = transform.localScale();
+            Quaternionf r = transform.localRotation();
+            if (!value(p.x)
+                    || !value(p.y)
+                    || !value(p.z)
+                    || !value(r.x)
+                    || !value(r.y)
+                    || !value(r.z)
+                    || !value(r.w)
+                    || !value(s.x)
+                    || !value(s.y)
+                    || !value(s.z)) {
+                return false;
+            }
+            List<ESComponent> components = object.components();
+            for (int i = 0; i < components.size(); i++) {
+                ESComponent component = components.get(i);
+                if (component instanceof IChildSpace) {
+                    return false; // its children hang where it says, which it works out by itself (a spring arm)
+                }
+                boolean on = component.isEnabled();
+                if (!flag(on)) {
+                    return false;
+                }
+                if (!on) {
+                    continue;
+                }
+                Object inputs = ComponentDrawers.boundsInputs(component);
+                if (inputs == IComponentDrawer.UNFIXED || !ref(inputs)) {
+                    return false;
+                }
+                if (component instanceof BoundedRenderer bounded && !settings(bounded.boundsSettings())) {
+                    return false;
+                }
+            }
+            List<ESObject> children = object.childObjects();
+            for (int i = 0; i < children.size(); i++) {
+                if (!read(children.get(i))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private boolean settings(BoundsSettings settings) {
+            Vector3f c = settings.customCenter, s = settings.customSize;
+            return flag(settings.useCustomBounds)
+                    && value(c.x)
+                    && value(c.y)
+                    && value(c.z)
+                    && value(s.x)
+                    && value(s.y)
+                    && value(s.z)
+                    && value(settings.boundsScale)
+                    && flag(settings.neverCulled)
+                    && flag(settings.neverDistanceCull)
+                    && value(settings.maxDrawDistance)
+                    && value(settings.minDrawDistance);
+        }
+    }
+
+    /**
+     * Whether a tree's boxes are answered from what was kept, the next time they are asked for and nothing has
+     * changed: it is still, and was written down.
+     */
+    public static boolean keeps(PrefabInstance instance) {
+        Kept kept = KEPT.get(instance);
+        return kept != null && kept.holds && frame - kept.walkOnlyUntil >= 0;
+    }
+
+    /** Trees whose boxes were answered from what was kept, the frame before this one. */
+    public static int keptLastFrame() {
+        rollFrame();
+        return keptLastFrame;
+    }
+
+    /** Trees walked, the frame before this one. */
+    public static int walkedLastFrame() {
+        rollFrame();
+        return walkedLastFrame;
+    }
+
+    /** The frames a tree is walked afresh within, at the most twice this. */
+    private static final int WALK_AGAIN_FRAMES = 40;
+
+    /** The frames a tree that keeps changing, or may move by itself, is walked without being written down. */
+    private static final int WALK_ONLY_FRAMES = 40;
+
+    private static final int KEPT_UNUSED_FRAMES = 60;
+
+    private static final Map<PrefabInstance, Kept> KEPT = new IdentityHashMap<>();
+
+    /** The tree being walked to be kept, which {@link #walk} tells what it puts in the frame's tables. */
+    @Nullable
+    private static Kept capturing;
+
+    private static int keptSweptInFrame;
+    private static int keptThisFrame, walkedThisFrame, keptLastFrame, walkedLastFrame;
 
     /**
      * The box a renderer is culled by (and the editor draws), in its tree's space: its custom box, else where it draws,

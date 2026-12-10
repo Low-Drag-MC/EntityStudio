@@ -31,4 +31,10 @@ public final class MeshDrawer implements IComponentDrawer<MeshRendererComponent>
         }
         return true;
     }
+
+    /** The mesh: a re-import makes new ones. */
+    @Override
+    public Object boundsInputs(MeshRendererComponent component) {
+        return component.mesh();
+    }
 }

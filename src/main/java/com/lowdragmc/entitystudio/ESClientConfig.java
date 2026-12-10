@@ -14,6 +14,8 @@ public final class ESClientConfig {
 
     public static final ModConfigSpec SPEC;
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
+    private static final ModConfigSpec.BooleanValue MATERIAL_CACHE;
+    private static final ModConfigSpec.BooleanValue STATIC_BOUNDS_CACHE;
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
@@ -42,6 +44,20 @@ public final class ESClientConfig {
                                 + " some 20 bytes per vertex), only as much as is in use.",
                         "Takes effect on the next world load.")
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
+        MATERIAL_CACHE = builder.comment(
+                        "Whether what each part of a model is drawn with (its material, textures and settings) is",
+                        "worked out once and kept until something it depends on changes, instead of every frame.",
+                        "",
+                        "Off, it is worked out every frame, as it always used to be: the switch to turn if a material",
+                        "is ever seen not to update. Takes effect at once.")
+                .define("materialCache", true);
+        STATIC_BOUNDS_CACHE = builder.comment(
+                        "Whether the bounds of a model nothing moves are kept instead of measured every frame.",
+                        "They are still checked every frame against where each part stands, so moving one is seen.",
+                        "",
+                        "Off, every model is measured every frame, as it always used to be: the switch to turn if",
+                        "something is ever seen culled where it should be drawn. Takes effect at once.")
+                .define("staticBoundsCache", true);
         builder.pop();
         builder.comment("Physics").push("physics");
         RIGID_BODY_NODES = builder.comment(
@@ -76,6 +92,34 @@ public final class ESClientConfig {
         } catch (IllegalStateException | NullPointerException ignored) {
             return ESServerConfig.DEFAULT_MOVING_RAGDOLLS; // not loaded yet
         }
+    }
+
+    /** Whether a model's materials are kept between frames (doc 79 §6.9) — on until the file says otherwise. */
+    public static boolean materialCache() {
+        try {
+            return MATERIAL_CACHE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
+    }
+
+    /** Whether the bounds of a model nothing moves are kept between frames (doc 79 §6.9). */
+    public static boolean staticBoundsCache() {
+        try {
+            return STATIC_BOUNDS_CACHE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
+    }
+
+    /** Sets {@link #materialCache} for this session, as editing the file would: a scenario's switch. */
+    public static void setMaterialCache(boolean on) {
+        MATERIAL_CACHE.set(on);
+    }
+
+    /** Sets {@link #staticBoundsCache} for this session, as editing the file would: a scenario's switch. */
+    public static void setStaticBoundsCache(boolean on) {
+        STATIC_BOUNDS_CACHE.set(on);
     }
 
     /** Whether Rigid Body nodes simulate on this machine — on until the file says otherwise. */

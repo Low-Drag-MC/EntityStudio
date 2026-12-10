@@ -48,6 +48,9 @@ public final class TextureSourceResolvers {
     }
 
     private static final Map<String, Resolver<?>> BY_ID = new ConcurrentHashMap<>();
+    /** The kinds {@linkplain #registerFixed registered fixed}. */
+    private static final Set<String> FIXED = ConcurrentHashMap.newKeySet();
+
     private static final Set<String> UNRESOLVED_REPORTED = ConcurrentHashMap.newKeySet();
 
     private static final ResourceLocation WHITE = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "white");
@@ -73,8 +76,32 @@ public final class TextureSourceResolvers {
 
     private TextureSourceResolvers() {}
 
+    /** A kind whose answer may differ from draw to draw: asked every time, for every body (a player's skin). */
     public static <S extends TextureSource> void register(TextureSourceType<S> type, Resolver<S> resolver) {
         BY_ID.put(type.id(), resolver);
+        FIXED.remove(type.id());
+    }
+
+    /**
+     * A kind whose answer for a source is the same for every draw and every body until the resources reload (a game
+     * texture, an atlas sprite): a material binding only kinds like it may be worked out once and kept between frames
+     * ({@code MaterialPassCache}, doc 79 §6.9). Kept, it is still worked out afresh every so often.
+     */
+    public static <S extends TextureSource> void registerFixed(TextureSourceType<S> type, Resolver<S> resolver) {
+        BY_ID.put(type.id(), resolver);
+        FIXED.add(type.id());
+    }
+
+    /**
+     * Whether a binding resolves the same for every draw until the resources reload: unbound, a texture file, or a
+     * source of a {@linkplain #registerFixed fixed} kind.
+     */
+    public static boolean fixed(TextureBinding binding) {
+        if (binding.isEmpty()) {
+            return true;
+        }
+        TextureSource source = binding.source();
+        return source == null || !(source instanceof UnknownTextureSource) && FIXED.contains(binding.sourceId());
     }
 
     /** The whole of a texture, filtered as asked — one shared answer per texture, for a resolver to return. */
@@ -166,14 +193,15 @@ public final class TextureSourceResolvers {
         register(
                 BuiltinTextureSources.WORLD_UI,
                 (source, context) -> whole(worldUi(context), ResolvedTexture.Filter.AS_IS));
-        register(BuiltinTextureSources.WHITE, (source, context) -> whole(white(), ResolvedTexture.Filter.AS_IS));
+        registerFixed(BuiltinTextureSources.WHITE, (source, context) -> whole(white(), ResolvedTexture.Filter.AS_IS));
         // a game texture is filtered the way vanilla's render types ask theirs to be, every time it is used
-        register(
+        registerFixed(
                 GameTextureSource.TYPE,
                 (source, context) -> whole(
                         source.location(),
                         source.blur() ? ResolvedTexture.Filter.LINEAR : ResolvedTexture.Filter.NEAREST));
-        register(AtlasSpriteSource.TYPE, (source, context) -> {
+        // a reload makes new sprites: what was kept goes with the programs the reload rebuilds (ShaderPrograms.epoch)
+        registerFixed(AtlasSpriteSource.TYPE, (source, context) -> {
             // Through the texture manager, not the model manager: its getAtlas throws on an atlas it
             // does not own (particles, paintings, a mod's own, a typo in the editor's row), mid-draw
             if (!(Minecraft.getInstance().getTextureManager().getTexture(source.atlas(), null)

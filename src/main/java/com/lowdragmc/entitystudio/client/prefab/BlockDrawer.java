@@ -30,4 +30,10 @@ public final class BlockDrawer implements IComponentDrawer<BlockRendererComponen
         }
         return true;
     }
+
+    /** The block state, which is air or not. */
+    @Override
+    public Object boundsInputs(BlockRendererComponent component) {
+        return component.blockState();
+    }
 }

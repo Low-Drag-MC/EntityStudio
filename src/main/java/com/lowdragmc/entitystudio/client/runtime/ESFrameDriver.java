@@ -290,7 +290,7 @@ public final class ESFrameDriver {
         }
         // what this frame drew is not kept past it: a body gone would otherwise stay, and all it holds with it — an
         // unloaded prefab's meshes among them — until something else is drawn
-        RenderBounds.clear();
+        RenderBounds.endFrame();
         MoverVisualOffset.forget();
     }
 

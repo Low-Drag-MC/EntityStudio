@@ -233,12 +233,12 @@ public final class MeshDrawing {
                 continue;
             }
             Material slotMaterial = renderer.materialForSlot(submesh.materialSlot());
-            List<DrawMaterial> passes = passes(
-                    slotMaterial,
-                    overlays ? renderer.overlaysForSlot(submesh.materialSlot()) : List.of(),
-                    values,
-                    materialContext,
-                    overlays);
+            List<Material> slotOverlays = overlays ? renderer.overlaysForSlot(submesh.materialSlot()) : List.of();
+            List<DrawMaterial> passes = MaterialPassCache.get(renderer, s, overlays, slotMaterial, slotOverlays);
+            if (passes == null) {
+                passes = passes(slotMaterial, slotOverlays, values, materialContext, overlays);
+                MaterialPassCache.keep(renderer, s, overlays, slotMaterial, slotOverlays, passes);
+            }
             record(host, slotMaterial, passes);
             if (passes.isEmpty()) {
                 if (skinnedRenderer != null && skinnedRenderer.fallbackWhenHidden() && materialContext.preview()) {

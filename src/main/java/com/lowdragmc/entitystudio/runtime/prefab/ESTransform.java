@@ -725,6 +725,15 @@ public final class ESTransform implements ITransform, IConfigurable {
         }
     }
 
+    /**
+     * Whether the frames of this tick draw it between where two ticks set it ({@link #localMatrix}): its matrix then
+     * differs from frame to frame while its TRS does not.
+     */
+    public boolean movesBetweenTicks() {
+        Between between = this.between;
+        return between != null && between.movingTick == FrameTime.ticks();
+    }
+
     /** Before a setter writes {@code part}: which tick it is set in, and what it moves from if it moves. */
     private void willSet(int part) {
         long tick = FrameTime.tickInProgress();

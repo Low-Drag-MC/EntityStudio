@@ -650,6 +650,22 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return drawn;
     }
 
+    /** Bumped whenever a value {@link #withParameterValues} puts on a material changes. */
+    public int materialParameterVersion() {
+        return materialParameterVersion;
+    }
+
+    /**
+     * Whether {@link #withParameterValues} answers this frame what it answers for every frame until a value changes:
+     * no value is moving between two ticks now.
+     */
+    public boolean parameterValuesSteady() {
+        return materialParameters.isEmpty()
+                || !smoothParameters
+                || movingTick != FrameTime.ticks()
+                || !(FrameTime.partialTicks() < 1f);
+    }
+
     /** {@link #withParameterValues} with every value where it was last set. */
     private MaterialData settledParameterValues(MaterialData pass) {
         if (dynamicVersion != materialParameterVersion) {

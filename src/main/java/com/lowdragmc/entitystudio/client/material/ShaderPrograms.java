@@ -121,6 +121,14 @@ public final class ShaderPrograms {
      */
     private static final Map<String, Built> BUILT = new HashMap<>();
 
+    /** Bumped whenever built programs are thrown away, for what keeps something worked out from one. Render thread. */
+    private static int epoch;
+
+    /** How many times built programs have been thrown away: what a kept pass compares ({@code MaterialPassCache}). */
+    public static int epoch() {
+        return epoch;
+    }
+
     private static final Object FAILED = new Object();
 
     private record Built(@Nullable ShaderProgram from, Object[] slots) {}
@@ -302,6 +310,7 @@ public final class ShaderPrograms {
         // and vanilla keeps its own across a logout for the same reason
         BUILT.values().forEach(ShaderPrograms::close);
         BUILT.clear();
+        epoch++;
         ShaderDescription lit = BuiltinShaders.LIT;
         Object[] slots = new Object[Variant.values().length];
         for (Variant variant : Variant.values()) {
@@ -324,6 +333,7 @@ public final class ShaderPrograms {
         }
         InstanceBatcher.invalidateProgramCache();
         MeshDrawCall.invalidateProgramCache();
+        epoch++;
     }
 
     @Nullable

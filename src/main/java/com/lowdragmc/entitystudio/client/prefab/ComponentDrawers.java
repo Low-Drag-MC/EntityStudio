@@ -86,4 +86,17 @@ public final class ComponentDrawers {
         }
         return drawer.bounds(component, out);
     }
+
+    /**
+     * What {@link #bounds} answers from besides the component's object and switches ({@link
+     * IComponentDrawer#boundsInputs}). One with no drawer answers by its kind alone.
+     */
+    @SuppressWarnings("unchecked")
+    public static Object boundsInputs(ESComponent component) {
+        ESComponentType type = component.componentType();
+        int index = type.localIndex();
+        IComponentDrawer<ESComponent> drawer =
+                index < 0 || index >= byIndex.length ? null : (IComponentDrawer<ESComponent>) byIndex[index];
+        return drawer == null ? type : drawer.boundsInputs(component);
+    }
 }

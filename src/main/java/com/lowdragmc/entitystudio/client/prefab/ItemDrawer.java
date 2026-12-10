@@ -52,4 +52,10 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
         }
         return true;
     }
+
+    /** Nothing but its object's place: the same box whatever the item. */
+    @Override
+    public Object boundsInputs(ItemRendererBase component) {
+        return this;
+    }
 }

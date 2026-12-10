@@ -31,4 +31,17 @@ public interface IComponentDrawer<T extends ESComponent> {
     default boolean bounds(T component, RenderBox out) {
         return false;
     }
+
+    /** {@link #boundsInputs} of a drawer whose bounds may change while its component and object do not. */
+    Object UNFIXED = new Object();
+
+    /**
+     * What {@link #bounds} answers from besides its object's place and the component's switches, compared by identity:
+     * while it is the same object, so is the box, and a tree of such boxes is not measured again every frame
+     * (doc 79 §6.9). {@link #UNFIXED} for bounds that move by themselves — a pose, a cloth, a size set on the
+     * component.
+     */
+    default Object boundsInputs(T component) {
+        return UNFIXED;
+    }
 }

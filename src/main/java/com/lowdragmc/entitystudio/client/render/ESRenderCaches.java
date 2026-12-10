@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.prefab.MaterialPassCache;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIPanel;
@@ -46,6 +47,7 @@ public final class ESRenderCaches {
         MeshRenderCache.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
+        MaterialPassCache.sweep();
     }
 
     public static void releaseAll() {
@@ -67,6 +69,8 @@ public final class ESRenderCaches {
         LatePass.releaseAll();
         // the shader graphs found by reference, compiled against the library this session had
         ShaderGraphs.forget();
+        // the passes kept per section, which hold what the two above held (doc 79 §6.9)
+        MaterialPassCache.releaseAll();
         // the cloth builds kept for sharing, each holding its cloth, mesh and rig, and so the mesh's buffers above
         ClothBuilds.clear();
         // the two draw paths' own scratch

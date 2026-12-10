@@ -25,12 +25,34 @@ public final class MaterialPassProviders {
     }
 
     private static final Map<String, Provider<?>> BY_ID = new ConcurrentHashMap<>();
+    /** The kinds {@linkplain #registerFixed registered fixed}. */
+    private static final Set<String> FIXED = ConcurrentHashMap.newKeySet();
+
     private static final Set<String> UNDRAWABLE_REPORTED = ConcurrentHashMap.newKeySet();
 
     private MaterialPassProviders() {}
 
+    /** A kind whose passes may differ from draw to draw: asked every time (the armor in a slot). */
     public static <M extends Material> void register(MaterialType<M> type, Provider<M> provider) {
         BY_ID.put(type.id(), provider);
+        FIXED.remove(type.id());
+    }
+
+    /**
+     * A kind whose passes for a material are the same for every draw and every body, as long as the material is the
+     * same object: a slot holding one may be worked out once and kept between frames ({@code MaterialPassCache}, doc
+     * 79 §6.9). Kept, it is still worked out afresh every so often.
+     */
+    public static <M extends Material> void registerFixed(MaterialType<M> type, Provider<M> provider) {
+        BY_ID.put(type.id(), provider);
+        FIXED.add(type.id());
+    }
+
+    /** Whether a material's passes are the same for every draw: a shader material, or one of a fixed kind. */
+    public static boolean fixed(Material material) {
+        return material instanceof MaterialData
+                || !(material instanceof UnknownMaterial)
+                        && FIXED.contains(material.materialType().id());
     }
 
     /**
