@@ -1530,11 +1530,15 @@ public class SwordCharacterScenario implements UIScenario {
         s.group("the left button breaks blocks in first person and nothing of vanilla's in third", g -> {
             g.server("stand the player up facing +Z with stone in the crosshair", sc -> {
                 var player = sc.player();
-                player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                BlockPos feet = player.blockPosition();
+                // ⚠️ In the middle of its block. Wherever the last scenario left it, a player within 0.3 of the
+                // block's south edge has its box in the next block, and a stone there at head height leaves it no
+                // room to stand: vanilla makes it crawl, eyes under the stone, and the crosshair misses.
+                player.connection.teleport(feet.getX() + 0.5, player.getY(), feet.getZ() + 0.5, 0f, 0f);
                 player.setDeltaMovement(0, 0, 0);
                 // eye height is 1.62, so the block one above the feet and one step ahead is exactly
                 // what the crosshair is on with pitch 0
-                BlockPos target = player.blockPosition().above().south();
+                BlockPos target = feet.above().south();
                 // ⚠️ Remembered so teardown can take it away. The point of the group below is to
                 // BREAK it, so on a clean pass there is nothing left — but an abort anywhere in it
                 // leaves a stone block at head height one step from where every scenario starts.
