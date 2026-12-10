@@ -91,9 +91,11 @@ public final class MoveState {
         int orientation = ESStateField.NET | ESStateField.SAVE;
         var builder = ESStateSchema.<MoveState>builder()
                 // NET with the location, the base and the mode: what a watcher draws must be one frame's (see
-                // above), as Unreal's FMoverDefaultSyncState carries location and velocity together. Not SAVE:
-                // vanilla saves an entity's position and motion.
-                .vec3f("velocity", ESStateField.NET, state -> state.velocity)
+                // above), as Unreal's FMoverDefaultSyncState carries location and velocity together. SAVE, unlike
+                // the location: the mover reads its location back from the entity every tick, but nothing reads
+                // vanilla's saved motion back into the velocity (which is the tick's displacement, not this anyway),
+                // so a body loaded mid-fall or a car loaded at speed would start again from rest.
+                .vec3f("velocity", ESStateField.NET | ESStateField.SAVE, state -> state.velocity)
                 // Doubles, hence a custom field rather than three f32s: a coordinate runs to 30,000,000, where one
                 // float step is two blocks, so a correction written in floats would move a body that was already
                 // right (see MovementUtils.offPlane).

@@ -66,6 +66,8 @@ public final class MoverSaveGameTest {
         state.yaw = 73f;
         state.pitch = 12f;
         state.roll = -8f;
+        // falling and drifting: nothing reads vanilla's saved motion back into the mover
+        state.velocity.set(1.5f, -4f, 2.25f);
         state.gravity.setUp(true, new Vector3f(1f, 0f, 0f));
         state.block(CharacterMoveBlock.TYPE).flying = true;
         float dashElapsed = onlyLayered(state).elapsed;
@@ -95,6 +97,7 @@ public final class MoverSaveGameTest {
         assertEq(helper, "yaw", 73f, restored.yaw, 1e-6f);
         assertEq(helper, "pitch", 12f, restored.pitch, 1e-6f);
         assertEq(helper, "roll", -8f, restored.roll, 1e-6f);
+        assertEq(helper, "velocity", new Vector3f(1.5f, -4f, 2.25f), new Vector3f(restored.velocity));
         assertTrue(helper, "gravity overridden", restored.gravity.hasGravity());
         assertEq(helper, "to what it was", new Vector3f(0f, -3f, 0f), new Vector3f(restored.gravity.gravity()));
         assertTrue(helper, "up overridden", restored.gravity.hasUp());
