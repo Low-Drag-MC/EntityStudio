@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
+import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -518,19 +520,23 @@ public class PrefabSceneAdapter {
         if (tree == null) {
             return;
         }
+        // batched as the level is (doc 79 §4.3): a scene prefab is thousands of sections, not one subject
         PrefabRenderContext context = new PrefabRenderContext(
-                poseStack, buffers, LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden, null, pass);
+                poseStack, buffers, LightTexture.FULL_BRIGHT, true, EditorVisibility::isHidden, null, pass);
         PrefabGroup group = tree.group();
         if (group == null) {
             PrefabRenderWalk.render(tree.root(), context);
-            return;
-        }
-        // the others are drawn and run, not mirrored: nothing of them is picked, moved or shown a gizmo of
-        for (PrefabInstance each : group.trees()) {
-            if (!each.isDestroyed()) {
-                PrefabRenderWalk.render(each.root(), context);
+        } else {
+            // the others are drawn and run, not mirrored: nothing of them is picked, moved or shown a gizmo of
+            for (PrefabInstance each : group.trees()) {
+                if (!each.isDestroyed()) {
+                    PrefabRenderWalk.render(each.root(), context);
+                }
             }
         }
+        // what was queued goes out now, under this viewport's matrices; deformed first, as the level's flush does
+        DeformScheduler.runQueuedWork();
+        InstanceBatcher.flush();
     }
 
     /**

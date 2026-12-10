@@ -67,6 +67,8 @@ public class StaticMeshScenario implements UIScenario {
     /** Where a sorted prop was last ordered from, so a later step can prove it changed. */
     private static final String SORTED_FROM = "sorted_from";
 
+    private static final String BOX_ALONE = "box_alone";
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "render", "world")
@@ -389,6 +391,52 @@ public class StaticMeshScenario implements UIScenario {
 
         s.step("turn it back off", ctx -> forEachProp(ctx, r -> r.setSortMode(MeshSortMode.NONE)));
 
+        // --------------------------------------------------------------- what cannot batch waits for the batch
+        //
+        // A section that cannot join a group and blends is drawn by the flush, after the opaque groups, where it was
+        // queued (doc 79 §6.3). Drawn when it was reached, the pane went out before the box under it: writing depth,
+        // it hid the box; not writing it, the box was painted over it. Only the picture tells, so the picture is read:
+        // the box alone first, which is what proves the camera is on it.
+
+        EsUiTest.clearSubjects(s);
+        s.step(
+                        "author a red box under a half see-through pane, the pane first",
+                        ctx -> ctx.put(EsFixtures.GLASS_OVER_BOX_PREFAB, EsFixtures.createGlassOverBoxPrefab()))
+                .server("spawn it", sc -> {
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.GLASS_OVER_BOX_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .timeoutMs(20_000)
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .settleMs(400);
+        // straight down from above the pane: eye height is 1.62
+        EsUiTest.frameSubject(s, 0, 8 - 1.62, 0, 0f, 90f);
+        s.step("hide the pane", ctx -> ctx.require("found the pane", setPaneVisible(ctx, false)))
+                .settleMs(600)
+                .step("read the box alone", ctx -> ctx.put(BOX_ALONE, WorldUIPixels.pixelAt(0.5, 0.5)))
+                .check("the camera is on the red box", ctx -> {
+                    int[] box = ctx.get(BOX_ALONE);
+                    ctx.log("box alone = " + Arrays.toString(box));
+                    return box[0] > box[1] + 40 && box[0] > box[2] + 40;
+                })
+                .step("show the pane", ctx -> ctx.require("found the pane", setPaneVisible(ctx, true)))
+                .settleMs(600)
+                .check("the box shows through the pane, and the pane over it", ctx -> {
+                    int[] box = ctx.get(BOX_ALONE);
+                    int[] through = WorldUIPixels.pixelAt(0.5, 0.5);
+                    ctx.log("through the pane = " + Arrays.toString(through) + ", box alone = " + Arrays.toString(box));
+                    // still red: the box is under the pane, not hidden by it; and paler: the pane is over it, not
+                    // painted over by it
+                    return through[0] > through[1] + 20 && through[1] > box[1] + 20;
+                })
+                .screenshot("90_glass_over_box");
+
         // ⚠️⚠️⚠️ AND TAKE THE GLASS PROP'S ASSETS BACK OUT OF THE LIBRARY. The library lives in the
         // shard's run directory and SURVIVES THE RUN, so a fixture that writes one leaves it for
         // every scenario in every later run — which is how adding this feature turned es_anim_dynamics
@@ -397,7 +445,22 @@ public class StaticMeshScenario implements UIScenario {
         s.teardown("take the see-through prop back out of the library", ctx -> {
             removeAsset(ctx, MeshResource.INSTANCE, "GlassPropCube");
             removeAsset(ctx, MaterialResource.INSTANCE, "GlassPropMaterial");
+            removeAsset(ctx, MeshResource.INSTANCE, "GlassOverBoxCube");
+            removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxPane");
+            removeAsset(ctx, MaterialResource.INSTANCE, "GlassOverBoxBox");
         });
+    }
+
+    /** Shows or hides the pane of every subject's tree; false when there was none. */
+    private static boolean setPaneVisible(TestContext ctx, boolean visible) {
+        int[] found = {0};
+        forEachProp(ctx, renderer -> {
+            if ("Pane".equals(renderer.owner().name())) {
+                renderer.owner().setVisible(visible);
+                found[0]++;
+            }
+        });
+        return found[0] > 0;
     }
 
     /** Deletes every resource of that name from the library, so a later run does not inherit it. */

@@ -60,6 +60,9 @@ in uvec4 Weights;
 //   5     deformed: (poolBase, unused, unused, unused); skinned: the bone palette, three affine rows per bone, from here
 uniform samplerBuffer InstanceData;
 uniform int InstanceStride;
+// Where this draw's instances start: one buffer holds the whole frame's, every draw's block after the one before, so
+// it is uploaded once a frame rather than once a draw (design doc 79 §4.1).
+uniform int InstanceBase;
 #else
 // The subject's own transform, SEPARATE from ModelViewMat, and the separation is the point. Folded in, it draws in
 // the right place but leaves the position in the model's own space, and the fog distance is computed from exactly
@@ -100,7 +103,7 @@ struct ESVertexData {
 
 ESVertexData getESVertexData() {
 #ifdef ES_INSTANCED
-    int base = gl_InstanceID * InstanceStride;
+    int base = InstanceBase + gl_InstanceID * InstanceStride;
     vec4 m0 = texelFetch(InstanceData, base);
     vec4 m1 = texelFetch(InstanceData, base + 1);
     vec4 m2 = texelFetch(InstanceData, base + 2);

@@ -537,14 +537,37 @@ public final class MeshDrawing {
             RenderPaths.count(path);
             return;
         }
+        if (gpuMesh != null
+                && !cpuOnly
+                && context.allowInstancing()
+                && sectionPalette == null
+                && !InstanceBatcher.orderFree(passes.get(0))
+                && InstanceBatcher.isAvailable()
+                && !IrisCompat.isUsingShaderPack()) {
+            // where a flush follows, one that blends waits for it, so the groups' opaque surfaces are under it rather
+            // than drawn after it (doc 79 §6.3)
+            StudioProfiler.beginSubmit();
+            InstanceBatcher.defer(
+                    gpuMesh,
+                    section,
+                    sectionSlot,
+                    pose,
+                    passes,
+                    context.packedLight(),
+                    MeshDrawCall.defaultOverlay(),
+                    sortedIndices);
+            StudioProfiler.endSubmit();
+            RenderPaths.count(path);
+            return;
+        }
         if (gpuMesh != null && !cpuOnly) {
             StudioProfiler.beginSubmit();
             if (sectionSlot != null) {
-                // This subject's deformation runs now, with its barrier, because a GUI draw is not inside the
-                // frame's batched flush. A latency fix, not the only flush: the level still renders behind an open
-                // screen, so the world's AFTER_ENTITIES handler flushes what the viewport queued, a frame later.
-                // Without this the preview would draw last frame's pose (and, on the very first frame, a stretch of
-                // pool nobody had written yet).
+                // This subject's deformation runs now, with its barrier, because a draw that is not batched (an
+                // inventory doll) is not inside any flush. A latency fix, not the only flush: the level still renders
+                // behind an open screen, so the world's AFTER_ENTITIES handler runs what such a draw queued, a frame
+                // later. Without this it would draw last frame's pose (and, on the very first frame, a stretch of pool
+                // nobody had written yet).
                 DeformScheduler.runQueuedWork();
             }
             boolean drawn = MeshDrawCall.draw(

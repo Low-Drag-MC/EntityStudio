@@ -21,9 +21,10 @@ import org.jetbrains.annotations.Nullable;
  * (doc 16 §3.2), so a renderer has nothing to interpolate, and a field nothing reads invites interpolating the wrong
  * thing.
  *
- * @param allowInstancing whether queueing into {@code InstanceBatcher} is legal here. The world flushes the queue once
- *                        per frame after the entity pass; the editor's preview draws inside a GUI with its own buffers
- *                        and never reaches that flush, so it must draw immediately.
+ * @param allowInstancing whether queueing into {@code InstanceBatcher} is legal here: only where someone flushes the
+ *                        queue under the same matrices. The world flushes it once per frame after the entity pass, the
+ *                        editor's viewport when it has drawn its prefab; an inventory doll reaches neither, so it must
+ *                        draw immediately.
  * @param hiddenInEditor  objects the editor is hiding for this session, or null in the world: the Hierarchy's eye
  *                        toggle, which once wrote {@code ESObject.visible} and so hid things in the game as well. A
  *                        predicate rather than a set because {@code client/prefab} must not know the editor exists

@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
@@ -36,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.AnimationBlueprintRun;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
+import com.lowdragmc.entitystudio.runtime.material.AtlasSpriteSource;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -60,6 +64,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
@@ -1198,6 +1203,54 @@ public final class EsFixtures {
         renderer.setMaterials(
                 new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, "GlassPropMaterial", material)});
         return writePrefab("GlassProp", root);
+    }
+
+    public static final String GLASS_OVER_BOX_PREFAB = "es.glass_over_box_prefab";
+
+    /**
+     * A half see-through pane with a red box behind it, the pane first in the tree. The pane cannot join an instanced
+     * group (instancing is off on it) and the box can, so the pane is reached first and the box drawn by the flush:
+     * the order a batch has to get right (doc 79 §6.3). Unlit, so the colours on screen are the materials' own. The
+     * pane lies over the box, to be looked down through: however the body is turned, the view from above is the same.
+     */
+    public static ResourceLocation createGlassOverBoxPrefab() {
+        String cube = CharacterExample.writeAsset(MeshResource.INSTANCE, "GlassOverBoxCube", propCube());
+        ESObject root = new ESObject("GlassOverBox");
+
+        ESObject pane = new ESObject("Pane");
+        pane.transform().localPosition().set(0, 2.5f, 0);
+        pane.transform().localScale().set(3, 0.1f, 3);
+        var paneRenderer = pane.addComponent(new MeshRendererComponent());
+        paneRenderer.setMeshName(cube);
+        paneRenderer.setGpuInstancing(false);
+        MaterialData paneMaterial = unlitBlock("GlassOverBoxPane", "white_concrete")
+                .withBlend(BlendMode.TRANSLUCENT)
+                .withCutoff(0f)
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(1f, 1f, 1f, 0.5f));
+        paneRenderer.setMaterials(
+                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, "GlassOverBoxPane", paneMaterial)
+                });
+        root.addChild(pane);
+
+        ESObject box = new ESObject("Box");
+        box.transform().localPosition().set(0, 1, 0);
+        box.transform().localScale().set(2, 2, 2);
+        var boxRenderer = box.addComponent(new MeshRendererComponent());
+        boxRenderer.setMeshName(cube);
+        boxRenderer.setMaterials(new String[] {
+            CharacterExample.writeAsset(
+                    MaterialResource.INSTANCE, "GlassOverBoxBox", unlitBlock("GlassOverBoxBox", "red_concrete"))
+        });
+        root.addChild(box);
+        return writePrefab("GlassOverBox", root);
+    }
+
+    private static MaterialData unlitBlock(String name, String block) {
+        var sprite = new AtlasSpriteSource(
+                TextureAtlas.LOCATION_BLOCKS, ResourceLocation.withDefaultNamespace("block/" + block));
+        return MaterialData.defaultMaterial(name)
+                .withShader(BuiltinShaders.UNLIT_ID)
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.of(sprite)));
     }
 
     /**

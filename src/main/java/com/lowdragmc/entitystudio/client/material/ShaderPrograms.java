@@ -93,7 +93,7 @@ public final class ShaderPrograms {
         /** Whether {@code es_vertex.glsl} declares this per-subject uniform in this variant. */
         private boolean declares(String uniform) {
             return switch (uniform) {
-                case "InstanceStride" -> instanced();
+                case "InstanceStride", "InstanceBase" -> instanced();
                 case "PoolBase" -> needsCompute && !instanced();
                 default -> !instanced();
             };
@@ -147,6 +147,7 @@ public final class ShaderPrograms {
         base("AlphaCutoff", UniformSpec.floats(0.1f));
         base("PoolBase", UniformSpec.ints(0));
         base("InstanceStride", UniformSpec.ints(5));
+        base("InstanceBase", UniformSpec.ints(0));
         VANILLA_UNIFORMS.put("TextureMat", UniformSpec.matrix());
         VANILLA_UNIFORMS.put("GlintAlpha", UniformSpec.floats(1f));
         VANILLA_UNIFORMS.put("GameTime", UniformSpec.floats(0f));
@@ -208,8 +209,8 @@ public final class ShaderPrograms {
      * variant rather than by the text: the include names every variant's, and a uniform described that the program
      * lacks is a warning from vanilla for each program built.
      */
-    private static final Set<String> SUBJECT_UNIFORMS =
-            Set.of("ModelMat", "VertexColor", "LightCoord", "OverlayCoord", "PoolBase", "InstanceStride");
+    private static final Set<String> SUBJECT_UNIFORMS = Set.of(
+            "ModelMat", "VertexColor", "LightCoord", "OverlayCoord", "PoolBase", "InstanceStride", "InstanceBase");
 
     /**
      * Adds the per-subject uniforms of our vertex stage the variant declares to a program's description, those not
