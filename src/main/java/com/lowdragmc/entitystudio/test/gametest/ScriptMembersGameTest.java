@@ -776,6 +776,8 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.entity.ActorLibrary.class,
             // Minecraft's items in use, for a body's animation (doc 67)
             com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary.class,
+            // who rides what (doc 80 §11.5)
+            com.lowdragmc.entitystudio.runtime.entity.RidingLibrary.class,
             com.lowdragmc.entitystudio.runtime.ai.perception.Teams.class,
             com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.class,
             com.lowdragmc.entitystudio.runtime.camera.CameraComponent.class,

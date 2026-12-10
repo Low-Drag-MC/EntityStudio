@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.Rideable;
+import com.lowdragmc.entitystudio.runtime.entity.RidingLibrary;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -29,7 +30,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -237,6 +240,57 @@ public final class RidingGameTest {
         assertEq(helper, "still in the boat too", 0f, own.state().velocity.length(), 1e-6f);
         assertEq(helper, "turned as vanilla turned the body", pig.yBodyRot, own.state().yaw, 1e-3f);
         assertEq(helper, "upright", 0f, own.state().roll, 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * What a graph asks of who rides what ({@link RidingLibrary}) is vanilla's own answer, on a stack: a zombie on a
+     * pig in a boat with a chicken beside the pig. And on a prefab body, its {@link Rideable}'s.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGraphFindsWhoRidesWhat(GameTestHelper helper) {
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(1, 2, 1));
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, 1, 2, 1);
+        Chicken chicken = helper.spawnWithNoFreeWill(EntityType.CHICKEN, 1, 2, 1);
+        assertTrue(helper, "nobody rides yet", !RidingLibrary.isPassenger(pig));
+        assertTrue(helper, "so no vehicle", RidingLibrary.getVehicle(pig) == null);
+        assertTrue(helper, "and no root, rather than itself", RidingLibrary.getRootVehicle(pig) == null);
+        assertTrue(
+                helper, "nobody in the boat", RidingLibrary.getPassengers(boat).isEmpty());
+        assertTrue(helper, "nobody steers it", RidingLibrary.getControllingPassenger(boat) == null);
+
+        assertTrue(helper, "the pig gets in", pig.startRiding(boat, true));
+        assertTrue(helper, "the chicken beside it", chicken.startRiding(boat, true));
+        assertTrue(helper, "the zombie on the pig", zombie.startRiding(pig, true));
+        assertTrue(helper, "the zombie rides", RidingLibrary.isPassenger(zombie));
+        assertEq(helper, "the pig, right under it", pig, RidingLibrary.getVehicle(zombie));
+        assertEq(helper, "the boat at the bottom", boat, RidingLibrary.getRootVehicle(zombie));
+        assertEq(helper, "the boat under the pig too", boat, RidingLibrary.getRootVehicle(pig));
+        assertEq(helper, "only those right in the boat", List.of(pig, chicken), RidingLibrary.getPassengers(boat));
+        assertEq(helper, "the zombie on the pig", List.of(zombie), RidingLibrary.getPassengers(pig));
+        assertEq(helper, "a boat is steered by its first", pig, RidingLibrary.getControllingPassenger(boat));
+
+        zombie.stopRiding();
+        assertTrue(helper, "off, it rides nothing", RidingLibrary.getVehicle(zombie) == null);
+        assertTrue(
+                helper,
+                "and the pig carries nobody",
+                RidingLibrary.getPassengers(pig).isEmpty());
+
+        StudioEntity car = car(helper, new BlockPos(4, 2, 3));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            assertTrue(helper, "a player gets in the car", player.startRiding(car));
+            assertEq(
+                    helper, "the car steered as its Rideable says", player, RidingLibrary.getControllingPassenger(car));
+            assertEq(helper, "found from the player", car, RidingLibrary.getVehicle(player));
+        } finally {
+            remove(helper, player);
+        }
+        assertTrue(helper, "nobody, nothing", RidingLibrary.getVehicle(null) == null);
+        assertTrue(helper, "and nobody on it", RidingLibrary.getPassengers(null).isEmpty());
         helper.succeed();
     }
 
