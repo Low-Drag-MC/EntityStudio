@@ -372,10 +372,12 @@ public final class ClientSimulation {
         } else if (state.active()) {
             if (cameraBefore == null) {
                 // First, as at the stop: end a flight begun before the simulation (a sequence's free view flies the
-                // same
-                // camera), so the perspective read below is the player's and not the flight's first person. Ended a
-                // tick later it would also put its own back over the one set here.
-                FreeCamera.exit();
+                // same camera), so the perspective read below is the player's and not the flight's first person. Ended
+                // a tick later it would also put its own back over the one set here. Not Edit Mode's, kept through
+                // the trip into a scene's simulation (doc 65 §10.19): ended here it was never kept.
+                if (!FreeCamera.onTrip()) {
+                    FreeCamera.exit();
+                }
                 // watching from where a spectator's eyes are; playing, from behind the body worn
                 CameraType simulated =
                         state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON;
