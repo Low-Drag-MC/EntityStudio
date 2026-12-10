@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
@@ -198,6 +201,33 @@ class GltfImporterTest {
         assertEquals(2, result.materials().size(), "the file's materials: the default and Paint");
         assertEquals(List.of("Paint"), result.meshMaterials().get("Helmet"), "the helmet's one slot is Paint");
         assertEquals(List.of("default"), result.meshMaterials().get("MeshNode"), "the body's one slot is the default");
+    }
+
+    /**
+     * A colour and no image, what Blender writes for a Principled BSDF with nothing in Base Color: glTF's base colour
+     * is the factor times a texture that is white when none is named. Left unbound it drew the missing-texture checker.
+     */
+    @Test
+    void aColourOnlyMaterialIsThatColourNotTheMissingChecker() throws IOException {
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(
+                        json,
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2},",
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2}, \"material\": 0,"),
+                "\"animations\": [{",
+                "\"materials\": [{\"name\": \"Paint\","
+                        + " \"pbrMetallicRoughness\": {\"baseColorFactor\": [0.8, 0.1, 0.1, 1]}}],\n"
+                        + "\"animations\": [{"));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        MaterialData paint = result.materials().stream()
+                .filter(m -> m.name().equals("Paint"))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(paint.baseColor().isSourceOf(BuiltinTextureSources.WHITE), "white: " + paint.baseColor());
+        assertArrayEquals(new float[] {0.8f, 0.1f, 0.1f, 1f}, paint.tint(), EPS);
     }
 
     @Test

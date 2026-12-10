@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -965,6 +966,11 @@ public final class GltfImporter implements ModelImporter {
             String baseColorTex = textureNameOf(pbr.getBaseColorTextureModel());
             if (!baseColorTex.isEmpty()) {
                 material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(baseColorTex));
+            } else if (pbr.getBaseColorTextureModel() == null) {
+                // glTF's base colour is the factor times a texture that is white when the material names none: a
+                // colour-only material, what Blender writes for a Principled BSDF with no image, is that colour. Left
+                // unbound it would draw the missing-texture checker, which a named but unreadable texture still does.
+                material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE));
             }
             double[] baseColor = metallicRoughness == null ? null : metallicRoughness.getBaseColorFactor();
             if (baseColor != null) {

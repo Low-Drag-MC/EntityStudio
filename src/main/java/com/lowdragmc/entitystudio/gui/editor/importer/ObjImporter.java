@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.mesh.obj.ObjMesh;
@@ -138,6 +139,9 @@ public final class ObjImporter implements ModelImporter {
             if (!texture.isEmpty()) {
                 material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(texture));
             }
+        } else {
+            // a material with a diffuse colour and no map is that colour, not the missing-texture checker
+            material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE));
         }
         float[] kd = source.diffuse();
         material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(kd[0], kd[1], kd[2], source.alpha()));

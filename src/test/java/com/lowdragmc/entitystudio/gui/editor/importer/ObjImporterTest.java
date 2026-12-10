@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import java.io.File;
@@ -130,6 +131,10 @@ class ObjImporterTest {
                 "d 0.5 means half transparent, and OBJ has no way to say 'cut out' — guessing a "
                         + "threshold would turn a soft edge jagged with nothing to show why");
         assertEquals(0.5f, trim.tint()[3], EPS);
+        assertTrue(
+                trim.baseColor().isSourceOf(BuiltinTextureSources.WHITE),
+                "a colour with no map is that colour: white under the tint, not the missing-texture checker an"
+                        + " unbound base colour draws");
     }
 
     @Test
