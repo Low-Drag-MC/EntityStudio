@@ -312,6 +312,8 @@ public class SwordCharacterScenario implements UIScenario {
             player.setDeltaMovement(0, 0, 0);
         });
         EsUiTest.clearSubjects(s);
+        // the totals are the client's, kept across scenarios: one that drew on the CPU on purpose turns this red
+        s.step("count the render paths from here", ctx -> RenderPaths.resetTotals());
         s.setGameMode(GameType.SPECTATOR)
                 .server("spawn it", sc -> {
                     var source = sc.player()

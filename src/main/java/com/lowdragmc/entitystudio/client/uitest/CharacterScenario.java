@@ -207,6 +207,8 @@ public class CharacterScenario implements UIScenario {
         // ⚠️ Before spawning, not after: everything below asks for "the" subject, and that phrase
         // only means anything in a world with one. See EsUiTest.clearSubjects.
         EsUiTest.clearSubjects(s);
+        // the totals are the client's, kept across scenarios: one that drew on the CPU on purpose turns this red
+        s.step("count the render paths from here", ctx -> RenderPaths.resetTotals());
 
         s.setGameMode(GameType.SPECTATOR)
                 .server("spawn it", sc -> {

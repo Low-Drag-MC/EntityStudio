@@ -87,6 +87,8 @@ public class MountScenario implements UIScenario {
                         ctx -> !IESEntity.of(pig(ctx)).hasESContent())
                 .check("and has no tree", ctx -> ESEntityRuntime.of(pig(ctx)) == null));
 
+        // the totals are the client's, kept across scenarios: one that drew on the CPU on purpose turns this red
+        s.step("count the render paths from here", ctx -> RenderPaths.resetTotals());
         s.server("mount the prefab on the pig", sc -> {
                     ResourceLocation prefab = sc.get(EsFixtures.SUBJECT_PREFAB);
                     var source = sc.player()
