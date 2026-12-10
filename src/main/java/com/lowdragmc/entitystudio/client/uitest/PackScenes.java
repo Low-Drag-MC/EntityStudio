@@ -206,6 +206,9 @@ final class PackScenes {
     static void command(ServerContext sc, String command) {
         var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
         sc.server().getCommands().performPrefixedCommand(source, command);
+        // 1.21.1's /time set leaves the client's clock to the once-a-second sync: a wait for the pack to stand still
+        // could end before the new time arrived, and the frame measured as night would be a day's
+        sc.server().forceTimeSynchronization();
     }
 
     /** The body tree of the nearest studio entity; null while none has arrived. */
