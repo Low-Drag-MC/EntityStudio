@@ -3095,7 +3095,7 @@
   "es.component.input_context.desc.4": "只需要暂时生效的按键（比如瞄准期间或蒙太奇的某个窗口内），请在脚本里用「添加映射上下文」和「移除映射上下文」，或者用「输入上下文窗口」通知。",
   "es.component.input_context.tags": "只对本地玩家生效",
   "es.component.input_context.example.1": "手上的剑预制体带一个「输入上下文」，把攻击绑定到鼠标左键，这个键就只在拿着剑时才是攻击。",
-  "es.component.input_context.note.1": "只有本地玩家自己身上的预制体才算，并且只在这个玩家的机器上生效；放在其他实体上什么都不绑定。",
+  "es.component.input_context.note.1": "只有本地玩家自己身上的预制体，以及这个玩家正骑着并操控的实体上的预制体才算，并且只在这个玩家的机器上生效；放在其他实体上什么都不绑定。",
   "es.component.input_context.note.2": "绑定鼠标轴会让原版不再转动摄像机：之后视角只通过「添加控制旋转」转动，所以要把视角动作连过去。",
   "es.component.input_context.note.3": "内置操控绑定了移动、跳跃、潜行、疾跑和飞行；视角和战斗类动作都没有绑定，请在自己的上下文里绑定。",
   "es.component.ai_controller.tooltip": "操控这个身体的 AI：发起移动、决定看向哪里，并在每次移动结束时得到通知。",

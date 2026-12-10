@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Set;
@@ -526,7 +527,12 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             return false;
         }
         MovementComponent mover = ESEntityRuntime.drivingMover(host);
-        return mover != null && mover.role().simulates();
+        if (mover == null) {
+            return false;
+        }
+        // a riding body's mover gives way to what it rides and predicts nothing, but the person riding still acts
+        // through their own keys, as in a vanilla boat (doc 80 §4.1.3)
+        return mover.role().simulates() || host.isPassenger() && ESEntityRuntime.isLocallyControlled(host);
     }
 
     /**
@@ -625,17 +631,19 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * <p>Read here rather than through {@link ControllerComponent#controlYaw()}, though it is the same number: a prefab
      * authored before that component existed carries none, and would state a look of zero — walking towards world
      * north whatever the camera does.
+     *
+     * <p>On a mount, its driver's look ({@link ESRiding#lookOf}): a dragon flies where its rider looks.
      */
     @Override
     public float controlYaw() {
         Entity host = hostEntity();
-        return host == null ? 0f : host.getYRot();
+        return host == null ? 0f : ESRiding.lookOf(host).getYRot();
     }
 
     @Override
     public float controlPitch() {
         Entity host = hostEntity();
-        return host == null ? 0f : host.getXRot();
+        return host == null ? 0f : ESRiding.lookOf(host).getXRot();
     }
 
     @Override

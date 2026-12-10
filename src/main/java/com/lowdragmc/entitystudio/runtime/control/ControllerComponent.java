@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -38,9 +39,10 @@ import org.joml.Vector3f;
  *
  * <p>A component, where Unreal has an actor that possesses a pawn and can be handed another (possessing resets the
  * locks and turns the control rotation to the pawn). Here it travels with the body, so changing bodies changes
- * controllers, and nothing a rider presses reaches what they ride: locking a driver does not stop their vehicle.
- * Accepted on purpose — a prefab tree has one root, and nothing in this project is two objects pointing at each
- * other. Which body a person steers is answered by the mount flags ({@code ESMountFlags.CONTROL},
+ * controllers, and a lock on a driver does not reach what they ride: locking a driver does not stop their vehicle,
+ * whose own controller holds its locks. Accepted on purpose — a prefab tree has one root, and nothing in this project
+ * is two objects pointing at each other. What does cross is the look: a mount's control rotation is its driver's
+ * (doc 80 §4.1.3). Which body a person steers is answered by the mount flags ({@code ESMountFlags.CONTROL},
  * {@code ESEntityRuntime.drivingController}).
  *
  * <p>Neither saved nor replicated, as in Unreal: a replicated counter would put a lock on the wire, let a rollback
@@ -65,16 +67,19 @@ public class ControllerComponent extends ESComponent {
      * <p>Read off the entity, not kept here: a player's rotation is the camera. Vanilla writes the mouse into it every
      * frame, which keeps smoothing, spyglass sensitivity and inverted-Y working; a second copy here would be the same
      * number twice with nothing saying which one the renderer believes.
+     *
+     * <p>On a mount, its driver's ({@link ESRiding#lookOf}): Unreal's control rotation is the possessing player
+     * controller's, so a possessed pawn is aimed where its player looks.
      */
     public float controlYaw() {
         Entity host = hostEntity();
-        return host == null ? 0f : host.getYRot();
+        return host == null ? 0f : ESRiding.lookOf(host).getYRot();
     }
 
     /** The pitch half of {@link #controlYaw}. */
     public float controlPitch() {
         Entity host = hostEntity();
-        return host == null ? 0f : host.getXRot();
+        return host == null ? 0f : ESRiding.lookOf(host).getXRot();
     }
 
     /**
@@ -209,10 +214,13 @@ public class ControllerComponent extends ESComponent {
      * ({@link CameraComponent#onThisSide}): the camera's opinion, not the controller's, as Unreal's
      * {@code ProcessViewRotation} inside {@code UpdateRotation}. The arithmetic is
      * {@link CameraComponent#allowedPitchDelta}, where a test can reach it.
+     *
+     * <p>A mount's controller turns its driver's view, the look it is aimed by ({@link #controlYaw}).
      */
     static void turn(Entity host, float yaw, float pitch) {
         CameraComponent camera = CameraComponent.onThisSide(host);
-        host.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(host.getXRot(), pitch));
+        Entity look = ESRiding.lookOf(host);
+        look.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(look.getXRot(), pitch));
     }
 
     /** Unreal's {@code RotationInput} — what this frame's handlers have asked the view to turn by. */

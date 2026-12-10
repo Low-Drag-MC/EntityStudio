@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -11,14 +12,19 @@ import java.util.function.Consumer;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -90,6 +96,56 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
     @Override
     public boolean isPickable() {
         return !isRemoved();
+    }
+
+    // ---- riding, as StudioEntity's (doc 80 §4.1) ----
+
+    @Override
+    protected boolean canAddPassenger(Entity passenger) {
+        Boolean ruled = ESRiding.canAddPassenger(this, passenger);
+        return ruled != null ? ruled : super.canAddPassenger(passenger);
+    }
+
+    @Override
+    protected void addPassenger(Entity passenger) {
+        super.addPassenger(passenger);
+        ESRiding.passengerAdded(this, passenger);
+    }
+
+    @Override
+    protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+        ESRiding.passengerRemoved(this, passenger);
+    }
+
+    @Override
+    @Nullable
+    public LivingEntity getControllingPassenger() {
+        return ESRiding.controllingPassenger(this);
+    }
+
+    @Override
+    protected void positionRider(Entity passenger, MoveFunction place) {
+        if (!ESRiding.positionRider(this, passenger, place)) {
+            super.positionRider(passenger, place);
+        }
+    }
+
+    @Override
+    public void onPassengerTurned(Entity passenger) {
+        ESRiding.passengerTurned(this, passenger);
+    }
+
+    @Override
+    public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
+        Vec3 ruled = ESRiding.dismountLocation(this, passenger);
+        return ruled != null ? ruled : super.getDismountLocationForPassenger(passenger);
+    }
+
+    @Override
+    public InteractionResult interact(Player player, InteractionHand hand) {
+        InteractionResult ruled = ESRiding.interact(this, player, hand);
+        return ruled != null ? ruled : super.interact(player, hand);
     }
 
     // ---- what a spawn says about it, as StudioEntity's ----

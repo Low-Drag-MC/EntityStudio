@@ -10,8 +10,8 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -24,10 +24,13 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The movement channels, wired to the side that handles each.
  *
- * <p>A client may drive exactly one thing: itself. That is the whole authorisation rule, and it is a property of the
- * message rather than a check: {@link MovePayloads} carries no entity id, the handlers resolve the subject from
- * {@code context.player()}, and there is nothing for a hostile client to name. Possession is gone (doc 21 §0), so
- * "drive somebody else" cannot be expressed.
+ * <p>A client may drive exactly one thing: itself, or while it rides a mount that names it the controlling passenger,
+ * that mount (doc 80 §4.1.2) — what vanilla already lets it drive ({@code getControllingPassenger}). That is the whole
+ * authorisation
+ * rule, and it is a property of the message rather than a check: {@link MovePayloads} carries no entity id, only
+ * which of the two it is about, the handlers resolve the body from {@code context.player()} and what it rides, and
+ * there is nothing for a hostile client to name. Possession is gone (doc 21 §0), so "drive somebody else" cannot be
+ * expressed.
  *
  * <p>Registered apart from {@code ESStateNetwork} (a different topic) but under the same version string, so a protocol
  * bump moves them together.
@@ -58,7 +61,7 @@ public final class MoveNetwork {
      * effects its own code queued.
      */
     private static void scheduled(MovePayloads.Scheduled payload, IPayloadContext context) {
-        MovementComponent mover = drivingMover(context.player());
+        MovementComponent mover = steeredBy(context.player(), payload.subject());
         if (mover == null) {
             return;
         }
@@ -73,16 +76,12 @@ public final class MoveNetwork {
 
     /** Tells the client driving a body what the server scheduled for which of its frames. */
     static void sendScheduled(
-            ServerPlayer player,
-            long origin,
-            int frame,
-            @Nullable InstantMoveEffect effect,
-            @Nullable LayeredMove move) {
+            Driver driver, long origin, int frame, @Nullable InstantMoveEffect effect, @Nullable LayeredMove move) {
         ESStateBytes out = new ESStateBytes(64);
         out.varLong(origin);
         out.i32(frame);
         writeItem(out, effect, move);
-        ESPackets.sendTo(player, new MovePayloads.Scheduled(out.toByteArray()));
+        ESPackets.sendTo(driver.player(), new MovePayloads.Scheduled(driver.subject(), out.toByteArray()));
     }
 
     private static final int EFFECT = 0;
@@ -146,9 +145,10 @@ public final class MoveNetwork {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }
-        MovementComponent mover = drivingMover(player);
+        MovementComponent mover = steeredBy(player, payload.subject());
         if (mover == null) {
-            // not an error: a player can send one last message on the tick their prefab came off
+            // not an error: a player can send one last message on the tick their prefab came off, or they got on or
+            // off something
             return;
         }
         mover.prediction().receive(MoveBatch.read(ESStateBytes.reading(payload.message())));
@@ -163,8 +163,7 @@ public final class MoveNetwork {
      * at a moment nothing else in the tick expects.
      */
     private static void correction(MovePayloads.Correction payload, IPayloadContext context) {
-        Player player = context.player();
-        MovementComponent mover = drivingMover(player);
+        MovementComponent mover = steeredBy(context.player(), payload.subject());
         if (mover == null) {
             return;
         }
@@ -173,7 +172,7 @@ public final class MoveNetwork {
 
     /** A physics character's state after one of its frames, kept for the frames run again (doc 61 §3.9.4). */
     private static void frameState(MovePayloads.FrameState payload, IPayloadContext context) {
-        MovementComponent mover = drivingMover(context.player());
+        MovementComponent mover = steeredBy(context.player(), payload.subject());
         if (mover == null) {
             return;
         }
@@ -186,7 +185,8 @@ public final class MoveNetwork {
      */
     static void sendFrameState(MovementComponent mover, @Nullable Entity entity) {
         ServerPrediction prediction = mover.peekPrediction();
-        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+        Driver driver = prediction == null ? null : driverOf(entity);
+        if (driver == null) {
             return;
         }
         MoveCorrection state = prediction.frameStateFor(mover, entity.level().getGameTime());
@@ -195,7 +195,7 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         state.write(buffer);
-        ESPackets.sendTo(player, new MovePayloads.FrameState(buffer.toByteArray()));
+        ESPackets.sendTo(driver.player(), new MovePayloads.FrameState(driver.subject(), buffer.toByteArray()));
     }
 
     /**
@@ -205,7 +205,8 @@ public final class MoveNetwork {
      */
     static void correctIfNeeded(MovementComponent mover, @Nullable Entity entity) {
         ServerPrediction prediction = mover.peekPrediction();
-        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+        Driver driver = prediction == null ? null : driverOf(entity);
+        if (driver == null) {
             return;
         }
         MoveCorrection correction = prediction.correctionFor(mover, entity);
@@ -214,13 +215,14 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         correction.write(buffer);
-        ESPackets.sendTo(player, new MovePayloads.Correction(buffer.toByteArray()));
+        ESPackets.sendTo(driver.player(), new MovePayloads.Correction(driver.subject(), buffer.toByteArray()));
     }
 
     /** Tells the client driving a body that the server has just put it somewhere — {@link ServerPrediction#teleported}. */
     static void sendTeleported(MovementComponent mover, @Nullable Entity entity) {
         ServerPrediction prediction = mover.peekPrediction();
-        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+        Driver driver = prediction == null ? null : driverOf(entity);
+        if (driver == null) {
             return;
         }
         MoveCorrection teleport = prediction.teleported(mover);
@@ -229,16 +231,42 @@ public final class MoveNetwork {
         }
         ESStateBytes buffer = new ESStateBytes(64);
         teleport.write(buffer);
-        ESPackets.sendTo(player, new MovePayloads.Correction(buffer.toByteArray()));
+        ESPackets.sendTo(driver.player(), new MovePayloads.Correction(driver.subject(), buffer.toByteArray()));
+    }
+
+    /** The player steering a body from their client, and what the messages about it call it to them. */
+    record Driver(ServerPlayer player, byte subject) {}
+
+    /**
+     * Who steers {@code body} from their client: the player it is, unless they ride something (their own mover gives
+     * way to it, doc 80 §4.1.2); else its controlling passenger, if a player. Null for a body steered by nobody's
+     * client.
+     */
+    @Nullable
+    static Driver driverOf(@Nullable Entity body) {
+        if (body instanceof ServerPlayer player) {
+            return player.isPassenger() ? null : new Driver(player, MovePayloads.SELF);
+        }
+        return body != null && body.getControllingPassenger() instanceof ServerPlayer player
+                ? new Driver(player, MovePayloads.MOUNT)
+                : null;
     }
 
     /**
-     * The mover that drives this entity. Not {@code ESEntityRuntime.mover}, which falls back to an observing mover:
-     * right for "what is this entity's movement like", wrong here — wings on a player must not be what a keyboard
-     * steers.
+     * The mover a message about {@code subject} means for {@code player}: their own while they ride nothing, the one
+     * moving the mount they steer while they ride it ({@link ESRiding#drivenMover}). Null for a
+     * message naming the other of the two, sent on the tick they got on or off: it is about a body that is no longer
+     * theirs to steer.
+     *
+     * <p>Not {@code ESEntityRuntime.mover}, which falls back to an observing mover: right for "what is this entity's
+     * movement like", wrong here — wings on a player must not be what a keyboard steers.
      */
     @Nullable
-    private static MovementComponent drivingMover(@Nullable Entity entity) {
-        return entity == null ? null : ESEntityRuntime.drivingMover(entity);
+    static MovementComponent steeredBy(@Nullable Player player, byte subject) {
+        if (player == null) {
+            return null;
+        }
+        byte riding = player.isPassenger() ? MovePayloads.MOUNT : MovePayloads.SELF;
+        return riding == subject ? ESRiding.drivenMover(player) : null;
     }
 }

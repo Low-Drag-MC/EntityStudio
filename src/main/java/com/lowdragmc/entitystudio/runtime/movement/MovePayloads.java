@@ -7,18 +7,28 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The movement messages, none of which names an entity. Every one is about the client's own player, the only thing a
- * client may drive (possession was deleted), so "which entity" has one answer, and putting it on the wire would let a
- * hostile client answer it. Doc 21's "sender identity is authority" is a property of the packet format here, not a
- * check in a handler.
+ * The movement messages, none of which names an entity. A client drives one of two things: its own player, or the
+ * mount that player rides and steers (doc 80 §4.1.2). Each message says which of the two with a
+ * {@linkplain #SELF subject}, and the receiver resolves it from who the player is and what they ride, so "which
+ * entity" still has one answer and a hostile client still cannot name another. Doc 21's "sender identity is authority"
+ * is a property of the packet format here, not a check in a handler.
  *
- * <p>Each is a length-prefixed byte array read back as exactly that many bytes, so a truncated packet cannot walk off
- * the end into what follows. The bytes inside are positional ({@link MoveBatch#write}, {@link MoveCorrection#write}
- * say why).
+ * <p>Each is a subject and a length-prefixed byte array read back as exactly that many bytes, so a truncated packet
+ * cannot walk off the end into what follows. The bytes inside are positional ({@link MoveBatch#write},
+ * {@link MoveCorrection#write} say why).
  */
 public final class MovePayloads {
 
     private MovePayloads() {}
+
+    /** About the player's own body. */
+    public static final byte SELF = 0;
+
+    /**
+     * About the mount the player steers. A message naming the wrong one of the two (sent on the tick the player got on
+     * or off) is about a body the receiver no longer counts as theirs, and is dropped.
+     */
+    public static final byte MOUNT = 1;
 
     /**
      * A ceiling on one message, far above what the format legitimately produces. It only stops a peer choosing an
@@ -28,14 +38,14 @@ public final class MovePayloads {
     public static final int MAX_MESSAGE = 8 * 1024;
 
     /** Client to server: the last few ticks of input, plus where the client thinks it ended up. */
-    public record Input(byte[] message) implements CustomPacketPayload {
+    public record Input(byte subject, byte[] message) implements CustomPacketPayload {
 
         public static final Type<Input> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_input"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Input> STREAM_CODEC = StreamCodec.of(
-                (buf, payload) -> writeMessage(buf, payload.message),
-                buf -> new Input(readMessage(buf, "movement input")));
+                (buf, payload) -> writeMessage(buf, payload.subject, payload.message),
+                buf -> new Input(readSubject(buf), readMessage(buf, "movement input")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -44,14 +54,14 @@ public final class MovePayloads {
     }
 
     /** Server to the driving client, and only on disagreement: {@link MoveCorrection}. */
-    public record Correction(byte[] message) implements CustomPacketPayload {
+    public record Correction(byte subject, byte[] message) implements CustomPacketPayload {
 
         public static final Type<Correction> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_correction"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Correction> STREAM_CODEC = StreamCodec.of(
-                (buf, payload) -> writeMessage(buf, payload.message),
-                buf -> new Correction(readMessage(buf, "movement correction")));
+                (buf, payload) -> writeMessage(buf, payload.subject, payload.message),
+                buf -> new Correction(readSubject(buf), readMessage(buf, "movement correction")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -64,14 +74,14 @@ public final class MovePayloads {
      * ended that frame in, written as a {@link MoveCorrection} is. Unreal's replicated physics state, which a client
      * runs again from when it re-runs its frames (doc 61 §3.9.4). Not a correction: it asks for nothing.
      */
-    public record FrameState(byte[] message) implements CustomPacketPayload {
+    public record FrameState(byte subject, byte[] message) implements CustomPacketPayload {
 
         public static final Type<FrameState> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_frame_state"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, FrameState> STREAM_CODEC = StreamCodec.of(
-                (buf, payload) -> writeMessage(buf, payload.message),
-                buf -> new FrameState(readMessage(buf, "movement frame state")));
+                (buf, payload) -> writeMessage(buf, payload.subject, payload.message),
+                buf -> new FrameState(readSubject(buf), readMessage(buf, "movement frame state")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -83,14 +93,14 @@ public final class MovePayloads {
      * Server to the driving client: an instant effect or a layered move scheduled for one of that client's own frames
      * ({@code MovementComponent.scheduleInstantEffect}).
      */
-    public record Scheduled(byte[] message) implements CustomPacketPayload {
+    public record Scheduled(byte subject, byte[] message) implements CustomPacketPayload {
 
         public static final Type<Scheduled> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_scheduled"));
 
         public static final StreamCodec<RegistryFriendlyByteBuf, Scheduled> STREAM_CODEC = StreamCodec.of(
-                (buf, payload) -> writeMessage(buf, payload.message),
-                buf -> new Scheduled(readMessage(buf, "scheduled movement")));
+                (buf, payload) -> writeMessage(buf, payload.subject, payload.message),
+                buf -> new Scheduled(readSubject(buf), readMessage(buf, "scheduled movement")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {
@@ -98,9 +108,18 @@ public final class MovePayloads {
         }
     }
 
-    private static void writeMessage(RegistryFriendlyByteBuf buf, byte[] message) {
+    private static void writeMessage(RegistryFriendlyByteBuf buf, byte subject, byte[] message) {
+        buf.writeByte(subject);
         buf.writeVarInt(message.length);
         buf.writeBytes(message);
+    }
+
+    private static byte readSubject(RegistryFriendlyByteBuf buf) {
+        byte subject = buf.readByte();
+        if (subject != SELF && subject != MOUNT) {
+            throw new IllegalArgumentException("movement message about subject " + subject + ", which is neither");
+        }
+        return subject;
     }
 
     private static byte[] readMessage(RegistryFriendlyByteBuf buf, String what) {

@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -92,6 +93,18 @@ public abstract class LivingEntityMixin {
             return;
         }
         callback.cancel();
+    }
+
+    /**
+     * {@code travel}'s other door, taken instead of it when a player rides the body ({@code aiStep}): the steering
+     * client's copy travels, and every other copy has its velocity zeroed, which on a mount a mover drives is a write
+     * the mover would read as a shove. The mover moves a driven mount on every copy (doc 80 §4.1.2).
+     */
+    @Inject(method = "travelRidden", at = @At("HEAD"), cancellable = true)
+    private void entitystudio$aDrivenMountIsTheMovers(Player player, Vec3 travelVector, CallbackInfo callback) {
+        if (DrivenEntities.isDriven((LivingEntity) (Object) this)) {
+            callback.cancel();
+        }
     }
 
     /**

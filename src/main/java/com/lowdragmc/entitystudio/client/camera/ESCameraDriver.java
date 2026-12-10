@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
@@ -100,7 +101,15 @@ public final class ESCameraDriver {
         float partialTicks = (float) event.getPartialTick();
         CameraViewer viewer = new CameraViewer();
         Quaternionf frame = GravityView.frame(partialTicks, new Quaternionf());
-        eyes(vanilla, entity, partialTicks, frame, viewer);
+        Entity rigBody = camera.hostEntity();
+        if (rigBody != null && rigBody != entity) {
+            // the camera of the mount being driven, placed from the mount's eyes as its own prefab was authored
+            // against, not from the player sitting in it
+            mountEyes(rigBody, partialTicks, frame, viewer);
+            entity = rigBody;
+        } else {
+            eyes(vanilla, entity, partialTicks, frame, viewer);
+        }
         viewer.view(event.getYaw(), event.getPitch());
         viewer.partialTicks = partialTicks;
         viewer.detached = vanilla.isDetached();
@@ -275,6 +284,24 @@ public final class ESCameraDriver {
     }
 
     /**
+     * {@link #eyes} for a mount whose camera is looked through by its driver: where the mount is drawn, the smoothing
+     * of a correction included (so the camera stays on the car the driver sees), lifted by its own eye height. Vanilla's
+     * camera eases only the eye height of what it is attached to, the player, so this one is not eased.
+     */
+    private static void mountEyes(Entity mount, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
+        Vec3 shown = MoverVisualOffset.of(mount, partialTicks);
+        double x = Mth.lerp(partialTicks, mount.xo, mount.getX()) + shown.x;
+        double y = Mth.lerp(partialTicks, mount.yo, mount.getY()) + shown.y;
+        double z = Mth.lerp(partialTicks, mount.zo, mount.getZ()) + shown.z;
+        Vector3f lift = new Vector3f(0f, mount.getEyeHeight(), 0f);
+        if (frame != null) {
+            frame.transform(lift);
+        }
+        dest.eyes(x + lift.x, y + lift.y, z + lift.z);
+        dest.feet(x, y, z);
+    }
+
+    /**
      * How far an arm reaches before the level is in the way: vanilla's own sweep ({@code Camera.getMaxZoom}),
      * transcribed — eight rays from the corners of a box a fifth of a block across, against what can be seen, keeping
      * the nearest hit's distance from the pivot. From the pivot to where the end wants to be, socket offset included,
@@ -425,9 +452,22 @@ public final class ESCameraDriver {
      * The camera of whatever this client is looking through, for the perspective it is looking through it in, or null.
      * The first one found over every prefab on that entity: two cameras for the same perspective is an authoring
      * mistake with no sensible answer, and picking one quietly is better than blending two.
+     *
+     * <p>Looking through the player while they steer what they ride ({@link ESRiding#controlledMount}), the mount's
+     * camera for the perspective first, and theirs when it has none (doc 80 §4.1.4) — Unreal's view target being the
+     * possessed pawn. A rider who steers nothing keeps their own.
      */
     @Nullable
     private static CameraComponent active() {
-        return CameraComponent.inCharge(Minecraft.getInstance().getCameraEntity(), perspective());
+        Minecraft minecraft = Minecraft.getInstance();
+        Entity looking = minecraft.getCameraEntity();
+        if (looking != null && looking == minecraft.player) {
+            Entity mount = ESRiding.controlledMount(minecraft.player);
+            CameraComponent mounted = mount == null ? null : CameraComponent.inCharge(mount, perspective());
+            if (mounted != null) {
+                return mounted;
+            }
+        }
+        return CameraComponent.inCharge(looking, perspective());
     }
 }

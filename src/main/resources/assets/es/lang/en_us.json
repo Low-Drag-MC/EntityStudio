@@ -3107,7 +3107,7 @@
   "es.component.input_context.desc.4": "For keys that should be live only for a while, such as while aiming or during a montage window, use Add Mapping Context and Remove Mapping Context from a script, or an Input Context Window notify.",
   "es.component.input_context.tags": "Local player only",
   "es.component.input_context.example.1": "A sword prefab worn on the hand carries an Input Context binding attack to the left mouse button, so the key does that only while the sword is worn.",
-  "es.component.input_context.note.1": "Only prefabs on the local player's own body count, on that player's machine. On any other entity it binds nothing.",
+  "es.component.input_context.note.1": "Only prefabs on the local player's own body count, on that player's machine, and those on a body the player rides and steers. On any other entity it binds nothing.",
   "es.component.input_context.note.2": "Binding the mouse axes takes the camera from vanilla: the view then turns only through Add Control Rotation, so wire the look action into it.",
   "es.component.input_context.note.3": "The built-in controls bind movement, jump, sneak, sprint and flight. Look and the fighting actions are left unbound: bind them in a context of your own.",
   "es.component.ai_controller.tooltip": "An AI steering this body: it asks for moves, chooses what to look at, and is told when each move ends.",

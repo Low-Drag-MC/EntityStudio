@@ -42,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.entitystudio.test.gametest.SaddleComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
@@ -143,6 +144,36 @@ public final class EsMpFixtures {
         writeNavFollower();
         writeWatcher();
         writeRigidCrate();
+        writeRidingCar();
+    }
+
+    // ---- a body a player rides and steers (doc 80 §4.1) ----
+
+    /**
+     * A body two can ride, the first steering ({@code SaddleComponent}'s rules), moved by a mover its driver's keys
+     * steer: the controls of {@link #STRAFE_LOCKED}, read from whoever steers it. It faces its driver's look.
+     */
+    public static final ResourceLocation RIDING_CAR = PrefabLoader.defaultId("mp_riding_car");
+
+    private static void writeRidingCar() {
+        SaddleComponent.register();
+        ESObject root = new ESObject("Car");
+        root.addComponent(new CharacterMovementComponent());
+        root.addComponent(new PlayerInputComponent());
+        root.addComponent(new ControllerComponent());
+        var input = clientInputAssets();
+        var script = new ScriptComponent();
+        var controls = new InputContextComponent();
+        if (input != null) {
+            script.setScriptRef(input.scriptRef());
+            controls.setContextRef(input.contextRef());
+        }
+        root.addComponent(script);
+        root.addComponent(controls);
+        root.addComponent(new SaddleComponent());
+        if (!PrefabLoader.write(RIDING_CAR, root)) {
+            throw new IllegalStateException("could not write the fixture prefab " + RIDING_CAR);
+        }
     }
 
     // ---- a crate that is a rigid body (doc 56 §21.7) ----

@@ -8,6 +8,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /**
@@ -33,6 +34,8 @@ final class MoveUplink {
      *                it must be of that session, or the server takes an old number for the new session's and drops
      *                every request below it; so a new session only starts with {@link #forget}
      *                ({@code MovementComponent.assumeRole})
+     * @param entity  the body {@code mover} moves: the player's own, or the mount they steer, which the message names
+     *                as such ({@link MovePayloads#MOUNT})
      */
     void send(int session, MoveIntent move, Entity entity, MovementComponent mover) {
         recent.addLast(move);
@@ -64,7 +67,9 @@ final class MoveUplink {
         }
         buffer.clear();
         batch.write(buffer);
-        PacketDistributor.sendToServer(new MovePayloads.Input(buffer.toByteArray()));
+        // a client predicts one body: its own player, or the mount that player steers
+        byte subject = entity instanceof Player ? MovePayloads.SELF : MovePayloads.MOUNT;
+        PacketDistributor.sendToServer(new MovePayloads.Input(subject, buffer.toByteArray()));
     }
 
     /** Drops the repeat history — the moves in it belong to a session that has ended. */

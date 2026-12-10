@@ -177,6 +177,32 @@ public final class EsMpClient {
 
     // ---- the keyboard ----
 
+    /**
+     * This client's own player, as a {@code Player}: a scenario class is loaded by the dedicated server too, and one
+     * that hands a {@code LocalPlayer} to anything taking a {@code Player} has the verifier load the client class there.
+     */
+    @Nullable
+    public static Player self(TestContext ctx) {
+        return ctx.mc().player;
+    }
+
+    /** A right click on {@code target}, as the mouse makes one: the packet to the server and this client's own half. */
+    public static String rightClick(TestContext ctx, @Nullable Entity target) {
+        LocalPlayer player = ctx.mc().player;
+        if (player == null || target == null) {
+            return "nothing to click";
+        }
+        return String.valueOf(ctx.mc().gameMode.interact(player, target, InteractionHand.MAIN_HAND));
+    }
+
+    /** Holds shift — what gets a rider off what it rides. */
+    public static void holdSneak(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.descend(player);
+        }
+    }
+
     /** Holds A — the key that makes the body angle and the look angle two different numbers. */
     public static void holdLeft(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;

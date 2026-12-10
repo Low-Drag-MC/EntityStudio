@@ -46,6 +46,7 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -1599,7 +1600,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         int frame = lastSimFrame + delay;
         boolean added =
                 effect != null ? scheduled.schedule(origin, frame, effect) : scheduled.schedule(origin, frame, move);
-        if (added && asAuthority && prediction != null && hostEntity() instanceof ServerPlayer driver) {
+        MoveNetwork.Driver driver =
+                added && asAuthority && prediction != null ? MoveNetwork.driverOf(hostEntity()) : null;
+        if (driver != null) {
             MoveNetwork.sendScheduled(driver, origin, frame, effect, move);
         }
         return added;
@@ -3632,6 +3635,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (owner() == null) {
             return;
         }
+        Entity host = hostEntity();
+        if (host != null && !host.level().isClientSide) {
+            followTheSteeringPlayer(host);
+        }
+        if (host != null && isSeated(host)) {
+            tickSeated();
+            return;
+        }
         switch (role) {
             case AUTONOMOUS -> tickPredicted();
             // a proxy is told where its body is; producers on it would describe a decision somebody else made, and
@@ -3658,6 +3669,112 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 }
             }
         }
+    }
+
+    // ---- riding (doc 80 §4.1.2) ----
+
+    /**
+     * Whether this mover's body sits in something — a seat, a boat, a horse — and this is the mover driving it. Such a
+     * body does not move itself: what it sits in places it ({@code Entity.positionRider}), so this mover gives way, as
+     * Unreal Mover's {@code UNullMovementMode} gives way to whatever carries a body.
+     */
+    private boolean isSeated(Entity host) {
+        return host.isPassenger() && tree() != null && tree().controlsHost() && amTheDrivingMover(host);
+    }
+
+    /**
+     * A seated tick, the same on every copy and both sides, so nothing about it needs telling: no simulation, no
+     * request, no correction. The state is read off where it sits ({@link #sitInTheSeat}), and the stream of requests the
+     * body's client was sending is left as it is: getting up starts a new one ({@code ESClientInput} hands the role
+     * back, and a fresh {@link ReplayBackend} is a new session).
+     *
+     * <p>What the person sitting in it does through their own body's keys while seated is theirs to act on (an
+     * ability, a shot), not a move: what the producers gathered and the pushes made are taken and dropped, so the first
+     * tick after they get up does not run them.
+     */
+    private void tickSeated() {
+        gatherInput();
+        consumeInput();
+        sittingThisTick = true;
+        try {
+            tickMovement();
+        } finally {
+            sittingThisTick = false;
+        }
+    }
+
+    /** Set across {@link #tickSeated}'s call into {@link #tickMovement}, which then sits rather than moves. */
+    private boolean sittingThisTick;
+
+    /**
+     * A seated body's state, read off where it sits: still, on no base, and turned as its mount's rules say
+     * ({@code MountRules.riderRotation}) — so a prefab on the rider leans with what it rides, which on the client
+     * steering the mount is predicted a round trip ahead of anything the server could say. In the frame the body
+     * stands in (a rider takes its mount's, {@code IESEntity.esBodyFrame}). On something with no such rule, the way
+     * vanilla turned the body.
+     */
+    private void sitInTheSeat(Entity entity) {
+        state.velocity.zero();
+        state.angularVelocityDegrees.zero();
+        if (state.hasMovementBase()) {
+            state.setMovementBase(null);
+        }
+        Quaternionf facing = ESRiding.riderRotation(entity);
+        if (facing == null) {
+            state.yaw = IESEntity.hostBodyYaw(entity);
+            state.pitch = 0f;
+            state.roll = 0f;
+            return;
+        }
+        MovementView frame = IESEntity.of(entity).esBodyFrame();
+        if (frame != null) {
+            // a copy: the rules may hand back one they keep
+            facing = new Quaternionf(facing)
+                    .premul(frame.renderGravityFrame(1f, new Quaternionf()).conjugate());
+        }
+        Vector3f turn = Orientation.yawPitchRollOf(facing, new Vector3f());
+        state.yaw = turn.x;
+        state.pitch = turn.y;
+        state.roll = turn.z;
+    }
+
+    /**
+     * The entity id of the player steering this body from their client as last seen, {@code -1} for nobody — see
+     * {@link #followTheSteeringPlayer}.
+     */
+    private int steeringPlayer = STEERER_UNSEEN;
+
+    private static final int STEERER_UNSEEN = Integer.MIN_VALUE;
+
+    /**
+     * Server side: a mount whose driver changed (one got in, got out, died, or took another's place) lets go of the
+     * requests of the one before — Unreal's Unpossess. It goes back to its own producers until the next driver's first
+     * request makes a stream again ({@code MoveNetwork.input}): a car nobody drives coasts on no input. A player's own
+     * body is always steered by that player, so this never fires for one.
+     */
+    private void followTheSteeringPlayer(Entity host) {
+        Player steering = ESEntityRuntime.controllingPlayer(host);
+        int now = steering == null ? -1 : steering.getId();
+        if (now == steeringPlayer) {
+            return;
+        }
+        boolean seen = steeringPlayer != STEERER_UNSEEN;
+        steeringPlayer = now;
+        if (seen) {
+            letGoOfTheClient();
+        }
+    }
+
+    /** The driving client's stream, dropped: frames are counted by the server's own ticks again. */
+    private void letGoOfTheClient() {
+        if (prediction == null) {
+            return;
+        }
+        prediction = null;
+        silentShoveFrame = NO_FRAME_YET;
+        restartFrames();
+        // what the last request asked is asked no more
+        consumeInput();
     }
 
     /**
@@ -4139,6 +4256,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         renderPitchO = state.pitch;
         renderRollO = state.roll;
         drawClock++;
+        if (sittingThisTick) {
+            sitInTheSeat(entity);
+            markStateDirty();
+            dispatchTagChanges();
+            return;
+        }
         if (role == MovementRole.AUTONOMOUS && MovementHolds.isHeld(entity)) {
             // the world around it has not arrived: held still, nothing predicted or asked — a body in the physics too
             if (target instanceof PhysicsMovementTarget physical) {
@@ -4444,7 +4567,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *         run yet, or a full queue); the shove is then this copy's alone, next tick
      */
     private int scheduleForTheDriver(LayeredMove push) {
-        if (!isDrivenByAClient() || lastSimFrame == NO_FRAME_YET || !(hostEntity() instanceof ServerPlayer driver)) {
+        MoveNetwork.Driver driver = isDrivenByAClient() ? MoveNetwork.driverOf(hostEntity()) : null;
+        if (driver == null || lastSimFrame == NO_FRAME_YET) {
             return NO_FRAME_YET;
         }
         // a silence is known by the frame the body stands on through it
@@ -4452,7 +4576,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (silent && silentShoveFrame != NO_FRAME_YET && silentShoveOn == prediction.lastAppliedSeq()) {
             return silentShoveFrame;
         }
-        int frame = soonestFrameItsDriverHasNotRun(driver);
+        int frame = soonestFrameItsDriverHasNotRun(driver.player());
         long origin = nextAuthorityOrigin++;
         if (!scheduled.schedule(origin, frame, push)) {
             return NO_FRAME_YET;

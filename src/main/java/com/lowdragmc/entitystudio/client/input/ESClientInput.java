@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.*;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -256,6 +258,12 @@ public final class ESClientInput {
             // One kind of component. Letting PlayerInputComponent name a context as well gave "which contexts are
             // live" two answers; Unreal keeps them apart too: the thing that binds actions never pushes a context.
             ESEntityRuntime.findAll(player, InputContextComponent.class, SCRATCH);
+            // and the mount's, while this player steers it (doc 80 §4.1.4): beside their own, a key both bind going to
+            // the higher priority — the car's handbrake over the player's jump
+            Entity mount = ESRiding.controlledMount(player);
+            if (mount != null) {
+                ESEntityRuntime.findAll(mount, InputContextComponent.class, SCRATCH);
+            }
             for (int i = 0; i < SCRATCH.size(); i++) {
                 String ref = SCRATCH.get(i).contextRef();
                 if (!ref.isEmpty()) {
@@ -289,14 +297,19 @@ public final class ESClientInput {
     }
 
     /**
-     * Makes the local player's mover the one predicting, and hands it back when the prefab goes. Here because it is
-     * the same poll on the same entity on the same tick as the context stack.
+     * Makes the mover of what the local player steers the one predicting — their own, or the mount that names them its
+     * controlling passenger ({@link ESRiding#drivenMover}) — and hands it back when the prefab goes or they get on or
+     * off. One at
+     * a time, so getting into a car hands their own mover back as the car's is taken: Unreal's Possess. Here because it
+     * is the same poll on the same entity on the same tick as the context stack.
      */
     private static void assumeRole(@Nullable LocalPlayer player) {
-        MovementComponent driving = player == null ? null : ESEntityRuntime.drivingMover(player);
+        MovementComponent driving = player == null ? null : ESRiding.drivenMover(player);
         // On this poll, not looked up from the mouse hook: that runs per mouse event, several times a frame while
         // somebody is turning, and a tree walk there would be the one place this costs anything.
-        predictingController = player == null ? null : ESEntityRuntime.drivingController(player);
+        Entity steered = player == null ? null : player.isPassenger() ? ESRiding.controlledMount(player) : player;
+        predictingController = steered == null ? null : ESEntityRuntime.drivingController(steered);
+        drivingSelf = driving != null && steered == player;
         if (driving == predicting) {
             return;
         }
@@ -317,13 +330,20 @@ public final class ESClientInput {
     @Nullable
     private static MovementComponent predicting;
 
+    /** Whether {@link #predicting} moves the player's own body, not a mount they steer. */
+    private static boolean drivingSelf;
+
     /** The controller of the same body — see {@link #isLocalLookIgnored}. */
     @Nullable
     private static ControllerComponent predictingController;
 
-    /** Whether this client is driving its player through a mover — the gate the mixins ask. */
+    /**
+     * Whether this client is driving its player's own body through a mover — the gate the mixins ask. Not while it
+     * steers a mount: the player is then a passenger, placed by the mount, and vanilla's passenger path is left as it
+     * is (the look and the input packet still go, which is how getting off works).
+     */
     public static boolean isDrivingLocalPlayer() {
-        return predicting != null;
+        return predicting != null && drivingSelf;
     }
 
     /**
@@ -352,6 +372,7 @@ public final class ESClientInput {
         // and the camera's last angles, which no frame without a player reaches (onRenderFrame returns first)
         ClientLookDelta.reset();
         predicting = null;
+        drivingSelf = false;
         predictingController = null;
     }
 }
