@@ -471,14 +471,16 @@ public class DeformVerifyScenario implements UIScenario {
                     return RenderPaths.total(RenderPath.VERTEX_SKINNED) > 0;
                 })
                 // ⚠️ The pool still has room, so nothing but the setting can explain the switch.
-                // Without this the check would also pass if the pool had simply filled up.
+                // Without this the check would also pass if the pool had simply filled up. Room under the
+                // budget, not in the buffer: a pool nobody uses gives its buffer back (doc 79 §6.6).
                 .check("and it was a choice, not a full pool", ctx -> {
                     if (!(Boolean) ctx.get(AVAILABLE)) {
                         return true;
                     }
                     DeformPool pool = DeformScheduler.pool();
-                    ctx.log("pool: " + pool.used() + " of " + pool.capacity() + " vertices");
-                    return pool.capacity() - pool.used() > 0;
+                    int budget = DeformPool.budgetBytes() / MeshStreams.GEOMETRY_STRIDE;
+                    ctx.log("pool: " + pool.used() + " of " + pool.capacity() + " vertices, budget " + budget);
+                    return pool.used() < budget;
                 }));
 
         s.step("and back to automatic", ctx -> {

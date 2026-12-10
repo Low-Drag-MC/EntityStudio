@@ -100,6 +100,9 @@ public final class InstanceBatcher {
      */
     private static final class Group {
         private float[] data = new float[0];
+        /** How much of {@link #data} the groups drawn from this one lately have needed. */
+        private final ScratchCapacity room = new ScratchCapacity(1024);
+
         private int floats;
         private int paletteTexels = -1;
         /** The first instance's material: everything but its tint is the whole group's, by the key. */
@@ -163,9 +166,16 @@ public final class InstanceBatcher {
 
     /**
      * Groups from previous frames, kept for their arrays. {@link #GROUPS} is still cleared every frame: a key holds a
-     * {@link MeshRenderData} a reload may have closed, so only the storage, which has no identity, survives.
+     * {@link MeshRenderData} a reload may have closed, so only the storage, which has no identity, survives. As many
+     * as the flushes have needed lately ({@link #GROUP_ROOM}), each array as large as its groups have ({@link
+     * Group#room}).
      */
     private static final List<Group> GROUP_POOL = new ArrayList<>();
+
+    private static final ScratchCapacity GROUP_ROOM = new ScratchCapacity(64);
+
+    /** Floats the frame's one upload holds room for, here and in {@link #instanceBuffer}. */
+    private static final ScratchCapacity UPLOAD_ROOM = new ScratchCapacity(4096);
 
     private static int groupsUsed;
     /** The pass order of each group the last flush drew, in drawing order ({@link #drawnOrdersLastFlush()}). */
@@ -287,11 +297,10 @@ public final class InstanceBatcher {
             }
             return;
         }
-        // straight into the group's own storage, growing it by doubling; no per-instance array
-        int needed = (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
-        if (group.data.length < group.floats + needed) {
-            group.data =
-                    Arrays.copyOf(group.data, Math.max(group.floats + needed, Math.max(group.data.length * 2, 1024)));
+        // straight into the group's own storage, grown to a power of two; no per-instance array
+        int needed = group.floats + (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
+        if (group.room.request(needed) || group.data.length < needed) {
+            group.data = Arrays.copyOf(group.data, group.room.capacity());
         }
         float[] data = group.data;
         int at = group.floats;
@@ -587,11 +596,11 @@ public final class InstanceBatcher {
     }
 
     private static void ensureUploadBuffer(int floats) {
-        if (uploadBuffer == null || uploadBuffer.capacity() < floats) {
+        if (UPLOAD_ROOM.request(floats) || uploadBuffer == null) {
             if (uploadBuffer != null) {
                 MemoryUtil.memFree(uploadBuffer);
             }
-            uploadBuffer = MemoryUtil.memAllocFloat(Math.max(floats, 4096));
+            uploadBuffer = MemoryUtil.memAllocFloat(UPLOAD_ROOM.capacity());
         }
         uploadBuffer.clear();
     }
@@ -626,6 +635,7 @@ public final class InstanceBatcher {
 
     /** Forgets this frame's grouping; the pooled arrays stay ({@link #GROUP_POOL}). */
     private static void releaseGroups() {
+        GROUP_ROOM.request(groupsUsed);
         // what a group was drawn with goes with the frame, as its key does: a reload may close either, and a material
         // holds the subject it was drawn for
         for (int i = 0; i < groupsUsed; i++) {
@@ -643,17 +653,39 @@ public final class InstanceBatcher {
     }
 
     /**
-     * Frees everything this class holds, through {@code ESRenderCaches} (logging out, re-import). The pooled arrays
-     * are bounded by the busiest frame.
+     * Ends the frame: what is held for the flushes shrinks to what they have needed lately ({@link ScratchCapacity}),
+     * and goes once nothing is batched. After the level's flush; a group still queued keeps its storage.
      */
-    public static void releaseAll() {
-        RenderSystem.assertOnRenderThread();
-        releaseGroups();
-        GROUP_POOL.clear();
+    public static void endFrame() {
+        if (GROUP_ROOM.endFrame()) {
+            int keep = Math.max(GROUP_ROOM.capacity(), groupsUsed);
+            if (GROUP_POOL.size() > keep) {
+                GROUP_POOL.subList(keep, GROUP_POOL.size()).clear();
+            }
+        }
+        for (int i = groupsUsed; i < GROUP_POOL.size(); i++) {
+            Group group = GROUP_POOL.get(i);
+            if (group.room.endFrame()) {
+                group.data = new float[0];
+            }
+        }
+        if (UPLOAD_ROOM.endFrame()) {
+            freeUploadBuffer();
+            if (UPLOAD_ROOM.capacity() == 0) {
+                freeInstanceBuffer();
+            }
+        }
+    }
+
+    private static void freeUploadBuffer() {
         if (uploadBuffer != null) {
             MemoryUtil.memFree(uploadBuffer);
             uploadBuffer = null;
         }
+    }
+
+    /** The GL side, sized to each upload, so let go only once nothing is uploaded any more. */
+    private static void freeInstanceBuffer() {
         if (instanceBuffer >= 0) {
             GlStateManager._glDeleteBuffers(instanceBuffer);
             instanceBuffer = -1;
@@ -662,6 +694,17 @@ public final class InstanceBatcher {
             GlStateManager._deleteTexture(instanceTexture);
             instanceTexture = -1;
         }
+    }
+
+    /** Frees everything this class holds, through {@code ESRenderCaches} (logging out, re-import). */
+    public static void releaseAll() {
+        RenderSystem.assertOnRenderThread();
+        releaseGroups();
+        GROUP_POOL.clear();
+        GROUP_ROOM.reset();
+        UPLOAD_ROOM.reset();
+        freeUploadBuffer();
+        freeInstanceBuffer();
         invalidateProgramCache();
     }
 
@@ -751,6 +794,7 @@ public final class InstanceBatcher {
             samplerLocation = GL20.glGetUniformLocation(program, "InstanceData");
         }
         if (samplerLocation >= 0) {
+            ensureBuffers(); // it may have been let go, and a flush too big for one upload binds it before uploading
             RenderSystem.activeTexture(GL15.GL_TEXTURE0 + INSTANCE_TEXTURE_UNIT);
             GL11.glBindTexture(GL31.GL_TEXTURE_BUFFER, instanceTexture);
             GL20.glUniform1i(samplerLocation, INSTANCE_TEXTURE_UNIT);

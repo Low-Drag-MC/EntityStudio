@@ -67,11 +67,66 @@ public final class DeformAllocator {
     }
 
     /**
+     * Where the last reserved stretch ends: the least the pool can hold and keep every stretch where it is. 0 when
+     * nothing is reserved.
+     */
+    public int highWater() {
+        if (!free.isEmpty() && free.getLast().end() == capacity) {
+            return free.getLast().start();
+        }
+        return capacity;
+    }
+
+    /**
+     * Makes the pool hold {@code capacity} vertices by cutting free room off its end, every outstanding stretch kept
+     * where it is. Never below {@link #highWater()}, and never grows.
+     */
+    public void shrink(int capacity) {
+        int to = Math.max(capacity, highWater());
+        if (to >= this.capacity) {
+            return;
+        }
+        Range tail = free.removeLast(); // highWater() < capacity: the pool ends in free room
+        if (tail.start() < to) {
+            free.add(new Range(tail.start(), to - tail.start()));
+        }
+        this.capacity = to;
+    }
+
+    /**
+     * What the pool should be cut back to now, or -1 to leave it: the power of two at or over {@link #highWater()}
+     * (at least {@code minimum}) once that is half the pool or less, and 0 once nothing is reserved.
+     *
+     * <p>Unreal's rule for its GPU scene, the closest thing it has to these pools: sized every frame to the power of
+     * two over the allocator's high-water mark ({@code GPUScene.cpp}, {@code RoundUpToPowerOfTwo(GetMaxSize())}),
+     * growing and shrinking alike, the contents copied, nothing moved. A stretch only goes once unasked for a while,
+     * which is the hysteresis that keeps a subject coming and going from resizing every frame.
+     */
+    public int shrinkTarget(int minimum) {
+        if (capacity == 0) {
+            return -1;
+        }
+        int high = highWater();
+        if (high == 0) {
+            return 0;
+        }
+        int target = Math.max(minimum, ceilPowerOfTwo(high));
+        return target <= capacity / 2 ? target : -1;
+    }
+
+    /** The power of two at or over {@code n}, for a positive {@code n} that has one in an int. */
+    public static int ceilPowerOfTwo(int n) {
+        return n <= 1 ? 1 : Integer.highestOneBit(n - 1) << 1;
+    }
+
+    /**
      * Reserves {@code vertices} contiguous vertices.
      *
      * <p>First fit rather than best fit, and the difference is small: allocations are whole meshes, so sizes repeat
      * (a second subject of a mesh asks for exactly what the first did), and first fit reuses a freed stretch at once
-     * where best fit would pick over it.
+     * where best fit would pick over it. The free list is in order of start, so first fit is also lowest first, which
+     * is what lets the pool shrink: what is reserved stays packed towards the start, and the end empties
+     * ({@link #shrinkTarget}).
      *
      * @return the offset, or -1 when no single stretch is big enough. -1 is an ordinary answer, not an error: the
      *         caller draws that subject the other way

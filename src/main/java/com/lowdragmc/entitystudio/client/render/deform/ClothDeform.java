@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothRenderMapping;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
@@ -56,6 +57,8 @@ public final class ClothDeform implements AutoCloseable {
     private FloatBuffer staging = BufferUtils.createFloatBuffer(0);
     private int particleFloats;
     private int particleCapacity;
+    /** Floats the particles hold room for, staged here and on the GPU. */
+    private final ScratchCapacity particleRoom = new ScratchCapacity(4096);
 
     private final Map<ClothBuild, Mapping> mappings = new IdentityHashMap<>();
     private final List<Subject> subjects = new ArrayList<>();
@@ -191,8 +194,19 @@ public final class ClothDeform implements AutoCloseable {
         compute.release();
     }
 
-    /** Ends the frame: a build no cloth drew for a while gives its buffer back. */
+    /**
+     * Ends the frame: a build no cloth drew for a while gives its buffer back, and the particles' buffers shrink to
+     * what frames have needed lately, going once no cloth is drawn ({@link ScratchCapacity}).
+     */
     public void endFrame() {
+        if (particleRoom.endFrame()) {
+            if (particles != null) {
+                particles.close();
+                particles = null;
+            }
+            particleCapacity = 0;
+            staging = BufferUtils.createFloatBuffer(0);
+        }
         frame++;
         Iterator<Map.Entry<ClothBuild, Mapping>> it = mappings.entrySet().iterator();
         while (it.hasNext()) {
@@ -239,10 +253,10 @@ public final class ClothDeform implements AutoCloseable {
     }
 
     private void ensureStaging(int floats) {
-        if (staging.capacity() >= floats) {
+        if (!particleRoom.request(floats) && staging.capacity() >= floats) {
             return;
         }
-        FloatBuffer grown = BufferUtils.createFloatBuffer(Math.max(floats, Math.max(staging.capacity() * 2, 4096)));
+        FloatBuffer grown = BufferUtils.createFloatBuffer(particleRoom.capacity());
         for (int i = 0; i < particleFloats; i++) {
             grown.put(i, staging.get(i));
         }
@@ -250,12 +264,12 @@ public final class ClothDeform implements AutoCloseable {
     }
 
     private void uploadParticles() {
-        if (particles == null || particleCapacity < particleFloats) {
+        if (particles == null || particleCapacity != particleRoom.capacity()) {
             if (particles != null) {
                 particles.close();
             }
             particles = new ShaderSSBO();
-            particleCapacity = Math.max(particleFloats, 4096);
+            particleCapacity = particleRoom.capacity();
             particles.createBufferData((long) particleCapacity * Float.BYTES, GL15.GL_STREAM_DRAW);
         }
         staging.position(0).limit(particleFloats);
@@ -284,6 +298,8 @@ public final class ClothDeform implements AutoCloseable {
         attempted = false;
         particleCapacity = 0;
         particleFloats = 0;
+        particleRoom.reset();
+        staging = BufferUtils.createFloatBuffer(0);
         subjectCount = 0;
     }
 }

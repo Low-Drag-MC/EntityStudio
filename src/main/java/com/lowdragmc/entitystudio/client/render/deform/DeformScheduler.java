@@ -227,6 +227,7 @@ public final class DeformScheduler {
         // frame was abandoned); dropping it is right, as next frame asks again
         QUEUE.clear();
         SKINNING.beginFrame();
+        SKINNING.endFrame();
         CLOTH.beginFrame();
         CLOTH.endFrame();
         skippedLastFrame = skippedThisFrame;

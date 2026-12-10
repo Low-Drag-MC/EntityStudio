@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
@@ -110,6 +111,9 @@ public class IrisScenario implements UIScenario {
     private static final String SHADOW_DRAWS = "iris_shadow_draws";
 
     private static final String SHADOW_ENTRIES = "iris_shadow_entries";
+
+    /** What the batch and the deformation pool held on the GPU while the last character was drawn. */
+    private static final String HELD_BYTES = "iris_held_bytes";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -516,7 +520,12 @@ public class IrisScenario implements UIScenario {
                 })
                 .settleMs(1200)
                 .step("remember the frame with it casting", IrisScenario::captureWith)
-                .screenshot("30_shadow_under_pack");
+                .screenshot("30_shadow_under_pack")
+                .step(
+                        "note what is held for it",
+                        ctx -> ctx.put(HELD_BYTES, new long[] {
+                            IrisBatch.gpuBytes(), DeformScheduler.pool().bytes()
+                        }));
 
         EsUiTest.clearSubjects(s);
         s.step("and the frame with nothing to cast", IrisScenario::captureWithout)
@@ -561,6 +570,25 @@ public class IrisScenario implements UIScenario {
         });
 
         EsUiTest.clearSubjects(s);
+
+        // Nothing of ours is drawn any more: the stretches go after 60 frames unasked, the buffers with the last of
+        // them, the passes' tables after 30 (doc 79 §6.6). What a shader pack turned off leaves is the same: nothing
+        // asks.
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "what nothing draws any more is given back",
+                        ctx -> IrisBatch.residentSubjects() == 0
+                                && IrisBatch.gpuBytes() == 0
+                                && DeformScheduler.pool().bytes() == 0);
+        s.group(
+                "the GPU memory goes back once nothing uses it",
+                g -> g.check("the batch and the deformation pool had held some while the character was drawn", ctx -> {
+                    long[] held = ctx.get(HELD_BYTES);
+                    ctx.log("held " + held[0] + " B in the batch, " + held[1] + " B in the deformation pool; now "
+                            + IrisBatch.gpuBytes() + " B and "
+                            + DeformScheduler.pool().bytes() + " B");
+                    return held[0] > 0 && held[1] > 0;
+                }));
     }
 
     /** The spawned prop's renderer on this client, or null while its tree has not arrived. */

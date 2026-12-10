@@ -173,4 +173,96 @@ class DeformAllocatorTest {
         pool.extend(250);
         assertEquals(300, pool.capacity(), "never shrinks");
     }
+
+    @Test
+    void theHighWaterMarkIsWhereTheLastStretchEnds() {
+        DeformAllocator pool = new DeformAllocator(100);
+        assertEquals(0, pool.highWater());
+        int a = pool.allocate(30);
+        int b = pool.allocate(30);
+        assertEquals(60, pool.highWater());
+
+        pool.free(a, 30);
+        assertEquals(60, pool.highWater(), "a hole below a held stretch does not lower it");
+        pool.free(b, 30);
+        assertEquals(0, pool.highWater());
+
+        pool.allocate(100);
+        assertEquals(100, pool.highWater(), "a full pool has no free tail");
+    }
+
+    /**
+     * Shrinking cuts free room off the end and nothing else: a subject skipped because its vertices were already
+     * there goes on reading its own offset, so no stretch may move.
+     */
+    @Test
+    void shrinkingKeepsEveryStretchWhereItIs() {
+        DeformAllocator pool = new DeformAllocator(1000);
+        int a = pool.allocate(100);
+        int b = pool.allocate(100);
+        pool.allocate(100);
+        int d = pool.allocate(100);
+        pool.free(a, 100);
+        pool.free(d, 100);
+
+        pool.shrink(250);
+        assertEquals(300, pool.capacity(), "never under the high-water mark");
+        assertEquals(200, pool.used());
+        assertEquals(1, pool.fragments(), "the hole at the start stays; the tail is gone");
+        assertEquals(-1, pool.allocate(101), "nothing past the end is handed out");
+        assertEquals(a, pool.allocate(100));
+
+        pool.free(b, 100);
+        pool.shrink(0);
+        assertEquals(300, pool.capacity(), "the last stretch still holds it there");
+    }
+
+    @Test
+    void aShrinkThatLeavesSomeTailFreeJoinsTheNextGrowth() {
+        DeformAllocator pool = new DeformAllocator(400);
+        pool.allocate(100);
+        pool.shrink(150);
+        assertEquals(150, pool.capacity());
+        assertEquals(50, pool.largestFree());
+        pool.extend(500);
+        assertEquals(1, pool.fragments(), "the tail kept and the room added are one stretch");
+        assertEquals(400, pool.largestFree());
+        assertEquals(100, pool.used());
+    }
+
+    @Test
+    void theShrinkTargetIsAPowerOfTwoOverTheHighWaterMarkOnceThatIsHalfOrLess() {
+        DeformAllocator pool = new DeformAllocator(1 << 20);
+        assertEquals(0, pool.shrinkTarget(1 << 16), "nothing held: let it all go");
+
+        int a = pool.allocate(600_000);
+        assertEquals(-1, pool.shrinkTarget(1 << 16), "1048576 is not half of 1048576: kept");
+        pool.free(a, 600_000);
+        pool.allocate(200_000);
+        assertEquals(262_144, pool.shrinkTarget(1 << 16));
+        pool.shrink(262_144);
+        assertEquals(262_144, pool.capacity());
+        assertEquals(-1, pool.shrinkTarget(1 << 16), "and once there it stays");
+
+        DeformAllocator small = new DeformAllocator(1 << 20);
+        small.allocate(10);
+        assertEquals(1 << 16, small.shrinkTarget(1 << 16), "never under the minimum while anything is held");
+
+        DeformAllocator budgeted = new DeformAllocator(1_290_555);
+        budgeted.allocate(600_000);
+        assertEquals(
+                -1,
+                budgeted.shrinkTarget(1 << 16),
+                "a pool the budget stopped short of a power of two shrinks only when that halves it");
+        assertEquals(-1, new DeformAllocator(0).shrinkTarget(1 << 16), "an empty pool has nothing to give");
+    }
+
+    @Test
+    void powersOfTwo() {
+        assertEquals(1, DeformAllocator.ceilPowerOfTwo(1));
+        assertEquals(2, DeformAllocator.ceilPowerOfTwo(2));
+        assertEquals(4, DeformAllocator.ceilPowerOfTwo(3));
+        assertEquals(65_536, DeformAllocator.ceilPowerOfTwo(65_536));
+        assertEquals(131_072, DeformAllocator.ceilPowerOfTwo(65_537));
+    }
 }

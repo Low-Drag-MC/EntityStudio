@@ -331,6 +331,7 @@ public final class ESClientRuntime {
         ESRenderCaches.sweep(); // and what an unloaded asset left
         RenderPaths.endFrame();
         DeformScheduler.endFrame();
+        InstanceBatcher.endFrame();
         // The shadow pass runs before this stage in the same frame, so its count is complete by
         // now. It has no event of its own on NeoForge, but the draws it makes are ours and are
         // counted where they happen, so they can be rolled from here (doc 37 §2.3).

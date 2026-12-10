@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.render.StorageBindings;
 import com.lowdragmc.entitystudio.client.render.deform.ComputeProgram;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
@@ -223,6 +224,15 @@ public final class IrisBatch {
     private static int arraysPoolGeneration = -1;
     private static int arraysPipelineGeneration = -1;
 
+    /** Subjects a pass's tables hold room for, on the GPU and here; let go once no pass needs them. */
+    private static final ScratchCapacity SUBJECT_ROOM = new ScratchCapacity(1024);
+
+    /** Chunks of 64 vertices the posing dispatch's table holds room for. */
+    private static final ScratchCapacity CHUNK_ROOM = new ScratchCapacity(4096);
+
+    /** Draws one multi-draw's arguments hold room for. */
+    private static final ScratchCapacity ENTRY_ROOM = new ScratchCapacity(256);
+
     @Nullable
     private static ShaderSSBO subjectsBuffer;
 
@@ -240,9 +250,14 @@ public final class IrisBatch {
     private static float[] poseTable = new float[0];
     private static int[] chunkTable = new int[0];
 
-    private static IntBuffer counts = MemoryUtil.memAllocInt(256);
-    private static PointerBuffer offsets = MemoryUtil.memAllocPointer(256);
-    private static IntBuffer baseVertices = MemoryUtil.memAllocInt(256);
+    @Nullable
+    private static IntBuffer counts;
+
+    @Nullable
+    private static PointerBuffer offsets;
+
+    @Nullable
+    private static IntBuffer baseVertices;
 
     private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
@@ -464,11 +479,9 @@ public final class IrisBatch {
         List<Subject> subjects = new ArrayList<>(pass.order);
         subjects.sort(POSING_ORDER);
         int n = subjects.size();
-        if (subjectTable.length < n * 8) {
-            subjectTable = new int[Math.max(n * 8, 2048)];
-        }
-        if (poseTable.length < n * 24) {
-            poseTable = new float[Math.max(n * 24, 6144)];
+        if (SUBJECT_ROOM.request(n) || subjectTable.length < n * 8) {
+            subjectTable = new int[SUBJECT_ROOM.capacity() * 8];
+            poseTable = new float[SUBJECT_ROOM.capacity() * 24];
         }
         int authored = 0;
         int chunks = 0;
@@ -485,8 +498,8 @@ public final class IrisBatch {
             if (subject.deformedBase < 0) {
                 authored++;
                 int groups = (vertices + ComputeProgram.GROUP_SIZE - 1) / ComputeProgram.GROUP_SIZE;
-                if (chunkTable.length < (chunks + groups) * 2) {
-                    chunkTable = Arrays.copyOf(chunkTable, Math.max((chunks + groups) * 2, chunkTable.length * 2));
+                if (CHUNK_ROOM.request(chunks + groups) || chunkTable.length < (chunks + groups) * 2) {
+                    chunkTable = Arrays.copyOf(chunkTable, CHUNK_ROOM.capacity() * 2);
                 }
                 for (int g = 0; g < groups; g++, chunks++) {
                     chunkTable[chunks * 2] = i;
@@ -494,16 +507,14 @@ public final class IrisBatch {
                 }
             }
         }
-        if (subjectsBuffer == null || subjectsCapacity < n * 8 * Integer.BYTES) {
-            subjectsCapacity = Math.max(n * 8 * Integer.BYTES, 32 * 1024);
+        if (subjectsBuffer == null || subjectsCapacity != SUBJECT_ROOM.capacity() * 8 * Integer.BYTES) {
+            subjectsCapacity = SUBJECT_ROOM.capacity() * 8 * Integer.BYTES;
             subjectsBuffer = replace(subjectsBuffer, subjectsCapacity);
-        }
-        if (posesBuffer == null || posesCapacity < n * 24 * Float.BYTES) {
-            posesCapacity = Math.max(n * 24 * Float.BYTES, 64 * 1024);
+            posesCapacity = SUBJECT_ROOM.capacity() * 24 * Float.BYTES;
             posesBuffer = replace(posesBuffer, posesCapacity);
         }
-        if (chunksBuffer == null || chunksCapacity < chunks * 2 * Integer.BYTES) {
-            chunksCapacity = Math.max(chunks * 2 * Integer.BYTES, 32 * 1024);
+        if (chunks > 0 && (chunksBuffer == null || chunksCapacity != CHUNK_ROOM.capacity() * 2 * Integer.BYTES)) {
+            chunksCapacity = CHUNK_ROOM.capacity() * 2 * Integer.BYTES;
             chunksBuffer = replace(chunksBuffer, chunksCapacity);
         }
         // orphaned first: the other pass's dispatch may still be reading them, and writing over that waits for it
@@ -534,7 +545,8 @@ public final class IrisBatch {
             bind(4, POOL.frameBuffer());
             bind(5, subjectsBuffer.id);
             bind(6, posesBuffer.id);
-            bind(7, chunksBuffer.id);
+            // likewise unread when nothing is drawn as authored, when there may be no chunk table
+            bind(7, chunksBuffer != null ? chunksBuffer.id : subjectsBuffer.id);
             compute.setInt("Chunked", 1);
             compute.setInt("RigidRangeCount", 0);
             for (int start = 0; start < chunks; start += MAX_GROUPS) {
@@ -695,11 +707,9 @@ public final class IrisBatch {
 
     private static void multiDraw(List<Entry> entries) {
         int n = entries.size();
-        if (counts.capacity() < n) {
-            MemoryUtil.memFree(counts);
-            MemoryUtil.memFree(offsets);
-            MemoryUtil.memFree(baseVertices);
-            int capacity = Math.max(n, counts.capacity() * 2);
+        if (ENTRY_ROOM.request(n) || counts == null) {
+            freeDrawArguments();
+            int capacity = ENTRY_ROOM.capacity();
             counts = MemoryUtil.memAllocInt(capacity);
             offsets = MemoryUtil.memAllocPointer(capacity);
             baseVertices = MemoryUtil.memAllocInt(capacity);
@@ -720,6 +730,48 @@ public final class IrisBatch {
         GL32.glMultiDrawElementsBaseVertex(GL15.GL_TRIANGLES, counts, GL15.GL_UNSIGNED_INT, offsets, baseVertices);
     }
 
+    private static void freeDrawArguments() {
+        if (counts != null) {
+            MemoryUtil.memFree(counts);
+            MemoryUtil.memFree(offsets);
+            MemoryUtil.memFree(baseVertices);
+            counts = null;
+            offsets = null;
+            baseVertices = null;
+        }
+    }
+
+    /** The pass tables let go, to be made again at {@link #SUBJECT_ROOM}'s size when next asked. */
+    private static void freeSubjectTables() {
+        if (subjectsBuffer != null) {
+            subjectsBuffer.close();
+            subjectsBuffer = null;
+        }
+        if (posesBuffer != null) {
+            posesBuffer.close();
+            posesBuffer = null;
+        }
+        subjectsCapacity = 0;
+        posesCapacity = 0;
+        subjectTable = new int[0];
+        poseTable = new float[0];
+    }
+
+    private static void freeChunkTable() {
+        if (chunksBuffer != null) {
+            chunksBuffer.close();
+            chunksBuffer = null;
+        }
+        chunksCapacity = 0;
+        chunkTable = new int[0];
+    }
+
+    private static void freeArrays() {
+        ARRAYS.values().forEach(GlStateManager::_glDeleteVertexArrays);
+        ARRAYS.clear();
+        LOCATIONS.clear();
+    }
+
     /**
      * The posed layout described for {@code program}: every attribute from the pool's buffers, from their start, so a
      * subject is its base vertex.
@@ -727,9 +779,7 @@ public final class IrisBatch {
     private static IrisMeshData.Locations bindArray(int program) {
         int pipeline = IrisCompat.pipelineGeneration();
         if (arraysPoolGeneration != POOL.generation() || arraysPipelineGeneration != pipeline) {
-            ARRAYS.values().forEach(GlStateManager::_glDeleteVertexArrays);
-            ARRAYS.clear();
-            LOCATIONS.clear();
+            freeArrays();
             arraysPoolGeneration = POOL.generation();
             arraysPipelineGeneration = pipeline;
         }
@@ -789,7 +839,10 @@ public final class IrisBatch {
 
     // ------------------------------------------------------------------ upkeep
 
-    /** Ends the frame: a batch never submitted is dropped (and said so), and stretches nobody asked for are let go. */
+    /**
+     * Ends the frame: a batch never submitted is dropped (and said so), stretches nobody asked for are let go, and
+     * what is held for the passes shrinks to what they have needed lately, all of it once nothing is batched.
+     */
     public static void endFrame() {
         for (Pass pass : new Pass[] {LEVEL, SHADOW}) {
             if (!pass.isEmpty() && !warnedUnsubmitted) {
@@ -802,10 +855,23 @@ public final class IrisBatch {
             pass.clear();
         }
         POOL.endFrame();
+        if (SUBJECT_ROOM.endFrame()) {
+            freeSubjectTables();
+        }
+        if (CHUNK_ROOM.endFrame()) {
+            freeChunkTable();
+        }
+        if (ENTRY_ROOM.endFrame()) {
+            freeDrawArguments();
+        }
+        if (POOL.bytes() == 0 && !ARRAYS.isEmpty()) {
+            freeArrays(); // they name the pool's buffers, which are gone
+        }
     }
 
+    /** What this holds on the GPU: the pool, and the passes' tables. */
     public static long gpuBytes() {
-        return POOL.bytes();
+        return POOL.bytes() + subjectsCapacity + posesCapacity + chunksCapacity;
     }
 
     public static int residentSubjects() {
@@ -816,26 +882,15 @@ public final class IrisBatch {
     public static void releaseAll() {
         LEVEL.clear();
         SHADOW.clear();
-        ARRAYS.values().forEach(GlStateManager::_glDeleteVertexArrays);
-        ARRAYS.clear();
-        LOCATIONS.clear();
+        freeArrays();
         RIGID_RANGES.clear();
         POOL.close();
-        if (subjectsBuffer != null) {
-            subjectsBuffer.close();
-            subjectsBuffer = null;
-        }
-        if (posesBuffer != null) {
-            posesBuffer.close();
-            posesBuffer = null;
-        }
-        if (chunksBuffer != null) {
-            chunksBuffer.close();
-            chunksBuffer = null;
-        }
-        subjectsCapacity = 0;
-        posesCapacity = 0;
-        chunksCapacity = 0;
+        freeSubjectTables();
+        freeChunkTable();
+        freeDrawArguments();
+        SUBJECT_ROOM.reset();
+        CHUNK_ROOM.reset();
+        ENTRY_ROOM.reset();
         if (poseProgram != null) {
             poseProgram.close();
             poseProgram = null;

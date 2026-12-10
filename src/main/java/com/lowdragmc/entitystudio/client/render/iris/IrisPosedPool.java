@@ -36,9 +36,10 @@ import org.lwjgl.opengl.GL42;
  * one element buffer and a dispatch one input buffer, so subjects of different meshes share a draw or a dispatch only
  * when their meshes' are in the same buffer.
  *
- * <p>Held per subject across frames and let go once unasked for, as {@link DeformPool} holds its slots, and grown the
- * same way, within the same budget of bytes. The meshes' shares grow with the subjects, outside that budget: only as
- * large as the meshes in use need.
+ * <p>Held per subject across frames and let go once unasked for, as {@link DeformPool} holds its slots, and grown and
+ * shrunk the same way, within the same budget of bytes. The meshes' shares grow with the subjects, outside that
+ * budget: only as large as the meshes in use need. Once nothing is batched (the pack turned off, the scene left), all
+ * of it is given back.
  */
 final class IrisPosedPool implements AutoCloseable {
 
@@ -54,6 +55,9 @@ final class IrisPosedPool implements AutoCloseable {
 
     /** As {@link DeformPool}'s: a subject unasked for this long is let go. */
     private static final int KEEP_FRAMES = 60;
+
+    /** The least each buffer is while it holds anything, in its own units. */
+    private static final int MINIMUM = 64 * 1024;
 
     /** One subject's stretch, and which mesh's static streams were copied into it. */
     static final class Slot {
@@ -126,11 +130,25 @@ final class IrisPosedPool implements AutoCloseable {
             if (allocator.largestFree() < count) {
                 // at least the whole request appended, whatever the free stretches are broken into
                 int old = allocator.capacity();
-                int capacity = Math.max(Math.max(old * 2, old + count), 64 * 1024);
-                buffer = grow(buffer, old, capacity, stride);
+                int capacity = Math.max(Math.max(old * 2, old + count), MINIMUM);
+                buffer = resize(buffer, old, capacity, stride);
                 allocator.extend(capacity);
             }
             return allocator.allocate(count);
+        }
+
+        /** As the pool's: what is past the last mesh in use goes back, and all of it once no mesh is. */
+        void trim() {
+            int target = allocator.shrinkTarget(MINIMUM);
+            if (target < 0) {
+                return;
+            }
+            buffer = resize(buffer, allocator.highWater(), target, stride);
+            if (target == 0) {
+                allocator.reset(0);
+            } else {
+                allocator.shrink(target);
+            }
         }
 
         int id() {
@@ -296,19 +314,12 @@ final class IrisPosedPool implements AutoCloseable {
             return;
         }
         int wanted = Math.max(allocator.capacity() * 2, allocator.used() + vertices);
-        int capacity = Math.min(budgetVertices, Math.max(wanted, 64 * 1024));
+        int capacity = Math.min(budgetVertices, Math.max(wanted, MINIMUM));
         if (capacity <= allocator.capacity()) {
             return;
         }
-        // what a dispatch earlier in the frame wrote through a storage binding is read by the copies below
-        GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
-        int old = allocator.capacity();
-        posed = grow(posed, old, capacity, POSED_STRIDE);
-        frame = grow(frame, old, capacity, FRAME_STRIDE);
-        statics = grow(statics, old, capacity, STATIC_STRIDE);
-        extra = grow(extra, old, capacity, EXTRA_STRIDE);
+        resizeAll(capacity, allocator.capacity());
         allocator.extend(capacity);
-        generation++;
         warnedFull = false;
         EntityStudio.LOGGER.info(
                 "[studio] shader pack batch pool grown to {} vertices ({} KB)",
@@ -316,19 +327,59 @@ final class IrisPosedPool implements AutoCloseable {
                 (long) capacity * BYTES_PER_VERTEX / 1024);
     }
 
-    private static ShaderSSBO grow(@Nullable ShaderSSBO old, int oldCapacity, int capacity, int stride) {
-        ShaderSSBO grown = new ShaderSSBO();
-        grown.createBufferData((long) capacity * stride, GL15.GL_DYNAMIC_COPY);
+    /** The four per-subject buffers moved to {@code capacity} vertices, the first {@code keep} copied; none at 0. */
+    private void resizeAll(int capacity, int keep) {
+        // what a dispatch earlier in the frame wrote through a storage binding is read by the copies below
+        GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
+        posed = resize(posed, keep, capacity, POSED_STRIDE);
+        frame = resize(frame, keep, capacity, FRAME_STRIDE);
+        statics = resize(statics, keep, capacity, STATIC_STRIDE);
+        extra = resize(extra, keep, capacity, EXTRA_STRIDE);
+        generation++;
+    }
+
+    /** {@code old} moved to a buffer of {@code capacity}, its first {@code keep} copied; none at 0. */
+    @Nullable
+    private static ShaderSSBO resize(@Nullable ShaderSSBO old, int keep, int capacity, int stride) {
+        ShaderSSBO resized = null;
+        if (capacity > 0) {
+            resized = new ShaderSSBO();
+            resized.createBufferData((long) capacity * stride, GL15.GL_DYNAMIC_COPY);
+        }
         if (old != null) {
-            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, old.id);
-            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, grown.id);
-            GL31.glCopyBufferSubData(
-                    GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, (long) oldCapacity * stride);
-            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
-            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+            if (resized != null && keep > 0) {
+                GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, old.id);
+                GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, resized.id);
+                GL31.glCopyBufferSubData(
+                        GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, (long) keep * stride);
+                GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
+                GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+            }
             old.close();
         }
-        return grown;
+        return resized;
+    }
+
+    /**
+     * Gives back what is past the last stretch in use, in each buffer, once that is half of it or more
+     * ({@link DeformAllocator#shrinkTarget}), and everything once nothing is in use: a shader pack turned off, or a
+     * scene left. Nothing moves; a subject's static streams and a mesh's indices are copied across, as they are not
+     * written again.
+     */
+    private void trim() {
+        int target = allocator.shrinkTarget(MINIMUM);
+        if (target >= 0) {
+            int was = allocator.capacity();
+            resizeAll(target, allocator.highWater());
+            if (target == 0) {
+                allocator.reset(0);
+            } else {
+                allocator.shrink(target);
+            }
+            EntityStudio.LOGGER.debug("[studio] shader pack batch pool shrunk from {} to {} vertices", was, target);
+        }
+        indices.trim();
+        sources.trim();
     }
 
     int posedBuffer() {
@@ -367,7 +418,10 @@ final class IrisPosedPool implements AutoCloseable {
         return slots.size();
     }
 
-    /** Lets go of the stretches nobody asked for in a while. Once a frame. */
+    /**
+     * Lets go of the stretches nobody asked for in a while, and the buffers of what they no longer need. Once a frame,
+     * after both passes have drawn.
+     */
     void endFrame() {
         frameIndex++;
         Iterator<Map.Entry<Object, Slot>> it = slots.entrySet().iterator();
@@ -378,6 +432,7 @@ final class IrisPosedPool implements AutoCloseable {
                 it.remove();
             }
         }
+        trim();
     }
 
     @Override

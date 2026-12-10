@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
@@ -57,6 +58,8 @@ public final class SkinDeform implements AutoCloseable {
     private float[] paletteRows = new float[0];
     private int paletteFloats;
     private int paletteCapacity;
+    /** Floats the palettes hold room for, here and on the GPU: what frames have needed lately. */
+    private final ScratchCapacity paletteRoom = new ScratchCapacity(4096);
 
     @Nullable
     private ShaderSSBO subjects;
@@ -65,6 +68,7 @@ public final class SkinDeform implements AutoCloseable {
 
     private int subjectInts;
     private int subjectCapacity;
+    private final ScratchCapacity subjectRoom = new ScratchCapacity(2048);
 
     /** Whether this client can run it at all. Compiles on first ask, and at most once. */
     public boolean isAvailable() {
@@ -92,8 +96,8 @@ public final class SkinDeform implements AutoCloseable {
     public int addPalette(SkinPalette palette) {
         int base = paletteFloats / 4;
         int needed = paletteFloats + palette.size() * FLOATS_PER_BONE;
-        if (paletteRows.length < needed) {
-            paletteRows = Arrays.copyOf(paletteRows, Math.max(needed, 4096));
+        if (paletteRoom.request(needed) || paletteRows.length < needed) {
+            paletteRows = Arrays.copyOf(paletteRows, paletteRoom.capacity());
         }
         int at = paletteFloats;
         for (int i = 0; i < palette.size(); i++) {
@@ -126,8 +130,8 @@ public final class SkinDeform implements AutoCloseable {
      * @return the index this subject landed at, so a group knows where its own run starts
      */
     public int addSubject(int outputBase, int paletteBase) {
-        if (subjectTable.length < subjectInts + 2) {
-            subjectTable = Arrays.copyOf(subjectTable, Math.max(subjectInts + 2, 2048));
+        if (subjectRoom.request(subjectInts + 2) || subjectTable.length < subjectInts + 2) {
+            subjectTable = Arrays.copyOf(subjectTable, subjectRoom.capacity());
         }
         int index = subjectInts / 2;
         subjectTable[subjectInts++] = outputBase;
@@ -141,12 +145,12 @@ public final class SkinDeform implements AutoCloseable {
         if (paletteFloats == 0) {
             return;
         }
-        if (palettes == null || paletteCapacity < paletteFloats) {
+        if (palettes == null || paletteCapacity != paletteRoom.capacity()) {
             if (palettes != null) {
                 palettes.close();
             }
             palettes = new ShaderSSBO();
-            paletteCapacity = Math.max(paletteFloats, 4096);
+            paletteCapacity = paletteRoom.capacity();
             palettes.createBufferData((long) paletteCapacity * Float.BYTES, GL15.GL_STREAM_DRAW);
         }
         palettes.bufferSubData(0L, Arrays.copyOf(paletteRows, paletteFloats));
@@ -154,15 +158,38 @@ public final class SkinDeform implements AutoCloseable {
         if (subjectInts == 0) {
             return;
         }
-        if (subjects == null || subjectCapacity < subjectInts) {
+        if (subjects == null || subjectCapacity != subjectRoom.capacity()) {
             if (subjects != null) {
                 subjects.close();
             }
             subjects = new ShaderSSBO();
-            subjectCapacity = Math.max(subjectInts, 2048);
+            subjectCapacity = subjectRoom.capacity();
             subjects.createBufferData((long) subjectCapacity * Integer.BYTES, GL15.GL_STREAM_DRAW);
         }
         subjects.bufferSubData(0L, Arrays.copyOf(subjectTable, subjectInts));
+    }
+
+    /**
+     * Ends the frame: the palettes and the subject table shrink to what frames have needed lately, and go once nothing
+     * is skinned on the GPU ({@link ScratchCapacity}).
+     */
+    public void endFrame() {
+        if (paletteRoom.endFrame()) {
+            if (palettes != null) {
+                palettes.close();
+                palettes = null;
+            }
+            paletteCapacity = 0;
+            paletteRows = new float[0];
+        }
+        if (subjectRoom.endFrame()) {
+            if (subjects != null) {
+                subjects.close();
+                subjects = null;
+            }
+            subjectCapacity = 0;
+            subjectTable = new int[0];
+        }
     }
 
     /** The frame's palette rows, as they were uploaded: what a test's oracle reads. */
@@ -238,7 +265,11 @@ public final class SkinDeform implements AutoCloseable {
         attempted = false;
         paletteCapacity = 0;
         paletteFloats = 0;
+        paletteRows = new float[0];
+        paletteRoom.reset();
         subjectCapacity = 0;
         subjectInts = 0;
+        subjectTable = new int[0];
+        subjectRoom.reset();
     }
 }

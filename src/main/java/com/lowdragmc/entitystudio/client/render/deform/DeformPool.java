@@ -38,9 +38,9 @@ public final class DeformPool implements AutoCloseable {
      * <p>64 MiB is four million vertices: about two hundred characters of twenty thousand vertices, or two thousand
      * small mobs. For scale, Unreal's own visualisation calls a single mesh over 10 MB red.
      *
-     * <p>Read per call because it is a setting. Lowering it does not shrink a pool that has already grown
-     * ({@link #ensureCapacity} only grows), so a change lands when the pool is next released: logging out or
-     * re-import.
+     * <p>A ceiling, not a size: the pool grows to what its subjects need, up to this, and gives back what they stop
+     * needing ({@link #endFrame}). Read per call because it is a setting; lowering it stops the pool growing past the
+     * new figure, but what is held over it is only given back as its subjects leave.
      */
     public static int budgetBytes() {
         return ESClientConfig.deformPoolBudgetBytes();
@@ -48,6 +48,9 @@ public final class DeformPool implements AutoCloseable {
 
     /** Frames a slot survives without being asked for, before its space goes back. */
     private static final int KEEP_FRAMES = 60;
+
+    /** The least the pool is while it holds anything: a megabyte. */
+    private static final int MINIMUM_VERTICES = 64 * 1024;
 
     /** One subject's stretch of the pool. */
     public static final class Slot {
@@ -154,30 +157,71 @@ public final class DeformPool implements AutoCloseable {
             return; // at the budget: whoever does not fit is turned away
         }
         int wanted = Math.max(allocator.capacity() * 2, allocator.used() + vertices);
-        int capacity = Math.min(budgetVertices, Math.max(wanted, 64 * 1024));
+        int capacity = Math.min(budgetVertices, Math.max(wanted, MINIMUM_VERTICES));
         if (capacity <= allocator.capacity()) {
             return;
         }
-        ShaderSSBO grown = new ShaderSSBO();
-        grown.createBufferData((long) capacity * MeshStreams.GEOMETRY_STRIDE, GL15.GL_DYNAMIC_COPY);
-        if (geometry != null) {
-            long bytes = (long) allocator.capacity() * MeshStreams.GEOMETRY_STRIDE;
-            // a dispatch earlier in the frame (a preview's own flush) wrote the old buffer through a storage binding
-            GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
-            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, geometry.id);
-            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, grown.id);
-            GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER, GL31.GL_COPY_WRITE_BUFFER, 0, 0, bytes);
-            GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
-            GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
-            geometry.close();
-        }
-        geometry = grown;
+        resize(capacity, allocator.capacity());
         allocator.extend(capacity);
         warnedFull = false;
         EntityStudio.LOGGER.info(
                 "[studio] deformation pool grown to {} vertices ({} KB)",
                 capacity,
                 (long) capacity * MeshStreams.GEOMETRY_STRIDE / 1024);
+    }
+
+    /**
+     * Moves the pool to a buffer of {@code capacity} vertices, the first {@code keep} copied across; to none at 0.
+     *
+     * <p>A dispatch earlier in the frame (a preview's own flush, the frame's skinning) wrote the old buffer through a
+     * storage binding, which a copy only sees after a barrier.
+     */
+    private void resize(int capacity, int keep) {
+        ShaderSSBO resized = null;
+        if (capacity > 0) {
+            resized = new ShaderSSBO();
+            resized.createBufferData((long) capacity * MeshStreams.GEOMETRY_STRIDE, GL15.GL_DYNAMIC_COPY);
+        }
+        if (geometry != null) {
+            if (resized != null && keep > 0) {
+                GL42.glMemoryBarrier(GL42.GL_BUFFER_UPDATE_BARRIER_BIT);
+                GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, geometry.id);
+                GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, resized.id);
+                GL31.glCopyBufferSubData(
+                        GL31.GL_COPY_READ_BUFFER,
+                        GL31.GL_COPY_WRITE_BUFFER,
+                        0,
+                        0,
+                        (long) keep * MeshStreams.GEOMETRY_STRIDE);
+                GL15.glBindBuffer(GL31.GL_COPY_READ_BUFFER, 0);
+                GL15.glBindBuffer(GL31.GL_COPY_WRITE_BUFFER, 0);
+            }
+            geometry.close();
+        }
+        geometry = resized;
+    }
+
+    /**
+     * Gives back the end of the pool once what is held has drawn away from it ({@link DeformAllocator#shrinkTarget}),
+     * and the whole of it once nothing is held. Every slot stays where it is, its vertices copied, so a subject that
+     * skips its dispatch next frame still finds them.
+     *
+     * <p>At the end of the frame, after every flush that reads the pool: a draw later in the frame (the hands, a
+     * preview) fetches the buffer when it draws ({@link #bufferId}), as it does after a growth.
+     */
+    private void trim() {
+        int target = allocator.shrinkTarget(MINIMUM_VERTICES);
+        if (target < 0) {
+            return;
+        }
+        int was = allocator.capacity();
+        resize(target, allocator.highWater());
+        if (target == 0) {
+            allocator.reset(0);
+        } else {
+            allocator.shrink(target);
+        }
+        EntityStudio.LOGGER.debug("[studio] deformation pool shrunk from {} to {} vertices", was, target);
     }
 
     /** The stretch held for this owner, without asking for one or keeping it alive; null when it holds none. */
@@ -236,12 +280,9 @@ public final class DeformPool implements AutoCloseable {
         return out;
     }
 
-    /** Ends the frame: anything not asked for in a while gives its space back. */
+    /** Ends the frame: anything not asked for in a while gives its space back, and the pool what it no longer needs. */
     public void endFrame() {
         frame++;
-        if (slots.isEmpty()) {
-            return;
-        }
         Iterator<Map.Entry<Object, Slot>> it = slots.entrySet().iterator();
         while (it.hasNext()) {
             Slot slot = it.next().getValue();
@@ -251,6 +292,7 @@ public final class DeformPool implements AutoCloseable {
             allocator.free(slot.offset, slot.vertices);
             it.remove();
         }
+        trim();
     }
 
     /** The current frame number: what a caller stamps a slot with. */
