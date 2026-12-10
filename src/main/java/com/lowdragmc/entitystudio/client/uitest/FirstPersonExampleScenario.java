@@ -81,13 +81,18 @@ public class FirstPersonExampleScenario implements UIScenario {
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
-        s.setGameMode(GameType.SURVIVAL)
-                .server("stand level, a sword and a shield in hand, and wear it", sc -> {
+        s.setGameMode(GameType.SURVIVAL).server("stand level, a sword and a shield in hand", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+        });
+        // the camera on the body is put out in front of the face: a body left turned by the scenarios before put it
+        // 50° wide of the wall it is to stop at
+        EsUiTest.faceBodyAlongTheView(s);
+        s.server("wear it", sc -> {
                     var player = sc.player();
-                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
-                    player.setDeltaMovement(0, 0, 0);
-                    player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_SWORD));
-                    player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
                     ResourceLocation prefab = sc.get(PREFAB);
                     sc.server()
                             .getCommands()
