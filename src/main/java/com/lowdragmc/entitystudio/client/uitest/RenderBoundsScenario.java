@@ -3,12 +3,14 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -36,6 +38,7 @@ import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -76,6 +79,40 @@ public class RenderBoundsScenario implements UIScenario {
                 "a prop of two blocks ten apart",
                 ctx -> ctx.put(
                         PAIR, EsFixtures.writePrefab("RenderBoundsPair", pair()).toString()));
+
+        // an editor's view culls a renderer at a time by its own frustum, as the level does (doc 79 §6.7). The two
+        // blocks alone: an effect or a camera would draw the scene a second way (its preview)
+        EsUiTest.openEditorWithProject(s);
+        s.step("the two blocks alone, open in the editor", ctx -> ESEditor.current()
+                .openPrefab(EsFixtures.writePrefab("RenderBoundsEditorPair", editorPair())));
+        s.settleMs(1500);
+        editorLooksAt(s, GOLD, 0f);
+        s.check("the editor's camera on the gold block, the diamond block behind it", ctx -> {
+            float gold = editorDepth(ctx, GOLD), diamond = editorDepth(ctx, DIAMOND);
+            ctx.log("in front of the camera: gold " + gold + ", diamond " + diamond);
+            return gold > 2 && diamond < -2;
+        });
+        drawnOver(s, "the editor looking at the gold block", "gold_block");
+        s.check("and never the diamond block, behind its camera", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "diamond_block");
+        });
+        editorLooksAt(s, DIAMOND, 180f);
+        s.check("the editor's camera on the diamond block, the gold block behind it", ctx -> {
+            float gold = editorDepth(ctx, GOLD), diamond = editorDepth(ctx, DIAMOND);
+            ctx.log("in front of the camera: gold " + gold + ", diamond " + diamond);
+            return diamond > 2 && gold < -2;
+        });
+        drawnOver(s, "the editor looking at the diamond block", "diamond_block");
+        s.check("and never the gold block", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "gold_block");
+        });
+        s.step("close the editor", ctx -> {
+            VanillaDrawing.recordDraws(false);
+            ctx.mc().setScreen(null);
+        });
+
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE)
                 .server("out to open ground", sc -> {
@@ -273,7 +310,79 @@ public class RenderBoundsScenario implements UIScenario {
                 "all of it: the iron block, and the pig's own model",
                 ctx -> drew(VanillaDrawing.recordedDraws(), "iron_block") && PIG_DRAWN.get() > 0);
 
+        // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7), where it
+        // was never culled at all. Laid out as the prop was, three blocks ahead with no turn of its own, so the blocks
+        // fall where the prop's did
+        s.step(
+                "this client's own tree three blocks north: an emerald block and a lapis block, as the prop's two",
+                ctx -> {
+                    var player = ctx.mc().player;
+                    Vec3 at = new Vec3(Math.floor(player.getX()), player.getY(), Math.floor(player.getZ()) - 3);
+                    ctx.put(PLACED, LocalPrefabs.spawn(ctx.mc().level, placedPair(), at, new Quaternionf(), null));
+                    aim(ctx, placed(ctx, PLACED, PLACED_EMERALD));
+                });
+        drawnOver(s, "looking at the placed tree's emerald block", "emerald_block");
+        s.check("and never its lapis block, out of view", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "lapis_block");
+        });
+        s.step("look at the lapis block", ctx -> aim(ctx, placed(ctx, PLACED, PLACED_LAPIS)));
+        drawnOver(s, "looking at the placed tree's lapis block", "lapis_block");
+        s.check("and never its emerald block", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "emerald_block");
+        });
+        // well off before turning away, as for the prop: vanilla's frustum takes in the camera's whole 8-block cell
+        s.server("fifteen blocks south of it, facing away", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ() + 15, 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        s.timeoutMs(5_000).waitUntil("there, facing south", ctx -> {
+            Vec3 tree = ctx.<PrefabInstance>get(PLACED).placedPosition();
+            return ctx.mc().player.getZ() - tree.z > 14
+                    && Math.abs(Mth.wrapDegrees(ctx.mc().player.getYRot())) < 1f;
+        });
+        s.step("record from here", ctx -> {
+            VanillaDrawing.recordDraws(true);
+            ctx.put(FRAMES, 0);
+        });
+        s.waitUntil("facing away from the placed tree: ten frames on", ctx -> frames(ctx) >= 10);
+        s.check("neither of its blocks drawn", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "emerald_block")
+                    && !drew(VanillaDrawing.recordedDraws(), "lapis_block");
+        });
+        // past its distance: a tree a block big is seen as far as a block is, 64 blocks at Entity Distance 100%
+        s.step("a one-block tree, a redstone block, half as far again as a block is seen, ahead", ctx -> {
+            double reach = 64 * Entity.getViewScale();
+            double away = reach * 1.5;
+            ctx.log("a block is seen " + reach + " blocks off; the tree " + away + " ahead; the far plane "
+                    + ctx.mc().gameRenderer.getDepthFar());
+            ctx.require(
+                    "in the frustum's depth", away + 4 < ctx.mc().gameRenderer.getDepthFar());
+            var player = ctx.mc().player;
+            Vec3 at = new Vec3(player.getX(), player.getY(), player.getZ() + away);
+            ctx.put(PLACED_FAR, LocalPrefabs.spawn(ctx.mc().level, placedFar(), at, new Quaternionf(), null));
+            aim(ctx, placed(ctx, PLACED_FAR, PLACED_REDSTONE));
+            VanillaDrawing.recordDraws(true);
+            ctx.put(FRAMES, 0);
+        });
+        s.waitUntil("looking at it past its distance: ten frames on", ctx -> frames(ctx) >= 10);
+        s.check("not drawn", ctx -> {
+            ctx.log("drawn " + VanillaDrawing.recordedDraws());
+            return !drew(VanillaDrawing.recordedDraws(), "redstone_block");
+        });
+        s.step(
+                "its block never culled by distance",
+                ctx -> placedSettings(ctx, PLACED_FAR, PLACED_REDSTONE).neverDistanceCull = true);
+        drawnOver(s, "never culled by distance: in view, and drawn", "redstone_block");
+
         s.teardown("stop recording", ctx -> VanillaDrawing.recordDraws(false));
+        s.teardown("the placed trees gone", ctx -> {
+            LocalPrefabs.destroy(ctx.get(PLACED));
+            LocalPrefabs.destroy(ctx.get(PLACED_FAR));
+        });
         s.teardown("stop watching the pig, Entity Distance as it was", ctx -> {
             NeoForge.EVENT_BUS.unregister(WATCH_PIG);
             Double scaling = ctx.get(DISTANCE_SCALING);
@@ -282,6 +391,80 @@ public class RenderBoundsScenario implements UIScenario {
             }
         });
         s.teardownServer("the pig gone", sc -> command(sc, "kill @e[tag=" + PIG_TAG + "]"));
+    }
+
+    private static final String PLACED = "es.render_bounds.placed";
+    private static final String PLACED_FAR = "es.render_bounds.placed_far";
+    private static final String PLACED_EMERALD = "PlacedEmerald";
+    private static final String PLACED_LAPIS = "PlacedLapis";
+    private static final String PLACED_REDSTONE = "PlacedRedstone";
+
+    /** The prop's two blocks where the prop has them, and nothing else. */
+    private static ESObject editorPair() {
+        ESObject root = new ESObject("RenderBoundsEditorPair");
+        root.addChild(block(GOLD, Blocks.GOLD_BLOCK, -5, 0));
+        root.addChild(block(DIAMOND, Blocks.DIAMOND_BLOCK, 6, 2));
+        return root;
+    }
+
+    /** The editor's camera four blocks off {@code name}'s block, on the side {@code yaw} turns it to, level with it. */
+    private static void editorLooksAt(ScenarioBuilder s, String name, float yaw) {
+        s.step("the editor's camera on the " + name + " block", ctx -> {
+            var scene = EsUiTest.prefab(ctx).sceneView.sceneEditor.scene;
+            scene.setZoom(4f);
+            scene.setCenter(editorBlock(name));
+            scene.setCameraYawAndPitch(yaw, 0f);
+        });
+        s.settleMs(300);
+    }
+
+    /** How far in front of the editor's camera {@code name}'s block is; behind it, below zero. */
+    private static float editorDepth(TestContext ctx, String name) {
+        var camera = EsUiTest.prefab(ctx).sceneView.sceneEditor.scene.getRenderer();
+        ctx.require("the viewport has a renderer", camera != null);
+        Vector3f eye = new Vector3f(camera.getEyePos());
+        Vector3f forward = new Vector3f(camera.getLookAt()).sub(eye).normalize();
+        return editorBlock(name).sub(eye).dot(forward);
+    }
+
+    /** The middle of {@code name}'s block in the editor, whose scene is the tree's own space. */
+    private static Vector3f editorBlock(String name) {
+        return GOLD.equals(name) ? new Vector3f(-4.5f, 1.5f, 0.5f) : new Vector3f(6.5f, 1.5f, 2.5f);
+    }
+
+    /** The prop's two blocks again, as other blocks, so what the placed tree draws is told from what the prop does. */
+    private static ESObject placedPair() {
+        ESObject root = new ESObject("RenderBoundsPlaced");
+        root.addChild(block(PLACED_EMERALD, Blocks.EMERALD_BLOCK, -5, 0));
+        root.addChild(block(PLACED_LAPIS, Blocks.LAPIS_BLOCK, 6, 2));
+        return root;
+    }
+
+    private static ESObject placedFar() {
+        ESObject root = new ESObject("RenderBoundsPlacedFar");
+        root.addChild(block(PLACED_REDSTONE, Blocks.REDSTONE_BLOCK, 0, 0));
+        return root;
+    }
+
+    /** Where an object of the placed tree under {@code key} is in the level. */
+    private static Vec3 placed(TestContext ctx, String key, String name) {
+        PrefabInstance tree = ctx.get(key);
+        ctx.require("the tree " + key + " stands in the level", tree != null && !tree.isDestroyed());
+        for (ESObject found : tree.root().findAllByName(name)) {
+            Matrix4f world =
+                    tree.hostToWorld(new Matrix4f(), 1f).mul(found.transform().localToWorld());
+            Vector3f at = world.getTranslation(new Vector3f());
+            return new Vec3(at.x, at.y, at.z);
+        }
+        throw new IllegalStateException("no " + name + " in " + key);
+    }
+
+    private static BoundsSettings placedSettings(TestContext ctx, String key, String name) {
+        PrefabInstance tree = ctx.get(key);
+        for (ESObject found : tree.root().findAllByName(name)) {
+            return found.getComponent(BlockRendererComponent.class).boundsSettings();
+        }
+        throw new IllegalStateException("no " + name + " in " + key);
     }
 
     private static final String HAT = "es.render_bounds.hat";

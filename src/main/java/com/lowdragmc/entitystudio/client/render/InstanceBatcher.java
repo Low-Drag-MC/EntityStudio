@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.render;
 
-import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
@@ -85,12 +84,20 @@ public final class InstanceBatcher {
      * parameter but the tint, its state and its place among the section's passes ({@link DrawMaterial#batchKey()}).
      * They are set once per call, so batching two instances that disagree about any of them would silently give the
      * whole group the first one's answer.
+     *
+     * <p>The stride too: one section skinned by two skeletons of different sizes (two prefabs binding the same mesh to
+     * different rigs) is two groups, where one would read every instance after the first at the wrong offset.
      */
-    private record GroupKey(MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding) {
+    private record GroupKey(
+            MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding, int paletteTexels) {
 
         static GroupKey of(
-                MeshRenderData mesh, MeshSection section, DrawMaterial material, MeshRenderData.Binding binding) {
-            return new GroupKey(mesh, section.index(), material.batchKey(), binding);
+                MeshRenderData mesh,
+                MeshSection section,
+                DrawMaterial material,
+                MeshRenderData.Binding binding,
+                int paletteTexels) {
+            return new GroupKey(mesh, section.index(), material.batchKey(), binding, paletteTexels);
         }
     }
 
@@ -237,7 +244,6 @@ public final class InstanceBatcher {
     private static int baseLocation = -1;
     private static int samplerLocation = -1;
     private static int boundProgram = -1;
-    private static boolean warnedStrideMismatch;
 
     private InstanceBatcher() {}
 
@@ -269,34 +275,19 @@ public final class InstanceBatcher {
         MeshRenderData.Binding binding = slot != null
                 ? MeshRenderData.Binding.DEFORMED
                 : palette != null ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
-        Group group = GROUPS.computeIfAbsent(GroupKey.of(mesh, section, material, binding), key -> takeGroup());
+        int paletteTexels = binding == MeshRenderData.Binding.SKINNED
+                ? palette.size() * 3
+                : binding == MeshRenderData.Binding.DEFORMED ? 1 : 0;
+        Group group = GROUPS.computeIfAbsent(
+                GroupKey.of(mesh, section, material, binding, paletteTexels), key -> takeGroup());
         if (group.material == null) {
             group.material = material;
+            group.paletteTexels = paletteTexels;
         }
         float r = material.r();
         float g = material.g();
         float b = material.b();
         float a = material.a();
-        int paletteTexels = binding == MeshRenderData.Binding.SKINNED
-                ? palette.size() * 3
-                : binding == MeshRenderData.Binding.DEFORMED ? 1 : 0;
-        if (group.paletteTexels < 0) {
-            group.paletteTexels = paletteTexels;
-        } else if (group.paletteTexels != paletteTexels) {
-            // the group's stride is latched from its first instance, so a second palette of a
-            // different size would be uploaded at the wrong offsets and skin the whole batch with
-            // garbage. Reachable when one submesh is enqueued by two prefab instances bound to
-            // different skeletons: drop the odd one out rather than corrupt the batch.
-            if (!warnedStrideMismatch) {
-                warnedStrideMismatch = true;
-                EntityStudio.LOGGER.warn(
-                        "[instancing] palette size {} does not match the {} this "
-                                + "mesh was first queued with — instance dropped",
-                        paletteTexels,
-                        group.paletteTexels);
-            }
-            return;
-        }
         // straight into the group's own storage, grown to a power of two; no per-instance array
         int needed = group.floats + (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
         if (group.room.request(needed) || group.data.length < needed) {

@@ -315,7 +315,8 @@ public final class ESClientRuntime {
         ClientLocalPrefabs.render(
                 event.getPoseStack(),
                 Minecraft.getInstance().renderBuffers().bufferSource(),
-                event.getCamera().getPosition());
+                event.getCamera().getPosition(),
+                event.getFrustum());
         // Deform before the flush: everything the entity pass queued has to be written and made
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
         DeformScheduler.runQueuedWork();

@@ -75,8 +75,8 @@ public final class PrefabRenderWalk {
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
-            // each renderer says which perspectives it is in (doc 67 §6.3); the world culls as its entity was culled,
-            // an editor's view by the draw distances alone, a doll not at all
+            // each renderer says which perspectives it is in (doc 67 §6.3); the world culls as its entity (or its
+            // placed tree) was culled, an editor's view by its own frustum and the draw distances, a doll not at all
             if (component.isEnabled()
                     && (pass == null || pass.draws(component))
                     && (context.cull() != null

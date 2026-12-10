@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.runtime;
 
+import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -10,9 +12,11 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The client's two passes over the prefabs standing in its level by themselves ({@link LocalPrefabs}): each one's
@@ -50,13 +54,19 @@ public final class ClientLocalPrefabs {
     }
 
     /**
-     * The level pass: each tree of this level drawn where it stands. Before the entity pass's queue is flushed,
-     * so what it draws is batched and deformed with the rest of the frame.
+     * The level pass: each tree of this level drawn where it stands, culled as a prop is
+     * ({@link RenderBounds#cullPlaced}). Before the entity pass's queue is flushed, so what it draws is batched and
+     * deformed with the rest of the frame.
      */
-    public static void render(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera) {
+    public static void render(
+            PoseStack poseStack, MultiBufferSource bufferSource, Vec3 camera, @Nullable Frustum frustum) {
         Level level = Minecraft.getInstance().level;
         for (PrefabInstance instance : LocalPrefabs.in(level)) {
             if (instance.isDestroyed()) {
+                continue;
+            }
+            RenderBounds.Cull cull = RenderBounds.cullPlaced(instance, frustum, camera);
+            if (cull == null) {
                 continue;
             }
             Vec3 at = instance.placedPosition();
@@ -65,7 +75,10 @@ public final class ClientLocalPrefabs {
             poseStack.mulPose(instance.placedRotation());
             poseStack.mulPose(Axis.YP.rotationDegrees(PrefabInstance.MODEL_HALF_TURN));
             int light = LevelRenderer.getLightColor(level, BlockPos.containing(at));
-            PrefabRenderWalk.render(instance.root(), new PrefabRenderContext(poseStack, bufferSource, light, true));
+            PrefabRenderWalk.render(
+                    instance.root(),
+                    new PrefabRenderContext(
+                            poseStack, bufferSource, light, true, null, cull, PerspectivePass.THIRD_PERSON));
             poseStack.popPose();
         }
     }

@@ -231,7 +231,10 @@ final class ViewportSelection implements AutoCloseable {
         return false;
     }
 
-    /** As the viewport draws its document: what the editor hides for the session left out, nothing culled. */
+    /**
+     * As the viewport draws its document: what the editor hides for the session left out, and what its view culls
+     * (nothing out of view can be picked or outlined in it).
+     */
     private static PrefabRenderContext context(MultiBufferSource.BufferSource buffers) {
         return new PrefabRenderContext(
                 new PoseStack(), buffers, LightTexture.FULL_BRIGHT, false, EditorVisibility::isHidden, null, null);

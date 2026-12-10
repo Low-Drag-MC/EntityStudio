@@ -25,6 +25,7 @@ import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.FrustumIntersection;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector3f;
@@ -166,6 +167,36 @@ public final class RenderBounds {
         culledBy = null;
     }
 
+    /**
+     * How a tree standing in the level by itself is culled, as a prop with no box of its own is
+     * ({@link #shouldRender}): what it draws seen as far as it is big, the whole tree by the frustum, then each renderer
+     * by {@link #drawn}. Null when none of it is drawn. A tree something of which cannot say where it draws is left to
+     * its renderers' own draw distances: there is no entity's box to measure it by instead.
+     */
+    @Nullable
+    public static Cull cullPlaced(PrefabInstance instance, @Nullable Frustum frustum, Vec3 camera) {
+        rollFrame();
+        neverCulled = false;
+        neverDistanceCull = false;
+        known = true;
+        Vec3 at = instance.placedPosition();
+        // its frame runs inline (ClientLocalPrefabs.frame): no animation worker is writing its poses now
+        instance.hostToWorld(TO_WORLD, 0f, at.x, at.y, at.z);
+        if (!walk(instance.root(), at.x, at.y, at.z, false) || !known) {
+            return new Cull(frustum, false);
+        }
+        AABB box = new AABB(GROWN[0], GROWN[1], GROWN[2], GROWN[3], GROWN[4], GROWN[5]);
+        double range = Math.max(1.0, box.getSize()) * 64.0 * Entity.getViewScale();
+        boolean beyond = at.distanceToSqr(camera) >= range * range;
+        if (beyond && !neverDistanceCull) {
+            return null;
+        }
+        if (frustum != null && !neverCulled && !frustum.isVisible(box.inflate(0.5))) {
+            return null;
+        }
+        return new Cull(frustum, beyond);
+    }
+
     /** Drawn past its distance for its never-distance-culled renderers alone: its own model is not drawn then. */
     public static boolean drawnBeyondReach(Entity entity) {
         return BEYOND.contains(entity) && (culled == entity || IrisCompat.isShadowPass());
@@ -213,15 +244,36 @@ public final class RenderBounds {
      */
     private record Seen(AABB box, double radius) {}
 
-    /** {@link #drawn}'s draw distances in an editor view, measured from the view's own eye (its model-view). */
+    /**
+     * {@link #drawn} in an editor view: its frustum and draw distances, both from the view's own matrices as they are
+     * when it draws (its model-view and projection), with the tree placed by {@code poseStack}.
+     */
     public static boolean drawnInEditor(ESComponent component, PoseStack poseStack) {
-        if (!(component instanceof BoundedRenderer bounded)
-                || !bounded.boundsSettings().cullsByDistance()) {
+        BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
+        boolean byDistance = settings != null && settings.cullsByDistance();
+        if (!byDistance && settings != null && settings.neverCulled) {
             return true;
         }
         Matrix4f pose = poseStack.last().pose();
+        boolean boxed = boxOf(component, VIEWED) && !VIEWED.isEmpty();
+        if (boxed) {
+            viewOf(pose);
+            if ((settings == null || !settings.neverCulled)
+                    && !VIEW_FRUSTUM.testAab(
+                            VIEWED.minX - SEEN_MARGIN,
+                            VIEWED.minY - SEEN_MARGIN,
+                            VIEWED.minZ - SEEN_MARGIN,
+                            VIEWED.maxX + SEEN_MARGIN,
+                            VIEWED.maxY + SEEN_MARGIN,
+                            VIEWED.maxZ + SEEN_MARGIN)) {
+                return false;
+            }
+        }
+        if (!byDistance) {
+            return true;
+        }
         double radius = 0;
-        if (boxOf(component, VIEWED) && !VIEWED.isEmpty()) {
+        if (boxed) {
             pose.transformPosition(
                     (VIEWED.minX + VIEWED.maxX) / 2,
                     (VIEWED.minY + VIEWED.maxY) / 2,
@@ -233,18 +285,43 @@ public final class RenderBounds {
         } else if (component.owner() != null) {
             Matrix4fc local = component.owner().transform().localToWorld();
             pose.transformPosition(local.m30(), local.m31(), local.m32(), VIEWED_AT);
+            viewOf(pose);
         } else {
             return true;
         }
-        RenderSystem.getModelViewMatrix().invert(EYE_FROM).getTranslation(CORNER);
-        double distance = VIEWED_AT.distance(CORNER);
-        return bounded.boundsSettings()
-                .drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
+        double distance = VIEWED_AT.distance(VIEW_EYE);
+        return settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale());
     }
+
+    /**
+     * Brings {@link #VIEW_FRUSTUM} (in the tree's space) and {@link #VIEW_EYE} (in the pose's) up to the view being
+     * drawn. A tree is drawn under one pose and one pair of view matrices, so they are worked out once per view, not
+     * per renderer.
+     */
+    private static void viewOf(Matrix4f pose) {
+        Matrix4f view = RenderSystem.getModelViewMatrix();
+        Matrix4f projection = RenderSystem.getProjectionMatrix();
+        if (pose.equals(VIEW_POSE) && view.equals(VIEW_MODEL_VIEW) && projection.equals(VIEW_PROJECTION)) {
+            return;
+        }
+        VIEW_POSE.set(pose);
+        VIEW_MODEL_VIEW.set(view);
+        VIEW_PROJECTION.set(projection);
+        VIEW_FRUSTUM.set(projection.mul(view, VIEW_SCRATCH).mul(pose));
+        view.invert(VIEW_SCRATCH).getTranslation(VIEW_EYE);
+    }
+
+    /** What a renderer's box is grown by for the frustum, as {@link #walk} grows the world's. */
+    private static final float SEEN_MARGIN = 0.25f;
 
     private static final RenderBox VIEWED = new RenderBox();
     private static final Vector3f VIEWED_AT = new Vector3f();
-    private static final Matrix4f EYE_FROM = new Matrix4f();
+    private static final Matrix4f VIEW_POSE = new Matrix4f().zero();
+    private static final Matrix4f VIEW_MODEL_VIEW = new Matrix4f().zero();
+    private static final Matrix4f VIEW_PROJECTION = new Matrix4f().zero();
+    private static final Matrix4f VIEW_SCRATCH = new Matrix4f();
+    private static final FrustumIntersection VIEW_FRUSTUM = new FrustumIntersection();
+    private static final Vector3f VIEW_EYE = new Vector3f();
 
     private static void rollFrame() {
         int now = ESFrameDriver.frame();

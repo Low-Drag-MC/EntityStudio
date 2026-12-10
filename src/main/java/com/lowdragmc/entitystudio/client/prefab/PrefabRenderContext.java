@@ -29,8 +29,9 @@ import org.jetbrains.annotations.Nullable;
  *                        toggle, which once wrote {@code ESObject.visible} and so hid things in the game as well. A
  *                        predicate rather than a set because {@code client/prefab} must not know the editor exists
  *                        ({@code ArchitectureGuardTest.prefabComponentsDoNotDependOnTheEditor}).
- * @param cull            how the world culled its entity ({@link RenderBounds#drawn}); null in an inventory doll and
- *                        in the editor, which culls by draw distance alone ({@link RenderBounds#drawnInEditor})
+ * @param cull            how the world culled its entity or placed tree ({@link RenderBounds#drawn}); null in an
+ *                        inventory doll and in the editor, which culls by its own view
+ *                        ({@link RenderBounds#drawnInEditor})
  * @param pass            which way the tree is seen (doc 67): third person, or its own body looked out of, in the
  *                        level or in the hands' pass; the renderers' own settings say what each one draws. Null draws
  *                        everything, as the editor's viewport does, where an author edits what both perspectives show
@@ -44,7 +45,7 @@ public record PrefabRenderContext(
         @Nullable RenderBounds.Cull cull,
         @Nullable PerspectivePass pass) {
 
-    /** The world's context: no editor, so nothing is hidden by one, nothing culled a renderer at a time; third person. */
+    /** A context with no editor, so nothing is hidden by one, and nothing culled a renderer at a time; third person. */
     public PrefabRenderContext(
             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, boolean allowInstancing) {
         this(poseStack, bufferSource, packedLight, allowInstancing, null, null, PerspectivePass.THIRD_PERSON);
