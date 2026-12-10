@@ -37,7 +37,8 @@ import org.lwjgl.opengl.GL42;
  * when their meshes' are in the same buffer.
  *
  * <p>Held per subject across frames and let go once unasked for, as {@link DeformPool} holds its slots, and grown the
- * same way, within the same budget of bytes.
+ * same way, within the same budget of bytes. The meshes' shares grow with the subjects, outside that budget: only as
+ * large as the meshes in use need.
  */
 final class IrisPosedPool implements AutoCloseable {
 
@@ -104,7 +105,11 @@ final class IrisPosedPool implements AutoCloseable {
         }
     }
 
-    /** One buffer of per-mesh stretches, grown as the subjects' are, within a quarter of their budget. */
+    /**
+     * One buffer of per-mesh stretches, grown on demand with no budget of its own: a mesh is in it only while a
+     * subject of it holds a stretch of the budgeted pool, so that pool is what bounds it, and a subject the budget let
+     * in is never turned away here (doc 79 §6.5).
+     */
     private static final class Stretches {
         final int stride;
 
@@ -117,16 +122,13 @@ final class IrisPosedPool implements AutoCloseable {
             this.stride = stride;
         }
 
-        /** @return the stretch's start, or -1 when the budget is spent */
         int allocate(int count) {
             if (allocator.largestFree() < count) {
-                int budget = DeformPool.budgetBytes() / 4 / stride;
-                int wanted = Math.max(allocator.capacity() * 2, allocator.used() + count);
-                int capacity = Math.min(budget, Math.max(wanted, 64 * 1024));
-                if (capacity > allocator.capacity()) {
-                    buffer = grow(buffer, allocator.capacity(), capacity, stride);
-                    allocator.extend(capacity);
-                }
+                // at least the whole request appended, whatever the free stretches are broken into
+                int old = allocator.capacity();
+                int capacity = Math.max(Math.max(old * 2, old + count), 64 * 1024);
+                buffer = grow(buffer, old, capacity, stride);
+                allocator.extend(capacity);
             }
             return allocator.allocate(count);
         }
@@ -206,23 +208,20 @@ final class IrisPosedPool implements AutoCloseable {
         // share first would copy the mesh in and out again each time
         ensureCapacity(vertices);
         int offset = allocator.allocate(vertices);
-        MeshShare shared = offset < 0 ? null : shareOf(mesh);
-        if (shared == null) {
-            if (offset >= 0) {
-                allocator.free(offset, vertices);
-            }
+        if (offset < 0) {
             if (!warnedFull) {
                 warnedFull = true;
                 EntityStudio.LOGGER.info(
-                        "[studio] the shader pack's batch pool is full ({} of {} vertices, {} of {} indices, {} of {} "
-                                + "mesh vertices used) — further subjects are drawn one by one",
+                        "[studio] the shader pack's batch pool is full ({} of {} vertices used) — further subjects "
+                                + "are drawn one by one",
                         allocator.used(),
-                        allocator.capacity(),
-                        indices.allocator.used(),
-                        indices.allocator.capacity(),
-                        sources.allocator.used(),
-                        sources.allocator.capacity());
+                        allocator.capacity());
             }
+            return null;
+        }
+        MeshShare shared = shareOf(mesh);
+        if (shared == null) {
+            allocator.free(offset, vertices);
             return null;
         }
         copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
@@ -234,8 +233,9 @@ final class IrisPosedPool implements AutoCloseable {
     }
 
     /**
-     * The mesh's shared indices and geometry, copied in for its first subject; null when they do not fit. A morphed
-     * mesh, whose geometry is rewritten, never comes here: it is drawn one by one.
+     * The mesh's shared indices and geometry, copied in for its first subject; null for a mesh with no triangles,
+     * which has nothing to batch. A morphed mesh, whose geometry is rewritten, never comes here: it is drawn one by
+     * one.
      */
     @Nullable
     private MeshShare shareOf(MeshRenderData mesh) {
@@ -247,14 +247,7 @@ final class IrisPosedPool implements AutoCloseable {
                 return null;
             }
             int indexOffset = indices.allocate(indexCount);
-            if (indexOffset < 0) {
-                return null;
-            }
             int sourceOffset = sources.allocate(vertexCount);
-            if (sourceOffset < 0) {
-                indices.allocator.free(indexOffset, indexCount);
-                return null;
-            }
             copy(mesh.indexBuffer(), indices.buffer, indexOffset, indexCount, Integer.BYTES);
             copy(mesh.geometryBuffer(), sources.buffer, sourceOffset, vertexCount, MeshStreams.GEOMETRY_STRIDE);
             shared = new MeshShare(indexOffset, indexCount, sourceOffset, vertexCount);

@@ -37,7 +37,9 @@ public final class ESClientConfig {
                                 + " not fit is drawn without the pack's shading.",
                         "With a shader pack the same amount again holds the characters drawn together"
                                 + " (52 bytes per vertex); one that does not fit is drawn on its own,"
-                                + " which looks identical and costs a draw call.",
+                                + " which looks identical and costs a draw call. Beside that, each"
+                                + " distinct model among them is kept once (its vertices and triangles,"
+                                + " some 20 bytes per vertex), only as much as is in use.",
                         "Takes effect on the next world load.")
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
         builder.pop();
