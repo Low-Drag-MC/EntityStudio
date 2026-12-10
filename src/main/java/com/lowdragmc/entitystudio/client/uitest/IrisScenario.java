@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -107,6 +108,8 @@ public class IrisScenario implements UIScenario {
 
     @Override
     public void configure(ScenarioOptions options) {
+        // the fox
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
         options.tags("entitystudio", "render", "iris")
                 .guiScale(2)
                 .scenarioTimeoutMs(240_000)
@@ -126,6 +129,8 @@ public class IrisScenario implements UIScenario {
                             + "enable it in runs/clientIris/config/iris.properties",
                     IrisCompat.isUsingShaderPack());
         });
+        // a library seeded with the files alone has no source the character can be built from
+        EsUiTest.reimportSources(s);
 
         // ----------------------------------------------------------------- rigid geometry
         //
