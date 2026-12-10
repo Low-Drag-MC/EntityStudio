@@ -4265,10 +4265,10 @@ public class SequenceEditorScenario implements UIScenario {
     }
 
     /**
-     * The kinds of number function Photon's menu lists by their bare names; the fourth, a curve, it lists by a word
-     * of its own.
+     * The kinds of number function Photon's menu lists besides the curve, by the names it gives them (since Photon
+     * 2.2.12; before, the bare ids).
      */
-    private static final List<String> PLAIN_KINDS = List.of("constant", "random_constant", "random_curve");
+    private static final List<String> PLAIN_KINDS = List.of("Constant", "Random Constant", "Random Curve");
 
     /** The class of what is laid over a disabled object's rows. */
     private static final String VEIL = "es-sequence-disabled";
