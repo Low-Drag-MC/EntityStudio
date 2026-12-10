@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
@@ -103,9 +102,9 @@ public final class ESCameraDriver {
         Quaternionf frame = GravityView.frame(partialTicks, new Quaternionf());
         Entity rigBody = camera.hostEntity();
         if (rigBody != null && rigBody != entity) {
-            // the camera of the mount being driven, placed from the mount's eyes as its own prefab was authored
+            // the camera of the vehicle being driven, placed from the vehicle's eyes as its own prefab was authored
             // against, not from the player sitting in it
-            mountEyes(rigBody, partialTicks, frame, viewer);
+            vehicleEyes(rigBody, partialTicks, frame, viewer);
             entity = rigBody;
         } else {
             eyes(vanilla, entity, partialTicks, frame, viewer);
@@ -284,16 +283,18 @@ public final class ESCameraDriver {
     }
 
     /**
-     * {@link #eyes} for a mount whose camera is looked through by its driver: where the mount is drawn, the smoothing
-     * of a correction included (so the camera stays on the car the driver sees), lifted by its own eye height. Vanilla's
-     * camera eases only the eye height of what it is attached to, the player, so this one is not eased.
+     * {@link #eyes} for a vehicle whose camera is looked through by its driver: where the vehicle is drawn, the
+     * smoothing of a correction included (so the camera stays on the car the driver sees), lifted by its own eye
+     * height. Vanilla's camera eases only the eye height of what it is attached to, the player, so this one is not
+     * eased.
      */
-    private static void mountEyes(Entity mount, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
-        Vec3 shown = MoverVisualOffset.of(mount, partialTicks);
-        double x = Mth.lerp(partialTicks, mount.xo, mount.getX()) + shown.x;
-        double y = Mth.lerp(partialTicks, mount.yo, mount.getY()) + shown.y;
-        double z = Mth.lerp(partialTicks, mount.zo, mount.getZ()) + shown.z;
-        Vector3f lift = new Vector3f(0f, mount.getEyeHeight(), 0f);
+    private static void vehicleEyes(
+            Entity vehicle, float partialTicks, @Nullable Quaternionf frame, CameraViewer dest) {
+        Vec3 shown = MoverVisualOffset.of(vehicle, partialTicks);
+        double x = Mth.lerp(partialTicks, vehicle.xo, vehicle.getX()) + shown.x;
+        double y = Mth.lerp(partialTicks, vehicle.yo, vehicle.getY()) + shown.y;
+        double z = Mth.lerp(partialTicks, vehicle.zo, vehicle.getZ()) + shown.z;
+        Vector3f lift = new Vector3f(0f, vehicle.getEyeHeight(), 0f);
         if (frame != null) {
             frame.transform(lift);
         }
@@ -453,7 +454,7 @@ public final class ESCameraDriver {
      * The first one found over every prefab on that entity: two cameras for the same perspective is an authoring
      * mistake with no sensible answer, and picking one quietly is better than blending two.
      *
-     * <p>Looking through the player while they steer what they ride ({@link ESRiding#controlledMount}), the mount's
+     * <p>Looking through the player while they steer what they ride ({@code getControlledVehicle}), the vehicle's
      * camera for the perspective first, and theirs when it has none (doc 80 §4.1.4) — Unreal's view target being the
      * possessed pawn. A rider who steers nothing keeps their own.
      */
@@ -462,10 +463,10 @@ public final class ESCameraDriver {
         Minecraft minecraft = Minecraft.getInstance();
         Entity looking = minecraft.getCameraEntity();
         if (looking != null && looking == minecraft.player) {
-            Entity mount = ESRiding.controlledMount(minecraft.player);
-            CameraComponent mounted = mount == null ? null : CameraComponent.inCharge(mount, perspective());
-            if (mounted != null) {
-                return mounted;
+            Entity vehicle = minecraft.player.getControlledVehicle();
+            CameraComponent ridden = vehicle == null ? null : CameraComponent.inCharge(vehicle, perspective());
+            if (ridden != null) {
+                return ridden;
             }
         }
         return CameraComponent.inCharge(looking, perspective());

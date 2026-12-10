@@ -97,11 +97,11 @@ public abstract class LivingEntityMixin {
 
     /**
      * {@code travel}'s other door, taken instead of it when a player rides the body ({@code aiStep}): the steering
-     * client's copy travels, and every other copy has its velocity zeroed, which on a mount a mover drives is a write
-     * the mover would read as a shove. The mover moves a driven mount on every copy (doc 80 §4.1.2).
+     * client's copy travels, and every other copy has its velocity zeroed, which on a vehicle a mover drives is a
+     * write the mover would read as a shove. The mover moves a driven vehicle on every copy (doc 80 §4.1.2).
      */
     @Inject(method = "travelRidden", at = @At("HEAD"), cancellable = true)
-    private void entitystudio$aDrivenMountIsTheMovers(Player player, Vec3 travelVector, CallbackInfo callback) {
+    private void entitystudio$aDrivenVehicleIsTheMovers(Player player, Vec3 travelVector, CallbackInfo callback) {
         if (DrivenEntities.isDriven((LivingEntity) (Object) this)) {
             callback.cancel();
         }

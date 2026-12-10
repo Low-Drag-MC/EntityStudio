@@ -3,10 +3,11 @@ package com.lowdragmc.entitystudio.test.mptest;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.Rideable;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.test.gametest.SaddleComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -24,9 +25,10 @@ import org.jetbrains.annotations.Nullable;
  * A player steering a body other than their own (doc 80 §4.1): getting in, the driver's client predicts the car rather
  * than its own body, the server runs the car on its requests and the watcher sees it go; out again, the driver's own
  * body is theirs once more and the car the server's. Then one drives and the other rides, and when the driver gets out
- * the car's rules ({@link SaddleComponent}: the first rider steers) hand it to the other, whose client takes it over.
+ * the car ({@link SaddleComponent}: the first rider steers) hands it to the other, whose client takes it over.
  *
- * <p>Every getting in is a right click and every getting out a held shift, through the client, as a player does it.
+ * <p>Every getting in is the server's {@code startRiding}, and every getting out a held shift through the client, as a
+ * player does it.
  */
 @LDLRegister(
         name = "es_mp_riding",
@@ -68,28 +70,30 @@ public class MpRidingScenario implements MPScenario {
             made.setPrefabRef(EsMpFixtures.RIDING_CAR);
             car = made;
         });
-        s.serverWaitUntil("the server's car has its mover and its rules", sc -> {
+        s.serverWaitUntil("the server's car has its mover and its riding answers", sc -> {
             StudioEntity c = car;
-            return c != null && c.movement() != null && ESRiding.rulesOf(c) != null;
+            return c != null && c.movement() != null && Rideable.of(c) != null;
         });
         s.fetch(CAR_ID, "which car", Integer.class, sc -> car.getId());
 
         // ---- the driver alone
 
-        s.client(EsMpStage.DRIVER, "the driver gets in", b -> b.timeoutMs(20_000)
-                .waitUntil("its own body predicted, and the car here with its rules", ctx -> {
+        s.client(EsMpStage.DRIVER, "the driver's own body is predicted, and the car is here", b -> b.timeoutMs(20_000)
+                .waitUntil("both", ctx -> {
                     MovementComponent own = EsMpClient.ownMover(ctx);
                     Entity c = carHere(ctx);
-                    return own != null
-                            && own.role() == MovementRole.AUTONOMOUS
-                            && c != null
-                            && ESRiding.rulesOf(c) != null;
-                })
-                .step("right-click the car", MpRidingScenario::rightClickTheCar)
+                    return own != null && own.role() == MovementRole.AUTONOMOUS && c != null && Rideable.of(c) != null;
+                }));
+        // Getting on is the server's startRiding, where every way in ends: a right click on a boat, /ride, a key a mod
+        // binds. What the car does about it is EntityStudio's; how a player asks to get in is the mod's.
+        s.server(
+                "the driver gets in",
+                sc -> sc.check("on", sc.player(EsMpStage.DRIVER).startRiding(car)));
+        s.client(EsMpStage.DRIVER, "and predicts the car", b -> b.timeoutMs(10_000)
                 .waitUntil("riding it, predicting the car", ctx -> isPredictingTheCar(ctx))
                 .check(
                         "and its own body is not what it steers",
-                        ctx -> EsMpClient.ownMover(ctx) != ESRiding.drivenMover(EsMpClient.self(ctx)))
+                        ctx -> EsMpClient.ownMover(ctx) != DrivenEntities.steeredMover(EsMpClient.self(ctx)))
                 .step(
                         "note the car's corrections",
                         ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied())));
@@ -147,7 +151,7 @@ public class MpRidingScenario implements MPScenario {
                     MovementComponent carMover = carMover(ctx);
                     return own != null
                             && own.role() == MovementRole.AUTONOMOUS
-                            && ESRiding.drivenMover(EsMpClient.self(ctx)) == own
+                            && DrivenEntities.steeredMover(EsMpClient.self(ctx)) == own
                             && carMover != null
                             && carMover.role() != MovementRole.AUTONOMOUS;
                 })
@@ -178,19 +182,21 @@ public class MpRidingScenario implements MPScenario {
             EsMpStage.place(sc.player(EsMpStage.WATCHER), level, car.getX() + 1, car.getZ() - 1.5, 0f);
         });
         s.serverSettle(20);
-        s.client(EsMpStage.DRIVER, "the driver gets in again", b -> b.timeoutMs(10_000)
-                .step("right-click the car", MpRidingScenario::rightClickTheCar)
+        s.server("the driver gets in again, then the watcher", sc -> {
+            sc.check("the driver on", sc.player(EsMpStage.DRIVER).startRiding(car));
+            sc.check("the watcher on", sc.player(EsMpStage.WATCHER).startRiding(car));
+        });
+        s.client(EsMpStage.DRIVER, "the driver predicts the car again", b -> b.timeoutMs(10_000)
                 .waitUntil("predicting the car again", MpRidingScenario::isPredictingTheCar)
                 .step(
                         "note the car's corrections",
                         ctx -> ctx.put(CORRECTIONS, carMover(ctx).correctionsApplied())));
-        s.client(EsMpStage.WATCHER, "the watcher gets in", b -> b.timeoutMs(10_000)
-                .step("right-click the car", MpRidingScenario::rightClickTheCar)
+        s.client(EsMpStage.WATCHER, "the watcher rides it", b -> b.timeoutMs(10_000)
                 .waitUntil("riding it", ctx -> EsMpClient.self(ctx).getVehicle() == carHere(ctx))
                 .check(
                         "steering nothing",
-                        ctx -> ESRiding.controlledMount(EsMpClient.self(ctx)) == null
-                                && ESRiding.drivenMover(EsMpClient.self(ctx)) == null)
+                        ctx -> DrivenEntities.steeredBody(EsMpClient.self(ctx)) == null
+                                && DrivenEntities.steeredMover(EsMpClient.self(ctx)) == null)
                 .check("the car not predicted here", ctx -> carMover(ctx).role() != MovementRole.AUTONOMOUS));
         s.server("the server agrees", sc -> {
             sc.check("both on", car.getPassengers().size() == 2);
@@ -225,7 +231,7 @@ public class MpRidingScenario implements MPScenario {
                 .waitUntil("out", MpRidingScenario::isOut)
                 .step("let go", EsMpClient::release));
         s.serverWaitUntil(
-                "the rules hand the car to the watcher",
+                "the car is handed to the watcher",
                 sc -> car.getControllingPassenger() == sc.player(EsMpStage.WATCHER));
         s.client(EsMpStage.WATCHER, "the watcher takes the car over", b -> b.timeoutMs(10_000)
                 .waitUntil("predicting it", MpRidingScenario::isPredictingTheCar)
@@ -272,16 +278,12 @@ public class MpRidingScenario implements MPScenario {
         MovementComponent carMover = carMover(ctx);
         return me.getVehicle() == carHere(ctx)
                 && carMover != null
-                && ESRiding.drivenMover(me) == carMover
+                && DrivenEntities.steeredMover(me) == carMover
                 && carMover.role() == MovementRole.AUTONOMOUS;
     }
 
     private static boolean isOut(TestContext ctx) {
         return !EsMpClient.self(ctx).isPassenger();
-    }
-
-    private static void rightClickTheCar(TestContext ctx) {
-        ctx.log("right click: " + EsMpClient.rightClick(ctx, carHere(ctx)));
     }
 
     @Nullable
@@ -300,12 +302,12 @@ public class MpRidingScenario implements MPScenario {
         return entity == null ? "NaN,NaN,NaN" : entity.getX() + "," + entity.getY() + "," + entity.getZ();
     }
 
-    /** Where {@code rider} is from {@code mount}, as {@link #at} writes a place. */
-    private static String offset(@Nullable Entity mount, @Nullable Entity rider) {
-        return mount == null || rider == null
+    /** Where {@code rider} is from {@code vehicle}, as {@link #at} writes a place. */
+    private static String offset(@Nullable Entity vehicle, @Nullable Entity rider) {
+        return vehicle == null || rider == null
                 ? "NaN,NaN,NaN"
-                : (rider.getX() - mount.getX()) + "," + (rider.getY() - mount.getY()) + ","
-                        + (rider.getZ() - mount.getZ());
+                : (rider.getX() - vehicle.getX()) + "," + (rider.getY() - vehicle.getY()) + ","
+                        + (rider.getZ() - vehicle.getZ());
     }
 
     private static double distance(String a, String b) {

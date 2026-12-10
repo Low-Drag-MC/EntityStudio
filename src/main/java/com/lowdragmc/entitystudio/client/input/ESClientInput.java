@@ -7,9 +7,9 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.*;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -258,11 +258,11 @@ public final class ESClientInput {
             // One kind of component. Letting PlayerInputComponent name a context as well gave "which contexts are
             // live" two answers; Unreal keeps them apart too: the thing that binds actions never pushes a context.
             ESEntityRuntime.findAll(player, InputContextComponent.class, SCRATCH);
-            // and the mount's, while this player steers it (doc 80 §4.1.4): beside their own, a key both bind going to
-            // the higher priority — the car's handbrake over the player's jump
-            Entity mount = ESRiding.controlledMount(player);
-            if (mount != null) {
-                ESEntityRuntime.findAll(mount, InputContextComponent.class, SCRATCH);
+            // and the vehicle's, while this player steers it (doc 80 §4.1.4): beside their own, a key both bind going
+            // to the higher priority — the car's handbrake over the player's jump
+            Entity vehicle = player.getControlledVehicle();
+            if (vehicle != null) {
+                ESEntityRuntime.findAll(vehicle, InputContextComponent.class, SCRATCH);
             }
             for (int i = 0; i < SCRATCH.size(); i++) {
                 String ref = SCRATCH.get(i).contextRef();
@@ -297,17 +297,16 @@ public final class ESClientInput {
     }
 
     /**
-     * Makes the mover of what the local player steers the one predicting — their own, or the mount that names them its
-     * controlling passenger ({@link ESRiding#drivenMover}) — and hands it back when the prefab goes or they get on or
-     * off. One at
-     * a time, so getting into a car hands their own mover back as the car's is taken: Unreal's Possess. Here because it
+     * Makes the mover of what the local player steers the one predicting ({@link DrivenEntities#steeredMover}): their
+     * own, or the vehicle that names them its controlling passenger. Hands it back when the prefab goes or they get on
+     * or off, so getting into a car hands their own mover back as the car's is taken: Unreal's Possess. Here because it
      * is the same poll on the same entity on the same tick as the context stack.
      */
     private static void assumeRole(@Nullable LocalPlayer player) {
-        MovementComponent driving = player == null ? null : ESRiding.drivenMover(player);
+        Entity steered = player == null ? null : DrivenEntities.steeredBody(player);
+        MovementComponent driving = steered == null ? null : DrivenEntities.drivingMover(steered);
         // On this poll, not looked up from the mouse hook: that runs per mouse event, several times a frame while
         // somebody is turning, and a tree walk there would be the one place this costs anything.
-        Entity steered = player == null ? null : player.isPassenger() ? ESRiding.controlledMount(player) : player;
         predictingController = steered == null ? null : ESEntityRuntime.drivingController(steered);
         drivingSelf = driving != null && steered == player;
         if (driving == predicting) {
@@ -330,7 +329,7 @@ public final class ESClientInput {
     @Nullable
     private static MovementComponent predicting;
 
-    /** Whether {@link #predicting} moves the player's own body, not a mount they steer. */
+    /** Whether {@link #predicting} moves the player's own body, not a vehicle they steer. */
     private static boolean drivingSelf;
 
     /** The controller of the same body — see {@link #isLocalLookIgnored}. */
@@ -339,8 +338,8 @@ public final class ESClientInput {
 
     /**
      * Whether this client is driving its player's own body through a mover — the gate the mixins ask. Not while it
-     * steers a mount: the player is then a passenger, placed by the mount, and vanilla's passenger path is left as it
-     * is (the look and the input packet still go, which is how getting off works).
+     * steers a vehicle: the player is then a passenger, placed by the vehicle, and vanilla's passenger path is left as
+     * it is (the look and the input packet still go, which is how getting off works).
      */
     public static boolean isDrivingLocalPlayer() {
         return predicting != null && drivingSelf;

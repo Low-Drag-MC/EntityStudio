@@ -11,7 +11,6 @@ import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -24,13 +23,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The movement channels, wired to the side that handles each.
  *
- * <p>A client may drive exactly one thing: itself, or while it rides a mount that names it the controlling passenger,
- * that mount (doc 80 §4.1.2) — what vanilla already lets it drive ({@code getControllingPassenger}). That is the whole
- * authorisation
- * rule, and it is a property of the message rather than a check: {@link MovePayloads} carries no entity id, only
- * which of the two it is about, the handlers resolve the body from {@code context.player()} and what it rides, and
- * there is nothing for a hostile client to name. Possession is gone (doc 21 §0), so "drive somebody else" cannot be
- * expressed.
+ * <p>A client may drive exactly one thing ({@link DrivenEntities#steeredBody}): itself, or while it rides a vehicle that
+ * names it the controlling passenger, that vehicle (doc 80 §4.1.2) — what vanilla already lets it drive. That is the
+ * whole authorisation rule, and it is a property of the message rather than a check: {@link MovePayloads} carries no
+ * entity id, only which of the two it is about, the handlers resolve the body from {@code context.player()} and what
+ * it rides, and there is nothing for a hostile client to name. Possession is gone (doc 21 §0), so "drive somebody
+ * else" cannot be expressed.
  *
  * <p>Registered apart from {@code ESStateNetwork} (a different topic) but under the same version string, so a protocol
  * bump moves them together.
@@ -248,15 +246,14 @@ public final class MoveNetwork {
             return player.isPassenger() ? null : new Driver(player, MovePayloads.SELF);
         }
         return body != null && body.getControllingPassenger() instanceof ServerPlayer player
-                ? new Driver(player, MovePayloads.MOUNT)
+                ? new Driver(player, MovePayloads.VEHICLE)
                 : null;
     }
 
     /**
      * The mover a message about {@code subject} means for {@code player}: their own while they ride nothing, the one
-     * moving the mount they steer while they ride it ({@link ESRiding#drivenMover}). Null for a
-     * message naming the other of the two, sent on the tick they got on or off: it is about a body that is no longer
-     * theirs to steer.
+     * moving the vehicle they steer while they ride it ({@link DrivenEntities#steeredMover}). Null for a message naming
+     * the other of the two, sent on the tick they got on or off: it is about a body that is no longer theirs to steer.
      *
      * <p>Not {@code ESEntityRuntime.mover}, which falls back to an observing mover: right for "what is this entity's
      * movement like", wrong here — wings on a player must not be what a keyboard steers.
@@ -266,7 +263,7 @@ public final class MoveNetwork {
         if (player == null) {
             return null;
         }
-        byte riding = player.isPassenger() ? MovePayloads.MOUNT : MovePayloads.SELF;
-        return riding == subject ? ESRiding.drivenMover(player) : null;
+        byte riding = player.isPassenger() ? MovePayloads.VEHICLE : MovePayloads.SELF;
+        return riding == subject ? DrivenEntities.steeredMover(player) : null;
     }
 }

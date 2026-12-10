@@ -34,8 +34,8 @@ final class MoveUplink {
      *                it must be of that session, or the server takes an old number for the new session's and drops
      *                every request below it; so a new session only starts with {@link #forget}
      *                ({@code MovementComponent.assumeRole})
-     * @param entity  the body {@code mover} moves: the player's own, or the mount they steer, which the message names
-     *                as such ({@link MovePayloads#MOUNT})
+     * @param entity  the body {@code mover} moves: the player's own, or the vehicle they steer, which the message
+     *                names as such ({@link MovePayloads#VEHICLE})
      */
     void send(int session, MoveIntent move, Entity entity, MovementComponent mover) {
         recent.addLast(move);
@@ -67,8 +67,8 @@ final class MoveUplink {
         }
         buffer.clear();
         batch.write(buffer);
-        // a client predicts one body: its own player, or the mount that player steers
-        byte subject = entity instanceof Player ? MovePayloads.SELF : MovePayloads.MOUNT;
+        // a client predicts one body: its own player, or the vehicle that player steers
+        byte subject = entity instanceof Player ? MovePayloads.SELF : MovePayloads.VEHICLE;
         PacketDistributor.sendToServer(new MovePayloads.Input(subject, buffer.toByteArray()));
     }
 

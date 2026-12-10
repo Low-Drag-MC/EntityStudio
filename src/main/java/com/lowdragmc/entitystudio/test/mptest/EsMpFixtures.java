@@ -150,7 +150,7 @@ public final class EsMpFixtures {
     // ---- a body a player rides and steers (doc 80 §4.1) ----
 
     /**
-     * A body two can ride, the first steering ({@code SaddleComponent}'s rules), moved by a mover its driver's keys
+     * A body two can ride, the first steering ({@code SaddleComponent}), moved by a mover its driver's keys
      * steer: the controls of {@link #STRAFE_LOCKED}, read from whoever steers it. It faces its driver's look.
      */
     public static final ResourceLocation RIDING_CAR = PrefabLoader.defaultId("mp_riding_car");

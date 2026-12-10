@@ -8,11 +8,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -41,8 +41,8 @@ import org.joml.Vector3f;
  * locks and turns the control rotation to the pawn). Here it travels with the body, so changing bodies changes
  * controllers, and a lock on a driver does not reach what they ride: locking a driver does not stop their vehicle,
  * whose own controller holds its locks. Accepted on purpose — a prefab tree has one root, and nothing in this project
- * is two objects pointing at each other. What does cross is the look: a mount's control rotation is its driver's
- * (doc 80 §4.1.3). Which body a person steers is answered by the mount flags ({@code ESMountFlags.CONTROL},
+ * is two objects pointing at each other. What does cross is the look: a ridden body's control rotation is its
+ * driver's ({@link #lookOf}). Which body a person steers is answered by the mount flags ({@code ESMountFlags.CONTROL},
  * {@code ESEntityRuntime.drivingController}).
  *
  * <p>Neither saved nor replicated, as in Unreal: a replicated counter would put a lock on the wire, let a rollback
@@ -68,18 +68,27 @@ public class ControllerComponent extends ESComponent {
      * frame, which keeps smoothing, spyglass sensitivity and inverted-Y working; a second copy here would be the same
      * number twice with nothing saying which one the renderer believes.
      *
-     * <p>On a mount, its driver's ({@link ESRiding#lookOf}): Unreal's control rotation is the possessing player
-     * controller's, so a possessed pawn is aimed where its player looks.
+     * <p>On a body a player steers by riding it, that player's ({@link #lookOf}).
      */
     public float controlYaw() {
         Entity host = hostEntity();
-        return host == null ? 0f : ESRiding.lookOf(host).getYRot();
+        return host == null ? 0f : lookOf(host).getYRot();
     }
 
     /** The pitch half of {@link #controlYaw}. */
     public float controlPitch() {
         Entity host = hostEntity();
-        return host == null ? 0f : ESRiding.lookOf(host).getXRot();
+        return host == null ? 0f : lookOf(host).getXRot();
+    }
+
+    /**
+     * Whose look is {@code body}'s control rotation: the player steering it ({@code ESEntityRuntime.controllingPlayer},
+     * the player themself or the one riding it as its controlling passenger), else the body's own. Unreal keeps the
+     * control rotation on the player controller, so a possessed pawn is aimed where its player looks.
+     */
+    public static Entity lookOf(Entity body) {
+        Player player = ESEntityRuntime.controllingPlayer(body);
+        return player != null ? player : body;
     }
 
     /**
@@ -215,11 +224,11 @@ public class ControllerComponent extends ESComponent {
      * {@code ProcessViewRotation} inside {@code UpdateRotation}. The arithmetic is
      * {@link CameraComponent#allowedPitchDelta}, where a test can reach it.
      *
-     * <p>A mount's controller turns its driver's view, the look it is aimed by ({@link #controlYaw}).
+     * <p>A ridden body's controller turns its driver's view, the look it is aimed by ({@link #lookOf}).
      */
     static void turn(Entity host, float yaw, float pitch) {
         CameraComponent camera = CameraComponent.onThisSide(host);
-        Entity look = ESRiding.lookOf(host);
+        Entity look = lookOf(host);
         look.turn(yaw, camera == null ? pitch : camera.allowedPitchDelta(look.getXRot(), pitch));
     }
 

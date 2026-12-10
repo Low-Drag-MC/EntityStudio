@@ -8,7 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * The movement messages, none of which names an entity. A client drives one of two things: its own player, or the
- * mount that player rides and steers (doc 80 §4.1.2). Each message says which of the two with a
+ * vehicle that player rides and steers (doc 80 §4.1.2). Each message says which of the two with a
  * {@linkplain #SELF subject}, and the receiver resolves it from who the player is and what they ride, so "which
  * entity" still has one answer and a hostile client still cannot name another. Doc 21's "sender identity is authority"
  * is a property of the packet format here, not a check in a handler.
@@ -25,10 +25,10 @@ public final class MovePayloads {
     public static final byte SELF = 0;
 
     /**
-     * About the mount the player steers. A message naming the wrong one of the two (sent on the tick the player got on
-     * or off) is about a body the receiver no longer counts as theirs, and is dropped.
+     * About the vehicle the player steers. A message naming the wrong one of the two (sent on the tick the player got
+     * on or off) is about a body the receiver no longer counts as theirs, and is dropped.
      */
-    public static final byte MOUNT = 1;
+    public static final byte VEHICLE = 1;
 
     /**
      * A ceiling on one message, far above what the format legitimately produces. It only stops a peer choosing an
@@ -116,7 +116,7 @@ public final class MovePayloads {
 
     private static byte readSubject(RegistryFriendlyByteBuf buf) {
         byte subject = buf.readByte();
-        if (subject != SELF && subject != MOUNT) {
+        if (subject != SELF && subject != VEHICLE) {
             throw new IllegalArgumentException("movement message about subject " + subject + ", which is neither");
         }
         return subject;

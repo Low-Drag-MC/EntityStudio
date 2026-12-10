@@ -55,15 +55,16 @@ public abstract class LocalPlayerMixin {
     }
 
     /**
-     * The same rule for a mount this player steers (doc 80 §4.1.5): vanilla's passenger tick sends the root vehicle's
-     * position when it is "controlled by the local instance", making the client its authority. A mover predicts a
-     * driven mount and sends its requests on its own channel, so the vehicle packet is not sent; the look and the
-     * input packet in the same branch still are, which is how vanilla tracks the passenger's chunks and gets them off.
+     * The same rule for a vehicle this player steers (doc 80 §4.1.5): vanilla's passenger tick sends the root
+     * vehicle's position when it is "controlled by the local instance", making the client its authority. A mover
+     * predicts a driven vehicle and sends its requests on its own channel, so the vehicle packet is not sent; the look
+     * and the input packet in the same branch still are, which is how vanilla tracks the passenger's chunks and gets
+     * them off.
      */
     @WrapOperation(
             method = "tick",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;isControlledByLocalInstance()Z"))
-    private boolean entitystudio$noVehiclePositionForADrivenMount(Entity vehicle, Operation<Boolean> original) {
+    private boolean entitystudio$noPositionForADrivenVehicle(Entity vehicle, Operation<Boolean> original) {
         return !DrivenEntities.isDriven(vehicle) && original.call(vehicle);
     }
 

@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -18,7 +20,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Almost everything a studio entity does is already entity-agnostic ({@link ESEntityRuntime}'s statics work on any
  * {@code Entity}; the mount plumbing is a mixin on {@code Entity}, its saved state an attachment, {@link MountStates}).
- * What is held here is what a spawn asks for before the tree exists: its blueprint.
+ * What is held here is what a spawn asks for before the tree exists, its blueprint, and the riding methods the two
+ * classes override alike ({@link Rideable}).
  */
 public final class StudioBody {
 
@@ -116,5 +119,55 @@ public final class StudioBody {
         }
         edit.accept(blueprint.animContext());
         return true;
+    }
+
+    // ---- vanilla's riding methods, answered by the prefab's Rideable; null or false for vanilla's own answer
+
+    @Nullable
+    public Boolean canAddPassenger(Entity passenger) {
+        Rideable rideable = Rideable.of(entity);
+        return rideable == null ? null : rideable.canAddPassenger(entity, passenger);
+    }
+
+    public void passengerAdded(Entity passenger) {
+        Rideable rideable = Rideable.of(entity);
+        if (rideable != null) {
+            rideable.passengerAdded(entity, passenger);
+        }
+    }
+
+    public void passengerRemoved(Entity passenger) {
+        Rideable rideable = Rideable.of(entity);
+        if (rideable != null) {
+            rideable.passengerRemoved(entity, passenger);
+        }
+    }
+
+    /** Vanilla asks it many times a tick, so a body nobody rides answers before its prefabs are looked through. */
+    @Nullable
+    public LivingEntity controllingPassenger() {
+        if (entity.getPassengers().isEmpty()) {
+            return null;
+        }
+        Rideable rideable = Rideable.of(entity);
+        return rideable == null ? null : rideable.controllingPassenger(entity);
+    }
+
+    public boolean positionRider(Entity passenger, Entity.MoveFunction place) {
+        Rideable rideable = Rideable.of(entity);
+        return rideable != null && rideable.positionRider(entity, passenger, place);
+    }
+
+    public void passengerTurned(Entity passenger) {
+        Rideable rideable = Rideable.of(entity);
+        if (rideable != null) {
+            rideable.passengerTurned(entity, passenger);
+        }
+    }
+
+    @Nullable
+    public Vec3 dismountLocation(LivingEntity passenger) {
+        Rideable rideable = Rideable.of(entity);
+        return rideable == null ? null : rideable.dismountLocation(entity, passenger);
     }
 }

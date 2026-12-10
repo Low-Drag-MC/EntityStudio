@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.movement.*;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -12,14 +11,11 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -262,54 +258,48 @@ public class StudioEntity extends Entity implements StudioBodied {
         return hasBox() || VanillaHits.aimsAtVolumes(this);
     }
 
-    // ---- riding: by the rules a component of its prefab gives (MountRules, doc 80 §4.1), else vanilla's
+    // ---- riding: answered by its prefab's Rideable, else vanilla's (doc 80 §4.1)
 
     @Override
     protected boolean canAddPassenger(Entity passenger) {
-        Boolean ruled = ESRiding.canAddPassenger(this, passenger);
-        return ruled != null ? ruled : super.canAddPassenger(passenger);
+        Boolean answer = body.canAddPassenger(passenger);
+        return answer != null ? answer : super.canAddPassenger(passenger);
     }
 
     @Override
     protected void addPassenger(Entity passenger) {
         super.addPassenger(passenger);
-        ESRiding.passengerAdded(this, passenger);
+        body.passengerAdded(passenger);
     }
 
     @Override
     protected void removePassenger(Entity passenger) {
         super.removePassenger(passenger);
-        ESRiding.passengerRemoved(this, passenger);
+        body.passengerRemoved(passenger);
     }
 
     @Override
     @Nullable
     public LivingEntity getControllingPassenger() {
-        return ESRiding.controllingPassenger(this);
+        return body.controllingPassenger();
     }
 
     @Override
     protected void positionRider(Entity passenger, MoveFunction place) {
-        if (!ESRiding.positionRider(this, passenger, place)) {
+        if (!body.positionRider(passenger, place)) {
             super.positionRider(passenger, place);
         }
     }
 
     @Override
     public void onPassengerTurned(Entity passenger) {
-        ESRiding.passengerTurned(this, passenger);
+        body.passengerTurned(passenger);
     }
 
     @Override
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
-        Vec3 ruled = ESRiding.dismountLocation(this, passenger);
-        return ruled != null ? ruled : super.getDismountLocationForPassenger(passenger);
-    }
-
-    @Override
-    public InteractionResult interact(Player player, InteractionHand hand) {
-        InteractionResult ruled = ESRiding.interact(this, player, hand);
-        return ruled != null ? ruled : super.interact(player, hand);
+        Vec3 answer = body.dismountLocation(passenger);
+        return answer != null ? answer : super.getDismountLocationForPassenger(passenger);
     }
 
     /** Nothing of its own: its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */

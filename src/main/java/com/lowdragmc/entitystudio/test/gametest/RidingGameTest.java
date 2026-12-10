@@ -10,13 +10,13 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.Rideable;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MoveBatch;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -27,7 +27,6 @@ import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMoveVehiclePacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
@@ -39,9 +38,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 /**
  * A player steering a body other than their own (doc 80 §4.1): the body's controlling passenger drives its mover, the
  * server runs the mover on that player's requests and lets go of them when the driver changes, vanilla's own vehicle
- * move stays out, a rider's own mover gives way, and a prefab body's riding questions go to its {@code MountRules}.
+ * move stays out, a rider's own mover gives way, and vanilla's riding methods of a prefab body go to its
+ * {@link Rideable}.
  *
- * <p>The rules are the test's own ({@link SaddleComponent}); a mod's real ones (seats, exits) are tested where they
+ * <p>The answers are the test's own ({@link SaddleComponent}); a mod's real ones (seats, exits) are tested where they
  * live. Not covered here: the client's half — predicting the body, its camera and keys, a third player watching —
  * which {@code MpRidingScenario} checks with real clients.
  */
@@ -51,13 +51,13 @@ public final class RidingGameTest {
     private RidingGameTest() {}
 
     /**
-     * Whoever the body's rules name its controlling passenger steers it — its mover, its look — and nobody else: not a
-     * second rider, and not a mob in the first place. The answer follows the rules as riders come and go, rather than
-     * being kept from when they got on.
+     * Whoever the body names its controlling passenger steers it — its mover, its look — and nobody else: not a second
+     * rider, and not a mob in the first place. The answer follows the body as riders come and go, rather than being
+     * kept from when they got on.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void whoeverTheRulesNameSteersTheBody(GameTestHelper helper) {
+    public static void whoeverTheBodyNamesItsDriverSteersIt(GameTestHelper helper) {
         StudioEntity car = car(helper, new BlockPos(4, 2, 3));
         ServerPlayer first = helper.makeMockServerPlayerInLevel();
         ServerPlayer second = helper.makeMockServerPlayerInLevel();
@@ -67,22 +67,22 @@ public final class RidingGameTest {
 
             assertEq(helper, "the first steers the car", first, car.getControllingPassenger());
             assertEq(helper, "as the runtime sees it", first, ESEntityRuntime.controllingPlayer(car));
-            assertEq(helper, "the car is the first's", car, ESRiding.controlledMount(first));
-            assertEq(helper, "and so is its mover", car.movement(), ESRiding.drivenMover(first));
-            assertEq(helper, "the car is aimed by the first's look", first, ESRiding.lookOf(car));
-            assertTrue(helper, "the second steers no mount", ESRiding.controlledMount(second) == null);
-            assertTrue(helper, "and no mover", ESRiding.drivenMover(second) == null);
+            assertEq(helper, "the car is what the first steers", car, DrivenEntities.steeredBody(first));
+            assertEq(helper, "and so is its mover", car.movement(), DrivenEntities.steeredMover(first));
+            assertEq(helper, "the car is aimed by the first's look", first, ControllerComponent.lookOf(car));
+            assertTrue(helper, "the second steers nothing", DrivenEntities.steeredBody(second) == null);
+            assertTrue(helper, "and no mover", DrivenEntities.steeredMover(second) == null);
 
             first.stopRiding();
-            assertEq(helper, "the first out, the rules name the second", second, car.getControllingPassenger());
-            assertEq(helper, "who steers the car now", car.movement(), ESRiding.drivenMover(second));
-            assertEq(helper, "and the first steers their own body again", null, ESRiding.controlledMount(first));
+            assertEq(helper, "the first out, the car names the second", second, car.getControllingPassenger());
+            assertEq(helper, "who steers the car now", car.movement(), DrivenEntities.steeredMover(second));
+            assertEq(helper, "and the first steers their own body again", first, DrivenEntities.steeredBody(first));
 
             second.stopRiding();
             Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
             assertTrue(helper, "a pig gets on", pig.startRiding(car));
             assertTrue(helper, "and steers nothing", car.getControllingPassenger() == null);
-            assertTrue(helper, "the car's look is its own", ESRiding.lookOf(car) == car);
+            assertTrue(helper, "the car's look is its own", ControllerComponent.lookOf(car) == car);
             helper.succeed();
         } finally {
             remove(helper, first, second);
@@ -162,13 +162,13 @@ public final class RidingGameTest {
     }
 
     /**
-     * A body made of a prefab is ridden by the rules its prefab gives, every question of them: who may get on, where
-     * they sit, turning their head, where they get off, a right click. The control is the same body with no rules,
+     * A body made of a prefab is ridden as its prefab's {@link Rideable} answers, every one of vanilla's riding methods:
+     * who may get on, where they sit, turning their head, where they get off. The control is the same body with none,
      * which takes one passenger, as vanilla's entity does.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPrefabBodysRidingQuestionsGoToItsRules(GameTestHelper helper) {
+    public static void aPrefabBodysRidingMethodsGoToItsRideable(GameTestHelper helper) {
         StudioEntity car = car(helper, new BlockPos(4, 2, 3));
         SaddleComponent saddle = saddle(car);
         Pig first = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
@@ -177,48 +177,33 @@ public final class RidingGameTest {
         StudioEntity bare = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(6, 2, 1));
         // its own rider: a pig that has got off waits 60 ticks to get on anything again
         Pig onBare = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 3));
-        ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        try {
-            assertTrue(helper, "the control takes one", onBare.startRiding(bare));
-            assertTrue(helper, "and only one", !first.startRiding(bare));
+        assertTrue(helper, "the control takes one", onBare.startRiding(bare));
+        assertTrue(helper, "and only one", !first.startRiding(bare));
 
-            assertTrue(helper, "the rules take one", first.startRiding(car));
-            assertTrue(helper, "and a second", second.startRiding(car));
-            assertTrue(helper, "but not a third", !third.startRiding(car));
-            assertEq(helper, "told of each that got on", 2, saddle.added);
+        assertTrue(helper, "the car takes one", first.startRiding(car));
+        assertTrue(helper, "and a second", second.startRiding(car));
+        assertTrue(helper, "but not a third", !third.startRiding(car));
+        assertEq(helper, "told of each that got on", 2, saddle.added);
 
-            car.positionRider(first);
-            car.positionRider(second);
-            assertEq(helper, "the second sits where the rules put it", car.getY() + 0.5, second.getY(), 1e-6);
-            assertEq(helper, "beside the first", 0.8, second.position().distanceTo(first.position()), 1e-4);
+        car.positionRider(first);
+        car.positionRider(second);
+        assertEq(helper, "the second sits where the car puts it", car.getY() + 0.5, second.getY(), 1e-6);
+        assertEq(helper, "beside the first", 0.8, second.position().distanceTo(first.position()), 1e-4);
 
-            second.turn(5, 0);
-            assertEq(helper, "told it turned its head", 1, saddle.turned);
+        second.turn(5, 0);
+        assertEq(helper, "told it turned its head", 1, saddle.turned);
 
-            second.stopRiding();
-            assertEq(helper, "told it got off", 1, saddle.removed);
-            assertEq(helper, "and put where the rules say, x", car.getX() + 2, second.getX(), 1e-6);
-            assertEq(helper, "z", car.getZ(), second.getZ(), 1e-6);
-
-            player.setShiftKeyDown(true);
-            car.interact(player, InteractionHand.MAIN_HAND);
-            assertTrue(helper, "a sneaking right click is not a ride", !player.isPassenger());
-            player.setShiftKeyDown(false);
-            assertTrue(
-                    helper,
-                    "a right click is",
-                    car.interact(player, InteractionHand.MAIN_HAND).consumesAction());
-            assertEq(helper, "on this car", car, player.getVehicle());
-            helper.succeed();
-        } finally {
-            remove(helper, player);
-        }
+        second.stopRiding();
+        assertEq(helper, "told it got off", 1, saddle.removed);
+        assertEq(helper, "and put where the car says, x", car.getX() + 2, second.getX(), 1e-6);
+        assertEq(helper, "z", car.getZ(), second.getZ(), 1e-6);
+        helper.succeed();
     }
 
     /**
      * A rider with a mover of its own gives way to what it rides: still, though its producer asks it to walk, and
-     * turned as the mount's rules say — leaning with it here. On a vanilla boat, which has no such rule, it takes the
-     * way vanilla turned the body.
+     * turned as the vehicle's {@link Rideable#riderRotation} says — leaning with it here. On a vanilla boat, which has
+     * no such answer, it takes the way vanilla turned the body.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -241,7 +226,7 @@ public final class RidingGameTest {
         assertTrue(helper, "not driven while riding", !DrivenEntities.isDriven(pig));
         assertEq(helper, "still, though asked to walk", 0f, own.state().velocity.length(), 1e-6f);
         assertEq(helper, "facing as the car does", 0f, Mth.wrapDegrees(own.state().yaw - car.getYRot()), 1e-3f);
-        assertEq(helper, "leaning as the rules say", 15f, own.state().roll, 1e-3f);
+        assertEq(helper, "leaning as the car says", 15f, own.state().roll, 1e-3f);
 
         pig.stopRiding();
         Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(1, 2, 5));
@@ -257,7 +242,7 @@ public final class RidingGameTest {
 
     // ---- fixtures
 
-    /** A car: a mover steered by a player's input, and {@link SaddleComponent}'s rules. */
+    /** A car: a mover steered by a player's input, ridden as {@link SaddleComponent} answers. */
     private static StudioEntity car(GameTestHelper helper, BlockPos at) {
         return car(helper, at, true);
     }

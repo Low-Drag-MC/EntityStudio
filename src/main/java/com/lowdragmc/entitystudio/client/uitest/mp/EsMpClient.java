@@ -186,15 +186,6 @@ public final class EsMpClient {
         return ctx.mc().player;
     }
 
-    /** A right click on {@code target}, as the mouse makes one: the packet to the server and this client's own half. */
-    public static String rightClick(TestContext ctx, @Nullable Entity target) {
-        LocalPlayer player = ctx.mc().player;
-        if (player == null || target == null) {
-            return "nothing to click";
-        }
-        return String.valueOf(ctx.mc().gameMode.interact(player, target, InteractionHand.MAIN_HAND));
-    }
-
     /** Holds shift — what gets a rider off what it rides. */
     public static void holdSneak(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;

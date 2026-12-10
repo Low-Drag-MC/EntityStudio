@@ -42,11 +42,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
+import com.lowdragmc.entitystudio.runtime.entity.Rideable;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
@@ -3639,8 +3639,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (host != null && !host.level().isClientSide) {
             followTheSteeringPlayer(host);
         }
-        if (host != null && isSeated(host)) {
-            tickSeated();
+        if (host != null && givesWayToItsVehicle(host)) {
+            tickRiding();
             return;
         }
         switch (role) {
@@ -3674,52 +3674,54 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     // ---- riding (doc 80 §4.1.2) ----
 
     /**
-     * Whether this mover's body sits in something — a seat, a boat, a horse — and this is the mover driving it. Such a
-     * body does not move itself: what it sits in places it ({@code Entity.positionRider}), so this mover gives way, as
+     * Whether this mover's body rides something — a car, a boat, a horse — and this is the mover driving it. Such a
+     * body does not move itself: what it rides places it ({@code Entity.positionRider}), so this mover gives way, as
      * Unreal Mover's {@code UNullMovementMode} gives way to whatever carries a body.
      */
-    private boolean isSeated(Entity host) {
+    private boolean givesWayToItsVehicle(Entity host) {
         return host.isPassenger() && tree() != null && tree().controlsHost() && amTheDrivingMover(host);
     }
 
     /**
-     * A seated tick, the same on every copy and both sides, so nothing about it needs telling: no simulation, no
-     * request, no correction. The state is read off where it sits ({@link #sitInTheSeat}), and the stream of requests the
-     * body's client was sending is left as it is: getting up starts a new one ({@code ESClientInput} hands the role
-     * back, and a fresh {@link ReplayBackend} is a new session).
+     * A riding tick, the same on every copy and both sides, so nothing about it needs telling: no simulation, no
+     * request, no correction. The state is read off what it rides ({@link #takeTheRidingPose}), and the stream of
+     * requests the body's client was sending is left as it is: getting off starts a new one ({@code ESClientInput}
+     * hands the role back, and a fresh {@link ReplayBackend} is a new session).
      *
-     * <p>What the person sitting in it does through their own body's keys while seated is theirs to act on (an
-     * ability, a shot), not a move: what the producers gathered and the pushes made are taken and dropped, so the first
-     * tick after they get up does not run them.
+     * <p>What the rider does through their own body's keys while riding is theirs to act on (an ability, a shot), not a
+     * move: what the producers gathered and the pushes made are taken and dropped, so the first tick after they get
+     * off does not run them.
      */
-    private void tickSeated() {
+    private void tickRiding() {
         gatherInput();
         consumeInput();
-        sittingThisTick = true;
+        ridingThisTick = true;
         try {
             tickMovement();
         } finally {
-            sittingThisTick = false;
+            ridingThisTick = false;
         }
     }
 
-    /** Set across {@link #tickSeated}'s call into {@link #tickMovement}, which then sits rather than moves. */
-    private boolean sittingThisTick;
+    /** Set across {@link #tickRiding}'s call into {@link #tickMovement}, which then rides rather than moves. */
+    private boolean ridingThisTick;
 
     /**
-     * A seated body's state, read off where it sits: still, on no base, and turned as its mount's rules say
-     * ({@code MountRules.riderRotation}) — so a prefab on the rider leans with what it rides, which on the client
-     * steering the mount is predicted a round trip ahead of anything the server could say. In the frame the body
-     * stands in (a rider takes its mount's, {@code IESEntity.esBodyFrame}). On something with no such rule, the way
+     * A riding body's state, read off what it rides: still, on no base, and turned as the vehicle's
+     * {@link Rideable#riderRotation} says — so a prefab on the rider leans with what it rides, which on the client
+     * steering the vehicle is predicted a round trip ahead of anything the server could say. In the frame the body
+     * stands in (a rider takes its vehicle's, {@code IESEntity.esBodyFrame}). On something with no such answer, the way
      * vanilla turned the body.
      */
-    private void sitInTheSeat(Entity entity) {
+    private void takeTheRidingPose(Entity entity) {
         state.velocity.zero();
         state.angularVelocityDegrees.zero();
         if (state.hasMovementBase()) {
             state.setMovementBase(null);
         }
-        Quaternionf facing = ESRiding.riderRotation(entity);
+        Entity vehicle = entity.getVehicle();
+        Rideable rideable = vehicle == null ? null : Rideable.of(vehicle);
+        Quaternionf facing = rideable == null ? null : rideable.riderRotation(vehicle, entity);
         if (facing == null) {
             state.yaw = IESEntity.hostBodyYaw(entity);
             state.pitch = 0f;
@@ -3728,7 +3730,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         MovementView frame = IESEntity.of(entity).esBodyFrame();
         if (frame != null) {
-            // a copy: the rules may hand back one they keep
+            // a copy: the vehicle may hand back one it keeps
             facing = new Quaternionf(facing)
                     .premul(frame.renderGravityFrame(1f, new Quaternionf()).conjugate());
         }
@@ -3747,7 +3749,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private static final int STEERER_UNSEEN = Integer.MIN_VALUE;
 
     /**
-     * Server side: a mount whose driver changed (one got in, got out, died, or took another's place) lets go of the
+     * Server side: a vehicle whose driver changed (one got in, got out, died, or took another's place) lets go of the
      * requests of the one before — Unreal's Unpossess. It goes back to its own producers until the next driver's first
      * request makes a stream again ({@code MoveNetwork.input}): a car nobody drives coasts on no input. A player's own
      * body is always steered by that player, so this never fires for one.
@@ -4256,8 +4258,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         renderPitchO = state.pitch;
         renderRollO = state.roll;
         drawClock++;
-        if (sittingThisTick) {
-            sitInTheSeat(entity);
+        if (ridingThisTick) {
+            takeTheRidingPose(entity);
             markStateDirty();
             dispatchTagChanges();
             return;

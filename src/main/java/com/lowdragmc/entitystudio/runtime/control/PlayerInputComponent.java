@@ -21,7 +21,6 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
-import com.lowdragmc.entitystudio.runtime.riding.ESRiding;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Set;
@@ -632,18 +631,19 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * authored before that component existed carries none, and would state a look of zero — walking towards world
      * north whatever the camera does.
      *
-     * <p>On a mount, its driver's look ({@link ESRiding#lookOf}): a dragon flies where its rider looks.
+     * <p>On a body a player steers by riding it, that player's look ({@link ControllerComponent#lookOf}): a dragon flies
+     * where its rider looks.
      */
     @Override
     public float controlYaw() {
         Entity host = hostEntity();
-        return host == null ? 0f : ESRiding.lookOf(host).getYRot();
+        return host == null ? 0f : ControllerComponent.lookOf(host).getYRot();
     }
 
     @Override
     public float controlPitch() {
         Entity host = hostEntity();
-        return host == null ? 0f : ESRiding.lookOf(host).getXRot();
+        return host == null ? 0f : ControllerComponent.lookOf(host).getXRot();
     }
 
     @Override

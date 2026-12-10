@@ -10,9 +10,9 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * A mount a mover drives is not placed where its driver's client says (doc 80 §4.1.5). Vanilla takes a ridden
+ * A vehicle a mover drives is not placed where its driver's client says (doc 80 §4.1.5). Vanilla takes a ridden
  * vehicle's position from the client steering it ({@code handleMoveVehicle}: the client's move, then
- * {@code absMoveTo} onto the spot it sent), which beside a mover simulating the mount on the server is a second
+ * {@code absMoveTo} onto the spot it sent), which beside a mover simulating the vehicle on the server is a second
  * authority that would win every tick — {@code LocalPlayerMixin}'s problem for the player's own body. The driver's
  * client does not send it ({@code LocalPlayerMixin}); this ignores one that does.
  *
@@ -29,7 +29,7 @@ public abstract class ServerVehicleMoveMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/world/entity/Entity;getControllingPassenger()Lnet/minecraft/world/entity/LivingEntity;"))
-    private LivingEntity entitystudio$aMoverPlacesTheMount(Entity vehicle, Operation<LivingEntity> original) {
+    private LivingEntity entitystudio$aMoverPlacesTheVehicle(Entity vehicle, Operation<LivingEntity> original) {
         return DrivenEntities.isDriven(vehicle) ? null : original.call(vehicle);
     }
 }

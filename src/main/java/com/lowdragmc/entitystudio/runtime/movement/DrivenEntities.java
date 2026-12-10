@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -18,6 +19,9 @@ import org.jetbrains.annotations.Nullable;
  *       velocity integrator cannot replace; vanilla's {@code aiStep} draws the same line. Getting it wrong drags a
  *       player out of their boat by their own mover.
  * </ul>
+ *
+ * <p>And which of them a player's client drives ({@link #steeredBody}): their own body, or what they ride when vanilla
+ * names them its controlling passenger. Vanilla's rule, so a mod's own vehicle class works the same as a prefab's.
  */
 public final class DrivenEntities {
 
@@ -34,5 +38,26 @@ public final class DrivenEntities {
     @Nullable
     public static MovementComponent drivingMover(Entity entity) {
         return entity.isPassenger() ? null : ESEntityRuntime.drivingMover(entity);
+    }
+
+    /**
+     * The body {@code player} steers from their client (doc 80 §4.1): their own while they ride nothing, else the
+     * vehicle that names them its controlling passenger (vanilla's {@code getControlledVehicle}) — Unreal's pawn a
+     * player controller possesses. Null while they ride something that does not.
+     */
+    @Nullable
+    public static Entity steeredBody(Player player) {
+        return player.isPassenger() ? player.getControlledVehicle() : player;
+    }
+
+    /**
+     * The mover {@code player}'s client predicts: the one driving {@link #steeredBody}. One at a time, so a player
+     * getting into a car hands their own mover back as the car's is taken. Null when that body is no mover's, as a
+     * vanilla boat is.
+     */
+    @Nullable
+    public static MovementComponent steeredMover(Player player) {
+        Entity body = steeredBody(player);
+        return body == null ? null : drivingMover(body);
     }
 }
