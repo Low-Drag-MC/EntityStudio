@@ -80,7 +80,7 @@ import org.joml.Vector3fc;
 /**
  * Two rigid bodies held together (doc 56 §21.7 #8) — Unreal's {@code UPhysicsConstraintComponent}: a joint between
  * Component 1 and Component 2 — a rigid body, or a ragdoll's body by its bone — or the world for one left empty, at
- * where this component's object is when the joint is made, held as its profile says: the constraint settings a physics
+ * where this component's object is as it starts ({@link #frame}), held as its profile says: the constraint settings a physics
  * asset's joints have (limits, drives, breaking). A joint pulled past its breaking force breaks, and stays broken until
  * it is given its components again.
  *
@@ -308,8 +308,8 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * Unreal's {@code AngularRotationOffset}, degrees about X, Y and Z: read when the joint is made, its frames worked out —
-     * set before that (Unreal gives no Blueprint setter; C++ joins again after).
+     * Unreal's {@code AngularRotationOffset}, degrees about X, Y and Z: read when its frames are worked out — set before
+     * that (Unreal gives no Blueprint setter; C++ joins again after).
      */
     public Vector3f angularRotationOffset() {
         return angularRotationOffset;
@@ -341,6 +341,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         Body b = end(false);
         boolean wantA = wants(true);
         boolean wantB = wants(false);
+        frame(a, b);
         if (wantA && a == null || wantB && b == null || a == null && b == null) {
             dropJoint();
             return;
@@ -382,26 +383,13 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         }
         Body child = a != null ? a : ground(frame);
         Body parent = b != null ? b : ground(frame);
-        ConstraintJointDef def =
-                new ConstraintJointDef().bodies(parent, child).collideConnected(!profile.disableCollision);
         // made again — a body made again, a client's copy sent anew — it holds them as it first did, not as they
         // happen to lie now
-        Object ends = endsNow();
-        if (!ends.equals(framedFor)) {
-            framedFor = ends;
-            frame1.forget();
-            frame2.forget();
+        if (!frame(a, b)) {
+            return;
         }
-        place(frame1, a, frame);
-        place(
-                frame2,
-                b,
-                new Matrix4d(frame)
-                        .rotate(new Quaterniond()
-                                .rotateXYZ(
-                                        Math.toRadians(angularRotationOffset.x),
-                                        Math.toRadians(angularRotationOffset.y),
-                                        Math.toRadians(angularRotationOffset.z))));
+        ConstraintJointDef def =
+                new ConstraintJointDef().bodies(parent, child).collideConnected(!profile.disableCollision);
         Vector3d at = new Vector3d();
         Quaternionf turn = new Quaternionf();
         local(frame2, parent, at, turn);
@@ -426,15 +414,71 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         held2 = b;
     }
 
+    /**
+     * The frames, worked out once for the ends it joins, the first tick both can say where they are — Unreal's {@code
+     * UpdateConstraintFrames} as the component starts: from each end's body, or where its object is while it has none
+     * yet (Unreal's component transform for a body not there). A body that comes later — a client's copy of the server's
+     * root, sent once the server's entity first ticks — is joined where the two were placed, not where the other has got
+     * to by then. False while an end cannot say: a bone whose body is not made.
+     */
+    private boolean frame(@Nullable Body a, @Nullable Body b) {
+        Object ends = endsNow();
+        if (!ends.equals(framedFor)) {
+            framedFor = ends;
+            frame1.forget();
+            frame2.forget();
+        }
+        if (frame1.known && frame2.known) {
+            return true;
+        }
+        Matrix4d frame = framePlace();
+        Matrix4d pose1 = wants(true) ? poseOf(true, a) : null;
+        Matrix4d pose2 = wants(false) ? poseOf(false, b) : null;
+        if (frame == null || wants(true) && pose1 == null || wants(false) && pose2 == null) {
+            return false;
+        }
+        place(frame1, pose1, frame);
+        place(
+                frame2,
+                pose2,
+                new Matrix4d(frame)
+                        .rotate(new Quaterniond()
+                                .rotateXYZ(
+                                        Math.toRadians(angularRotationOffset.x),
+                                        Math.toRadians(angularRotationOffset.y),
+                                        Math.toRadians(angularRotationOffset.z))));
+        return true;
+    }
+
+    /** Where an end's body is in the level, or would be made: its rigid body's object's place; null where unknown. */
+    @Nullable
+    private Matrix4d poseOf(boolean first, @Nullable Body body) {
+        if (body != null) {
+            return pose(body);
+        }
+        ESComponent named = given ? (first ? given1 : given2) : resolve(first ? component1 : component2);
+        Vector3d at = new Vector3d();
+        Quaternionf turn = new Quaternionf();
+        if (named instanceof RigidBodyComponent rigid && rigid.isActive() && rigid.objectPlace(at, turn)) {
+            return new Matrix4d().translationRotate(at.x, at.y, at.z, new Quaterniond(turn));
+        }
+        return null;
+    }
+
+    private static Matrix4d pose(Body body) {
+        Vector3d at = body.position(new Vector3d());
+        return new Matrix4d().translationRotate(at.x, at.y, at.z, new Quaterniond(body.rotation(new Quaternionf())));
+    }
+
     /** An end's frame worked out where it is not known: where this component is now — in the level for the world's. */
-    private static void place(EndFrame end, @Nullable Body body, Matrix4d frame) {
+    private static void place(EndFrame end, @Nullable Matrix4d pose, Matrix4d frame) {
         if (end.known) {
             return;
         }
-        if (body == null) {
+        if (pose == null) {
             end.inLevel = new Matrix4d(frame);
         } else {
-            end.at.set(frameIn(body, frame, end.turn));
+            end.at.set(frameIn(pose, frame, end.turn));
         }
         end.lay();
         end.known = true;
@@ -443,7 +487,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     /** An end's frame in {@code body}'s, as the joint takes it: a world end's made relative to the world's body. */
     private static void local(EndFrame end, Body body, Vector3d at, Quaternionf turn) {
         if (end.inLevel != null) {
-            at.set(frameIn(body, end.inLevel, turn));
+            at.set(frameIn(pose(body), end.inLevel, turn));
         } else {
             at.set(end.at);
             turn.set(end.turn);
@@ -543,17 +587,9 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         return new Matrix4d().translationRotate(origin.x + t.x, origin.y + t.y, origin.z + t.z, new Quaterniond(turn));
     }
 
-    /**
-     * The joint's frame in {@code body}'s: Unreal's frames, from the component's place when the joint is first made.
-     * Its turn into {@code turnOut}; its place returned.
-     */
-    private static Vector3d frameIn(Body body, Matrix4d frame, Quaternionf turnOut) {
-        Vector3d at = body.position(new Vector3d());
-        Quaternionf turn = body.rotation(new Quaternionf());
-        Matrix4d local = new Matrix4d()
-                .translationRotate(at.x, at.y, at.z, new Quaterniond(turn))
-                .invert()
-                .mul(frame);
+    /** The joint's frame in that of a body posed at {@code pose}: its turn into {@code turnOut}; its place returned. */
+    private static Vector3d frameIn(Matrix4d pose, Matrix4d frame, Quaternionf turnOut) {
+        Matrix4d local = new Matrix4d(pose).invert().mul(frame);
         turnOut.set(new Quaternionf(local.getNormalizedRotation(new Quaterniond())));
         return local.getTranslation(new Vector3d());
     }
@@ -872,7 +908,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
     }
 
     /**
-     * The frames worked out again where the component and the two are when the joint is next made — Unreal's
+     * The frames worked out again where the component and the two are at the next tick — Unreal's
      * {@code SetConstrainedComponents} → {@code UpdateConstraintFrames}, even given the same two: a lid broken off and
      * joined again is not pulled back onto where it first was.
      */
@@ -1421,7 +1457,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         EndFrame end = first ? frame1 : frame2;
         Object ends = endsNow();
         if (!ends.equals(framedFor)) {
-            // the other end still comes from where the component is, when the joint is made
+            // the other end still comes from where the component is, as the frames are next worked out
             framedFor = ends;
             frame1.forget();
             frame2.forget();
@@ -1433,7 +1469,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
             end.givenTurn = new Quaternionf(rotation).normalize();
         }
         if (!end.known) {
-            // laid over the component's place when the joint is made
+            // laid over the component's place as the frames are worked out
             return;
         }
         end.lay();

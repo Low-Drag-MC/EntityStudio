@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
@@ -175,6 +176,63 @@ public final class PhysicsConstraintGameTest {
         helper.runAfterDelay(70, () -> {
             assertTrue(helper, "knocked over: its up down to " + lowestBarrelUp[0], lowestBarrelUp[0] < 0.5f);
             assertTrue(helper, "and its lid on its hinge throughout: at most " + widestGap[0], widestGap[0] < 0.05);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * The barrel's body made only after the lid has fallen into where it was to be — its physics switched off from the
+     * start, as a client's copy of the server's root comes some ticks after its own bodies: the lid is joined back on
+     * its hinge, where the two were placed, not held where it had fallen to.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_late_end", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatComesLaterIsJoinedWhereTheTwoWerePlaced(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        // switched off in the prefab: the tree is ticked once as it is given, which would make the barrel's body
+        StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), () -> {
+            ESObject prefab = PhysicsAssetExample.lidCrate("LidCrate");
+            prefab.getComponent(ColliderComponent.class).setCollisionEnabled(CollisionEnabled.QUERY_ONLY);
+            return prefab;
+        });
+        ColliderComponent shell = component(root(crate), null, ColliderComponent.class);
+        double[] lidStart = {Double.NaN};
+        helper.onEachTick(() -> {
+            RigidBodyComponent lid = component(root(crate), "Lid", RigidBodyComponent.class);
+            if (Double.isNaN(lidStart[0]) && lid.currentBody() != null) {
+                lidStart[0] = lid.currentBody().position(new Vector3d()).y;
+            }
+        });
+        helper.runAfterDelay(4, () -> {
+            ESObject root = root(crate);
+            RigidBodyComponent barrel = component(root, null, RigidBodyComponent.class);
+            RigidBodyComponent lid = component(root, "Lid", RigidBodyComponent.class);
+            PhysicsConstraintComponent hinge = component(root, "Hinge", PhysicsConstraintComponent.class);
+            assertTrue(helper, "no barrel body yet", barrel.currentBody() == null);
+            assertTrue(helper, "nor a joint", hinge.joint() == null);
+            double fell = lidStart[0] - lid.currentBody().position(new Vector3d()).y;
+            assertTrue(helper, "the lid fell into where the barrel is to be: " + fell, fell > 0.1);
+            shell.setCollisionEnabled(CollisionEnabled.QUERY_AND_PHYSICS);
+        });
+        helper.runAfterDelay(40, () -> {
+            ESObject root = root(crate);
+            RigidBodyComponent barrel = component(root, null, RigidBodyComponent.class);
+            RigidBodyComponent lid = component(root, "Lid", RigidBodyComponent.class);
+            PhysicsConstraintComponent hinge = component(root, "Hinge", PhysicsConstraintComponent.class);
+            assertTrue(
+                    helper,
+                    "the barrel's body made, and the joint",
+                    barrel.currentBody() != null && hinge.joint() != null);
+            double gap = place(lid, 0, -PhysicsAssetExample.LID_HALF, -0.5f).distance(place(barrel, 0, 1, -0.5f));
+            assertTrue(helper, "the lid's back edge on the barrel's: " + gap, gap < 0.05);
+            float shut = axis(lid, 0, 1, 0).dot(axis(barrel, 0, 1, 0));
+            assertTrue(
+                    helper,
+                    "and the lid shut on it: " + Math.toDegrees(Math.acos(Math.min(1, shut))) + "°",
+                    shut > 0.98f);
             helper.succeed();
         });
     }

@@ -6,8 +6,11 @@ import com.lowdragmc.entitystudio.client.debug.builtin.PhysicsConstraintDebugger
 import com.lowdragmc.entitystudio.client.debug.builtin.RigidBodyDebugger;
 import com.lowdragmc.entitystudio.client.render.OutlineView;
 import com.lowdragmc.entitystudio.client.render.PhysicsBodyOutlines;
+import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -78,14 +81,55 @@ public class RigidLidCrateScenario implements UIScenario {
                     player.connection.teleport(x, y, z, 0f, 30f);
                     player.setDeltaMovement(0, 0, 0);
                 })
-                .server("the barrel, three blocks ahead", sc -> sc.server()
-                        .getCommands()
-                        .performPrefixedCommand(
-                                sc.player()
-                                        .createCommandSourceStack()
-                                        .withPermission(4)
-                                        .withSuppressedOutput(),
-                                "es spawn " + sc.get(CRATE)));
+                // as one sent with its chunk before the server first ticks it: the copy of its body comes some
+                // ticks after this client has the tree — here held back until switched on below
+                .server("the barrel, three blocks ahead, its body not made on the server yet", sc -> {
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    sc.player()
+                                            .createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "es spawn " + sc.get(CRATE));
+                    int switched = 0;
+                    for (Entity entity : sc.level()
+                            .getEntities(
+                                    sc.player(), sc.player().getBoundingBox().inflate(8))) {
+                        if (entity instanceof StudioEntity && entity.tickCount == 0) {
+                            ESLevelRuntime.buildNow(entity);
+                            RigidBodyComponent barrel = root(entity);
+                            if (barrel != null) {
+                                shell(barrel).setCollisionEnabled(CollisionEnabled.QUERY_ONLY);
+                                switched++;
+                            }
+                        }
+                    }
+                    sc.check("the new barrel's physics switched off", switched == 1, 1, switched);
+                });
+        s.timeoutMs(10_000)
+                .settleMs(1000)
+                .waitUntil("here, the barrel's tree and no copy of its body: the lid waits for it", ctx -> {
+                    RigidBodyComponent barrel = body(ctx, null);
+                    RigidBodyComponent lid = body(ctx, "Lid");
+                    return barrel != null && barrel.currentBody() == null && lid != null && lid.currentBody() == null;
+                });
+        s.check("a second on, still no body of its own, and its lid where it was placed", ctx -> {
+            RigidBodyComponent barrel = body(ctx, null);
+            RigidBodyComponent lid = body(ctx, "Lid");
+            float off = lidOff(ctx);
+            ctx.log("the lid's back edge is " + off + " from the barrel's");
+            return barrel.currentBody() == null && lid.currentBody() == null && off < 0.01f;
+        });
+        s.server("the barrel's physics on, on the server", sc -> {
+            for (Entity entity : sc.level()
+                    .getEntities(sc.player(), sc.player().getBoundingBox().inflate(8))) {
+                RigidBodyComponent barrel = entity instanceof StudioEntity ? root(entity) : null;
+                if (barrel != null) {
+                    shell(barrel).setCollisionEnabled(CollisionEnabled.QUERY_AND_PHYSICS);
+                }
+            }
+        });
         s.timeoutMs(20_000)
                 .waitUntil("on this client the hinge joins MineBox3D's copy of the barrel to its own lid", ctx -> {
                     RigidBodyComponent barrel = body(ctx, null);
@@ -101,8 +145,8 @@ public class RigidLidCrateScenario implements UIScenario {
                             && hinge.joint() != null;
                 });
         // ⚠️ 0.08 as the tipped check below: at rest the joint holds them 0.007 apart, but the lid is drawn where its
-        // own
-        // body is and the hinge where the barrel's tree is — measured 0.043 apart, and at 0.05 one run in ten timed out
+        // own body is and the hinge where the barrel's tree is — measured 0.043 apart, and at 0.05 one run in ten
+        // timed out
         s.timeoutMs(10_000)
                 .settleMs(1000)
                 .waitUntil(
@@ -354,6 +398,10 @@ public class RigidLidCrateScenario implements UIScenario {
             return tree.root().getComponent(RigidBodyComponent.class);
         }
         return null;
+    }
+
+    private static ColliderComponent shell(RigidBodyComponent barrel) {
+        return barrel.owner().getComponent(ColliderComponent.class);
     }
 
     @Nullable

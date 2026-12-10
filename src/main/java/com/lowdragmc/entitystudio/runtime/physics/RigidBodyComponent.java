@@ -190,6 +190,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * outside — a teleport — and the body goes with it
      */
     private final transient Vector3d placedHost = new Vector3d(Double.NaN, Double.NaN, Double.NaN);
+    /** On a client: the root's copy has come, or there is none to wait for ({@link #waitsForTheRoot}) */
+    private transient boolean rootCame;
 
     private record SavedState(
             Vector3d position, Quaternionf rotation, Vector3f velocity, Vector3f spin, boolean awake) {}
@@ -278,6 +280,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             followCopy(host);
             return;
         }
+        if (body == null && waitsForTheRoot(level)) {
+            return;
+        }
         if (!ensureBody(level)) {
             return;
         }
@@ -341,6 +346,31 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 : current.type() == BodyType.DYNAMIC;
     }
 
+    /**
+     * On a client, a body of its own is not made before the copy of the server's root body is here: Unreal makes an
+     * actor's bodies and constraints together as it spawns, before any step ({@code AActor::PostSpawnInitialize}), while
+     * the copy comes once the server's entity first ticks — which an entity sent with its chunk may not have yet. Made
+     * before it, a lid hung on the root fell through where the root was to be. Only until the copy first comes: a root
+     * body taken away later leaves the others as they are.
+     */
+    private boolean waitsForTheRoot(Level level) {
+        if (rootCame || !level.isClientSide()) {
+            return false;
+        }
+        PrefabInstance tree = tree();
+        RigidBodyComponent root = tree == null ? null : tree.root().getComponent(RigidBodyComponent.class);
+        if (root == null
+                || root == this
+                || !root.isActive()
+                || root.hostEntity() == null
+                || root.currentBody() != null
+                || !root.anyShape(root.colliders())) {
+            rootCame = true;
+            return false;
+        }
+        return true;
+    }
+
     /** A client's root: the entity and the object go where MineBox3D's copy of the server's body is. */
     private void followCopy(Entity host) {
         Body copy = currentBody();
@@ -397,8 +427,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         driven = true;
     }
 
-    /** Where its object is in the level, unscaled; false where it has nowhere honest to be. */
-    private boolean objectPlace(Vector3d at, Quaternionf turn) {
+    /** Where its object is in the level, unscaled — where its body is made; false where it has nowhere honest to be. */
+    boolean objectPlace(Vector3d at, Quaternionf turn) {
         ESObject owner = owner();
         PrefabInstance tree = tree();
         if (owner == null || tree == null) {
