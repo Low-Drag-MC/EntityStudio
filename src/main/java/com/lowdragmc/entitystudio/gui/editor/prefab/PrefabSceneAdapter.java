@@ -99,6 +99,9 @@ public class PrefabSceneAdapter {
         sceneEditor.setTransformGizmoTarget(null);
         proxies.clear();
         rootProxy = null;
+        // nor the tree it last matched: a viewport left showing nothing would otherwise hold the closed document
+        syncedRoot = null;
+        syncedProxy = null;
         if (newRoot == null) {
             return;
         }
@@ -366,7 +369,7 @@ public class PrefabSceneAdapter {
         }
         ESObjectProxy proxy = proxies.get(object);
         if (proxy == null) {
-            syncStructure();
+            reconcile();
             proxy = proxies.get(object);
         }
         return proxy;
@@ -375,12 +378,43 @@ public class PrefabSceneAdapter {
     /**
      * Makes the proxy tree match the data tree: creates proxies for new objects, drops proxies for
      * removed ones, and restores sibling order so the gizmo and the Hierarchy agree.
+     *
+     * <p>Run every UI tick, and nothing to do in almost all of them: a tree whose shape and sibling order numbers
+     * ({@link ESObject#structureEpoch}, {@link ESObject#orderEpoch}) are the ones it was last matched at is skipped.
+     * Matching walked every object and, for each, looked itself up among its siblings, which for a scene with two
+     * thousand objects under one parent was a few percent of the editor's frame (doc 79 §6.15).
      */
     public void syncStructure() {
+        ESObject root = root();
+        if (root == null
+                || rootProxy == null
+                || (root == syncedRoot
+                        && rootProxy == syncedProxy
+                        && root.structureEpoch() == syncedStructure
+                        && root.orderEpoch() == syncedOrder)) {
+            return;
+        }
+        reconcile();
+    }
+
+    /** The tree, its root's proxy and the numbers {@link #syncStructure} last matched the proxies to. */
+    @Nullable
+    private ESObject syncedRoot;
+
+    @Nullable
+    private ESObjectProxy syncedProxy;
+
+    private int syncedStructure, syncedOrder;
+
+    private void reconcile() {
         ESObject root = root();
         if (root == null || rootProxy == null) {
             return;
         }
+        syncedRoot = root;
+        syncedProxy = rootProxy;
+        syncedStructure = root.structureEpoch();
+        syncedOrder = root.orderEpoch();
         // What left the tree goes first, before anything new comes in. A proxy's transform answers to its object's
         // uuid (the scene indexes by it), and a nested prefab placed again (Revert All, an Apply, its source saved)
         // swaps in a subtree with the very same ids. The other way round, the new proxy joined its parent while the

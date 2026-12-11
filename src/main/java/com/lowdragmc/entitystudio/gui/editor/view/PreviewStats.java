@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -111,6 +112,38 @@ public final class PreviewStats {
             vertices += submesh.vertexCount();
         }
         return counts.plus(triangles, vertices);
+    }
+
+    /**
+     * Counts held between frames. Walking a scene of two thousand objects for its triangles, and again for its bones,
+     * every frame was a tenth of the editor's render thread (doc 79 §6.15). Counted again when the tree is another one
+     * or its shape changed ({@link ESObject#structureEpoch}), and otherwise every {@link #RECOUNT_NANOS}, which is
+     * what catches the changes that leave the shape alone: an object or renderer switched off, a mesh resolved.
+     */
+    public static final class Kept {
+        /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */
+        static final long RECOUNT_NANOS = 250_000_000L;
+
+        @Nullable
+        private ESObject root;
+
+        private int structure;
+        private long countedAt;
+        private Counts counts = Counts.NONE;
+        private boolean counted;
+
+        /** The counts for {@code root} at {@code nanoTime}, from {@code count} when the ones held may be stale. */
+        public Counts get(@Nullable ESObject root, long nanoTime, Supplier<Counts> count) {
+            int structure = root == null ? 0 : root.structureEpoch();
+            if (!counted || root != this.root || structure != this.structure || nanoTime - countedAt >= RECOUNT_NANOS) {
+                counts = count.get();
+                this.root = root;
+                this.structure = structure;
+                countedAt = nanoTime;
+                counted = true;
+            }
+            return counts;
+        }
     }
 
     // ------------------------------------------------------------------ what the corner says

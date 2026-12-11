@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.BeforeAll;
@@ -156,6 +158,52 @@ class PreviewStatsTest {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(null));
         assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root));
+    }
+
+    /**
+     * The readout is not counted every frame: held while the tree is the same one in the same shape, counted again
+     * when it is another, when its shape changes, and a quarter of a second on for what changes without the shape.
+     */
+    @Test
+    void heldCountsAreCountedAgainWhenTheyMayBeStale() {
+        ESObject root = tree("Root");
+        root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        PreviewStats.Kept kept = new PreviewStats.Kept();
+        int[] counted = {0};
+        Function<ESObject, Supplier<PreviewStats.Counts>> count = of -> () -> {
+            counted[0]++;
+            return PreviewStats.of(of);
+        };
+        long t = 1_000_000_000L;
+
+        assertEquals(2, kept.get(root, t, count.apply(root)).triangles());
+        assertEquals(1, counted[0], "the first asking counts");
+        assertEquals(2, kept.get(root, t + 1_000_000L, count.apply(root)).triangles());
+        assertEquals(1, counted[0], "the same tree in the same shape a frame later is not counted again");
+
+        child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
+        assertEquals(3, kept.get(root, t + 2_000_000L, count.apply(root)).triangles(), "an object added counts");
+        assertEquals(2, counted[0]);
+
+        root.components().getFirst().setEnabled(false);
+        assertEquals(
+                3,
+                kept.get(root, t + 3_000_000L, count.apply(root)).triangles(),
+                "a switch leaves the shape alone: held until the quarter second is up");
+        assertEquals(
+                1,
+                kept.get(root, t + 2_000_000L + PreviewStats.Kept.RECOUNT_NANOS, count.apply(root))
+                        .triangles(),
+                "and counted again then");
+        assertEquals(3, counted[0]);
+
+        ESObject other = tree("Other");
+        assertEquals(
+                PreviewStats.Counts.NONE,
+                kept.get(other, t + 2_000_001L + PreviewStats.Kept.RECOUNT_NANOS, count.apply(other)),
+                "another tree is counted at once");
+        assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, count.apply(null)), "and so is none");
+        assertEquals(5, counted[0]);
     }
 
     /** Bones come from the rig the pose is evaluated for, which is not a fact about the tree. */

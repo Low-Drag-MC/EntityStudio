@@ -133,6 +133,8 @@ public final class PreviewStatsOverlay extends UIElement {
             IntSupplier bones,
             Supplier<@Nullable PreviewPhotonFx> effects) {
         return new PreviewStats.Source() {
+            private final PreviewStats.Kept kept = new PreviewStats.Kept();
+
             @Override
             public float animationMillis() {
                 return adapter == null ? -1f : adapter.animationMillis();
@@ -140,7 +142,9 @@ public final class PreviewStatsOverlay extends UIElement {
 
             @Override
             public PreviewStats.Counts counts() {
-                return PreviewStats.of(root.get()).withBones(bones.getAsInt());
+                ESObject now = root.get();
+                return kept.get(
+                        now, System.nanoTime(), () -> PreviewStats.of(now).withBones(bones.getAsInt()));
             }
 
             @Override
