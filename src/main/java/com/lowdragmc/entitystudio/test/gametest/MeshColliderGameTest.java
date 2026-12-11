@@ -239,7 +239,7 @@ public final class MeshColliderGameTest {
         ESGameTestHelpers.buildFloor(helper);
         Pig oneOwner = facingSouth(ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 0)));
         ColliderComponent one = sheetOn(helper, oneOwner, false);
-        Pig bothOwner = facingSouth(ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 0)));
+        Pig bothOwner = facingSouth(ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 0)));
         ColliderComponent both = sheetOn(helper, bothOwner, true);
         Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 7));
         helper.runAfterDelay(3, () -> {
