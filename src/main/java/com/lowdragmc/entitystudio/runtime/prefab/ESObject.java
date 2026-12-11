@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabLink;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -1249,7 +1250,22 @@ public class ESObject implements ESTarget, Destroyable {
         }
         siblings.remove(current);
         siblings.add(Math.max(0, Math.min(index, siblings.size())), this);
+        // which of two matches a search finds first; not the structure epoch, which numbers what replicates
+        ESObject root = root();
+        root.kindsInTree = null;
+        root.orderEpoch++;
     }
+
+    /**
+     * Bumped on a root whenever an object anywhere in its tree has its children put in another order
+     * ({@link #setSiblingIndex}), which the {@link #structureEpoch} leaves alone: what a walk meets in which order. A
+     * still tree's draws are written down in the walk's ({@code StillDraws}).
+     */
+    public int orderEpoch() {
+        return orderEpoch;
+    }
+
+    private int orderEpoch;
 
     /**
      * Tells every component in the subtree that the simulation was corrected. Not a tick: it happens instead of
@@ -1701,6 +1717,24 @@ public class ESObject implements ESTarget, Destroyable {
         if (!hasComponentsInSubtree()) {
             return null;
         }
+        if (parent == null) {
+            Object[] candidates = kindInTree(type);
+            for (Object candidate : candidates) {
+                T typed = type.cast(candidate);
+                if (accept.test(typed)) {
+                    return typed;
+                }
+            }
+            return null;
+        }
+        return searchComponentInChildren(type, accept);
+    }
+
+    @Nullable
+    private <T> T searchComponentInChildren(Class<T> type, Predicate<? super T> accept) {
+        if (!hasComponentsInSubtree()) {
+            return null;
+        }
         for (int i = 0; i < components.size(); i++) {
             if (type.isInstance(components.get(i))) {
                 T candidate = type.cast(components.get(i));
@@ -1710,7 +1744,7 @@ public class ESObject implements ESTarget, Destroyable {
             }
         }
         for (int i = 0; i < children.size(); i++) {
-            T found = children.get(i).getComponentInChildren(type, accept);
+            T found = children.get(i).searchComponentInChildren(type, accept);
             if (found != null) {
                 return found;
             }
@@ -1720,6 +1754,65 @@ public class ESObject implements ESTarget, Destroyable {
 
     /** Accepts every match — what the unfiltered search means, without allocating a lambda per call. */
     private static final Predicate<Object> ANYTHING = candidate -> true;
+
+    /**
+     * Every {@code type} in this tree, in the order {@link #getComponentInChildren} meets them, kept while its shape is
+     * ({@link #structureEpoch}): a root is asked for its mover several times a frame and a tick, and walking a scene of
+     * two thousand objects for it each time was a twentieth of a level's render thread (doc 79 §6.12). Whether one is
+     * wanted is still asked every time, as its switches are not part of the shape.
+     *
+     * <p>Each answer is a new snapshot, never written after it is made, so a thread asking while another refreshes it
+     * at worst works it out again.
+     */
+    private Object[] kindInTree(Class<?> type) {
+        KindsInTree kept = kindsInTree;
+        int epoch = structureEpoch;
+        if (kept != null && kept.epoch == epoch) {
+            for (int i = 0; i < kept.types.length; i++) {
+                if (kept.types[i] == type) {
+                    return kept.found[i];
+                }
+            }
+        }
+        List<Object> found = new ArrayList<>();
+        collectKind(type, found);
+        Object[] answer = found.toArray();
+        kindsInTree = kept != null && kept.epoch == epoch && kept.types.length < KINDS_IN_TREE
+                ? kept.with(type, answer)
+                : new KindsInTree(epoch, new Class<?>[] {type}, new Object[][] {answer});
+        return answer;
+    }
+
+    private void collectKind(Class<?> type, List<Object> out) {
+        if (!hasComponentsInSubtree()) {
+            return;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            if (type.isInstance(components.get(i))) {
+                out.add(components.get(i));
+            }
+        }
+        for (int i = 0; i < children.size(); i++) {
+            children.get(i).collectKind(type, out);
+        }
+    }
+
+    /** The most kinds a root keeps the components of; asked for another, it starts again from that one. */
+    private static final int KINDS_IN_TREE = 8;
+
+    private record KindsInTree(int epoch, Class<?>[] types, Object[][] found) {
+        KindsInTree with(Class<?> type, Object[] answer) {
+            Class<?>[] moreTypes = Arrays.copyOf(types, types.length + 1);
+            Object[][] moreFound = Arrays.copyOf(found, found.length + 1);
+            moreTypes[types.length] = type;
+            moreFound[found.length] = answer;
+            return new KindsInTree(epoch, moreTypes, moreFound);
+        }
+    }
+
+    /** See {@link #kindInTree}; on roots only. */
+    @Nullable
+    private transient KindsInTree kindsInTree;
 
     /**
      * Every {@code type} on this object or below it, appended to {@code out} — the plural of

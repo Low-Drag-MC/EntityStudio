@@ -376,6 +376,110 @@ class ESObjectTest {
                 "filtered, it keeps looking rather than reporting none");
     }
 
+    /**
+     * A root keeps what its search found between changes of shape (doc 79 §6.12). Every change that decides which match
+     * comes first has to be seen: a component added, removed or moved, an object moved among its siblings, put under
+     * another or taken out. Checked against a walk made afresh each time, for two kinds asked in turn, filtered and not.
+     */
+    @Test
+    void aRootsKeptSearchFollowsEveryChangeOfShape() {
+        ESObject root = new ESObject("root");
+        ESObject a = new ESObject("a");
+        ESObject b = new ESObject("b");
+        ESObject c = new ESObject("c");
+        root.addChild(a);
+        root.addChild(b);
+        b.addChild(c);
+        Marker onB = b.addComponent(new Marker());
+        Other otherOnC = c.addComponent(new Other());
+        assertSearchesAsAWalk(root, "to start with");
+
+        Marker onA = a.addComponent(new Marker());
+        assertSame(onA, root.getComponentInChildren(Marker.class), "a component added earlier in document order");
+        assertSearchesAsAWalk(root, "after adding one");
+
+        int order = root.orderEpoch();
+        b.setSiblingIndex(0);
+        assertNotEquals(order, root.orderEpoch(), "moving an object among its siblings tells its root");
+        assertSame(onB, root.getComponentInChildren(Marker.class), "an object moved before its sibling");
+        assertSearchesAsAWalk(root, "after moving an object among its siblings");
+
+        Marker second = b.addComponent(new Marker());
+        b.setComponentIndex(second, 0);
+        assertSame(second, root.getComponentInChildren(Marker.class), "a component moved up on its object");
+        assertSearchesAsAWalk(root, "after moving a component");
+
+        b.removeComponent(second);
+        b.removeComponent(onB);
+        assertSame(onA, root.getComponentInChildren(Marker.class), "both removed");
+        assertSearchesAsAWalk(root, "after removing components");
+
+        Other otherOnA = a.addComponent(new Other());
+        assertSame(otherOnC, root.getComponentInChildren(Other.class), "c comes before a, under b");
+        c.setParent(a, false);
+        assertSame(otherOnA, root.getComponentInChildren(Other.class), "c put under a, after a's own");
+        assertSearchesAsAWalk(root, "after putting an object under another");
+
+        a.setParent(null, false);
+        assertNull(root.getComponentInChildren(Marker.class), "a taken out of the tree, with all it carried");
+        assertSearchesAsAWalk(root, "after taking an object out");
+        assertSearchesAsAWalk(a, "and the object taken out, a root now");
+
+        Marker later = a.addComponent(new Marker());
+        onA.setEnabled(false);
+        assertSame(onA, a.getComponentInChildren(Marker.class), "switches are not shape: unfiltered, still first");
+        assertSame(
+                later,
+                a.getComponentInChildren(Marker.class, ESComponent::isEnabled),
+                "and filtered, the next one, asked every time");
+    }
+
+    private static void assertSearchesAsAWalk(ESObject root, String when) {
+        for (Class<? extends ESComponent> type : List.of(Marker.class, Other.class, Marker.class)) {
+            assertSame(
+                    walk(root, type, ESComponent::isEnabled),
+                    root.getComponentInChildren(type, ESComponent::isEnabled),
+                    type.getSimpleName() + ", " + when);
+            assertSame(
+                    walk(root, type, x -> true),
+                    root.getComponentInChildren(type),
+                    type.getSimpleName() + ", unfiltered, " + when);
+        }
+    }
+
+    @Nullable
+    private static ESComponent walk(
+            ESObject object, Class<? extends ESComponent> type, java.util.function.Predicate<ESComponent> accept) {
+        for (ESComponent component : object.components()) {
+            if (type.isInstance(component) && accept.test(component)) {
+                return component;
+            }
+        }
+        for (ESObject child : object.childObjects()) {
+            ESComponent found = walk(child, type, accept);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Another kind to look for, so a root's answers for two kinds are kept apart. */
+    static final class Other extends ESComponent {
+        @Override
+        public String type() {
+            return "estest_object_other";
+        }
+
+        @Override
+        public CompoundTag serialize() {
+            return new CompoundTag();
+        }
+
+        @Override
+        public void deserialize(CompoundTag tag) {}
+    }
+
     /** A component to look for, carrying nothing. */
     static final class Marker extends ESComponent {
         static final String TYPE = "estest_object_marker";

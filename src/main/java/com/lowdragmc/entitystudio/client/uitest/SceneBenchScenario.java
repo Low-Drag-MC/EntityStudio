@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -250,14 +251,16 @@ public class SceneBenchScenario implements UIScenario {
             StudioProfiler.Sample sample = ctx.put(LAST_SAMPLE, StudioProfiler.sampleAndReset());
             StudioProfiler.stop();
             ctx.log(String.format(
-                    "%s -> fps=%.1f frames=%d submit=%.3fms draws=%.1f | last frame: calls=%d rigid sections=%d",
+                    "%s -> fps=%.1f frames=%d submit=%.3fms draws=%.1f | last frame: calls=%d rigid sections=%d"
+                            + " renderers drawn from what was kept=%d",
                     label,
                     sample.fps(),
                     sample.frames(),
                     sample.submitMsPerFrame(),
                     sample.drawCallsPerFrame(),
                     RenderPaths.drawCallsLastFrame(),
-                    RenderPaths.lastFrame(RenderPath.RIGID)));
+                    RenderPaths.lastFrame(RenderPath.RIGID),
+                    MeshDrawing.keptDrawnLastFrame()));
             ctx.attach("sample:" + label, String.valueOf(sample));
         });
     }

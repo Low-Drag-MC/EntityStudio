@@ -47,7 +47,6 @@ public final class ESRenderCaches {
         MeshRenderCache.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
-        MaterialPassCache.sweep();
     }
 
     public static void releaseAll() {

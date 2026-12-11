@@ -187,10 +187,33 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     @Nullable
     private String resolvedFor;
+
+    /** The reference {@link #resolvedFor} was read from. */
+    @Nullable
+    private AssetRef resolvedRef;
+
     /** False while an assigned material slot has not resolved yet — keeps the retry alive. */
     private boolean materialsResolved;
 
     private final AssetRetry retry = new AssetRetry();
+
+    /**
+     * What the client's drawer keeps of this renderer between frames: the passes its sections were last drawn with,
+     * its mesh's buffers. Here rather than in a table keyed by renderer, which every section looked itself up in every
+     * frame (doc 79 §6.12). Never saved, copied or sent; untyped, because a server loads this class.
+     */
+    @Nullable
+    private transient Object drawCache;
+
+    /** See {@link #drawCache}. Render thread. */
+    @Nullable
+    public Object drawCache() {
+        return drawCache;
+    }
+
+    public void setDrawCache(@Nullable Object cache) {
+        drawCache = cache;
+    }
 
     /**
      * The mesh this renderer draws, as an asset reference: a serialized {@code IResourcePath} ({@code file(...)}), or a
@@ -1090,6 +1113,12 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     protected void resolve() {
         long materialRev = MATERIAL_REVISION.get();
+        // the common case, asked several times per renderer per frame: the very reference it resolved, which is
+        // replaced
+        // and never changed, so its string is not read
+        if (mesh == resolvedRef && seenMaterialRevision == materialRev && resolvedMesh != null && materialsResolved) {
+            return;
+        }
         boolean same = mesh.ref().equals(resolvedFor) && seenMaterialRevision == materialRev;
         // materialsResolved, not just "the mesh resolved": the library indexes providers on its own schedule, so a
         // material can still be missing on the pass that first finds the mesh, and latching it to null there leaves an
@@ -1101,6 +1130,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return; // unresolved: retry, but not on every call
         }
         resolvedFor = mesh.ref();
+        resolvedRef = mesh;
         seenMaterialRevision = materialRev;
         resolvedMesh = assets().get(ESAssetKinds.MESH, mesh.ref());
         if (resolvedMesh == null) {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Which drawer draws which kind of component — the client-only half of the component registry.
@@ -52,6 +53,13 @@ public final class ComponentDrawers {
         if (drawer != null) {
             drawer.draw(component, context);
         }
+    }
+
+    /** The drawer a component's kind has, or null. */
+    @Nullable
+    static IComponentDrawer<?> drawerOf(ESComponent component) {
+        int index = component.componentType().localIndex();
+        return index >= 0 && index < byIndex.length ? byIndex[index] : null;
     }
 
     /** Whether a component draws anything: its kind has a drawer, or draws some other way ({@link #drawnElsewhere}). */

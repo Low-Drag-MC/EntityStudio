@@ -4,13 +4,15 @@ import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.ESShaders;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.material.Material;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -31,7 +33,12 @@ import org.jetbrains.annotations.Nullable;
  * {@link #MAX_AGE_NANOS}, the sections spread over the frames so no frame takes them all. That also keeps a released
  * texture drawn lately in the texture cache's eyes ({@code ESTextureCache}), however few frames a second are drawn.
  *
- * <p>Off with {@link ESClientConfig#materialCache}: every section is worked out every frame. Render thread.
+ * <p>Kept on the renderer itself ({@link MeshRendererBase#drawCache}), with its mesh's buffers ({@link #buffers}): a
+ * table keyed by renderer, looked up by every section in every frame, cost as much as a fifth of what it saved (doc 79
+ * §6.12). Unreal's cached commands hang off the primitive's scene info in the same way.
+ *
+ * <p>Off with {@link ESClientConfig#materialCache}: every section is worked out every frame, and the buffers are looked
+ * up. Render thread.
  */
 public final class MaterialPassCache {
 
@@ -40,9 +47,6 @@ public final class MaterialPassCache {
 
     /** The longest a section's passes are kept, at a few frames a second. */
     private static final long MAX_AGE_NANOS = 1_000_000_000L;
-
-    /** Frames a renderer's entry survives without being drawn. */
-    private static final int KEEP_FRAMES = 60;
 
     private static final class Kept {
         @Nullable
@@ -63,17 +67,27 @@ public final class MaterialPassCache {
         }
     }
 
-    /** One renderer's kept sections, two per section: with its overlays, and without (a shadow pass, out of reach). */
+    /**
+     * One renderer's kept sections, two per section: with its overlays, and without (a shadow pass, out of reach). And
+     * the buffers its mesh was drawn from last.
+     */
     private static final class Entry {
         private Kept[] sections = new Kept[0];
         private long materialRevision;
         private int shaderEpoch;
         private int parameterVersion;
-        private int usedInFrame;
+        /** {@link #generation} when this was made: one from before {@link #releaseAll} is empty. */
+        private final int generation = MaterialPassCache.generation;
+
+        @Nullable
+        private Mesh buffersOf;
+
+        @Nullable
+        private MeshRenderData buffers;
     }
 
-    private static final Map<MeshRendererBase, Entry> ENTRIES = new IdentityHashMap<>();
-    private static int sweptInFrame;
+    /** Bumped by {@link #releaseAll}: what every renderer keeps is thrown away when it is next drawn. */
+    private static int generation;
 
     private static int countedFrame = Integer.MIN_VALUE;
     /** When the frame being counted was first asked about: what a kept section's age is measured against. */
@@ -97,12 +111,28 @@ public final class MaterialPassCache {
             boolean withOverlays,
             @Nullable Material slot,
             List<Material> overlays) {
+        List<DrawMaterial> kept = find(renderer, section, withOverlays, slot, overlays);
+        if (kept == null) {
+            workedOutThisFrame++;
+        } else {
+            keptThisFrame++;
+        }
+        return kept;
+    }
+
+    /** {@link #get} without counting it: whether a draw from what a still tree kept may be made ({@code MeshDrawing}). */
+    @Nullable
+    static List<DrawMaterial> find(
+            MeshRendererBase renderer,
+            int section,
+            boolean withOverlays,
+            @Nullable Material slot,
+            List<Material> overlays) {
         int frame = count();
         if (!ESClientConfig.materialCache() || !renderer.parameterValuesSteady()) {
-            workedOutThisFrame++;
             return null;
         }
-        Entry entry = entry(renderer, frame);
+        Entry entry = entry(renderer);
         int index = section * 2 + (withOverlays ? 0 : 1);
         Kept kept = index < entry.sections.length ? entry.sections[index] : null;
         if (kept == null
@@ -110,11 +140,15 @@ public final class MaterialPassCache {
                 || kept.overlays != overlays
                 || frame - kept.expires >= 0
                 || frameNanos - kept.keptAt > MAX_AGE_NANOS) {
-            workedOutThisFrame++;
             return null;
         }
-        keptThisFrame++;
         return kept.passes;
+    }
+
+    /** Counts {@code sections} drawn from what they kept without {@link #get} being asked for each. */
+    static void countKept(int sections) {
+        count();
+        keptThisFrame += sections;
     }
 
     /** Keeps what {@link #get} said to work out, when every part of it is the same for every draw. */
@@ -143,7 +177,7 @@ public final class MaterialPassCache {
             }
         }
         int frame = count();
-        Entry entry = entry(renderer, frame);
+        Entry entry = entry(renderer);
         int index = section * 2 + (withOverlays ? 0 : 1);
         if (index >= entry.sections.length) {
             Kept[] grown = new Kept[Math.max(index + 1, entry.sections.length * 2)];
@@ -156,19 +190,38 @@ public final class MaterialPassCache {
                 new Kept(slot, overlays, List.copyOf(passes), frame + MAX_AGE / 2 + spread / 2 + 1, frameNanos);
     }
 
+    /**
+     * The buffers {@code mesh} is drawn from ({@link MeshRenderCache#get}), as they were found for this renderer last,
+     * while they are open and it still draws that mesh: the lookup by mesh was a twentieth of a level's render thread.
+     */
+    @Nullable
+    static MeshRenderData buffers(MeshRendererBase renderer, Mesh mesh) {
+        if (!ESClientConfig.materialCache()) {
+            return MeshRenderCache.get(mesh);
+        }
+        Entry entry = entry(renderer);
+        MeshRenderData kept = entry.buffers;
+        if (kept != null && entry.buffersOf == mesh && !kept.isClosed() && ESShaders.isAvailable()) {
+            return kept;
+        }
+        MeshRenderData found = MeshRenderCache.get(mesh);
+        entry.buffersOf = found == null ? null : mesh;
+        entry.buffers = found;
+        return found;
+    }
+
     /** The renderer's entry, emptied when something every one of its sections is worked out from has changed. */
-    private static Entry entry(MeshRendererBase renderer, int frame) {
-        Entry entry = ENTRIES.get(renderer);
+    private static Entry entry(MeshRendererBase renderer) {
+        Entry entry = renderer.drawCache() instanceof Entry held && held.generation == generation ? held : null;
         long revision = MeshRendererBase.materialRevision();
         int epoch = ShaderPrograms.epoch();
         int version = renderer.materialParameterVersion();
         if (entry == null) {
             entry = new Entry();
-            ENTRIES.put(renderer, entry);
+            renderer.setDrawCache(entry);
         } else if (entry.materialRevision == revision
                 && entry.shaderEpoch == epoch
                 && entry.parameterVersion == version) {
-            entry.usedInFrame = frame;
             return entry;
         } else {
             Arrays.fill(entry.sections, null);
@@ -176,7 +229,6 @@ public final class MaterialPassCache {
         entry.materialRevision = revision;
         entry.shaderEpoch = epoch;
         entry.parameterVersion = version;
-        entry.usedInFrame = frame;
         return entry;
     }
 
@@ -199,8 +251,8 @@ public final class MaterialPassCache {
      */
     @Nullable
     public static List<DrawMaterial> kept(MeshRendererBase renderer, int section) {
-        Entry entry = ENTRIES.get(renderer);
-        if (entry == null
+        if (!(renderer.drawCache() instanceof Entry entry)
+                || entry.generation != generation
                 || entry.materialRevision != MeshRendererBase.materialRevision()
                 || entry.shaderEpoch != ShaderPrograms.epoch()
                 || entry.parameterVersion != renderer.materialParameterVersion()
@@ -223,18 +275,11 @@ public final class MaterialPassCache {
         return workedOutLastFrame;
     }
 
-    /** Drops the entries of renderers not drawn lately. Render thread, once a frame. */
-    public static void sweep() {
-        int frame = ESFrameDriver.frame();
-        if (frame - sweptInFrame < KEEP_FRAMES) {
-            return;
-        }
-        sweptInFrame = frame;
-        ENTRIES.values().removeIf(entry -> frame - entry.usedInFrame > KEEP_FRAMES);
-    }
-
-    /** Drops everything kept: leaving the world, or a re-import. */
+    /**
+     * Drops everything kept: leaving the world, or a re-import. Each renderer lets go of its own when it is next drawn,
+     * and with itself; nothing kept is answered again before that, and nothing older than a second ever is.
+     */
     public static void releaseAll() {
-        ENTRIES.clear();
+        generation++;
     }
 }

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 
 /**
@@ -18,6 +19,14 @@ public final class MeshDrawer implements IComponentDrawer<MeshRendererComponent>
         if (owner != null && component.mesh() != null) {
             MeshDrawing.draw(context, component, owner.transform().localToWorld(), null);
         }
+    }
+
+    /**
+     * Whether {@code component} is a rigid renderer this drawer draws, as its kind's drawer: what a still tree may draw
+     * again from what it was drawn with ({@link MeshDrawing.KeptDraw}). Not a subclass, which may draw otherwise.
+     */
+    static boolean drawsKept(ESComponent component) {
+        return component.getClass() == MeshRendererComponent.class && ComponentDrawers.drawerOf(component) == INSTANCE;
     }
 
     /** The mesh's own box at its object's transform — Unreal's static mesh component's. */

@@ -138,6 +138,14 @@ public final class DrawMaterial {
 
     private final BatchKey batchKey;
 
+    // the program's answers, asked per section per frame, held here rather than a load further away
+    private final boolean ownUnderPack;
+    private final boolean samplesScene;
+
+    /** The group this pass last joined in a batch, kept so a pass kept between frames does not make its key again. */
+    @Nullable
+    InstanceBatcher.GroupKey groupKey;
+
     /**
      * @param base when not null, what the {@code BaseColor} parameter samples instead of its binding (only
      *             {@link #asLit} passes one)
@@ -202,6 +210,8 @@ public final class DrawMaterial {
         this.order = order;
         this.fixed = allFixed;
         this.batchKey = new BatchKey(this);
+        this.ownUnderPack = program.pack() == ShaderProgram.PackProgram.OWN;
+        this.samplesScene = program.samplesScene();
     }
 
     /**
@@ -324,12 +334,12 @@ public final class DrawMaterial {
      * the frame, laid over it (doc 77 §3.4).
      */
     public boolean ownUnderPack() {
-        return program.pack() == ShaderProgram.PackProgram.OWN;
+        return ownUnderPack;
     }
 
     /** Whether this pass reads what is behind it (a shader graph's Scene Color or Scene Depth): drawn late. */
     public boolean samplesScene() {
-        return program.samplesScene();
+        return samplesScene;
     }
 
     public boolean depthWrite() {

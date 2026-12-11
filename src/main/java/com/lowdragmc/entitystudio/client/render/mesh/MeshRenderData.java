@@ -43,10 +43,28 @@ public final class MeshRenderData implements AutoCloseable {
     /** One vertex array per way of binding, built on first use: few meshes are drawn every way. */
     private final int[] arrays = {-1, -1, -1};
 
+    /** Whether each of {@link #arrays} is known to hold {@link #indexBuffer} as its element binding. */
+    private final boolean[] elementsOwn = new boolean[3];
+
+    /** The vertex array a batch of {@link #drawInBatch} left bound, or 0. Render thread. */
+    private static int batchArray;
+
     private boolean closed;
+
+    private static int made;
+
+    /**
+     * A number of its own, what a batch hashes and sorts it by: {@code System.identityHashCode} was measured slow enough
+     * on these to show up per group per frame (doc 79 §6.12). Render thread.
+     */
+    private final int id = made++;
 
     public MeshRenderData(Mesh mesh) {
         this(mesh, null);
+    }
+
+    public int id() {
+        return id;
     }
 
     /**
@@ -167,10 +185,71 @@ public final class MeshRenderData implements AutoCloseable {
         if (closed || instances <= 0 || section.indexCount() == 0) {
             return;
         }
+        endBatch();
         GlStateManager._glBindVertexArray(vertexArray(binding));
-        // Unconditional, not "only when overridden": the binding is the vertex array's own state, so
-        // a sorted draw would leave the next unsorted one reading somebody else's order.
-        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride >= 0 ? indexOverride : indexBuffer);
+        bindElements(binding, indexOverride);
+        issue(section, instances);
+        unbind();
+    }
+
+    /**
+     * {@link #draw} with the mesh's own order, leaving its vertex array bound for the next draw of a batch: binding
+     * array 0 after each of a level's thousands of draws, and an array again before the next, was half the calls of a
+     * frame's draws (doc 79 §6.12). {@link #endBatch} after the batch's last draw, and before anything else is set up
+     * or drawn between two of its draws.
+     */
+    public void drawInBatch(MeshSection section, Binding binding, int instances) {
+        if (closed || instances <= 0 || section.indexCount() == 0) {
+            return;
+        }
+        boolean built = arrays[binding.ordinal()] >= 0;
+        int array = vertexArray(binding);
+        if (!built) {
+            // building it bound it and then array 0
+            batchArray = 0;
+        }
+        if (array != batchArray) {
+            GlStateManager._glBindVertexArray(array);
+            batchArray = array;
+        }
+        bindElements(binding, -1);
+        issue(section, instances);
+    }
+
+    /**
+     * Starts a batch of {@link #drawInBatch} knowing nothing of what is bound: whatever drew since the last batch may
+     * have bound another array, and one that ended in a throw left its own number behind.
+     */
+    public static void beginBatch() {
+        batchArray = 0;
+    }
+
+    /** Ends a batch of {@link #drawInBatch}: no vertex array of ours left bound, and vanilla told so. */
+    public static void endBatch() {
+        if (batchArray != 0) {
+            batchArray = 0;
+            unbind();
+        }
+    }
+
+    /**
+     * Points the bound array at the order to draw in. The binding is the vertex array's own state, so a sorted draw
+     * leaves the next unsorted one reading somebody else's order unless it is bound again; skipped only when the
+     * array is known to hold the mesh's own buffer, which lives as long as it does. Another buffer's name may be
+     * handed out again once it is deleted, so an array left holding one is treated as holding nothing known.
+     */
+    private void bindElements(Binding binding, int indexOverride) {
+        int b = binding.ordinal();
+        if (indexOverride >= 0) {
+            GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride);
+            elementsOwn[b] = false;
+        } else if (!elementsOwn[b]) {
+            GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+            elementsOwn[b] = true;
+        }
+    }
+
+    private void issue(MeshSection section, int instances) {
         if (instances == 1) {
             GL32.glDrawElementsBaseVertex(
                     GL15.GL_TRIANGLES,
@@ -187,7 +266,6 @@ public final class MeshRenderData implements AutoCloseable {
                     instances,
                     section.baseVertex());
         }
-        unbind();
     }
 
     private int vertexArray(Binding binding) {
@@ -245,6 +323,7 @@ public final class MeshRenderData implements AutoCloseable {
         // the element array binding is part of the vertex array's state, so it is made while this
         // array is bound (draw sets it again each time, for a sorted order)
         GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, indexBuffer);
+        elementsOwn[binding.ordinal()] = true;
         GlStateManager._glBindVertexArray(0);
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         return array;
@@ -332,6 +411,11 @@ public final class MeshRenderData implements AutoCloseable {
         BufferUploader.invalidate();
     }
 
+    /** Whether its buffers were deleted: a mesh re-imported, unloaded, or every buffer let go of. */
+    public boolean isClosed() {
+        return closed;
+    }
+
     @Override
     public void close() {
         if (closed) {
@@ -346,6 +430,10 @@ public final class MeshRenderData implements AutoCloseable {
         GlStateManager._glDeleteBuffers(indexBuffer);
         for (int i = 0; i < arrays.length; i++) {
             if (arrays[i] >= 0) {
+                if (arrays[i] == batchArray) {
+                    // deleting it unbinds it, and its name may be handed to another array
+                    batchArray = 0;
+                }
                 GL30.glDeleteVertexArrays(arrays[i]);
                 arrays[i] = -1;
             }

@@ -54,6 +54,8 @@ public final class ESFrameDriver {
 
     /** Counts frames, so a tree asked twice in one of them is advanced once. Wrapping is harmless. */
     private static int frame;
+    /** Counts every frame drawn, a level or none. Wrapping is harmless. */
+    private static int drawnFrame;
     /** What the current frame's {@code deltaSeconds} was, for the renderer's catch-up. */
     private static float lastDeltaSeconds;
 
@@ -61,6 +63,11 @@ public final class ESFrameDriver {
 
     public static int frame() {
         return frame;
+    }
+
+    /** {@link #frame}, counting the frames drawn with no level too: what a lookup kept for a frame is kept by. */
+    public static int drawnFrame() {
+        return drawnFrame;
     }
 
     /** The seconds this frame took, as the driver measured it. */
@@ -145,6 +152,7 @@ public final class ESFrameDriver {
         // enough — and clearing a list workers are still reading goes wrong quietly, so the wait
         // is unconditional.
         ESAnimParallel.await();
+        drawnFrame++;
         // a tick that threw never reached its end; what this frame sets is the frame's either way
         FrameTime.endTick();
         Minecraft minecraft = Minecraft.getInstance();

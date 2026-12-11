@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio;
 
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Client settings — what this machine spends (video memory, the physics its own copy of the level runs), not
@@ -97,30 +101,71 @@ public final class ESClientConfig {
 
     /** Whether a model's materials are kept between frames (doc 79 §6.9) — on until the file says otherwise. */
     public static boolean materialCache() {
-        try {
-            return MATERIAL_CACHE.get();
-        } catch (IllegalStateException | NullPointerException ignored) {
-            return true; // not loaded yet
+        Boolean read = materialCacheRead;
+        if (read == null) {
+            try {
+                materialCacheRead = read = MATERIAL_CACHE.get();
+            } catch (IllegalStateException | NullPointerException ignored) {
+                return true; // not loaded yet
+            }
         }
+        return read;
     }
 
     /** Whether the bounds of a model nothing moves are kept between frames (doc 79 §6.9). */
     public static boolean staticBoundsCache() {
-        try {
-            return STATIC_BOUNDS_CACHE.get();
-        } catch (IllegalStateException | NullPointerException ignored) {
-            return true; // not loaded yet
+        Boolean read = staticBoundsCacheRead;
+        if (read == null) {
+            try {
+                staticBoundsCacheRead = read = STATIC_BOUNDS_CACHE.get();
+            } catch (IllegalStateException | NullPointerException ignored) {
+                return true; // not loaded yet
+            }
         }
+        return read;
     }
+
+    /**
+     * The two switches above as last read: they are asked per part drawn, every frame, and reading a config value walks
+     * its path through the file's table each time (doc 79 §6.12). Forgotten when the file is loaded or read again, and
+     * when a scenario sets one, so either still takes effect at once.
+     */
+    @Nullable
+    private static volatile Boolean materialCacheRead, staticBoundsCacheRead;
 
     /** Sets {@link #materialCache} for this session, as editing the file would: a scenario's switch. */
     public static void setMaterialCache(boolean on) {
         MATERIAL_CACHE.set(on);
+        materialCacheRead = null;
     }
 
     /** Sets {@link #staticBoundsCache} for this session, as editing the file would: a scenario's switch. */
     public static void setStaticBoundsCache(boolean on) {
         STATIC_BOUNDS_CACHE.set(on);
+        staticBoundsCacheRead = null;
+    }
+
+    @EventBusSubscriber(modid = EntityStudio.MODID, bus = EventBusSubscriber.Bus.MOD)
+    static final class Reads {
+
+        private Reads() {}
+
+        @SubscribeEvent
+        static void onLoad(ModConfigEvent.Loading event) {
+            forget(event);
+        }
+
+        @SubscribeEvent
+        static void onReload(ModConfigEvent.Reloading event) {
+            forget(event);
+        }
+
+        private static void forget(ModConfigEvent event) {
+            if (event.getConfig().getSpec() == SPEC) {
+                materialCacheRead = null;
+                staticBoundsCacheRead = null;
+            }
+        }
     }
 
     /** Whether Rigid Body nodes simulate on this machine — on until the file says otherwise. */

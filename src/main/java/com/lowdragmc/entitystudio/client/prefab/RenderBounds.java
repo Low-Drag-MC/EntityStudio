@@ -611,6 +611,7 @@ public final class RenderBounds {
                     kept.changes = 0;
                 }
                 keptThisFrame++;
+                kept.stillInFrame = ESFrameDriver.frame();
                 return kept.replay(started);
             }
             kept.holds = false;
@@ -662,10 +663,14 @@ public final class RenderBounds {
         }
         int now = frame;
         kept.holds = kept.tape.record(root);
+        if (kept.tape.changed) {
+            kept.tapeVersion++;
+        }
         if (!kept.holds) {
             kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
             return grew;
         }
+        kept.stillInFrame = ESFrameDriver.frame();
         kept.root = root;
         kept.structure = root.structureEpoch();
         kept.host.set(TO_WORLD);
@@ -703,6 +708,17 @@ public final class RenderBounds {
         private boolean holds;
 
         private int keptInFrame, walkAgainIn, walkOnlyUntil, changes, usedInFrame;
+
+        /** The frame the tree was last found as written down (or written down, still), and not touched since. */
+        private int stillInFrame = Integer.MIN_VALUE;
+
+        /** What the tree draws ({@code StillDraws}), as written down against {@link #tapeVersion} {@link #drawsFor}. */
+        @Nullable
+        private Object draws;
+
+        private int drawsFor = -1;
+        /** Bumped when the tape is written down different from before; walking a still tree again leaves it. */
+        private int tapeVersion;
 
         private boolean sameHost(double x, double y, double z) {
             return ox == x && oy == y && oz == z && host.equals(TO_WORLD);
@@ -766,12 +782,21 @@ public final class RenderBounds {
         private boolean recording;
         private int valueAt, refAt;
 
+        /** Whether the last {@link #record} wrote anything different from the one before it. */
+        private boolean changed;
+
+        private int valuesBefore, refsBefore;
+
         /** Writes the tree down; false when something in it may move by itself, and nothing is to be kept. */
         private boolean record(ESObject root) {
             recording = true;
+            changed = false;
+            valuesBefore = valueCount;
+            refsBefore = refCount;
             valueCount = 0;
             refCount = 0;
             boolean still = read(root);
+            changed |= valueCount != valuesBefore || refCount != refsBefore;
             Arrays.fill(refs, refCount, refs.length, null);
             return still;
         }
@@ -789,6 +814,8 @@ public final class RenderBounds {
                 if (valueCount == values.length) {
                     values = Arrays.copyOf(values, valueCount * 2);
                 }
+                // as matches compares, so a NaN reads as a change
+                changed |= valueCount >= valuesBefore || !(values[valueCount] == value);
                 values[valueCount++] = value;
                 return true;
             }
@@ -804,6 +831,7 @@ public final class RenderBounds {
                 if (refCount == refs.length) {
                     refs = Arrays.copyOf(refs, refCount * 2);
                 }
+                changed |= refCount >= refsBefore || refs[refCount] != value;
                 refs[refCount++] = value;
                 return true;
             }
@@ -893,6 +921,42 @@ public final class RenderBounds {
     public static boolean keeps(PrefabInstance instance) {
         Kept kept = KEPT.get(instance);
         return kept != null && kept.holds && frame - kept.walkOnlyUntil >= 0;
+    }
+
+    /**
+     * Whether a tree was found as it was written down this frame, or written down still, and nothing has run on it
+     * since ({@link #unsettle}): what lets it be drawn from what it was found to draw ({@code StillDraws}).
+     */
+    static boolean stillThisFrame(PrefabInstance instance) {
+        Kept kept = KEPT.get(instance);
+        return kept != null && kept.holds && kept.stillInFrame == ESFrameDriver.frame();
+    }
+
+    /** What {@link #keepDraws} kept for a tree, while what its tree was written down as is unchanged since. */
+    @Nullable
+    static Object stillDraws(PrefabInstance instance) {
+        Kept kept = KEPT.get(instance);
+        return kept != null && kept.drawsFor == kept.tapeVersion ? kept.draws : null;
+    }
+
+    /** Keeps what a still tree draws, with the tree's boxes, for as long as what they were written down from holds. */
+    static void keepDraws(PrefabInstance instance, Object draws) {
+        Kept kept = KEPT.get(instance);
+        if (kept != null) {
+            kept.draws = draws;
+            kept.drawsFor = kept.tapeVersion;
+        }
+    }
+
+    /**
+     * Something ran on a tree after it was culled and before it is drawn (a body's catch-up on its frame, {@code
+     * ESMountRenderer}): it is walked this frame, not drawn from what it was found to draw, which may no longer be so.
+     */
+    public static void unsettle(PrefabInstance instance) {
+        Kept kept = KEPT.get(instance);
+        if (kept != null) {
+            kept.stillInFrame = Integer.MIN_VALUE;
+        }
     }
 
     /** Trees whose boxes were answered from what was kept, the frame before this one. */

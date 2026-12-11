@@ -42,6 +42,15 @@ public final class PrefabRenderWalk {
      * editor's picking tells one object's pixels from the next one's.
      */
     public static void render(ESObject object, PrefabRenderContext context, @Nullable Consumer<ESObject> eachObject) {
+        // a still tree in the level is drawn from what it was found to draw (doc 79 §6.12)
+        if (eachObject == null && StillDraws.draw(object, context)) {
+            return;
+        }
+        walk(object, context, eachObject);
+    }
+
+    /** {@link #render}, walking the tree. */
+    static void walk(ESObject object, PrefabRenderContext context, @Nullable Consumer<ESObject> eachObject) {
         // a rig is mostly bones, and a bone carries nothing to draw: skipping the branch is one
         // check, walking it is a call per joint per entity per frame
         if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
@@ -56,7 +65,7 @@ public final class PrefabRenderWalk {
         drawComponents(object, context);
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
-            render(children.get(i), context, eachObject);
+            walk(children.get(i), context, eachObject);
         }
     }
 
@@ -71,21 +80,28 @@ public final class PrefabRenderWalk {
     }
 
     private static void drawComponents(ESObject object, PrefabRenderContext context) {
-        PerspectivePass pass = context.pass();
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             ESComponent component = components.get(i);
-            // each renderer says which perspectives it is in (doc 67 §6.3); the world culls as its entity (or its
-            // placed tree) was culled, an editor's view by its own frustum and the draw distances, a doll not at all
-            if (component.isEnabled()
-                    && (pass == null || pass.draws(component))
-                    && (context.cull() != null
-                            ? RenderBounds.drawn(component, context.cull())
-                            : context.hiddenInEditor() == null
-                                    || RenderBounds.drawnInEditor(component, context.poseStack()))) {
+            if (drawsNow(component, context)) {
                 ComponentDrawers.draw(component, context);
             }
         }
+    }
+
+    /**
+     * Whether a component on an object the walk reached is drawn this time. Each renderer says which perspectives it is
+     * in (doc 67 §6.3); the world culls as its entity (or its placed tree) was culled, an editor's view by its own
+     * frustum and the draw distances, a doll not at all.
+     */
+    static boolean drawsNow(ESComponent component, PrefabRenderContext context) {
+        PerspectivePass pass = context.pass();
+        return component.isEnabled()
+                && (pass == null || pass.draws(component))
+                && (context.cull() != null
+                        ? RenderBounds.drawn(component, context.cull())
+                        : context.hiddenInEditor() == null
+                                || RenderBounds.drawnInEditor(component, context.poseStack()));
     }
 
     /**

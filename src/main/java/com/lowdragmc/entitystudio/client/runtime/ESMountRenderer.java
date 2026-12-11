@@ -212,8 +212,15 @@ public final class ESMountRenderer {
         // drawn: an entity whose every mount is hidden is never noted drawn, so it would otherwise
         // be caught up every frame, outside the update rate.
         Entity entity = studio.esSelf();
-        if (drawsAnyMount(studio, handle)) {
-            handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.deltaFor(entity), true);
+        if (drawsAnyMount(studio, handle)
+                && handle.updateFrame(ESFrameDriver.frame(), ESFrameDriver.deltaFor(entity), true) > 0) {
+            // culled before this ran: what the culling found still may have moved since (doc 79 §6.12)
+            for (ESMount mount : studio.esMounts()) {
+                PrefabInstance instance = handle.instance(mount.id());
+                if (instance != null) {
+                    RenderBounds.unsettle(instance);
+                }
+            }
         }
         // How big this is on screen, for the next frame's update rate. Measured here rather than in
         // the driver because here the camera is set up and the entity is in hand — see ESViewMetrics.

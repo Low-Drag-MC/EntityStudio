@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.MaterialPass;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
@@ -21,6 +23,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -30,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -177,7 +181,8 @@ public final class MeshDrawing {
         // (doc 31 §3.3). One whose weights are all zero takes the shared buffers, which is why this asks the
         // renderer rather than the mesh.
         boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
-        MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
+        MeshRenderData gpuMesh =
+                morphed ? MorphedMeshes.get(renderer, mesh) : MaterialPassCache.buffers(renderer, mesh);
         // the cloth blended into one section after its skinning (doc 72 §4.7); the stand-in it is simulated on, when
         // that is another section, left out
         ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
@@ -203,10 +208,10 @@ public final class MeshDrawing {
         int sortedIndices = gpuMesh != null && palette == null && renderer.sortMode() == MeshSortMode.DISTANCE
                 ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
                 : -1;
-        // who is wearing this — the local player standing in for one in a preview — for the sources
-        // and the material kinds that depend on it: a skin, the armor in a slot
-        MaterialDrawContext materialContext =
-                new MaterialDrawContext(VanillaDrawing.hostFor(renderer), renderer.owner(), renderer.isEditorTree());
+        // who is wearing this, for the sources and the material kinds that depend on it: made when a section's passes
+        // are
+        // worked out, which a kept section's are not
+        MaterialDrawContext materialContext = null;
         // Unreal's overlay batch casts no shadow and is culled past its draw distance; the pose's
         // translation is camera-relative, so its length is the distance from the eye
         float overlayReach = renderer.getOverlayMaterialMaxDrawDistance();
@@ -217,7 +222,6 @@ public final class MeshDrawing {
         if (recording != null && host != null) {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
-        UnaryOperator<MaterialData> values = renderer::withParameterValues;
         boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
         for (int s = 0; s < mesh.submeshCount(); s++) {
             if (s == simulatedOnly) {
@@ -236,12 +240,19 @@ public final class MeshDrawing {
             List<Material> slotOverlays = overlays ? renderer.overlaysForSlot(submesh.materialSlot()) : List.of();
             List<DrawMaterial> passes = MaterialPassCache.get(renderer, s, overlays, slotMaterial, slotOverlays);
             if (passes == null) {
-                passes = passes(slotMaterial, slotOverlays, values, materialContext, overlays);
+                if (materialContext == null) {
+                    materialContext = materialContextOf(renderer);
+                }
+                passes = passes(slotMaterial, slotOverlays, renderer::withParameterValues, materialContext, overlays);
                 MaterialPassCache.keep(renderer, s, overlays, slotMaterial, slotOverlays, passes);
             }
             record(host, slotMaterial, passes);
             if (passes.isEmpty()) {
-                if (skinnedRenderer != null && skinnedRenderer.fallbackWhenHidden() && materialContext.preview()) {
+                boolean fallback = skinnedRenderer != null && skinnedRenderer.fallbackWhenHidden();
+                if (fallback && materialContext == null) {
+                    materialContext = materialContextOf(renderer);
+                }
+                if (fallback && materialContext.preview()) {
                     passes = List.of(DrawMaterial.of(CLOTH_PREVIEW_FALLBACK, false, null, materialContext, 0));
                 } else {
                     continue; // a material that draws nothing this frame — no armor in that slot
@@ -267,6 +278,202 @@ public final class MeshDrawing {
                     sortedIndices);
         }
         poseStack.popPose();
+    }
+
+    // ---- a still tree's renderer, drawn again from what it was drawn with (doc 79 §6.12)
+
+    /**
+     * What {@link #draw} does with a rigid renderer in the usual case, written down: its buffers, and for each section
+     * the slot's material, its overlays and the passes {@link MaterialPassCache} kept for them, each pass queued for an
+     * instanced draw. Drawn again from that ({@link #drawAgain}) while all of it is what the renderer still has and
+     * {@link #keptDrawsHold} says the frame sends no section another way: what {@code draw} would do, without walking
+     * its decisions, looking each section's mesh and passes up, or keying each pass's group again. A still tree's list
+     * ({@code StillDraws}) is made of these.
+     *
+     * <p>Only what {@code draw} would queue as instances of a shared section, as it would queue them: no bone palette,
+     * morph weights, cloth or sorted order, no overlay kept within a draw distance (which pass list a section takes
+     * depends on the camera), no pass drawn late. Whatever else {@code draw} reads of the renderer is read again before
+     * every draw, and anything that no longer holds sends the renderer the usual way, whole: no section is queued until
+     * every section has been checked.
+     */
+    static final class KeptDraw {
+        private final MeshRendererBase renderer;
+        private final ESObject owner;
+        private final Mesh mesh;
+        private final MeshRenderData buffers;
+        private final int morphVersion;
+        private final float overlayReach;
+        /**
+         * Its object's matrix in the tree. Drawn again only from a still tree's list, which holds only while every TRS
+         * it is worked out from reads as it was written down, and nothing it hangs from moves by itself
+         * ({@code RenderBounds.Tape}): working it out again every frame was a twentieth of a level's render thread.
+         */
+        private final Matrix4f world;
+        /** Per submesh: its material slot, where it lies in the buffers, and what it was drawn with. */
+        private final int[] slots;
+
+        private final MeshSection[] sections;
+        private final Material[] materials;
+        private final List<?>[] overlays;
+        private final List<?>[] passes;
+
+        private KeptDraw(
+                MeshRendererBase renderer, ESObject owner, Mesh mesh, MeshRenderData buffers, int sectionCount) {
+            this.renderer = renderer;
+            this.owner = owner;
+            this.mesh = mesh;
+            this.buffers = buffers;
+            this.morphVersion = renderer.morphVersion();
+            this.overlayReach = renderer.getOverlayMaterialMaxDrawDistance();
+            this.world = new Matrix4f(owner.transform().localToWorld());
+            this.slots = new int[sectionCount];
+            this.sections = new MeshSection[sectionCount];
+            this.materials = new Material[sectionCount];
+            this.overlays = new List<?>[sectionCount];
+            this.passes = new List<?>[sectionCount];
+        }
+
+        /**
+         * What {@link #draw} would draw {@code renderer} with now, written down; null when it would take any other way
+         * than the one written down here, or a section's passes are not kept (worked out every frame, or not yet).
+         */
+        @Nullable
+        static KeptDraw of(MeshRendererBase renderer) {
+            Mesh mesh = renderer.mesh();
+            ESObject owner = renderer.owner();
+            if (mesh == null
+                    || owner == null
+                    || renderer instanceof SkinnedMeshRendererComponent
+                    || MorphedMeshes.isMorphed(renderer, mesh)
+                    || !renderer.allowsInstancing()
+                    || renderer.sortMode() == MeshSortMode.DISTANCE
+                    || renderer.getOverlayMaterialMaxDrawDistance() > 0f) {
+                return null;
+            }
+            MeshRenderData buffers = MaterialPassCache.buffers(renderer, mesh);
+            if (buffers == null) {
+                return null;
+            }
+            KeptDraw kept = new KeptDraw(renderer, owner, mesh, buffers, mesh.submeshCount());
+            for (int s = 0; s < mesh.submeshCount(); s++) {
+                int slot = mesh.submesh(s).materialSlot();
+                Material material = renderer.materialForSlot(slot);
+                List<Material> overlays = renderer.overlaysForSlot(slot);
+                List<DrawMaterial> passes = MaterialPassCache.find(renderer, s, true, material, overlays);
+                if (passes == null) {
+                    return null;
+                }
+                for (int p = 0; p < passes.size(); p++) {
+                    // drawn late in the level, whatever else holds
+                    if (passes.get(p).samplesScene()) {
+                        return null;
+                    }
+                }
+                kept.slots[s] = slot;
+                kept.sections[s] = buffers.streams().section(s);
+                kept.materials[s] = material;
+                kept.overlays[s] = overlays;
+                kept.passes[s] = passes;
+            }
+            return kept;
+        }
+
+        MeshRendererBase renderer() {
+            return renderer;
+        }
+
+        /**
+         * Queues the renderer as {@link #draw} would, at its object's place now; false, having queued nothing, when
+         * anything written down no longer holds. {@link #keptDrawsHold} is the caller's to ask, once for a tree.
+         */
+        boolean drawAgain(PrefabRenderContext context) {
+            if (renderer.mesh() != mesh
+                    || renderer.owner() != owner
+                    || buffers.isClosed()
+                    || renderer.morphVersion() != morphVersion
+                    || !renderer.allowsInstancing()
+                    || renderer.sortMode() == MeshSortMode.DISTANCE
+                    || renderer.getOverlayMaterialMaxDrawDistance() != overlayReach) {
+                return false;
+            }
+            int drawn = 0;
+            for (int s = 0; s < slots.length; s++) {
+                if (!renderer.isSectionShown(s)) {
+                    continue;
+                }
+                int slot = slots[s];
+                Material material = renderer.materialForSlot(slot);
+                List<Material> overlaysNow = renderer.overlaysForSlot(slot);
+                if (material != materials[s]
+                        || overlaysNow != overlays[s]
+                        || MaterialPassCache.find(renderer, s, true, material, overlaysNow) != passes[s]) {
+                    return false;
+                }
+                drawn++;
+            }
+            // as draw multiplies the object's matrix onto the pose stack's top, bit for bit
+            Matrix4f model = KEPT_MODEL.set(context.poseStack().last().pose()).mul(world);
+            int light = context.packedLight();
+            int overlay = MeshDrawCall.defaultOverlay();
+            StudioProfiler.beginSubmit();
+            for (int s = 0; s < slots.length; s++) {
+                if (!renderer.isSectionShown(s)) {
+                    continue;
+                }
+                @SuppressWarnings("unchecked")
+                List<DrawMaterial> sectionPasses = (List<DrawMaterial>) passes[s];
+                if (sectionPasses.isEmpty()) {
+                    continue; // a material that draws nothing, as draw skips it
+                }
+                for (int p = 0; p < sectionPasses.size(); p++) {
+                    InstanceBatcher.enqueue(
+                            buffers, sections[s], sectionPasses.get(p), model, null, null, light, overlay);
+                }
+                RenderPaths.count(RenderPath.RIGID);
+            }
+            StudioProfiler.endSubmit();
+            MaterialPassCache.countKept(drawn);
+            keptDrawnThisFrame++;
+            return true;
+        }
+    }
+
+    private static final Matrix4f KEPT_MODEL = new Matrix4f();
+
+    private static int keptDrawFrame = Integer.MIN_VALUE;
+    private static int keptDrawnThisFrame, keptDrawnLastFrame;
+
+    /**
+     * Whether nothing about this draw would send a {@link KeptDraw}'s sections another way than it wrote down: no
+     * shader pack or its shadow pass, nothing recorded for a scenario, not into a screen, and instancing on hand.
+     */
+    static boolean keptDrawsHold(PrefabRenderContext context) {
+        int frame = ESFrameDriver.frame();
+        if (frame != keptDrawFrame) {
+            keptDrawnLastFrame = keptDrawFrame == frame - 1 ? keptDrawnThisFrame : 0;
+            keptDrawnThisFrame = 0;
+            keptDrawFrame = frame;
+        }
+        return recording == null
+                && context.allowInstancing()
+                && ESClientConfig.materialCache()
+                && !IrisCompat.isShadowPass()
+                && !IrisCompat.isUsingShaderPack()
+                && InstanceBatcher.isAvailable()
+                // what the renderer's buffers are kept under ({@code MaterialPassCache.buffers})
+                && ESShaders.isAvailable()
+                && !intoScreen();
+    }
+
+    /** Renderers drawn from what a still tree kept of them ({@link KeptDraw}), the frame before this one. */
+    public static int keptDrawnLastFrame() {
+        int frame = ESFrameDriver.frame();
+        return keptDrawFrame == frame ? keptDrawnLastFrame : keptDrawFrame == frame - 1 ? keptDrawnThisFrame : 0;
+    }
+
+    /** The same, so far this frame: what a scenario reads at a frame's end. */
+    public static int keptDrawnThisFrame() {
+        return keptDrawFrame == ESFrameDriver.frame() ? keptDrawnThisFrame : 0;
     }
 
     /**
@@ -687,6 +894,11 @@ public final class MeshDrawing {
             }
         }
         return now == null ? passes : now;
+    }
+
+    /** Who is wearing {@code renderer} — the local player standing in for one in a preview — and where it is drawn. */
+    private static MaterialDrawContext materialContextOf(MeshRendererBase renderer) {
+        return new MaterialDrawContext(VanillaDrawing.hostFor(renderer), renderer.owner(), renderer.isEditorTree());
     }
 
     /**

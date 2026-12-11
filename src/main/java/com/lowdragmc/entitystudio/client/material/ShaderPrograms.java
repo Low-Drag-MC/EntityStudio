@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.MeshDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
@@ -237,6 +238,7 @@ public final class ShaderPrograms {
      */
     public static void register(ShaderDescription shader, ShaderProgram program) {
         PROGRAMS.put(shader.id(), program);
+        memoEpoch = -1;
     }
 
     /**
@@ -279,24 +281,69 @@ public final class ShaderPrograms {
     @Nullable
     public static ShaderInstance get(ShaderDescription shader, Variant variant) {
         RenderSystem.assertOnRenderThread();
-        ShaderProgram current = own(shader);
-        Built built = BUILT.get(shader.id());
-        if (built == null || built.from() != current) {
-            if (built != null) {
-                close(built);
-            }
-            built = new Built(current, new Object[Variant.values().length]);
-            BUILT.put(shader.id(), built);
-        }
+        Built built = built(shader);
         Object slot = built.slots()[variant.ordinal()];
         if (slot == null) {
             ShaderInstance made =
-                    build(shader, current, variant, Minecraft.getInstance().getResourceManager());
+                    build(shader, built.from(), variant, Minecraft.getInstance().getResourceManager());
             slot = made == null ? FAILED : made;
             built.slots()[variant.ordinal()] = slot;
         }
         return slot == FAILED ? null : (ShaderInstance) slot;
     }
+
+    /**
+     * The shader's built programs, as {@link #own} has its GLSL now; asked by id once a frame per shader, and by
+     * identity after that ({@link #MEMO_SIZE}).
+     */
+    private static Built built(ShaderDescription shader) {
+        int frame = ESFrameDriver.drawnFrame();
+        if (frame != memoFrame || epoch != memoEpoch) {
+            forgetMemo(frame);
+        }
+        for (int i = 0; i < MEMO_SIZE; i++) {
+            if (memoShaders[i] == shader) {
+                return memoBuilt[i];
+            }
+        }
+        ShaderProgram current = own(shader);
+        Built built = BUILT.get(shader.id());
+        if (built == null || built.from() != current) {
+            if (built != null) {
+                close(built);
+                forgetMemo(frame);
+            }
+            built = new Built(current, new Object[Variant.values().length]);
+            BUILT.put(shader.id(), built);
+        }
+        memoShaders[memoNext] = shader;
+        memoBuilt[memoNext] = built;
+        memoNext = (memoNext + 1) % MEMO_SIZE;
+        return built;
+    }
+
+    private static void forgetMemo(int frame) {
+        Arrays.fill(memoShaders, null);
+        Arrays.fill(memoBuilt, null);
+        memoNext = 0;
+        memoFrame = frame;
+        memoEpoch = epoch;
+    }
+
+    /**
+     * {@link #built} for the shaders asked about this frame, found by identity, the oldest replaced when it is full.
+     * Asked once per section drawn and once per group flushed, the two lookups by id were a tenth of the render thread
+     * in a level of two thousand sections (doc 79 §6.12); a frame draws a handful of shaders. Only for a frame: a shader
+     * graph's program is noticed changed only when its {@link Source} is asked, and a registration is not announced.
+     * Not by {@code System.identityHashCode}, measured slow enough here to undo the saving.
+     */
+    private static final int MEMO_SIZE = 8;
+
+    private static final ShaderDescription[] memoShaders = new ShaderDescription[MEMO_SIZE];
+    private static final Built[] memoBuilt = new Built[MEMO_SIZE];
+    private static int memoNext;
+    private static int memoFrame;
+    private static int memoEpoch = -1;
 
     /**
      * Throws every built program away — the resources reloaded, so the GLSL may have changed — and

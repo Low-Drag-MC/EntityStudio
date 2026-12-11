@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -14,13 +15,13 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
-import it.unimi.dsi.fastutil.objects.Reference2IntOpenHashMap;
+import it.unimi.dsi.fastutil.ints.IntArrays;
+import it.unimi.dsi.fastutil.ints.IntComparator;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -86,9 +87,53 @@ public final class InstanceBatcher {
      *
      * <p>The stride too: one section skinned by two skeletons of different sizes (two prefabs binding the same mesh to
      * different rigs) is two groups, where one would read every instance after the first at the wrong offset.
+     *
+     * <p>One key per value ({@link #KEYS}), which holds its group: kept on the pass it was made for
+     * ({@link DrawMaterial#groupKey}), a pass kept between frames ({@code MaterialPassCache}) finds its group without
+     * making, hashing or looking up a key. Per section per frame, the lookup was a tenth of a level's render thread
+     * (doc 79 §6.12).
      */
-    private record GroupKey(
-            MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding, int paletteTexels) {
+    static final class GroupKey {
+        // not final: a key let go stops naming them ({@link #forget}), as a pass keeping it may outlive both
+        private MeshRenderData mesh;
+        private final int section;
+        private Object material;
+        private final MeshRenderData.Binding binding;
+        private final int paletteTexels;
+        private final int hash;
+        /** What a flush sorts it by ({@link DrawOrder}), worked out once: a material's hash reads all of it. */
+        private final int materialHash, meshId;
+
+        /** Whether {@link #KEYS} holds this one for its value; false once let go, and a pass keeping it asks again. */
+        private boolean held;
+
+        /**
+         * Its instances' storage, kept with the key: a group's size is its key's, so storage handed out by the order
+         * the groups were opened in grew and was cut back whenever that order shifted (a prop culled near the start).
+         */
+        @Nullable
+        private Group group;
+
+        /** The flush its group was last opened in: it holds this flush's instances only when that is the current one. */
+        private int openedIn = -1;
+
+        private int usedInFrame;
+
+        private GroupKey(
+                MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding, int paletteTexels) {
+            this.mesh = mesh;
+            this.section = section;
+            this.material = material;
+            this.binding = binding;
+            this.paletteTexels = paletteTexels;
+            this.materialHash = material.hashCode();
+            this.meshId = mesh.id();
+            int h = meshId;
+            h = 31 * h + section;
+            h = 31 * h + materialHash;
+            h = 31 * h + binding.ordinal();
+            this.hash = 31 * h + paletteTexels;
+        }
 
         static GroupKey of(
                 MeshRenderData mesh,
@@ -96,18 +141,72 @@ public final class InstanceBatcher {
                 DrawMaterial material,
                 MeshRenderData.Binding binding,
                 int paletteTexels) {
-            return new GroupKey(mesh, section.index(), material.batchKey(), binding, paletteTexels);
+            GroupKey kept = material.groupKey;
+            if (kept != null
+                    && kept.held
+                    && kept.mesh == mesh
+                    && kept.section == section.index()
+                    && kept.binding == binding
+                    && kept.paletteTexels == paletteTexels) {
+                return kept;
+            }
+            GroupKey made = new GroupKey(mesh, section.index(), material.batchKey(), binding, paletteTexels);
+            GroupKey held = KEYS.putIfAbsent(made, made);
+            if (held == null) {
+                held = made;
+                made.held = true;
+            }
+            material.groupKey = held;
+            return held;
+        }
+
+        MeshRenderData mesh() {
+            return mesh;
+        }
+
+        int section() {
+            return section;
+        }
+
+        /** The pass's {@link DrawMaterial#batchKey}. */
+        Object material() {
+            return material;
+        }
+
+        MeshRenderData.Binding binding() {
+            return binding;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return this == o
+                    || o instanceof GroupKey other
+                            && hash == other.hash
+                            && mesh == other.mesh
+                            && section == other.section
+                            && binding == other.binding
+                            && paletteTexels == other.paletteTexels
+                            && material.equals(other.material);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
         }
     }
 
     /**
-     * One group's per-instance data, packed end to end. Growable, and the Group is recycled ({@link #takeGroup()}), so
-     * a steady scene allocates nothing here rather than a {@code float[]} per instance per frame.
+     * One group's per-instance data, packed end to end. Growable, and kept with its key between frames, so a steady
+     * scene allocates nothing here rather than a {@code float[]} per instance per frame.
      */
     private static final class Group {
+        private final GroupKey key;
         private float[] data = new float[0];
-        /** How much of {@link #data} the groups drawn from this one lately have needed. */
-        private final ScratchCapacity room = new ScratchCapacity(1024);
+        /**
+         * How much of {@link #data} its flushes have needed lately. Sized from two rigid instances up: a level of
+         * meshes each used once is thousands of groups of one.
+         */
+        private final ScratchCapacity room = new ScratchCapacity(2 * HEADER_TEXELS * FLOATS_PER_TEXEL);
 
         private int floats;
         private int paletteTexels = -1;
@@ -115,7 +214,6 @@ public final class InstanceBatcher {
         private DrawMaterial material;
 
         // what the flush works out for the frame it draws the group in (resolve)
-        private GroupKey key;
         private ShaderInstance shader;
         /** {@link #material}, or the plain lit pass it is drawn as when its own shader's program could not be built. */
         private DrawMaterial drawnAs;
@@ -127,10 +225,17 @@ public final class InstanceBatcher {
         /** {@link #orderFree(DrawMaterial)} for its material. */
         private boolean orderFree;
 
-        private int materialRank;
-        private int meshRank;
+        // what DRAWING_ORDER compares, worked out once a flush rather than once a comparison
+        private int order;
+        private int program;
+        private int materialHash;
+        private int meshId;
         /** Where its instances start in the frame's buffer, in texels. */
         private int base;
+
+        private Group(GroupKey key) {
+            this.key = key;
+        }
 
         /** {@link #paletteTexels} is only meaningful once something has been written. */
         int instanceCount() {
@@ -162,7 +267,21 @@ public final class InstanceBatcher {
         }
     }
 
-    private static final Map<GroupKey, Group> GROUPS = new LinkedHashMap<>();
+    /**
+     * One key for each value met lately, each holding its group. A key not queued in {@link ScratchCapacity#KEEP_FRAMES}
+     * frames is let go, its storage and the {@link MeshRenderData} it names with it ({@link #endFrame}): a reload may
+     * have closed that, and a key naming closed buffers is never met again.
+     */
+    private static final Map<GroupKey, GroupKey> KEYS = new HashMap<>();
+
+    /** The keys whose groups this flush has opened, in the order it opened them. */
+    private static final List<GroupKey> OPENED = new ArrayList<>();
+
+    /** Counts the flushes: a group holds the current one's instances only when it was opened in it. */
+    private static int flushes;
+
+    private static int keysSweptInFrame;
+
     /** The loose sections queued since the last flush, in their order. */
     private static final List<Loose> LOOSE = new ArrayList<>();
     /** The next place in the queue, shared by groups and loose sections. */
@@ -170,66 +289,111 @@ public final class InstanceBatcher {
 
     private static final PoseStack LOOSE_POSE = new PoseStack();
 
-    /**
-     * Groups from previous frames, kept for their arrays. {@link #GROUPS} is still cleared every frame: a key holds a
-     * {@link MeshRenderData} a reload may have closed, so only the storage, which has no identity, survives. As many
-     * as the flushes have needed lately ({@link #GROUP_ROOM}), each array as large as its groups have ({@link
-     * Group#room}).
-     */
-    private static final List<Group> GROUP_POOL = new ArrayList<>();
-
-    private static final ScratchCapacity GROUP_ROOM = new ScratchCapacity(64);
-
     /** Floats {@link #uploadBuffer} holds room for. */
     private static final ScratchCapacity UPLOAD_ROOM = new ScratchCapacity(4096);
-
-    private static int groupsUsed;
     /** The pass order of each group the last flush drew, in drawing order ({@link #drawnOrdersLastFlush()}). */
     private static final IntArrayList DRAWN_ORDERS = new IntArrayList();
 
-    /** The groups of the flush under way, in the order they are drawn. */
-    private static final List<Group> DRAWING = new ArrayList<>();
-    /** Each material and mesh by when the flush first met it: what sorts the groups next to their own kind. */
-    private static final Object2IntOpenHashMap<Object> MATERIAL_RANKS = new Object2IntOpenHashMap<>();
+    /**
+     * The groups of a flush and the order they are drawn in: by phase first, every first pass before any second one
+     * (doc 48 §5.4) — groups are keyed in the order they were first queued, and a subject's overlay can join a group an
+     * earlier subject opened before this subject's own base group was; drawn in that order, the glint lands before the
+     * armor under it and is painted over. Within a phase, the groups whose order the depth buffer decides go first,
+     * next to the ones sharing their program, then their material, then their mesh, which is what lets each be set up
+     * once (doc 79 §4.2). The rest after them, as they were queued: what blends is drawn over what is behind it, and a
+     * pass tested EQUAL needs the surface it lands on drawn already.
+     *
+     * <p>Materials are brought together by their hashes, which equal ones share: two that differ and hash alike are
+     * drawn next to each other and set up each in turn, as two that differ always are. Meshes by their numbers.
+     *
+     * <p>Sorted by those numbers laid out in flat arrays, not by comparing the groups: a level of thousands of groups
+     * sorted by reading each wherever it lies was a tenth of its render thread (doc 79 §6.12). And not sorted at all
+     * when the flush opened the same groups, in the same order, with the same numbers as the one before: a level
+     * standing still.
+     */
+    private static final class DrawOrder implements IntComparator {
+        private Group[] groups = new Group[0];
+        /** The phase, whether the group keeps its place among the queued, and its program. */
+        private long[] first = new long[0];
+        /** Its material's hash and its mesh's number. */
+        private long[] second = new long[0];
 
-    private static final Reference2IntOpenHashMap<MeshRenderData> MESH_RANKS = new Reference2IntOpenHashMap<>();
+        private int[] queued = new int[0];
+        /** Indices into the above in drawing order. */
+        private int[] sorted = new int[0];
 
-    static {
-        MATERIAL_RANKS.defaultReturnValue(-1);
-        MESH_RANKS.defaultReturnValue(-1);
+        private int count;
+        /** What all of them hold together. */
+        private long floats;
+
+        private void add(Group group) {
+            if (count == groups.length) {
+                int size = Math.max(64, count * 2);
+                groups = Arrays.copyOf(groups, size);
+                first = Arrays.copyOf(first, size);
+                second = Arrays.copyOf(second, size);
+                queued = Arrays.copyOf(queued, size);
+                sorted = Arrays.copyOf(sorted, size);
+            }
+            groups[count] = group;
+            first[count] = (long) group.order << 33 | (group.orderFree ? group.program & 0xFFFFFFFFL : 1L << 32);
+            second[count] = group.orderFree ? (long) group.materialHash << 32 | group.meshId & 0xFFFFFFFFL : 0L;
+            queued[count] = group.queued;
+            floats += group.floats;
+            count++;
+        }
+
+        /** Puts {@link #sorted} in drawing order, as {@code before} had it when it holds the same. */
+        private void order(DrawOrder before) {
+            if (sameAs(before)) {
+                System.arraycopy(before.sorted, 0, sorted, 0, count);
+                return;
+            }
+            for (int i = 0; i < count; i++) {
+                sorted[i] = i;
+            }
+            IntArrays.quickSort(sorted, 0, count, this);
+        }
+
+        private boolean sameAs(DrawOrder other) {
+            if (count != other.count) {
+                return false;
+            }
+            for (int i = 0; i < count; i++) {
+                if (groups[i] != other.groups[i]
+                        || first[i] != other.first[i]
+                        || second[i] != other.second[i]
+                        || queued[i] != other.queued[i]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** The {@code k}th group drawn. */
+        private Group drawn(int k) {
+            return groups[sorted[k]];
+        }
+
+        @Override
+        public int compare(int a, int b) {
+            int c = Long.compare(first[a], first[b]);
+            if (c == 0) {
+                c = Long.compare(second[a], second[b]);
+            }
+            // every group's place in the queue is its own, so no two compare equal and the sort need not be stable
+            return c != 0 ? c : Integer.compare(queued[a], queued[b]);
+        }
+
+        private void clear() {
+            Arrays.fill(groups, 0, count, null);
+            count = 0;
+            floats = 0;
+        }
     }
 
-    /**
-     * The drawing order: by phase first, every first pass before any second one (doc 48 §5.4) — groups are keyed in
-     * the order they were first queued, and a subject's overlay can join a group an earlier subject opened before
-     * this subject's own base group was; drawn in that order, the glint lands before the armor under it and is painted
-     * over. Within a phase, the groups whose order the depth buffer decides go first, next to the ones sharing their
-     * program, then their material, then their mesh, which is what lets each be set up once (doc 79 §4.2). The rest
-     * after them, as they were queued: what blends is drawn over what is behind it, and a pass tested EQUAL needs the
-     * surface it lands on drawn already.
-     */
-    private static final Comparator<Group> DRAWING_ORDER = (a, b) -> {
-        int c = Integer.compare(a.material.order(), b.material.order());
-        if (c != 0) {
-            return c;
-        }
-        if (a.orderFree != b.orderFree) {
-            return a.orderFree ? -1 : 1;
-        }
-        if (a.orderFree) {
-            c = Integer.compare(a.shader.getId(), b.shader.getId());
-            if (c == 0) {
-                c = Integer.compare(a.materialRank, b.materialRank);
-            }
-            if (c == 0) {
-                c = Integer.compare(a.meshRank, b.meshRank);
-            }
-            if (c != 0) {
-                return c;
-            }
-        }
-        return Integer.compare(a.queued, b.queued);
-    };
+    /** This flush's groups, and the last flush's, kept to be compared with. */
+    private static DrawOrder drawing = new DrawOrder(), drawnBefore = new DrawOrder();
 
     private static final Comparator<Loose> BY_PHASE = Comparator.comparingInt(Loose::order);
 
@@ -240,6 +404,9 @@ public final class InstanceBatcher {
     private static int maxTexels;
 
     private static int strideLocation = -1;
+    /** The stride the program in use was last given; -1 once an apply() has put it back at its default. */
+    private static int strideSet = -1;
+
     private static int baseLocation = -1;
     private static int samplerLocation = -1;
     private static int boundProgram = -1;
@@ -277,12 +444,8 @@ public final class InstanceBatcher {
         int paletteTexels = binding == MeshRenderData.Binding.SKINNED
                 ? palette.size() * 3
                 : binding == MeshRenderData.Binding.DEFORMED ? 1 : 0;
-        Group group = GROUPS.computeIfAbsent(
-                GroupKey.of(mesh, section, material, binding, paletteTexels), key -> takeGroup());
-        if (group.material == null) {
-            group.material = material;
-            group.paletteTexels = paletteTexels;
-        }
+        GroupKey key = GroupKey.of(mesh, section, material, binding, paletteTexels);
+        Group group = key.openedIn == flushes ? key.group : open(key, material, paletteTexels);
         float r = material.r();
         float g = material.g();
         float b = material.b();
@@ -319,16 +482,20 @@ public final class InstanceBatcher {
         group.floats = at;
     }
 
-    /** A group to fill this frame, reusing one from a previous frame when there is one. */
-    private static Group takeGroup() {
-        if (groupsUsed == GROUP_POOL.size()) {
-            GROUP_POOL.add(new Group());
+    /** Opens the key's group for this flush, with {@code first}'s material: its storage from before, when it has one. */
+    private static Group open(GroupKey key, DrawMaterial first, int paletteTexels) {
+        Group group = key.group;
+        if (group == null) {
+            group = new Group(key);
+            key.group = group;
         }
-        Group group = GROUP_POOL.get(groupsUsed++);
         group.floats = 0;
-        group.paletteTexels = -1;
-        group.material = null;
+        group.paletteTexels = paletteTexels;
+        group.material = first;
         group.queued = queuedSoFar++;
+        key.openedIn = flushes;
+        key.usedInFrame = ESFrameDriver.drawnFrame();
+        OPENED.add(key);
         return group;
     }
 
@@ -378,7 +545,8 @@ public final class InstanceBatcher {
 
     /** Draws everything queued this frame and clears the queue. */
     public static void flush() {
-        if (GROUPS.isEmpty() && LOOSE.isEmpty()) {
+        if (OPENED.isEmpty() && LOOSE.isEmpty()) {
+            releaseIdle();
             return;
         }
         if (!isAvailable()) {
@@ -388,13 +556,16 @@ public final class InstanceBatcher {
         // timed as submit, as the per-draw path's draws are
         StudioProfiler.beginSubmit();
         DRAWN_ORDERS.clear();
-        List<Group> drawing = resolve();
-        drawing.sort(DRAWING_ORDER);
+        resolve();
+        drawing.order(drawnBefore);
+        if (summing) {
+            lastSum = sum();
+        }
         // stable: within a phase they stay as they were queued
         LOOSE.sort(BY_PHASE);
         // before any program's samplers are bound: making the buffer texture binds texture 0 on the active unit
         ensureBuffers();
-        boolean uploaded = uploadAll(drawing);
+        boolean uploaded = uploadAll();
 
         Minecraft minecraft = Minecraft.getInstance();
         minecraft.gameRenderer.lightTexture().turnOnLightLayer();
@@ -403,8 +574,18 @@ public final class InstanceBatcher {
         DrawMaterial state = null;
         Object stateKey = null;
         int loose = 0;
-        for (Group group : drawing) {
-            if (loose < LOOSE.size() && before(LOOSE.get(loose), group)) {
+        // a group's vertex array stays bound for the next group's draw, and is let go before anything else is set up
+        MeshRenderData.beginBatch();
+        for (int k = 0; k < drawing.count; k++) {
+            Group group = drawing.drawn(k);
+            boolean looseFirst = loose < LOOSE.size() && before(LOOSE.get(loose), group);
+            boolean sameState = !looseFirst
+                    && group.shader == program
+                    && group.key.material().equals(stateKey);
+            if (!sameState) {
+                MeshRenderData.endBatch();
+            }
+            if (looseFirst) {
                 if (program != null) {
                     program.clear();
                     state.clearState();
@@ -423,7 +604,7 @@ public final class InstanceBatcher {
                 state = group.drawnAs;
                 stateKey = group.key.material();
                 useProgram(program, state, minecraft);
-            } else if (!group.key.material().equals(stateKey)) {
+            } else if (!sameState) {
                 state.clearState();
                 state = group.drawnAs;
                 stateKey = group.key.material();
@@ -437,6 +618,7 @@ public final class InstanceBatcher {
             drawGroup(group);
             DRAWN_ORDERS.add(group.material.order());
         }
+        MeshRenderData.endBatch();
         if (program != null) {
             program.clear();
             state.clearState();
@@ -457,15 +639,13 @@ public final class InstanceBatcher {
     /**
      * The groups to draw this flush, each with its program and what decides its place: the program it is drawn with
      * (the pass's own, or {@code es:lit}'s when that could not be built, as the per-draw path falls back), whether its
-     * order is free, and where its material and mesh were first met. Unsorted.
+     * order is free, and the numbers its place is decided by, into {@link #drawing}. Unsorted.
      */
-    private static List<Group> resolve() {
-        DRAWING.clear();
-        MATERIAL_RANKS.clear();
-        MESH_RANKS.clear();
-        for (var entry : GROUPS.entrySet()) {
-            GroupKey key = entry.getKey();
-            Group group = entry.getValue();
+    private static void resolve() {
+        drawing.clear();
+        for (int i = 0; i < OPENED.size(); i++) {
+            GroupKey key = OPENED.get(i);
+            Group group = key.group;
             ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(key.binding(), true);
             DrawMaterial material = group.material;
             ShaderInstance shader = ShaderPrograms.get(material.shader(), variant);
@@ -476,15 +656,15 @@ public final class InstanceBatcher {
             if (shader == null || group.floats == 0) {
                 continue;
             }
-            group.key = key;
             group.shader = shader;
             group.drawnAs = material;
             group.orderFree = orderFree(material);
-            group.materialRank = rank(MATERIAL_RANKS, key.material());
-            group.meshRank = rank(MESH_RANKS, key.mesh());
-            DRAWING.add(group);
+            group.order = group.material.order();
+            group.program = shader.getId();
+            group.materialHash = key.materialHash;
+            group.meshId = key.meshId;
+            drawing.add(group);
         }
-        return DRAWING;
     }
 
     /** Whether a loose section goes out before a group: in an earlier phase, or queued before it among the unfree. */
@@ -534,34 +714,13 @@ public final class InstanceBatcher {
         minecraft.gameRenderer.overlayTexture().setupOverlayColor();
     }
 
-    private static int rank(Object2IntOpenHashMap<Object> ranks, Object of) {
-        int rank = ranks.getInt(of);
-        if (rank < 0) {
-            rank = ranks.size();
-            ranks.put(of, rank);
-        }
-        return rank;
-    }
-
-    private static int rank(Reference2IntOpenHashMap<MeshRenderData> ranks, MeshRenderData of) {
-        int rank = ranks.getInt(of);
-        if (rank < 0) {
-            rank = ranks.size();
-            ranks.put(of, rank);
-        }
-        return rank;
-    }
-
     /**
      * The whole flush's instance data in one buffer, each group's block after the one before in drawing order, and
      * where each starts. False, with nothing uploaded, when it is more than a buffer texture can address: then each
      * group goes up alone before its draw.
      */
-    private static boolean uploadAll(List<Group> drawing) {
-        long floats = 0;
-        for (Group group : drawing) {
-            floats += group.floats;
-        }
+    private static boolean uploadAll() {
+        long floats = drawing.floats;
         if (floats == 0) {
             return true;
         }
@@ -570,7 +729,8 @@ public final class InstanceBatcher {
         }
         ensureUploadBuffer((int) floats);
         int texel = 0;
-        for (Group group : drawing) {
+        for (int k = 0; k < drawing.count; k++) {
+            Group group = drawing.drawn(k);
             group.base = texel;
             uploadBuffer.put(group.data, 0, group.floats);
             texel += group.floats / FLOATS_PER_TEXEL;
@@ -617,6 +777,49 @@ public final class InstanceBatcher {
         return maxTexels;
     }
 
+    private static boolean summing;
+    private static long lastSum;
+
+    /**
+     * For a scenario: from now on, sum up what each flush draws ({@link #lastFlushSum}). Off by default; a sum reads
+     * every float queued.
+     */
+    public static void sumFlushes(boolean on) {
+        summing = on;
+        lastSum = 0;
+    }
+
+    /**
+     * What the last flush that drew anything drew, summed up while {@link #sumFlushes} is on (0 before): its groups in
+     * the order drawn, each by its key and every float of its instances in the order queued, then the sections it drew
+     * on their own. Equal for two flushes that queued the same instances of the same groups in the same order.
+     */
+    public static long lastFlushSum() {
+        return lastSum;
+    }
+
+    private static long sum() {
+        long sum = 1;
+        for (int k = 0; k < drawing.count; k++) {
+            Group group = drawing.drawn(k);
+            // interned, so one key for as long as its group is used
+            sum = sum * 31 + System.identityHashCode(group.key);
+            sum = sum * 31 + group.floats;
+            float[] data = group.data;
+            for (int i = 0; i < group.floats; i++) {
+                sum = sum * 31 + Float.floatToRawIntBits(data[i]);
+            }
+        }
+        for (int i = 0; i < LOOSE.size(); i++) {
+            Loose loose = LOOSE.get(i);
+            sum = sum * 31 + System.identityHashCode(loose.mesh());
+            sum = sum * 31 + loose.passes().size();
+            sum = sum * 31 + loose.pose().hashCode();
+            sum = sum * 31 + loose.packedLight();
+        }
+        return sum;
+    }
+
     /**
      * The pass order of each group the last flush that drew anything drew, in the order it drew them: how a scenario
      * sees that the batch drew at all, and that a frame's passes went out in phases.
@@ -625,44 +828,78 @@ public final class InstanceBatcher {
         return DRAWN_ORDERS.toIntArray();
     }
 
-    /** Forgets this frame's grouping; the pooled arrays stay ({@link #GROUP_POOL}). */
+    /**
+     * Forgets this flush's grouping, each group's storage cut back to what its flushes have needed lately
+     * ({@link ScratchCapacity}), and lets go of the keys not queued lately ({@link #KEYS}). Here rather than at the end
+     * of the level's frame: an editor with no level open flushes too, and its keys would pile up.
+     */
     private static void releaseGroups() {
-        GROUP_ROOM.request(groupsUsed);
-        // what the groups were drawn with goes with the frame: a reload may close a program or a mesh, and a material
-        // holds its textures
-        MATERIAL_RANKS.clear();
-        MESH_RANKS.clear();
-        for (int i = 0; i < groupsUsed; i++) {
-            Group group = GROUP_POOL.get(i);
-            group.key = null;
+        // what the groups were drawn with goes with the flush: a reload may close a program, and a material holds its
+        // textures
+        for (int i = 0; i < OPENED.size(); i++) {
+            Group group = OPENED.get(i).group;
             group.shader = null;
             group.material = null;
             group.drawnAs = null;
-        }
-        GROUPS.clear();
-        DRAWING.clear();
-        LOOSE.clear();
-        groupsUsed = 0;
-        queuedSoFar = 0;
-    }
-
-    /**
-     * Ends the frame: what is held for the flushes shrinks to what they have needed lately ({@link ScratchCapacity}),
-     * and goes once nothing is batched. After the level's flush; a group still queued keeps its storage.
-     */
-    public static void endFrame() {
-        if (GROUP_ROOM.endFrame()) {
-            int keep = Math.max(GROUP_ROOM.capacity(), groupsUsed);
-            if (GROUP_POOL.size() > keep) {
-                GROUP_POOL.subList(keep, GROUP_POOL.size()).clear();
-            }
-        }
-        for (int i = groupsUsed; i < GROUP_POOL.size(); i++) {
-            Group group = GROUP_POOL.get(i);
             if (group.room.endFrame()) {
                 group.data = new float[0];
             }
         }
+        OPENED.clear();
+        // what was drawn is kept to be compared with the next flush's
+        DrawOrder drawn = drawing;
+        drawing = drawnBefore;
+        drawnBefore = drawn;
+        drawing.clear();
+        LOOSE.clear();
+        flushes++;
+        queuedSoFar = 0;
+        sweepKeys();
+    }
+
+    /**
+     * A flush with nothing queued still lets go of what the last one that drew kept to compare with, and of the keys no
+     * flush queues any more: both hold the buffers of meshes that may be gone, which a level whose instanced draws all
+     * stopped (its last body unloaded) would otherwise hold for good.
+     */
+    private static void releaseIdle() {
+        drawnBefore.clear();
+        sweepKeys();
+    }
+
+    /** Every so often, lets go of the keys not queued lately, and their groups' storage. */
+    private static void sweepKeys() {
+        int now = ESFrameDriver.drawnFrame();
+        if (now - keysSweptInFrame >= ScratchCapacity.KEEP_FRAMES) {
+            keysSweptInFrame = now;
+            KEYS.values().removeIf(key -> {
+                boolean idle = now - key.usedInFrame > ScratchCapacity.KEEP_FRAMES;
+                if (idle) {
+                    forget(key);
+                }
+                return idle;
+            });
+        }
+    }
+
+    /**
+     * A key let go: the passes that keep it make or find another when next drawn, and its storage goes, and so does
+     * what it names. A pass outlives its key wherever it is held: a scratch list of the last section drawn, a renderer
+     * not drawn since. Holding the mesh's buffers there kept a discarded body's from being collected.
+     */
+    private static void forget(GroupKey key) {
+        key.held = false;
+        key.group = null;
+        key.openedIn = -1;
+        key.mesh = null;
+        key.material = null;
+    }
+
+    /**
+     * Ends the frame: the upload buffer shrinks to what the flushes have needed lately ({@link ScratchCapacity}), and
+     * goes once nothing is batched. After the level's flush.
+     */
+    public static void endFrame() {
         if (UPLOAD_ROOM.endFrame()) {
             freeUploadBuffer();
             if (UPLOAD_ROOM.capacity() == 0) {
@@ -694,8 +931,9 @@ public final class InstanceBatcher {
     public static void releaseAll() {
         RenderSystem.assertOnRenderThread();
         releaseGroups();
-        GROUP_POOL.clear();
-        GROUP_ROOM.reset();
+        drawnBefore.clear();
+        KEYS.values().forEach(InstanceBatcher::forget);
+        KEYS.clear();
         UPLOAD_ROOM.reset();
         freeUploadBuffer();
         freeInstanceBuffer();
@@ -717,6 +955,7 @@ public final class InstanceBatcher {
         RenderSystem.setupShaderLights(shader);
         material.upload(shader);
         shader.apply();
+        strideSet = -1;
         LatePass.afterApply(material);
         bindInstanceData(shader);
     }
@@ -726,16 +965,19 @@ public final class InstanceBatcher {
         material.applyState();
         material.upload(shader);
         shader.apply();
+        strideSet = -1;
         LatePass.afterApply(material);
     }
 
     private static void drawGroup(Group group) {
         GroupKey key = group.key;
         MeshRenderData mesh = key.mesh();
-        // every group, not when they change: each apply() uploads every uniform the program declares, these two back
-        // at their declared defaults
-        if (strideLocation >= 0) {
-            GL20.glUniform1i(strideLocation, HEADER_TEXELS + group.paletteTexels);
+        // the stride when it changes, and after every apply(), which uploads every uniform the program declares and so
+        // puts these two back at their declared defaults
+        int stride = HEADER_TEXELS + group.paletteTexels;
+        if (strideLocation >= 0 && stride != strideSet) {
+            GL20.glUniform1i(strideLocation, stride);
+            strideSet = stride;
         }
         if (baseLocation >= 0) {
             GL20.glUniform1i(baseLocation, group.base);
@@ -748,7 +990,7 @@ public final class InstanceBatcher {
             borrowed = StorageBindings.at(POOL_BINDING);
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
-        mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+        mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
         if (fromPool) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);
         }
