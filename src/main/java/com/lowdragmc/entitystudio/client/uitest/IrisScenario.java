@@ -718,20 +718,51 @@ public class IrisScenario implements UIScenario {
      * The pair batched against the pair drawn one by one, over the lower half of the frame (the clouds above move
      * between the two). The same program draws the same vertices either way; what may differ is an edge pixel or two
      * where the two ways round the positions differently, and a pack's temporal filter.
+     *
+     * <p>Counted only where a pixel and its eight neighbours all differ: a temporal filter's jitter is a line one pixel
+     * wide along every edge and specks over the ground, 965–1329 pixels under photon with the two frames alike
+     * everywhere else, while a mesh posed or indexed from the other's is a patch thousands of pixels across, of which
+     * this takes off only the rim.
      */
     private static boolean batchedMatchesOneByOne(TestContext ctx) {
         int[] batched = ctx.get(WITH_SUBJECT);
         int[] oneByOne = ctx.get(ONE_BY_ONE);
         int width = Minecraft.getInstance().getMainRenderTarget().width;
-        int from = (batched.length / width / 2) * width;
+        int rows = Math.min(batched.length, oneByOne.length) / width;
+        int top = rows / 2;
+        boolean[] differs = new boolean[(rows - top) * width];
         int differing = 0;
-        for (int i = from; i < Math.min(batched.length, oneByOne.length); i++) {
-            if (differsBeyond(batched[i], oneByOne[i], PIXEL_TOLERANCE)) {
-                differing++;
+        for (int y = top; y < rows; y++) {
+            for (int x = 0; x < width; x++) {
+                int i = y * width + x;
+                if (differsBeyond(batched[i], oneByOne[i], PIXEL_TOLERANCE)) {
+                    differs[(y - top) * width + x] = true;
+                    differing++;
+                }
             }
         }
-        ctx.log("pixels differing batched vs one by one = " + differing + " (needs < " + PAIR_MATCH_PIXELS + ")");
-        return differing < PAIR_MATCH_PIXELS;
+        int solid = 0;
+        for (int y = 1; y < rows - top - 1; y++) {
+            for (int x = 1; x < width - 1; x++) {
+                if (differsAround(differs, width, x, y)) {
+                    solid++;
+                }
+            }
+        }
+        ctx.log("pixels differing batched vs one by one = " + differing + ", " + solid
+                + " of them with every neighbour differing too (needs < " + PAIR_MATCH_PIXELS + ")");
+        return solid < PAIR_MATCH_PIXELS;
+    }
+
+    private static boolean differsAround(boolean[] differs, int width, int x, int y) {
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                if (!differs[(y + dy) * width + x + dx]) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static final String ONE_BY_ONE = "iris_one_by_one";

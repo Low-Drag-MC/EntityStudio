@@ -54,12 +54,30 @@ maxShadowRenderDistance=32
 disableUpdateMessage=true
 EOF
 
+    # A pack's own options, for what a pack draws over the frame by itself and a scenario's before / after pixels
+    # would read as ours. iterationT writes its name across the middle of the screen for its first twenty seconds or
+    # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares. Read by
+    # Iris from <pack>.txt beside the pack; written only when the user has none, and taken away after the run.
+    options=""
+    case "$name" in
+        iterationT*) options="TITLE=false" ;;
+    esac
+    options_file="$PACKS_DIR/$name.txt"
+    wrote_options=0
+    if [ -n "$options" ] && [ ! -e "$options_file" ]; then
+        printf '%s\n' "$options" > "$options_file"
+        wrote_options=1
+    fi
+
     echo "=== $name"
     log="$OUT/${name%.zip}.log"
     # a pack whose client dies before the report is written must not be credited the last pack's
     rm -rf build/ldlib2-uitest
     ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestHeadless -PldTestWindow=1920x1080 \
         --console=plain > "$log" 2>&1
+    if [ "$wrote_options" -eq 1 ]; then
+        rm -f "$options_file"
+    fi
 
     # what the pack's entity program actually declared, which is the line that explains a failure
     attributes="$(grep -o 'declares [0-9]* attribute(s): .*' "$log" | tail -1)"
