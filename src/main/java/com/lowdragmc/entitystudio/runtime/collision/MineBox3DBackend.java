@@ -375,13 +375,16 @@ public final class MineBox3DBackend implements CollisionBackend {
 
         @Nullable
         @Override
-        public Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+        public Solid addSolid(
+                EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored, boolean still) {
             Geometry geometry = usable() ? geometry(shape) : null;
             if (geometry == null) {
                 return null;
             }
-            com.lowdragmc.minebox3d.physics.Body body =
-                    world.createBody(new BodyDef().type(BodyType.KINEMATIC).name("es:solid_collider"));
+            com.lowdragmc.minebox3d.physics.Body body = world.createBody(
+                    still
+                            ? new BodyDef().type(BodyType.STATIC).name("es:static_collider")
+                            : new BodyDef().type(BodyType.KINEMATIC).name("es:solid_collider"));
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
             LevelBodies.setIgnoredEntity(body, ignored);
@@ -391,7 +394,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             // what the level's bridge asks of a body that ignores an entity
             def.enableCustomFiltering = true;
             body.createShape(def, geometry);
-            SolidBody handle = new SolidBody(this, body);
+            SolidBody handle = new SolidBody(this, body, still);
             solids.add(handle);
             return handle;
         }
@@ -473,16 +476,18 @@ public final class MineBox3DBackend implements CollisionBackend {
     }
 
     /**
-     * A collider's solid shape: kinematic, driven to its object each tick.
+     * A collider's solid shape: kinematic, driven to its object each tick; or static, put where its object is.
      *
      * <p>Driven by velocity, which Box3D keeps: a tick its collider did not drive it — its entity out of the ticking
      * range, untracked, its component not ticking — it would carry on at the last one's for good, through blocks and
-     * whatever it pushes. So before each tick's steps one not driven is stopped where it is.
+     * whatever it pushes. So before each tick's steps one not driven is stopped where it is. A static one has no
+     * velocity to keep.
      */
     private static final class SolidBody implements Solid {
 
         private final QueryWorld owner;
         private final com.lowdragmc.minebox3d.physics.Body body;
+        private final boolean still;
         private final Quaternionf turn = new Quaternionf();
         private boolean enabled = true;
         private boolean destroyed;
@@ -490,24 +495,32 @@ public final class MineBox3DBackend implements CollisionBackend {
         private boolean driven;
         /** Has a velocity a step would carry it on with */
         private boolean moving;
+        /** What its shapes were last told; null before they were */
+        @Nullable
+        private CanBeCharacterBase stepUpOn;
 
-        SolidBody(QueryWorld owner, com.lowdragmc.minebox3d.physics.Body body) {
+        SolidBody(QueryWorld owner, com.lowdragmc.minebox3d.physics.Body body, boolean still) {
             this.owner = owner;
             this.body = body;
+            this.still = still;
         }
 
         @Override
         public void teleport(double x, double y, double z, Quaternionf rotation) {
             if (!destroyed && body.isValid()) {
                 body.setTransform(x, y, z, unit(rotation, turn), false);
-                stop();
+                if (!still) {
+                    stop();
+                }
                 driven = true;
             }
         }
 
         @Override
         public void moveTo(double x, double y, double z, Quaternionf rotation, float seconds) {
-            if (!destroyed && body.isValid()) {
+            if (still) {
+                teleport(x, y, z, rotation);
+            } else if (!destroyed && body.isValid()) {
                 body.setTargetTransform(x, y, z, unit(rotation, turn), seconds);
                 driven = true;
                 moving = true;
@@ -521,7 +534,9 @@ public final class MineBox3DBackend implements CollisionBackend {
 
         @Override
         public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
-            if (!destroyed && body.isValid()) {
+            // asked every tick; the shapes are walked through the native side
+            if (stepUpOn != this.stepUpOn && !destroyed && body.isValid()) {
+                this.stepUpOn = stepUpOn;
                 for (Shape shape : body.shapes()) {
                     EntityCollisions.setStepUpOn(shape, stepUpOn.stepUpOn());
                 }

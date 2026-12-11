@@ -273,11 +273,12 @@ public final class CollisionWorld {
      * no backend, the wrong thread. Closed with the world.
      */
     @Nullable
-    public CollisionBackend.Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+    public CollisionBackend.Solid addSolid(
+            EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored, boolean still) {
         if (closed || !holds || !onOurThread("placing a solid collider")) {
             return null;
         }
-        return world.addSolid(shape, categoryBits, maskBits, ignored);
+        return world.addSolid(shape, categoryBits, maskBits, ignored, still);
     }
 
     /** Whether {@link #add} can make a volume that is not dead — false once closed, or with no backend. */

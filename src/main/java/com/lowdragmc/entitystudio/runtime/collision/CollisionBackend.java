@@ -59,9 +59,11 @@ public interface CollisionBackend {
          * @param categoryBits what it is, as the physics has it ({@link PhysicsCategories})
          * @param maskBits     what it bumps into
          * @param ignored      the entity it never meets — the one carrying it
+         * @param still        a static body rather than a kinematic one: never driven, put wherever it is moved
          */
         @Nullable
-        default Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
+        default Solid addSolid(
+                EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored, boolean still) {
             return null;
         }
 
@@ -153,15 +155,19 @@ public interface CollisionBackend {
 
     /**
      * A collider's solid shape — physics on and no rigid body over it (doc 56 §21.7 #3): a kinematic body
-     * following its object. What it blocks bumps into it and is pushed, an entity it blocks walks into it as a wall, and
-     * nothing moves it. No query finds it: the collider's queries are its volume's.
+     * following its object, or a static one for a collider that says it never moves. What it blocks bumps into it and
+     * is pushed, an entity it blocks walks into it as a wall, and nothing moves it. No query finds it: the collider's
+     * queries are its volume's.
      */
     interface Solid extends AutoCloseable {
 
-        /** There at once: its first place, or one too far to sweep to. */
+        /** There at once: its first place, one too far to sweep to, or anywhere a static one is moved to. */
         void teleport(double x, double y, double z, Quaternionf rotation);
 
-        /** There by the end of the coming step of {@code seconds}, pushing what it meets on the way. */
+        /**
+         * There by the end of the coming step of {@code seconds}, pushing what it meets on the way. A static one is put
+         * there at once.
+         */
         void moveTo(double x, double y, double z, Quaternionf rotation, float seconds);
 
         void setEnabled(boolean enabled);

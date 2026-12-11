@@ -227,9 +227,14 @@ final class ColliderGeneratorView extends ToolView {
     /** One mesh to fit: whose, which, its triangles copied off, and how many blocks a unit of it is. */
     private record Job(ESObject object, AssetRef mesh, CollisionMesh triangles, double scale, boolean moving) {}
 
-    /** What one mesh became. */
+    /** What one mesh became; {@code moving} as its job was. */
     private record Item(
-            ESObject object, AssetRef mesh, CollisionMesh triangles, double scale, CollisionGenerator.Result result) {}
+            ESObject object,
+            AssetRef mesh,
+            CollisionMesh triangles,
+            double scale,
+            boolean moving,
+            CollisionGenerator.Result result) {}
 
     /**
      * A run's result: the target, what each mesh became, and the choices it was made with — the ones the button
@@ -295,7 +300,7 @@ final class ColliderGeneratorView extends ToolView {
                     TriangleSoup soup = TriangleSoup.of(job.triangles.positions(), job.triangles.indices());
                     CollisionGenerator.Result result = CollisionGenerator.generate(
                             soup, choices.options(job.scale, job.moving), () -> runs.get() != run);
-                    items.add(new Item(job.object, job.mesh, job.triangles, job.scale, result));
+                    items.add(new Item(job.object, job.mesh, job.triangles, job.scale, job.moving, result));
                 }
             } catch (RuntimeException | StackOverflowError e) {
                 EntityStudio.LOGGER.error("[es] the collider generator could not fit a mesh", e);
@@ -485,7 +490,8 @@ final class ColliderGeneratorView extends ToolView {
                 // the outline's triangles are not the collider's to keep: it reads its own from the mesh asset
                 each.shape.collisionMesh = null;
             }
-            objects.add(new GeneratedColliders.ObjectColliders(item.object, placed));
+            // what no rigid body moves is scenery: static, free while it stands still
+            objects.add(new GeneratedColliders.ObjectColliders(item.object, placed, !item.moving));
         }
         GeneratedColliders edit = new GeneratedColliders(
                 objects, written.choices.replace(), written.choices.rigidBody() ? written.target : null, () -> {

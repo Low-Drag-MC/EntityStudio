@@ -9,12 +9,17 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.CastResult;
+import com.lowdragmc.minebox3d.physics.QueryFilter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
@@ -27,6 +32,8 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -38,7 +45,12 @@ import org.joml.Vector3f;
 @GameTestHolder(EntityStudio.MODID)
 public final class MeshColliderGameTest {
 
+    /**
+     * Each test that builds in the level has a batch of its own: the template is one block and a batch's tests stand six
+     * apart, so a neighbour's tables, pigs and ragdolls at x = 7 stood on this one's at x = 1.
+     */
     private static final String BATCH = "es_mesh_collider";
+
     private static final double FLOOR = 2;
     private static final float TOP = 1.2f;
 
@@ -110,12 +122,14 @@ public final class MeshColliderGameTest {
         collider.shape().convexTriangles = hull.convexTriangles;
     }
 
-    private static ColliderComponent table(GameTestHelper helper, int x, Consumer<ColliderComponent> shape) {
+    private static ColliderComponent table(
+            GameTestHelper helper, int x, boolean still, Consumer<ColliderComponent> shape) {
         Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(x, 2, 3));
         return ColliderGameTest.mounted(helper, pig, c -> {
             shape.accept(c);
             c.offset().set(0f, TOP, 0f);
             c.setProfile(CollisionProfiles.BLOCK_ALL);
+            c.setStatic(still);
         });
     }
 
@@ -133,9 +147,20 @@ public final class MeshColliderGameTest {
      * A mesh table top and a hull one, each a Block All collider with no rigid body over it, hold up the ragdoll
      * dropped on them; a mesh naming triangles nobody has stands nowhere, and its ragdoll falls to the floor.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @GameTest(template = "empty", batch = BATCH + "_hold", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aMeshAndAHullAreSolidsThatHoldUpARagdoll(GameTestHelper helper) {
+        holdUpARagdoll(helper, false);
+    }
+
+    /** The same, static: a static body holds a ragdoll up as a kinematic one does. */
+    @GameTest(template = "empty", batch = BATCH + "_hold_static", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aStaticMeshAndHullHoldUpARagdoll(GameTestHelper helper) {
+        holdUpARagdoll(helper, true);
+    }
+
+    private static void holdUpARagdoll(GameTestHelper helper, boolean still) {
         if (!CollisionWorld.isAvailable()) {
             helper.fail("no collision world: MineBox3D did not load");
             return;
@@ -146,9 +171,9 @@ public final class MeshColliderGameTest {
             helper.fail("no level physics: MineBox3D did not load");
             return;
         }
-        ColliderComponent mesh = table(helper, 1, c -> meshShape(c, SLAB));
-        ColliderComponent hull = table(helper, 4, c -> hullShape(c, hullBox(1.2f, 0.1f, 1.2f)));
-        ColliderComponent missing = table(helper, 7, c -> meshShape(c, "estest:mesh_collider_nobody_has"));
+        ColliderComponent mesh = table(helper, 1, still, c -> meshShape(c, SLAB));
+        ColliderComponent hull = table(helper, 4, still, c -> hullShape(c, hullBox(1.2f, 0.1f, 1.2f)));
+        ColliderComponent missing = table(helper, 7, still, c -> meshShape(c, "estest:mesh_collider_nobody_has"));
         PoseSourcePhysicsGameTest.Rig onMesh = lyingOver(helper, scene, 1);
         PoseSourcePhysicsGameTest.Rig onHull = lyingOver(helper, scene, 4);
         PoseSourcePhysicsGameTest.Rig through = lyingOver(helper, scene, 7);
@@ -185,7 +210,7 @@ public final class MeshColliderGameTest {
     }
 
     /** A wall of triangles and one hull are walls to another entity's move, and both are found by a trace. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @GameTest(template = "empty", batch = BATCH + "_walls", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aMeshWallAndAHullWallStopAnotherEntityAndAreTraced(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -229,7 +254,7 @@ public final class MeshColliderGameTest {
      * An open sheet stops an entity walking at its front and lets one walking at its back through — the triangles are
      * one sided; set two-sided, it stops both.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @GameTest(template = "empty", batch = BATCH + "_sheet_walls", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aSheetStopsFromItsFrontAndTwoSidedFromBoth(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -280,9 +305,20 @@ public final class MeshColliderGameTest {
      * What a ragdoll lands on: a sheet facing up holds it, one facing down lets it through — a body meets the front of
      * a triangle only — and the same facing down but two-sided holds it.
      */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @GameTest(template = "empty", batch = BATCH + "_sheet_land", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aRagdollLandsOnASheetsFrontOnlyUnlessItIsTwoSided(GameTestHelper helper) {
+        landOnASheet(helper, false);
+    }
+
+    /** The same, static. */
+    @GameTest(template = "empty", batch = BATCH + "_sheet_land_static", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollLandsOnAStaticSheetsFrontOnlyUnlessItIsTwoSided(GameTestHelper helper) {
+        landOnASheet(helper, true);
+    }
+
+    private static void landOnASheet(GameTestHelper helper, boolean still) {
         if (!CollisionWorld.isAvailable()) {
             helper.fail("no collision world: MineBox3D did not load");
             return;
@@ -294,15 +330,15 @@ public final class MeshColliderGameTest {
             return;
         }
         // the sheet faces +Z; turned about X it faces up (-90) or down (90)
-        ColliderComponent up = table(helper, 1, c -> {
+        ColliderComponent up = table(helper, 1, still, c -> {
             meshShape(c, SHEET);
             c.rotationDegrees().set(-90f, 0f, 0f);
         });
-        ColliderComponent down = table(helper, 4, c -> {
+        ColliderComponent down = table(helper, 4, still, c -> {
             meshShape(c, SHEET);
             c.rotationDegrees().set(90f, 0f, 0f);
         });
-        ColliderComponent downBoth = table(helper, 7, c -> {
+        ColliderComponent downBoth = table(helper, 7, still, c -> {
             meshShape(c, SHEET);
             c.shape().meshTwoSided = true;
             c.rotationDegrees().set(90f, 0f, 0f);
@@ -330,6 +366,70 @@ public final class MeshColliderGameTest {
             }
             helper.succeed();
         });
+    }
+
+    /**
+     * A static collider's solid is a static body where its object is, a moving one's a kinematic one; its object
+     * moved, the static one is put where it went and nothing is left where it stood.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_static_moved", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aStaticColliderIsAStaticBodyPutWhereItsObjectGoes(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        LevelPhysics physics = LevelPhysics.of(helper.getLevel());
+        if (physics == null) {
+            helper.fail("no level physics: MineBox3D did not load");
+            return;
+        }
+        Pig owner = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 3));
+        ColliderComponent still = ColliderGameTest.mounted(helper, owner, c -> {
+            hullShape(c, hullBox(1.2f, 0.1f, 1.2f));
+            c.offset().set(0f, TOP, 0f);
+            c.setProfile(CollisionProfiles.BLOCK_ALL);
+            c.setStatic(true);
+        });
+        ColliderComponent moving = table(helper, 7, false, c -> hullShape(c, hullBox(1.2f, 0.1f, 1.2f)));
+        long category = PhysicsCategories.category(still.objectType());
+        Vec3[] first = new Vec3[1];
+        helper.runAfterDelay(3, () -> {
+            first[0] = still.worldPositionAbsolute();
+            assertTrue(helper, "both are in the physics", still.hasSolid() && moving.hasSolid());
+            BodyType stillType = bodyTypeAt(physics, first[0], category);
+            BodyType movingType = bodyTypeAt(physics, moving.worldPositionAbsolute(), category);
+            assertTrue(
+                    helper,
+                    "the static one is a static body, the other kinematic: " + stillType + " " + movingType,
+                    stillType == BodyType.STATIC && movingType == BodyType.KINEMATIC);
+            owner.moveTo(owner.getX() + 3, owner.getY(), owner.getZ());
+        });
+        helper.runAfterDelay(6, () -> {
+            Vec3 now = still.worldPositionAbsolute();
+            assertTrue(
+                    helper,
+                    "its object moved 3 along: " + now.subtract(first[0]),
+                    Math.abs(now.x - first[0].x - 3) < 1e-3);
+            Vector3d at = still.solidPosition(new Vector3d());
+            assertTrue(helper, "its solid was put there: " + at + " " + now, at.distance(now.x, now.y, now.z) < 1e-3);
+            assertTrue(helper, "found there", bodyTypeAt(physics, now, category) == BodyType.STATIC);
+            assertTrue(helper, "and gone from where it stood", bodyTypeAt(physics, first[0], category) == null);
+            helper.succeed();
+        });
+    }
+
+    /** The type of the body a ray down through {@code middle} meets first in {@code category}; null for none. */
+    @Nullable
+    private static BodyType bodyTypeAt(LevelPhysics physics, Vec3 middle, long category) {
+        CastResult hit = new CastResult();
+        return physics.world()
+                                .castRayClosest(
+                                        middle.x, middle.y + 1, middle.z, 0, -2, 0, QueryFilter.only(category), hit)
+                        && hit.body() != null
+                ? hit.body().type()
+                : null;
     }
 
     /**
