@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
@@ -18,6 +19,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.mojang.blaze3d.pipeline.RenderTarget;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,11 +27,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
 
 /**
  * <b>Geometry with no skeleton, drawn properly.</b>
@@ -64,6 +71,7 @@ public class StaticMeshScenario implements UIScenario {
     private static final String SORTED_FROM = "sorted_from";
 
     private static final String BOX_ALONE = "box_alone";
+    private static final String BOX_DEPTH = "box_depth";
     private static final String WITH_BLUE = "with_blue";
 
     /** The blue box's top seen from six blocks is tens of thousands of pixels; a stray edge is not. */
@@ -417,7 +425,24 @@ public class StaticMeshScenario implements UIScenario {
                 .settleMs(400);
         // straight down from above the pane: eye height is 1.62
         EsUiTest.frameSubject(s, 0, 8 - 1.62, 0, 0f, 90f);
-        s.settleMs(600)
+        // The pane is an opaque shader its material makes blend, and such a pass writes no depth (DrawMaterial
+        // #depthWrite): written, it stood in for the box in everything reading depth after it — the water behind it, a
+        // deferred light. Read mid-frame, once the level's entities are drawn: by the end of the frame the hand and the
+        // GUI have cleared it.
+        float[] depthAtMiddle = {Float.NaN};
+        Consumer<RenderLevelStageEvent> depthProbe = event -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
+                depthAtMiddle[0] = depthAtMiddle();
+            }
+        };
+        s.teardown("stop reading the depth", ctx -> {
+            NeoForge.EVENT_BUS.unregister(depthProbe);
+            DrawMaterial.writeDepthForMasks(false);
+        });
+        s.step(
+                        "read the depth mid-frame",
+                        ctx -> NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, depthProbe))
+                .settleMs(600)
                 .step("hide the pane", ctx -> ctx.require("found the pane", setVisible(ctx, "Pane", false)))
                 .step("read the box alone", ctx -> ctx.put(BOX_ALONE, WorldUIPixels.pixelAt(0.5, 0.5)))
                 .check("the camera is on the red box", ctx -> {
@@ -425,10 +450,31 @@ public class StaticMeshScenario implements UIScenario {
                     ctx.log("box alone = " + Arrays.toString(box));
                     return box[0] > box[1] + 40 && box[0] > box[2] + 40;
                 })
+                .step("keep the box's depth", ctx -> ctx.put(BOX_DEPTH, depthAtMiddle[0]))
+                .check("something nearer than the far plane is there", ctx -> {
+                    float box = ctx.get(BOX_DEPTH);
+                    ctx.log("depth at the middle, the box alone = " + box);
+                    return box > 0f && box < 1f;
+                })
                 .settleMs(600)
                 .step("show the pane", ctx -> ctx.require("found the pane", setVisible(ctx, "Pane", true)))
                 .check("the box shows through the pane, and the pane over it", StaticMeshScenario::boxThroughPane)
-                .screenshot("90_glass_over_box");
+                .screenshot("90_glass_over_box")
+                .check("the see-through pane left the box's depth as it was", ctx -> {
+                    float box = ctx.get(BOX_DEPTH);
+                    ctx.log("with the pane = " + depthAtMiddle[0] + ", the box alone = " + box);
+                    return Math.abs(depthAtMiddle[0] - box) < 1e-6f;
+                })
+                // what proves the probe could have seen it: the same pane made to write, as an editor's picking does
+                .settleMs(300)
+                .step("make every pass write depth", ctx -> DrawMaterial.writeDepthForMasks(true))
+                .check("written, the pane's depth is nearer than the box's", ctx -> {
+                    float box = ctx.get(BOX_DEPTH);
+                    ctx.log("the pane written = " + depthAtMiddle[0] + ", the box alone = " + box);
+                    return depthAtMiddle[0] < box - 1e-5f;
+                })
+                .step("and back", ctx -> DrawMaterial.writeDepthForMasks(false))
+                .step("stop reading the depth", ctx -> NeoForge.EVENT_BUS.unregister(depthProbe));
 
         // the blue box beside them, in a group of its own after or before the red box's: drawn with the red box's
         // texture, what it adds to the picture would be red
@@ -470,6 +516,17 @@ public class StaticMeshScenario implements UIScenario {
             }
         });
         return found[0] > 0;
+    }
+
+    /** The level's depth at the middle of the frame, read from the main target while the level is being drawn. */
+    private static float depthAtMiddle() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        int bound = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+        float[] depth = new float[1];
+        GL11.glReadPixels(main.width / 2, main.height / 2, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, depth);
+        GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, bound);
+        return depth[0];
     }
 
     private static boolean boxThroughPane(TestContext ctx) {

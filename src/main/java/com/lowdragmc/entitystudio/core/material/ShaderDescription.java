@@ -20,7 +20,10 @@ import org.jetbrains.annotations.Nullable;
  * two-sidedness and the cutoff are {@link #defaults()}: a material may override them, as Unreal's
  * {@code FMaterialInstanceBasePropertyOverrides} lets an instance. The depth test and depth write
  * belong to the shader alone — a material that could turn off depth testing would be a material that
- * draws a character through a wall — and so does which parameter is the per-draw tint.
+ * draws a character through a wall — and so does which parameter is the per-draw tint. The one thing
+ * a blend mode takes with it: a material that turns blending on over a shader that does not blend
+ * writes no depth, whatever {@link #depthWrite()} says, save under a shader pack
+ * ({@code DrawMaterial.depthWrite}).
  */
 public final class ShaderDescription {
 
@@ -109,7 +112,11 @@ public final class ShaderDescription {
         return depthTest;
     }
 
-    /** Whether a draw writes depth. Off for a pass that only adds light on top — a glint. */
+    /**
+     * Whether a draw writes depth. Off for a pass that only adds light on top — a glint. A material that turns
+     * blending on over a shader that does not blend writes none even so, save under a shader pack: see the class
+     * comment.
+     */
     public boolean depthWrite() {
         return depthWrite;
     }

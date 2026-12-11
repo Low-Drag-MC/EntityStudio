@@ -38,7 +38,8 @@ import org.lwjgl.opengl.GL30;
  *       particles and the last of vanilla's translucent sheets are drawn over it as over any opaque surface — drawn
  *       after them, the depth water, stained glass and vanilla's translucent particles write would hide it where they
  *       stand in front of it (doc 77 §8.7); the rest after the particles, reading all of it. What blends and writes
- *       depth while the entities are drawn — a translucent pass of ours, a slime's outer layer — still hides one
+ *       depth while the entities are drawn — a slime's outer layer, a pass of ours whose shader was made to blend
+ *       and write depth (any other that blends writes none, {@link DrawMaterial#depthWrite()}) — still hides one
  *       behind it, as it hides anything drawn after it.
  * </ul>
  *

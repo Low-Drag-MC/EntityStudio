@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -141,6 +142,7 @@ public final class DrawMaterial {
     // the program's answers, asked per section per frame, held here rather than a load further away
     private final boolean ownUnderPack;
     private final boolean samplesScene;
+    private final boolean depthWrite;
 
     /** The group this pass last joined in a batch, kept so a pass kept between frames does not make its key again. */
     @Nullable
@@ -212,6 +214,8 @@ public final class DrawMaterial {
         this.batchKey = new BatchKey(this);
         this.ownUnderPack = program.pack() == ShaderProgram.PackProgram.OWN;
         this.samplesScene = program.samplesScene();
+        this.depthWrite =
+                shader.depthWrite() && (!blends() || blends(shader.defaults().blend()));
     }
 
     /**
@@ -342,8 +346,19 @@ public final class DrawMaterial {
         return samplesScene;
     }
 
+    /**
+     * Whether a draw writes depth: the shader's say, but none where a material turns blending on over a shader that
+     * does not blend. A see-through surface that wrote depth would stand in for what is behind it in everything that reads the
+     * depth buffer afterwards — the lights a deferred pass adds, a later see-through surface's test — so a headlight
+     * seen through a windscreen lit the glass rather than the road. Unreal's translucent never writes scene depth
+     * either. A shader made to blend that still writes depth was made so and keeps it.
+     *
+     * <p>Not under a shader pack: there the shader's say holds ({@link #applyState()}), as vanilla's translucent
+     * entities write depth. Seven packs of twenty-two read a pixel with no depth as sky and paint over it, and the
+     * see-through prop vanished whole (doc 77 §8.15).
+     */
     public boolean depthWrite() {
-        return shader.depthWrite();
+        return depthWrite;
     }
 
     public ShaderDescription.DepthTest depthTest() {
@@ -357,7 +372,11 @@ public final class DrawMaterial {
 
     /** Whether this material blends with what is behind it: what a batcher and a pack program choose by. */
     public boolean blends() {
-        return blend == BlendMode.TRANSLUCENT || blend == BlendMode.ADDITIVE;
+        return blends(blend);
+    }
+
+    private static boolean blends(BlendMode mode) {
+        return mode == BlendMode.TRANSLUCENT || mode == BlendMode.ADDITIVE;
     }
 
     /** What may share an instanced draw with this: everything but the per-instance tint. */
@@ -400,7 +419,10 @@ public final class DrawMaterial {
      *
      * <p>The depth state is the shader's, never the material's: a material that could turn off depth testing could
      * draw a character through a wall. Unreal draws the same line: {@code FMaterialInstanceBasePropertyOverrides}
-     * covers blend mode, two-sidedness, the mask clip value and some shading options, but nothing about depth.
+     * covers blend mode, two-sidedness, the mask clip value and some shading options, but nothing about depth. What
+     * the blend mode it does override takes with it is the depth write ({@link #depthWrite()}), as in Unreal, where
+     * an instance made translucent draws in the translucent pass and writes no depth. Under a shader pack, its shadow
+     * map included, it is the shader's again, as {@link #depthWrite()} says why.
      */
     public void applyState() {
         if (twoSided) {
@@ -430,7 +452,7 @@ public final class DrawMaterial {
                     case EQUAL -> GL11.GL_EQUAL;
                     case ALWAYS -> GL11.GL_ALWAYS;
                 });
-        RenderSystem.depthMask(depthWrite() || depthForMasks);
+        RenderSystem.depthMask(depthWrite || depthForMasks || shader.depthWrite() && IrisCompat.isUsingShaderPack());
         program.setup();
     }
 
