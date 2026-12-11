@@ -274,14 +274,51 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            MovementComponent found =
-                    trees[i].root().getComponentInChildren(MovementComponent.class, ESComponent::isActive);
-            if (found != null) {
-                return found;
+            for (MovementComponent mover : drivingParts(trees, i).movers) {
+                if (mover.isActive()) {
+                    return mover;
+                }
             }
         }
         return null;
     }
+
+    /**
+     * Each tree's movers and controllers in document order — the order a walk finds them in — collected again when the
+     * tree's shape changes. Whether one is running is asked each time, as the walk asked it.
+     *
+     * <p>Not a walk per ask: every collider asks where its host faces, which asks for the driving mover, twice a tick
+     * each, and on a level-sized prop with thousands of colliders and no mover that was thousands of walks of
+     * thousands of objects — a second a tick.
+     */
+    private DrivingParts drivingParts(PrefabInstance[] trees, int index) {
+        DrivingCache cache = driving;
+        if (cache.trees != trees) {
+            cache = new DrivingCache(trees, new DrivingParts[trees.length]);
+            driving = cache;
+        }
+        ESObject root = trees[index].root();
+        DrivingParts parts = cache.parts[index];
+        if (parts == null || parts.root != root || parts.epoch != root.structureEpoch()) {
+            parts = new DrivingParts(
+                    root,
+                    root.structureEpoch(),
+                    root.getComponentsInChildren(MovementComponent.class, new ArrayList<>())
+                            .toArray(new MovementComponent[0]),
+                    root.getComponentsInChildren(ControllerComponent.class, new ArrayList<>())
+                            .toArray(new ControllerComponent[0]));
+            cache.parts[index] = parts;
+        }
+        return parts;
+    }
+
+    /** The trees it was made for, and what each holds; one object, so a reader on another thread sees both or neither. */
+    private record DrivingCache(PrefabInstance[] trees, DrivingParts[] parts) {}
+
+    private record DrivingParts(
+            ESObject root, int epoch, MovementComponent[] movers, ControllerComponent[] controllers) {}
+
+    private DrivingCache driving = new DrivingCache(NO_TREES, new DrivingParts[0]);
 
     /**
      * The controller steering this entity, or null — Unreal's {@code APawn::GetController}, from the mount flags as
@@ -302,9 +339,10 @@ public final class ESEntityRuntime {
             if (mount == null || !mount.controls()) {
                 continue;
             }
-            var found = trees[i].root().getComponentInChildren(ControllerComponent.class, ESComponent::isActive);
-            if (found != null) {
-                return found;
+            for (ControllerComponent controller : drivingParts(trees, i).controllers) {
+                if (controller.isActive()) {
+                    return controller;
+                }
             }
         }
         return null;

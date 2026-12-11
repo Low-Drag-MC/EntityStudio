@@ -1520,6 +1520,7 @@ public class ColliderComponent extends ESComponent {
         writeTransform();
         placeSolid(level);
         drawnThisFrame = false; // a frame that does not work it out again draws where the tick put it
+        drawnWanted = false;
         syncPart(level);
         updateOverlaps();
     }
@@ -1601,10 +1602,22 @@ public class ColliderComponent extends ESComponent {
             solidMask = mask;
             want.scaled(1f, solidShape);
         }
-        solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
         double x = solidOrigin.x + solidPosition.x;
         double y = solidOrigin.y + solidPosition.y;
         double z = solidOrigin.z + solidPosition.z;
+        if (!solidTeleported
+                && x == solidAt.x
+                && y == solidAt.y
+                && z == solidAt.z
+                && solidTurn.equals(solidAtTurn)
+                && canCharacterStepUpOn == solidStepUpOn) {
+            // where it was last sent, switched on and told so: nothing new to say. Not driven, its last move's speed is
+            // taken off after the step and it is left to sleep. A level's thousands of still solids, each told to stay
+            // every tick, were most of what they cost
+            return;
+        }
+        solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
+        solidStepUpOn = canCharacterStepUpOn;
         if (solidTeleported || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
             solid.teleport(x, y, z, solidTurn);
         } else {
@@ -1613,7 +1626,14 @@ public class ColliderComponent extends ESComponent {
         solidTeleported = false;
         solid.setEnabled(true);
         solidAt.set(x, y, z);
+        solidAtTurn.set(solidTurn);
     }
+
+    /** How the solid was last turned, beside {@link #solidAt}. */
+    private final transient Quaternionf solidAtTurn = new Quaternionf();
+    /** What the solid was last told about being stepped up on; null before it was. */
+    @Nullable
+    private transient CanBeCharacterBase solidStepUpOn;
 
     /** The object was teleported since the solid was last placed: it is put there next, not driven there. */
     private transient boolean solidTeleported;
@@ -1978,6 +1998,18 @@ public class ColliderComponent extends ESComponent {
      */
     @Override
     public void updateFrame(float deltaSeconds) {
+        // worked out when first asked this frame, not here: only an outline asks, and a level-sized prop's thousands of
+        // volumes worked out every frame were a third of the frame with nothing drawn
+        drawnThisFrame = false;
+        drawnWanted = true;
+    }
+
+    /** This frame's place, worked out if this frame has not yet — see {@link #updateFrame}. */
+    private void workOutDrawn() {
+        if (!drawnWanted) {
+            return;
+        }
+        drawnWanted = false;
         // switched on is enough, in the world or not: a volume the tick could not place is still drawn where it is,
         // never where the last placement left it, which froze a blade's outline in the air at the end of every swing.
         // Switched off is never drawn, so it is never worked out
@@ -1993,6 +2025,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     private transient boolean drawnThisFrame;
+    /** A frame has begun whose place has not been worked out yet. */
+    private transient boolean drawnWanted;
+
     private final transient Vector3d drawnOrigin = new Vector3d();
     private final transient Vector3f drawnPosition = new Vector3f();
     private final transient Quaternionf drawnOrientation = new Quaternionf();
@@ -2002,6 +2037,7 @@ public class ColliderComponent extends ESComponent {
      * Neither, and the only place left is the last placement — somewhere the volume was, not where it is.
      */
     public boolean hasDrawnPlace() {
+        workOutDrawn();
         return drawnThisFrame || inWorld;
     }
 
@@ -2010,6 +2046,7 @@ public class ColliderComponent extends ESComponent {
      * tick, as the model is; where the last tick put it on a frame that did not work it out.
      */
     public Vec3 drawnPositionAbsolute() {
+        workOutDrawn();
         if (!drawnThisFrame) {
             return worldPositionAbsolute();
         }
@@ -2019,6 +2056,7 @@ public class ColliderComponent extends ESComponent {
 
     /** How it is turned where it is drawn — see {@link #drawnPositionAbsolute()}. Live and reused. */
     public Quaternionf drawnRotation() {
+        workOutDrawn();
         return drawnThisFrame ? drawnOrientation : orientation;
     }
 
@@ -2467,6 +2505,7 @@ public class ColliderComponent extends ESComponent {
         inWorld = false;
         outOfWorld = OutOfWorld.NOT_RUNNING;
         drawnThisFrame = false;
+        drawnWanted = false;
         if (hadVolume) {
             Body.volumesChanged(host());
         }
