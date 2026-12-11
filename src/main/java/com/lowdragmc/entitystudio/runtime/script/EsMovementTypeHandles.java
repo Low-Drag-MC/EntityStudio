@@ -170,15 +170,17 @@ public final class EsMovementTypeHandles {
         return modes;
     }
 
-    /** {@link #modes()} narrowed to {@code own}, in its order; all of them for null. */
+    /**
+     * {@link #modes()}, or just {@code own} in its order. One mover's list carries no mover names: they would all be
+     * the same one, so searching by it would match every row alike.
+     */
     private static Map<String, List<String>> modes(@Nullable List<String> own) {
-        Map<String, List<String>> all = modes();
         if (own == null) {
-            return all;
+            return modes();
         }
         Map<String, List<String>> mine = new LinkedHashMap<>();
         for (String id : own) {
-            mine.put(id, all.getOrDefault(id, List.of()));
+            mine.put(id, List.of());
         }
         return mine;
     }
