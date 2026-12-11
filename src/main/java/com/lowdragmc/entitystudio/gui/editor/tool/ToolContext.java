@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,13 +43,22 @@ public final class ToolContext {
     }
 
     /**
+     * Every object selected in the open prefab, top to bottom: several when the Hierarchy has several rows selected. A
+     * copy, so a {@link #state} taken now does not follow later changes.
+     */
+    public List<ESObject> selection() {
+        PrefabSession prefab = prefab();
+        return prefab == null ? List.of() : prefab.selectionInOrder();
+    }
+
+    /**
      * What the context is, as something to compare: the document and the selection. A tool's view that sees it change
      * shows the new one.
      */
     Object state() {
         Object document = prefab() != null ? prefab() : scene();
-        return new State(document, selected());
+        return new State(document, selection());
     }
 
-    private record State(@Nullable Object document, @Nullable ESObject selected) {}
+    private record State(@Nullable Object document, List<ESObject> selection) {}
 }

@@ -17,6 +17,8 @@ import java.util.regex.PatternSyntaxException;
  *       {@code #6} — each at any depth.
  *   <li>{@code /arm_[lr]/}: a regular expression, ignoring case; a part of a path like any other.
  *   <li>{@code #6}: that number and no longer one — not {@code #60}.
+ *   <li>{@code -grass}: every row but those the rest finds and everything under them, so that what is left can be
+ *       selected in one go.
  * </ul>
  *
  * <p>A pattern that does not compile, half typed, finds nothing rather than complaining.
@@ -24,21 +26,28 @@ import java.util.regex.PatternSyntaxException;
 public final class TreeSearch {
 
     private final List<Pattern> path;
+    private final boolean excluding;
 
-    private TreeSearch(List<Pattern> path) {
+    private TreeSearch(List<Pattern> path, boolean excluding) {
         this.path = path;
+        this.excluding = excluding;
     }
 
     /** {@code text} read as a search; blank is one that is not searching. */
     public static TreeSearch of(String text) {
+        String search = text.trim();
+        boolean excluding = search.startsWith("-");
+        if (excluding) {
+            search = search.substring(1);
+        }
         List<Pattern> path = new ArrayList<>();
-        for (String part : text.split(">")) {
+        for (String part : search.split(">")) {
             String trimmed = part.trim();
             if (!trimmed.isEmpty()) {
                 path.add(compile(trimmed));
             }
         }
-        return new TreeSearch(List.copyOf(path));
+        return new TreeSearch(List.copyOf(path), excluding);
     }
 
     public boolean isEmpty() {
@@ -62,7 +71,10 @@ public final class TreeSearch {
         return Pattern.compile(part.matches("#\\d+") ? literal + "(?!\\d)" : literal, flags);
     }
 
-    /** The rows a search keeps — those it finds, everything under them and the rows above them — and those found. */
+    /**
+     * The rows a search keeps — those it finds, everything under them and the rows above them — and those found. An
+     * excluding search finds none: there is nothing to unfold to.
+     */
     public record Result<N>(Set<N> kept, List<N> found) {}
 
     /**
@@ -74,7 +86,25 @@ public final class TreeSearch {
         if (!isEmpty()) {
             walk(root, 0, false, children, text, result);
         }
-        return result;
+        if (!excluding || isEmpty()) {
+            return result;
+        }
+        Set<N> left = new HashSet<>(result.found());
+        // the root found is not everything gone: an imported "grassland" searched for -grass keeps what is not grass
+        left.remove(root);
+        Result<N> rest = new Result<>(new HashSet<>(), List.of());
+        keepAllBut(root, left, children, rest.kept());
+        return rest;
+    }
+
+    private static <N> void keepAllBut(N node, Set<N> left, Function<N, ? extends Iterable<N>> children, Set<N> kept) {
+        if (left.contains(node)) {
+            return;
+        }
+        kept.add(node);
+        for (N child : children.apply(node)) {
+            keepAllBut(child, left, children, kept);
+        }
     }
 
     /**

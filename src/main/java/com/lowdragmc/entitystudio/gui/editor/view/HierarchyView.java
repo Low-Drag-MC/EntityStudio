@@ -39,6 +39,7 @@ import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -57,7 +58,8 @@ import org.jetbrains.annotations.Nullable;
  * The prefab object hierarchy — Unity Hierarchy analog, built on LDLib2's {@link TreeList}
  * (the Photon FXHierarchyView pattern):
  * <ul>
- *   <li>expand/collapse arrows per branch, click = select ({@link PrefabSession#select})</li>
+ *   <li>expand/collapse arrows per branch, click = select ({@link PrefabSession#select}); Ctrl, Shift and Ctrl+A
+ *       select several ({@link PrefabSession#selection})</li>
  *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
  *   <li>per-row eye toggle = this session's {@link EditorVisibility} (hidden parents hide subtrees)</li>
  *   <li>right-click = context menu: add, remove, duplicate, copy, paste, and Unity's Prefab submenu</li>
@@ -114,7 +116,7 @@ public class HierarchyView extends View {
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
-        // Ctrl+D/C/V act on the selected object when no text field has focus
+        // Ctrl+D/C/V act on the selected object, and Ctrl+A selects every row shown, when no text field has focus
         addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
         // a Source Model, skeleton, mesh or prefab dropped on empty space goes under the root
@@ -425,14 +427,20 @@ public class HierarchyView extends View {
             return;
         }
         filtering = !query.isEmpty();
-        Set<ESObject> shown = filtering && root != null
+        shown = filtering && root != null
                 ? query.run(root, ESObject::childObjects, ESObject::name).kept()
                 : Set.of();
         for (var row : treeList.getNodeUIs().entrySet()) {
-            ESObject object = row.getKey().getKey();
             // set every time, as the Runtime pane does: isDisplayed answers from the last layout
-            row.getValue().setDisplay(!filtering || object == root || shown.contains(object));
+            row.getValue().setDisplay(!hiddenBySearch(row.getKey().getKey()));
         }
+    }
+
+    /** What the search kept the last time it was applied; empty while not searching. */
+    private Set<ESObject> shown = Set.of();
+
+    private boolean hiddenBySearch(ESObject object) {
+        return filtering && object != root && !shown.contains(object);
     }
 
     /** Ids of unfolded rows, so {@link #unfold} can restore folds after a subtree is placed again. */
@@ -642,7 +650,11 @@ public class HierarchyView extends View {
         }
         List<ESObject> objects = new ArrayList<>(rows.size());
         for (ESObjectTreeNode row : rows) {
-            objects.add(row.getKey());
+            // a Shift-click runs over every row between the two it is from, those the search hides too, which were
+            // never seen picked; one selected before the search hid it stays selected
+            if (lastSelectedRows.contains(row) || !hiddenBySearch(row.getKey())) {
+                objects.add(row.getKey());
+            }
         }
         if (objects.isEmpty()) {
             session.clearSelection();
@@ -714,6 +726,9 @@ public class HierarchyView extends View {
         if (CommandEvents.PASTE.equals(event.command)) {
             return pasteCommand();
         }
+        if (CommandEvents.SELECT_ALL.equals(event.command)) {
+            return selectAllCommand();
+        }
         return null;
     }
 
@@ -766,6 +781,42 @@ public class HierarchyView extends View {
     public Runnable renameCommand() {
         ESObject selected = session.selected();
         return root == null || selected == null || isStandIn(selected) ? null : () -> rename(selected);
+    }
+
+    /**
+     * Every row the search shows, the root's aside: what a search such as {@code -grass} leaves, picked up in one go. A
+     * row inside a folded one is not among them, as a click could not pick it either. The active object stays when it
+     * is among them; otherwise the last of them is: it may be one the search hides, and Delete would take away what
+     * cannot be seen.
+     */
+    @Nullable
+    public Runnable selectAllCommand() {
+        if (root == null) {
+            return null;
+        }
+        Set<ESObject> shownRows = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ESObjectTreeNode row : treeList.getNodeUIs().keySet()) {
+            ESObject object = row.getKey();
+            if (object != root && !hiddenBySearch(object)) {
+                shownRows.add(object);
+            }
+        }
+        if (shownRows.isEmpty()) {
+            return null;
+        }
+        return () -> {
+            List<ESObject> objects = new ArrayList<>(shownRows.size());
+            root.forEachInSubtree(object -> {
+                if (shownRows.contains(object)) {
+                    objects.add(object);
+                }
+            });
+            ESObject active = session.selected();
+            if (objects.remove(active)) {
+                objects.add(active);
+            }
+            session.setSelection(objects);
+        };
     }
 
     /** Asks for a new name, as the Inspector's Name row would take it. */

@@ -10,11 +10,10 @@ import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Writing what the collider generator made, as one step of the editor's history: on each object, its Solid colliders
- * taken off (when asked) and the new ones put on; and a rigid body on the target, when one was asked for and it has
+ * taken off (when asked) and the new ones put on; and a rigid body on each target, when one was asked for and it has
  * none.
  *
  * <p>Undo and redo go by each component's saved envelope, id and all, as the Inspector's Add and Remove do: a removed
@@ -30,10 +29,7 @@ final class GeneratedColliders {
 
     private final List<ObjectColliders> objects;
     private final boolean replace;
-
-    @Nullable
-    private final ESObject bodyOn;
-
+    private final List<ESObject> bodiesOn;
     private final Runnable changed;
 
     /** Put on by the last execute, to take off on undo. */
@@ -45,10 +41,10 @@ final class GeneratedColliders {
     /** Taken off by the last execute, to put back on undo. */
     private final List<Taken> taken = new ArrayList<>();
 
-    GeneratedColliders(List<ObjectColliders> objects, boolean replace, @Nullable ESObject bodyOn, Runnable changed) {
+    GeneratedColliders(List<ObjectColliders> objects, boolean replace, List<ESObject> bodiesOn, Runnable changed) {
         this.objects = objects;
         this.replace = replace;
-        this.bodyOn = bodyOn;
+        this.bodiesOn = bodiesOn;
         this.changed = changed;
     }
 
@@ -105,11 +101,13 @@ final class GeneratedColliders {
                     }
                 }
             }
-            if (bodyOn != null && bodyOn.getComponent(RigidBodyComponent.class) == null) {
-                RigidBodyComponent body = new RigidBodyComponent();
-                bodyOn.addComponent(body);
-                if (body.owner() == bodyOn) {
-                    put.add(new Put(bodyOn, body));
+            for (ESObject bodyOn : bodiesOn) {
+                if (bodyOn.getComponent(RigidBodyComponent.class) == null) {
+                    RigidBodyComponent body = new RigidBodyComponent();
+                    bodyOn.addComponent(body);
+                    if (body.owner() == bodyOn) {
+                        put.add(new Put(bodyOn, body));
+                    }
                 }
             }
         }

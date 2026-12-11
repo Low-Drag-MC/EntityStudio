@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import java.util.List;
 import java.util.Optional;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -21,7 +22,8 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The Hierarchy's search: only the objects whose name has the text, with what is under them and the objects they are
  * under, unfolded to — the one selected staying selected while hidden, and every row back when the text is cleared.
- * Then the edit keys after a click on a row: Ctrl+D duplicates, Delete removes, F2 renames in one undoable step.
+ * Then the edit keys after a click on a row: Ctrl+D duplicates, Delete removes, F2 renames in one undoable step. Last,
+ * a search with a minus hides what it finds, and Ctrl+A selects the rows it left, the root's aside.
  *
  * <p>The arms are under a folded Body, so finding them has to unfold it.
  */
@@ -172,6 +174,42 @@ public class HierarchySearchScenario implements UIScenario {
         s.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
         s.timeoutMs(3_000).waitUntil("and undone in one step", ctx -> object(ctx, "Camera") != null);
 
+        // a minus: every object but those it finds, and Ctrl+A then selects what it left
+        s.typeInto("#es_hierarchy_search", "-arm");
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "-arm: the arms and the hand on one hidden by it, not folded away; Body and the Camera shown",
+                        ctx -> shown(ctx, "Body")
+                                && shown(ctx, "Camera")
+                                && row(ctx, "Arm_L") != null
+                                && !shown(ctx, "Arm_L")
+                                && row(ctx, "Arm_R") != null
+                                && !shown(ctx, "Arm_R")
+                                && row(ctx, "Hand_L") != null
+                                && !shown(ctx, "Hand_L"));
+        s.key(GLFW.GLFW_KEY_A, Keys.MOD_CONTROL)
+                .settleMs(300)
+                .step("let it go through", ctx -> {})
+                .check(
+                        "Ctrl+A in the search is the field's: the Camera alone still selected",
+                        ctx -> names(EsUiTest.prefab(ctx).selection()).equals(List.of("Camera")));
+        // as a Shift-click from Body to the Camera would leave it, were the arms between them
+        s.step("Body, a hidden arm and the Camera selected", ctx -> selectRows(ctx, "Body", "Arm_L", "Camera"));
+        s.check(
+                "the hidden arm is not among what is selected",
+                ctx -> names(EsUiTest.prefab(ctx).selectionInOrder()).equals(List.of("Body", "Camera")));
+        EsUiTest.clickPoint(s, "click the Camera's row, out of the search", EsUiTest.at("#es_hier_Camera"));
+        // as when it was selected before the search hid it
+        s.step("the Inspector on the hidden arm", ctx -> EsUiTest.prefab(ctx).select(object(ctx, "Arm_L")));
+        s.key(GLFW.GLFW_KEY_A, Keys.MOD_CONTROL);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "Ctrl+A: Body and the Camera selected, not the hidden arms nor the prefab's root",
+                        ctx -> names(EsUiTest.prefab(ctx).selection()).equals(List.of("Body", "Camera")));
+        s.check(
+                "and the Inspector off the hidden arm, on the last of them: Delete takes nothing unseen",
+                ctx -> EsUiTest.prefab(ctx).selected() == object(ctx, "Camera"));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("delete the prefab this wrote", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
     }
@@ -188,6 +226,21 @@ public class HierarchySearchScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The rows of the objects called so selected together, as Ctrl-clicks on them leave them. */
+    private static void selectRows(TestContext ctx, String... names) {
+        var tree = EsUiTest.prefab(ctx).hierarchyView.treeList;
+        List<String> wanted = List.of(names);
+        var chosen = tree.getNodeUIs().keySet().stream()
+                .filter(node -> wanted.contains(node.getKey().name()))
+                .toList();
+        ctx.require("a row for each of " + wanted, chosen.size() == wanted.size());
+        tree.setSelected(chosen, true);
+    }
+
+    private static List<String> names(List<ESObject> objects) {
+        return objects.stream().map(ESObject::name).toList();
     }
 
     private static int count(ESObject object) {

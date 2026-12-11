@@ -1468,6 +1468,11 @@ public class ESEditor extends Editor {
                         KeyChord.ctrl(GLFW.GLFW_KEY_V),
                         notTyping,
                         HierarchyView::pasteCommand),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_SELECT_ALL,
+                        KeyChord.ctrl(GLFW.GLFW_KEY_A),
+                        notTyping,
+                        HierarchyView::selectAllCommand),
                 sequenceAction(
                         ESEditorActions.SEQUENCE_PREVIEW,
                         KeyChord.key(GLFW.GLFW_KEY_P),

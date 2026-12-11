@@ -57,6 +57,7 @@ public final class ESEditorActions {
     public static final ResourceLocation HIERARCHY_DUPLICATE = id("hierarchy.duplicate");
     public static final ResourceLocation HIERARCHY_COPY = id("hierarchy.copy");
     public static final ResourceLocation HIERARCHY_PASTE = id("hierarchy.paste");
+    public static final ResourceLocation HIERARCHY_SELECT_ALL = id("hierarchy.select_all");
 
     // Simulation — Unreal's Play In Editor keys where Minecraft leaves them free; heard while playing in the Game view
     public static final ResourceLocation SIMULATION_PLAY = id("simulation.play");

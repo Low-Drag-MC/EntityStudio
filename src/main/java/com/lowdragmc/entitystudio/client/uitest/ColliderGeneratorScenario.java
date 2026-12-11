@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.tool.EditorTools;
+import com.lowdragmc.entitystudio.gui.editor.tool.collider.ColliderGeneratorSettings;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -24,9 +25,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The collider generator, from the Tools menu to the history</b> (doc 81): opened on a prefab of a cube and a
- * pyramid, it fits the whole prefab when nothing is selected and the selected object alone when one is, shows what it
- * will write in the viewport, writes it — a box on the cube, a hull on the pyramid — as one step to undo and redo, and
- * closes from the menu that opened it.
+ * pyramid, it fits the whole prefab when nothing is selected, the selected object alone when one is, and each of several
+ * selected once — the cube under the root selected with it is the root's — shows what it will write in the viewport,
+ * writes it — a box on the cube, a hull on the pyramid — as one step to undo and redo, and closes from the menu that
+ * opened it.
  *
  * <p>The fitting itself is the JUnit tests' ({@code CollisionGeneratorTest}); this is the editor around it.
  */
@@ -104,6 +106,39 @@ public class ColliderGeneratorScenario implements UIScenario {
                 .waitUntil(
                         "the cube alone",
                         ctx -> rows(ctx).size() == 1 && rows(ctx).get(0).startsWith("Cube: ") && applyActive(ctx));
+        s.step("select the cube and the pyramid", ctx -> selectRows(ctx, "Cube", "Pyramid"));
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "both, the pyramid still left out",
+                        ctx -> rows(ctx).size() == 2
+                                && heading(ctx)
+                                        .startsWith("2 objects and everything under them: 1 meshes, 1 colliders"));
+        s.check(
+                "listed under the prefab's root, where the Hierarchy has them",
+                ctx -> list(ctx).getRoot() != null
+                        && list(ctx).getRoot().getKey() == EsUiTest.prefab(ctx).root());
+        s.settleMs(500).step("as a rigid body", ctx -> settings().rigidBody = true);
+        s.timeoutMs(10_000).waitUntil("worked out again", ColliderGeneratorScenario::applyActive);
+        s.click(APPLY);
+        s.check(
+                "a body on the cube, none on the pyramid with nothing written, none on the root",
+                ctx -> body(object(ctx, "Cube"))
+                        && colliders(object(ctx, "Cube")).size() == 1
+                        && !body(object(ctx, "Pyramid"))
+                        && !body(EsUiTest.prefab(ctx).root()));
+        s.step("undo the body", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.check(
+                "the cube bare again",
+                ctx -> !body(object(ctx, "Cube"))
+                        && colliders(object(ctx, "Cube")).isEmpty());
+        s.settleMs(500).step("not a rigid body", ctx -> settings().rigidBody = false);
+        s.timeoutMs(10_000).waitUntil("worked out again", ColliderGeneratorScenario::applyActive);
+        s.step("select the prefab's root and the cube under it", ctx -> selectRows(ctx, "MeshPair", "Cube"));
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the cube once, as the root's: not a second time as its own",
+                        ctx -> rows(ctx).size() == 2
+                                && heading(ctx).startsWith("MeshPair and everything under it: 1 meshes, 1 colliders"));
         s.step("select nothing", ctx -> EsUiTest.prefab(ctx).clearSelection());
         s.timeoutMs(10_000).waitUntil("the whole prefab again", ctx -> rows(ctx).size() == 2 && applyActive(ctx));
         s.check(
@@ -224,6 +259,15 @@ public class ColliderGeneratorScenario implements UIScenario {
         return out;
     }
 
+    /** The generator's choices, the same object its view reads. */
+    private static ColliderGeneratorSettings settings() {
+        return EditorTools.settings(EditorTools.byId(TOOL), ColliderGeneratorSettings::new);
+    }
+
+    private static boolean body(@Nullable ESObject object) {
+        return object != null && object.getComponent(RigidBodyComponent.class) != null;
+    }
+
     private static boolean solid(ColliderComponent collider) {
         return CollisionProfiles.BLOCK_ALL.equals(collider.profile());
     }
@@ -251,6 +295,17 @@ public class ColliderGeneratorScenario implements UIScenario {
     private static TreeList<? extends ITreeNode<ESObject, ?>> list(TestContext ctx) {
         return (TreeList<? extends ITreeNode<ESObject, ?>>)
                 ctx.query().select(ROWS).list().get(0).element();
+    }
+
+    /** The Hierarchy rows of the objects called so selected together, as Ctrl-clicks on them leave them. */
+    private static void selectRows(TestContext ctx, String... names) {
+        var tree = EsUiTest.prefab(ctx).hierarchyView.treeList;
+        List<String> wanted = List.of(names);
+        var chosen = tree.getNodeUIs().keySet().stream()
+                .filter(node -> wanted.contains(node.getKey().name()))
+                .toList();
+        ctx.require("a row for each of " + wanted, chosen.size() == wanted.size());
+        tree.setSelected(chosen, true);
     }
 
     /** The names of the picked rows' objects. */

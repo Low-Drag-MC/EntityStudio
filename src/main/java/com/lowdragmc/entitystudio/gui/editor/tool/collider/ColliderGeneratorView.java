@@ -62,9 +62,10 @@ import oshi.util.tuples.Pair;
  * The collider generator: its choices, what they make of the selection — drawn in the viewport before anything is
  * written — and the button that writes it, as one step to undo.
  *
- * <p>The fitting runs off the render thread, again whenever the selection, a choice or the meshes under the target
- * change; a run overtaken by a newer one stops at its next mesh, or its next cut. Nothing selected is the whole prefab,
- * which is what an imported scene wants.
+ * <p>The fitting runs off the render thread, again whenever the selection, a choice or the meshes under the targets
+ * change; a run overtaken by a newer one stops at its next mesh, or its next cut. The targets are the objects selected
+ * in the Hierarchy — several with Ctrl, Shift or Ctrl+A, say what a search for {@code -grass} left — and nothing
+ * selected is the whole prefab, which is what an imported scene wants.
  *
  * <p>What it made is listed object by object, as the Hierarchy shows them. A row's box leaves its object and everything
  * under it out of what the button writes, and out of the drawing; the boxes are kept, by object, for as long as the
@@ -95,7 +96,7 @@ final class ColliderGeneratorView extends ToolView {
      * prefab: the view outlives the prefab it was on, and a closed imported scene's thousand objects went on being held.
      */
     private final Set<ESObject> leftOut = Collections.newSetFromMap(new IdentityHashMap<>());
-    /** The objects the button writes for now: under the target, and under no box that is off. */
+    /** The objects the button writes for now: under the targets, and under no box that is off. */
     private final Set<ESObject> written = Collections.newSetFromMap(new IdentityHashMap<>());
     /** The objects under the picked rows, drawn in {@link #PICKED}. */
     private final Set<ESObject> picked = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -110,7 +111,7 @@ final class ColliderGeneratorView extends ToolView {
     /** What is shown and what the button writes. */
     @Nullable
     private Plan plan;
-    /** The choices and target the last run was started for. */
+    /** The choices and targets the last run was started for. */
     @Nullable
     private Object startedFor;
     /** The renderers whose mesh was not loaded when the last run started. */
@@ -211,27 +212,31 @@ final class ColliderGeneratorView extends ToolView {
 
     /**
      * What a run depends on. The meshes are part of it: an object added, taken away (an undo brings back a new one) or
-     * given another mesh under the target changes what a press of the button would write.
+     * given another mesh under the targets changes what a press of the button would write.
      */
     private Key key() {
         PrefabSession session = context.prefab();
-        ESObject target = target(session);
         ColliderGeneratorSettings.Choices choices = settings.choices();
+        List<ESObject> targets = targets(session, choices.children());
         List<Source> sources = new ArrayList<>();
-        if (target != null) {
+        for (ESObject target : targets) {
             sources(target, choices.children(), sources);
         }
-        return new Key(session, target, choices, sources);
+        // several hang from the prefab's root, where they are in the Hierarchy
+        ESObject top = targets.size() == 1 ? targets.get(0) : targets.isEmpty() ? null : session.root();
+        return new Key(session, top, targets, choices, sources);
     }
 
+    /** {@code top}: the one target, or for several the prefab's root, which the rows hang from. */
     private record Key(
             @Nullable PrefabSession session,
-            @Nullable ESObject target,
+            @Nullable ESObject top,
+            List<ESObject> targets,
             ColliderGeneratorSettings.Choices choices,
             List<Source> sources) {}
 
     /**
-     * One static Mesh Renderer under the target: whose, which mesh it names, and whether a rigid body already holds
+     * One static Mesh Renderer under a target: whose, which mesh it names, and whether a rigid body already holds
      * the object's colliders — one there takes no mesh, so its object is given hulls as a moving one is.
      */
     private record Source(ESObject object, MeshRendererComponent renderer, AssetRef mesh, boolean underBody) {}
@@ -258,13 +263,42 @@ final class ColliderGeneratorView extends ToolView {
         }
     }
 
-    @Nullable
-    private ESObject target(@Nullable PrefabSession session) {
+    /**
+     * The objects selected, top to bottom, or the prefab's root when none is. With children, one under another selected
+     * one is that one's already, and is left to it so that nothing is fitted twice.
+     */
+    private static List<ESObject> targets(@Nullable PrefabSession session, boolean children) {
         if (session == null) {
-            return null;
+            return List.of();
         }
-        ESObject selected = session.selected();
-        return selected != null ? selected : session.root();
+        List<ESObject> selection = session.selectionInOrder();
+        if (selection.isEmpty()) {
+            ESObject root = session.root();
+            return root == null ? List.of() : List.of(root);
+        }
+        return children ? tops(selection) : selection;
+    }
+
+    /** Those of {@code objects} under none of the others. */
+    private static List<ESObject> tops(List<ESObject> objects) {
+        Set<ESObject> among = Collections.newSetFromMap(new IdentityHashMap<>());
+        among.addAll(objects);
+        List<ESObject> out = new ArrayList<>();
+        for (ESObject object : objects) {
+            if (!under(object, among)) {
+                out.add(object);
+            }
+        }
+        return out;
+    }
+
+    private static boolean under(ESObject object, Set<ESObject> among) {
+        for (ESObject above = object.parent(); above != null; above = above.parent()) {
+            if (among.contains(above)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- a run ----
@@ -277,12 +311,13 @@ final class ColliderGeneratorView extends ToolView {
             ESObject object, AssetRef mesh, CollisionMesh triangles, double scale, CollisionGenerator.Result result) {}
 
     /**
-     * A run's result: the target, what each mesh became, and the choices it was made with — the ones the button
-     * writes, whatever the rows say by the time it is pressed.
+     * A run's result: the targets and the row they hang from, what each mesh became, and the choices it was made with —
+     * the ones the button writes, whatever the rows say by the time it is pressed.
      */
     private record Plan(
             int run,
-            ESObject target,
+            ESObject top,
+            List<ESObject> targets,
             List<Item> items,
             List<ESObject> unloaded,
             ColliderGeneratorSettings.Choices choices,
@@ -299,12 +334,12 @@ final class ColliderGeneratorView extends ToolView {
         plan = null;
         stopPreview();
         apply.setActive(false);
-        ESObject target = key.target;
+        ESObject top = key.top;
         Node shown = rows.getRoot();
-        if (shown == null || shown.object != target) {
+        if (shown == null || shown.object != top) {
             clearRows();
-        } // a new run on the same target keeps its rows up until the run's own come in, instead of blanking the list
-        if (key.session == null || target == null) {
+        } // a new run under the same row keeps its rows up until the run's own come in, instead of blanking the list
+        if (key.session == null || top == null) {
             heading.setText(Component.translatable("es.tool.collider_generator.no_prefab"));
             return;
         }
@@ -331,9 +366,10 @@ final class ColliderGeneratorView extends ToolView {
         }
         if (jobs.isEmpty()) {
             heading.setText(Component.translatable("es.tool.collider_generator.nothing"));
-            showRows(target, List.of(), unloaded);
+            showRows(top, List.of(), unloaded);
             return;
         }
+        List<ESObject> targets = key.targets;
         heading.setText(Component.translatable("es.tool.collider_generator.working", jobs.size()));
         Util.backgroundExecutor().execute(() -> {
             List<Item> items = new ArrayList<>(jobs.size());
@@ -353,7 +389,7 @@ final class ColliderGeneratorView extends ToolView {
                 failed = true;
             }
             if (runs.get() == run) {
-                arrived = new Plan(run, target, items, unloaded, choices, failed);
+                arrived = new Plan(run, top, targets, items, unloaded, choices, failed);
             }
         });
     }
@@ -374,7 +410,7 @@ final class ColliderGeneratorView extends ToolView {
             heading.setText(Component.translatable("es.tool.collider_generator.failed"));
             return;
         }
-        showRows(finished.target, finished.items, finished.unloaded);
+        showRows(finished.top, finished.items, finished.unloaded);
         startPreview(finished);
         boxesChanged();
     }
@@ -392,13 +428,18 @@ final class ColliderGeneratorView extends ToolView {
                 colliders += item.result.mesh() ? 1 : item.result.fits().size();
             }
         }
-        Component said = Component.translatable(
-                shown.choices.children()
-                        ? "es.tool.collider_generator.target"
-                        : "es.tool.collider_generator.target_only",
-                shown.target.name(),
-                meshes,
-                colliders);
+        boolean children = shown.choices.children();
+        Component said = shown.targets.size() == 1
+                ? Component.translatable(
+                        children ? "es.tool.collider_generator.target" : "es.tool.collider_generator.target_only",
+                        shown.top.name(),
+                        meshes,
+                        colliders)
+                : Component.translatable(
+                        children ? "es.tool.collider_generator.targets" : "es.tool.collider_generator.targets_only",
+                        shown.targets.size(),
+                        meshes,
+                        colliders);
         int skipped = shown.items.size() - meshes;
         heading.setText(
                 skipped == 0 ? said : Component.translatable("es.tool.collider_generator.skipped", said, skipped));
@@ -408,7 +449,7 @@ final class ColliderGeneratorView extends ToolView {
     // ---- the rows ----
 
     /**
-     * A row: an object under the target with meshes of its own, or one on the way down to such an object, as the
+     * A row: an object under a target with meshes of its own, or one on the way down to such an object, as the
      * Hierarchy nests them. Equal by object, so the rows picked and unfolded are found again in the next run's tree.
      */
     private static final class Node implements ITreeNode<ESObject, Void> {
@@ -468,23 +509,23 @@ final class ColliderGeneratorView extends ToolView {
     }
 
     /**
-     * The rows of what a run made under {@code target}, keeping the rows that were unfolded and picked: the target's own
+     * The rows of what a run made under {@code top}, keeping the rows that were unfolded and picked: the top's own
      * always unfolded.
      */
-    private void showRows(ESObject target, List<Item> items, List<ESObject> unloaded) {
-        // the rows a run on the same target kept up go now, even when this one has none
+    private void showRows(ESObject top, List<Item> items, List<ESObject> unloaded) {
+        // the rows a run under the same row kept up go now, even when this one has none
         clearRows();
         if (items.isEmpty() && unloaded.isEmpty()) {
             return;
         }
-        Node root = new Node(null, target);
+        Node root = new Node(null, top);
         Map<ESObject, Node> nodes = new IdentityHashMap<>();
-        nodes.put(target, root);
+        nodes.put(top, root);
         for (Item item : items) {
-            node(item.object, target, nodes).items.add(item);
+            node(item.object, top, nodes).items.add(item);
         }
         for (ESObject object : unloaded) {
-            node(object, target, nodes).unloaded = true;
+            node(object, top, nodes).unloaded = true;
         }
         count(root);
         rows.setRoot(root);
@@ -500,15 +541,15 @@ final class ColliderGeneratorView extends ToolView {
         rows.setSelected(again, true);
     }
 
-    /** {@code object}'s row, and the rows down to it from the target's, made as they are first needed. */
-    private static Node node(ESObject object, ESObject target, Map<ESObject, Node> nodes) {
+    /** {@code object}'s row, and the rows down to it from the top's, made as they are first needed. */
+    private static Node node(ESObject object, ESObject top, Map<ESObject, Node> nodes) {
         Node made = nodes.get(object);
         if (made != null) {
             return made;
         }
         ESObject parent = object.parent();
-        // a source is under the target, so its chain reaches the target's row before it runs out
-        Node above = parent == null ? nodes.get(target) : node(parent, target, nodes);
+        // a source is under the top, so its chain reaches the top's row before it runs out
+        Node above = parent == null ? nodes.get(top) : node(parent, top, nodes);
         made = new Node(above, object);
         above.children.add(made);
         nodes.put(object, made);
@@ -845,12 +886,32 @@ final class ColliderGeneratorView extends ToolView {
             objects.add(new GeneratedColliders.ObjectColliders(item.object, placed));
         }
         GeneratedColliders edit = new GeneratedColliders(
-                objects, shown.choices.replace(), shown.choices.rigidBody() ? shown.target : null, () -> {
+                objects, shown.choices.replace(), shown.choices.rigidBody() ? bodies(shown.targets) : List.of(), () -> {
                     session.prefabs.overridesChanged();
                 });
         session.editor.historyView.pushHistory(
                 Component.translatable("es.tool.collider_generator.history"), edit.action());
         // the plan stays, button and all: after an undo, pressing it again writes the same again
         heading.setText(Component.translatable("es.tool.collider_generator.applied", edit.count()));
+    }
+
+    /**
+     * The targets a rigid body goes on: each under no other — one under another is part of that one's body — with
+     * something written under it, as a body with no colliders would be nothing.
+     */
+    private List<ESObject> bodies(List<ESObject> targets) {
+        List<ESObject> tops = tops(targets);
+        Set<ESObject> among = Collections.newSetFromMap(new IdentityHashMap<>());
+        among.addAll(tops);
+        Set<ESObject> used = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (ESObject object : written) {
+            for (ESObject at = object; at != null; at = at.parent()) {
+                if (among.contains(at)) {
+                    used.add(at);
+                    break;
+                }
+            }
+        }
+        return tops.stream().filter(used::contains).toList();
     }
 }

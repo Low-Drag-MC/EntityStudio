@@ -225,6 +225,22 @@ public final class PrefabSession {
         return Collections.unmodifiableList(selection);
     }
 
+    /** Everything selected, in the Hierarchy's order: a copy. */
+    public List<ESObject> selectionInOrder() {
+        if (selection.size() <= 1) {
+            return List.copyOf(selection);
+        }
+        Set<ESObject> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
+        chosen.addAll(selection);
+        List<ESObject> out = new ArrayList<>(selection.size());
+        tree.root().forEachInSubtree(object -> {
+            if (chosen.contains(object)) {
+                out.add(object);
+            }
+        });
+        return out;
+    }
+
     /**
      * The selected objects with no selected ancestor, in the Hierarchy's order: what a remove, a duplicate, a copy or a
      * gizmo drag takes, since each carries what hangs under it.

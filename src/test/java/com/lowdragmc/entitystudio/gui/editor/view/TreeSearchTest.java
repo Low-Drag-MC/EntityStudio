@@ -91,9 +91,32 @@ class TreeSearchTest {
     }
 
     @Test
+    void aMinusKeepsEveryRowButThoseFoundAndWhatIsUnderThem() {
+        var result = run("-arm");
+        // nothing found to unfold to
+        assertEquals(List.of(), result.found());
+        assertEquals(Set.of(WORLD, DEV, BODY, CAMERA, PIG), result.kept());
+        // what follows the minus is a search like any other
+        assertEquals(
+                Set.of(WORLD, DEV, BODY, CAMERA, PIG, PIG_ARM),
+                run(" - #6 > arm").kept());
+        // one that finds nothing leaves everything
+        assertEquals(
+                Set.of(WORLD, DEV, BODY, DEV_ARM, HAND, CAMERA, PIG, PIG_ARM),
+                run("-/arm[/").kept());
+        // the tree's own root found is not left out with everything under it
+        assertEquals(
+                Set.of(DEV, BODY, CAMERA),
+                TreeSearch.of("-/^(dev|arm)/")
+                        .run(DEV, Row::children, Row::text)
+                        .kept());
+    }
+
+    @Test
     void blankIsNotSearching() {
         assertTrue(TreeSearch.of("  ").isEmpty());
         assertTrue(TreeSearch.of(" > ").isEmpty());
+        assertTrue(TreeSearch.of(" - ").isEmpty());
         assertTrue(run("").kept().isEmpty());
     }
 }
