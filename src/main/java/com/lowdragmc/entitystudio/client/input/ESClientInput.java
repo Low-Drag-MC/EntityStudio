@@ -71,13 +71,20 @@ public final class ESClientInput {
      * Installs this side's answer to "what is that action worth". The same inversion {@code EditorAssetBridge} makes
      * for assets, for the same reason: a component in {@code runtime} may not name a keyboard. Called from client
      * setup; on a dedicated server nothing calls it and every action reads as silent, which is the truth there.
+     *
+     * <p>Answered on the client's own thread only. A single-player world's server runs in this process and reaches
+     * the same holder, and a server has no keyboard and no camera: it gets the dedicated server's answer. Without this,
+     * whatever that server simulates read this machine's keys, so every car nobody drove drove off with the one that
+     * was.
      */
     public static void install() {
         ActionSource.Holder.install(new ActionSource() {
 
             @Override
             public ActionInstance state(String actionId) {
-                return ESInputRuntime.get().state(actionId);
+                return Minecraft.getInstance().isSameThread()
+                        ? ESInputRuntime.get().state(actionId)
+                        : SILENT;
             }
 
             /**
@@ -86,7 +93,9 @@ public final class ESClientInput {
              */
             @Override
             public ViewPerspective perspective() {
-                return ESInputRuntime.get().perspective();
+                return Minecraft.getInstance().isSameThread()
+                        ? ESInputRuntime.get().perspective()
+                        : ViewPerspective.NONE;
             }
         });
         // and what the editor may offer when somebody picks a key: a fact about this machine's keyboard, which
