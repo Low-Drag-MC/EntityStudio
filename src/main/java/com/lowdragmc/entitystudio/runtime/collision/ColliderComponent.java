@@ -1602,22 +1602,10 @@ public class ColliderComponent extends ESComponent {
             solidMask = mask;
             want.scaled(1f, solidShape);
         }
+        solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
         double x = solidOrigin.x + solidPosition.x;
         double y = solidOrigin.y + solidPosition.y;
         double z = solidOrigin.z + solidPosition.z;
-        if (!solidTeleported
-                && x == solidAt.x
-                && y == solidAt.y
-                && z == solidAt.z
-                && solidTurn.equals(solidAtTurn)
-                && canCharacterStepUpOn == solidStepUpOn) {
-            // where it was last sent, switched on and told so: nothing new to say. Not driven, its last move's speed is
-            // taken off after the step and it is left to sleep. A level's thousands of still solids, each told to stay
-            // every tick, were most of what they cost
-            return;
-        }
-        solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
-        solidStepUpOn = canCharacterStepUpOn;
         if (solidTeleported || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
             solid.teleport(x, y, z, solidTurn);
         } else {
@@ -1626,14 +1614,7 @@ public class ColliderComponent extends ESComponent {
         solidTeleported = false;
         solid.setEnabled(true);
         solidAt.set(x, y, z);
-        solidAtTurn.set(solidTurn);
     }
-
-    /** How the solid was last turned, beside {@link #solidAt}. */
-    private final transient Quaternionf solidAtTurn = new Quaternionf();
-    /** What the solid was last told about being stepped up on; null before it was. */
-    @Nullable
-    private transient CanBeCharacterBase solidStepUpOn;
 
     /** The object was teleported since the solid was last placed: it is put there next, not driven there. */
     private transient boolean solidTeleported;
