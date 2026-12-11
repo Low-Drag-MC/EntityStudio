@@ -29,9 +29,13 @@ import org.jetbrains.annotations.Nullable;
  * is saved ({@link MeshRendererBase#materialRevision}), a value is set on the renderer, or programs are rebuilt (a
  * resource reload, a shader registered again: {@link ShaderPrograms#epoch}). Whatever else may change an answer — a
  * shader graph saved again, which its library notices only when asked; a texture file written after it was first
- * missing — is caught by age: every section is worked out afresh at least every {@link #MAX_AGE} frames and every
- * {@link #MAX_AGE_NANOS}, the sections spread over the frames so no frame takes them all. That also keeps a released
- * texture drawn lately in the texture cache's eyes ({@code ESTextureCache}), however few frames a second are drawn.
+ * missing — is caught by age: a section is worked out afresh once both {@link #MIN_AGE_FRAMES} frames and
+ * {@link #MIN_AGE_NANOS} have passed since it was kept (each up to twice that, spread so no frame takes them all), and
+ * at the latest after {@link #MAX_AGE_NANOS}. Both, because either alone works them out more often than the other
+ * where it is the shorter: counted in frames alone, a level drawn at two hundred frames a second worked a twentieth of
+ * its sections out afresh every frame, a quarter of what drawing them cost under a shader pack (doc 79 §6.16); in time
+ * alone, a slow frame rate would. The second keeps a released texture drawn lately in the texture cache's eyes
+ * ({@code ESTextureCache}), however few frames a second are drawn.
  *
  * <p>Kept on the renderer itself ({@link MeshRendererBase#drawCache}), with its mesh's buffers ({@link #buffers}): a
  * table keyed by renderer, looked up by every section in every frame, cost as much as a fifth of what it saved (doc 79
@@ -42,11 +46,20 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class MaterialPassCache {
 
-    /** The most frames a section's passes are kept before they are worked out again. */
-    static final int MAX_AGE = 30;
+    /** The fewest frames a section's passes are kept before they are worked out again. */
+    private static final int MIN_AGE_FRAMES = 16;
 
-    /** The longest a section's passes are kept, at a few frames a second. */
+    /** The shortest a section's passes are kept before they are worked out again. */
+    private static final long MIN_AGE_NANOS = 250_000_000L;
+
+    /** The longest a section's passes are kept, however few frames that is. */
     private static final long MAX_AGE_NANOS = 1_000_000_000L;
+
+    /**
+     * How many steps the sections' ages in time are spread over, from the shortest to twice that: a few milliseconds
+     * apart, so at any frame rate each frame takes about as many as the next.
+     */
+    private static final int TIME_STEPS = 64;
 
     private static final class Kept {
         @Nullable
@@ -54,15 +67,25 @@ public final class MaterialPassCache {
 
         private final List<Material> overlays;
         private final List<DrawMaterial> passes;
-        private final int expires;
+        /** The frame from which it may be worked out again. */
+        private final int oldFrom;
+        /** When it may be worked out again, on the frame's clock ({@link #frameNanos}). */
+        private final long oldAt;
+        /** When it was kept. */
         private final long keptAt;
 
         private Kept(
-                @Nullable Material slot, List<Material> overlays, List<DrawMaterial> passes, int expires, long keptAt) {
+                @Nullable Material slot,
+                List<Material> overlays,
+                List<DrawMaterial> passes,
+                int oldFrom,
+                long oldAt,
+                long keptAt) {
             this.slot = slot;
             this.overlays = overlays;
             this.passes = passes;
-            this.expires = expires;
+            this.oldFrom = oldFrom;
+            this.oldAt = oldAt;
             this.keptAt = keptAt;
         }
     }
@@ -138,7 +161,7 @@ public final class MaterialPassCache {
         if (kept == null
                 || kept.slot != slot
                 || kept.overlays != overlays
-                || frame - kept.expires >= 0
+                || frame - kept.oldFrom >= 0 && frameNanos - kept.oldAt >= 0
                 || frameNanos - kept.keptAt > MAX_AGE_NANOS) {
             return null;
         }
@@ -184,10 +207,11 @@ public final class MaterialPassCache {
             System.arraycopy(entry.sections, 0, grown, 0, entry.sections.length);
             entry.sections = grown;
         }
-        // spread over the frames, so the sections kept in one frame are not all worked out again in the same one
-        int spread = Math.floorMod(System.identityHashCode(renderer) + index * 7, MAX_AGE);
-        entry.sections[index] =
-                new Kept(slot, overlays, List.copyOf(passes), frame + MAX_AGE / 2 + spread / 2 + 1, frameNanos);
+        // spread over the ages, so the sections kept in one frame are not all worked out again in the same one
+        int mix = System.identityHashCode(renderer) + index * 7;
+        int oldFrom = frame + MIN_AGE_FRAMES + Math.floorMod(mix, MIN_AGE_FRAMES);
+        long oldAt = frameNanos + MIN_AGE_NANOS + Math.floorMod(mix, TIME_STEPS) * (MIN_AGE_NANOS / TIME_STEPS);
+        entry.sections[index] = new Kept(slot, overlays, List.copyOf(passes), oldFrom, oldAt, frameNanos);
     }
 
     /**

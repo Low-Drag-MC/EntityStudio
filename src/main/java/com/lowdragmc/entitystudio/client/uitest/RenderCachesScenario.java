@@ -53,9 +53,10 @@ import org.joml.Vector4f;
  * A skin and an armor slot are never kept; a tree moving every frame is walked; either cache switched off works out
  * everything every frame.
  *
- * <p>Every check of a change is made in the same breath as the change or on the very next frame, well inside the fewest
- * frames anything is kept before it is worked out again ({@code MaterialPassCache.MAX_AGE} / 2,
- * {@code RenderBounds.WALK_AGAIN_FRAMES}): a change missed would still be the old answer then. Not waited for: a wait
+ * <p>Every check of a change is made in the same breath as the change or on the very next frame, well inside the
+ * shortest anything is kept before it is worked out again (sixteen frames and a quarter of a second for passes,
+ * {@code MaterialPassCache.MIN_AGE_FRAMES} / {@code MIN_AGE_NANOS}; {@code RenderBounds.WALK_AGAIN_FRAMES} for boxes):
+ * a change missed would still be the old answer then. Not waited for: a wait
  * passes once the answer comes right, which a change missed also does, once it is worked out again.
  */
 @LDLRegisterClient(
@@ -233,7 +234,7 @@ public class RenderCachesScenario implements UIScenario {
     // ---- passes
 
     private static void materials(ScenarioBuilder s) {
-        // waited for, not checked once: a kept section is worked out afresh every so many frames, and the frame
+        // waited for, not checked once: a kept section is worked out afresh every so often, and the frame
         // before a check may be that one
         s.timeoutMs(2_000)
                 .waitUntil(

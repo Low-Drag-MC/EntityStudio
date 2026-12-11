@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformAllocator;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.HashMap;
@@ -195,10 +196,12 @@ final class IrisPosedPool implements AutoCloseable {
     /**
      * The subject's stretch, its static streams copied in when it is new or its mesh changed.
      *
+     * @param source the mesh {@code mesh} was built from, whose compatibility stream is copied in with them: looked
+     *               up only then, as a subject that holds its stretch asks every pass of every frame
      * @return null when the budget is spent or the mesh has no triangles: the subject is then drawn on its own
      */
     @Nullable
-    Slot acquire(Object owner, MeshRenderData mesh, IrisMeshData compat) {
+    Slot acquire(Object owner, MeshRenderData mesh, Mesh source) {
         RenderSystem.assertOnRenderThread();
         int vertices = mesh.streams().vertexCount();
         if (!GlCaps.canDeformOnGpu() || vertices <= 0 || mesh.streams().indexCount() <= 0) {
@@ -230,7 +233,7 @@ final class IrisPosedPool implements AutoCloseable {
         }
         MeshShare shared = shareOf(mesh);
         copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
-        copy(compat.extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
+        copy(IrisMeshCache.get(source, mesh).extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
         Slot slot = new Slot(offset, vertices, mesh, shared);
         slot.usedInFrame = frameIndex;
         slots.put(owner, slot);

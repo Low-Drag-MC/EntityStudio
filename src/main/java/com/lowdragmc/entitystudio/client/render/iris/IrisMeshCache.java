@@ -24,6 +24,16 @@ public final class IrisMeshCache {
     private IrisMeshCache() {}
 
     public static IrisMeshData get(Mesh mesh, MeshRenderData data) {
+        noticePipeline();
+        return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));
+    }
+
+    /**
+     * Forgets what was kept against the pack's programs once Iris has made new ones. Asked before anything keyed on a
+     * program is used: by every {@link #get}, and by the pack's batch for each subject it queues, though it looks the
+     * mesh up only when the subject is new ({@code IrisPosedPool.acquire}).
+     */
+    public static void noticePipeline() {
         // Polled, because Iris's API has no reload callback. The arrays are keyed on program names, which GL gives
         // out again once Iris deletes its programs; keeping them would bind a deleted program's attribute locations
         // for whichever new program got its name, and leak the arrays when none does.
@@ -34,7 +44,6 @@ public final class IrisMeshCache {
             IrisProgramAttributes.reset();
             IrisPbrBindings.reset();
         }
-        return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));
     }
 
     /** Releases every mesh's compatibility stream, through {@code ESRenderCaches} like its sibling. */

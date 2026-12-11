@@ -337,7 +337,10 @@ public final class IrisBatch {
         begin(pass);
         Subject subject = pass.subjects.get(owner);
         if (subject == null) {
-            IrisPosedPool.Slot slot = POOL.acquire(owner, data, IrisMeshCache.get(mesh, data));
+            // what is kept per program name, which a reloaded pack gives out again, forgotten before anything this
+            // frame uses it: the mesh cache, which notices that on every lookup, is looked up only for a new subject
+            IrisMeshCache.noticePipeline();
+            IrisPosedPool.Slot slot = POOL.acquire(owner, data, mesh);
             if (slot == null) {
                 return false;
             }
