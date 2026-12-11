@@ -238,35 +238,9 @@ public class ViewportNavigationScenario implements UIScenario {
                     ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_RIGHT);
                 });
 
-        // ---- a material dragged onto a slot's row, as from its tile in the Resources panel ----
-        s.step("arm a drag of the player's skin layer material", ctx -> {
-            // registered, so there whatever the library holds; it draws the skin's second layer, which this slot's
-            // skin did not
-            var folder = registeredFolder(MaterialResource.INSTANCE);
-            ctx.require("the material panel has a registered folder", folder != null);
-            IResourcePath layer = folder.createSubPath(PlayerModelAssets.LAYER_MATERIAL);
-            Object value = folder.getResource(layer);
-            ctx.require("the layer material is listed", value != null);
-            ctx.put(MATERIAL, value);
-            EsUiTest.armObjectDrag(ctx, new DraggedAsset(value, layer), "skin layer");
-        });
-        EsUiTest.drag(s, "drop it on the first slot's row", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
-            var box = EsUiTest.descendantsWithIdPrefix(rows(viewer(ctx)).getFirst(), "es_asset_pick");
-            ctx.require("the row's name box", !box.isEmpty());
-            ElementBounds bounds = ElementBounds.of(box.getFirst());
-            return new float[] {bounds.centerX(), bounds.centerY()};
-        });
-        s.timeoutMs(5_000)
-                .waitUntil(
-                        "the body draws its first slot with it",
-                        ctx -> viewer(ctx).renderer().materialForSlot(0) == ctx.get(MATERIAL))
-                .check(
-                        "and nothing is written to the mesh",
-                        ctx -> viewer(ctx).mesh() == viewer(ctx).renderer().mesh())
-                .settleMs(400)
-                .screenshot("05_slot_material_changed");
-
         // ---- Show: shaded, its wireframe, or both ----
+        // Before the skin layer material goes on the slot below: that one blends over a shader that does not, so it
+        // writes no depth (doc 77 §8.15), and a mesh drawn with it hides none of the edges behind it.
         s.step("shaded, the mesh framed", ctx -> {
             ctx.put(DISPLAY, MeshViewerView.Display.current());
             MeshViewerView.Display.set(MeshViewerView.Display.SHADED);
@@ -305,6 +279,34 @@ public class ViewportNavigationScenario implements UIScenario {
                 .screenshot("05c_shaded_and_wireframe");
         EsUiTest.clickPoint(s, "close the menu", corner(0.9f, 0.9f));
         s.step("shown as it was", ctx -> MeshViewerView.Display.set(ctx.get(DISPLAY)));
+
+        // ---- a material dragged onto a slot's row, as from its tile in the Resources panel ----
+        s.step("arm a drag of the player's skin layer material", ctx -> {
+            // registered, so there whatever the library holds; it draws the skin's second layer, which this slot's
+            // skin did not
+            var folder = registeredFolder(MaterialResource.INSTANCE);
+            ctx.require("the material panel has a registered folder", folder != null);
+            IResourcePath layer = folder.createSubPath(PlayerModelAssets.LAYER_MATERIAL);
+            Object value = folder.getResource(layer);
+            ctx.require("the layer material is listed", value != null);
+            ctx.put(MATERIAL, value);
+            EsUiTest.armObjectDrag(ctx, new DraggedAsset(value, layer), "skin layer");
+        });
+        EsUiTest.drag(s, "drop it on the first slot's row", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
+            var box = EsUiTest.descendantsWithIdPrefix(rows(viewer(ctx)).getFirst(), "es_asset_pick");
+            ctx.require("the row's name box", !box.isEmpty());
+            ElementBounds bounds = ElementBounds.of(box.getFirst());
+            return new float[] {bounds.centerX(), bounds.centerY()};
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the body draws its first slot with it",
+                        ctx -> viewer(ctx).renderer().materialForSlot(0) == ctx.get(MATERIAL))
+                .check(
+                        "and nothing is written to the mesh",
+                        ctx -> viewer(ctx).mesh() == viewer(ctx).renderer().mesh())
+                .settleMs(400)
+                .screenshot("05_slot_material_changed");
 
         // ---- the snap steps, in the prefab's Scene, and on its gizmo ----
         s.step("bring the prefab's Scene forward", ctx -> EsUiTest.bringToFront(EsUiTest.prefab(ctx).sceneView));
