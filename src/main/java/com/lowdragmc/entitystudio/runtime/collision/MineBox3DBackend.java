@@ -375,16 +375,13 @@ public final class MineBox3DBackend implements CollisionBackend {
 
         @Nullable
         @Override
-        public Solid addSolid(
-                EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored, boolean still) {
+        public Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
             Geometry geometry = usable() ? geometry(shape) : null;
             if (geometry == null) {
                 return null;
             }
-            com.lowdragmc.minebox3d.physics.Body body = world.createBody(
-                    still
-                            ? new BodyDef().type(BodyType.STATIC).name("es:static_collider")
-                            : new BodyDef().type(BodyType.KINEMATIC).name("es:solid_collider"));
+            com.lowdragmc.minebox3d.physics.Body body =
+                    world.createBody(new BodyDef().type(BodyType.KINEMATIC).name("es:solid_collider"));
             LevelBodies.setNeedsTerrain(body, false);
             LevelBodies.setPushedByEntities(body, false);
             LevelBodies.setIgnoredEntity(body, ignored);
@@ -394,7 +391,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             // what the level's bridge asks of a body that ignores an entity
             def.enableCustomFiltering = true;
             body.createShape(def, geometry);
-            SolidBody handle = new SolidBody(this, body, still);
+            SolidBody handle = new SolidBody(this, body);
             solids.add(handle);
             return handle;
         }
@@ -476,18 +473,16 @@ public final class MineBox3DBackend implements CollisionBackend {
     }
 
     /**
-     * A collider's solid shape: kinematic, driven to its object each tick; or static, put where its object is.
+     * A collider's solid shape: kinematic, driven to its object each tick.
      *
      * <p>Driven by velocity, which Box3D keeps: a tick its collider did not drive it — its entity out of the ticking
      * range, untracked, its component not ticking — it would carry on at the last one's for good, through blocks and
-     * whatever it pushes. So before each tick's steps one not driven is stopped where it is. A static one has no
-     * velocity to keep.
+     * whatever it pushes. So before each tick's steps one not driven is stopped where it is.
      */
     private static final class SolidBody implements Solid {
 
         private final QueryWorld owner;
         private final com.lowdragmc.minebox3d.physics.Body body;
-        private final boolean still;
         private final Quaternionf turn = new Quaternionf();
         private boolean enabled = true;
         private boolean destroyed;
@@ -499,28 +494,23 @@ public final class MineBox3DBackend implements CollisionBackend {
         @Nullable
         private CanBeCharacterBase stepUpOn;
 
-        SolidBody(QueryWorld owner, com.lowdragmc.minebox3d.physics.Body body, boolean still) {
+        SolidBody(QueryWorld owner, com.lowdragmc.minebox3d.physics.Body body) {
             this.owner = owner;
             this.body = body;
-            this.still = still;
         }
 
         @Override
         public void teleport(double x, double y, double z, Quaternionf rotation) {
             if (!destroyed && body.isValid()) {
                 body.setTransform(x, y, z, unit(rotation, turn), false);
-                if (!still) {
-                    stop();
-                }
+                stop();
                 driven = true;
             }
         }
 
         @Override
         public void moveTo(double x, double y, double z, Quaternionf rotation, float seconds) {
-            if (still) {
-                teleport(x, y, z, rotation);
-            } else if (!destroyed && body.isValid()) {
+            if (!destroyed && body.isValid()) {
                 body.setTargetTransform(x, y, z, unit(rotation, turn), seconds);
                 driven = true;
                 moving = true;

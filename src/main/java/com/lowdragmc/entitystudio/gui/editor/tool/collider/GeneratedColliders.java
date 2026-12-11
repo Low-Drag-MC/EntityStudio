@@ -22,8 +22,7 @@ import org.jetbrains.annotations.Nullable;
  */
 final class GeneratedColliders {
 
-    /** {@code still}: the colliders are static ({@link ColliderComponent#isStatic()}). */
-    record ObjectColliders(ESObject object, List<ColliderGeneratorView.Placed> colliders, boolean still) {}
+    record ObjectColliders(ESObject object, List<ColliderGeneratorView.Placed> colliders) {}
 
     private record Taken(ESObject object, CompoundTag envelope, int index) {}
 
@@ -100,7 +99,6 @@ final class GeneratedColliders {
                     ColliderComponent collider = ColliderComponent.solid(placed.shape());
                     collider.offset().set(placed.offset());
                     collider.rotationDegrees().set(placed.rotation());
-                    collider.setStatic(each.still());
                     each.object().addComponent(collider);
                     if (collider.owner() == each.object()) {
                         put.add(new Put(each.object(), collider));

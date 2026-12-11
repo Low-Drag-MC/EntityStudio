@@ -88,21 +88,19 @@ public class ColliderGeneratorScenario implements UIScenario {
         s.timeoutMs(10_000).waitUntil("the whole prefab again", ctx -> rows(ctx).size() == 2 && applyActive(ctx));
 
         s.click(APPLY);
-        s.check(
-                "the cube has a static solid box and the pyramid a static solid hull, and nothing else was added",
-                ctx -> {
-                    List<ColliderComponent> cube = colliders(object(ctx, "Cube"));
-                    List<ColliderComponent> pyramid = colliders(object(ctx, "Pyramid"));
-                    ctx.log("cube " + kinds(cube) + ", pyramid " + kinds(pyramid));
-                    return cube.size() == 1
-                            && cube.get(0).shape().kind == EsShape.Kind.BOX
-                            && pyramid.size() == 1
-                            && pyramid.get(0).shape().kind == EsShape.Kind.CONVEX
-                            && solid(cube.get(0))
-                            && solid(pyramid.get(0))
-                            && colliders(EsUiTest.prefab(ctx).root()).isEmpty()
-                            && EsUiTest.prefab(ctx).root().getComponent(RigidBodyComponent.class) == null;
-                });
+        s.check("the cube has a solid box and the pyramid a solid hull, and nothing else was added", ctx -> {
+            List<ColliderComponent> cube = colliders(object(ctx, "Cube"));
+            List<ColliderComponent> pyramid = colliders(object(ctx, "Pyramid"));
+            ctx.log("cube " + kinds(cube) + ", pyramid " + kinds(pyramid));
+            return cube.size() == 1
+                    && cube.get(0).shape().kind == EsShape.Kind.BOX
+                    && pyramid.size() == 1
+                    && pyramid.get(0).shape().kind == EsShape.Kind.CONVEX
+                    && solid(cube.get(0))
+                    && solid(pyramid.get(0))
+                    && colliders(EsUiTest.prefab(ctx).root()).isEmpty()
+                    && EsUiTest.prefab(ctx).root().getComponent(RigidBodyComponent.class) == null;
+        });
         s.check("the box is the cube's own size, where the cube is", ctx -> {
             ColliderComponent box = colliders(object(ctx, "Cube")).get(0);
             var half = box.shape().halfExtents;
@@ -188,9 +186,8 @@ public class ColliderGeneratorScenario implements UIScenario {
         return out;
     }
 
-    /** On the Solid preset's profile and static: nothing moves an object with no rigid body over it. */
     private static boolean solid(ColliderComponent collider) {
-        return CollisionProfiles.BLOCK_ALL.equals(collider.profile()) && collider.isStatic();
+        return CollisionProfiles.BLOCK_ALL.equals(collider.profile());
     }
 
     private static List<EsShape.Kind> kinds(List<ColliderComponent> colliders) {

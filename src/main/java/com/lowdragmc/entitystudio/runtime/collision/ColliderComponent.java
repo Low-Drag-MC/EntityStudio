@@ -175,19 +175,6 @@ public class ColliderComponent extends ESComponent {
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
     protected CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.YES;
 
-    /**
-     * Whether its solid shape never moves: a static body, which costs the physics nothing standing still, rather than
-     * a kinematic one driven to its object every tick. Moved anyway, it is put there with no speed. Only with physics
-     * on and no rigid body over it.
-     *
-     * @implNote Unreal's {@code Mobility} other than Movable: {@code IsStaticPhysics} makes such a body a static
-     * physics actor, a Movable one that does not simulate a kinematic one. Unreal will not move a static one; this
-     * does, as Unity moves a collider with no rigid body.
-     */
-    @Configurable(name = "es.collider.static", tips = "es.collider.static.tips")
-    @ScriptProperty(getter = "isStatic", setter = "setStatic")
-    protected boolean isStatic = false;
-
     /** The table the rules make, rebuilt when they change. */
     @Nullable
     private transient ResponseTable table;
@@ -1622,17 +1609,15 @@ public class ColliderComponent extends ESComponent {
                 || solidWorld != world
                 || solidCategory != category
                 || solidMask != mask
-                || solidStatic != isStatic
                 || !want.sameAs(solidShape)) {
             dropSolid();
-            solid = world.addSolid(want, category, mask, host(), isStatic);
+            solid = world.addSolid(want, category, mask, host());
             if (solid == null) {
                 return;
             }
             solidWorld = world;
             solidCategory = category;
             solidMask = mask;
-            solidStatic = isStatic;
             want.scaled(1f, solidShape);
         }
         solid.setCanCharacterStepUpOn(canCharacterStepUpOn);
@@ -1645,10 +1630,7 @@ public class ColliderComponent extends ESComponent {
             // to stay every tick, were most of what they cost (doc 81 §6.4)
             return;
         }
-        if (solidStatic
-                || solidTeleported
-                || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
-            // a static body is only ever put somewhere, never driven
+        if (solidTeleported || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
             solid.teleport(x, y, z, solidTurn);
         } else {
             solid.moveTo(x, y, z, solidTurn, TICK_SECONDS);
@@ -1659,8 +1641,6 @@ public class ColliderComponent extends ESComponent {
         solidAtTurn.set(solidTurn);
     }
 
-    /** Whether {@link #solid} was made a static body. */
-    private transient boolean solidStatic;
     /** How the solid was last turned, beside {@link #solidAt}. */
     private final transient Quaternionf solidAtTurn = new Quaternionf();
 
@@ -1698,16 +1678,6 @@ public class ColliderComponent extends ESComponent {
         if (stepUpOn != null) {
             canCharacterStepUpOn = stepUpOn;
         }
-    }
-
-    /** Whether its solid shape is a static body — see {@link #isStatic}. */
-    public boolean isStatic() {
-        return isStatic;
-    }
-
-    /** Takes effect at the next tick, which makes the solid shape again. */
-    public void setStatic(boolean isStatic) {
-        this.isStatic = isStatic;
     }
 
     /** Whether the solid shape is in the level's physics now. */
