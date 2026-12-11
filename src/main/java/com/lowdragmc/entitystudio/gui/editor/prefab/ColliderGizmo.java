@@ -66,7 +66,19 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
      * adds the collider's own rotation and offset, and the pair type this buffer wants.
      */
     static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider, ESObject owner) {
-        Quaternionf turn = turnOf(collider);
+        // a mesh's triangles are looked up when its volume is placed, which an object being edited may not have been
+        collider.meshTriangles();
+        return edges(collider.shape(), collider.offset(), collider.rotationDegrees(), owner);
+    }
+
+    /**
+     * The outline of a collider of this shape, offset and turn on {@code owner}, in the owner's space — also what a
+     * collider not made yet (the collider generator's preview) is drawn with, so the preview is the outline the
+     * collider will have.
+     */
+    public static List<Pair<Vector3f, Vector3f>> edges(
+            EsShape shape, Vector3f at, Vector3f rotationDegrees, ESObject owner) {
+        Quaternionf turn = turnOf(rotationDegrees);
         // The shape the volume is built as, not the authored one pushed through the object's scale. The drawing is
         // in the object's space and so goes through its scale: a box stretched that way is the box the runtime
         // builds, but a sphere became an ellipsoid and a capsule a flattened one, which no volume is
@@ -74,9 +86,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         // the matrix to put in again.
         Vector3f scale = ColliderComponent.axisScales(
                 new Matrix4f(owner.transform().localToWorld()).rotate(turn), new Vector3f());
-        EsShape built = collider.shape().scaled(scale, new EsShape());
+        EsShape built = shape.scaled(scale, new EsShape());
         List<float[]> rows = ShapeOutline.edges(built);
-        Vector3f at = collider.offset();
         List<Pair<Vector3f, Vector3f>> lines = new ArrayList<>(rows.size());
         for (float[] row : rows) {
             lines.add(new Pair<>(
@@ -96,9 +107,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
         return lines;
     }
 
-    /** The collider's own rotation, in the order the runtime composes it — YXZ. */
-    private static Quaternionf turnOf(ColliderComponent collider) {
-        Vector3f euler = collider.rotationDegrees();
+    /** A collider's own rotation, in the order the runtime composes it — YXZ. */
+    private static Quaternionf turnOf(Vector3f euler) {
         return new Quaternionf()
                 .rotateY((float) Math.toRadians(euler.y))
                 .rotateX((float) Math.toRadians(euler.x))

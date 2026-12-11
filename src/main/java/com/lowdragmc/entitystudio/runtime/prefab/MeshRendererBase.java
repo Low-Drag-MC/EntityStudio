@@ -483,6 +483,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         setMesh(AssetRef.of(meshName));
     }
 
+    /** Which mesh it draws, as written — resolved or not. */
+    public AssetRef meshRef() {
+        return mesh;
+    }
+
     @ConfigSetter(field = "mesh")
     public void setMesh(AssetRef value) {
         AssetRef next = value == null ? AssetRef.EMPTY : value;

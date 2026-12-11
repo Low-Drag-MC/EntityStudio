@@ -293,6 +293,18 @@ public final class CollisionDebug {
                 }
                 yield corners;
             }
+            case CONVEX -> {
+                float[] points = shape.convexPoints;
+                ArrayList<Vec3> corners = new ArrayList<>(points.length / 3);
+                Vector3f corner = new Vector3f();
+                for (int i = 0; i + 2 < points.length; i += 3) {
+                    rotation.transform(corner.set(points[i], points[i + 1], points[i + 2]));
+                    corners.add(new Vec3(corner.x, corner.y, corner.z));
+                }
+                yield corners;
+            }
+            // never swept: a mesh is not a query's shape
+            case MESH -> List.of();
         };
     }
 

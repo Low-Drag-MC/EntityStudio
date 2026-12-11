@@ -13,11 +13,11 @@ import org.jetbrains.annotations.Nullable;
  * The convex hull of points as outward triangles (QuickHull). It adds the point farthest outside first, so stopped at a
  * number of corners it is the greedy best hull of that size — UE's MaxHullVerts.
  */
-final class QuickHull {
+public final class QuickHull {
 
     /** {@code vertices} {@code [x, y, z, ...]}, {@code triangles} three indices each, counter-clockwise from outside */
-    record Hull(float[] vertices, int[] triangles) {
-        int vertexCount() {
+    public record Hull(float[] vertices, int[] triangles) {
+        public int vertexCount() {
             return vertices.length / 3;
         }
     }
@@ -56,7 +56,7 @@ final class QuickHull {
 
     /** The hull of {@code count} points, at most {@code maxVertices} corners; null when they span no volume. */
     @Nullable
-    static Hull build(float[] points, int count, int maxVertices) {
+    public static Hull build(float[] points, int count, int maxVertices) {
         if (count < 4) {
             return null;
         }
@@ -307,7 +307,7 @@ final class QuickHull {
     }
 
     /** Cubic units, from the outward triangles. */
-    static double volume(Hull hull) {
+    public static double volume(Hull hull) {
         double six = 0;
         float[] v = hull.vertices;
         int[] t = hull.triangles;

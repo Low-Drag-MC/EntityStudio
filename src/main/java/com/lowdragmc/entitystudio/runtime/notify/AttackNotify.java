@@ -386,6 +386,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
             case BOX -> scaleView.set(shape.halfExtents);
             case SPHERE -> scaleView.set(shape.radius, shape.radius, shape.radius);
             case CAPSULE -> scaleView.set(shape.radius, shape.halfHeight, shape.radius);
+            // a query's shape is never one of these (EsShape.QUERY_KINDS)
+            case CONVEX, MESH -> scaleView.set(1f, 1f, 1f);
         };
     }
 

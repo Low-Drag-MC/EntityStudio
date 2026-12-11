@@ -621,6 +621,12 @@ public class PrefabSceneAdapter {
         this.overlay = overlay;
     }
 
+    /** What {@link #setOverlay} last set: so whoever set it takes back its own and not someone else's. */
+    @Nullable
+    public BiConsumer<PoseStack, MultiBufferSource> overlay() {
+        return overlay;
+    }
+
     /**
      * The document's meshes, once, from the tree root: the walk the world draws an entity's trees with, and nothing
      * the editor adds for the author. The root proxy draws the viewport through this, and so does anything showing

@@ -177,7 +177,11 @@ public final class ESCommonComponents {
                         colliderPreset(CollisionProfiles.HURT_BOX, ColliderComponent::hurtBox),
                         colliderPreset(CollisionProfiles.SHIELD, ColliderComponent::shield),
                         colliderPreset(CollisionProfiles.ATTACK_VOLUME, ColliderComponent::attackVolume),
-                        colliderPreset(CollisionProfiles.TRIGGER, ColliderComponent::trigger)));
+                        colliderPreset(CollisionProfiles.TRIGGER, ColliderComponent::trigger),
+                        // named for what it is rather than its profile: "Block All" says what a trace does with it,
+                        // and somebody adding a wall is looking for a solid
+                        new ESComponentType.Preset(
+                                "solid", "es.component.collider.solid", () -> ColliderComponent.solid(new EsShape()))));
         // There is no "physics bone" component, though there was: a chain that swings is a node in an animation
         // blueprint (AnimDynamicsNode), where Unreal puts AnimDynamics and the only place it can take an Alpha, be
         // ordered against the rest of the pose, and be reached by some states of a machine and not others.

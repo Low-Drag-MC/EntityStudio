@@ -171,25 +171,13 @@ public final class MineBox3DBackend implements CollisionBackend {
     }
 
     /**
-     * The shape as MineBox3D's geometry, no size under {@link #MIN_SIZE}: a shape of no size is one no query can meet,
-     * and MineBox3D refuses one — with an exception, where a script's zero or not-a-number radius should cost nothing.
+     * The shape as MineBox3D's geometry at its own origin, no size under {@link ShapeGeometry#MIN_SIZE}: a shape of no
+     * size is one no query can meet, and MineBox3D refuses one — with an exception, where a script's zero or
+     * not-a-number radius should cost nothing. Null for a mesh whose triangles are not here.
      */
+    @Nullable
     private static Geometry geometry(EsShape shape) {
-        float radius = size(shape.radius);
-        return switch (shape.kind) {
-            case SPHERE -> new Geometry.Sphere(0f, 0f, 0f, radius);
-            // ours is "a radius swept along local Y, halfHeight either way"; MineBox3D wants the two ends
-            case CAPSULE -> {
-                float half = Float.isFinite(shape.halfHeight) ? shape.halfHeight : 0f;
-                yield new Geometry.Capsule(0f, -half, 0f, 0f, half, 0f, radius);
-            }
-            case BOX ->
-                Geometry.Box.of(size(shape.halfExtents.x), size(shape.halfExtents.y), size(shape.halfExtents.z));
-        };
-    }
-
-    private static float size(float value) {
-        return value > MIN_SIZE && value < Float.POSITIVE_INFINITY ? value : MIN_SIZE;
+        return ShapeGeometry.of(shape, null);
     }
 
     /**
@@ -286,7 +274,8 @@ public final class MineBox3DBackend implements CollisionBackend {
 
         @Override
         public Body add(EsShape shape, long categoryBits, long maskBits, Object owner) {
-            if (!usable()) {
+            Geometry geometry = usable() ? geometry(shape) : null;
+            if (geometry == null) {
                 return NoCollisionBackend.DEAD_BODY;
             }
             // asleep, and moved without waking (doc 56 §19.9): awake, every collider that moved was stepped three
@@ -299,7 +288,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             ShapeDef def = new ShapeDef().sensor(true);
             def.filter.categoryBits = nativeBits(categoryBits);
             def.filter.maskBits = nativeBits(maskBits);
-            Shape made = body.createShape(def, geometry(shape));
+            Shape made = body.createShape(def, geometry);
             owners.put(made.id(), owner);
             QueryBody handle = new QueryBody(this, body, made.id());
             bodies.add(handle);
@@ -309,11 +298,13 @@ public final class MineBox3DBackend implements CollisionBackend {
         @Override
         public List<Object> overlap(
                 EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask) {
-            if (!usable()) {
+            // a mesh is met, never what looks: Box3D's queries take convex shapes only
+            Geometry geometry = usable() && shape.canQuery() ? geometry(shape) : null;
+            if (geometry == null) {
                 return List.of();
             }
             int count = world.overlapShape(
-                    geometry(shape), x, y, z, unit(rotation, turn), filter(queryChannel, targetMask), overlaps);
+                    geometry, x, y, z, unit(rotation, turn), filter(queryChannel, targetMask), overlaps);
             boolean bodies = (targetMask & physicsBodyBit()) != 0L;
             List<Object> found = new ArrayList<>(Math.min(count, 4));
             for (int i = 0; i < count; i++) {
@@ -339,7 +330,7 @@ public final class MineBox3DBackend implements CollisionBackend {
                 long queryChannel,
                 long targetMask,
                 CastSink sink) {
-            if (!usable()) {
+            if (!usable() || (shape != null && !shape.canQuery())) {
                 return;
             }
             boolean nested = casting;
@@ -385,7 +376,8 @@ public final class MineBox3DBackend implements CollisionBackend {
         @Nullable
         @Override
         public Solid addSolid(EsShape shape, long categoryBits, long maskBits, @Nullable Entity ignored) {
-            if (!usable()) {
+            Geometry geometry = usable() ? geometry(shape) : null;
+            if (geometry == null) {
                 return null;
             }
             com.lowdragmc.minebox3d.physics.Body body =
@@ -398,7 +390,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             def.filter.maskBits = maskBits;
             // what the level's bridge asks of a body that ignores an entity
             def.enableCustomFiltering = true;
-            body.createShape(def, geometry(shape));
+            body.createShape(def, geometry);
             SolidBody handle = new SolidBody(this, body);
             solids.add(handle);
             return handle;

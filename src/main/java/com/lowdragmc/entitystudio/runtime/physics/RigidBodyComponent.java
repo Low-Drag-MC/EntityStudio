@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
+import com.lowdragmc.entitystudio.runtime.collision.ShapeGeometry;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -45,6 +46,7 @@ import com.lowdragmc.minebox3d.physics.Shape;
 import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.SurfaceMaterial;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -703,6 +705,16 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             if (component instanceof ColliderComponent collider
                     && collider.isActive()
                     && collider.isPhysicsCollisionEnabled()) {
+                if (collider.shape().kind == EsShape.Kind.MESH) {
+                    // a mesh has no inside to weigh or turn about: Unity refuses a concave MeshCollider on a
+                    // non-kinematic Rigidbody, and Unreal's complex collision does not simulate
+                    WarnOnce.warn(
+                            "rigid-body-mesh-collider:" + at.name(),
+                            "'{}' has a mesh collider under a rigid body: a mesh is never part of one, so it does"
+                                    + " nothing there — use convex or simple shapes for a body that moves",
+                            at.name());
+                    continue;
+                }
                 out.add(collider);
             }
         }
@@ -727,6 +739,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             hash = hash * 31 + Math.round(shape.halfExtents.x * 1.0e5f);
             hash = hash * 31 + Math.round(shape.halfExtents.y * 1.0e5f);
             hash = hash * 31 + Math.round(shape.halfExtents.z * 1.0e5f);
+            hash = hash * 31 + Arrays.hashCode(shape.convexPoints);
             hash = hash * 31 + (collider.contributesToMass() ? 1 : 0);
             hash = hash * 31 + collider.canCharacterStepUpOn().ordinal();
             if (relativePlace(collider, relative)) {
@@ -780,39 +793,16 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             def.baseMaterial.frictionCombine = SurfaceMaterial.Combine.values()[material.frictionCombine.ordinal()];
             def.baseMaterial.restitutionCombine =
                     SurfaceMaterial.Combine.values()[material.restitutionCombine.ordinal()];
+            Geometry geometry = ShapeGeometry.of(collider.worldShape(shape), relative);
+            if (geometry == null) {
+                continue;
+            }
             EntityCollisions.setStepUpOn(
-                    body.createShape(def, geometry(collider.worldShape(shape), relative)),
+                    body.createShape(def, geometry),
                     collider.canCharacterStepUpOn().stepUpOn());
             made++;
         }
         return made;
-    }
-
-    /** The shape where {@code relative} puts it, in the body's frame. */
-    static Geometry geometry(EsShape shape, Matrix4f relative) {
-        Vector3f centre = relative.getTranslation(new Vector3f());
-        Quaternionf turn = Rotations.of(relative, new Quaternionf());
-        return switch (shape.kind) {
-            case SPHERE -> new Geometry.Sphere(centre.x, centre.y, centre.z, size(shape.radius));
-            case CAPSULE -> {
-                float half = Float.isFinite(shape.halfHeight) ? shape.halfHeight : 0f;
-                Vector3f a = turn.transform(new Vector3f(0, -half, 0)).add(centre);
-                Vector3f b = turn.transform(new Vector3f(0, half, 0)).add(centre);
-                yield new Geometry.Capsule(a.x, a.y, a.z, b.x, b.y, b.z, size(shape.radius));
-            }
-            case BOX ->
-                new Geometry.Box(
-                        size(shape.halfExtents.x),
-                        size(shape.halfExtents.y),
-                        size(shape.halfExtents.z),
-                        centre.x,
-                        centre.y,
-                        centre.z,
-                        turn.x,
-                        turn.y,
-                        turn.z,
-                        turn.w);
-        };
     }
 
     static float size(float value) {

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -66,6 +67,41 @@ class MeshMaterialCodecTest {
         assertEquals(false, back.isSkinned());
         assertEquals(2, back.submesh(0).materialSlot());
         assertEquals(null, back.submesh(0).joints());
+    }
+
+    /**
+     * What a server reads of a mesh file: the same triangles the whole mesh has, every submesh's in one list, with
+     * nothing else decoded.
+     */
+    @Test
+    void theCollisionReadIsTheSameTrianglesAsTheWholeMesh() {
+        SubMesh first = new SubMesh(
+                0,
+                new float[] {0, 0, 0, 1.25f, 0, 0, 0, 1, -0.5f},
+                new float[9],
+                new float[6],
+                null,
+                null,
+                null,
+                new int[] {0, 1, 2});
+        SubMesh second = new SubMesh(
+                1,
+                new float[] {0, 3, 0, 1, 3, 0, 1, 3, 1, 0, 3, 1},
+                new float[12],
+                new float[8],
+                null,
+                null,
+                null,
+                new int[] {0, 2, 1, 0, 3, 2});
+        Mesh mesh = new Mesh("floor", new String[0], new Matrix4f[0], new SubMesh[] {first, second});
+
+        CollisionMesh read = MeshCodec.readCollision(MeshCodec.write(mesh));
+        CollisionMesh whole = CollisionMesh.of(MeshCodec.read(MeshCodec.write(mesh)));
+
+        assertEquals(3, read.triangleCount());
+        assertArrayEquals(whole.positions(), read.positions());
+        assertArrayEquals(whole.indices(), read.indices());
+        assertArrayEquals(new int[] {0, 1, 2, 3, 5, 4, 3, 6, 5}, read.indices());
     }
 
     @Test

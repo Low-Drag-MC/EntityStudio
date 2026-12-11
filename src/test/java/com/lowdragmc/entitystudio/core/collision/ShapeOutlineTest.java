@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.collision;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -137,6 +138,94 @@ class ShapeOutlineTest {
                 onTopRing >= ShapeOutline.SEGMENTS,
                 "the top ring is drawn at the half height: " + onTopRing + " points");
         assertTrue(onBottomRing >= ShapeOutline.SEGMENTS, "and the bottom one: " + onBottomRing + " points");
+    }
+
+    /** A hull's square sides are drawn as the squares they are, not as the two triangles each was cut into. */
+    @Test
+    void aCubeHullIsItsTwelveEdgesWithoutTheDiagonals() {
+        float[] points = new float[24];
+        int i = 0;
+        for (int x = -1; x <= 1; x += 2) {
+            for (int y = -1; y <= 1; y += 2) {
+                for (int z = -1; z <= 1; z += 2) {
+                    points[i++] = x;
+                    points[i++] = y;
+                    points[i++] = z;
+                }
+            }
+        }
+        int[] triangles = {
+            0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3
+        };
+        List<float[]> lines = ShapeOutline.edges(EsShape.convex(points, triangles));
+        assertEquals(12, lines.size());
+        for (float[] line : lines) {
+            int differ = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                differ += line[axis] != line[axis + 3] ? 1 : 0;
+            }
+            assertEquals(1, differ, "an edge runs along one axis; a diagonal along two");
+        }
+    }
+
+    /**
+     * A mesh's outline: a quad split for its UVs into corners at the same places is still one square — four edges,
+     * no seam, no diagonal — at the mesh's stretch.
+     */
+    @Test
+    void aMeshQuadIsFourEdgesAtItsStretch() {
+        // six corners for two triangles, as an importer that splits every corner leaves them
+        float[] positions = {0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1};
+        EsShape mesh = EsShape.mesh(AssetRef.EMPTY);
+        mesh.collisionMesh = CollisionMesh.of(positions, new int[] {0, 1, 2, 3, 4, 5});
+        mesh.meshScale.set(2f, 1f, 3f);
+
+        List<float[]> lines = ShapeOutline.edges(mesh);
+
+        assertEquals(4, lines.size());
+        for (float[] line : lines) {
+            for (int end = 0; end < 2; end++) {
+                assertTrue(line[end * 3] == 0f || line[end * 3] == 2f, "x stretched by two");
+                assertTrue(line[end * 3 + 2] == 0f || line[end * 3 + 2] == 3f, "z stretched by three");
+            }
+        }
+    }
+
+    @Test
+    void aMeshNotReadYetDrawsNothing() {
+        assertEquals(0, ShapeOutline.edges(EsShape.mesh(AssetRef.EMPTY)).size());
+    }
+
+    /** A dense mesh keeps its sharpest edges and stops at the cap, rather than drawing a hundred thousand lines. */
+    @Test
+    void aDenseMeshKeepsOnlyItsSharpestEdges() {
+        // a zigzag strip: every other crease sharp, the rest gentle, more of them than the cap
+        int strips = ShapeOutline.MAX_MESH_EDGES;
+        float[] positions = new float[(strips + 1) * 2 * 3];
+        for (int k = 0; k <= strips; k++) {
+            float height = k % 2 == 0 ? 0f : (k % 4 == 1 ? 1f : 0.01f);
+            positions[k * 6] = k;
+            positions[k * 6 + 1] = height;
+            positions[k * 6 + 3] = k;
+            positions[k * 6 + 4] = height;
+            positions[k * 6 + 5] = 1f;
+        }
+        int[] indices = new int[strips * 6];
+        for (int k = 0; k < strips; k++) {
+            int a = k * 2, b = a + 1, c = a + 2, d = a + 3;
+            indices[k * 6] = a;
+            indices[k * 6 + 1] = b;
+            indices[k * 6 + 2] = d;
+            indices[k * 6 + 3] = a;
+            indices[k * 6 + 4] = d;
+            indices[k * 6 + 5] = c;
+        }
+        EsShape mesh = EsShape.mesh(AssetRef.EMPTY);
+        mesh.collisionMesh = CollisionMesh.of(positions, indices);
+
+        List<float[]> lines = ShapeOutline.edges(mesh);
+
+        assertEquals(ShapeOutline.MAX_MESH_EDGES, lines.size());
     }
 
     /** How far a point is from the capsule's surface — zero on it. */

@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.core.collision;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import org.joml.Vector3f;
 
 /**
@@ -54,8 +58,136 @@ public final class ShapeOutline {
                 cap(lines, r, h, 1f);
                 cap(lines, r, h, -1f);
             }
+            case CONVEX -> addEdges(lines, creases(shape.convexPoints, shape.convexTriangles), 1f, 1f, 1f);
+            case MESH -> {
+                CollisionMesh mesh = shape.collisionMesh;
+                if (mesh != null) {
+                    float[] edges = MESH_CREASES.computeIfAbsent(mesh, m -> creases(m.positions(), m.indices()));
+                    addEdges(lines, edges, shape.meshScale.x, shape.meshScale.y, shape.meshScale.z);
+                }
+            }
         }
         return lines;
+    }
+
+    /**
+     * The most edges a mesh's outline draws. A scanned statue is a hundred thousand of them, drawn every frame while it
+     * is selected; past this many only the sharpest are kept, which still draws its silhouette and its corners.
+     */
+    public static final int MAX_MESH_EDGES = 20_000;
+
+    /** A dihedral flatter than this (one minus the cosine between the two faces) is not an edge anyone drew. */
+    private static final float FLAT = 1.0E-4f;
+
+    /** Each mesh's creases, worked out once: the triangles do not change while the mesh is the same object. */
+    private static final Map<CollisionMesh, float[]> MESH_CREASES = Collections.synchronizedMap(new WeakHashMap<>());
+
+    /**
+     * The edges of a triangle set worth drawing, as flat {@code [ax, ay, az, bx, by, bz]} runs: every edge but the
+     * one between two faces in the same plane — a hull's square side and a floor's two triangles are drawn as one
+     * face, the way they were modelled. Corners in the same place are one corner here, so a seam the renderer split
+     * for its UVs is not drawn as a crease. At most {@link #MAX_MESH_EDGES}, the sharpest first.
+     */
+    static float[] creases(float[] positions, int[] indices) {
+        int vertices = positions.length / 3;
+        // one id per place
+        int[] place = new int[vertices];
+        Map<Place, Integer> first = new HashMap<>();
+        for (int i = 0; i < vertices; i++) {
+            Place at = new Place(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]);
+            Integer seen = first.putIfAbsent(at, i);
+            place[i] = seen == null ? i : seen;
+        }
+        int triangles = indices.length / 3;
+        float[] normals = new float[triangles * 3];
+        Map<Long, Edge> edges = new HashMap<>();
+        for (int t = 0; t < triangles; t++) {
+            int a = place[indices[t * 3]], b = place[indices[t * 3 + 1]], c = place[indices[t * 3 + 2]];
+            normal(positions, a, b, c, normals, t);
+            int[] corners = {a, b, c};
+            for (int k = 0; k < 3; k++) {
+                int from = corners[k], to = corners[(k + 1) % 3];
+                if (from == to) {
+                    continue;
+                }
+                long key = ((long) Math.min(from, to) << 32) | Math.max(from, to);
+                Edge edge = edges.get(key);
+                if (edge == null) {
+                    edges.put(key, new Edge(t, from, to));
+                } else if (++edge.faces == 2) {
+                    int other = edge.face;
+                    float cos = normals[t * 3] * normals[other * 3]
+                            + normals[t * 3 + 1] * normals[other * 3 + 1]
+                            + normals[t * 3 + 2] * normals[other * 3 + 2];
+                    edge.sharpness = 1f - cos;
+                } else {
+                    edge.sharpness = Edge.OPEN;
+                }
+            }
+        }
+        List<Edge> kept = new ArrayList<>();
+        for (Edge edge : edges.values()) {
+            if (edge.sharpness > FLAT) {
+                kept.add(edge);
+            }
+        }
+        if (kept.size() > MAX_MESH_EDGES) {
+            kept.sort((x, y) -> Float.compare(y.sharpness, x.sharpness));
+            kept = kept.subList(0, MAX_MESH_EDGES);
+        }
+        float[] out = new float[kept.size() * 6];
+        for (int i = 0; i < kept.size(); i++) {
+            System.arraycopy(positions, kept.get(i).from * 3, out, i * 6, 3);
+            System.arraycopy(positions, kept.get(i).to * 3, out, i * 6 + 3, 3);
+        }
+        return out;
+    }
+
+    private record Place(float x, float y, float z) {}
+
+    private static final class Edge {
+        /** One face only, or more than two: a rim or a fin, always drawn. */
+        static final float OPEN = 2f;
+
+        final int face;
+        final int from;
+        final int to;
+        int faces = 1;
+        float sharpness = OPEN;
+
+        Edge(int face, int from, int to) {
+            this.face = face;
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    private static void normal(float[] p, int a, int b, int c, float[] out, int slot) {
+        float abx = p[b * 3] - p[a * 3], aby = p[b * 3 + 1] - p[a * 3 + 1], abz = p[b * 3 + 2] - p[a * 3 + 2];
+        float acx = p[c * 3] - p[a * 3], acy = p[c * 3 + 1] - p[a * 3 + 1], acz = p[c * 3 + 2] - p[a * 3 + 2];
+        float nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+        float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length > 0f) {
+            nx /= length;
+            ny /= length;
+            nz /= length;
+        }
+        out[slot * 3] = nx;
+        out[slot * 3 + 1] = ny;
+        out[slot * 3 + 2] = nz;
+    }
+
+    private static void addEdges(List<float[]> lines, float[] edges, float sx, float sy, float sz) {
+        for (int i = 0; i + 5 < edges.length; i += 6) {
+            lines.add(new float[] {
+                edges[i] * sx,
+                edges[i + 1] * sy,
+                edges[i + 2] * sz,
+                edges[i + 3] * sx,
+                edges[i + 4] * sy,
+                edges[i + 5] * sz
+            });
+        }
     }
 
     private static void box(List<float[]> lines, Vector3f half) {

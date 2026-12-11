@@ -286,6 +286,56 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
+    /**
+     * A hull on a child object stretched twice over is the body's shape at twice its size — a two-block cube, weighing
+     * what a box of that size weighs — and not stretched a second time by the place it is put at.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_scaled_hull", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aHullOnAStretchedObjectIsItsBodysShapeAtThatSize(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 3, 3), () -> {
+            ESObject root = new ESObject("Crate");
+            root.addComponent(new RigidBodyComponent());
+            ESObject hull = new ESObject("Hull");
+            hull.transform().localScale().set(2f, 2f, 2f);
+            ColliderComponent collider = new ColliderComponent();
+            float[] corners = new float[24];
+            int i = 0;
+            for (int x = -1; x <= 1; x += 2) {
+                for (int y = -1; y <= 1; y += 2) {
+                    for (int z = -1; z <= 1; z += 2) {
+                        corners[i++] = x * 0.5f;
+                        corners[i++] = y * 0.5f;
+                        corners[i++] = z * 0.5f;
+                    }
+                }
+            }
+            collider.shape().kind = EsShape.Kind.CONVEX;
+            collider.shape().convexPoints = corners;
+            collider.shape().convexTriangles = new int[] {
+                0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1, 2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7,
+                3
+            };
+            collider.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+            hull.addComponent(collider);
+            root.addChild(hull);
+            return root;
+        });
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            float twoBlocks = (float) Math.pow(8000, 0.75);
+            assertTrue(
+                    helper,
+                    "a two-block cube weighs " + twoBlocks + ", not " + body.getMass(),
+                    Math.abs(body.getMass() - twoBlocks) < 0.5f);
+            helper.succeed();
+        });
+    }
+
     /** The Inspector's mass rows on a running body: the mass given weighs it at once, and off again its box does. */
     @GameTest(template = "empty", batch = BATCH + "_mass_rows", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)

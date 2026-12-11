@@ -260,7 +260,7 @@ public final class ShapeFitter {
     }
 
     /** The points' principal axes, the widest spread first, right-handed, each pointing its larger part positive. */
-    static Quaternionf principalFrame(float[] points, int count) {
+    public static Quaternionf principalFrame(float[] points, int count) {
         double mx = 0, my = 0, mz = 0;
         for (int i = 0; i < count; i++) {
             mx += points[3 * i];

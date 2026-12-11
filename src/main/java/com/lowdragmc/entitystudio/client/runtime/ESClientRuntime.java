@@ -42,6 +42,8 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
+import com.lowdragmc.entitystudio.gui.editor.tool.EditorTools;
+import com.lowdragmc.entitystudio.gui.editor.tool.collider.ColliderGeneratorTool;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamsNetwork;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
@@ -194,6 +196,8 @@ public final class ESClientRuntime {
                 // and what a component with nothing to look at shows the author in the viewport —
                 // a camera is invisible until something draws its frustum
                 ESEditorGizmos.register();
+                // and the editor's Tools menu
+                EditorTools.register(new ColliderGeneratorTool());
                 // and what the debugger shows for each component class — the drawing half; what the
                 // server reads for them was registered at common setup (ComponentReadings)
                 ComponentDebuggers.bootstrap();

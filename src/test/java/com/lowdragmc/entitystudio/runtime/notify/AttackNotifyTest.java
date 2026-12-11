@@ -185,7 +185,8 @@ class AttackNotifyTest {
      */
     @Test
     void aScaleDragStaysInsideTheRangeTheRowsDeclare() {
-        for (EsShape.Kind kind : EsShape.Kind.values()) {
+        // the kinds a notify's shape can be: a hull or a mesh is a collider's, never a query's
+        for (EsShape.Kind kind : EsShape.QUERY_KINDS) {
             AttackNotify notify = new AttackNotify("Light");
             notify.volume().mode = AttackNotify.SourceMode.SHAPE;
             EsShape shape = notify.volume().shape.shape;

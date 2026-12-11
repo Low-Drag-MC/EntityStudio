@@ -16,6 +16,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -133,15 +134,47 @@ public final class ColliderOutlines {
 
     private static final Matrix4f PLACED = new Matrix4f();
 
-    /** A volume's outline by what it is drawn from: the kind and the numbers that kind reads */
-    private record OutlineKey(EsShape.Kind kind, float radius, float halfHeight, float hx, float hy, float hz) {
+    /**
+     * A volume's outline by what it is drawn from: the kind and the numbers that kind reads — a hull's corners, a
+     * mesh's triangles (the same object while it is the same import) and its stretch.
+     */
+    private record OutlineKey(
+            EsShape.Kind kind, float radius, float halfHeight, float hx, float hy, float hz, @Nullable Object body) {
         static OutlineKey of(EsShape shape) {
             return switch (shape.kind) {
                 case BOX ->
-                    new OutlineKey(shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z);
-                case SPHERE -> new OutlineKey(shape.kind, shape.radius, 0, 0, 0, 0);
-                case CAPSULE -> new OutlineKey(shape.kind, shape.radius, shape.halfHeight, 0, 0, 0);
+                    new OutlineKey(
+                            shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z, null);
+                case SPHERE -> new OutlineKey(shape.kind, shape.radius, 0, 0, 0, 0, null);
+                case CAPSULE -> new OutlineKey(shape.kind, shape.radius, shape.halfHeight, 0, 0, 0, null);
+                case CONVEX -> new OutlineKey(shape.kind, 0, 0, 0, 0, 0, new Corners(shape.convexPoints));
+                case MESH ->
+                    new OutlineKey(
+                            shape.kind,
+                            0,
+                            0,
+                            shape.meshScale.x,
+                            shape.meshScale.y,
+                            shape.meshScale.z,
+                            shape.collisionMesh);
             };
+        }
+    }
+
+    /** A hull's corners compared by value: a scaled hull is a new array each time it is asked for. */
+    private record Corners(float[] points, int hash) {
+        Corners(float[] points) {
+            this(points, Arrays.hashCode(points));
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Corners corners && hash == corners.hash && Arrays.equals(points, corners.points);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
         }
     }
 

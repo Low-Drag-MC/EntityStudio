@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -83,6 +84,7 @@ public final class ESAssetKinds {
     private static final Map<String, ESAssetKind<?>> KINDS = new LinkedHashMap<>();
 
     public static final String MESH_ID = "mesh";
+    public static final String COLLISION_MESH_ID = "collision_mesh";
     public static final String MATERIAL_ID = "material";
     public static final String SHADER_GRAPH_ID = "shader_graph";
     public static final String CLIP_ID = "clip";
@@ -132,6 +134,15 @@ public final class ESAssetKinds {
 
     public static final ESAssetKind<Mesh> MESH =
             register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
+    /**
+     * A mesh's positions and triangles alone, named by the mesh's own reference: what a mesh collider is made of, on
+     * both sides, read from the mesh's file. A dedicated server never loads {@link #MESH}; Unreal's likewise keeps a
+     * static mesh's collision and drops its render data.
+     */
+    public static final ESAssetKind<CollisionMesh> COLLISION_MESH =
+            register(ESAssetKind.builder(COLLISION_MESH_ID, CollisionMesh.class)
+                    .file(MeshCodec.TYPE, MeshCodec::readCollision)
+                    .build());
     /**
      * Any kind of material: a shader material, or a registered kind such as {@code es:equipped_armor} (doc 48 §5.2).
      */

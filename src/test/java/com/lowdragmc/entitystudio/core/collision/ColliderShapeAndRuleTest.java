@@ -1,9 +1,13 @@
 package com.lowdragmc.entitystudio.core.collision;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -190,6 +194,50 @@ class ColliderShapeAndRuleTest {
 
         assertEquals("es:trigger", read.channel);
         assertEquals(ChannelResponse.OVERLAP, read.response);
+    }
+
+    // ---- hulls and meshes ----
+
+    private static final float[] TETRA = {1, 0, 0, 0, 2, 0, 0, 0, 3, -1, -1, -1};
+    private static final int[] TETRA_FACES = {0, 1, 2, 0, 3, 1, 1, 3, 2, 2, 3, 0};
+
+    /**
+     * A hull stretched is the hull of its stretched corners, axis by axis; at its own size it shares the corners, so
+     * a volume rebuilt every tick at scale one copies nothing.
+     */
+    @Test
+    void aHullScalesItsCornersAndKeepsThemAtItsOwnSize() {
+        EsShape hull = EsShape.convex(TETRA, TETRA_FACES);
+
+        EsShape same = hull.scaled(1f, new EsShape());
+        assertSame(TETRA, same.convexPoints);
+        assertSame(TETRA_FACES, same.convexTriangles);
+        assertTrue(hull.sameAs(same));
+
+        EsShape stretched = hull.scaled(new Vector3f(2f, 1f, 0.5f), new EsShape());
+        assertArrayEquals(new float[] {2, 0, 0, 0, 2, 0, 0, 0, 1.5f, -2, -1, -0.5f}, stretched.convexPoints);
+        assertArrayEquals(TETRA, hull.convexPoints, "the original is untouched");
+        assertFalse(hull.sameAs(stretched));
+        assertEquals(3f, hull.boundingRadius(), 1e-6f, "the farthest corner");
+    }
+
+    /** A mesh keeps its triangles and is told how far it is stretched, compounding through each scaling. */
+    @Test
+    void aMeshKeepsItsTrianglesAndCarriesItsStretch() {
+        EsShape mesh = EsShape.mesh(AssetRef.of("es:floor"));
+        mesh.collisionMesh = CollisionMesh.of(new float[] {0, 0, 0, 2, 0, 0, 0, 0, 2}, new int[] {0, 2, 1});
+        mesh.meshTwoSided = true;
+
+        EsShape twice = mesh.scaled(2f, new EsShape()).scaled(new Vector3f(1f, 3f, 1f), new EsShape());
+
+        assertSame(mesh.collisionMesh, twice.collisionMesh);
+        assertTrue(twice.meshTwoSided);
+        assertEquals(new Vector3f(2f, 6f, 2f), twice.meshScale);
+        assertEquals(2f * 6f, twice.boundingRadius(), 1e-5f, "the radius by the largest stretch");
+        assertFalse(mesh.sameAs(twice));
+        assertTrue(mesh.sameAs(mesh.copy()));
+        assertFalse(mesh.canQuery(), "a mesh is never what a query is made of");
+        assertTrue(EsShape.convex(TETRA, TETRA_FACES).canQuery());
     }
 
     /** {@code copy()} is a copy — the list is deep-copied with the component that owns it. */

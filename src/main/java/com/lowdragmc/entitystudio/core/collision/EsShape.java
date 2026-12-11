@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.core.collision;
 
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -9,8 +12,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.lang.reflect.Field;
+import java.util.Arrays;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
@@ -18,9 +25,11 @@ import org.joml.Vector3fc;
 /**
  * The geometry of one collider, in blocks, in its own local space.
  *
- * <p>Three kinds: a box, a sphere and a capsule are what a body is made of, and exactly the three the backend has
- * closed-form tests for. A convex hull is the obvious fourth, left out until something needs it — an author who
- * reaches for one is usually describing several capsules.
+ * <p>Five kinds. A box, a sphere and a capsule are what a body is made of, and the only three a query is made of: an
+ * attack window's shape, a trace's, a targeting area's. A convex hull and a mesh are for colliders only, as Unity's
+ * MeshCollider and Unreal's convex and complex collision are: generated from a model's meshes, a hull's corners
+ * are not typed in, and a mesh is triangles the collider names by its mesh asset. A mesh only stands and is met — it
+ * never looks for anything itself and never moves with a simulated body ({@link Kind#MESH}).
  *
  * <p>Local space, not world: where the shape ends up is the owning object's transform, which for a collider on a bone
  * is the pose. A baked world position would freeze it at whatever the body was doing when the prefab was saved.
@@ -36,8 +45,28 @@ public final class EsShape implements IConfigurable {
         /** A radius about the owner's origin. */
         SPHERE,
         /** A radius swept along the owner's local Y, {@code halfHeight} either way from the origin. */
-        CAPSULE
+        CAPSULE,
+        /** The convex hull of {@link #convexPoints}: at most {@link #MAX_CONVEX_POINTS} corners, made, not typed in. */
+        CONVEX,
+        /**
+         * The triangles of {@link #mesh}. Stands and is met: what walks into it is stopped, what is thrown at it
+         * bounces off and a trace finds it; but it looks for nothing itself (no overlap events, never an attack's
+         * shape) and is never part of a simulated body — Unity's concave MeshCollider, which can neither be a trigger
+         * nor ride a non-kinematic Rigidbody; Unreal's complex collision, which does not simulate.
+         */
+        MESH
     }
+
+    /** The kinds a query may be made of — every shape that is not a collider's. */
+    public static final List<Kind> QUERY_KINDS = List.of(Kind.BOX, Kind.SPHERE, Kind.CAPSULE);
+
+    private static final List<Kind> COLLIDER_KINDS = List.of(Kind.values());
+
+    /** The most corners a hull keeps: Box3D's largest hull. */
+    public static final int MAX_CONVEX_POINTS = 128;
+
+    private static final float[] NO_POINTS = new float[0];
+    private static final int[] NO_TRIANGLES = new int[0];
 
     @Configurable(name = "es.collider.kind", tips = "es.collider.kind.tips")
     public Kind kind = Kind.BOX;
@@ -74,6 +103,44 @@ public final class EsShape implements IConfigurable {
             wheel = 0.05)
     public float halfHeight = 0.5f;
 
+    /** {@link Kind#CONVEX}'s corners, x, y, z each, in blocks. Not to be written: a new hull is a new array. */
+    @Persisted
+    public float[] convexPoints = NO_POINTS;
+
+    /**
+     * {@link Kind#CONVEX}'s faces, three indices into {@link #convexPoints} each, counter-clockwise seen from outside —
+     * what it is drawn with. Not to be written.
+     */
+    @Persisted
+    public int[] convexTriangles = NO_TRIANGLES;
+
+    /** {@link Kind#MESH}'s mesh. */
+    @Configurable(name = "es.collider.mesh", tips = "es.collider.mesh.tips")
+    @ESAssetRef(ESAssetKinds.MESH_ID)
+    public AssetRef mesh = AssetRef.EMPTY;
+
+    /**
+     * {@link Kind#MESH}: whether its triangles stop what comes at them from behind too. A mesh's triangles only stop
+     * what comes at their front, which is right for a closed model and lets one walk through a lone plane from its
+     * back. Off by default, as Unreal's {@code bDoubleSidedGeometry}; the collider generator turns it on for a mesh
+     * that is not closed.
+     */
+    @Configurable(name = "es.collider.two_sided", tips = "es.collider.two_sided.tips")
+    public boolean meshTwoSided;
+
+    /**
+     * {@link Kind#MESH}'s triangles on this side, put here by whatever places the shape (a collider, from
+     * {@link #mesh}); null until then, and a mesh without them is nowhere.
+     */
+    @Nullable
+    public CollisionMesh collisionMesh;
+
+    /** {@link Kind#MESH}'s stretch along each of its axes: the scale it was {@linkplain #scaled scaled} by. */
+    public final Vector3f meshScale = new Vector3f(1f);
+
+    /** Whether the Inspector offers the collider-only kinds — see {@link #forColliders()}. */
+    private boolean colliderKinds;
+
     /**
      * A number that is the only thing giving the volume size along an axis — a radius, or one of a box's half extents
      * — held inside the range its row declares. Never zero: that is a volume nothing can overlap.
@@ -91,6 +158,18 @@ public final class EsShape implements IConfigurable {
     }
 
     public EsShape() {}
+
+    /** A collider's shape: one its Inspector also offers {@link Kind#CONVEX} and {@link Kind#MESH} for. */
+    public static EsShape forColliders() {
+        EsShape shape = new EsShape();
+        shape.colliderKinds = true;
+        return shape;
+    }
+
+    /** Whether this kind of shape can be what a query is made of — not a {@link Kind#MESH}. */
+    public boolean canQuery() {
+        return kind != Kind.MESH;
+    }
 
     // ---- the inspector ----
 
@@ -117,7 +196,7 @@ public final class EsShape implements IConfigurable {
                 chosen -> kind = chosen == null ? Kind.BOX : chosen,
                 Kind.BOX,
                 true,
-                List.of(Kind.values()),
+                colliderKinds ? COLLIDER_KINDS : QUERY_KINDS,
                 EnumAccessor::getEnumDisplayKey,
                 this::kindRows);
         kinds.setTips("es.collider.kind.tips");
@@ -132,6 +211,18 @@ public final class EsShape implements IConfigurable {
             case CAPSULE -> {
                 row(rows, "radius");
                 row(rows, "halfHeight");
+            }
+            case CONVEX -> {
+                // its corners are made, by the collider generator, never typed in: what there is to see is how many
+                Label count = new Label();
+                count.setText(Component.translatable("es.collider.convex_points.count", convexPoints.length / 3));
+                Configurator corners = new Configurator("es.collider.convex_points").addInlineChild(count);
+                corners.setTips("es.collider.convex_points.tips");
+                rows.addConfigurator(corners);
+            }
+            case MESH -> {
+                row(rows, "mesh");
+                row(rows, "meshTwoSided");
             }
         }
     }
@@ -202,15 +293,47 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
+     * A hull: {@code points} its corners ({@code [x, y, z]} each, at most {@link #MAX_CONVEX_POINTS}), {@code triangles}
+     * its faces over them, counter-clockwise from outside. Both kept, not copied.
+     */
+    public static EsShape convex(float[] points, int[] triangles) {
+        EsShape shape = forColliders();
+        shape.kind = Kind.CONVEX;
+        shape.convexPoints = points;
+        shape.convexTriangles = triangles;
+        return shape;
+    }
+
+    /** The triangles of the mesh {@code mesh} names. */
+    public static EsShape mesh(AssetRef mesh) {
+        EsShape shape = forColliders();
+        shape.kind = Kind.MESH;
+        shape.mesh = mesh;
+        return shape;
+    }
+
+    /**
      * The radius of a sphere at the origin that contains the whole shape: what a broad phase needs when it has a
      * transform but has not looked at the geometry, and what makes a body's query bounds computable without asking the
-     * backend.
+     * backend. A mesh whose triangles are not here yet is a point.
      */
     public float boundingRadius() {
         return switch (kind) {
             case BOX -> halfExtents.length();
             case SPHERE -> radius;
             case CAPSULE -> halfHeight + radius;
+            case CONVEX -> {
+                float most = 0f;
+                for (int i = 0; i + 2 < convexPoints.length; i += 3) {
+                    float x = convexPoints[i], y = convexPoints[i + 1], z = convexPoints[i + 2];
+                    most = Math.max(most, x * x + y * y + z * z);
+                }
+                yield (float) Math.sqrt(most);
+            }
+            case MESH ->
+                collisionMesh == null
+                        ? 0f
+                        : collisionMesh.boundingRadius() * Math.max(meshScale.x, Math.max(meshScale.y, meshScale.z));
         };
     }
 
@@ -218,7 +341,10 @@ public final class EsShape implements IConfigurable {
         return scaled(1f, new EsShape());
     }
 
-    /** Whether {@code other} is the same shape — the kind and the numbers that kind reads. */
+    /**
+     * Whether {@code other} is the same shape — the kind and the numbers that kind reads; for a mesh, the same
+     * triangles too, so a mesh imported again is another shape.
+     */
     public boolean sameAs(@Nullable EsShape other) {
         if (other == null || other.kind != kind) {
             return false;
@@ -227,6 +353,12 @@ public final class EsShape implements IConfigurable {
             case BOX -> halfExtents.equals(other.halfExtents);
             case SPHERE -> radius == other.radius;
             case CAPSULE -> radius == other.radius && halfHeight == other.halfHeight;
+            case CONVEX -> Arrays.equals(convexPoints, other.convexPoints);
+            case MESH ->
+                mesh.equals(other.mesh)
+                        && meshTwoSided == other.meshTwoSided
+                        && collisionMesh == other.collisionMesh
+                        && meshScale.equals(other.meshScale);
         };
     }
 
@@ -243,7 +375,35 @@ public final class EsShape implements IConfigurable {
         dest.halfExtents.set(size(halfExtents.x * by), size(halfExtents.y * by), size(halfExtents.z * by));
         dest.radius = size(radius * by);
         dest.halfHeight = size(halfHeight * by);
+        float stretch = Float.isFinite(by) ? by : 0f;
+        scaleBody(stretch, stretch, stretch, dest);
         return dest;
+    }
+
+    /**
+     * A hull's corners and a mesh's stretch, scaled per axis into {@code dest}: a hull stretched is the hull of its
+     * stretched corners, and a mesh keeps its triangles and is told how far it is stretched.
+     */
+    private void scaleBody(float sx, float sy, float sz, EsShape dest) {
+        if (sx == 1f && sy == 1f && sz == 1f) {
+            dest.convexPoints = convexPoints;
+        } else if (convexPoints.length == 0) {
+            dest.convexPoints = NO_POINTS;
+        } else {
+            // a new array: the one dest holds may be another shape's, handed over by a copy at full size
+            float[] points = new float[convexPoints.length];
+            for (int i = 0; i + 2 < convexPoints.length; i += 3) {
+                points[i] = convexPoints[i] * sx;
+                points[i + 1] = convexPoints[i + 1] * sy;
+                points[i + 2] = convexPoints[i + 2] * sz;
+            }
+            dest.convexPoints = points;
+        }
+        dest.convexTriangles = convexTriangles;
+        dest.mesh = mesh;
+        dest.meshTwoSided = meshTwoSided;
+        dest.collisionMesh = collisionMesh;
+        dest.meshScale.set(meshScale.x * sx, meshScale.y * sy, meshScale.z * sz);
     }
 
     /**
@@ -273,6 +433,7 @@ public final class EsShape implements IConfigurable {
         float r = kind == Kind.CAPSULE ? size(radius * across) : size(radius * Math.min(sy, across));
         dest.radius = r;
         dest.halfHeight = size(Math.max(0f, length - r));
+        scaleBody(size(sx), size(sy), size(sz), dest);
         return dest;
     }
 
@@ -299,6 +460,8 @@ public final class EsShape implements IConfigurable {
             case BOX -> "Box" + halfExtents;
             case SPHERE -> "Sphere(" + radius + ")";
             case CAPSULE -> "Capsule(" + radius + ", " + halfHeight + ")";
+            case CONVEX -> "Convex(" + convexPoints.length / 3 + " points)";
+            case MESH -> "Mesh(" + mesh + ")";
         };
     }
 }

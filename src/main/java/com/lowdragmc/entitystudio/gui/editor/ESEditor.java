@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
+import com.lowdragmc.entitystudio.gui.editor.tool.ToolsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
@@ -1148,9 +1149,21 @@ public class ESEditor extends Editor {
         revealing = null;
     }
 
+    /**
+     * The Tools menu (doc 81 §3.5). Made in {@link #initMenus}, which the editor's constructor calls before this class's
+     * fields are set, so no initializer: one would run after and replace it.
+     */
+    private ToolsMenu toolsMenu;
+
+    public ToolsMenu toolsMenu() {
+        return toolsMenu;
+    }
+
     @Override
     protected void initMenus() {
         super.initMenus();
+        toolsMenu = new ToolsMenu(this);
+        menuContainer.addChild(toolsMenu.createMenuTab().setId("es_tools_menu"));
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
         // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10), a prefab empty or as a

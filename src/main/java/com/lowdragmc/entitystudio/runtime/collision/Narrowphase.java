@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.collision;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.Triangles;
 import java.util.Arrays;
 import java.util.Optional;
 import net.minecraft.world.phys.AABB;
@@ -37,6 +39,9 @@ public final class Narrowphase {
                         <= (double) shape.radius * shape.radius;
             }
             case BOX -> obbOverlaps(shape, rotation, cx, cy, cz, box);
+            case CONVEX -> convexOverlaps(shape, rotation, cx, cy, cz, box);
+            // triangles are something to stand on, not a volume: no query is ever a mesh (EsShape.canQuery)
+            case MESH -> false;
         };
     }
 
@@ -142,8 +147,81 @@ public final class Narrowphase {
                         double dz = Math.max(0.0, Math.abs(local.z) - shape.halfExtents.z);
                         yield Math.sqrt(dx * dx + dy * dy + dz * dz);
                     }
+                    case CONVEX -> Math.sqrt(convexDistanceSqr(shape, local.x, local.y, local.z));
+                    case MESH -> Math.sqrt(meshDistanceSqr(shape, local.x, local.y, local.z));
                 };
         return outside * outside;
+    }
+
+    /**
+     * From a point in the hull's own frame to the hull: zero behind every face, else to the nearest face. A hull handed
+     * over without its faces is measured as the box around its corners, which is never nearer than the hull.
+     */
+    private static double convexDistanceSqr(EsShape shape, double px, double py, double pz) {
+        float[] p = shape.convexPoints;
+        int[] t = shape.convexTriangles;
+        if (t.length < 3) {
+            if (p.length < 3) {
+                return Double.MAX_VALUE;
+            }
+            double minX = p[0], minY = p[1], minZ = p[2], maxX = p[0], maxY = p[1], maxZ = p[2];
+            for (int i = 3; i + 2 < p.length; i += 3) {
+                minX = Math.min(minX, p[i]);
+                maxX = Math.max(maxX, p[i]);
+                minY = Math.min(minY, p[i + 1]);
+                maxY = Math.max(maxY, p[i + 1]);
+                minZ = Math.min(minZ, p[i + 2]);
+                maxZ = Math.max(maxZ, p[i + 2]);
+            }
+            return pointDistanceSqr(px, py, pz, new AABB(minX, minY, minZ, maxX, maxY, maxZ));
+        }
+        boolean inside = true;
+        double best = Double.MAX_VALUE;
+        for (int k = 0; k + 2 < t.length; k += 3) {
+            int a = t[k] * 3, b = t[k + 1] * 3, c = t[k + 2] * 3;
+            double abx = p[b] - p[a], aby = p[b + 1] - p[a + 1], abz = p[b + 2] - p[a + 2];
+            double acx = p[c] - p[a], acy = p[c + 1] - p[a + 1], acz = p[c + 2] - p[a + 2];
+            double nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+            if (nx * (px - p[a]) + ny * (py - p[a + 1]) + nz * (pz - p[a + 2]) > 0.0) {
+                inside = false;
+            }
+            best = Math.min(
+                    best,
+                    Triangles.distanceSqr(
+                            px, py, pz, p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], p[c], p[c + 1], p[c + 2]));
+        }
+        return inside ? 0.0 : best;
+    }
+
+    /** From a point in the mesh's own frame to its nearest triangle. Every triangle, so not for every tick. */
+    private static double meshDistanceSqr(EsShape shape, double px, double py, double pz) {
+        CollisionMesh mesh = shape.collisionMesh;
+        if (mesh == null) {
+            return Double.MAX_VALUE;
+        }
+        float[] p = mesh.positions();
+        int[] t = mesh.indices();
+        float sx = shape.meshScale.x, sy = shape.meshScale.y, sz = shape.meshScale.z;
+        double best = Double.MAX_VALUE;
+        for (int k = 0; k + 2 < t.length; k += 3) {
+            int a = t[k] * 3, b = t[k + 1] * 3, c = t[k + 2] * 3;
+            best = Math.min(
+                    best,
+                    Triangles.distanceSqr(
+                            px,
+                            py,
+                            pz,
+                            p[a] * sx,
+                            p[a + 1] * sy,
+                            p[a + 2] * sz,
+                            p[b] * sx,
+                            p[b + 1] * sy,
+                            p[b + 2] * sz,
+                            p[c] * sx,
+                            p[c + 1] * sy,
+                            p[c + 2] * sz));
+        }
+        return best;
     }
 
     /** Squared distance from a point to a box; zero inside. */
@@ -264,6 +342,275 @@ public final class Narrowphase {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether a hull overlaps a box: GJK on the two's Minkowski difference, which holds the origin exactly when they
+     * touch. It asks only for each one's farthest point along a direction, so it costs the hull's corners times a
+     * handful of steps; a separating-axis test would be every face and every edge against the box's axes, hundreds of
+     * axes each projecting every corner, and a sweep asks this dozens of times.
+     */
+    private static boolean convexOverlaps(
+            EsShape shape, Quaternionf rotation, double cx, double cy, double cz, AABB box) {
+        float[] points = shape.convexPoints;
+        int n = points.length / 3;
+        if (n == 0) {
+            return false;
+        }
+        Matrix3f turn = new Matrix3f().rotation(rotation);
+        // the corners in the world, about the box's centre so the origin is the box's and the numbers stay small
+        double ox = cx - (box.minX + box.maxX) * 0.5;
+        double oy = cy - (box.minY + box.maxY) * 0.5;
+        double oz = cz - (box.minZ + box.maxZ) * 0.5;
+        double ex = (box.maxX - box.minX) * 0.5, ey = (box.maxY - box.minY) * 0.5, ez = (box.maxZ - box.minZ) * 0.5;
+        double[] corners = new double[n * 3];
+        double minX = Double.MAX_VALUE, minY = Double.MAX_VALUE, minZ = Double.MAX_VALUE;
+        double maxX = -Double.MAX_VALUE, maxY = -Double.MAX_VALUE, maxZ = -Double.MAX_VALUE;
+        for (int i = 0; i < n; i++) {
+            float x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
+            double wx = ox + turn.m00() * x + turn.m10() * y + turn.m20() * z;
+            double wy = oy + turn.m01() * x + turn.m11() * y + turn.m21() * z;
+            double wz = oz + turn.m02() * x + turn.m12() * y + turn.m22() * z;
+            corners[i * 3] = wx;
+            corners[i * 3 + 1] = wy;
+            corners[i * 3 + 2] = wz;
+            minX = Math.min(minX, wx);
+            maxX = Math.max(maxX, wx);
+            minY = Math.min(minY, wy);
+            maxY = Math.max(maxY, wy);
+            minZ = Math.min(minZ, wz);
+            maxZ = Math.max(maxZ, wz);
+        }
+        // the box around the turned hull misses the box: most calls, and the answer without the loop
+        if (minX > ex || maxX < -ex || minY > ey || maxY < -ey || minZ > ez || maxZ < -ez) {
+            return false;
+        }
+        return new Gjk(corners, n, ex, ey, ez)
+                .intersects((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
+    }
+
+    /**
+     * The boolean GJK between a set of points (their hull) and a box centred at the origin: the simplex walks toward
+     * the origin through the Minkowski difference, and either a support point fails to reach past the origin (apart)
+     * or a tetrahedron closes around it (touching). Point 0 is always the newest.
+     */
+    private static final class Gjk {
+        private static final int MAX_STEPS = 64;
+
+        private final double[] corners;
+        private final int count;
+        private final double ex, ey, ez;
+        private final double[] simplex = new double[12];
+        private int size;
+        private final double[] d = new double[3];
+
+        Gjk(double[] corners, int count, double ex, double ey, double ez) {
+            this.corners = corners;
+            this.count = count;
+            this.ex = ex;
+            this.ey = ey;
+            this.ez = ez;
+        }
+
+        boolean intersects(double startX, double startY, double startZ) {
+            d[0] = startX;
+            d[1] = startY;
+            d[2] = startZ;
+            if (lengthSqr(d) < 1.0E-30) {
+                d[0] = 1.0;
+            }
+            support(0);
+            size = 1;
+            d[0] = -simplex[0];
+            d[1] = -simplex[1];
+            d[2] = -simplex[2];
+            for (int step = 0; step < MAX_STEPS; step++) {
+                if (lengthSqr(d) < 1.0E-30) {
+                    // the origin is on the simplex
+                    return true;
+                }
+                // the new point goes in front: the others move back one
+                System.arraycopy(simplex, 0, simplex, 3, size * 3);
+                support(0);
+                double reach = simplex[0] * d[0] + simplex[1] * d[1] + simplex[2] * d[2];
+                if (reach < 0.0) {
+                    return false;
+                }
+                if (alreadyHeld()) {
+                    // No further along than the simplex already was, yet not short of the origin either: the origin
+                    // is on the difference's surface, so the two are touching
+                    return true;
+                }
+                size++;
+                if (evolve()) {
+                    return true;
+                }
+            }
+            // Not settled in this many steps happens only at a graze; touching is the nearer answer
+            return true;
+        }
+
+        /** The difference's farthest point along {@link #d} into slot {@code slot}: the hull's farthest minus the box's along {@code -d}. */
+        private void support(int slot) {
+            int best = 0;
+            double most = -Double.MAX_VALUE;
+            for (int i = 0; i < count; i++) {
+                double along = corners[i * 3] * d[0] + corners[i * 3 + 1] * d[1] + corners[i * 3 + 2] * d[2];
+                if (along > most) {
+                    most = along;
+                    best = i;
+                }
+            }
+            int at = slot * 3;
+            simplex[at] = corners[best * 3] + (d[0] >= 0.0 ? ex : -ex);
+            simplex[at + 1] = corners[best * 3 + 1] + (d[1] >= 0.0 ? ey : -ey);
+            simplex[at + 2] = corners[best * 3 + 2] + (d[2] >= 0.0 ? ez : -ez);
+        }
+
+        private boolean alreadyHeld() {
+            for (int i = 1; i <= size; i++) {
+                double dx = simplex[0] - simplex[i * 3];
+                double dy = simplex[1] - simplex[i * 3 + 1];
+                double dz = simplex[2] - simplex[i * 3 + 2];
+                if (dx * dx + dy * dy + dz * dz < 1.0E-18) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean evolve() {
+            return switch (size) {
+                case 2 -> line();
+                case 3 -> triangle();
+                default -> tetrahedron();
+            };
+        }
+
+        // the cases below follow the usual reduction: keep the feature of the simplex the origin lies beyond, and
+        // look from it toward the origin
+
+        private boolean line() {
+            double abx = simplex[3] - simplex[0], aby = simplex[4] - simplex[1], abz = simplex[5] - simplex[2];
+            double aox = -simplex[0], aoy = -simplex[1], aoz = -simplex[2];
+            if (abx * aox + aby * aoy + abz * aoz > 0.0) {
+                tripleCross(abx, aby, abz, aox, aoy, aoz);
+            } else {
+                size = 1;
+                d[0] = aox;
+                d[1] = aoy;
+                d[2] = aoz;
+            }
+            return false;
+        }
+
+        private boolean triangle() {
+            double ax = simplex[0], ay = simplex[1], az = simplex[2];
+            double abx = simplex[3] - ax, aby = simplex[4] - ay, abz = simplex[5] - az;
+            double acx = simplex[6] - ax, acy = simplex[7] - ay, acz = simplex[8] - az;
+            double aox = -ax, aoy = -ay, aoz = -az;
+            // abc = ab × ac
+            double nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+            if (nx * nx + ny * ny + nz * nz < 1.0E-30) {
+                // three in a line: the newest and the one before carry on as a segment
+                size = 2;
+                return line();
+            }
+            // abc × ac: out of the edge ac, in the triangle's plane
+            double ex1 = ny * acz - nz * acy, ey1 = nz * acx - nx * acz, ez1 = nx * acy - ny * acx;
+            if (ex1 * aox + ey1 * aoy + ez1 * aoz > 0.0) {
+                if (acx * aox + acy * aoy + acz * aoz > 0.0) {
+                    // beyond ac: [a, c]
+                    simplex[3] = simplex[6];
+                    simplex[4] = simplex[7];
+                    simplex[5] = simplex[8];
+                    size = 2;
+                    tripleCross(acx, acy, acz, aox, aoy, aoz);
+                    return false;
+                }
+                size = 2;
+                return line();
+            }
+            // ab × abc: out of the edge ab
+            double ex2 = aby * nz - abz * ny, ey2 = abz * nx - abx * nz, ez2 = abx * ny - aby * nx;
+            if (ex2 * aox + ey2 * aoy + ez2 * aoz > 0.0) {
+                size = 2;
+                return line();
+            }
+            double side = nx * aox + ny * aoy + nz * aoz;
+            if (side > 0.0) {
+                d[0] = nx;
+                d[1] = ny;
+                d[2] = nz;
+            } else if (side < 0.0) {
+                // below: swap b and c so the next tetrahedron is wound the same way
+                swap(1, 2);
+                d[0] = -nx;
+                d[1] = -ny;
+                d[2] = -nz;
+            } else {
+                // in the triangle itself
+                return true;
+            }
+            return false;
+        }
+
+        private boolean tetrahedron() {
+            // the three faces through the newest point, each turned away from the point it leaves out
+            if (outside(1, 2, 3)) {
+                return reduceTo(1, 2);
+            }
+            if (outside(2, 3, 1)) {
+                return reduceTo(2, 3);
+            }
+            if (outside(3, 1, 2)) {
+                return reduceTo(3, 1);
+            }
+            return true;
+        }
+
+        /** Whether the origin is beyond the face through the newest point, {@code b} and {@code c}, away from {@code other}. */
+        private boolean outside(int b, int c, int other) {
+            double ax = simplex[0], ay = simplex[1], az = simplex[2];
+            double abx = simplex[b * 3] - ax, aby = simplex[b * 3 + 1] - ay, abz = simplex[b * 3 + 2] - az;
+            double acx = simplex[c * 3] - ax, acy = simplex[c * 3 + 1] - ay, acz = simplex[c * 3 + 2] - az;
+            double nx = aby * acz - abz * acy, ny = abz * acx - abx * acz, nz = abx * acy - aby * acx;
+            double toOther = nx * (simplex[other * 3] - ax)
+                    + ny * (simplex[other * 3 + 1] - ay)
+                    + nz * (simplex[other * 3 + 2] - az);
+            double toOrigin = -(nx * ax + ny * ay + nz * az);
+            return toOther > 0.0 ? toOrigin < 0.0 : toOrigin > 0.0;
+        }
+
+        /** Keeps the newest point and {@code b}, {@code c} as a triangle, and reduces that. */
+        private boolean reduceTo(int b, int c) {
+            double[] keep = new double[6];
+            System.arraycopy(simplex, b * 3, keep, 0, 3);
+            System.arraycopy(simplex, c * 3, keep, 3, 3);
+            System.arraycopy(keep, 0, simplex, 3, 6);
+            size = 3;
+            return triangle();
+        }
+
+        private void swap(int i, int j) {
+            for (int k = 0; k < 3; k++) {
+                double t = simplex[i * 3 + k];
+                simplex[i * 3 + k] = simplex[j * 3 + k];
+                simplex[j * 3 + k] = t;
+            }
+        }
+
+        /** {@code d = (u × v) × u}: across {@code u}, toward {@code v}. */
+        private void tripleCross(double ux, double uy, double uz, double vx, double vy, double vz) {
+            double wx = uy * vz - uz * vy, wy = uz * vx - ux * vz, wz = ux * vy - uy * vx;
+            d[0] = wy * uz - wz * uy;
+            d[1] = wz * ux - wx * uz;
+            d[2] = wx * uy - wy * ux;
+        }
+
+        private static double lengthSqr(double[] v) {
+            return v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+        }
     }
 
     /** The world-space box around a shape, for asking a broad phase. */

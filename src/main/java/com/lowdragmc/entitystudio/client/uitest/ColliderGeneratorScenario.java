@@ -1,0 +1,212 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.tool.EditorTools;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * <b>The collider generator, from the Tools menu to the history</b> (doc 81): opened on a prefab of a cube and a
+ * pyramid, it fits the whole prefab when nothing is selected and the selected object alone when one is, shows what it
+ * will write in the viewport, writes it — a box on the cube, a hull on the pyramid — as one step to undo and redo, and
+ * closes from the menu that opened it.
+ *
+ * <p>The fitting itself is the JUnit tests' ({@code CollisionGeneratorTest}); this is the editor around it.
+ */
+@LDLRegisterClient(
+        name = "es_collider_generator",
+        group = EsUiTest.EDITOR_GROUP,
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ColliderGeneratorScenario implements UIScenario {
+
+    private static final String TOOL = "es:collider_generator";
+    private static final String ROWS = "#es_collider_generator_rows";
+    private static final String APPLY = "#es_collider_generator_apply";
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "editor", "collision")
+                .guiScale(2)
+                .scenarioTimeoutMs(120_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.teardown("the cube and the pyramid out of the library", EsFixtures::removeMeshPair);
+        EsUiTest.openEditorWithProject(s);
+        s.settleMs(1500).step("a cube and a pyramid, open", ctx -> {
+            ctx.put(EsFixtures.MESH_PAIR_PREFAB, EsFixtures.createMeshPairPrefab());
+            ESEditor.current().openPrefab(ctx.get(EsFixtures.MESH_PAIR_PREFAB));
+        });
+        s.waitUntil("the prefab is open", ctx -> {
+            var session = EsUiTest.prefab(ctx);
+            return session != null && object(ctx, "Cube") != null && object(ctx, "Pyramid") != null;
+        });
+
+        EsUiTest.clickPoint(s, "open the Tools menu", ColliderGeneratorScenario::toolsTab);
+        s.waitUntil("the menu is open", ColliderGeneratorScenario::menuOpen);
+        EsUiTest.clickMenuLeaf(s, "open the collider generator", "Collider Generator");
+        s.timeoutMs(15_000)
+                .waitUntil(
+                        "the whole prefab worked out: a row for each mesh",
+                        ctx -> rows(ctx).size() == 2 && applyActive(ctx));
+        s.check("the cube a box, the pyramid a hull", ctx -> {
+            List<String> said = rows(ctx);
+            ctx.log("rows: " + said);
+            return said.stream().anyMatch(row -> row.startsWith("Cube: Box "))
+                    && said.stream().anyMatch(row -> row.startsWith("Pyramid: Convex Hull "));
+        });
+        s.check(
+                "and what it will write is drawn in the viewport",
+                ctx -> EsUiTest.prefab(ctx).sceneView.adapter.overlay() != null);
+        s.check(
+                "nothing written yet",
+                ctx -> colliders(object(ctx, "Cube")).isEmpty()
+                        && colliders(object(ctx, "Pyramid")).isEmpty());
+
+        s.step("select the cube", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, "Cube")));
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the cube alone",
+                        ctx -> rows(ctx).size() == 1 && rows(ctx).get(0).startsWith("Cube: ") && applyActive(ctx));
+        s.step("select nothing", ctx -> EsUiTest.prefab(ctx).clearSelection());
+        s.timeoutMs(10_000).waitUntil("the whole prefab again", ctx -> rows(ctx).size() == 2 && applyActive(ctx));
+
+        s.click(APPLY);
+        s.check("the cube has a solid box and the pyramid a solid hull, and nothing else was added", ctx -> {
+            List<ColliderComponent> cube = colliders(object(ctx, "Cube"));
+            List<ColliderComponent> pyramid = colliders(object(ctx, "Pyramid"));
+            ctx.log("cube " + kinds(cube) + ", pyramid " + kinds(pyramid));
+            return cube.size() == 1
+                    && cube.get(0).shape().kind == EsShape.Kind.BOX
+                    && pyramid.size() == 1
+                    && pyramid.get(0).shape().kind == EsShape.Kind.CONVEX
+                    && solid(cube.get(0))
+                    && solid(pyramid.get(0))
+                    && colliders(EsUiTest.prefab(ctx).root()).isEmpty()
+                    && EsUiTest.prefab(ctx).root().getComponent(RigidBodyComponent.class) == null;
+        });
+        s.check("the box is the cube's own size, where the cube is", ctx -> {
+            ColliderComponent box = colliders(object(ctx, "Cube")).get(0);
+            var half = box.shape().halfExtents;
+            ctx.log("half extents " + half + " at " + box.offset() + " turned " + box.rotationDegrees());
+            return half.distance(0.5f, 0.5f, 0.5f) < 1e-3
+                    && box.offset().length() < 1e-3
+                    && box.rotationDegrees().length() < 1e-3;
+        });
+
+        s.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.check(
+                "both are bare again",
+                ctx -> colliders(object(ctx, "Cube")).isEmpty()
+                        && colliders(object(ctx, "Pyramid")).isEmpty());
+        s.step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo());
+        s.check(
+                "and back",
+                ctx -> colliders(object(ctx, "Cube")).size() == 1
+                        && colliders(object(ctx, "Pyramid")).size() == 1);
+        s.step("undo again", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.check("the button still writes what it shows, after an undo", ctx -> applyActive(ctx));
+        s.click(APPLY);
+        s.check(
+                "written again, once",
+                ctx -> colliders(object(ctx, "Cube")).size() == 1
+                        && colliders(object(ctx, "Pyramid")).size() == 1);
+        s.click(APPLY);
+        s.check(
+                "pressed twice: the generated ones replaced, not doubled",
+                ctx -> colliders(object(ctx, "Cube")).size() == 1
+                        && colliders(object(ctx, "Pyramid")).size() == 1);
+
+        EsUiTest.clickPoint(s, "the Tools menu again", ColliderGeneratorScenario::toolsTab);
+        s.waitUntil("the menu is open again", ColliderGeneratorScenario::menuOpen);
+        EsUiTest.clickMenuLeaf(s, "close it from the menu", "Collider Generator");
+        s.check("closed, and its drawing taken out of the viewport", ctx -> {
+            var tool = EditorTools.byId(TOOL);
+            return tool != null
+                    && EsUiTest.editor(ctx).toolsMenu().view(tool) == null
+                    && EsUiTest.prefab(ctx).sceneView.adapter.overlay() == null;
+        });
+    }
+
+    /**
+     * The open editor's own Tools tab. By its editor rather than by a page-wide query, which found two where one was
+     * drawn.
+     */
+    private static float[] toolsTab(TestContext ctx) {
+        List<UIElement> tabs = EsUiTest.descendantsWithIdPrefix(EsUiTest.editor(ctx), "es_tools_menu");
+        ctx.require("the editor has one Tools tab, found " + tabs.size(), tabs.size() == 1);
+        UIElement tab = tabs.get(0);
+        return new float[] {tab.getPositionX() + tab.getSizeWidth() / 2f, tab.getPositionY() + tab.getSizeHeight() / 2f
+        };
+    }
+
+    private static boolean menuOpen(TestContext ctx) {
+        return !ctx.query().select(".__menu_leaf-node__").list().isEmpty();
+    }
+
+    @Nullable
+    private static ESObject object(TestContext ctx, String name) {
+        var session = EsUiTest.prefab(ctx);
+        if (session == null) {
+            return null;
+        }
+        for (ESObject child : session.root().childObjects()) {
+            if (child.name().equals(name)) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static List<ColliderComponent> colliders(@Nullable ESObject object) {
+        List<ColliderComponent> out = new ArrayList<>();
+        if (object != null) {
+            object.components().forEach(component -> {
+                if (component instanceof ColliderComponent collider) {
+                    out.add(collider);
+                }
+            });
+        }
+        return out;
+    }
+
+    private static boolean solid(ColliderComponent collider) {
+        return CollisionProfiles.BLOCK_ALL.equals(collider.profile());
+    }
+
+    private static List<EsShape.Kind> kinds(List<ColliderComponent> colliders) {
+        return colliders.stream().map(collider -> collider.shape().kind).toList();
+    }
+
+    /** What each of the generator's rows says. */
+    private static List<String> rows(TestContext ctx) {
+        List<String> out = new ArrayList<>();
+        for (var ref : ctx.query().select(ROWS).list()) {
+            for (UIElement row : ref.element().getChildren()) {
+                out.add(EsUiTest.textOf(row));
+            }
+        }
+        return out;
+    }
+
+    private static boolean applyActive(TestContext ctx) {
+        var found = ctx.query().select(APPLY).list();
+        return found.size() == 1 && found.get(0).element().isActive();
+    }
+}

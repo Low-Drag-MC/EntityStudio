@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.asset;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.MorphTarget;
@@ -8,10 +9,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /** NBT codec for {@link Mesh} — the {@code data} of an {@code es_mesh} asset (doc 03 §4). */
 public final class MeshCodec {
+    /** The asset file type of a mesh. */
+    public static final String TYPE = "es_mesh";
+
     private MeshCodec() {}
 
     public static CompoundTag write(Mesh mesh) {
@@ -107,5 +112,40 @@ public final class MeshCodec {
                     targets);
         }
         return new Mesh(tag.getString("name"), skinJoints, invBind, submeshes);
+    }
+
+    /**
+     * Only the positions and triangles of every submesh, as one list: what a collider made of the mesh needs, and all a
+     * dedicated server keeps of it. Null for a mesh with no whole triangle.
+     */
+    @Nullable
+    public static CollisionMesh readCollision(CompoundTag tag) {
+        ListTag submeshesTag = tag.getList("submeshes", Tag.TAG_COMPOUND);
+        float[][] positions = new float[submeshesTag.size()][];
+        int[][] indices = new int[submeshesTag.size()][];
+        int vertexFloats = 0;
+        int indexCount = 0;
+        for (int i = 0; i < positions.length; i++) {
+            CompoundTag subTag = submeshesTag.getCompound(i);
+            positions[i] = FloatPacking.unpack(subTag.getIntArray("pos"));
+            indices[i] = subTag.getIntArray("indices");
+            vertexFloats += positions[i].length - positions[i].length % 3;
+            indexCount += indices[i].length - indices[i].length % 3;
+        }
+        float[] allPositions = new float[vertexFloats];
+        int[] allIndices = new int[indexCount];
+        int p = 0;
+        int k = 0;
+        for (int i = 0; i < positions.length; i++) {
+            int base = p / 3;
+            int floats = positions[i].length - positions[i].length % 3;
+            System.arraycopy(positions[i], 0, allPositions, p, floats);
+            p += floats;
+            int whole = indices[i].length - indices[i].length % 3;
+            for (int t = 0; t < whole; t++) {
+                allIndices[k++] = base + indices[i][t];
+            }
+        }
+        return CollisionMesh.of(allPositions, allIndices);
     }
 }

@@ -42,7 +42,7 @@ public class MeshResource extends Resource<Mesh> {
 
     @Override
     public String getName() {
-        return "es_mesh";
+        return MeshCodec.TYPE;
     }
 
     @Override

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -25,6 +26,9 @@ import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -100,7 +104,7 @@ public class ColliderComponent extends ESComponent {
     public static final String TYPE = "collider";
 
     @Configurable(name = "es.collider.shape", tips = "es.collider.shape.tips", subConfigurable = true)
-    protected final EsShape shape = new EsShape();
+    protected final EsShape shape = EsShape.forColliders();
 
     /**
      * Where the shape sits relative to its object, in blocks — a joint's origin is at the joint, so a
@@ -252,6 +256,15 @@ public class ColliderComponent extends ESComponent {
     /** A region that notices bodies and lit blades: {@code Trigger}, overlap events on. */
     public static ColliderComponent trigger(EsShape shape) {
         return withProfile(CollisionProfiles.TRIGGER, shape, true);
+    }
+
+    /**
+     * A wall, a floor, a rock: {@code BlockAll}, overlap events off. With no rigid body above it this is a solid that
+     * stays where its object is (moved with it when the object moves), which is what scenery needs; under one, a part
+     * of that body's shape.
+     */
+    public static ColliderComponent solid(EsShape shape) {
+        return withProfile(CollisionProfiles.BLOCK_ALL, shape, false);
     }
 
     /** A volume on any profile. */
@@ -735,13 +748,15 @@ public class ColliderComponent extends ESComponent {
     // ---- overlap events ----
 
     /**
-     * Whether this volume reports what walks in and out.
+     * Whether this volume reports what walks in and out. A mesh never does, whatever it is set to: it is met, and
+     * looks for nothing.
      *
-     * @implNote Unreal's {@code GetGenerateOverlapEvents}.
+     * @implNote Unreal's {@code GetGenerateOverlapEvents}. A mesh as Unity's concave MeshCollider, which cannot be a
+     * trigger.
      */
     @ScriptCallable(name = "getGenerateOverlapEvents", pure = true)
     public boolean isGeneratingOverlapEvents() {
-        return generateOverlapEvents;
+        return generateOverlapEvents && shape.canQuery();
     }
 
     /**
@@ -1556,7 +1571,10 @@ public class ColliderComponent extends ESComponent {
     private void placeSolid(Level level) {
         // the switch first: every hurt box asks this each tick, and a query-only one should cost nothing more;
         // and one a rigid body is made of is a shape of that body (doc 56 §21.7 #1)
-        if (!isPhysicsCollisionEnabled() || !Body.enabled(host()) || RigidBodyComponent.holding(this) != null) {
+        if (!isPhysicsCollisionEnabled()
+                || !Body.enabled(host())
+                || RigidBodyComponent.holding(this) != null
+                || (shape.kind == EsShape.Kind.MESH && shape.collisionMesh == null)) {
             dropSolid();
             return;
         }
@@ -1782,7 +1800,7 @@ public class ColliderComponent extends ESComponent {
      * answer out a second way.
      */
     boolean reportsOverlaps() {
-        return generateOverlapEvents && isQueryCollisionEnabled() && inWorld && live() && Body.enabled(host());
+        return isGeneratingOverlapEvents() && isQueryCollisionEnabled() && inWorld && live() && Body.enabled(host());
     }
 
     /** The game time this volume last began an overlap, for F3+B's flash; never, until it has. */
@@ -2073,6 +2091,12 @@ public class ColliderComponent extends ESComponent {
             // responses turn the channel queries away (CollisionQuery.agree)
             wantMask = ~0L;
         }
+        if (!resolveMesh()) {
+            release();
+            // after release, as for an unknown object type below
+            outOfWorld = OutOfWorld.NO_MESH;
+            return;
+        }
         CollisionWorld world = CollisionWorld.of(level);
         Vector3f wantScale = worldScale(new Vector3f());
         boolean sameScale = registeredScale.x > 0f
@@ -2124,6 +2148,68 @@ public class ColliderComponent extends ESComponent {
         writtenPosition.set(Double.NaN, Double.NaN, Double.NaN);
         Body.volumesChanged(host());
     }
+
+    /**
+     * The triangles a mesh collider stands on, looked up now: what the editor's outline draws before anything has
+     * placed the volume. Null for any other kind, or a mesh this side cannot read.
+     */
+    @Nullable
+    public CollisionMesh meshTriangles() {
+        resolveMesh();
+        return shape.collisionMesh;
+    }
+
+    /**
+     * A mesh collider's triangles from its tree's library, looked up once per mesh, tree and {@code /es reload}, as a
+     * mesh renderer looks up its mesh. Asked of the library every tick, an imported scene's 1700 mesh colliders, each
+     * naming its own mesh, were two file stats each a tick on each side, 70 ms a tick. Unresolved, it is asked again
+     * on {@link AssetRetry}'s back-off. False for a mesh collider this side has none for.
+     */
+    private boolean resolveMesh() {
+        if (shape.kind != EsShape.Kind.MESH) {
+            shape.collisionMesh = null;
+            return true;
+        }
+        PrefabInstance tree = tree();
+        String ref = shape.mesh.ref();
+        int generation = ESAssets.reloadGeneration();
+        boolean same = tree == meshTree && ref.equals(meshRef) && generation == meshGeneration;
+        if (!same) {
+            meshTree = tree;
+            meshRef = ref;
+            meshGeneration = generation;
+            meshFound = null;
+            meshRetry.reset();
+        }
+        if (meshFound == null && !meshRetry.waiting()) {
+            meshFound = tree == null || ref.isEmpty() ? null : tree.assets().get(ESAssetKinds.COLLISION_MESH, ref);
+            if (meshFound != null) {
+                meshRetry.resolved();
+            } else {
+                meshRetry.failed();
+                if (!ref.isEmpty()) {
+                    WarnOnce.warn(
+                            "mesh-collider-no-triangles:" + ref,
+                            "A mesh collider names mesh '{}', which this side cannot read — it stands nowhere. A"
+                                    + " dedicated server needs the mesh's file shipped to it, as it does a prefab's",
+                            ref);
+                }
+            }
+        }
+        shape.collisionMesh = meshFound;
+        return meshFound != null;
+    }
+
+    @Nullable
+    private PrefabInstance meshTree;
+
+    private String meshRef = "";
+    private int meshGeneration = -1;
+
+    @Nullable
+    private CollisionMesh meshFound;
+
+    private final AssetRetry meshRetry = new AssetRetry();
 
     /**
      * How much bigger this volume is than the numbers on it, along each of its own axes: the object's chain times the
@@ -2292,7 +2378,9 @@ public class ColliderComponent extends ESComponent {
      */
     private void syncPart(Level level) {
         Entity host = host();
-        boolean wanted = exposePartEntity && isActive() && inWorld && host != null && !level.isClientSide();
+        // not a mesh's: a part is its bounding box, which for a floor is the room
+        boolean wanted =
+                exposePartEntity && shape.canQuery() && isActive() && inWorld && host != null && !level.isClientSide();
         if (!wanted) {
             dropPart();
             return;
@@ -2397,7 +2485,9 @@ public class ColliderComponent extends ESComponent {
         /** Its transform came out not-a-number this tick. */
         NOT_A_NUMBER("its transform came out not-a-number"),
         /** Its body's level stopped tracking it, so it does not tick ({@link ColliderComponent#leaveWorld()}). */
-        UNTRACKED("its body is not being ticked (untracked)");
+        UNTRACKED("its body is not being ticked (untracked)"),
+        /** A mesh collider whose mesh this side has no triangles of: none chosen, or no file of it here. */
+        NO_MESH("its mesh has no triangles on this side");
 
         private final String why;
 
