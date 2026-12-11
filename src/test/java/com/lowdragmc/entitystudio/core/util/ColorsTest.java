@@ -39,4 +39,16 @@ class ColorsTest {
         assertNull(Colors.parse("1, 2"));
         assertNull(Colors.parse("0xGG"));
     }
+
+    @Test
+    void aLinearValueIsItsDisplayValueOnTheSrgbCurve() {
+        assertEquals(0.7354f, Colors.linearToSrgb(0.5f), 1e-4f, "half the light is three quarters on screen");
+        assertEquals(0.8356f, Colors.linearToSrgb(0.666f), 1e-4f, "the curve's upper part");
+        assertEquals(0.0129f, Colors.linearToSrgb(0.001f), 1e-4f, "and its straight foot, 12.92 times");
+        assertEquals(0f, Colors.linearToSrgb(0f));
+        assertEquals(1f, Colors.linearToSrgb(1f), 1e-6f);
+        assertEquals(0f, Colors.linearToSrgb(-1f), "below 0 is 0");
+        assertEquals(0f, Colors.linearToSrgb(Float.NaN), "NaN is 0");
+        assertEquals(1.3532f, Colors.linearToSrgb(2f), 1e-4f, "past 1 the same curve, for a glow brighter than white");
+    }
 }

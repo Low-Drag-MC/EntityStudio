@@ -671,10 +671,11 @@ public final class GltfImporter implements ModelImporter {
                 if (data instanceof AccessorFloatData floatData) {
                     int comps = floatData.getNumComponentsPerElement();
                     colors = new byte[vertexCount * 4];
+                    // linear in the file, as glTF's colours are; drawn here as display values (alpha is not a colour)
                     for (int v = 0; v < vertexCount; v++) {
                         for (int c = 0; c < 4; c++) {
                             float value = c < comps ? floatData.get(v, c) : 1f;
-                            colors[v * 4 + c] = (byte) Colors.channel(value);
+                            colors[v * 4 + c] = (byte) Colors.channel(c < 3 ? Colors.linearToSrgb(value) : value);
                         }
                     }
                 } else {
@@ -972,9 +973,11 @@ public final class GltfImporter implements ModelImporter {
                 // unbound it would draw the missing-texture checker, which a named but unreadable texture still does.
                 material = material.withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE));
             }
+            // glTF's factors are linear, and a colour here is the display value a shader multiplies by: the file's red
+            // 0.666 is drawn as Blender and Unreal show it, 0.84, not 40% darker
             double[] baseColor = metallicRoughness == null ? null : metallicRoughness.getBaseColorFactor();
             if (baseColor != null) {
-                material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(floats(baseColor)));
+                material = material.withParam(BuiltinShaders.TINT, MaterialValue.color(displayColour(baseColor)));
             }
             String emissiveTex = textureNameOf(pbr.getEmissiveTextureModel());
             if (!emissiveTex.isEmpty()) {
@@ -982,9 +985,8 @@ public final class GltfImporter implements ModelImporter {
             }
             double[] emissive = pbr.getEmissiveFactor();
             if (emissive != null) {
-                material = material.withParam(
-                        BuiltinShaders.EMISSION_COLOR,
-                        MaterialValue.color((float) emissive[0], (float) emissive[1], (float) emissive[2], 1f));
+                float[] glow = displayColour(new double[] {emissive[0], emissive[1], emissive[2], 1.0});
+                material = material.withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(glow));
             }
             Double cutoff = pbr.getAlphaCutoff();
             material = material.withBlend(
@@ -1034,15 +1036,14 @@ public final class GltfImporter implements ModelImporter {
                     && ((emissive.length > 0 && emissive[0] > 0.0)
                             || (emissive.length > 1 && emissive[1] > 0.0)
                             || (emissive.length > 2 && emissive[2] > 0.0));
-            boolean hasExplicitMrFactors =
-                    (metallic != null && metallic > 0.0) || (roughness != null && roughness < 1.0);
-            if (mrModel != null || emissiveModel != null || hasEmissiveFactor || hasExplicitMrFactors) {
+            // glTF's defaults, as Blender and Unreal read them: a factor left out is 1, metal and rough. Blender writes
+            // neither when it is 1, so a fully metal material comes with no metallic factor at all
+            double roughnessFactor = roughness == null ? 1.0 : roughness;
+            double metallicFactor = metallic == null ? 1.0 : metallic;
+            boolean hasMrFactors = metallicFactor > 0.0 || roughnessFactor < 1.0;
+            if (mrModel != null || emissiveModel != null || hasEmissiveFactor || hasMrFactors) {
                 var mrImg = LabPbrPacker.decode(imageBytesOf(mrModel));
                 var emissiveImg = LabPbrPacker.decode(imageBytesOf(emissiveModel));
-                // glTF defaults: roughnessFactor = 1.0; metallicFactor = 1.0 when a texture supplies the mask,
-                // otherwise 0.0 if omitted so a roughness-only material does not become pure metal.
-                double roughnessFactor = roughness == null ? 1.0 : roughness;
-                double metallicFactor = metallic != null ? metallic : (mrImg != null ? 1.0 : 0.0);
                 try {
                     byte[] png =
                             LabPbrPacker.packSpecularMap(mrImg, roughnessFactor, metallicFactor, emissiveImg, emissive);
@@ -1951,6 +1952,15 @@ public final class GltfImporter implements ModelImporter {
             float[] out = new float[values.length];
             for (int i = 0; i < values.length; i++) {
                 out[i] = (float) values[i];
+            }
+            return out;
+        }
+
+        /** A glTF RGBA factor, linear, as display values; alpha is not a colour and stays. */
+        static float[] displayColour(double[] linear) {
+            float[] out = floats(linear);
+            for (int i = 0; i < Math.min(3, out.length); i++) {
+                out[i] = Colors.linearToSrgb(out[i]);
             }
             return out;
         }

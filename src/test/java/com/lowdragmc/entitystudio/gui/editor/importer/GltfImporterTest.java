@@ -10,11 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import java.awt.image.BufferedImage;
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -227,7 +230,124 @@ class GltfImporterTest {
                 .findFirst()
                 .orElseThrow();
         assertTrue(paint.baseColor().isSourceOf(BuiltinTextureSources.WHITE), "white: " + paint.baseColor());
-        assertArrayEquals(new float[] {0.8f, 0.1f, 0.1f, 1f}, paint.tint(), EPS);
+        assertArrayEquals(
+                new float[] {0.9063f, 0.3492f, 0.3492f, 1f},
+                paint.tint(),
+                1e-4f,
+                "the file's linear colour as it is shown, alpha as it is");
+    }
+
+    /** The test scene with its triangle painted with {@code material}, a glTF material's JSON. */
+    private File writeTestGltfWithMaterial(String material) throws IOException {
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(
+                        json,
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2},",
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2}, \"material\": 0,"),
+                "\"animations\": [{",
+                "\"materials\": [" + material + "],\n\"animations\": [{"));
+        return file.toFile();
+    }
+
+    private static MaterialData material(ImportResult result, String name) {
+        return result.materials().stream()
+                .filter(m -> m.name().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    /** The first texel of the LabPBR specular map the importer packed for {@code material}, as ARGB. */
+    private static int specularTexel(ImportResult result, MaterialData material) throws IOException {
+        String name = material.param(BuiltinShaders.SPECULAR).asTexture().ref();
+        ImportedTexture texture = result.textures().stream()
+                .filter(t -> t.name().equals(name))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("no packed texture " + name));
+        BufferedImage image = LabPbrPacker.decode(texture.data());
+        assertNotNull(image, name);
+        return image.getRGB(0, 0);
+    }
+
+    /**
+     * A material that leaves its metallic factor out is metal, glTF's default and how Blender and Unreal read it.
+     * Blender writes no factor when it is 1, so a car's metal paint came with none and was imported as plastic.
+     */
+    @Test
+    void aMaterialThatLeavesItsMetallicOutIsMetal() throws IOException {
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeTestGltfWithMaterial("{\"name\": \"Paint\", \"pbrMetallicRoughness\":"
+                                + " {\"baseColorFactor\": [0.8, 0.1, 0.1, 1], \"roughnessFactor\": 0.25}}"),
+                        new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        int texel = specularTexel(result, material(result, "Paint"));
+        assertEquals(255, (texel >> 8) & 0xFF, "metal, tinted by its colour");
+        assertEquals(191, (texel >> 16) & 0xFF, "smooth as the file says: 1 - 0.25");
+    }
+
+    @Test
+    void aMaterialThatSaysItIsNotMetalStaysNotMetal() throws IOException {
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeTestGltfWithMaterial("{\"name\": \"Rubber\", \"pbrMetallicRoughness\":"
+                                + " {\"metallicFactor\": 0, \"roughnessFactor\": 0.5}}"),
+                        new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        int texel = specularTexel(result, material(result, "Rubber"));
+        assertEquals(10, (texel >> 8) & 0xFF, "a dielectric's reflectance, 4%");
+        assertEquals(128, (texel >> 16) & 0xFF, "smoothness 1 - 0.5");
+    }
+
+    /** A glow's colour is linear in the file too, and shown as its display value. */
+    @Test
+    void anEmissiveColourIsShownAsTheFileMeansIt() throws IOException {
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeTestGltfWithMaterial(
+                                "{\"name\": \"Lamp\", \"emissiveFactor\": [0.5, 0.2, 0], \"pbrMetallicRoughness\":"
+                                        + " {\"metallicFactor\": 0}}"),
+                        new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        assertArrayEquals(
+                new float[] {0.7354f, 0.4845f, 0f, 1f},
+                material(result, "Lamp").param(BuiltinShaders.EMISSION_COLOR).floats(),
+                1e-4f);
+    }
+
+    /** Vertex colours, linear in the file as every glTF colour is, are shown as their display values. */
+    @Test
+    void vertexColoursAreShownAsTheFileMeansThem() throws IOException {
+        ByteBuffer colours = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        for (int v = 0; v < 3; v++) {
+            colours.putFloat(0.5f).putFloat(0.2f).putFloat(0f).putFloat(0.5f);
+        }
+        String b64 = Base64.getEncoder().encodeToString(colours.array());
+        Path file = writeTestGltf(json -> mustReplace(
+                mustReplace(
+                        mustReplace(
+                                mustReplace(json, "\"WEIGHTS_0\": 2},", "\"WEIGHTS_0\": 2, \"COLOR_0\": 7},"),
+                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"}",
+                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"},"
+                                        + " {\"bufferView\": 7, \"componentType\": 5126, \"count\": 3, \"type\":"
+                                        + " \"VEC4\"}"),
+                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32}",
+                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32},"
+                                + " {\"buffer\": 1, \"byteOffset\": 0, \"byteLength\": 48}"),
+                "\"}]\n}",
+                "\"}, {\"byteLength\": 48, \"uri\": \"data:application/octet-stream;base64," + b64 + "\"}]\n}"));
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        byte[] rgba = result.meshes().get(0).submesh(0).colors();
+        assertNotNull(rgba, "the vertex colours were read");
+        assertEquals(188, rgba[0] & 0xFF, "red 0.5 is shown at 0.735");
+        assertEquals(124, rgba[1] & 0xFF, "green 0.2 at 0.485");
+        assertEquals(0, rgba[2] & 0xFF);
+        assertEquals(128, rgba[3] & 0xFF, "alpha is not a colour and stays 0.5");
     }
 
     @Test

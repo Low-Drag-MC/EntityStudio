@@ -18,6 +18,17 @@ public final class Colors {
 
     private Colors() {}
 
+    /**
+     * A linear channel as the display (sRGB) value a shader here multiplies by: what a file that stores colours linear
+     * (glTF) means is drawn as that value. Negative and NaN to 0; above 1 follows the same curve, for an HDR colour.
+     */
+    public static float linearToSrgb(float linear) {
+        if (!(linear > 0f)) {
+            return 0f;
+        }
+        return linear <= 0.0031308f ? linear * 12.92f : (float) (1.055 * Math.pow(linear, 1.0 / 2.4) - 0.055);
+    }
+
     /** A 0..1 channel as a byte: rounded, clamped, NaN to 0. */
     public static int channel(float value) {
         return value > 0f ? Math.round(Math.min(value, 1f) * 255f) : 0;
