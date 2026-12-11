@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 
 /** What the rigid bodies on an entity's trees say about the entity. */
 public final class RigidBodies {
@@ -15,12 +14,10 @@ public final class RigidBodies {
 
     /**
      * Whether a root rigid body moves {@code entity} now (doc 56 §21.7 #6): simulating — on a client, simulating on the
-     * server — so vanilla's replicated position is not what it is drawn at. Never a living one: vanilla moves those.
+     * server — so vanilla's replicated position is not what it is drawn at. A living one only by a body its mover has
+     * taken: vanilla moves the rest.
      */
     public static boolean drivesEntity(Entity entity) {
-        if (entity instanceof LivingEntity) {
-            return false;
-        }
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         if (runtime == null) {
             return false;

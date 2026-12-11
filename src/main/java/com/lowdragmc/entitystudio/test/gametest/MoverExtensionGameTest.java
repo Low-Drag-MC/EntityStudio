@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
@@ -523,6 +524,79 @@ public class MoverExtensionGameTest {
                             "⭐ and on again: following the entity once more",
                             body.type() == BodyType.KINEMATIC && !rigid.drivesEntity());
                 })
+                .thenSucceed();
+    }
+
+    /**
+     * Worn by a living entity — a car played as the player — the body its mover has taken simulates and moves it, as on
+     * an entity of its own: a living host's root body follows it only while no mover holds the body. Held and following
+     * both, the car was put back where the entity stood each tick and never went anywhere.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aMoverTakesItsPrefabsRigidBodyOnALivingHost(GameTestHelper helper) {
+        if (LevelPhysics.of(helper.getLevel()) == null) {
+            helper.fail("Box3D is not available: physics could not start");
+            return;
+        }
+        ESComponents.register(PrefabBodyMover.TYPE, PrefabBodyMover::new);
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = helper.spawn(EntityType.PIG, new BlockPos(2, 2, 2));
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, ESMountFlags.REPLACE, () -> {
+            ESObject root = new ESObject("Root");
+            root.addComponent(new PrefabBodyMover());
+            root.addComponent(collider(EsShape.Kind.BOX, 0.9f, 0.3f, 1.8f, 0f, 0.3f, 0f, 0f));
+            root.addComponent(new RigidBodyComponent());
+            return root;
+        });
+        MovementComponent mover = ESEntityRuntime.mover(pig);
+        RigidBodyComponent rigid = tree == null ? null : tree.root().getComponent(RigidBodyComponent.class);
+        assertTrue(helper, "the tree built", mover instanceof PrefabBodyMover && rigid != null);
+        boolean[] driving = new boolean[1];
+        double[] from = new double[1];
+        helper.onEachTick(() -> {
+            if (driving[0]) {
+                mover.addInputVector(0f, 0f, 1f);
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(rigid.currentBody() != null, "its body made"))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "before its mover takes it, it follows the pig",
+                            rigid.currentBody().type() == BodyType.KINEMATIC && !RigidBodies.drivesEntity(pig));
+                    mover.setRigidBodies(RigidBodyInteraction.PHYSICS);
+                })
+                .thenWaitUntil(() -> helper.assertTrue(mover.target() instanceof PrefabBodyTarget, "taken"))
+                .thenExecute(() -> {
+                    Body body = ((PrefabBodyTarget) mover.target()).body();
+                    assertTrue(
+                            helper,
+                            "⭐ taken on a living host, it simulates: " + body.type(),
+                            body == rigid.currentBody() && body.type() == BodyType.DYNAMIC);
+                    // a radial push reaches the body and leaves the mover alone: pushed once, not twice
+                    assertTrue(
+                            helper,
+                            "⭐ and the entity goes where it goes",
+                            rigid.movesEntityNow() && RigidBodies.drivesEntity(pig));
+                    from[0] = pig.getZ();
+                    driving[0] = true;
+                })
+                .thenExecuteAfter(20, () -> {
+                    driving[0] = false;
+                    double went = pig.getZ() - from[0];
+                    assertTrue(helper, "⭐ and the pig went where it was driven: " + went, went > 1.0);
+                    mover.setRigidBodies(RigidBodyInteraction.WALLS);
+                })
+                .thenExecuteAfter(
+                        2,
+                        () -> assertTrue(
+                                helper,
+                                "given back, it follows the pig again",
+                                rigid.currentBody() != null
+                                        && rigid.currentBody().type() == BodyType.KINEMATIC
+                                        && !RigidBodies.drivesEntity(pig)))
                 .thenSucceed();
     }
 

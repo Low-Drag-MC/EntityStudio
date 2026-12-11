@@ -73,7 +73,8 @@ import org.joml.Vector3fc;
  * of its own. Saved with the entity: the root body's place and motion.
  *
  * <p>On a living host a root body does not move the entity: vanilla moves it, and taking that over is game code, as in
- * Unreal (doc 56 §22). It follows the entity there, as a body that does not simulate.
+ * Unreal (doc 56 §22). It follows the entity there, as a body that does not simulate, unless a mover has taken it as
+ * its own (below): a car worn as a player's body.
  *
  * <p>Nor does a root body a mover names as its own ({@link MovementComponent#physicsBodyName} giving {@link #BODY_NAME},
  * doc 80 §11.11): a car whose body is its prefab's colliders. This makes it, remakes its shapes, weighs it and saves
@@ -280,10 +281,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /**
      * Whether the root's body follows the entity rather than moves it: vanilla moves a living one, and a mover that
      * names it its own moves the entity unless it has taken the body here (off the physics backend, riding, or not
-     * yet).
+     * yet). Taken, it moves the entity, a living one too: a car worn as a player's body.
      */
     private boolean followsHost() {
-        return isRoot() && (hostEntity() instanceof LivingEntity || heldBy == null && namingMover() != null);
+        return isRoot() && heldBy == null && (hostEntity() instanceof LivingEntity || namingMover() != null);
     }
 
     /** Whether its body is one the physics moves, on this side. */
@@ -298,7 +299,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      */
     public boolean movesEntityNow() {
         Body current = currentBody();
-        return current != null && isRoot() && !livingRoot() && simulatingOnItsSide(current);
+        return current != null && isRoot() && (heldBy != null || !livingRoot()) && simulatingOnItsSide(current);
     }
 
     /**
