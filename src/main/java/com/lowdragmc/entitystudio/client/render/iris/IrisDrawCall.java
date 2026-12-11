@@ -57,6 +57,14 @@ public final class IrisDrawCall {
     private static int glintDraws;
 
     private static int glintDrawsLastFrame;
+    /** Glows drawn over their passes with the pack's glowing-eyes program ({@link DrawMaterial#packGlow()}). */
+    private static int glowDraws;
+
+    private static int glowDrawsLastFrame;
+    /** Of those, the ones {@link IrisBatch} drew. */
+    private static int batchedGlowDraws;
+
+    private static int batchedGlowDrawsLastFrame;
 
     private IrisDrawCall() {}
 
@@ -81,6 +89,16 @@ public final class IrisDrawCall {
         return glintDrawsLastFrame;
     }
 
+    /** How many glows went out through the pack's glowing-eyes program last frame. */
+    public static int glowDrawsLastFrame() {
+        return glowDrawsLastFrame;
+    }
+
+    /** How many of {@link #glowDrawsLastFrame()} went out with a batch. */
+    public static int batchedGlowDrawsLastFrame() {
+        return batchedGlowDrawsLastFrame;
+    }
+
     /** The same counters for what {@link IrisBatch} takes: entered when queued, drawn when it goes out. */
     static void countBatchedEntry(boolean shadowPass) {
         if (shadowPass) {
@@ -88,12 +106,16 @@ public final class IrisDrawCall {
         }
     }
 
-    static void countBatchedDraws(boolean shadowPass, boolean glint, int subjects) {
+    static void countBatchedDraws(boolean shadowPass, boolean glint, boolean glow, int subjects) {
         if (shadowPass) {
             shadowDraws += subjects;
         }
         if (glint) {
             glintDraws += subjects;
+        }
+        if (glow) {
+            glowDraws += subjects;
+            batchedGlowDraws += subjects;
         }
     }
 
@@ -102,9 +124,13 @@ public final class IrisDrawCall {
         shadowDrawsLastFrame = shadowDraws;
         shadowEntriesLastFrame = shadowEntries;
         glintDrawsLastFrame = glintDraws;
+        glowDrawsLastFrame = glowDraws;
+        batchedGlowDrawsLastFrame = batchedGlowDraws;
         shadowDraws = 0;
         shadowEntries = 0;
         glintDraws = 0;
+        glowDraws = 0;
+        batchedGlowDraws = 0;
         IrisPbrBindings.endFrame();
     }
 
@@ -145,11 +171,11 @@ public final class IrisDrawCall {
         // The pack's program, not the material's: a pack takes over every program it draws with,
         // vanilla's included, so our shader only declares which of the pack's programs it means and
         // which of its textures and colours that program gets (doc 48 §5.3)
-        ShaderProgram.PackProgram packKind = material.program().pack();
+        ShaderProgram.PackProgram packKind = material.packKind();
         boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
         boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
-        if (glint && shadowPass) {
-            // a glint never casts, vanilla's included
+        if ((glint || material.isPackGlow()) && shadowPass) {
+            // a glint never casts, vanilla's included, nor a glow
             return true;
         }
         ShaderInstance shader =
@@ -227,7 +253,8 @@ public final class IrisDrawCall {
         // applies the program and, for an Iris shader, binds the framebuffer holding every render
         // target the pack's entity program declares, which is the reason this path exists
         shader.apply();
-        if (unlit && !shadowPass) {
+        if (unlit && !shadowPass && !material.isPackGlow()) {
+            // a glow keeps the pack's blend for glowing eyes, additive unless the pack names another
             IrisCompat.releaseProgramBlend();
         }
         IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
@@ -252,6 +279,9 @@ public final class IrisDrawCall {
         }
         if (drawn && glint) {
             glintDraws++;
+        }
+        if (drawn && material.isPackGlow()) {
+            glowDraws++;
         }
 
         IrisPbrBindings.restore();

@@ -307,9 +307,12 @@ public final class IrisBatch {
         ShaderInstance[] shaders = new ShaderInstance[passes.size()];
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial material = passes.get(p);
-            ShaderProgram.PackProgram packKind = material.program().pack();
+            ShaderProgram.PackProgram packKind = material.packKind();
             if (packKind == ShaderProgram.PackProgram.OWN) {
                 return false; // drawn after the pack has lit the frame, never in its gbuffers
+            }
+            if (material.isPackGlow() && shadow) {
+                continue; // nor does a glow
             }
             boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
             ShaderInstance shader =
@@ -361,13 +364,20 @@ public final class IrisBatch {
         } else if (!subject.given.equals(pose.pose()) || subject.mesh != data) {
             return false; // the same renderer drawn twice in one pass, somewhere else: one stretch cannot hold both
         }
+        int place = -1;
+        int order = 0;
         for (int p = 0; p < passes.size(); p++) {
+            DrawMaterial material = passes.get(p);
+            boolean glow = material.isPackGlow();
+            if (!glow) {
+                place++;
+            }
             if (shaders[p] == null) {
                 continue;
             }
-            DrawMaterial material = passes.get(p);
-            // the order vanilla submits in: what is opaque, then what blends, then what goes over either
-            int order = p * 2 + (material.blends() && p == 0 ? 1 : 0);
+            // the order vanilla submits in: what is opaque, then what blends, then what goes over either; a glow right
+            // after its pass, before what blends writes the depth it would be hidden behind
+            order = glow ? order + 1 : place * 4 + (material.blends() && place == 0 ? 2 : 0);
             GroupKey key = new GroupKey(
                     shaders[p],
                     material.batchKey(),
@@ -632,7 +642,7 @@ public final class IrisBatch {
             Entry first = entries.get(0);
             DrawMaterial material = first.material();
             ShaderInstance shader = first.shader();
-            ShaderProgram.PackProgram packKind = material.program().pack();
+            ShaderProgram.PackProgram packKind = material.packKind();
             boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
             boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
 
@@ -670,7 +680,8 @@ public final class IrisBatch {
             // read by the program as it is applied: the entity these were drawn for, not whatever was drawn last
             IrisCompat.setCurrentEntityId(group.getKey().entityId());
             shader.apply();
-            if (unlit && !pass.shadow) {
+            if (unlit && !pass.shadow && !material.isPackGlow()) {
+                // a glow keeps the pack's blend for glowing eyes, additive unless the pack names another
                 IrisCompat.releaseProgramBlend();
             }
             IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
@@ -689,7 +700,7 @@ public final class IrisBatch {
                     GL20.glEnableVertexAttribArray(locations.uv2);
                 }
                 RenderPaths.countDrawCall();
-                IrisDrawCall.countBatchedDraws(pass.shadow, glint, entries.size());
+                IrisDrawCall.countBatchedDraws(pass.shadow, glint, material.isPackGlow(), entries.size());
             }
             GlStateManager._glBindVertexArray(0);
             // vanilla's immediate draws skip binding the array they bound last, which is no longer bound: the shadow

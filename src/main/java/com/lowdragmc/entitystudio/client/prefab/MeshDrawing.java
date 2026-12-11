@@ -633,6 +633,9 @@ public final class MeshDrawing {
             ownPass |= pass.ownUnderPack();
         }
         if (onTheGpu && IrisCompat.isUsingShaderPack() && (!ownPass || IrisCompat.isShadowPass())) {
+            // with the glows the pack's entity program leaves out, for the pack's programs alone: ours, drawing it
+            // below when the pack cannot, add the glow themselves
+            List<DrawMaterial> packPasses = IrisCompat.isShadowPass() ? passes : DrawMaterial.withPackGlows(passes);
             // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
             StudioProfiler.beginSubmit();
             boolean batched = sortedIndices < 0
@@ -645,7 +648,7 @@ public final class MeshDrawing {
                             deformSlot,
                             palette != null && mesh.isSkinned(),
                             pose,
-                            passes,
+                            packPasses,
                             context.packedLight(),
                             MeshDrawCall.defaultOverlay(),
                             context.bufferSource());
@@ -666,13 +669,13 @@ public final class MeshDrawing {
                     skinned,
                     sectionSlot,
                     pose,
-                    passes.get(0),
+                    packPasses.get(0),
                     context.packedLight(),
                     MeshDrawCall.defaultOverlay(),
                     sortedIndices);
             // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
             // half a section. A pass the pack has no program for is left out rather than drawn our way on top
-            for (int p = 1; shaded && p < passes.size(); p++) {
+            for (int p = 1; shaded && p < packPasses.size(); p++) {
                 if (IrisDrawCall.draw(
                         mesh,
                         gpuMesh,
@@ -680,7 +683,7 @@ public final class MeshDrawing {
                         skinned,
                         sectionSlot,
                         pose,
-                        passes.get(p),
+                        packPasses.get(p),
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices)) {

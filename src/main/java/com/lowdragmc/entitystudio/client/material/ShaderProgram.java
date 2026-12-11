@@ -61,6 +61,12 @@ public final class ShaderProgram {
     @Nullable
     private final String packSpecular;
 
+    @Nullable
+    private final String packGlowTexture;
+
+    @Nullable
+    private final String packGlowColor;
+
     private final boolean wholeUnderPack;
     private final BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback;
 
@@ -73,6 +79,8 @@ public final class ShaderProgram {
         this.packTexture = builder.packTexture;
         this.packNormal = builder.packNormal;
         this.packSpecular = builder.packSpecular;
+        this.packGlowTexture = builder.packGlowTexture;
+        this.packGlowColor = builder.packGlowColor;
         this.wholeUnderPack = builder.wholeUnderPack;
         this.cpuFallback = builder.cpuFallback;
     }
@@ -171,6 +179,21 @@ public final class ShaderProgram {
     }
 
     /**
+     * The texture parameter of the glow a shader pack's entity program leaves out, which is drawn again over the pass
+     * with the pack's glowing-eyes program. Null for {@code Emission} (if the shader declares it).
+     */
+    @Nullable
+    public String packGlowTexture() {
+        return packGlowTexture;
+    }
+
+    /** The colour parameter multiplied into {@link #packGlowTexture()}; black is no glow. Null for {@code EmissionColor}. */
+    @Nullable
+    public String packGlowColor() {
+        return packGlowColor;
+    }
+
+    /**
      * Whether a pack's program loses nothing of this shader: all it does is its main texture × tint, lit as
      * an entity, so drawing it with the pack's entity program is not a degradation worth telling anyone.
      */
@@ -245,6 +268,12 @@ public final class ShaderProgram {
         @Nullable
         private String packSpecular;
 
+        @Nullable
+        private String packGlowTexture;
+
+        @Nullable
+        private String packGlowColor;
+
         private boolean wholeUnderPack;
         private BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback = (texture, blends) ->
                 blends ? RenderType.entityTranslucentCull(texture) : RenderType.entityCutoutNoCull(texture);
@@ -276,6 +305,13 @@ public final class ShaderProgram {
         public Builder packPbr(@Nullable String normal, @Nullable String specular) {
             this.packNormal = normal;
             this.packSpecular = specular;
+            return this;
+        }
+
+        /** Declares which texture and colour parameters make the glow drawn over the pass under a shader pack. */
+        public Builder packGlow(@Nullable String texture, @Nullable String color) {
+            this.packGlowTexture = texture;
+            this.packGlowColor = color;
             return this;
         }
 

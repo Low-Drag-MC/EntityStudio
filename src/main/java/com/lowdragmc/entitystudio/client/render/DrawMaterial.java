@@ -144,6 +144,18 @@ public final class DrawMaterial {
     private final boolean samplesScene;
     private final boolean depthWrite;
 
+    /** Whether this is a pass's glow, drawn over it under a shader pack ({@link #packGlow()}). */
+    private final boolean glowPass;
+
+    /** A glow's: whether its pass covers every pixel of its triangles, cutting nothing out and testing depth as usual. */
+    private final boolean glowOverWhole;
+
+    /** Its glow under a shader pack, made the first time a pack asks; null with none. */
+    @Nullable
+    private DrawMaterial glow;
+
+    private boolean glowAsked;
+
     /** The group this pass last joined in a batch, kept so a pass kept between frames does not make its key again. */
     @Nullable
     InstanceBatcher.GroupKey groupKey;
@@ -211,11 +223,46 @@ public final class DrawMaterial {
         this.packItem = packItem;
         this.order = order;
         this.fixed = allFixed;
+        this.glowPass = false;
+        this.glowOverWhole = false;
         this.batchKey = new BatchKey(this);
         this.ownUnderPack = program.pack() == ShaderProgram.PackProgram.OWN;
         this.samplesScene = program.samplesScene();
         this.depthWrite =
                 shader.depthWrite() && (!blends() || blends(shader.defaults().blend()));
+    }
+
+    /**
+     * The glow of {@code base}: its glow texture times its glow colour, added over it as vanilla adds a spider's eyes
+     * over the spider. Writes no depth and casts no shadow; its alpha is the base's tint's.
+     */
+    private DrawMaterial(DrawMaterial base, ResolvedTexture texture, float r, float g, float b) {
+        this.material = base.material;
+        this.shader = base.shader;
+        this.program = base.program;
+        this.layout = base.layout;
+        this.textures = base.textures;
+        this.packTexture = texture;
+        this.packNormal = null;
+        this.packSpecular = null;
+        this.r = r;
+        this.g = g;
+        this.b = b;
+        this.a = base.a;
+        this.blend = BlendMode.ADDITIVE;
+        this.twoSided = base.twoSided;
+        this.cutoff = BLEND_FLOOR;
+        this.overlay = true;
+        this.packItem = base.packItem;
+        this.order = base.order;
+        this.fixed = base.fixed;
+        this.ownUnderPack = false;
+        this.samplesScene = false;
+        this.depthWrite = false;
+        this.glowPass = true;
+        this.glowOverWhole =
+                base.blend == BlendMode.OPAQUE && base.shader.depthTest() == ShaderDescription.DepthTest.LEQUAL;
+        this.batchKey = new BatchKey(this);
     }
 
     /**
@@ -341,6 +388,72 @@ public final class DrawMaterial {
         return ownUnderPack;
     }
 
+    /** Which of a shader pack's programs draws this pass: its program's say, the glowing-eyes one for a glow. */
+    public ShaderProgram.PackProgram packKind() {
+        return glowPass ? ShaderProgram.PackProgram.UNLIT : program.pack();
+    }
+
+    /** Whether this is a pass's glow ({@link #packGlow()}): drawn in the pack's blend for glowing eyes, not its own. */
+    public boolean isPackGlow() {
+        return glowPass;
+    }
+
+    /**
+     * What a shader pack's entity program leaves out of this pass: its glow ({@link ShaderProgram#packGlowTexture()}),
+     * which our own program adds on top of the light and the pack's does not read. Drawn after it with the pack's
+     * glowing-eyes program, full-bright in whatever the pack makes of it, as vanilla draws a spider's eyes. Null when
+     * the pack's entity program does not draw it, or its glow colour is black.
+     */
+    @Nullable
+    public DrawMaterial packGlow() {
+        if (glowAsked) {
+            return glow;
+        }
+        glowAsked = true;
+        if (glowPass || program.pack() != ShaderProgram.PackProgram.ENTITIES) {
+            return null;
+        }
+        String colorParam = program.packGlowColor() != null ? program.packGlowColor() : BuiltinShaders.EMISSION_COLOR;
+        MaterialValue color = material.param(colorParam);
+        if (color == null
+                || color.type() != MaterialParamType.COLOR
+                || color.component(0) <= 0f && color.component(1) <= 0f && color.component(2) <= 0f) {
+            return null;
+        }
+        String textureParam = program.packGlowTexture() != null ? program.packGlowTexture() : BuiltinShaders.EMISSION;
+        MaterialParam[] params = layout.textures();
+        for (int i = 0; i < params.length; i++) {
+            if (params[i].name().equals(textureParam)) {
+                glow = new DrawMaterial(this, textures[i], color.component(0), color.component(1), color.component(2));
+                return glow;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * {@code passes} with each one's {@linkplain #packGlow() glow} right after it: what a shader pack draws of them.
+     * The same list when none glows.
+     */
+    public static List<DrawMaterial> withPackGlows(List<DrawMaterial> passes) {
+        List<DrawMaterial> with = null;
+        for (int p = 0; p < passes.size(); p++) {
+            DrawMaterial pass = passes.get(p);
+            DrawMaterial glow = pass.packGlow();
+            if (glow != null && with == null) {
+                with = new ArrayList<>(passes.size() + 1);
+                with.addAll(passes.subList(0, p));
+            }
+            if (with != null) {
+                with.add(pass);
+                if (glow != null) {
+                    with.add(glow);
+                }
+            }
+        }
+        return with == null ? passes : with;
+    }
+
     /** Whether this pass reads what is behind it (a shader graph's Scene Color or Scene Depth): drawn late. */
     public boolean samplesScene() {
         return samplesScene;
@@ -446,6 +559,16 @@ public final class DrawMaterial {
             default -> RenderSystem.disableBlend();
         }
         RenderSystem.enableDepthTest();
+        if (glowPass) {
+            // Over a pass that may leave pixels out (cut out, see-through, a decal that failed its test), only where it
+            // wrote depth, which under a pack it does whatever it blends: equal, as a glint lies over its base. Some
+            // packs (SEUS PTGI, Sundial) put the glowing-eyes program's depth off the entity program's, where equal
+            // draws nothing at all; over a pass that covers its triangles whole there is nothing to leave out, and
+            // less-or-equal lights it there too, as vanilla's eyes are drawn (doc 77 §8.16)
+            RenderSystem.depthFunc(glowOverWhole ? GL11.GL_LEQUAL : GL11.GL_EQUAL);
+            RenderSystem.depthMask(false);
+            return;
+        }
         RenderSystem.depthFunc(
                 switch (shader.depthTest()) {
                     case LEQUAL -> GL11.GL_LEQUAL;
@@ -466,7 +589,9 @@ public final class DrawMaterial {
 
     /** Puts back what {@link #applyState()} changed: the state every entity draw expects to find. */
     public void clearState() {
-        program.clear();
+        if (!glowPass) {
+            program.clear();
+        }
         RenderSystem.depthFunc(GL11.GL_LEQUAL);
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -540,6 +665,8 @@ public final class DrawMaterial {
             h = 31 * h + Float.hashCode(of.cutoff);
             h = 31 * h + of.order;
             h = 31 * h + Boolean.hashCode(of.overlay);
+            h = 31 * h + Boolean.hashCode(of.glowPass);
+            h = 31 * h + Boolean.hashCode(of.glowOverWhole);
             this.hash = h;
         }
 
@@ -560,6 +687,8 @@ public final class DrawMaterial {
                     && x.cutoff == y.cutoff
                     && x.order == y.order
                     && x.overlay == y.overlay
+                    && x.glowPass == y.glowPass
+                    && x.glowOverWhole == y.glowOverWhole
                     && sameValuesButTint(x, y);
         }
 
