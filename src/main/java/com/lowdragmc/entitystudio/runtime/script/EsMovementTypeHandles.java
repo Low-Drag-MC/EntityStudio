@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -37,6 +38,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>Stricter than Unreal, whose {@code QueueNextMode(FName)} and {@code SuggestedMovementMode} are typed-in names in
  * a Blueprint; only its {@code StartingMovementMode} has a list ({@code GetOptions=GetStartingMovementModeNames}). A
  * mode added at run time ({@code addMovementMode}) is in no list and can still be typed into the search box.
+ *
+ * <p>In a mover's own Inspector the list is that mover's modes and nothing else, as Unreal's starting-mode list is the
+ * component's own map ({@code UMoverComponent::GetStartingMovementModeNames}): a mode the mover is not built with is
+ * never what it starts in or hands over to.
  */
 public final class EsMovementTypeHandles {
 
@@ -64,23 +69,30 @@ public final class EsMovementTypeHandles {
      * is offered too, so a mode added at run time can still be named.
      */
     public static Configurator modePicker(String label, Supplier<String> current, Consumer<String> set) {
+        return modePicker(label, current, set, null);
+    }
+
+    /**
+     * {@link #modePicker(String, Supplier, Consumer)} offering {@code mover}'s own modes only, or every mover's for
+     * null. The mover's are asked for here, on the render thread, not by the search on its own.
+     */
+    public static Configurator modePicker(
+            String label, Supplier<String> current, Consumer<String> set, @Nullable MovementComponent mover) {
         // asked here, on the render thread, before the search asks on a thread of its own — see MoverClasses
         MoverClasses.all();
+        List<String> own = mover == null ? null : mover.declaredModeIds();
         SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
                 label,
                 current,
                 set,
                 "",
                 true,
-                EsMovementTypeHandles::search,
+                (word, results) -> search(word, results, own),
                 EsMovementTypeHandles::text,
                 EsMovementTypeHandles::candidate);
-        picker.searchComponent.getSearchStyle().scrollerViewHeight(PICKER_LIST_HEIGHT);
+        PickerLists.tall(picker);
         return picker;
     }
-
-    /** How tall a picker's list opens: the stock 50 shows four or five rows of a list of dozens. */
-    static final float PICKER_LIST_HEIGHT = 120f;
 
     /**
      * Turns each row of {@code group} that edits a movement mode of {@code owner}'s into {@link #modePicker}, where the
@@ -90,8 +102,10 @@ public final class EsMovementTypeHandles {
      *
      * <p>After the walk, not in it: the walk's own hook ({@code @ConfigSearch}) drops the tips, and wants the picker
      * spelled out on the field's class, which for a settings bundle is a package that may not name this one.
+     *
+     * @param mover the mover whose Inspector this is, whose modes are the ones offered; null for every mover's
      */
-    public static void pickModes(ConfiguratorGroup group, Object owner) {
+    public static void pickModes(ConfiguratorGroup group, Object owner, @Nullable MovementComponent mover) {
         List<Configurator> rows = group.getConfigurators();
         for (int i = 0; i < rows.size(); i++) {
             Field field = rows.get(i).getSourceField();
@@ -100,8 +114,8 @@ public final class EsMovementTypeHandles {
             }
             Configurable configurable = field.getAnnotation(Configurable.class);
             field.setAccessible(true);
-            Configurator picker =
-                    modePicker(configurable.name(), () -> read(field, owner), value -> write(field, owner, value));
+            Configurator picker = modePicker(
+                    configurable.name(), () -> read(field, owner), value -> write(field, owner, value), mover);
             picker.setTips(configurable.tips());
             picker.setSourceField(field);
             group.removeConfigurator(rows.get(i));
@@ -156,13 +170,26 @@ public final class EsMovementTypeHandles {
         return modes;
     }
 
-    private static void search(String word, Consumer<String> results) {
+    /** {@link #modes()} narrowed to {@code own}, in its order; all of them for null. */
+    private static Map<String, List<String>> modes(@Nullable List<String> own) {
+        Map<String, List<String>> all = modes();
+        if (own == null) {
+            return all;
+        }
+        Map<String, List<String>> mine = new LinkedHashMap<>();
+        for (String id : own) {
+            mine.put(id, all.getOrDefault(id, List.of()));
+        }
+        return mine;
+    }
+
+    static void search(String word, Consumer<String> results, @Nullable List<String> own) {
         String needle = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
         if (needle.isEmpty()) {
             results.accept("");
         }
         boolean exact = false;
-        for (Map.Entry<String, List<String>> mode : modes().entrySet()) {
+        for (Map.Entry<String, List<String>> mode : modes(own).entrySet()) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

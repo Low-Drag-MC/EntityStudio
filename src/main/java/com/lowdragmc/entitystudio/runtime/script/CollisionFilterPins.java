@@ -160,7 +160,7 @@ public final class CollisionFilterPins {
                 id -> id == null || id.isEmpty() ? id : named.getOrDefault(id, id),
                 UIElementProvider.text(
                         id -> Component.literal(id == null || id.isEmpty() ? blank : named.getOrDefault(id, id))));
-        picker.searchComponent.getSearchStyle().scrollerViewHeight(EsMovementTypeHandles.PICKER_LIST_HEIGHT);
+        PickerLists.tall(picker);
         return picker;
     }
 

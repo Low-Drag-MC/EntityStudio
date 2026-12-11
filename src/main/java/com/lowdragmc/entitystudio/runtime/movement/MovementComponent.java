@@ -6969,7 +6969,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father); // this component's own @Configurable rows
-        EsMovementTypeHandles.pickModes(father, this);
+        EsMovementTypeHandles.pickModes(father, this, this);
         ModeTable table = modes();
         // a group per settings bundle, before the modes since several share them; only what the modes declared, so a
         // mover with no swim has no swimming group
@@ -7051,12 +7051,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return LocalizationUtils.exist(key) ? Component.translatable(key) : Component.literal(id);
     }
 
-    /** A named, collapsible box — omitted entirely when the thing has nothing to tune. */
-    private static void addGroup(ConfiguratorGroup father, Component title, Object annotated, boolean folded) {
+    /**
+     * A named, collapsible box — omitted entirely when the thing has nothing to tune. A row naming a mode offers this
+     * mover's.
+     */
+    private void addGroup(ConfiguratorGroup father, Component title, Object annotated, boolean folded) {
         ConfiguratorGroup group = new ConfiguratorGroup("", folded);
         group.setLabel(title);
         ConfiguratorParser.createConfigurators(group, annotated);
-        EsMovementTypeHandles.pickModes(group, annotated);
+        EsMovementTypeHandles.pickModes(group, annotated, this);
         if (annotated instanceof WalkingMode walking) {
             TurnGeneratorRows.add(group, walking);
         }

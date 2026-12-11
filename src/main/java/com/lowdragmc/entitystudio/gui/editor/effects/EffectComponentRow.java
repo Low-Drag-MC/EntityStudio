@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerCo
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.script.PickerLists;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -665,7 +666,7 @@ public class EffectComponentRow {
                 },
                 id -> id == null || id.isEmpty() ? "" : names.getOrDefault(id, id),
                 UIElementProvider.text(id -> Component.literal(id == null ? "" : names.getOrDefault(id, id))));
-        picker.searchComponent.getSearchStyle().scrollerViewHeight(120f);
+        PickerLists.tall(picker);
         picker.setTips("es.effect.mob_effect.tips");
         return picker;
     }

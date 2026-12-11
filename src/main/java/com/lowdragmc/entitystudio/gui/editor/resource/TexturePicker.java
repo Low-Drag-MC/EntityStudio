@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.runtime.script.PickerLists;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -60,8 +61,8 @@ final class TexturePicker {
                                 .textAlignVertical(Vertical.CENTER))
                         .setText(Component.literal(text(ref, textures)))
                         .setOverflowVisible(false));
-        // a model's worth of textures, more than the stock 50 shows
-        picker.searchComponent.getSearchStyle().scrollerViewHeight(120f);
+        // a model's worth of textures, more than the stock list shows
+        PickerLists.tall(picker);
         return picker;
     }
 
