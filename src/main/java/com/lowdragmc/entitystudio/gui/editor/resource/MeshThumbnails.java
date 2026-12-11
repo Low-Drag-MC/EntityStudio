@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.lowdraglib2.client.RenderTargetScope;
 import com.lowdragmc.lowdraglib2.client.scene.FBOWorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -11,6 +12,14 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
+import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.TextureUtil;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -23,8 +32,12 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL30;
 
 /**
  * A mesh tile's picture, loaded in the background and drawn a few at a time, so opening a panel of seventy meshes
@@ -37,11 +50,18 @@ import org.jetbrains.annotations.Nullable;
  *       for the picture: it is not put in the library and is dropped once drawn, so a panel opened to find one mesh
  *       does not leave seventy decoded in memory. One the library has already decoded is used as it is; one not in a
  *       file is asked of the library.</li>
- *   <li>Drawn under a budget, once. Each picture is drawn once into a small target of its own, within
- *       {@link #FRAME_BUDGET_NANOS} a frame, and kept by the mesh's file and its last change: the panel rebuilds every
- *       tile when its size or its folder changes, and the new tiles take the pictures already drawn. The
- *       {@link #MAX_PICTURES} last drawn are kept.</li>
+ *   <li>Drawn under a budget, once. Each picture is drawn within {@link #FRAME_BUDGET_NANOS} a frame, into the one
+ *       target every picture is drawn in, and copied out into a small texture of its own, kept by the mesh's file and
+ *       its last change: the panel rebuilds every tile when its size or its folder changes, and the new tiles take the
+ *       pictures already drawn. The {@link #MAX_PICTURES} last shown are kept — a folder's worth, so scrolling back
+ *       or resizing the tiles does not read and draw them all again.</li>
  * </ul>
+ *
+ * <p>A picture is a texture, not a target of its own, for what letting one go does. A target is let go of by
+ * {@code RenderTarget.destroyBuffers}, which binds the window's framebuffer and leaves it bound: done while the panel
+ * was being drawn, as the cache let go of its oldest picture to make room, everything drawn after it that frame — the
+ * Inspector beside the panel — went to the window's framebuffer instead of the editor's, and was gone while the panel
+ * scrolled. Deleting a texture binds nothing.
  */
 public final class MeshThumbnails {
 
@@ -49,10 +69,13 @@ public final class MeshThumbnails {
     private static final long FRAME_BUDGET_NANOS = 3_000_000L;
     /** A read for a tile not drawn for this long is skipped: it has scrolled away, or its panel has closed. */
     private static final long STALE_NANOS = 500_000_000L;
-    /** The picture's resolution: a tile is a few dozen pixels, and every one of these is a target of its own. */
-    private static final int RESOLUTION = 256;
-    /** How many drawn pictures are kept: more than a panel shows at once. */
-    private static final int MAX_PICTURES = 96;
+    /**
+     * The picture's side, in pixels: a tile is a few dozen pixels across. Colour only, 64 KB a picture, so the
+     * {@link #MAX_PICTURES} kept are 128 MB at most.
+     */
+    private static final int RESOLUTION = 128;
+    /** How many drawn pictures are kept: an imported scene's folder of meshes, 1700 of them, all at once. */
+    private static final int MAX_PICTURES = 2048;
 
     private static final ExecutorService READERS = Executors.newFixedThreadPool(
             Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1)), new ThreadFactory() {
@@ -81,6 +104,9 @@ public final class MeshThumbnails {
     /** One empty level every picture is drawn in: it holds no blocks, so they cannot get in each other's way. */
     @Nullable
     private static TrackedDummyWorld level;
+    /** The target every picture is drawn in before it is copied out. */
+    @Nullable
+    private static FBOWorldSceneRenderer drawer;
     /** The client level the pictures were drawn while, so a new one (another world, another server) starts over. */
     @Nullable
     private static Object drawnIn;
@@ -97,6 +123,14 @@ public final class MeshThumbnails {
             drawnIn = now;
             // the shared level holds the registries of the connection it was made on
             level = null;
+            if (drawer != null) {
+                FBOWorldSceneRenderer dropped = drawer;
+                drawer = null;
+                // a target let go of binds the window's framebuffer: put back whatever was bound
+                try (var ignored = RenderTargetScope.capture()) {
+                    dropped.releaseResource();
+                }
+            }
             PICTURES.values().forEach(Picture::release);
             PICTURES.clear();
         }
@@ -124,21 +158,70 @@ public final class MeshThumbnails {
         }
     }
 
-    /** One drawn picture and the target it lives in. */
-    private static final class Picture {
-        private final FBOWorldSceneRenderer renderer;
-        private final IGuiTexture texture;
-        private boolean released;
+    /** One drawn picture: a texture of its own, copied out of the shared target. */
+    private static final class Picture implements IGuiTexture {
+        private int texture;
 
-        private Picture(FBOWorldSceneRenderer renderer) {
-            this.renderer = renderer;
-            this.texture = renderer.drawAsTexture();
+        private Picture(int texture) {
+            this.texture = texture;
+        }
+
+        private boolean released() {
+            return texture == -1;
         }
 
         private void release() {
-            released = true;
-            renderer.releaseResource();
+            if (texture != -1) {
+                TextureUtil.releaseTextureId(texture);
+                texture = -1;
+            }
         }
+
+        @Override
+        public void draw(
+                GuiGraphics graphics,
+                float mouseX,
+                float mouseY,
+                float x,
+                float y,
+                float width,
+                float height,
+                float partialTicks) {
+            if (texture == -1) {
+                return;
+            }
+            var pose = graphics.pose().last().pose();
+            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+            RenderSystem.setShader(GameRenderer::getPositionTexShader);
+            RenderSystem.setShaderTexture(0, texture);
+            // the target's rows run bottom up, as FBOWorldSceneRenderer.drawAsTexture draws its own
+            buffer.addVertex(pose, x + width, y + height, 0).setUv(1, 0);
+            buffer.addVertex(pose, x + width, y, 0).setUv(1, 1);
+            buffer.addVertex(pose, x, y, 0).setUv(0, 1);
+            buffer.addVertex(pose, x, y + height, 0).setUv(0, 0);
+            BufferUploader.drawWithShader(buffer.buildOrThrow());
+        }
+
+        @Override
+        public IGuiTexture copy() {
+            return this;
+        }
+    }
+
+    /** A new texture holding what {@code from} has drawn. */
+    private static int copyOut(FBOWorldSceneRenderer from) {
+        int texture = TextureUtil.generateTextureId();
+        TextureUtil.prepareImage(NativeImage.InternalGlFormat.RGBA, texture, 0, RESOLUTION, RESOLUTION);
+        // smoothed: a tile shows it smaller or larger than it is
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GlStateManager._texParameter(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        try (var ignored = RenderTargetScope.capture()) {
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, from.getFbo().frameBufferId);
+            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, RESOLUTION, RESOLUTION);
+        }
+        return texture;
     }
 
     /** What a read came to: the mesh, nothing for one that would not read, or skipped for a tile that went away. */
@@ -149,10 +232,17 @@ public final class MeshThumbnails {
     public static final class Thumbnail implements IGuiTexture {
         private final IResourceProvider<Mesh> provider;
         private final IResourcePath path;
-        private final Key key;
         private final Function<CompoundTag, Mesh> decode;
         private final BiConsumer<FBOWorldSceneRenderer, Mesh> frame;
         private final Consumer<Mesh> draw;
+
+        /**
+         * Looked up the first time the tile is drawn, not when it is made: the panel makes every tile of the folder
+         * again whenever the tiles are resized, and two file stats a tile for 1700 tiles was most of what a resize
+         * cost.
+         */
+        @Nullable
+        private Key key;
 
         @Nullable
         private CompletableFuture<Read> loading;
@@ -174,7 +264,6 @@ public final class MeshThumbnails {
                 Consumer<Mesh> draw) {
             this.provider = provider;
             this.path = path;
-            this.key = Key.of(path);
             this.decode = decode;
             this.frame = frame;
             this.draw = draw;
@@ -191,7 +280,10 @@ public final class MeshThumbnails {
                 float height,
                 float partialTicks) {
             lastDrawn = System.nanoTime();
-            if (picture != null && picture.released) {
+            if (key == null) {
+                key = Key.of(path);
+            }
+            if (picture != null && picture.released()) {
                 picture = null; // let go of by the cache: drawn again when there is room
             }
             if (picture == null && !failed && !released) {
@@ -202,8 +294,7 @@ public final class MeshThumbnails {
             } else if (picture != null) {
                 PICTURES.get(key); // shown: the last the cache lets go of
             }
-            (picture == null ? Icons.MESH : picture.texture)
-                    .draw(graphics, mouseX, mouseY, x, y, width, height, partialTicks);
+            (picture == null ? Icons.MESH : picture).draw(graphics, mouseX, mouseY, x, y, width, height, partialTicks);
         }
 
         /** Starts the read the first time it is drawn, and draws the picture once it is in and the frame has room. */
@@ -227,14 +318,15 @@ public final class MeshThumbnails {
             if (level == null) {
                 level = new TrackedDummyWorld();
             }
-            FBOWorldSceneRenderer renderer = new FBOWorldSceneRenderer(level, RESOLUTION, RESOLUTION);
-            renderer.setFov(40);
-            frame.accept(renderer, read.mesh());
-            renderer.setAfterWorldRender(scene -> draw.accept(read.mesh()));
-            // into its target once, now, so it is counted against this frame; from then on the tile only shows it
-            renderer.drawScene(0, 0, RESOLUTION, RESOLUTION, 0, 0);
-            renderer.setAfterWorldRender(scene -> {});
-            picture = new Picture(renderer);
+            if (drawer == null) {
+                drawer = new FBOWorldSceneRenderer(level, RESOLUTION, RESOLUTION);
+            }
+            frame.accept(drawer, read.mesh());
+            drawer.setAfterWorldRender(scene -> draw.accept(read.mesh()));
+            // counted against this frame; from then on the tile only shows the copy
+            drawer.drawScene(0, 0, RESOLUTION, RESOLUTION, 0, 0);
+            drawer.setAfterWorldRender(scene -> {});
+            picture = new Picture(copyOut(drawer));
             PICTURES.put(key, picture);
             spentThisFrame += System.nanoTime() - began;
         }

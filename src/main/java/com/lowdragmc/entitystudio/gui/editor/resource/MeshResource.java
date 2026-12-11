@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
@@ -21,7 +22,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.io.File;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -98,7 +98,7 @@ public class MeshResource extends Resource<Mesh> {
                         layout.heightPercent(100);
                     })
                     .style(style -> style.backgroundTexture(thumbnail))
-                    // FBO renderers are expensive GPU resources: release with the tile
+                    // a read still queued for the tile is dropped with it; the picture stays for the tile made next
                     .addEventListener(UIEvents.REMOVED, e -> thumbnail.release());
         });
         return RegisteredFolders.decorate(container);
@@ -119,7 +119,17 @@ public class MeshResource extends Resource<Mesh> {
         }
     }
 
-    /** Frames the camera from the mesh positions' bounding box (Photon's framing math). */
+    /** The scene camera's near plane, which a camera close enough to fill the picture with a tiny mesh would be past. */
+    private static final double NEAR = 0.1;
+    /** The widest view a picture is taken with. */
+    private static final double FOV_DEGREES = 40;
+
+    /**
+     * Fills the picture with the mesh: the camera as far from the middle of its bounds as makes the sphere around them
+     * just fit the view. Photon's framing, which this was, stood back by the square root of the size: a mesh a block
+     * across took a tenth of its tile, and one fifty across ran off it. A mesh so small the camera would sit inside the
+     * near plane is taken with a narrower view from further off instead.
+     */
     private static void frameCamera(FBOWorldSceneRenderer fboRenderer, Mesh mesh) {
         var min = new Vector3f(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE);
         var max = new Vector3f(-Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE);
@@ -137,9 +147,11 @@ public class MeshResource extends Resource<Mesh> {
             max.set(1, 1, 1);
         }
         var center = new Vector3f((min.x + max.x) / 2f, (min.y + max.y) / 2f, (min.z + max.z) / 2f);
-        var zoom = (float) (3.5
-                * Math.sqrt(Math.max(Math.max(Math.max(max.x - min.x + 1, max.y - min.y + 1), max.z - min.z + 1), 1)));
-        fboRenderer.setCameraLookAt(center, zoom, Math.toRadians(-135), Math.toRadians(25));
+        // a little room round the edge, and never a point
+        double radius = Math.max(1.0e-3, min.distance(max) / 2 * 1.05);
+        double halfView = Math.min(Math.toRadians(FOV_DEGREES / 2), Math.asin(radius / (radius + NEAR * 1.5)));
+        fboRenderer.setFov((float) Math.toDegrees(halfView * 2));
+        fboRenderer.setCameraLookAt(center, radius / Math.sin(halfView), Math.toRadians(-135), Math.toRadians(25));
     }
 
     /**
@@ -148,7 +160,7 @@ public class MeshResource extends Resource<Mesh> {
      */
     private static void drawMeshPreview(Mesh mesh) {
         var bufferSource = Minecraft.getInstance().renderBuffers().bufferSource();
-        var consumer = bufferSource.getBuffer(RenderType.lines());
+        var consumer = bufferSource.getBuffer(ESRenderTypes.pictureLines());
         var pose = new PoseStack().last();
         for (int s = 0; s < mesh.submeshCount(); s++) {
             SubMesh submesh = mesh.submesh(s);

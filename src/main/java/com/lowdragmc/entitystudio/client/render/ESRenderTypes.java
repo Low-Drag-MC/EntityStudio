@@ -95,6 +95,33 @@ public final class ESRenderTypes extends RenderType {
     }
 
     /**
+     * A mesh tile's wireframe: a pixel wide in its picture. Vanilla's lines are as wide as the window is large, two and
+     * a half to five pixels, and in a picture a tile shows at a few dozen pixels a mesh's edges ran into one blot.
+     * Drawn into whatever target is bound, which is the picture's: vanilla's go to the item-entity target under
+     * Fabulous.
+     */
+    public static RenderType pictureLines() {
+        return PICTURE_LINES;
+    }
+
+    private static final RenderType PICTURE_LINES = create(
+            "es_picture_lines",
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
+            VertexFormat.Mode.LINES,
+            1536,
+            false,
+            false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(RENDERTYPE_LINES_SHADER)
+                    .setLineState(new RenderStateShard.LineStateShard(OptionalDouble.of(1f)))
+                    .setLayeringState(VIEW_OFFSET_Z_LAYERING)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setOutputState(MAIN_TARGET)
+                    .setWriteMaskState(COLOR_DEPTH_WRITE)
+                    .setCullState(NO_CULL)
+                    .createCompositeState(false));
+
+    /**
      * The physics asset editor's outlines: vanilla's lines at three fifths of its width, which grows with the window (a
      * few hundred bodies at vanilla's are a solid mass on a 4K screen), with the depth test or through everything.
      *
