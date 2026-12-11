@@ -216,6 +216,8 @@ final class IrisPosedPool implements AutoCloseable {
             free(existing);
             slots.remove(owner);
         }
+        // before anything is taken from the pool: building it may throw, which would leave a stretch nobody frees
+        IrisMeshData compat = IrisMeshCache.get(source, mesh);
         // the subject's own stretch first: a subject turned away is turned away every pass, and asking for the mesh's
         // share first would copy the mesh in and out again each time
         ensureCapacity(vertices);
@@ -233,7 +235,7 @@ final class IrisPosedPool implements AutoCloseable {
         }
         MeshShare shared = shareOf(mesh);
         copy(mesh.staticBuffer(), statics, offset, vertices, STATIC_STRIDE);
-        copy(IrisMeshCache.get(source, mesh).extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
+        copy(compat.extraBuffer(), extra, offset, vertices, EXTRA_STRIDE);
         Slot slot = new Slot(offset, vertices, mesh, shared);
         slot.usedInFrame = frameIndex;
         slots.put(owner, slot);

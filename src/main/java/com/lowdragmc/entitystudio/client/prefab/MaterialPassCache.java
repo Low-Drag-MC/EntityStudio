@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -30,12 +31,11 @@ import org.jetbrains.annotations.Nullable;
  * resource reload, a shader registered again: {@link ShaderPrograms#epoch}). Whatever else may change an answer — a
  * shader graph saved again, which its library notices only when asked; a texture file written after it was first
  * missing — is caught by age: a section is worked out afresh once both {@link #MIN_AGE_FRAMES} frames and
- * {@link #MIN_AGE_NANOS} have passed since it was kept (each up to twice that, spread so no frame takes them all), and
- * at the latest after {@link #MAX_AGE_NANOS}. Both, because either alone works them out more often than the other
- * where it is the shorter: counted in frames alone, a level drawn at two hundred frames a second worked a twentieth of
- * its sections out afresh every frame, a quarter of what drawing them cost under a shader pack (doc 79 §6.16); in time
- * alone, a slow frame rate would. The second keeps a released texture drawn lately in the texture cache's eyes
- * ({@code ESTextureCache}), however few frames a second are drawn.
+ * {@link #MIN_AGE_NANOS} have passed since it was kept (each spread up to twice that, so few frames take many), and at
+ * the latest after {@link #MAX_AGE_NANOS}. Frames alone had a level at two hundred frames a second work a twentieth of
+ * its sections out afresh every frame, a quarter of what drawing them cost under a shader pack (doc 79 §6.16); time
+ * alone would work them out more often at a low frame rate. The second also keeps a released texture drawn lately in
+ * the texture cache's eyes ({@code ESTextureCache}).
  *
  * <p>Kept on the renderer itself ({@link MeshRendererBase#drawCache}), with its mesh's buffers ({@link #buffers}): a
  * table keyed by renderer, looked up by every section in every frame, cost as much as a fifth of what it saved (doc 79
@@ -102,12 +102,17 @@ public final class MaterialPassCache {
         /** {@link #generation} when this was made: one from before {@link #releaseAll} is empty. */
         private final int generation = MaterialPassCache.generation;
 
-        @Nullable
-        private Mesh buffersOf;
+        /**
+         * Weakly: a renderer given another mesh and not drawn since would keep the old one, and so its buffers
+         * ({@code MeshRenderCache} lets them go with the mesh), after its asset is unloaded.
+         */
+        private WeakReference<Mesh> buffersOf = NO_MESH;
 
         @Nullable
         private MeshRenderData buffers;
     }
+
+    private static final WeakReference<Mesh> NO_MESH = new WeakReference<>(null);
 
     /** Bumped by {@link #releaseAll}: what every renderer keeps is thrown away when it is next drawn. */
     private static int generation;
@@ -225,11 +230,11 @@ public final class MaterialPassCache {
         }
         Entry entry = entry(renderer);
         MeshRenderData kept = entry.buffers;
-        if (kept != null && entry.buffersOf == mesh && !kept.isClosed() && ESShaders.isAvailable()) {
+        if (kept != null && entry.buffersOf.get() == mesh && !kept.isClosed() && ESShaders.isAvailable()) {
             return kept;
         }
         MeshRenderData found = MeshRenderCache.get(mesh);
-        entry.buffersOf = found == null ? null : mesh;
+        entry.buffersOf = found == null ? NO_MESH : new WeakReference<>(mesh);
         entry.buffers = found;
         return found;
     }
@@ -257,7 +262,8 @@ public final class MaterialPassCache {
     }
 
     private static int count() {
-        int frame = ESFrameDriver.frame();
+        // the frames drawn with no level loaded count too: what is drawn then would otherwise wait out the second's cap
+        int frame = ESFrameDriver.drawnFrame();
         if (frame != countedFrame) {
             keptLastFrame = countedFrame == frame - 1 ? keptThisFrame : 0;
             workedOutLastFrame = countedFrame == frame - 1 ? workedOutThisFrame : 0;

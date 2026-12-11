@@ -337,8 +337,8 @@ public final class IrisBatch {
         begin(pass);
         Subject subject = pass.subjects.get(owner);
         if (subject == null) {
-            // what is kept per program name, which a reloaded pack gives out again, forgotten before anything this
-            // frame uses it: the mesh cache, which notices that on every lookup, is looked up only for a new subject
+            // the meshes' vertex arrays for a reloaded pack's deleted programs go now, not at the next lookup, which
+            // only a new subject makes
             IrisMeshCache.noticePipeline();
             IrisPosedPool.Slot slot = POOL.acquire(owner, data, mesh);
             if (slot == null) {

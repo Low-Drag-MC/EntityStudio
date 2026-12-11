@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -124,9 +125,10 @@ public final class PreviewStats {
         /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */
         static final long RECOUNT_NANOS = 250_000_000L;
 
-        @Nullable
-        private ESObject root;
+        /** Weakly: a viewport whose readout is switched off is not asked again, and would hold a closed tree. */
+        private WeakReference<ESObject> root = new WeakReference<>(null);
 
+        private boolean rooted;
         private int structure;
         private long countedAt;
         private Counts counts = Counts.NONE;
@@ -135,9 +137,11 @@ public final class PreviewStats {
         /** The counts for {@code root} at {@code nanoTime}, from {@code count} when the ones held may be stale. */
         public Counts get(@Nullable ESObject root, long nanoTime, Supplier<Counts> count) {
             int structure = root == null ? 0 : root.structureEpoch();
-            if (!counted || root != this.root || structure != this.structure || nanoTime - countedAt >= RECOUNT_NANOS) {
+            boolean same = rooted ? root != null && this.root.get() == root : root == null;
+            if (!counted || !same || structure != this.structure || nanoTime - countedAt >= RECOUNT_NANOS) {
                 counts = count.get();
-                this.root = root;
+                this.root = new WeakReference<>(root);
+                rooted = root != null;
                 this.structure = structure;
                 countedAt = nanoTime;
                 counted = true;

@@ -1114,8 +1114,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     protected void resolve() {
         long materialRev = MATERIAL_REVISION.get();
         // the common case, asked several times per renderer per frame: the very reference it resolved, which is
-        // replaced
-        // and never changed, so its string is not read
+        // replaced and never changed, so its string is not read
         if (mesh == resolvedRef && seenMaterialRevision == materialRev && resolvedMesh != null && materialsResolved) {
             return;
         }

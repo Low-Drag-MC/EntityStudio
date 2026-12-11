@@ -411,10 +411,8 @@ public class PrefabSceneAdapter {
         if (root == null || rootProxy == null) {
             return;
         }
-        syncedRoot = root;
-        syncedProxy = rootProxy;
-        syncedStructure = root.structureEpoch();
-        syncedOrder = root.orderEpoch();
+        int structure = root.structureEpoch();
+        int order = root.orderEpoch();
         // What left the tree goes first, before anything new comes in. A proxy's transform answers to its object's
         // uuid (the scene indexes by it), and a nested prefab placed again (Revert All, an Apply, its source saved)
         // swaps in a subtree with the very same ids. The other way round, the new proxy joined its parent while the
@@ -437,6 +435,11 @@ public class PrefabSceneAdapter {
             }
         }
         mirror(root, null);
+        // only once it went through: one that threw is tried again next tick
+        syncedRoot = root;
+        syncedProxy = rootProxy;
+        syncedStructure = structure;
+        syncedOrder = order;
     }
 
     private void mirror(ESObject object, @Nullable ESObjectProxy parentProxy) {

@@ -51,9 +51,10 @@ import org.joml.Vector4f;
  *
  * <p>The changes are the ones the tree's boxes do not see, which the list is drawn from regardless and each renderer
  * has to notice by itself: a slot's material swapped, a value set on the renderer, an overlay taken off, a section
- * hidden and shown, every kept pass let go, the programs rebuilt, the mesh's buffers deleted; and two the boxes see,
- * which write the list down again: an object moved through the vector its transform hands out, one switched on, a
- * renderer switched off. Last, the material cache off: every renderer drawn the usual way from the list.
+ * hidden and shown, every kept pass let go, the programs rebuilt, the mesh's buffers deleted, a material saved; and
+ * the ones the boxes see, which write the list down again: a renderer's mesh swapped, an object put first among its
+ * siblings, one moved through the vector its transform hands out, one switched on, a renderer switched off. Last, the
+ * material cache off: every renderer drawn the usual way from the list.
  */
 @LDLRegisterClient(
         name = "es_still_draws",
@@ -65,6 +66,7 @@ public class StillDrawsScenario implements UIScenario {
     private static final String PREFAB = "es.still_draws.prefab";
     private static final String RED = "es.still_draws.red";
     private static final String BLUE = "es.still_draws.blue";
+    private static final String CUBE_REF = "es.still_draws.cube";
     private static final String MATERIAL_CACHE_WAS = "es.still_draws.material_cache_was";
     private static final String BOUNDS_CACHE_WAS = "es.still_draws.bounds_cache_was";
 
@@ -159,6 +161,7 @@ public class StillDrawsScenario implements UIScenario {
                     CharacterExample.writeAsset(MaterialResource.INSTANCE, BLUE_NAME, tinted(BLUE_NAME, 0f, 0f, 1f));
             ctx.put(RED, red);
             ctx.put(BLUE, blue);
+            ctx.put(CUBE_REF, cube);
             ctx.put(
                     PREFAB,
                     EsFixtures.writePrefab(PROP, prop(cube, two, red, blue)).toString());
@@ -210,6 +213,13 @@ public class StillDrawsScenario implements UIScenario {
                 true,
                 1,
                 ctx -> MeshRenderCache.release(renderer(ctx, CUBE).mesh()));
+        sameAsWalking(s, "a material saved", true, 0, ctx -> MeshRendererBase.notifyMaterialsChanged());
+        sameAsWalking(s, "the two's mesh swapped for the cube", false, 0, ctx -> renderer(ctx, TWO)
+                .setMeshName(ctx.get(CUBE_REF)));
+        // the red ones the other way round: a list written down in the old order sums up different
+        sameAsWalking(s, "the overlaid one put first among its siblings", false, 0, ctx -> object(ctx, OVERLAID)
+                .setSiblingIndex(0));
+        sameAsWalking(s, "drawn from the list written down since", true, 4, ctx -> {});
         // what the tree's boxes see: walked, and the list written down again
         sameAsWalking(
                 s,

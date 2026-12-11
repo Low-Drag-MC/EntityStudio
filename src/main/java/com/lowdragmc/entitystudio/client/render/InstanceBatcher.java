@@ -370,7 +370,6 @@ public final class InstanceBatcher {
             return true;
         }
 
-        /** The {@code k}th group drawn. */
         private Group drawn(int k) {
             return groups[sorted[k]];
         }

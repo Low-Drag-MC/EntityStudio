@@ -204,6 +204,10 @@ class PreviewStatsTest {
                 "another tree is counted at once");
         assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, count.apply(null)), "and so is none");
         assertEquals(5, counted[0]);
+        kept.get(null, t + 1_000_000L, count.apply(null));
+        assertEquals(5, counted[0], "none again is held");
+        assertEquals(1, kept.get(root, t + 2_000_000L, count.apply(root)).triangles(), "a tree after none is counted");
+        assertEquals(6, counted[0]);
     }
 
     /** Bones come from the rig the pose is evaluated for, which is not a fact about the tree. */

@@ -666,6 +666,11 @@ public final class RenderBounds {
         if (kept.tape.changed) {
             kept.tapeVersion++;
         }
+        if (kept.tape.changed || !kept.holds) {
+            // no longer answered, and it holds the components and meshes it was written from: a tree that never
+            // stands still again would keep a removed one's buffers for as long as it lives
+            kept.draws = null;
+        }
         if (!kept.holds) {
             kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
             return grew;

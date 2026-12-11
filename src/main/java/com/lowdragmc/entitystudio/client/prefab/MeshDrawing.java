@@ -209,8 +209,7 @@ public final class MeshDrawing {
                 ? SortedMeshes.get(renderer, mesh, gpuMesh, pose.pose())
                 : -1;
         // who is wearing this, for the sources and the material kinds that depend on it: made when a section's passes
-        // are
-        // worked out, which a kept section's are not
+        // are worked out, which a kept section's are not
         MaterialDrawContext materialContext = null;
         // Unreal's overlay batch casts no shadow and is culled past its draw distance; the pose's
         // translation is camera-relative, so its length is the distance from the eye

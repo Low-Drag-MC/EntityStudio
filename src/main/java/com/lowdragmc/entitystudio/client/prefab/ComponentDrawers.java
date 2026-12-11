@@ -55,7 +55,6 @@ public final class ComponentDrawers {
         }
     }
 
-    /** The drawer a component's kind has, or null. */
     @Nullable
     static IComponentDrawer<?> drawerOf(ESComponent component) {
         int index = component.componentType().localIndex();

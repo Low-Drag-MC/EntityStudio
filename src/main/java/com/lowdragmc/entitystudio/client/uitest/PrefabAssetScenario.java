@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneObject;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -48,6 +49,8 @@ public class PrefabAssetScenario implements UIScenario {
 
     /** Where the scenario stashes the id it wrote. */
     private static final String PREFAB = "es.prefab_asset_id";
+
+    private static final String REORDERED = "es.prefab_reordered";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -194,11 +197,9 @@ public class PrefabAssetScenario implements UIScenario {
                 })
                 // doc 17 §3'.4: ESObject is not a scene object, so an added object only shows up in
                 // the viewport if the adapter is actually reconciling the mirror
-                .check("the added object reached the scene graph", ctx -> {
-                    ESObject marker = root(ctx).findByName("Marker");
-                    return marker != null
-                            && EsUiTest.prefab(ctx).sceneView.adapter.proxyFor(marker) != null;
-                })
+                .check(
+                        "the added object reached the scene graph",
+                        ctx -> mirrored(ctx, root(ctx).findByName("Marker")) != null)
                 .check("and the edit is in the file, not just in memory", ctx -> {
                     var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
@@ -207,6 +208,26 @@ public class PrefabAssetScenario implements UIScenario {
                     return reread != null
                             && reread.childObjects().stream().anyMatch(child -> "Marker".equals(child.name()));
                 }));
+
+        // the mirror is matched again only when the tree's shape or sibling order changed (doc 79 §6.15): each kind of
+        // change reaches the viewport by itself, nothing asking the adapter for a proxy
+        s.group("the viewport following edits", g -> g.step("add an object", ctx -> {
+                    ESObject added = new ESObject("Reordered");
+                    root(ctx).addChild(added);
+                    ctx.put(REORDERED, added);
+                })
+                .timeoutMs(2_000)
+                .waitUntil("its proxy is in the scene", ctx -> mirrored(ctx, ctx.get(REORDERED)) != null)
+                .step("put it first, nothing added or taken away", ctx -> ctx.<ESObject>get(REORDERED)
+                        .setSiblingIndex(0))
+                .timeoutMs(2_000)
+                .waitUntil("its proxy is first too", ctx -> {
+                    ISceneObject proxy = mirrored(ctx, ctx.get(REORDERED));
+                    return proxy != null && proxy.transform().getSiblingIndex() == 0;
+                })
+                .step("take it away", ctx -> ctx.<ESObject>get(REORDERED).setParent(null, false))
+                .timeoutMs(2_000)
+                .waitUntil("its proxy left the scene", ctx -> mirrored(ctx, ctx.get(REORDERED)) == null));
 
         // ---- the Hierarchy's eye is this session's, and the object's switches are the asset's ----
         //
@@ -331,6 +352,14 @@ public class PrefabAssetScenario implements UIScenario {
         if (!ref.isEmpty()) {
             into.add(ref);
         }
+    }
+
+    /** The object's proxy as the viewport has it, without asking the adapter to match the tree first. */
+    @Nullable
+    private static ISceneObject mirrored(TestContext ctx, @Nullable ESObject object) {
+        return object == null
+                ? null
+                : EsUiTest.prefab(ctx).sceneView.sceneEditor.getSceneObject(object.uuid());
     }
 
     private static ESObject root(TestContext ctx) {
