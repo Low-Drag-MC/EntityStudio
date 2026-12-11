@@ -1639,16 +1639,16 @@ public class ColliderComponent extends ESComponent {
         double x = solidOrigin.x + solidPosition.x;
         double y = solidOrigin.y + solidPosition.y;
         double z = solidOrigin.z + solidPosition.z;
-        if (solidStatic) {
-            // a static body keeps where it was put, and moving it costs a broad-phase update: only when it moved
-            if (solidTeleported
-                    || x != solidAt.x
-                    || y != solidAt.y
-                    || z != solidAt.z
-                    || !solidTurn.equals(solidAtTurn)) {
-                solid.teleport(x, y, z, solidTurn);
-            }
-        } else if (solidTeleported || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
+        if (!solidTeleported && x == solidAt.x && y == solidAt.y && z == solidAt.z && solidTurn.equals(solidAtTurn)) {
+            // where it was last put and switched on: nothing new to say. A kinematic one is not driven, its last move's
+            // speed is taken off after the step and it is left to sleep. A level's thousands of still solids, each told
+            // to stay every tick, were most of what they cost (doc 81 §6.4)
+            return;
+        }
+        if (solidStatic
+                || solidTeleported
+                || !(solidAt.distanceSquared(x, y, z) <= TELEPORT_DISTANCE * TELEPORT_DISTANCE)) {
+            // a static body is only ever put somewhere, never driven
             solid.teleport(x, y, z, solidTurn);
         } else {
             solid.moveTo(x, y, z, solidTurn, TICK_SECONDS);
