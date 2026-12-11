@@ -1090,6 +1090,8 @@
   "es.rigid_body.mass_scale.tips": "Times the mass its shapes give it.",
   "es.rigid_body.com_nudge": "Center Of Mass Offset",
   "es.rigid_body.com_nudge.tips": "Moves its centre of mass from its shapes' middle, in its own frame, blocks.",
+  "es.rigid_body.inertia_tensor_scale": "Inertia Tensor Scale",
+  "es.rigid_body.inertia_tensor_scale.tips": "Turns it as if its shapes were that many times as long along each of its own axes: longer along X, it is harder to turn about Y and Z. Its mass stays as it is. 1 by default.",
   "es.rigid_body.linear_damping": "Linear Damping",
   "es.rigid_body.linear_damping.tips": "How fast its motion fades. 0.01 by default.",
   "es.rigid_body.angular_damping": "Angular Damping",

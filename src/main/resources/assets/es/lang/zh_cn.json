@@ -1078,6 +1078,8 @@
   "es.rigid_body.mass_scale.tips": "乘在形状给出的质量上。",
   "es.rigid_body.com_nudge": "质心偏移",
   "es.rigid_body.com_nudge.tips": "把质心从形状的中心挪开，按它自己的坐标系，单位为格。",
+  "es.rigid_body.inertia_tensor_scale": "惯量缩放",
+  "es.rigid_body.inertia_tensor_scale.tips": "转动时当作形状沿它自己的每根轴拉长了这么多倍：沿 X 拉长，绕 Y 和 Z 就更难转。质量不变。默认 1。",
   "es.rigid_body.linear_damping": "线性阻尼",
   "es.rigid_body.linear_damping.tips": "它的移动衰减得多快。默认 0.01。",
   "es.rigid_body.angular_damping": "角阻尼",

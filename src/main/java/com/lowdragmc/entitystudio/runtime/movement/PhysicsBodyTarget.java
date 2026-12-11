@@ -18,6 +18,9 @@ import org.jetbrains.annotations.Nullable;
  * ({@code EntityShapes.tagOf}) and the name its mover gives ({@link MovementComponent#physicsBodyName}), which is how
  * a client tells its own and the bodies of others' movers from the rest.
  *
+ * <p>Its body may be the root rigid body of the mover's prefab, made of the colliders under it: the target takes it
+ * ({@code RigidBodyComponent.takeForMover}) rather than make one, and the mover names its body so (doc 80 §11.11).
+ *
  * <p>The methods the mover calls are protected: a mod overrides them and calls none of them itself.
  */
 public abstract class PhysicsBodyTarget implements IMovementTarget {

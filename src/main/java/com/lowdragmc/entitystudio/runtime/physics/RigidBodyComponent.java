@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -29,6 +31,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.entity.EntityCollisions;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -48,6 +51,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -70,6 +74,13 @@ import org.joml.Vector3fc;
  *
  * <p>On a living host a root body does not move the entity: vanilla moves it, and taking that over is game code, as in
  * Unreal (doc 56 §22). It follows the entity there, as a body that does not simulate.
+ *
+ * <p>Nor does a root body a mover names as its own ({@link MovementComponent#physicsBodyName} giving {@link #BODY_NAME},
+ * doc 80 §11.11): a car whose body is its prefab's colliders. This makes it, remakes its shapes, weighs it and saves
+ * it; on the physics backend ({@link #isMoversBody}), where the mover runs it in the physics — the server, the client
+ * driving it — the mover takes it ({@link #takeForMover}), pushes it and puts the entity where it is; elsewhere the
+ * entity is where the mover's frames say, and the body is the server's copy. Off that backend the body follows the
+ * entity, as a body that does not simulate.
  */
 @ScriptClass(category = "es_physics")
 public class RigidBodyComponent extends ESComponent implements PhysicsScene.Participant {
@@ -107,6 +118,12 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             range = {-16, 16},
             wheel = 0.01)
     private final Vector3f centerOfMassNudge = new Vector3f();
+
+    @Configurable(name = "es.rigid_body.inertia_tensor_scale", tips = "es.rigid_body.inertia_tensor_scale.tips")
+    @ConfigNumber(
+            range = {0.001, 1000},
+            wheel = 0.05)
+    private final Vector3f inertiaTensorScale = new Vector3f(1, 1, 1);
 
     @Configurable(name = "es.rigid_body.linear_damping", tips = "es.rigid_body.linear_damping.tips")
     @ConfigNumber(
@@ -172,10 +189,13 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /** The static body its lock joint holds it to; null with none */
     @Nullable
     private transient Body lockAnchor;
-    /** Its mass as Unreal weighs it: what it weighs not simulating too */
-    private transient float massNow;
+    /** What it weighs as last weighed, in its own frame: what it weighs not simulating too */
+    private final transient MassData weighed = new MassData();
     /** What its shapes weigh at a density of 1: their volume, centre and inertia, as they were made */
     private final transient MassData shapeMass = new MassData();
+    /** The mover that has taken it on this side ({@link #takeForMover}); null with none */
+    @Nullable
+    private transient MoverHold heldBy;
     /** Driven to its object since the level's last steps */
     private transient boolean driven;
     /** Where it was last driven to, in the level; NaN before */
@@ -210,15 +230,71 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return owner != null && tree != null && tree.root() == owner;
     }
 
-    /** Whether the entity follows it now: the root's, simulating, on a host vanilla does not move. */
+    /**
+     * Whether it moves the entity itself now: the root's, simulating, on a host neither vanilla nor a mover moves by it.
+     */
     public boolean drivesEntity() {
+        return hostEntity() != null && isRoot() && simulates() && heldBy == null;
+    }
+
+    /**
+     * Whether a mover moves the entity by this body, on every side: the root's, on an entity whose mover is on the
+     * physics backend and names its body as this one is named ({@link MovementComponent#physicsBodyName} giving
+     * {@link #BODY_NAME}).
+     *
+     * @implNote Unreal's movement component whose updated primitive is this one, simulating: a car's
+     *     ({@code UChaosVehicleMovementComponent::GetBodyInstance}, ChaosVehicleMovementComponent.cpp:1504).
+     */
+    public boolean isMoversBody() {
+        MovementComponent mover = namingMover();
+        return mover != null && mover.isPhysicsBackend();
+    }
+
+    /**
+     * The mover that names this root's body as its own, on any backend: it moves the entity, and this body never does.
+     * Off the physics backend the mover moves the entity without the physics, and this follows it there.
+     */
+    @Nullable
+    private MovementComponent namingMover() {
         Entity host = hostEntity();
-        return isRoot() && isSimulatingPhysics() && host != null && !(host instanceof LivingEntity);
+        if (host == null || !isRoot()) {
+            return null;
+        }
+        MovementComponent mover = ESEntityRuntime.drivingMover(host);
+        return mover != null
+                        && mover.owner() != null
+                        && mover.owner().tree() == tree()
+                        && BODY_NAME.equals(mover.physicsBodyName())
+                ? mover
+                : null;
+    }
+
+    /** The rigid body on the root of {@code mover}'s tree, running: the one it may move its entity by; or null. */
+    @Nullable
+    public static RigidBodyComponent rootOf(MovementComponent mover) {
+        ESObject at = mover.owner();
+        RigidBodyComponent root = at == null ? null : at.root().getComponent(RigidBodyComponent.class);
+        return root != null && root.isActive() ? root : null;
+    }
+
+    /**
+     * Whether the root's body follows the entity rather than moves it: vanilla moves a living one, and a mover that
+     * names it its own moves the entity unless it has taken the body here (off the physics backend, riding, or not
+     * yet).
+     */
+    private boolean followsHost() {
+        return isRoot() && (hostEntity() instanceof LivingEntity || heldBy == null && namingMover() != null);
+    }
+
+    /** Whether its body is one the physics moves, on this side. */
+    private boolean simulates() {
+        return simulatePhysics && !followsHost();
     }
 
     /**
      * Whether the entity is where this body is, as this side sees it: the server's simulating, which on a client is its
-     * copy's say.
+     * copy's say. A mover's body its mover has taken is one: the mover puts the entity where the body is, so a push on
+     * the body is a push on the entity, and the mover is not pushed again.
      */
     public boolean movesEntityNow() {
         Body current = currentBody();
@@ -276,8 +352,14 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return;
         }
         Entity host = hostEntity();
-        if (level.isClientSide() && isRoot() && host != null) {
-            followCopy(host);
+        if (level.isClientSide() && isRoot() && host != null && heldBy == null) {
+            if (body != null) {
+                // given back, or made afresh since it was taken: the server's copy stands for it again
+                release();
+            }
+            if (namingMover() == null) {
+                followCopy(host);
+            }
             return;
         }
         if (body == null && waitsForTheRoot(level)) {
@@ -286,7 +368,13 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!ensureBody(level)) {
             return;
         }
-        if (isSimulatingPhysics() && !livingRoot()) {
+        if (heldBy != null) {
+            return; // its mover moves it, and the entity by it
+        }
+        if (retype()) {
+            weigh();
+        }
+        if (simulates()) {
             if (isRoot() && host != null) {
                 carryOnTeleport(host);
             }
@@ -331,7 +419,12 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @Override
     public void updateFrame(float deltaSeconds) {
         Body current = currentBody();
-        if (current != null && isActive() && simulatingOnItsSide(current) && !livingRoot()) {
+        if (current != null
+                && isActive()
+                && simulatingOnItsSide(current)
+                && !livingRoot()
+                && heldBy == null
+                && namingMover() == null) {
             follow(current, FrameTime.partialTicks(), true);
         }
     }
@@ -490,6 +583,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         body = null;
         scene = null;
         builtFrom = 0;
+        heldBy = null;
         placedHost.set(Double.NaN);
     }
 
@@ -557,7 +651,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         // at a density of 1 — their volume — is read once here, and what Unreal makes of it put on after the last turn
         body.setType(BodyType.DYNAMIC);
         body.massData(shapeMass);
-        body.setType(simulatePhysics && !livingRoot() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
+        body.setType(simulates() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
         weigh();
         if (fresh && saved != null && isRoot()) {
             restore(saved);
@@ -720,7 +814,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         };
     }
 
-    private static float size(float value) {
+    static float size(float value) {
         return value > 1.0E-3f && value < Float.POSITIVE_INFINITY ? value : 1.0E-3f;
     }
 
@@ -804,30 +898,69 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
-     * Unreal's mass ({@code BodyUtils::ApplyMassPropertiesModifiers}): the shapes' volume at the material's density, to
-     * its power, times the scale — or the kilograms given; the shapes' inertia scaled to it, the centre nudged.
+     * Weighs its body: as its settings make of its shapes ({@link #modify}), then as whoever holds it says
+     * ({@link MoverHold#onWeighed}).
      */
     private void weigh() {
-        MassData data = new MassData().set(shapeMass.mass, shapeMass.centerX, shapeMass.centerY, shapeMass.centerZ);
-        data.inertia.set(shapeMass.inertia);
+        modify(shapeMass, weighed);
+        if (heldBy != null) {
+            heldBy.onWeighed(weighed);
+        }
+        if (body.type() == BodyType.DYNAMIC) {
+            body.setMassData(weighed);
+        }
+    }
+
+    /**
+     * Unreal's mass ({@code BodyUtils::ApplyMassPropertiesModifiers}), {@code shapes} weighed at a density of 1 into
+     * {@code out}: their volume at the material's density, to its power, times the scale — or the kilograms given;
+     * their inertia scaled to it, the centre nudged, the inertia scaled about each axis.
+     */
+    private void modify(MassData shapes, MassData out) {
+        out.set(shapes.mass, shapes.centerX, shapes.centerY, shapes.centerZ);
+        out.inertia.set(shapes.inertia);
         PhysicalMaterial material = material();
-        float volume = Math.max(data.mass, 0f);
-        massNow = overrideMass
+        float volume = Math.max(out.mass, 0f);
+        float mass = overrideMass
                 ? Math.max(massKg, 0.001f)
                 : com.lowdragmc.entitystudio.core.physics.PhysicsBody.ueMass(
                         volume, material.density, material.raiseMassToPower, massScale);
-        if (data.mass > 0) {
-            data.inertia.scale(massNow / data.mass);
+        if (out.mass > 0) {
+            out.inertia.scale(mass / out.mass);
         } else {
-            data.set(massNow, 0, 0, 0).inertiaOf(0.4f * massNow * 0.01f);
+            out.set(mass, 0, 0, 0).inertiaOf(0.4f * mass * 0.01f);
         }
-        data.mass = massNow;
-        data.centerX += centerOfMassNudge.x;
-        data.centerY += centerOfMassNudge.y;
-        data.centerZ += centerOfMassNudge.z;
-        if (body.type() == BodyType.DYNAMIC) {
-            body.setMassData(data);
+        out.mass = mass;
+        out.centerX += centerOfMassNudge.x;
+        out.centerY += centerOfMassNudge.y;
+        out.centerZ += centerOfMassNudge.z;
+        scaleInertia(out.inertia, inertiaTensorScale);
+    }
+
+    /**
+     * {@code inertia} as a shape's would be stretched by {@code scale} along its own axes, its mass left as it is.
+     *
+     * @implNote Chaos's {@code Utilities::ScaleInertia} with {@code bScaleMass} off, as Unreal's body instance applies
+     *     its {@code InertiaTensorScale} (BodyUtils.cpp:90-96), and only where the scale is not 1 to within a
+     *     thousandth.
+     */
+    static void scaleInertia(Matrix3f inertia, Vector3fc scale) {
+        if (Math.abs(scale.x() - 1) <= 1.0E-3f
+                && Math.abs(scale.y() - 1) <= 1.0E-3f
+                && Math.abs(scale.z() - 1) <= 1.0E-3f) {
+            return;
         }
+        float sx = Math.abs(scale.x());
+        float sy = Math.abs(scale.y());
+        float sz = Math.abs(scale.z());
+        float half = 0.5f * (inertia.m00 + inertia.m11 + inertia.m22);
+        float xx = (half - inertia.m00) * sx * sx;
+        float yy = (half - inertia.m11) * sy * sy;
+        float zz = (half - inertia.m22) * sz * sz;
+        float xy = inertia.m01 * sx * sy;
+        float xz = inertia.m02 * sx * sz;
+        float yz = inertia.m12 * sy * sz;
+        inertia.set(yy + zz, xy, xz, xy, xx + zz, yz, xz, yz, xx + yy);
     }
 
     private PhysicalMaterial material() {
@@ -848,6 +981,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         body = null;
         scene = null;
         builtFrom = 0;
+        // a body made afresh is nobody's: its mover's target, holding the one that went, takes the new one again
+        heldBy = null;
         drivenAt.set(Double.NaN);
         placedHost.set(Double.NaN);
     }
@@ -856,6 +991,145 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     public void onDisable() {
         super.onDisable();
         release();
+    }
+
+    // ---- a mover's body (doc 80 §11.11) ----
+
+    /** A mover's physics backend that has taken this body to move its entity by ({@link #takeForMover}). */
+    public interface MoverHold {
+        /**
+         * Its body weighed afresh — made, its shapes made again, a mass setting changed: {@code data}, in its own frame,
+         * is what its settings make of its shapes; change it to weigh the body otherwise.
+         *
+         * @implNote Unreal's {@code FBodyInstance::OnRecalculatedMassProperties}, which a car's movement weighs its
+         *     body over in ({@code UChaosVehicleMovementComponent::UpdateMassProperties},
+         *     ChaosVehicleMovementComponent.cpp:1613-1648).
+         */
+        default void onWeighed(MassData data) {}
+    }
+
+    /**
+     * Takes this body for its mover ({@link #isMoversBody}) on this side, and gives it: made here if it is not yet — on a
+     * client too, which predicts it from then on in place of following the server's copy — simulating as its settings
+     * say, tagged as its entity is ({@code EntityShapes.tagOf}: how a client tells its own synced body), weighed as
+     * {@code hold} says. From then on it moves neither the entity nor its object: the mover does. Null with no body to
+     * give: not the mover's, no shape, no physics in the level.
+     */
+    @Nullable
+    public Body takeForMover(MoverHold hold) {
+        Level level = level();
+        if (level == null || !isActive() || !isMoversBody() || !ensureBody(level)) {
+            return null;
+        }
+        heldBy = hold;
+        applyHold();
+        return body;
+    }
+
+    /**
+     * Given back by {@code hold}, which took it: on a client its own body goes and the server's copy stands for it
+     * again; on the server it follows the entity until its mover takes it again.
+     */
+    public void giveBack(MoverHold hold) {
+        if (heldBy != hold) {
+            return;
+        }
+        heldBy = null;
+        Level level = level();
+        if (level != null && level.isClientSide()) {
+            release();
+            return;
+        }
+        applyHold();
+    }
+
+    /** Whether {@code hold} has it on this side. */
+    public boolean isHeldBy(MoverHold hold) {
+        return heldBy == hold && body != null && body.isValid();
+    }
+
+    /** Its body as whoever holds it — or nobody — has it: simulating or following, tagged or not, and weighed. */
+    private void applyHold() {
+        Entity host = hostEntity();
+        if (body == null || !body.isValid() || host == null) {
+            return;
+        }
+        body.setTag(heldBy != null ? EntityShapes.tagOf(host) : 0);
+        retype();
+        weigh();
+    }
+
+    /**
+     * Its body simulating or not as it should be now. Besides a hold taken or given back, that changes with the mover
+     * that names it: switched off, the body is the entity's driver; switched on, it follows the entity.
+     *
+     * @return whether it changed
+     */
+    private boolean retype() {
+        BodyType type = simulates() ? BodyType.DYNAMIC : BodyType.KINEMATIC;
+        if (body.type() == type) {
+            return false;
+        }
+        body.setType(type);
+        body.setAwake(true);
+        // a holder may have taken its gravity off (a car held still)
+        body.setGravityScale(enableGravity ? 1 : 0);
+        applyLocks();
+        drivenAt.set(Double.NaN);
+        placedHost.set(Double.NaN);
+        return true;
+    }
+
+    /**
+     * Weighs its body again, whoever holds it having their say: for a holder whose own settings for it changed.
+     *
+     * @implNote Unreal's {@code FBodyInstance::UpdateMassProperties}.
+     */
+    public void reweigh() {
+        if (body != null && body.isValid()) {
+            weigh();
+        }
+    }
+
+    /** One of the shapes it is made of: its collider's, its sizes scale and all, where it is in the body's frame. */
+    public record PlacedShape(ColliderComponent collider, EsShape shape, Vector3f centre, Quaternionf turn) {}
+
+    /**
+     * The shapes it is made of as its colliders stand now, each where it is in its own frame — its object's place,
+     * unscaled: what its body is made of, worked out whether this side has a body or not.
+     */
+    public List<PlacedShape> shapes() {
+        List<PlacedShape> out = new ArrayList<>();
+        Matrix4f relative = new Matrix4f();
+        for (ColliderComponent collider : colliders()) {
+            if (PhysicsCategories.category(collider.objectType()) != 0L
+                    && PhysicsCategories.mask(collider.responses()) != 0L
+                    && relativePlace(collider, relative)) {
+                out.add(new PlacedShape(
+                        collider,
+                        collider.worldShape(new EsShape()),
+                        relative.getTranslation(new Vector3f()),
+                        Rotations.of(relative, new Quaternionf())));
+            }
+        }
+        return out;
+    }
+
+    /**
+     * What it weighs as its settings and colliders stand now, into {@code out}, in its own frame — mass, centre, inertia
+     * about the centre — whether this side has a body or not (a client's root, whose body is the server's copy): its
+     * shapes weighed as Box3D weighs them ({@link ShapeMass}), to their rounding. Whoever holds it has not had a say.
+     */
+    public MassData massProperties(MassData out) {
+        MassData shapes = ShapeMass.begin();
+        for (PlacedShape placed : shapes()) {
+            if (placed.collider().contributesToMass()) {
+                ShapeMass.add(placed.shape(), placed.centre(), placed.turn(), shapes);
+            }
+        }
+        ShapeMass.finish(shapes);
+        modify(shapes, out);
+        return out;
     }
 
     // ---- saved with the entity: the root body's place and motion ----
@@ -970,7 +1244,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         // read as a teleport would move the body by it a second time
         placedHost.set(Double.NaN);
         if (body != null && body.isValid()) {
-            boolean dynamic = simulate && !livingRoot();
+            boolean dynamic = simulates();
             body.setType(dynamic ? BodyType.DYNAMIC : BodyType.KINEMATIC);
             if (dynamic) {
                 weigh();
@@ -1004,7 +1278,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      */
     @ScriptCallable(pure = true)
     public float getMass() {
-        return body == null ? 0 : massNow;
+        return body == null ? 0 : weighed.mass;
     }
 
     /**
@@ -1239,6 +1513,23 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @ConfigSetter(field = "centerOfMassNudge")
     public void setCenterOfMass(Vector3fc centerOfMassOffset) {
         centerOfMassNudge.set(centerOfMassOffset);
+        if (body != null && body.isValid()) {
+            weigh();
+        }
+    }
+
+    /** How far its centre of mass is moved from its shapes' middle, in its own frame. */
+    public Vector3fc centerOfMassNudge() {
+        return centerOfMassNudge;
+    }
+
+    /**
+     * The Inspector's Inertia Tensor Scale, on a running body too: turned as if its shapes were that many times as long
+     * along each of its own axes ({@link #scaleInertia}), its mass as it is.
+     */
+    @ConfigSetter(field = "inertiaTensorScale")
+    public void setInertiaTensorScale(Vector3fc scale) {
+        inertiaTensorScale.set(scale);
         if (body != null && body.isValid()) {
             weigh();
         }

@@ -4252,6 +4252,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * from the others synced to it: its own is predicted, another's mover's is only followed (doc 61 §3.9), the rest are
      * simulated round it. So a mover that names its body otherwise says so here, on every side, whether or not it made
      * one there.
+     *
+     * <p>{@code RigidBodyComponent.BODY_NAME} names its tree's root rigid body its body: a car whose body is its
+     * prefab's colliders. That body then leaves the entity to this mover, and its target takes it rather than make one
+     * ({@code RigidBodyComponent.takeForMover}, doc 80 §11.11).
      */
     public String physicsBodyName() {
         return PhysicsMovementTarget.BODY_NAME;
