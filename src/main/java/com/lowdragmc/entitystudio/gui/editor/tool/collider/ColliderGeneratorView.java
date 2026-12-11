@@ -25,18 +25,29 @@ import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import net.minecraft.Util;
@@ -54,17 +65,42 @@ import oshi.util.tuples.Pair;
  * <p>The fitting runs off the render thread, again whenever the selection, a choice or the meshes under the target
  * change; a run overtaken by a newer one stops at its next mesh, or its next cut. Nothing selected is the whole prefab,
  * which is what an imported scene wants.
+ *
+ * <p>What it made is listed object by object, as the Hierarchy shows them. A row's box leaves its object and everything
+ * under it out of what the button writes, and out of the drawing; the boxes are kept, by object, for as long as the
+ * view stays on one prefab, so a choice changed or an object moved keeps them. Rows picked in the list are drawn in
+ * dark blue, with
+ * everything under them, and the rest faded.
  */
 final class ColliderGeneratorView extends ToolView {
 
     /** Not the colliders' own green or the selection's amber: these are not colliders yet. */
     private static final int PREVIEW = 0xFF4FC3F7;
+    /** A picked row's, against {@link #PREVIEW}. */
+    private static final int PICKED = 0xFF2962FF;
+    /** Everything else while a row is picked. */
+    private static final int FADED = 0x404FC3F7;
 
     private final ColliderGeneratorSettings settings;
     private final Label heading = new Label();
     private final Inspector inspector = new Inspector();
-    private final UIElement rows = new UIElement();
+    /** The Hierarchy's own list, so a scene of 1700 objects scrolls as the Hierarchy does: only what shows is drawn. */
+    private final ScrollerView list = new ScrollerView();
+
+    private final TreeList<Node> rows = new TreeList<>();
     private final Button apply = new Button();
+
+    /**
+     * The objects whose box is off: they and everything under them are left out. By object, while the view stays on one
+     * prefab: the view outlives the prefab it was on, and a closed imported scene's thousand objects went on being held.
+     */
+    private final Set<ESObject> leftOut = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** The objects the button writes for now: under the target, and under no box that is off. */
+    private final Set<ESObject> written = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** The objects under the picked rows, drawn in {@link #PICKED}. */
+    private final Set<ESObject> picked = Collections.newSetFromMap(new IdentityHashMap<>());
+    /** Each row's text, to grey when its object is left out. */
+    private final Map<ESObject, TextElement> rowTexts = new IdentityHashMap<>();
 
     /** Bumped by every run, so a run can tell it has been overtaken. */
     private final AtomicInteger runs = new AtomicInteger();
@@ -101,13 +137,22 @@ final class ColliderGeneratorView extends ToolView {
             l.flexShrink(0);
         });
         inspector.inspect(settings);
-        rows.layout(l -> {
+        list.layout(l -> {
             l.widthPercent(100);
             l.flex(1);
-            l.flexDirection(FlexDirection.COLUMN);
-            l.paddingAll(4);
+            l.minHeight(0);
+            l.marginTop(2);
         });
-        rows.setId("es_collider_generator_rows");
+        list.setId("es_collider_generator_list");
+        // on the heading above the list, not the list, whose every row would pop it up
+        heading.style(style -> style.tooltips(Component.translatable("es.tool.collider_generator.list.tips")));
+        rows.setSupportMultipleSelection(true)
+                .setStaticTree(true)
+                .setDoubleClickToExpand(false)
+                .setNodeUISupplier(this::row)
+                .setOnSelectedChanged(this::pick)
+                .setId("es_collider_generator_rows");
+        list.addScrollViewChild(rows);
         apply.setText("es.tool.collider_generator.apply")
                 .setOnClick(e -> apply())
                 .setId("es_collider_generator_apply");
@@ -117,7 +162,7 @@ final class ColliderGeneratorView extends ToolView {
             l.flexShrink(0);
             l.marginTop(2);
         });
-        addChildren(heading, inspector, apply, rows);
+        addChildren(heading, inspector, apply, list);
         addEventListener(UIEvents.TICK, e -> follow());
         start();
     }
@@ -246,13 +291,19 @@ final class ColliderGeneratorView extends ToolView {
     private void start() {
         int run = runs.incrementAndGet();
         Key key = key();
+        if (!(startedFor instanceof Key before) || before.session != key.session) {
+            forget();
+        }
         startedFor = key;
         waiting.clear();
         plan = null;
         stopPreview();
-        rows.clearAllChildren();
         apply.setActive(false);
         ESObject target = key.target;
+        Node shown = rows.getRoot();
+        if (shown == null || shown.object != target) {
+            clearRows();
+        } // a new run on the same target keeps its rows up until the run's own come in, instead of blanking the list
         if (key.session == null || target == null) {
             heading.setText(Component.translatable("es.tool.collider_generator.no_prefab"));
             return;
@@ -280,7 +331,7 @@ final class ColliderGeneratorView extends ToolView {
         }
         if (jobs.isEmpty()) {
             heading.setText(Component.translatable("es.tool.collider_generator.nothing"));
-            listUnloaded(unloaded);
+            showRows(target, List.of(), unloaded);
             return;
         }
         heading.setText(Component.translatable("es.tool.collider_generator.working", jobs.size()));
@@ -318,69 +369,354 @@ final class ColliderGeneratorView extends ToolView {
 
     private void show(Plan finished) {
         plan = finished;
-        rows.clearAllChildren();
+        clearRows();
         if (finished.failed) {
             heading.setText(Component.translatable("es.tool.collider_generator.failed"));
             return;
         }
-        int colliders = 0;
-        for (Item item : finished.items) {
-            colliders += item.result.mesh() ? 1 : item.result.fits().size();
+        showRows(finished.target, finished.items, finished.unloaded);
+        startPreview(finished);
+        boxesChanged();
+    }
+
+    /** What the button writes now: the heading's count and whether it can be pressed. */
+    private void showWhatIsWritten() {
+        Plan shown = plan;
+        if (shown == null || shown.failed) {
+            return;
         }
-        heading.setText(Component.translatable(
-                finished.choices.children()
+        int meshes = 0, colliders = 0;
+        for (Item item : shown.items) {
+            if (written.contains(item.object)) {
+                meshes++;
+                colliders += item.result.mesh() ? 1 : item.result.fits().size();
+            }
+        }
+        Component said = Component.translatable(
+                shown.choices.children()
                         ? "es.tool.collider_generator.target"
                         : "es.tool.collider_generator.target_only",
-                finished.target.name(),
-                finished.items.size(),
-                colliders));
-        for (Item item : finished.items) {
-            addRow(
-                    Component.translatable(
-                            "es.tool.collider_generator.row",
-                            item.object.name(),
-                            describe(item.result),
-                            blocks(item.result.error() * item.scale),
-                            blocks(item.result.tolerance() * item.scale)),
-                    item.result.error() > item.result.tolerance() ? ColorPattern.YELLOW.color : -1);
-        }
-        listUnloaded(finished.unloaded);
-        apply.setActive(!finished.items.isEmpty());
-        startPreview(finished);
+                shown.target.name(),
+                meshes,
+                colliders);
+        int skipped = shown.items.size() - meshes;
+        heading.setText(
+                skipped == 0 ? said : Component.translatable("es.tool.collider_generator.skipped", said, skipped));
+        apply.setActive(meshes > 0);
     }
 
-    private void listUnloaded(List<ESObject> unloaded) {
+    // ---- the rows ----
+
+    /**
+     * A row: an object under the target with meshes of its own, or one on the way down to such an object, as the
+     * Hierarchy nests them. Equal by object, so the rows picked and unfolded are found again in the next run's tree.
+     */
+    private static final class Node implements ITreeNode<ESObject, Void> {
+        @Nullable
+        private final Node parent;
+
+        private final int dimension;
+        private final ESObject object;
+        private final List<Node> children = new ArrayList<>();
+        /** What its own meshes became. */
+        private final List<Item> items = new ArrayList<>();
+        /** A mesh of its own not loaded yet. */
+        private boolean unloaded;
+        /** How many meshes it and everything under it have. */
+        private int meshes;
+
+        private Node(@Nullable Node parent, ESObject object) {
+            this.parent = parent;
+            this.dimension = parent == null ? 0 : parent.dimension + 1;
+            this.object = object;
+        }
+
+        @Override
+        public int getDimension() {
+            return dimension;
+        }
+
+        @Override
+        public ESObject getKey() {
+            return object;
+        }
+
+        @Override
+        public @Nullable Void getContent() {
+            return null;
+        }
+
+        @Override
+        public @Nullable Node getParent() {
+            return parent;
+        }
+
+        @Override
+        public List<Node> getChildren() {
+            return children;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Node node && node.object == object;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(object);
+        }
+    }
+
+    /**
+     * The rows of what a run made under {@code target}, keeping the rows that were unfolded and picked: the target's own
+     * always unfolded.
+     */
+    private void showRows(ESObject target, List<Item> items, List<ESObject> unloaded) {
+        // the rows a run on the same target kept up go now, even when this one has none
+        clearRows();
+        if (items.isEmpty() && unloaded.isEmpty()) {
+            return;
+        }
+        Node root = new Node(null, target);
+        Map<ESObject, Node> nodes = new IdentityHashMap<>();
+        nodes.put(target, root);
+        for (Item item : items) {
+            node(item.object, target, nodes).items.add(item);
+        }
         for (ESObject object : unloaded) {
-            addRow(
-                    Component.translatable("es.tool.collider_generator.unloaded", object.name()),
-                    ColorPattern.LIGHT_GRAY.color);
+            node(object, target, nodes).unloaded = true;
         }
-    }
-
-    private void addRow(Component text, int colour) {
-        Label row = new Label();
-        row.setText(text);
-        row.textStyle(style -> {
-            style.textWrap(TextWrap.WRAP).adaptiveHeight(true).adaptiveWidth(false);
-            if (colour != -1) {
-                style.textColor(colour);
+        count(root);
+        rows.setRoot(root);
+        rows.expandNode(root);
+        unfold(root);
+        List<Node> again = new ArrayList<>();
+        for (ESObject object : pickedObjects) {
+            Node node = nodes.get(object);
+            if (node != null && rows.getNodeUIs().containsKey(node)) {
+                again.add(node);
             }
-        });
-        row.layout(l -> l.widthPercent(100));
-        rows.addChild(row);
+        }
+        rows.setSelected(again, true);
     }
 
-    /** "Box", "Convex Hull × 3", "Mesh, both sides". */
-    private static Component describe(CollisionGenerator.Result result) {
-        if (result.mesh()) {
-            return Component.translatable(
-                    result.twoSided() ? "es.tool.collider_generator.mesh_two_sided" : kindKey(EsShape.Kind.MESH));
+    /** {@code object}'s row, and the rows down to it from the target's, made as they are first needed. */
+    private static Node node(ESObject object, ESObject target, Map<ESObject, Node> nodes) {
+        Node made = nodes.get(object);
+        if (made != null) {
+            return made;
         }
+        ESObject parent = object.parent();
+        // a source is under the target, so its chain reaches the target's row before it runs out
+        Node above = parent == null ? nodes.get(target) : node(parent, target, nodes);
+        made = new Node(above, object);
+        above.children.add(made);
+        nodes.put(object, made);
+        return made;
+    }
+
+    private static int count(Node node) {
+        int meshes = node.items.size();
+        for (Node child : node.children) {
+            meshes += count(child);
+        }
+        node.meshes = meshes;
+        return meshes;
+    }
+
+    /** The rows the last tree had unfolded, unfolded again. */
+    private void unfold(Node node) {
+        for (Node child : node.children) {
+            if (unfolded.contains(child.object)) {
+                rows.expandNode(child);
+                unfold(child);
+            }
+        }
+    }
+
+    /** Takes the rows away, keeping which were unfolded and picked for the next tree. */
+    private void clearRows() {
+        if (rows.getRoot() != null) {
+            unfolded.clear();
+            rows.getExpandedNodes().forEach(node -> unfolded.add(node.object));
+            pickedObjects.clear();
+            rows.getSelected().forEach(node -> pickedObjects.add(node.object));
+        }
+        rowTexts.clear();
+        rows.setRoot(null);
+    }
+
+    private final Set<ESObject> unfolded = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<ESObject> pickedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Another prefab: nothing of the last one's rows is kept, nor held. */
+    private void forget() {
+        clearRows();
+        leftOut.clear();
+        unfolded.clear();
+        pickedObjects.clear();
+        written.clear();
+        picked.clear();
+    }
+
+    private UIElement row(Node node) {
+        UIElement row = new UIElement().layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.alignItems(AlignItems.CENTER);
+            layout.gapAll(2);
+            layout.height(10);
+            layout.flex(1);
+        });
+        Toggle box = new Toggle();
+        box.noText();
+        box.setOn(!leftOut.contains(node.object), false);
+        box.setOnToggleChanged(on -> {
+            if (on) {
+                leftOut.remove(node.object);
+            } else {
+                leftOut.add(node.object);
+            }
+            boxesChanged();
+        });
+        box.layout(layout -> {
+            layout.width(8);
+            layout.height(8);
+            layout.flexShrink(0);
+        });
+        box.style(style -> style.tooltips(Component.translatable("es.tool.collider_generator.use.tips")));
+        // a box ticked is not a row picked
+        box.addEventListener(UIEvents.CLICK, UIEvent::stopPropagation);
+        box.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
+        box.setId("es_collider_generator_use_" + idOf(node.object));
+        TextElement text = new TextElement();
+        text.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER))
+                .setText(rowText(node))
+                .layout(layout -> {
+                    layout.heightPercent(100);
+                    layout.flex(1);
+                })
+                .setOverflowVisible(false);
+        rowTexts.put(node.object, text);
+        colour(node, text);
+        row.setId("es_collider_generator_row_" + idOf(node.object));
+        return row.addChildren(box, text);
+    }
+
+    /** For a UI test, by the object's name. */
+    private static String idOf(ESObject object) {
+        return object.name().replaceAll("[^A-Za-z0-9_]", "_");
+    }
+
+    /** "Cube: Box (off by 0.001, 0.02 allowed)"; for an object with no meshes of its own, how many are under it. */
+    private static Component rowText(Node node) {
+        String name = node.object.name();
+        if (node.items.isEmpty()) {
+            return node.unloaded
+                    ? Component.translatable("es.tool.collider_generator.unloaded", name)
+                    : Component.translatable("es.tool.collider_generator.group", name, node.meshes);
+        }
+        List<Fit> fits = new ArrayList<>();
+        boolean mesh = false, twoSided = false;
+        double error = 0, tolerance = 0, worst = Double.NEGATIVE_INFINITY;
+        for (Item item : node.items) {
+            CollisionGenerator.Result result = item.result;
+            fits.addAll(result.fits());
+            mesh |= result.mesh();
+            twoSided |= result.twoSided();
+            // the worst of its meshes, measured against what that mesh was allowed
+            double over = (result.error() - result.tolerance()) * item.scale;
+            if (over > worst) {
+                worst = over;
+                error = result.error() * item.scale;
+                tolerance = result.tolerance() * item.scale;
+            }
+        }
+        return Component.translatable(
+                "es.tool.collider_generator.row",
+                name,
+                describe(fits, mesh, twoSided),
+                blocks(error),
+                blocks(tolerance));
+    }
+
+    /**
+     * Grey when it is left out or still loading, as the Hierarchy greys what is not on screen; yellow when one of its
+     * meshes is followed less closely than it should be.
+     */
+    private void colour(Node node, TextElement text) {
+        boolean over = false;
+        for (Item item : node.items) {
+            over |= item.result.error() > item.result.tolerance();
+        }
+        text.getTextStyle()
+                .textColor(
+                        !generated(node) || node.items.isEmpty() && node.unloaded
+                                ? ColorPattern.LIGHT_GRAY.color
+                                : over ? ColorPattern.YELLOW.color : ColorPattern.WHITE.color);
+    }
+
+    /** Whether no box on the way down to it is off. */
+    private boolean generated(Node node) {
+        for (Node at = node; at != null; at = at.parent) {
+            if (leftOut.contains(at.object)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** A box ticked or cleared, or a new tree: what is written, the rows' colours, the heading, the drawing. */
+    private void boxesChanged() {
+        written.clear();
+        Node root = rows.getRoot();
+        if (root != null) {
+            collectWritten(root);
+            recolour(root);
+        }
+        showWhatIsWritten();
+    }
+
+    private void collectWritten(Node node) {
+        if (leftOut.contains(node.object)) {
+            return;
+        }
+        if (!node.items.isEmpty()) {
+            written.add(node.object);
+        }
+        node.children.forEach(this::collectWritten);
+    }
+
+    private void recolour(Node node) {
+        TextElement text = rowTexts.get(node.object);
+        if (text != null) {
+            colour(node, text);
+        }
+        node.children.forEach(this::recolour);
+    }
+
+    /** Rows picked: their objects and everything under them stand out in the drawing. */
+    private void pick(Set<Node> chosen) {
+        picked.clear();
+        for (Node node : chosen) {
+            addPicked(node);
+        }
+    }
+
+    private void addPicked(Node node) {
+        picked.add(node.object);
+        node.children.forEach(this::addPicked);
+    }
+
+    /** "Box", "Convex Hull × 3", "Mesh, both sides", "Box, Mesh" for an object's meshes together. */
+    private static Component describe(List<Fit> fits, boolean mesh, boolean twoSided) {
+        Component out = mesh
+                ? Component.translatable(
+                        twoSided ? "es.tool.collider_generator.mesh_two_sided" : kindKey(EsShape.Kind.MESH))
+                : null;
         Map<EsShape.Kind, Integer> counts = new EnumMap<>(EsShape.Kind.class);
-        for (Fit fit : result.fits()) {
+        for (Fit fit : fits) {
             counts.merge(fit.kind(), 1, Integer::sum);
         }
-        Component out = null;
         for (Map.Entry<EsShape.Kind, Integer> entry : counts.entrySet()) {
             Component part = entry.getValue() == 1
                     ? Component.translatable(kindKey(entry.getKey()))
@@ -434,14 +770,32 @@ final class ColliderGeneratorView extends ToolView {
         outlines = List.of();
     }
 
+    /**
+     * What the button writes, nothing left out drawn. With rows picked, theirs on top in dark blue and the rest faded,
+     * so a picked object is found among a scene's thousand.
+     */
     private void drawPreview(PoseStack poseStack, MultiBufferSource buffers) {
         VertexConsumer lines = buffers.getBuffer(ESRenderTypes.gizmoLines());
+        boolean anyPicked = !picked.isEmpty();
         for (Outline outline : outlines) {
-            poseStack.pushPose();
-            poseStack.mulPose(outline.object.transform().localToWorld());
-            RenderBufferUtils.drawEdges(poseStack, lines, outline.edges, PREVIEW);
-            poseStack.popPose();
+            if (written.contains(outline.object) && !(anyPicked && picked.contains(outline.object))) {
+                draw(poseStack, lines, outline, anyPicked ? FADED : PREVIEW);
+            }
         }
+        if (anyPicked) {
+            for (Outline outline : outlines) {
+                if (written.contains(outline.object) && picked.contains(outline.object)) {
+                    draw(poseStack, lines, outline, PICKED);
+                }
+            }
+        }
+    }
+
+    private static void draw(PoseStack poseStack, VertexConsumer lines, Outline outline, int colour) {
+        poseStack.pushPose();
+        poseStack.mulPose(outline.object.transform().localToWorld());
+        RenderBufferUtils.drawEdges(poseStack, lines, outline.edges, colour);
+        poseStack.popPose();
     }
 
     // ---- writing it ----
@@ -468,9 +822,9 @@ final class ColliderGeneratorView extends ToolView {
     }
 
     private void apply() {
-        Plan written = plan;
+        Plan shown = plan;
         PrefabSession session = context.prefab();
-        if (written == null || written.failed || session == null) {
+        if (shown == null || shown.failed || session == null || written.isEmpty()) {
             return;
         }
         if (!key().equals(startedFor)) {
@@ -479,7 +833,10 @@ final class ColliderGeneratorView extends ToolView {
             return;
         }
         List<GeneratedColliders.ObjectColliders> objects = new ArrayList<>();
-        for (Item item : written.items) {
+        for (Item item : shown.items) {
+            if (!written.contains(item.object)) {
+                continue; // its box, or one above it, is off
+            }
             List<Placed> placed = placements(item);
             for (Placed each : placed) {
                 // the outline's triangles are not the collider's to keep: it reads its own from the mesh asset
@@ -488,7 +845,7 @@ final class ColliderGeneratorView extends ToolView {
             objects.add(new GeneratedColliders.ObjectColliders(item.object, placed));
         }
         GeneratedColliders edit = new GeneratedColliders(
-                objects, written.choices.replace(), written.choices.rigidBody() ? written.target : null, () -> {
+                objects, shown.choices.replace(), shown.choices.rigidBody() ? shown.target : null, () -> {
                     session.prefabs.overridesChanged();
                 });
         session.editor.historyView.pushHistory(

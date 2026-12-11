@@ -147,7 +147,7 @@ public final class ColliderOutlines {
                             shape.kind, 0, 0, shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z, null);
                 case SPHERE -> new OutlineKey(shape.kind, shape.radius, 0, 0, 0, 0, null);
                 case CAPSULE -> new OutlineKey(shape.kind, shape.radius, shape.halfHeight, 0, 0, 0, null);
-                case CONVEX -> new OutlineKey(shape.kind, 0, 0, 0, 0, 0, new Corners(shape.convexPoints));
+                case CONVEX -> new OutlineKey(shape.kind, 0, 0, 0, 0, 0, new Corners(shape.hullPoints()));
                 case MESH ->
                     new OutlineKey(
                             shape.kind,

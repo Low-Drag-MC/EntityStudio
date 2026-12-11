@@ -8,6 +8,10 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -78,6 +82,22 @@ public class ColliderGeneratorScenario implements UIScenario {
                 "nothing written yet",
                 ctx -> colliders(object(ctx, "Cube")).isEmpty()
                         && colliders(object(ctx, "Pyramid")).isEmpty());
+        s.check("listed as the Hierarchy nests them: the cube and the pyramid under the prefab's root", ctx -> {
+            var root = list(ctx).getRoot();
+            return root != null
+                    && root.getKey() == EsUiTest.prefab(ctx).root()
+                    && root.getChildren().stream()
+                            .map(node -> node.getKey().name())
+                            .toList()
+                            .equals(List.of("Cube", "Pyramid"));
+        });
+
+        s.click("#es_collider_generator_row_Cube");
+        s.check("a row clicked is picked", ctx -> picked(ctx).equals(List.of("Cube")));
+        s.click("#es_collider_generator_use_Pyramid");
+        s.check(
+                "the pyramid's box cleared: left out of what is written",
+                ctx -> !used(ctx, "Pyramid") && heading(ctx).contains("1 meshes left out") && applyActive(ctx));
 
         s.step("select the cube", ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, "Cube")));
         s.timeoutMs(10_000)
@@ -86,6 +106,24 @@ public class ColliderGeneratorScenario implements UIScenario {
                         ctx -> rows(ctx).size() == 1 && rows(ctx).get(0).startsWith("Cube: ") && applyActive(ctx));
         s.step("select nothing", ctx -> EsUiTest.prefab(ctx).clearSelection());
         s.timeoutMs(10_000).waitUntil("the whole prefab again", ctx -> rows(ctx).size() == 2 && applyActive(ctx));
+        s.check(
+                "worked out again, the cube still picked and the pyramid still left out",
+                ctx -> picked(ctx).equals(List.of("Cube"))
+                        && !used(ctx, "Pyramid")
+                        && heading(ctx).contains("1 meshes left out"));
+
+        s.click(APPLY);
+        s.check(
+                "the cube alone is written",
+                ctx -> colliders(object(ctx, "Cube")).size() == 1
+                        && colliders(object(ctx, "Pyramid")).isEmpty());
+        s.step("undo the cube's", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.click("#es_collider_generator_use_Pyramid");
+        s.check(
+                "the pyramid's box ticked again",
+                ctx -> used(ctx, "Pyramid")
+                        && !heading(ctx).contains("left out")
+                        && colliders(object(ctx, "Cube")).isEmpty());
 
         s.click(APPLY);
         s.check("the cube has a solid box and the pyramid a solid hull, and nothing else was added", ctx -> {
@@ -194,15 +232,46 @@ public class ColliderGeneratorScenario implements UIScenario {
         return colliders.stream().map(collider -> collider.shape().kind).toList();
     }
 
-    /** What each of the generator's rows says. */
+    /** What each of the generator's rows for an object with meshes says: not the rows of the objects above them. */
     private static List<String> rows(TestContext ctx) {
         List<String> out = new ArrayList<>();
-        for (var ref : ctx.query().select(ROWS).list()) {
-            for (UIElement row : ref.element().getChildren()) {
-                out.add(EsUiTest.textOf(row));
+        for (UIElement row : EsUiTest.descendantsWithIdPrefix(list(ctx), "es_collider_generator_row_")) {
+            // the row's own words, not the hidden ones of the box beside them
+            for (UIElement child : row.getChildren()) {
+                if (child instanceof TextElement text
+                        && text.getText().getString().contains(" (off by ")) {
+                    out.add(text.getText().getString());
+                }
             }
         }
         return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static TreeList<? extends ITreeNode<ESObject, ?>> list(TestContext ctx) {
+        return (TreeList<? extends ITreeNode<ESObject, ?>>)
+                ctx.query().select(ROWS).list().get(0).element();
+    }
+
+    /** The names of the picked rows' objects. */
+    private static List<String> picked(TestContext ctx) {
+        return list(ctx).getSelected().stream()
+                .map(node -> node.getKey().name())
+                .toList();
+    }
+
+    /** Whether the box on the row of the object called {@code name} is ticked. */
+    private static boolean used(TestContext ctx, String name) {
+        var found = ctx.query().select("#es_collider_generator_use_" + name).list();
+        return found.size() == 1 && ((Toggle) found.get(0).element()).getValue();
+    }
+
+    private static String heading(TestContext ctx) {
+        return EsUiTest.textOf(ctx.query()
+                .select("#es_collider_generator_heading")
+                .list()
+                .get(0)
+                .element());
     }
 
     private static boolean applyActive(TestContext ctx) {

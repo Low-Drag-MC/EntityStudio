@@ -10,12 +10,17 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.CastResult;
@@ -230,6 +235,109 @@ public final class MeshColliderGameTest {
             }
             helper.succeed();
         });
+    }
+
+    /**
+     * A hull naming a mesh, with no corners of its own, wraps the mesh: the wall mesh's hull stops a walker at the
+     * wall's face and is traced. One naming the flat sheet has no hull, and stands nowhere.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_hull_of_mesh", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aHullNamingAMeshWrapsItAndAFlatOneStandsNowhere(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig owner = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        ColliderComponent wall = wallOn(helper, owner, c -> hullOf(c, WALL));
+        ColliderComponent flat =
+                wallOn(helper, ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 6)), c -> hullOf(c, SHEET));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(7, 2, 3));
+        helper.runAfterDelay(3, () -> {
+            assertTrue(
+                    helper,
+                    "the wall's hull is in the physics, the sheet's is not: " + wall.hasSolid() + " " + flat.hasSolid()
+                            + " (" + flat.outOfWorld() + ")",
+                    wall.hasSolid() && !flat.hasSolid());
+            assertTrue(
+                    helper,
+                    "the hull is the wall mesh's eight corners: " + wall.shape().hullPoints().length / 3,
+                    wall.shape().hullPoints().length == 24);
+            assertTrue(helper, "a ray through the wall finds it", crossedBy(owner, wall));
+            Vec3 middle = wall.worldPositionAbsolute();
+            Vector3f across = wall.worldRotation().transform(new Vector3f(1f, 0f, 0f));
+            Vec3 ahead = new Vec3(across.x, 0, across.z).normalize();
+            walker.moveTo(middle.x + ahead.x * 2.5, owner.getY(), middle.z + ahead.z * 2.5);
+            walker.move(MoverType.SELF, ahead.scale(-3));
+            double past = walker.position().subtract(middle).dot(ahead);
+            assertTrue(helper, "the walker stops at the wall's face, half a pig out: " + past, past > 0.5);
+            helper.succeed();
+        });
+    }
+
+    private static void hullOf(ColliderComponent collider, String mesh) {
+        collider.shape().kind = EsShape.Kind.CONVEX;
+        collider.shape().mesh = AssetRef.of(mesh);
+    }
+
+    /**
+     * Under a rigid body, a hull naming the wall mesh is the body's shape — on an object stretched twice over, the
+     * wall's hull at twice its size, weighing what that box weighs. One naming the flat sheet is no shape at all: the
+     * body is not made, rather than made of a small box around no corners, or of the corners it had before.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_hull_of_mesh_body", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aHullNamingAMeshIsItsBodysShapeAndAFlatOneIsNone(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable() || LevelPhysicsScene.of(helper.getLevel()) == null) {
+            helper.fail("no level physics: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity wall = bodyOf(helper, new BlockPos(1, 4, 1), WALL);
+        StudioEntity sheet = bodyOf(helper, new BlockPos(5, 4, 5), SHEET);
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent wallBody = rigidBody(helper, wall);
+            RigidBodyComponent sheetBody = rigidBody(helper, sheet);
+            // the wall is 0.4 × 2 × 3, twice over 0.8 × 4 × 6
+            float kg = (float) Math.pow(0.8 * 4 * 6 * 1000, 0.75);
+            assertTrue(
+                    helper,
+                    "the stretched wall's hull weighs " + kg + ", not " + wallBody.getMass(),
+                    wallBody.currentBody() != null && Math.abs(wallBody.getMass() - kg) < 0.5f);
+            assertTrue(
+                    helper,
+                    "the sheet's hull is no body: " + sheetBody.currentBody() + ", " + sheetBody.getMass() + " kg",
+                    sheetBody.currentBody() == null && sheetBody.getMass() == 0f);
+            helper.succeed();
+        });
+    }
+
+    /** An entity whose body is a rigid body over a child stretched twice, whose collider is the hull of {@code mesh}. */
+    private static StudioEntity bodyOf(GameTestHelper helper, BlockPos at, String mesh) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), at);
+        PrefabInstance tree = MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("Crate");
+            root.addComponent(new RigidBodyComponent());
+            // given corners of its own first: a hull naming a mesh is the mesh's hull or nothing, never these
+            ColliderComponent collider = new ColliderComponent();
+            hullShape(collider, hullBox(0.5f, 0.5f, 0.5f));
+            hullOf(collider, mesh);
+            collider.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+            ESObject child = new ESObject("Hull");
+            child.transform().localScale().set(2f, 2f, 2f);
+            child.addComponent(collider);
+            root.addChild(child);
+            return root;
+        });
+        assertTrue(helper, "the tree built", tree != null);
+        return entity;
+    }
+
+    private static RigidBodyComponent rigidBody(GameTestHelper helper, StudioEntity entity) {
+        PrefabInstance tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        assertTrue(helper, "the tree is there", tree != null);
+        return tree.root().getComponentInChildren(RigidBodyComponent.class);
     }
 
     private static ColliderComponent wallOn(GameTestHelper helper, Pig pig, Consumer<ColliderComponent> shape) {

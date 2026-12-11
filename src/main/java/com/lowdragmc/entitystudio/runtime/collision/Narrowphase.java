@@ -158,8 +158,8 @@ public final class Narrowphase {
      * over without its faces is measured as the box around its corners, which is never nearer than the hull.
      */
     private static double convexDistanceSqr(EsShape shape, double px, double py, double pz) {
-        float[] p = shape.convexPoints;
-        int[] t = shape.convexTriangles;
+        float[] p = shape.hullPoints();
+        int[] t = shape.hullTriangles();
         if (t.length < 3) {
             if (p.length < 3) {
                 return Double.MAX_VALUE;
@@ -352,7 +352,7 @@ public final class Narrowphase {
      */
     private static boolean convexOverlaps(
             EsShape shape, Quaternionf rotation, double cx, double cy, double cz, AABB box) {
-        float[] points = shape.convexPoints;
+        float[] points = shape.hullPoints();
         int n = points.length / 3;
         if (n == 0) {
             return false;

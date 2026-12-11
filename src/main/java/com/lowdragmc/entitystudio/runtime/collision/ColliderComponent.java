@@ -1574,7 +1574,8 @@ public class ColliderComponent extends ESComponent {
         if (!isPhysicsCollisionEnabled()
                 || !Body.enabled(host())
                 || RigidBodyComponent.holding(this) != null
-                || (shape.kind == EsShape.Kind.MESH && shape.collisionMesh == null)) {
+                || (shape.kind == EsShape.Kind.MESH && shape.collisionMesh == null)
+                || (shape.hullOfMesh() && shape.meshHull == null)) {
             dropSolid();
             return;
         }
@@ -2161,7 +2162,8 @@ public class ColliderComponent extends ESComponent {
 
     /**
      * The triangles a mesh collider stands on, looked up now: what the editor's outline draws before anything has
-     * placed the volume. Null for any other kind, or a mesh this side cannot read.
+     * placed the volume. Null for any other kind, or a mesh this side cannot read. A convex collider naming a mesh has
+     * the mesh's hull put on its shape by the same look-up ({@link EsShape#meshHull}).
      */
     @Nullable
     public CollisionMesh meshTriangles() {
@@ -2170,14 +2172,17 @@ public class ColliderComponent extends ESComponent {
     }
 
     /**
-     * A mesh collider's triangles from its tree's library, looked up once per mesh, tree and {@code /es reload}, as a
-     * mesh renderer looks up its mesh. Asked of the library every tick, an imported scene's 1700 mesh colliders, each
-     * naming its own mesh, were two file stats each a tick on each side, 70 ms a tick. Unresolved, it is asked again
-     * on {@link AssetRetry}'s back-off. False for a mesh collider this side has none for.
+     * A mesh collider's triangles from its tree's library, or the hull of them for a convex one naming a mesh, looked up
+     * once per mesh, tree and {@code /es reload}, as a mesh renderer looks up its mesh. Asked of the library every
+     * tick, an imported scene's 1700 mesh colliders, each naming its own mesh, were two file stats each a tick on each
+     * side, 70 ms a tick. Unresolved, it is asked again on {@link AssetRetry}'s back-off. False for a mesh this side has
+     * none for, or a hull of a mesh that spans no volume.
      */
     private boolean resolveMesh() {
-        if (shape.kind != EsShape.Kind.MESH) {
+        boolean hull = shape.hullOfMesh();
+        if (shape.kind != EsShape.Kind.MESH && !hull) {
             shape.collisionMesh = null;
+            shape.meshHull = null;
             return true;
         }
         PrefabInstance tree = tree();
@@ -2200,14 +2205,27 @@ public class ColliderComponent extends ESComponent {
                 if (!ref.isEmpty()) {
                     WarnOnce.warn(
                             "mesh-collider-no-triangles:" + ref,
-                            "A mesh collider names mesh '{}', which this side cannot read — it stands nowhere. A"
+                            "A collider names mesh '{}', which this side cannot read — it stands nowhere. A"
                                     + " dedicated server needs the mesh's file shipped to it, as it does a prefab's",
                             ref);
                 }
             }
         }
-        shape.collisionMesh = meshFound;
-        return meshFound != null;
+        if (!hull) {
+            shape.meshHull = null;
+            shape.collisionMesh = meshFound;
+            return meshFound != null;
+        }
+        shape.collisionMesh = null;
+        shape.meshHull = meshFound == null ? null : meshFound.hull();
+        if (meshFound != null && shape.meshHull == null) {
+            WarnOnce.warn(
+                    "hull-collider-flat-mesh:" + ref,
+                    "A convex collider wraps mesh '{}', which is flat: there is no hull around it, and it stands"
+                            + " nowhere — a mesh collider stands on a flat mesh",
+                    ref);
+        }
+        return shape.meshHull != null;
     }
 
     @Nullable
@@ -2266,8 +2284,14 @@ public class ColliderComponent extends ESComponent {
         return Math.abs(want - had) <= had * 1.0E-3f;
     }
 
-    /** The shape as it is in the world right now, written into {@code dest}. */
+    /**
+     * The shape as it is in the world right now, written into {@code dest}. A mesh's hull is looked up first: a rigid
+     * body asks this of a collider before the collider's own tick has placed it.
+     */
     public EsShape worldShape(EsShape dest) {
+        if (shape.hullOfMesh()) {
+            resolveMesh();
+        }
         return shape.scaled(worldScale(new Vector3f()), dest);
     }
 
@@ -2496,8 +2520,11 @@ public class ColliderComponent extends ESComponent {
         NOT_A_NUMBER("its transform came out not-a-number"),
         /** Its body's level stopped tracking it, so it does not tick ({@link ColliderComponent#leaveWorld()}). */
         UNTRACKED("its body is not being ticked (untracked)"),
-        /** A mesh collider whose mesh this side has no triangles of: none chosen, or no file of it here. */
-        NO_MESH("its mesh has no triangles on this side");
+        /**
+         * A mesh collider whose mesh this side has no triangles of: none chosen, or no file of it here; or a convex one
+         * whose mesh is not here or is flat.
+         */
+        NO_MESH("its mesh has no triangles on this side, or no hull");
 
         private final String why;
 

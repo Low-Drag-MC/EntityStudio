@@ -240,6 +240,53 @@ class ColliderShapeAndRuleTest {
         assertTrue(EsShape.convex(TETRA, TETRA_FACES).canQuery());
     }
 
+    /**
+     * A hull naming a mesh is the hull of the whole mesh once the mesh is looked up, whatever corners of its own it
+     * still holds; scaled, the mesh's hull goes into the copy as the copy's own corners, stretched, and the copy names
+     * no hull of a mesh to put them back. A flat mesh has no hull.
+     */
+    @Test
+    void aHullNamingAMeshIsTheMeshsHullOnceLookedUp() {
+        // a box 2 × 1 × 4 with a corner pushed in: the hull is its eight outer corners only
+        float[] box = {
+            -1, -0.5f, -2, 1, -0.5f, -2, 1, 0.5f, -2, -1, 0.5f, -2, -1, -0.5f, 2, 1, -0.5f, 2, 1, 0.5f, 2, -1, 0.5f, 2,
+            0.2f, 0.1f, 0.3f
+        };
+        int[] faces = {0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 3, 7, 6, 3, 6, 2, 0, 4, 7, 0, 7, 3, 1, 2, 8
+        };
+        CollisionMesh mesh = CollisionMesh.of(box, faces);
+        EsShape hull = EsShape.convex(TETRA, TETRA_FACES);
+        hull.mesh = AssetRef.of("es:crate");
+
+        assertTrue(hull.hullOfMesh());
+        assertEquals(0, hull.hullPoints().length, "no corners until the mesh is looked up, not the ones it had");
+        assertEquals(0, hull.copy().hullPoints().length, "nor has a copy of it");
+        hull.meshHull = mesh.hull();
+        assertEquals(8, hull.hullPoints().length / 3, "the mesh's outer corners, the pushed-in one left out");
+        assertSame(mesh.hull(), mesh.hull(), "worked out once");
+        assertEquals(Math.sqrt(1 + 0.25 + 4), hull.boundingRadius(), 1e-5, "the mesh's far corner, not the tetra's");
+
+        EsShape same = hull.scaled(1f, new EsShape());
+        assertSame(hull.hullPoints(), same.hullPoints(), "at its own size the copy shares the corners");
+        assertTrue(hull.sameAs(same));
+        EsShape twice = hull.scaled(2f, new EsShape());
+        assertEquals(
+                2 * Math.sqrt(1 + 0.25 + 4), twice.boundingRadius(), 1e-5, "the copy is the mesh's hull, stretched");
+        assertEquals(Math.sqrt(1 + 0.25 + 4), hull.boundingRadius(), 1e-5, "the mesh's own hull left as it was");
+        assertSame(hull.hullTriangles(), twice.hullTriangles());
+        assertFalse(hull.sameAs(twice));
+
+        hull.mesh = AssetRef.EMPTY;
+        assertSame(TETRA, hull.hullPoints(), "named no more: its own corners again, whatever hull was found before");
+
+        assertEquals(
+                null,
+                CollisionMesh.of(new float[] {0, 0, 0, 2, 0, 0, 0, 0, 2, 2, 0, 2}, new int[] {0, 2, 1, 1, 2, 3})
+                        .hull(),
+                "a flat mesh spans no volume");
+        assertFalse(EsShape.convex(TETRA, TETRA_FACES).hullOfMesh(), "a generated hull names no mesh");
+    }
+
     /** {@code copy()} is a copy — the list is deep-copied with the component that owns it. */
     @Test
     void copyingARuleDetachesIt() {

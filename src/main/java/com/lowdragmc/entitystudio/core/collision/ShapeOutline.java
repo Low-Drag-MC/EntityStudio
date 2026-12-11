@@ -58,7 +58,7 @@ public final class ShapeOutline {
                 cap(lines, r, h, 1f);
                 cap(lines, r, h, -1f);
             }
-            case CONVEX -> addEdges(lines, creases(shape.convexPoints, shape.convexTriangles), 1f, 1f, 1f);
+            case CONVEX -> addEdges(lines, creases(shape.hullPoints(), shape.hullTriangles()), 1f, 1f, 1f);
             case MESH -> {
                 CollisionMesh mesh = shape.collisionMesh;
                 if (mesh != null) {

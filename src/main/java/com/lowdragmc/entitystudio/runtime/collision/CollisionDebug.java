@@ -294,7 +294,7 @@ public final class CollisionDebug {
                 yield corners;
             }
             case CONVEX -> {
-                float[] points = shape.convexPoints;
+                float[] points = shape.hullPoints();
                 ArrayList<Vec3> corners = new ArrayList<>(points.length / 3);
                 Vector3f corner = new Vector3f();
                 for (int i = 0; i + 2 < points.length; i += 3) {

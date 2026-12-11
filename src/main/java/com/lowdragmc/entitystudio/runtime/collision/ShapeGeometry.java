@@ -34,7 +34,7 @@ public final class ShapeGeometry {
     /**
      * {@code shape} at its own origin, or where {@code relative} puts it (a rigid body's frame); null where it cannot be
      * made: a mesh whose triangles are not here, or one asked to sit anywhere but the origin — Box3D places a mesh only
-     * where its body is.
+     * where its body is; a hull naming a mesh whose hull is not here.
      */
     @Nullable
     public static Geometry of(EsShape shape, @Nullable Matrix4f relative) {
@@ -61,7 +61,11 @@ public final class ShapeGeometry {
                         turn.y,
                         turn.z,
                         turn.w);
-            case CONVEX -> hull(shape.convexPoints, relative == null ? null : centre, turn);
+            case CONVEX ->
+                // not the small box around no corners a hull Box3D will not make gets: the collider warned once
+                shape.hullOfMesh() && shape.meshHull == null
+                        ? null
+                        : hull(shape.hullPoints(), relative == null ? null : centre, turn);
             case MESH -> relative == null || isOrigin(relative) ? mesh(shape) : null;
         };
     }

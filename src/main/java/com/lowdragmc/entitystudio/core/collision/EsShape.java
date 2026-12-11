@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.collision;
 
+import com.lowdragmc.entitystudio.core.physics.gen.QuickHull;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -12,6 +13,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.lang.reflect.Field;
@@ -27,9 +29,9 @@ import org.joml.Vector3fc;
  *
  * <p>Five kinds. A box, a sphere and a capsule are what a body is made of, and the only three a query is made of: an
  * attack window's shape, a trace's, a targeting area's. A convex hull and a mesh are for colliders only, as Unity's
- * MeshCollider and Unreal's convex and complex collision are: generated from a model's meshes, a hull's corners
- * are not typed in, and a mesh is triangles the collider names by its mesh asset. A mesh only stands and is met — it
- * never looks for anything itself and never moves with a simulated body ({@link Kind#MESH}).
+ * MeshCollider and Unreal's convex and complex collision are: a hull wraps the mesh asset it names, or is corners the
+ * collider generator made from part of one, never typed in; a mesh is the triangles of the mesh asset it names. A mesh
+ * only stands and is met — it never looks for anything itself and never moves with a simulated body ({@link Kind#MESH}).
  *
  * <p>Local space, not world: where the shape ends up is the owning object's transform, which for a collider on a bone
  * is the pose. A baked world position would freeze it at whatever the body was doing when the prefab was saved.
@@ -46,7 +48,11 @@ public final class EsShape implements IConfigurable {
         SPHERE,
         /** A radius swept along the owner's local Y, {@code halfHeight} either way from the origin. */
         CAPSULE,
-        /** The convex hull of {@link #convexPoints}: at most {@link #MAX_CONVEX_POINTS} corners, made, not typed in. */
+        /**
+         * A convex hull of at most {@link #MAX_CONVEX_POINTS} corners: around the whole of the mesh {@link #mesh} names,
+         * as Unity's MeshCollider with Convex ticked; or, naming none, around {@link #convexPoints}, which the collider
+         * generator made from part of one. Never typed in.
+         */
         CONVEX,
         /**
          * The triangles of {@link #mesh}. Stands and is met: what walks into it is stopped, what is thrown at it
@@ -103,21 +109,32 @@ public final class EsShape implements IConfigurable {
             wheel = 0.05)
     public float halfHeight = 0.5f;
 
-    /** {@link Kind#CONVEX}'s corners, x, y, z each, in blocks. Not to be written: a new hull is a new array. */
+    /**
+     * {@link Kind#CONVEX}'s corners when it names no mesh, x, y, z each, in blocks. Not to be written: a new hull is a
+     * new array. Read through {@link #hullPoints()}, which is the mesh's hull when it names one.
+     */
     @Persisted
     public float[] convexPoints = NO_POINTS;
 
     /**
      * {@link Kind#CONVEX}'s faces, three indices into {@link #convexPoints} each, counter-clockwise seen from outside —
-     * what it is drawn with. Not to be written.
+     * what it is drawn with. Not to be written. Read through {@link #hullTriangles()}.
      */
     @Persisted
     public int[] convexTriangles = NO_TRIANGLES;
 
-    /** {@link Kind#MESH}'s mesh. */
+    /** {@link Kind#MESH}'s triangles, and the model {@link Kind#CONVEX} wraps when it names one. */
     @Configurable(name = "es.collider.mesh", tips = "es.collider.mesh.tips")
     @ESAssetRef(ESAssetKinds.MESH_ID)
     public AssetRef mesh = AssetRef.EMPTY;
+
+    /**
+     * {@link Kind#CONVEX} naming a {@link #mesh}: the hull of the mesh's corners, put here by whatever places the shape
+     * (a collider, from {@link #mesh}), as {@link #collisionMesh} is for a mesh; null until then. While it is here it
+     * is the hull, whatever {@link #convexPoints} holds.
+     */
+    @Nullable
+    public QuickHull.Hull meshHull;
 
     /**
      * {@link Kind#MESH}: whether its triangles stop what comes at them from behind too. A mesh's triangles only stop
@@ -171,6 +188,31 @@ public final class EsShape implements IConfigurable {
         return kind != Kind.MESH;
     }
 
+    /** Whether it is a {@link Kind#CONVEX} wrapping the mesh it names, rather than corners of its own. */
+    public boolean hullOfMesh() {
+        return kind == Kind.CONVEX && !mesh.isEmpty();
+    }
+
+    /**
+     * {@link Kind#CONVEX}'s corners: {@link #convexPoints}, or for one naming a mesh the mesh's hull ({@link #meshHull})
+     * — none until the mesh is found, and none for a flat one, never the corners it had before it named the mesh. Not
+     * to be written.
+     */
+    public float[] hullPoints() {
+        if (!hullOfMesh()) {
+            return convexPoints;
+        }
+        return meshHull != null ? meshHull.vertices() : NO_POINTS;
+    }
+
+    /** The faces over {@link #hullPoints()}. Not to be written. */
+    public int[] hullTriangles() {
+        if (!hullOfMesh()) {
+            return convexTriangles;
+        }
+        return meshHull != null ? meshHull.triangles() : NO_TRIANGLES;
+    }
+
     // ---- the inspector ----
 
     /**
@@ -213,12 +255,9 @@ public final class EsShape implements IConfigurable {
                 row(rows, "halfHeight");
             }
             case CONVEX -> {
-                // its corners are made, by the collider generator, never typed in: what there is to see is how many
-                Label count = new Label();
-                count.setText(Component.translatable("es.collider.convex_points.count", convexPoints.length / 3));
-                Configurator corners = new Configurator("es.collider.convex_points").addInlineChild(count);
-                corners.setTips("es.collider.convex_points.tips");
-                rows.addConfigurator(corners);
+                // the mesh it wraps, said in a hull's words: a mesh collider's tooltip is about loose triangles
+                row(rows, "mesh", "es.collider.hull_mesh", "es.collider.hull_mesh.tips");
+                rows.addConfigurator(new CornerCount());
             }
             case MESH -> {
                 row(rows, "mesh");
@@ -228,12 +267,56 @@ public final class EsShape implements IConfigurable {
     }
 
     /**
+     * How many corners the hull has, read again every screen tick: picking a mesh changes it without the rows being
+     * built again, and a mesh's hull is only known once whatever places the shape has looked the mesh up.
+     */
+    private final class CornerCount extends Configurator {
+        private final Label count = new Label();
+        private int shown = -1;
+
+        private CornerCount() {
+            super("es.collider.convex_points");
+            setTips("es.collider.convex_points.tips");
+            // as tall as the row's name and centred the same way, or the number sits above it
+            count.textStyle(style -> style.textAlignVertical(Vertical.CENTER)).layout(layout -> layout.height(14));
+            addInlineChild(count);
+            screenTick();
+        }
+
+        @Override
+        public void screenTick() {
+            super.screenTick();
+            int now = hullPoints().length / 3;
+            if (now != shown) {
+                shown = now;
+                count.setText(Component.literal(Integer.toString(now)));
+            }
+        }
+    }
+
+    /**
      * One field's own row, as the annotation walk would have drawn it — same accessor, {@code @ConfigNumber} range,
      * name and tooltip. Reflection because the alternative is writing the accessor's choice out again per field and
      * having the two drift.
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     private void row(ConfiguratorGroup rows, String fieldName) {
+        Configurable configurable = field(fieldName).getAnnotation(Configurable.class);
+        row(rows, fieldName, configurable.name(), configurable.tips());
+    }
+
+    /** {@link #row(ConfiguratorGroup, String)} under another name and tooltip. */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private void row(ConfiguratorGroup rows, String fieldName, String name, String... tips) {
+        Field field = field(fieldName);
+        Configurable configurable = field.getAnnotation(Configurable.class);
+        IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
+        Configurator row = accessor.create(
+                name, () -> read(field), value -> write(field, value), configurable.forceUpdate(), field, this);
+        row.setTips(tips);
+        rows.addConfigurator(row);
+    }
+
+    private static Field field(String fieldName) {
         Field field;
         try {
             field = EsShape.class.getDeclaredField(fieldName);
@@ -241,17 +324,7 @@ public final class EsShape implements IConfigurable {
             throw new IllegalStateException("no shape field called '" + fieldName + "'", e);
         }
         field.setAccessible(true);
-        Configurable configurable = field.getAnnotation(Configurable.class);
-        IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
-        Configurator row = accessor.create(
-                configurable.name(),
-                () -> read(field),
-                value -> write(field, value),
-                configurable.forceUpdate(),
-                field,
-                this);
-        row.setTips(configurable.tips());
-        rows.addConfigurator(row);
+        return field;
     }
 
     private Object read(Field field) {
@@ -323,9 +396,10 @@ public final class EsShape implements IConfigurable {
             case SPHERE -> radius;
             case CAPSULE -> halfHeight + radius;
             case CONVEX -> {
+                float[] points = hullPoints();
                 float most = 0f;
-                for (int i = 0; i + 2 < convexPoints.length; i += 3) {
-                    float x = convexPoints[i], y = convexPoints[i + 1], z = convexPoints[i + 2];
+                for (int i = 0; i + 2 < points.length; i += 3) {
+                    float x = points[i], y = points[i + 1], z = points[i + 2];
                     most = Math.max(most, x * x + y * y + z * z);
                 }
                 yield (float) Math.sqrt(most);
@@ -353,7 +427,7 @@ public final class EsShape implements IConfigurable {
             case BOX -> halfExtents.equals(other.halfExtents);
             case SPHERE -> radius == other.radius;
             case CAPSULE -> radius == other.radius && halfHeight == other.halfHeight;
-            case CONVEX -> Arrays.equals(convexPoints, other.convexPoints);
+            case CONVEX -> mesh.equals(other.mesh) && Arrays.equals(hullPoints(), other.hullPoints());
             case MESH ->
                 mesh.equals(other.mesh)
                         && meshTwoSided == other.meshTwoSided
@@ -382,28 +456,38 @@ public final class EsShape implements IConfigurable {
 
     /**
      * A hull's corners and a mesh's stretch, scaled per axis into {@code dest}: a hull stretched is the hull of its
-     * stretched corners, and a mesh keeps its triangles and is told how far it is stretched.
+     * stretched corners, and a mesh keeps its triangles and is told how far it is stretched. A mesh's hull goes along
+     * stretched, so the copy is still the hull of the mesh it names.
      */
     private void scaleBody(float sx, float sy, float sz, EsShape dest) {
-        if (sx == 1f && sy == 1f && sz == 1f) {
-            dest.convexPoints = convexPoints;
-        } else if (convexPoints.length == 0) {
-            dest.convexPoints = NO_POINTS;
-        } else {
-            // a new array: the one dest holds may be another shape's, handed over by a copy at full size
-            float[] points = new float[convexPoints.length];
-            for (int i = 0; i + 2 < convexPoints.length; i += 3) {
-                points[i] = convexPoints[i] * sx;
-                points[i + 1] = convexPoints[i + 1] * sy;
-                points[i + 2] = convexPoints[i + 2] * sz;
-            }
-            dest.convexPoints = points;
-        }
+        dest.convexPoints = stretched(convexPoints, sx, sy, sz);
         dest.convexTriangles = convexTriangles;
+        if (meshHull == null || !hullOfMesh()) {
+            dest.meshHull = null;
+        } else {
+            float[] corners = stretched(meshHull.vertices(), sx, sy, sz);
+            dest.meshHull =
+                    corners == meshHull.vertices() ? meshHull : new QuickHull.Hull(corners, meshHull.triangles());
+        }
         dest.mesh = mesh;
         dest.meshTwoSided = meshTwoSided;
         dest.collisionMesh = collisionMesh;
         dest.meshScale.set(meshScale.x * sx, meshScale.y * sy, meshScale.z * sz);
+    }
+
+    /** {@code corners} scaled per axis: the same array at full size, else a new one, never written over. */
+    private static float[] stretched(float[] corners, float sx, float sy, float sz) {
+        if ((sx == 1f && sy == 1f && sz == 1f) || corners.length == 0) {
+            return corners;
+        }
+        // a new array: the one dest holds may be another shape's, handed over by a copy at full size
+        float[] points = new float[corners.length];
+        for (int i = 0; i + 2 < corners.length; i += 3) {
+            points[i] = corners[i] * sx;
+            points[i + 1] = corners[i + 1] * sy;
+            points[i + 2] = corners[i + 2] * sz;
+        }
+        return points;
     }
 
     /**
@@ -460,7 +544,7 @@ public final class EsShape implements IConfigurable {
             case BOX -> "Box" + halfExtents;
             case SPHERE -> "Sphere(" + radius + ")";
             case CAPSULE -> "Capsule(" + radius + ", " + halfHeight + ")";
-            case CONVEX -> "Convex(" + convexPoints.length / 3 + " points)";
+            case CONVEX -> "Convex(" + hullPoints().length / 3 + " points" + (hullOfMesh() ? ", " + mesh : "") + ")";
             case MESH -> "Mesh(" + mesh + ")";
         };
     }

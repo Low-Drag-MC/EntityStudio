@@ -142,7 +142,7 @@ public final class ColliderReading implements ComponentReading<ColliderComponent
             case SPHERE -> "sphere, radius " + number(shape.radius);
             case CAPSULE -> "capsule, radius " + number(shape.radius) + ", half height " + number(shape.halfHeight);
             case CONVEX ->
-                "convex, " + shape.convexPoints.length / 3 + " corners, reaching " + number(shape.boundingRadius());
+                "convex, " + shape.hullPoints().length / 3 + " corners, reaching " + number(shape.boundingRadius());
             case MESH ->
                 shape.collisionMesh == null
                         ? "mesh " + shape.mesh.ref() + ", not readable on this side"

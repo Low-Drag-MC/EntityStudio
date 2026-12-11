@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.collision;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.physics.gen.QuickHull;
 import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 
@@ -127,6 +128,27 @@ public final class CollisionMesh {
 
     @Nullable
     private volatile CollisionMesh twoSided;
+
+    /**
+     * The hull around all of it, at most {@link EsShape#MAX_CONVEX_POINTS} corners: what a {@link EsShape.Kind#CONVEX}
+     * naming this mesh is. Null for a mesh that spans no volume, a lone plane. Made once, on first asking.
+     */
+    @Nullable
+    public QuickHull.Hull hull() {
+        Object made = hull;
+        if (made == null) {
+            QuickHull.Hull built = QuickHull.build(positions, vertexCount(), EsShape.MAX_CONVEX_POINTS);
+            made = built == null ? NO_HULL : built;
+            hull = made;
+        }
+        return made == NO_HULL ? null : (QuickHull.Hull) made;
+    }
+
+    /** What {@link #hull} holds for a mesh found to have none, so it is not looked for again. */
+    private static final Object NO_HULL = new Object();
+
+    @Nullable
+    private volatile Object hull;
 
     /** x, y, z per vertex. Not to be written. */
     public float[] positions() {

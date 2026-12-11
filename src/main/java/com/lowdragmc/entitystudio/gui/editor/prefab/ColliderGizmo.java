@@ -66,7 +66,8 @@ public class ColliderGizmo implements IComponentGizmo<ColliderComponent> {
      * adds the collider's own rotation and offset, and the pair type this buffer wants.
      */
     static List<Pair<Vector3f, Vector3f>> edges(ColliderComponent collider, ESObject owner) {
-        // a mesh's triangles are looked up when its volume is placed, which an object being edited may not have been
+        // a mesh's triangles, and the hull of the mesh a convex one wraps, are looked up when its volume is placed,
+        // which an object being edited may not have been
         collider.meshTriangles();
         return edges(collider.shape(), collider.offset(), collider.rotationDegrees(), owner);
     }

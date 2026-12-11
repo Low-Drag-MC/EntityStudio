@@ -739,7 +739,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             hash = hash * 31 + Math.round(shape.halfExtents.x * 1.0e5f);
             hash = hash * 31 + Math.round(shape.halfExtents.y * 1.0e5f);
             hash = hash * 31 + Math.round(shape.halfExtents.z * 1.0e5f);
-            hash = hash * 31 + Arrays.hashCode(shape.convexPoints);
+            hash = hash * 31 + Arrays.hashCode(shape.hullPoints());
             hash = hash * 31 + (collider.contributesToMass() ? 1 : 0);
             hash = hash * 31 + collider.canCharacterStepUpOn().ordinal();
             if (relativePlace(collider, relative)) {
