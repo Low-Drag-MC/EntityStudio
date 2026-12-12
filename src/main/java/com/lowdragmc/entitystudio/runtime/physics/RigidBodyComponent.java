@@ -805,10 +805,6 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return made;
     }
 
-    static float size(float value) {
-        return value > 1.0E-3f && value < Float.POSITIVE_INFINITY ? value : 1.0E-3f;
-    }
-
     private int locks() {
         return (lockPosition.x ? 1 : 0)
                 | (lockPosition.y ? 2 : 0)

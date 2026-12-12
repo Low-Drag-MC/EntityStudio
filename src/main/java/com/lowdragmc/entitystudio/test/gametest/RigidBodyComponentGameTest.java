@@ -336,6 +336,58 @@ public final class RigidBodyComponentGameTest {
         });
     }
 
+    /**
+     * A hull weighed without a body — as a client weighs a root body whose body is the server's — weighs what Box3D
+     * weighs its body of it: a wedge whose centre is off its object's origin, the object moved and turned.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_hull_mass", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aHullWeighedWithoutABodyWeighsWhatItsBodyDoes(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 3, 3), () -> {
+            ESObject root = new ESObject("Crate");
+            root.addComponent(new RigidBodyComponent());
+            ESObject wedge = new ESObject("Wedge");
+            wedge.transform().localPosition().set(0.3f, 0.1f, -0.2f);
+            wedge.transform().localRotation().rotationXYZ(0.4f, 0.7f, -0.3f);
+            ColliderComponent collider = new ColliderComponent();
+            collider.shape().kind = EsShape.Kind.CONVEX;
+            collider.shape().convexPoints =
+                    new float[] {0, 0, 0, 1, 0, 0, 0, 0.6f, 0, 0, 0, 0.8f, 1, 0, 0.8f, 0, 0.6f, 0.8f};
+            collider.setProfile(CollisionProfiles.PHYSICS_ACTOR);
+            wedge.addComponent(collider);
+            root.addChild(wedge);
+            return root;
+        });
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            MassData box3d = body.currentBody().massData(new MassData());
+            MassData worked = body.massProperties(new MassData());
+            float off = 0;
+            for (int i = 0; i < 9; i++) {
+                off = Math.max(off, Math.abs(worked.inertia.get(i / 3, i % 3) - box3d.inertia.get(i / 3, i % 3)));
+            }
+            assertTrue(
+                    helper,
+                    "⭐ weighed as its body: " + worked.mass + " at " + worked.centerX + ", " + worked.centerY + ", "
+                            + worked.centerZ + " / " + box3d.mass + " at " + box3d.centerX + ", " + box3d.centerY + ", "
+                            + box3d.centerZ + "; inertia off by " + off,
+                    Math.abs(worked.mass - box3d.mass) < 1.0E-3f * box3d.mass
+                            && Math.abs(worked.centerX - box3d.centerX) < 1.0E-4f
+                            && Math.abs(worked.centerY - box3d.centerY) < 1.0E-4f
+                            && Math.abs(worked.centerZ - box3d.centerZ) < 1.0E-4f
+                            && off < 1.0E-3f * box3d.inertia.m00);
+            assertTrue(
+                    helper,
+                    "and its centre not its object's origin: " + box3d.centerX,
+                    Math.abs(box3d.centerX - 0.3f) > 0.05f);
+            helper.succeed();
+        });
+    }
+
     /** The Inspector's mass rows on a running body: the mass given weighs it at once, and off again its box does. */
     @GameTest(template = "empty", batch = BATCH + "_mass_rows", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)

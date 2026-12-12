@@ -159,7 +159,8 @@ public final class ShapeGeometry {
                 && Rotations.of(relative, new Quaternionf()).angle() < 1.0E-4f;
     }
 
-    static float size(float value) {
+    /** {@code value} as a size a shape is made at: at least Box3D's smallest, and finite. */
+    public static float size(float value) {
         return value > MIN_SIZE && value < Float.POSITIVE_INFINITY ? value : MIN_SIZE;
     }
 }
