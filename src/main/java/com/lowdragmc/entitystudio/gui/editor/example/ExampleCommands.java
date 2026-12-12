@@ -131,6 +131,7 @@ public final class ExampleCommands {
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
                 .then(createLiteral("cloth").executes(context -> install(context.getSource(), Which.CLOTH)))
+                .then(createLiteral("custom_data").executes(context -> install(context.getSource(), Which.CUSTOM_DATA)))
                 .then(createLiteral("sequence").executes(context -> install(context.getSource(), Which.SEQUENCE)))
                 .then(createLiteral("sequence_rig_arm")
                         .executes(context -> install(context.getSource(), Which.SEQUENCE_RIG_ARM)))
@@ -280,7 +281,12 @@ public final class ExampleCommands {
          * A flag on a pole and a walking body wearing a cape, both cloth — see {@link ClothExample}. Needs no imported
          * source.
          */
-        CLOTH
+        CLOTH,
+        /**
+         * Eleven spheres on one material, each its own colour from its renderer's custom primitive data, three of them
+         * changed by a script — see {@link CustomDataExample}. Needs no imported source.
+         */
+        CUSTOM_DATA
     }
 
     private static int install(CommandSourceStack source, Which which) {
@@ -419,6 +425,24 @@ public final class ExampleCommands {
                         "its blueprint {n:SpiderRigGraphRig} names it on its Control Rig node and has the same two "
                                 + "pins: set {n:" + SpiderRigExample.BODY_HEIGHT
                                 + "} to 0.6 or -0.3 and the body rides higher or lower");
+            } else if (which == Which.CUSTOM_DATA) {
+                prefab = CustomDataExample.install("CustomData").toString();
+                mount = null;
+                next = List.of(
+                        "step back a few blocks: eleven spheres on one material, drawn together, each its own colour. "
+                                + "The bottom row's colours are each sphere's own, saved in the prefab; the top row's "
+                                + "first has none set and reads 0, black",
+                        "the top row's other three are changed every tick by the prefab's script {n:CustomDataScript}: "
+                                + "{n:" + CustomDataExample.PULSE + "} glows and fades, {n:" + CustomDataExample.CYCLE
+                                + "} runs through the colours, {n:" + CustomDataExample.BOUNCE + "} bobs up and down "
+                                + "(its vertices, moved by the vertex stage)",
+                        "open the shader graph {n:CustomData}: click {n:" + CustomDataExample.PAINT + "}, {n:"
+                                + CustomDataExample.GLOW + "} or {n:" + CustomDataExample.LIFT
+                                + "} on the blackboard — "
+                                + "{n:Use Custom Primitive Data} is ticked, with the index each reads from",
+                        "open the prefab {n:CustomData} and pick a sphere: its renderer has a {n:Custom Primitive Data "
+                                + "Defaults} group, a row per parameter; change a colour and the sphere in the "
+                                + "viewport follows. The material {n:CustomData} has no row for them");
             } else if (which == Which.RIG_ARM) {
                 prefab = RigArmExample.install("RigArm").toString();
                 mount = null;
