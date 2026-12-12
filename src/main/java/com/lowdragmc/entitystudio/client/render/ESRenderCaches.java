@@ -49,6 +49,7 @@ public final class ESRenderCaches {
         MeshRenderCache.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
+        GlowMasks.sweep();
     }
 
     public static void releaseAll() {
@@ -62,6 +63,7 @@ public final class ESRenderCaches {
         SortedMeshes.releaseAll();
         IrisMeshCache.releaseAll();
         PackFaceSplit.releaseAll();
+        GlowMasks.releaseAll();
         WorldUIPanel.releaseAll();
         // the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();

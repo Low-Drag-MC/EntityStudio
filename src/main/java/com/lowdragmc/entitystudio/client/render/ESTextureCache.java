@@ -33,6 +33,8 @@ public final class ESTextureCache {
 
     private static final long MISS_RETRY_NANOS = 2_000_000_000L;
 
+    private static final String PATH = "preview/";
+
     /**
      * Textures {@linkplain #release released}, by when each was last drawn. A texture is a name, held by nothing a
      * collector could follow, so "still in use" is "drawn lately": one not drawn for {@link #RELEASE_AFTER_NANOS} is
@@ -172,6 +174,12 @@ public final class ESTextureCache {
         return CACHE.size();
     }
 
+    /** Whether a texture is one of the files this holds: its pixels change only when it is read again, as a new object. */
+    public static boolean isFile(ResourceLocation texture) {
+        return texture.getNamespace().equals(EntityStudio.MODID)
+                && texture.getPath().startsWith(PATH);
+    }
+
     private static ResourceLocation load(String textureName) {
         // The name goes to the lookup as the model spells it. Reducing it to ASCII here first made
         // non-ASCII names unfindable: the importer writes them as they are (AssetNames.fileSafe
@@ -196,7 +204,7 @@ public final class ESTextureCache {
         // the file's path, or two non-ASCII names would reduce to one location and the second
         // registration would replace the first (AssetNames.asciiPath).
         ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
-                EntityStudio.MODID, "preview/" + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
+                EntityStudio.MODID, PATH + AssetNames.asciiPath(file.getName(), file.getAbsolutePath()));
         Minecraft.getInstance().getTextureManager().register(location, new DynamicTexture(image));
         return location;
     }

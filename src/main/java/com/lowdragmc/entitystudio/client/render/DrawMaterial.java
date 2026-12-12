@@ -152,6 +152,12 @@ public final class DrawMaterial {
     /** A glow's: whether its pass covers every pixel of its triangles, cutting nothing out and testing depth as usual. */
     private final boolean glowOverWhole;
 
+    /**
+     * A glow's: whether it is drawn from its texture's copy that is clear where it does not glow ({@link GlowMasks}).
+     * Not a texture that changes from draw to draw (a World UI's picture), which a copy would freeze.
+     */
+    private final boolean glowMasked;
+
     /** Its glow under a shader pack, made the first time a pack asks; null with none. */
     @Nullable
     private DrawMaterial glow;
@@ -227,6 +233,7 @@ public final class DrawMaterial {
         this.fixed = allFixed;
         this.glowPass = false;
         this.glowOverWhole = false;
+        this.glowMasked = false;
         this.batchKey = new BatchKey(this);
         this.ownUnderPack = program.pack() == ShaderProgram.PackProgram.OWN;
         this.samplesScene = program.samplesScene();
@@ -238,7 +245,7 @@ public final class DrawMaterial {
      * The glow of {@code base}: its glow texture times its glow colour, added over it as vanilla adds a spider's eyes
      * over the spider. Writes no depth and casts no shadow; its alpha is the base's tint's.
      */
-    private DrawMaterial(DrawMaterial base, ResolvedTexture texture, float r, float g, float b) {
+    private DrawMaterial(DrawMaterial base, ResolvedTexture texture, boolean masked, float r, float g, float b) {
         this.material = base.material;
         this.shader = base.shader;
         this.program = base.program;
@@ -264,6 +271,7 @@ public final class DrawMaterial {
         this.glowPass = true;
         this.glowOverWhole =
                 base.blend == BlendMode.OPAQUE && base.shader.depthTest() == ShaderDescription.DepthTest.LEQUAL;
+        this.glowMasked = masked;
         this.batchKey = new BatchKey(this);
     }
 
@@ -312,8 +320,9 @@ public final class DrawMaterial {
         return packTexture.texture();
     }
 
+    /** Render thread: a glow's is its texture's copy clear where it does not glow, made when first asked. */
     public ResolvedTexture packTexture() {
-        return packTexture;
+        return glowMasked ? GlowMasks.of(packTexture) : packTexture;
     }
 
     /** Explicit LabPBR normal map ({@code _n}) for a shader pack's {@code normals} sampler, or null when unbound. */
@@ -434,7 +443,9 @@ public final class DrawMaterial {
         MaterialParam[] params = layout.textures();
         for (int i = 0; i < params.length; i++) {
             if (params[i].name().equals(textureParam)) {
-                glow = new DrawMaterial(this, textures[i], color.component(0), color.component(1), color.component(2));
+                boolean masked = TextureSourceResolvers.fixed(material.texture(textureParam));
+                glow = new DrawMaterial(
+                        this, textures[i], masked, color.component(0), color.component(1), color.component(2));
                 return glow;
             }
         }
