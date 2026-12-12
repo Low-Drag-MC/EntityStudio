@@ -419,6 +419,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float facingNow;
     /** Whether {@link #facing} is turning the body this frame (the state is one vanilla turns it by moving in). */
     private boolean facingOurs;
+    /** Whether the last frame drew vanilla's angle, all of it, and took {@link #facing} from it. */
+    private boolean onVanillas;
+    /** How far round from the view the body stood still, degrees, as its steps bring it round ({@link #onTheSpot}). */
+    private float leftBehind;
     /** The last tick the body moved over {@link #TURNING_SPEED}. */
     private int lastTurningTick = Integer.MIN_VALUE / 2;
 
@@ -768,7 +772,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         boolean spot = ours && !noTurns && (state == BaseState.STAND || state == BaseState.SNEAK_STAND);
         int tick = body.tickCount;
         int ticks = tick - facingTick;
-        if (facingTick == Integer.MIN_VALUE || ticks < 0 || ticks > FACING_GAP || (!ours && facingNow == 0f)) {
+        boolean wasOnVanillas = onVanillas;
+        onVanillas = !ours && facingNow == 0f;
+        if (facingTick == Integer.MIN_VALUE || ticks < 0 || ticks > FACING_GAP || onVanillas) {
             takeVanillas(body);
         } else if (ticks > 0) {
             facingTick = tick;
@@ -786,7 +792,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             endTurn();
         }
         wasOnTheSpot = spot;
-        facingNow = approach(facingNow, ours ? 1f : 0f, dt);
+        // back from vanilla's angle, which this one was taken from as drawn, there is nothing to fade across: fading
+        // would show vanilla's own turn of the tick instead (a rider let off swings to within 50 degrees of the view
+        // and back)
+        facingNow = ours && wasOnVanillas ? 1f : approach(facingNow, ours ? 1f : 0f, dt);
         float vanilla = Mth.rotLerp(pt, body.yBodyRotO, body.yBodyRot);
         float turn = facingNow * Mth.wrapDegrees(Mth.rotLerp(pt, facingO, facing) - vanilla);
         // turning right is a negative turn about +Y, as the head's
@@ -808,11 +817,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * update's, a frame behind the legs.
      */
     private void onTheSpot(AnimGraphInstance instance, LivingEntity body, boolean crouched, float dt, float pt) {
+        float view = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
         if (!wasOnTheSpot) {
             // where the body was drawn as it stopped: nothing turns it from here but its steps
             facing = Mth.rotLerp(pt, facingO, facing);
+            leftBehind = Math.abs(Mth.wrapDegrees(view - facing));
         }
-        float view = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
         turnBlocked = Math.max(0f, turnBlocked - dt);
         boolean using = ItemUseLibrary.isUsingItem(body)
                 || ItemUseLibrary.getArmPose(body, HumanoidArm.RIGHT) == ItemArmPose.CROSSBOW_HOLD
@@ -841,10 +851,16 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             }
         }
         float limit = !steps || using ? headReach(body) : TURN_LIMIT;
+        if (!using && !body.isBlocking()) {
+            // come onto its feet further round than that (off a ride, out of a bed), it steps round from there: only
+            // the view going on further carries it
+            limit = Math.max(limit, leftBehind);
+        }
         float off = Mth.wrapDegrees(view - facing);
         if (Math.abs(off) > limit) {
             facing += off - Math.signum(off) * limit;
         }
+        leftBehind = Math.min(leftBehind, Math.abs(Mth.wrapDegrees(view - facing)));
         facingO = facing;
     }
 

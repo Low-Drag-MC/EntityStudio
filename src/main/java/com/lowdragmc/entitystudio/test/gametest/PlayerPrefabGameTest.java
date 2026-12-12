@@ -1156,6 +1156,64 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /**
+     * Off a ride that faced the body away from the view, it faces where it sat and steps round from there: not swung to
+     * where vanilla turns it in its first tick off (within 50 degrees of the view) and back, nor carried to where the
+     * head reaches. The view going on further carries it, as ever.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void offARideFacingAwayTheBodyStepsRoundFromWhereItSat(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            // as a blueprint whose clips carry the turn's curves knows them; no step plays yet
+            turnCurves(instance, 0f, 0f, 0f);
+            Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 3));
+            assertTrue(helper, "aboard", player.startRiding(boat, true));
+            // the seat turns the body a right angle from the view
+            player.yBodyRot = 90f;
+            ticks(player, instance, 10);
+            assertEq(helper, "aboard, it rides", RIDE, lastBase(instance));
+            player.stopRiding();
+            boat.discard();
+
+            // vanilla's first tick off it: the body within 50 degrees of the view
+            vanillaTurn(player, instance, 90f, 50f);
+            assertEq(
+                    helper,
+                    "off it, it stands, to step round",
+                    VanillaPlayerAnimUpdate.BaseState.TURN.ordinal(),
+                    lastBase(instance));
+            drawnAt(helper, "off it, it faces where it sat", 90f, player, instance);
+            for (int i = 0; i < 10; i++) {
+                ticks(player, instance, 1);
+                drawnAt(helper, "its step not playing yet, it still does", 90f, player, instance);
+            }
+
+            look(player, -20f);
+            vanillaTurn(player, instance, 50f, 30f);
+            drawnAt(helper, "the view further round, it is carried by as much", 70f, player, instance);
+        });
+        helper.succeed();
+    }
+
+    /** A tick of the player where it is, in which vanilla turned its body from {@code from} to {@code to}. */
+    private static void vanillaTurn(ServerPlayer player, AnimGraphInstance instance, float from, float to) {
+        player.xo = player.getX();
+        player.yo = player.getY();
+        player.zo = player.getZ();
+        player.tickCount++;
+        player.yBodyRotO = from;
+        player.yBodyRot = to;
+        instance.runEventGraphs(0.05f);
+    }
+
+    /** Where the body is drawn facing: vanilla's angle and the update's turn of it, the frame drawn at the tick. */
+    private static void drawnAt(
+            GameTestHelper helper, String what, float want, ServerPlayer player, AnimGraphInstance instance) {
+        float drawn = player.yBodyRot + bodyTurn(instance);
+        assertTrue(helper, what + " (" + drawn + ", for " + want + ")", Math.abs(Mth.wrapDegrees(drawn - want)) < 0.5f);
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCrossbowChargesInItsChargeTimeAndIsHeldUpLoaded(GameTestHelper helper) {
