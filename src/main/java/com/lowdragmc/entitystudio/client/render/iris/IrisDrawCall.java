@@ -3,12 +3,14 @@ package com.lowdragmc.entitystudio.client.render.iris;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.Winding;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -264,16 +266,20 @@ public final class IrisDrawCall {
         // a morphed subject's own copy gives only its deformed positions and normals; the rest is the mesh's, held by
         // the shared data, which outlives a copy released frames after its weights go back to zero
         MeshRenderData shared = MeshRenderCache.get(mesh);
-        boolean drawn = IrisMeshCache.get(mesh, shared != null ? shared : data)
-                .draw(
-                        section,
-                        shader.getId(),
-                        geometrySource,
-                        geometryVertex,
-                        unlit ? LightTexture.FULL_BRIGHT : packedLight,
-                        packedOverlay,
-                        sortedIndices,
-                        IrisCompat.itemId(material.packItem()));
+        IrisMeshData irisMesh = IrisMeshCache.get(mesh, shared != null ? shared : data);
+        int light = unlit ? LightTexture.FULL_BRIGHT : packedLight;
+        int item = IrisCompat.itemId(material.packItem());
+        boolean mirrored = Winding.mirrored(pose.pose());
+        Winding.begin(mirrored);
+        Uniform turned = PackBackFaces.back(material, shader, shadowPass, sortedIndices >= 0, mirrored);
+        boolean drawn = irisMesh.draw(
+                section, shader.getId(), geometrySource, geometryVertex, light, packedOverlay, sortedIndices, item);
+        if (turned != null) {
+            PackBackFaces.front(turned, mirrored);
+            irisMesh.draw(
+                    section, shader.getId(), geometrySource, geometryVertex, light, packedOverlay, sortedIndices, item);
+        }
+        Winding.end(mirrored);
         if (drawn && shadowPass) {
             shadowDraws++;
         }

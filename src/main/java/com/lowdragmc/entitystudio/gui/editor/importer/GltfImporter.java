@@ -727,6 +727,11 @@ public final class GltfImporter implements ModelImporter {
                 // static mesh: bake node transform (and the global orientation / scale bake) into vertices
                 Matrix4f bake = staticBakeMatrix(node);
                 bakeVertices(bake, positions, normals);
+                if (bake.determinant3x3() < 0f) {
+                    // a mirroring node turns the winding round with the positions (glTF: its determinant says which
+                    // way the faces are wound), and baked into the vertices nothing turns it back
+                    reverseWinding(indices);
+                }
                 if (rigid) {
                     joints = new byte[vertexCount * 4];
                     weights = new float[vertexCount * 4];
@@ -904,6 +909,14 @@ public final class GltfImporter implements ModelImporter {
                 normals[i] = v.x;
                 normals[i + 1] = v.y;
                 normals[i + 2] = v.z;
+            }
+        }
+
+        static void reverseWinding(int[] indices) {
+            for (int i = 0; i + 2 < indices.length; i += 3) {
+                int second = indices[i + 1];
+                indices[i + 1] = indices[i + 2];
+                indices[i + 2] = second;
             }
         }
 

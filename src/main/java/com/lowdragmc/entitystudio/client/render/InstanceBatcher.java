@@ -100,6 +100,9 @@ public final class InstanceBatcher {
         private Object material;
         private final MeshRenderData.Binding binding;
         private final int paletteTexels;
+        /** Whether its instances mirror, which turns the front winding round for the group ({@link Winding}). */
+        private final boolean mirrored;
+
         private final int hash;
         /** What a flush sorts it by ({@link DrawOrder}), worked out once: a material's hash reads all of it. */
         private final int materialHash, meshId;
@@ -120,18 +123,25 @@ public final class InstanceBatcher {
         private int usedInFrame;
 
         private GroupKey(
-                MeshRenderData mesh, int section, Object material, MeshRenderData.Binding binding, int paletteTexels) {
+                MeshRenderData mesh,
+                int section,
+                Object material,
+                MeshRenderData.Binding binding,
+                int paletteTexels,
+                boolean mirrored) {
             this.mesh = mesh;
             this.section = section;
             this.material = material;
             this.binding = binding;
             this.paletteTexels = paletteTexels;
+            this.mirrored = mirrored;
             this.materialHash = material.hashCode();
             this.meshId = mesh.id();
             int h = meshId;
             h = 31 * h + section;
             h = 31 * h + materialHash;
             h = 31 * h + binding.ordinal();
+            h = 31 * h + Boolean.hashCode(mirrored);
             this.hash = 31 * h + paletteTexels;
         }
 
@@ -140,17 +150,19 @@ public final class InstanceBatcher {
                 MeshSection section,
                 DrawMaterial material,
                 MeshRenderData.Binding binding,
-                int paletteTexels) {
+                int paletteTexels,
+                boolean mirrored) {
             GroupKey kept = material.groupKey;
             if (kept != null
                     && kept.held
                     && kept.mesh == mesh
                     && kept.section == section.index()
                     && kept.binding == binding
-                    && kept.paletteTexels == paletteTexels) {
+                    && kept.paletteTexels == paletteTexels
+                    && kept.mirrored == mirrored) {
                 return kept;
             }
-            GroupKey made = new GroupKey(mesh, section.index(), material.batchKey(), binding, paletteTexels);
+            GroupKey made = new GroupKey(mesh, section.index(), material.batchKey(), binding, paletteTexels, mirrored);
             GroupKey held = KEYS.putIfAbsent(made, made);
             if (held == null) {
                 held = made;
@@ -186,6 +198,7 @@ public final class InstanceBatcher {
                             && section == other.section
                             && binding == other.binding
                             && paletteTexels == other.paletteTexels
+                            && mirrored == other.mirrored
                             && material.equals(other.material);
         }
 
@@ -443,7 +456,7 @@ public final class InstanceBatcher {
         int paletteTexels = binding == MeshRenderData.Binding.SKINNED
                 ? palette.size() * 3
                 : binding == MeshRenderData.Binding.DEFORMED ? 1 : 0;
-        GroupKey key = GroupKey.of(mesh, section, material, binding, paletteTexels);
+        GroupKey key = GroupKey.of(mesh, section, material, binding, paletteTexels, Winding.mirrored(modelMatrix));
         Group group = key.openedIn == flushes ? key.group : open(key, material, paletteTexels);
         float r = material.r();
         float g = material.g();
@@ -989,7 +1002,9 @@ public final class InstanceBatcher {
             borrowed = StorageBindings.at(POOL_BINDING);
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
+        Winding.begin(key.mirrored);
         mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+        Winding.end(key.mirrored);
         if (fromPool) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);
         }

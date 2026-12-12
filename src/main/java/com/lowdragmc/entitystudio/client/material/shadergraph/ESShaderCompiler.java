@@ -228,11 +228,58 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         if (isAnyPreview()) {
             return super.objectSpaceNormal();
         }
-        return varyingInput(
+        return asSeen(varyingInput(
                 "es_objectNormal",
                 GlslType.VEC3,
                 () -> new ShaderExpr(VERTEX_DATA + ".ObjectNormal", GlslType.VEC3),
-                new ShaderExpr("vec3(0.0, 1.0, 0.0)", GlslType.VEC3));
+                new ShaderExpr("vec3(0.0, 1.0, 0.0)", GlslType.VEC3)));
+    }
+
+    @Override
+    protected ShaderExpr objectNormal() {
+        return isAnyPreview() ? super.objectNormal() : asSeen(super.objectNormal());
+    }
+
+    /** The world normal an unconnected normal port reads (a Fresnel's), as seen: see {@link #asSeen}. */
+    @Override
+    protected ShaderExpr meshNormal() {
+        return isAnyPreview() ? super.meshNormal() : asSeen(super.meshNormal());
+    }
+
+    /** The vertex colour lit as the side seen: a back face's is lit in the vertex stage too, the normal turned round. */
+    @Override
+    protected ShaderExpr litVertexColor() {
+        ShaderExpr front = super.litVertexColor();
+        if (isAnyPreview() || !isFragmentStage()) {
+            return front;
+        }
+        ShaderExpr back = varyingInput(
+                "es_vertexColorBack",
+                GlslType.VEC4,
+                () -> {
+                    addInclude("minecraft:light.glsl");
+                    useBuiltinUniform("Light0_Direction", GlslType.VEC3);
+                    useBuiltinUniform("Light1_Direction", GlslType.VEC3);
+                    ShaderExpr color = attribute(
+                            KGVertexElements.COLOR, GlslType.VEC4, new ShaderExpr("vec4(1.0)", GlslType.VEC4));
+                    return new ShaderExpr(
+                            "minecraft_mix_light(Light0_Direction, Light1_Direction, -("
+                                    + modelNormal().code() + "), " + color.code() + ")",
+                            GlslType.VEC4);
+                },
+                new ShaderExpr("vec4(1.0)", GlslType.VEC4));
+        return new ShaderExpr("(gl_FrontFacing ? " + front.code() + " : " + back.code() + ")", GlslType.VEC4);
+    }
+
+    /**
+     * A normal the fragment stage reads, turned round on a back face: a two-sided material's back is lit as the side
+     * seen (doc 37 §10). Not in the vertex stage, where it moves vertices out along the surface whichever side shows.
+     */
+    private ShaderExpr asSeen(ShaderExpr normal) {
+        if (!isFragmentStage()) {
+            return normal;
+        }
+        return new ShaderExpr("(gl_FrontFacing ? " + normal.code() + " : -(" + normal.code() + "))", GlslType.VEC3);
     }
 
     @Override

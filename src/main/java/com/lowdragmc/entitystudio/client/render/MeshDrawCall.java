@@ -170,7 +170,10 @@ public final class MeshDrawCall {
             borrowed = StorageBindings.at(POOL_BINDING);
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
+        boolean mirrored = Winding.mirrored(pose.pose());
+        Winding.begin(mirrored);
         mesh.draw(section, binding, 1, sortedIndices);
+        Winding.end(mirrored);
         if (fromPool) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);
         }

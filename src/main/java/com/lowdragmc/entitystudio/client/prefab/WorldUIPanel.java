@@ -159,8 +159,10 @@ public final class WorldUIPanel implements WorldUIGeometry.Sink {
     }
 
     /**
-     * One section of {@code quads} quads, two triangles each in the order the geometry wound them, so the front is the
-     * front the built-in drawing has, and each corner's normal towards the viewer.
+     * One section of {@code quads} quads, two triangles each, and each corner's normal towards the viewer. Wound the
+     * other way round from the geometry's order: that one is the front only once the canvas's downward y has mirrored
+     * it, while a mesh's winding is its front in its own space, the draw turning it round where its transform mirrors
+     * ({@code Winding}). The front is the front the built-in drawing has.
      */
     static Mesh build(float[] corners, int quads) {
         Vector3f[] faces = new Vector3f[quads];
@@ -213,11 +215,11 @@ public final class WorldUIPanel implements WorldUIGeometry.Sink {
         for (int q = 0; q < quads; q++) {
             int base = q * 4;
             indices[q * 6] = base;
-            indices[q * 6 + 1] = base + 1;
-            indices[q * 6 + 2] = base + 2;
+            indices[q * 6 + 1] = base + 2;
+            indices[q * 6 + 2] = base + 1;
             indices[q * 6 + 3] = base;
-            indices[q * 6 + 4] = base + 2;
-            indices[q * 6 + 5] = base + 3;
+            indices[q * 6 + 4] = base + 3;
+            indices[q * 6 + 5] = base + 2;
         }
         SubMesh section = new SubMesh(0, positions, normals, uvs, null, null, null, indices);
         return new Mesh("world_ui_panel", new String[0], new Matrix4f[0], new SubMesh[] {section});

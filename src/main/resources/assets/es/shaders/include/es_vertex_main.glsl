@@ -19,6 +19,8 @@ uniform vec3 Light1_Direction;
 
 out float vertexDistance;
 out vec4 vertexColor;
+// the same lit as the back of the surface, what a two-sided pass's back faces are drawn with (doc 37 §10)
+out vec4 vertexColorBack;
 // the same colour unlit — what an unlit shader draws with (doc 48 §5.3)
 out vec4 vertexTint;
 out vec4 materialTint;
@@ -35,6 +37,7 @@ void main() {
     vertexTint = vertex.Color;
     materialTint = vertex.Tint;
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, vertex.Normal, vertexTint);
+    vertexColorBack = minecraft_mix_light(Light0_Direction, Light1_Direction, -vertex.Normal, vertexTint);
     lightMapColor = texelFetch(Sampler2, vertex.LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, vertex.OverlayCoord, 0);
     texCoord0 = vertex.UV0;

@@ -21,6 +21,7 @@ uniform float AlphaCutoff;
 
 in float vertexDistance;
 in vec4 vertexColor;
+in vec4 vertexColorBack;
 in vec4 lightMapColor;
 in vec4 overlayColor;
 in vec2 texCoord0;
@@ -34,7 +35,7 @@ void main() {
     if (color.a < AlphaCutoff) {
         discard;
     }
-    color *= vertexColor * ColorModulator;
+    color *= (gl_FrontFacing ? vertexColor : vertexColorBack) * ColorModulator;
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;
     // unlit by the world: a glow is as bright in a cave as at noon

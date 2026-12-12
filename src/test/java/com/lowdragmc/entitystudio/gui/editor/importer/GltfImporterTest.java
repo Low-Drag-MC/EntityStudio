@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import java.awt.image.BufferedImage;
@@ -530,6 +531,39 @@ class GltfImporterTest {
         assertEquals(1, result.meshes().size());
         assertFalse(result.meshes().get(0).isSkinned());
         assertTrue(result.issues().stream().anyMatch(issue -> issue.code().equals("no_skin")));
+    }
+
+    /**
+     * A node scaled by -1 (Blender's mirror) is baked into the vertices, and its faces are turned back round with it:
+     * left as wound, every face would show its back where it faces out, culled one-sided and lit from behind two-sided.
+     */
+    @Test
+    void aMirroredNodesFacesStillFaceOutwards() throws IOException {
+        for (String scale : new String[] {"[1, 1, 1]", "[-1, 1, 1]", "[-1, -1, 1]"}) {
+            Path file = writeTestGltf(json -> mustReplace(
+                    mustReplace(
+                            mustReplace(json, SKIN, ""),
+                            SKINNED_NODE,
+                            "{\"name\": \"MeshNode\", \"mesh\": 0, \"scale\": " + scale + "}"),
+                    "\"channels\": [{\"sampler\": 0, \"target\": {\"node\": 1, \"path\": \"rotation\"}}]",
+                    "\"channels\": []"));
+            ImportResult result =
+                    new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
+
+            assertTrue(result.success(), "issues: " + result.issues());
+            SubMesh triangle = result.meshes().get(0).submesh(0);
+            float[] p = triangle.positions();
+            int[] at = triangle.indices();
+            Vector3f a = new Vector3f(p[at[0] * 3], p[at[0] * 3 + 1], p[at[0] * 3 + 2]);
+            Vector3f ab = new Vector3f(p[at[1] * 3], p[at[1] * 3 + 1], p[at[1] * 3 + 2]).sub(a);
+            Vector3f ac = new Vector3f(p[at[2] * 3], p[at[2] * 3 + 1], p[at[2] * 3 + 2]).sub(a);
+            Vector3f wound = ab.cross(ac);
+            float[] n = triangle.normals();
+            assertTrue(
+                    wound.dot(n[0], n[1], n[2]) > 0f,
+                    "scale " + scale + ": wound towards " + wound + ", the normal is " + n[0] + ", " + n[1] + ", "
+                            + n[2]);
+        }
     }
 
     /**

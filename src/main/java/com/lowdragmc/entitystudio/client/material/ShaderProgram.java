@@ -18,6 +18,7 @@ import org.jetbrains.annotations.Nullable;
  * <pre>
  * in float vertexDistance;   // for the fog helpers
  * in vec4  vertexColor;      // vertex colour × tint, lit the way vanilla lights an entity
+ * in vec4  vertexColorBack;  // the same lit as the back of the surface: for a back face, gl_FrontFacing false
  * in vec4  vertexTint;       // vertex colour × tint, unlit
  * in vec4  materialTint;     // the tint alone, without the mesh's vertex colour
  * in vec4  lightMapColor;    // the lightmap at this subject's light level

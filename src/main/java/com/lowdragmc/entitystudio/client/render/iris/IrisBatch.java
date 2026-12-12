@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.render.StorageBindings;
+import com.lowdragmc.entitystudio.client.render.Winding;
 import com.lowdragmc.entitystudio.client.render.deform.ComputeProgram;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.platform.GlStateManager;
+import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -163,8 +165,9 @@ public final class IrisBatch {
     }
 
     /**
-     * What may share a draw: one program, one material as it batches, one tint, item and entity. Any mesh and section,
-     * as every pooled mesh's indices are in one buffer ({@link IrisPosedPool#indexBuffer}).
+     * What may share a draw: one program, one material as it batches, one tint, item and entity, and which winding is
+     * the front ({@link Winding}). Any mesh and section, as every pooled mesh's indices are in one buffer
+     * ({@link IrisPosedPool#indexBuffer}).
      */
     private record GroupKey(
             ShaderInstance shader,
@@ -175,7 +178,8 @@ public final class IrisBatch {
             float a,
             @Nullable ResourceLocation item,
             int entityId,
-            int order) {}
+            int order,
+            boolean mirrored) {}
 
     private record Entry(Subject subject, MeshSection section, DrawMaterial material, ShaderInstance shader) {}
 
@@ -364,6 +368,7 @@ public final class IrisBatch {
         } else if (!subject.given.equals(pose.pose()) || subject.mesh != data) {
             return false; // the same renderer drawn twice in one pass, somewhere else: one stretch cannot hold both
         }
+        boolean mirrored = Winding.mirrored(pose.pose());
         int place = -1;
         int order = 0;
         for (int p = 0; p < passes.size(); p++) {
@@ -387,7 +392,8 @@ public final class IrisBatch {
                     material.a(),
                     material.packItem(),
                     subject.entityId,
-                    order);
+                    order,
+                    mirrored);
             pass.groups
                     .computeIfAbsent(key, k -> new ArrayList<>())
                     .add(new Entry(subject, section, material, shaders[p]));
@@ -695,11 +701,20 @@ public final class IrisBatch {
                     GL20.glDisableVertexAttribArray(locations.uv2);
                     IrisMeshData.constant(locations.uv2, 240, 240, 0);
                 }
+                boolean mirrored = group.getKey().mirrored();
+                Winding.begin(mirrored);
+                Uniform turned = PackBackFaces.back(material, shader, pass.shadow, false, mirrored);
                 multiDraw(entries);
+                RenderPaths.countDrawCall();
+                if (turned != null) {
+                    PackBackFaces.front(turned, mirrored);
+                    multiDraw(entries);
+                    RenderPaths.countDrawCall();
+                }
+                Winding.end(mirrored);
                 if (overrideLight) {
                     GL20.glEnableVertexAttribArray(locations.uv2);
                 }
-                RenderPaths.countDrawCall();
                 IrisDrawCall.countBatchedDraws(pass.shadow, glint, material.isPackGlow(), entries.size());
             }
             GlStateManager._glBindVertexArray(0);

@@ -14,14 +14,26 @@ class WorldUIPanelTest {
 
     private static final WorldUIGeometry.Canvas CANVAS = new WorldUIGeometry.Canvas(-2f, 2f, -0.5f, 0.5f);
 
+    /**
+     * Wound to face its normal in its own space, the canvas's: the draw's y flip mirrors it, and a mirrored draw takes
+     * the other winding for its front, so the built-in quad's front is still the front.
+     */
     @Test
-    void aPlaneFacesTheViewerWoundAsTheBuiltInQuad() {
+    void aPlaneFacesTheViewerWoundToFaceItsNormal() {
         SubMesh panel = build(new WorldUIGeometry.Plane());
 
         for (int vertex = 0; vertex < 4; vertex++) {
             assertNormal(panel, vertex, 0f, 0f, 1f);
         }
-        assertArrayEquals(new int[] {0, 1, 2, 0, 2, 3}, panel.indices());
+        assertArrayEquals(new int[] {0, 2, 1, 0, 3, 2}, panel.indices());
+        float[] p = panel.positions();
+        int[] indices = panel.indices();
+        for (int i = 0; i < indices.length; i += 3) {
+            int a = indices[i] * 3, b = indices[i + 1] * 3, c = indices[i + 2] * 3;
+            float abx = p[b] - p[a], aby = p[b + 1] - p[a + 1];
+            float acx = p[c] - p[a], acy = p[c + 1] - p[a + 1];
+            assertEquals(1f, Math.signum(abx * acy - aby * acx), "triangle " + i / 3 + " is wound towards +z");
+        }
         assertArrayEquals(new float[] {0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f}, panel.uv0());
     }
 
