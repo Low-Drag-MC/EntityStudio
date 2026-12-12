@@ -114,6 +114,9 @@ public class ESObjectInspector implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ownRows.clear();
         componentRows.clear();
+        if (session != null && session.selection().size() > 1 && session.selected() == object) {
+            father.addConfigurators(multipleSelectedNote(session.selection().size()));
+        }
         if (session != null && PrefabUtility.isOutermostInstanceRoot(object)) {
             father.addConfigurators(createPrefabHeader());
         }
@@ -181,6 +184,7 @@ public class ESObjectInspector implements IConfigurable {
                 String key = transformKeyOf(row);
                 if (key != null) {
                     ownRows.put(row, List.of(key));
+                    nameStepsAfter(row, row.getLabel());
                 }
             }
         }
@@ -222,7 +226,38 @@ public class ESObjectInspector implements IConfigurable {
         remember();
     }
 
+    /**
+     * Over the rows while several objects are selected: they edit only the active one, the last selected, which is
+     * what Unreal does without saying so; Remove, Duplicate and the gizmo take them all.
+     */
+    private Configurator multipleSelectedNote(int count) {
+        var note = new Configurator();
+        note.setLabel(Component.translatable("es.inspector.multiple_selected", count, object.name()));
+        // a row's label is one line by default
+        note.label.textStyle(style -> style.textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
+                .textColor(ColorPattern.YELLOW.color));
+        note.label.layout(layout -> layout.heightAuto().flex(1));
+        note.inlineContainer.setDisplay(false);
+        note.setId("es_multiple_selected_note");
+        return note;
+    }
+
     // ---- nested prefab overrides (doc 42 §6.2) ----
+
+    /**
+     * Has the boxes inside {@code element} report their edits under {@code name}: a transform row's x, y and z are
+     * rows of their own, so a History step was called "x" rather than which of the three rows it changed.
+     */
+    private static void nameStepsAfter(UIElement element, Component name) {
+        for (UIElement child : element.getChildren()) {
+            if (child instanceof Configurator configurator) {
+                configurator.setNotifyName(name);
+            }
+            nameStepsAfter(child, name);
+        }
+    }
 
     /** Transform field → own-property key. */
     private static final Map<String, String> TRANSFORM_KEYS =
@@ -603,23 +638,34 @@ public class ESObjectInspector implements IConfigurable {
             ObjectState before = was.changedFrom(now);
             ObjectState after = now.changedFrom(was);
             known = now;
+            if (before.sameAs(after)) {
+                // a row that reported a change and made none: a step that undoes nothing
+                return new NoHandle();
+            }
             Runnable[] onExecute = {null};
             Runnable[] onUndo = {null};
             stack.pushHistory(
                     name,
                     EditAction.of(
                             () -> {
-                                after.restore(object);
+                                boolean read = after.restore(object);
                                 remember();
                                 if (onExecute[0] != null) {
                                     onExecute[0].run();
                                 }
+                                if (read) {
+                                    // the rows were built from the data before: a mesh's slots, a switch's state
+                                    InspectorRefresh.request();
+                                }
                             },
                             () -> {
-                                before.restore(object);
+                                boolean read = before.restore(object);
                                 remember();
                                 if (onUndo[0] != null) {
                                     onUndo[0].run();
+                                }
+                                if (read) {
+                                    InspectorRefresh.request();
                                 }
                             }),
                     source,
@@ -802,7 +848,11 @@ public class ESObjectInspector implements IConfigurable {
         group.lineContainer.addChildAt(icon, 1);
 
         var toggle = new Toggle().setOn(component.isEnabled(), false).setText("");
-        toggle.setOnToggleChanged(component::setEnabled);
+        // reported as a change of the group, as a row's edit is, so it is one History step under the component's name
+        toggle.setOnToggleChanged(on -> {
+            component.setEnabled(on);
+            group.notifyChanges();
+        });
         // both keys: the switch has no label of its own, so the tooltip names it before explaining it
         toggle.style(style -> style.appendTooltipsString("es.component.enabled", "es.component.enabled.tips"));
         // addressable, so a UI test presses the actual switch rather than calling setEnabled
@@ -1129,15 +1179,18 @@ public class ESObjectInspector implements IConfigurable {
      * The snapshot is taken at the removal, not at the click, so a component edited and then removed comes back with
      * those edits; and it is the whole envelope, id included, so references and nested prefab records still find
      * the component after undo / redo.
+     *
+     * <p>So each step finds its component by that id when it runs ({@link #live}), never by the instance it saw: a
+     * later step undone in between has put a fresh instance there.
      */
     private void addComponent(AddComponentLibrary.Pick pick) {
         ESComponentType type = pick.type();
-        ESComponent[] live = {null};
+        UUID[] live = {null};
         CompoundTag[] envelope = {null};
         // The companions missing at the click, so undo takes back exactly what the click added; recomputing them
         // on redo would drop one the author had since deleted.
         List<String> companions = missingCompanions(type);
-        List<ESComponent> brought = new ArrayList<>(companions.size());
+        List<UUID> brought = new ArrayList<>(companions.size());
         List<CompoundTag> broughtEnvelopes = new ArrayList<>(companions.size());
         pushEdit(
                 "es.inspector.history.add",
@@ -1152,14 +1205,14 @@ public class ESObjectInspector implements IConfigurable {
                                 return;
                             }
                             object.addComponent(created);
-                            live[0] = created.owner() == object ? created : null;
+                            live[0] = created.owner() == object ? created.id() : null;
                             brought.clear();
                             if (envelope[0] != null) {
                                 for (CompoundTag companionEnvelope : broughtEnvelopes) {
                                     ESComponent companion = ESObject.readComponent(companionEnvelope, object.uuid(), 0);
                                     object.addComponent(companion);
                                     if (companion.owner() == object) {
-                                        brought.add(companion);
+                                        brought.add(companion.id());
                                     }
                                 }
                             } else {
@@ -1175,7 +1228,7 @@ public class ESObjectInspector implements IConfigurable {
                                     }
                                     object.addComponent(companion);
                                     if (companion.owner() == object) {
-                                        brought.add(companion);
+                                        brought.add(companion.id());
                                     }
                                 }
                             }
@@ -1184,18 +1237,28 @@ public class ESObjectInspector implements IConfigurable {
                         () -> {
                             // companions first, so the thing that asked for them is still there while they go
                             broughtEnvelopes.clear();
-                            for (ESComponent companion : brought) {
-                                broughtEnvelopes.add(ESObject.writeComponent(companion));
-                                object.removeComponent(companion);
+                            for (UUID companionId : brought) {
+                                ESComponent companion = live(companionId);
+                                if (companion != null) {
+                                    broughtEnvelopes.add(ESObject.writeComponent(companion));
+                                    object.removeComponent(companion);
+                                }
                             }
                             brought.clear();
-                            if (live[0] != null) {
-                                envelope[0] = ESObject.writeComponent(live[0]);
-                                object.removeComponent(live[0]);
-                                live[0] = null;
+                            ESComponent added = live(live[0]);
+                            if (added != null) {
+                                envelope[0] = ESObject.writeComponent(added);
+                                object.removeComponent(added);
                             }
+                            live[0] = null;
                             InspectorRefresh.request();
                         }));
+    }
+
+    /** The component with {@code id} on the object now, or null: see {@link #addComponent}. */
+    @Nullable
+    private ESComponent live(@Nullable UUID id) {
+        return id == null ? null : object.componentById(id);
     }
 
     /**
@@ -1219,46 +1282,54 @@ public class ESObjectInspector implements IConfigurable {
 
     private void removeComponent(ESComponent component) {
         int index = object.components().indexOf(component);
-        ESComponent[] live = {component};
+        UUID id = component.id();
         // the envelope, id included: see addComponent
         CompoundTag[] envelope = {ESObject.writeComponent(component)};
         pushEdit(
                 "es.inspector.history.remove",
                 EditAction.of(
                         () -> {
-                            if (live[0] != null) {
-                                envelope[0] = ESObject.writeComponent(live[0]);
-                                object.removeComponent(live[0]);
-                                live[0] = null;
+                            ESComponent removed = live(id);
+                            if (removed != null) {
+                                envelope[0] = ESObject.writeComponent(removed);
+                                object.removeComponent(removed);
                                 InspectorRefresh.request();
                             }
                         },
                         () -> {
+                            if (live(id) != null) {
+                                return;
+                            }
                             ESComponent restored = ESObject.readComponent(envelope[0], object.uuid(), 0);
                             object.addComponent(restored);
                             object.setComponentIndex(restored, index);
-                            live[0] = restored.owner() == object ? restored : null;
                             InspectorRefresh.request();
                         }));
     }
 
     /**
-     * Moves a component one place. Unlike add and remove this keeps the instance, so the action can
-     * name it — {@code setComponentIndex} answers false for one that is no longer on the object,
-     * which is what an undo reached after the component was removed by a later edit should do.
+     * Moves a component one place, found by id when the step runs (see {@link #addComponent}); a step reached after a
+     * later edit removed the component does nothing, as {@code setComponentIndex} answers for one not on the object.
      */
     private void moveComponent(ESComponent component, int delta) {
         int from = object.components().indexOf(component);
         int to = from + delta;
+        UUID id = component.id();
         pushEdit(
                 "es.inspector.history.move",
                 EditAction.of(
                         () -> {
-                            object.setComponentIndex(component, to);
+                            ESComponent moved = live(id);
+                            if (moved != null) {
+                                object.setComponentIndex(moved, to);
+                            }
                             InspectorRefresh.request();
                         },
                         () -> {
-                            object.setComponentIndex(component, from);
+                            ESComponent moved = live(id);
+                            if (moved != null) {
+                                object.setComponentIndex(moved, from);
+                            }
                             InspectorRefresh.request();
                         }));
     }

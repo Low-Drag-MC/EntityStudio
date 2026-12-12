@@ -19,19 +19,20 @@ import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * Keeps an LDLib2 scene graph mirroring a prefab tree (doc 17 §3'.4).
@@ -61,10 +62,13 @@ public class PrefabSceneAdapter {
     /**
      * What the Hierarchy has selected, so a gizmo can draw itself differently when it is the one being edited. Held
      * here rather than read from {@code ESEditor}: this is per document, and a gizmo is a stateless singleton shared
-     * by every open one.
+     * by every open one. {@link #selected} is the active one, the last selected.
      */
     @Nullable
     private ESObject selected;
+
+    private List<ESObject> selection = List.of();
+    private final Set<ESObject> selectedSet = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** The tree's root, or null when nothing is open. Derived — never a second field to keep in step. */
     @Nullable
@@ -89,8 +93,8 @@ public class PrefabSceneAdapter {
         pendingFallback = null;
         picked = false;
         pickedObject = null;
-        if (newTree == null && selection != null) {
-            selection.close();
+        if (newTree == null && viewportSelection != null) {
+            viewportSelection.close();
         }
         // clear everything, as Photon's clearScene does: targeted removal missed objects registered through side
         // paths, leaving the old model rendering into the next project
@@ -113,6 +117,27 @@ public class PrefabSceneAdapter {
         syncStructure();
     }
 
+    /** What a click in the viewport asks for. */
+    public enum Click {
+        /** A left click: select what is under it, or nothing. */
+        SELECT,
+        /** A left click with Ctrl: add what is under it to the selection, or take it out. */
+        TOGGLE,
+        /** A right click that did not turn the camera: the menu of what is under it, or of the viewport. */
+        MENU
+    }
+
+    /** Where a click in this viewport sends what it picked. */
+    @FunctionalInterface
+    public interface PickHandler {
+        /**
+         * @param object what is drawn under the click, or null for nothing
+         * @param x      where the click was, in the UI's coordinates: where a menu opens
+         * @param y      as {@code x}
+         */
+        void picked(@Nullable ESObject object, Click click, float x, float y);
+    }
+
     /**
      * Where a click in this viewport sends what it picked: an object, or null for a click on nothing. Null here is the
      * ordinary case: the preview panels build an adapter of their own and have no Hierarchy or Inspector to select
@@ -120,29 +145,37 @@ public class PrefabSceneAdapter {
      * object into the prefab editor's panel, an object from a tree it does not own.
      */
     @Nullable
-    private Consumer<@Nullable ESObject> onPick;
+    private PickHandler onPick;
 
     /** What picking and the outline draw with; there only while somebody owns a selection. */
     @Nullable
-    private ViewportSelection selection;
+    private ViewportSelection viewportSelection;
 
-    public void setOnPick(@Nullable Consumer<@Nullable ESObject> onPick) {
+    public void setOnPick(@Nullable PickHandler onPick) {
         this.onPick = onPick;
-        if (onPick != null && selection == null) {
-            selection = new ViewportSelection();
-        } else if (onPick == null && selection != null) {
-            selection.close();
-            selection = null;
+        if (onPick != null && viewportSelection == null) {
+            viewportSelection = new ViewportSelection();
+        } else if (onPick == null && viewportSelection != null) {
+            viewportSelection.close();
+            viewportSelection = null;
         }
     }
 
-    /** Told by the editor when the Hierarchy selection moves. */
+    /** Told by the editor when the Hierarchy selection moves: one object, or none. */
     public void setSelected(@Nullable ESObject object) {
-        this.selected = object;
+        setSelection(object == null ? List.of() : List.of(object));
+    }
+
+    /** Told by the editor when the Hierarchy selection moves; the last is the active one. */
+    public void setSelection(List<ESObject> objects) {
+        selection = List.copyOf(objects);
+        selectedSet.clear();
+        selectedSet.addAll(selection);
+        selected = selection.isEmpty() ? null : selection.getLast();
     }
 
     boolean isSelected(ESObject object) {
-        return selected == object;
+        return selectedSet.contains(object);
     }
 
     /** Whether {@code object}'s gizmos are drawn, and so clicked, as the one being edited. */
@@ -155,14 +188,29 @@ public class PrefabSceneAdapter {
     /** A press that moves more than this many GUI pixels before it is let go turned the camera, and picks nothing. */
     private static final float CLICK_SLOP = 2f;
 
-    private boolean pressed;
+    /** The button held down on the scene for a click, or -1. */
+    private int pressedButton = -1;
+
     private boolean pressedOnTool;
     private float pressX;
     private float pressY;
 
+    /** For a right press: where the camera stood, so a release after flying it about opens no menu. */
+    @Nullable
+    private Vector3f pressEye;
+
+    @Nullable
+    private Vector3f pressLookAt;
+
     /** A click waiting for the next frame's pixels ({@link #pickIfAsked}). */
     @Nullable
     private Ray pendingPick;
+
+    /** What that click asked for, and where it was. */
+    private Click pendingClick = Click.SELECT;
+
+    private float pendingX;
+    private float pendingY;
 
     /** That frame's answer, waiting for the UI tick ({@link #deliverPick}). */
     private boolean picked;
@@ -175,15 +223,26 @@ public class PrefabSceneAdapter {
     private ESObject pendingFallback;
 
     private void onPress(UIEvent event) {
-        pressed = event.button == 0 && event.target == sceneEditor.scene && onPick != null;
-        if (!pressed) {
+        pressedButton = -1;
+        if ((event.button != 0 && event.button != 1) || event.target != sceneEditor.scene || onPick == null) {
             return;
         }
+        TransformGizmo tool = sceneEditor.getTransformGizmo();
+        if (event.button == 1) {
+            // the right button held flies the camera, and pressed during a gizmo drag it cancels the drag
+            if (tool.isDragging()) {
+                return;
+            }
+            var renderer = sceneEditor.scene.getRenderer();
+            pressEye = renderer == null ? null : new Vector3f(renderer.getEyePos());
+            pressLookAt = renderer == null ? null : new Vector3f(renderer.getLookAt());
+        }
+        pressedButton = event.button;
         pressX = event.x;
         pressY = event.y;
         // a handle of the transform gizmo takes the press itself and drags
-        TransformGizmo tool = sceneEditor.getTransformGizmo();
-        pressedOnTool = tool.isActive()
+        pressedOnTool = event.button == 0
+                && tool.isActive()
                 && sceneEditor
                         .getMouseRay()
                         .map(ray -> tool.pickHandle(ray) != null)
@@ -192,20 +251,35 @@ public class PrefabSceneAdapter {
 
     /**
      * Selects on the release, as Unreal and Unity do, and only for a press that did not move: a left drag anywhere,
-     * the model included, turns the camera, and a handle of the transform gizmo is a drag of its own.
+     * the model included, turns the camera, and a handle of the transform gizmo is a drag of its own. A right release
+     * opens the menu, as Unreal's does, unless the camera was flown with the button held.
      */
     private void onRelease(UIEvent event) {
-        if (event.button != 0 || !pressed) {
+        if (event.button != pressedButton) {
             return;
         }
-        pressed = false;
+        pressedButton = -1;
         if (pressedOnTool
                 || event.target != sceneEditor.scene
                 || Math.abs(event.x - pressX) > CLICK_SLOP
                 || Math.abs(event.y - pressY) > CLICK_SLOP) {
             return;
         }
-        sceneEditor.getMouseRay().ifPresent(this::click);
+        Click kind;
+        if (event.button == 1) {
+            var renderer = sceneEditor.scene.getRenderer();
+            if (renderer != null
+                    && (pressEye == null
+                            || pressLookAt == null
+                            || !pressEye.equals(renderer.getEyePos())
+                            || !pressLookAt.equals(renderer.getLookAt()))) {
+                return;
+            }
+            kind = Click.MENU;
+        } else {
+            kind = event.isCtrlDown() ? Click.TOGGLE : Click.SELECT;
+        }
+        sceneEditor.getMouseRay().ifPresent(ray -> click(ray, kind, event.x, event.y));
     }
 
     /**
@@ -213,7 +287,7 @@ public class PrefabSceneAdapter {
      * is drawn under the cursor, found the next frame ({@link #pickIfAsked}); then the selected object's own gizmo,
      * last because a collider's box round a sword in a hand would otherwise keep every click on the hand on the sword.
      */
-    void click(Ray ray) {
+    void click(Ray ray, Click kind, float x, float y) {
         if (onPick == null) {
             return;
         }
@@ -224,10 +298,13 @@ public class PrefabSceneAdapter {
         ESObject gizmo = gizmoUnder(ray, false);
         if (gizmo != null) {
             pendingFallback = null;
-            onPick.accept(gizmo);
+            onPick.picked(gizmo, kind, x, y);
             return;
         }
         pendingPick = ray;
+        pendingClick = kind;
+        pendingX = x;
+        pendingY = y;
         pendingFallback = gizmoUnder(ray, true);
     }
 
@@ -264,7 +341,7 @@ public class PrefabSceneAdapter {
         pendingPick = null;
         pendingFallback = null;
         if (ray == null
-                || selection == null
+                || viewportSelection == null
                 || tree == null
                 || !(buffers instanceof MultiBufferSource.BufferSource source)) {
             return;
@@ -280,7 +357,7 @@ public class PrefabSceneAdapter {
                 }
             }
         }
-        ESObject drawn = selection.pick(ray, roots, this::shows, source);
+        ESObject drawn = viewportSelection.pick(ray, roots, this::shows, source);
         pickedObject = drawn != null ? drawn : fallback;
         picked = true;
     }
@@ -298,19 +375,24 @@ public class PrefabSceneAdapter {
         pickedObject = null;
         // gone from the document since: nothing to select, and not a click on nothing either
         if (onPick != null && (object == null || shows(object))) {
-            onPick.accept(object);
+            onPick.picked(object, pendingClick, pendingX, pendingY);
         }
     }
 
-    /** The outline round the selected object's renderers, over the meshes and under every gizmo. */
+    /** The outline round the selected objects' renderers, over the meshes and under every gizmo. */
     void drawSelectionOutline(MultiBufferSource buffers) {
-        ESObject object = selected;
-        if (selection != null
-                && object != null
-                && shows(object)
-                && buffers instanceof MultiBufferSource.BufferSource source) {
-            selection.outline(object, source);
+        if (viewportSelection == null
+                || selection.isEmpty()
+                || !(buffers instanceof MultiBufferSource.BufferSource source)) {
+            return;
         }
+        List<ESObject> shown = new ArrayList<>(selection.size());
+        for (ESObject object : selection) {
+            if (shows(object)) {
+                shown.add(object);
+            }
+        }
+        viewportSelection.outline(shown, source);
     }
 
     /** What the Hierarchy has selected in this viewport's document, or null. */

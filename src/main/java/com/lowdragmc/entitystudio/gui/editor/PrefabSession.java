@@ -4,13 +4,16 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
+import com.lowdragmc.entitystudio.gui.editor.prefab.SelectionTransform;
+import com.lowdragmc.entitystudio.gui.editor.prefab.TransformSnapshot;
 import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
-import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportMenu;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -19,16 +22,20 @@ import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
 
 /**
  * A prefab open in an editor (doc 65 §10.2): its Hierarchy and Scene, the tree being edited, nested-prefab editing,
@@ -65,8 +72,15 @@ public final class PrefabSession {
         }
     };
 
+    /**
+     * What is selected, in the order it was: the last is the active object, as Unreal's last selected actor is — the one
+     * the Inspector shows and the transform gizmo stands on. Never holds an object that has left the document.
+     */
+    private final List<ESObject> selection = new ArrayList<>();
+
+    /** What the gizmo was given for the selection: the object's own transform, or a {@link SelectionTransform}. */
     @Nullable
-    private ESObject selected;
+    private ITransform gizmoTarget;
 
     /** Ticks on screen since the nested prefabs and the file were last checked. */
     private int sinceSourcesChecked;
@@ -80,16 +94,13 @@ public final class PrefabSession {
     private boolean askingReload;
     private boolean closed;
 
-    /** Snapshot captured when a transform gizmo drag starts, turned into one History step on release. */
-    @Nullable
-    private ESObject gizmoDragObject;
+    /** What a transform gizmo drag moves and where each was when it started, turned into one History step on release. */
+    private List<ESObject> gizmoDragObjects = List.of();
+
+    private List<TransformSnapshot> gizmoBefore = List.of();
 
     @Nullable
     private TransformGizmo.Mode gizmoDragMode;
-
-    private final Vector3f gizmoBeforePos = new Vector3f();
-    private final Quaternionf gizmoBeforeRot = new Quaternionf();
-    private final Vector3f gizmoBeforeScale = new Vector3f(1, 1, 1);
 
     PrefabSession(ESEditor editor, ESPrefabProject project) {
         this.editor = editor;
@@ -120,7 +131,7 @@ public final class PrefabSession {
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnPick(this::picked);
-        sceneView.setFocus(ViewportNavigation.subtree(() -> selected != null ? selected : tree.root()));
+        sceneView.setFocus(() -> PreviewCamera.framing(selection.isEmpty() ? List.of(tree.root()) : selectionRoots()));
         sceneView.adapter.setInspectorFocus(component ->
                 editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                         ? shown.focusOf(component)
@@ -160,7 +171,8 @@ public final class PrefabSession {
         TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
         gizmo.setOnDragStart(null);
         gizmo.setOnDragEnd(null);
-        gizmoDragObject = null;
+        gizmoDragObjects = List.of();
+        gizmoBefore = List.of();
         gizmoDragMode = null;
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
@@ -175,7 +187,8 @@ public final class PrefabSession {
         EditorVisibility.forget(root);
         ESObjectInspector.forgetFolds(root);
         prefabs.reset();
-        selected = null;
+        selection.clear();
+        gizmoTarget = null;
         diskTag = null;
     }
 
@@ -198,66 +211,168 @@ public final class PrefabSession {
     }
 
     /**
-     * What the Hierarchy, the Inspector and the transform gizmo are all on, or null. One field rather than each keeping
-     * its own, which is how two of them come to disagree.
+     * The active object — what the Inspector shows and the transform gizmo stands on — or null. The Hierarchy, the
+     * Inspector and the gizmo all read the one {@link #selection} rather than each keeping its own, which is how two of
+     * them come to disagree.
      */
     @Nullable
     public ESObject selected() {
-        return selected;
+        return selection.isEmpty() ? null : selection.getLast();
     }
 
-    /** Hierarchy selection: the Inspector shows the object (name, transform, components) and the gizmo takes it. */
+    /** Everything selected, in the order it was; the last is {@link #selected()}. */
+    public List<ESObject> selection() {
+        return Collections.unmodifiableList(selection);
+    }
+
+    /**
+     * The selected objects with no selected ancestor, in the Hierarchy's order: what a remove, a duplicate, a copy or a
+     * gizmo drag takes, since each carries what hangs under it.
+     */
+    public List<ESObject> selectionRoots() {
+        return roots(selection, tree.root());
+    }
+
+    /** Of {@code objects}, those with no ancestor among them, in the order {@code root}'s tree lists them. */
+    public static List<ESObject> roots(Collection<ESObject> objects, ESObject root) {
+        Set<ESObject> chosen = Collections.newSetFromMap(new IdentityHashMap<>());
+        chosen.addAll(objects);
+        List<ESObject> roots = new ArrayList<>();
+        root.forEachInSubtree(object -> {
+            if (!chosen.contains(object)) {
+                return;
+            }
+            for (ESObject above = object.parent(); above != null; above = above.parent()) {
+                if (chosen.contains(above)) {
+                    return;
+                }
+            }
+            roots.add(object);
+        });
+        return roots;
+    }
+
+    /** One object selected: the Inspector shows it (name, transform, components) and the gizmo takes it. */
     public void select(ESObject object) {
-        selected = object;
-        editor.documentHasTheInspector();
-        sceneView.adapter.setSelected(object);
-        var proxy = sceneView.adapter.proxyFor(object);
-        // the object's OWN transform, not the proxy's — ESTransform is an ITransform, so the gizmo
-        // drags the data directly and there is nothing to copy back
-        sceneView.sceneEditor.setTransformGizmoTarget(
-                proxy == null ? null : proxy.data().transform());
-        editor.inspectorView.inspect(new ESObjectInspector(object, proxy, this));
+        setSelection(List.of(object));
+    }
+
+    /**
+     * Selects {@code objects}, the last the active one. Objects not in the document are left out, and nothing left
+     * clears the selection.
+     */
+    public void setSelection(List<ESObject> objects) {
+        List<ESObject> kept = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            if (inDocument(object) && !kept.contains(object)) {
+                kept.add(object);
+            }
+        }
+        if (kept.isEmpty()) {
+            clearSelection();
+            return;
+        }
+        selection.clear();
+        selection.addAll(kept);
+        applySelection(true);
+    }
+
+    private boolean inDocument(ESObject object) {
+        ESObject root = tree.root();
+        return object == root || object.isDescendantOf(root);
+    }
+
+    /**
+     * Brings the Hierarchy's rows, the viewport's outline, the gizmo and the Inspector to {@link #selection}.
+     *
+     * @param inspect whether the Inspector is built again for the active object
+     */
+    private void applySelection(boolean inspect) {
+        hierarchyView.showSelected(selection);
+        sceneView.adapter.setSelection(selection);
+        aimGizmo();
+        ESObject active = selected();
+        if (active == null) {
+            ESObject root = tree.root();
+            if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                    && (shown.object() == root || shown.object().isDescendantOf(root))) {
+                editor.inspectorView.clear();
+            }
+        } else if (inspect) {
+            editor.documentHasTheInspector();
+            editor.inspectorView.inspect(new ESObjectInspector(active, sceneView.adapter.proxyFor(active), this));
+        }
+    }
+
+    /**
+     * Gives the gizmo what it moves for the selection: one object's own transform — ESTransform is an ITransform, so the
+     * gizmo drags the data directly and there is nothing to copy back — or, for several, a {@link SelectionTransform}
+     * on the active one. The one it has is kept while it still fits, since a new target ends a drag under way.
+     */
+    private void aimGizmo() {
+        ESObject active = selected();
+        ITransform aim;
+        if (active == null || sceneView.adapter.proxyFor(active) == null) {
+            aim = null;
+        } else if (selection.size() == 1) {
+            aim = active.transform();
+        } else {
+            aim = gizmoTarget instanceof SelectionTransform group && group.active() == active
+                    ? group
+                    : new SelectionTransform(active, this::selectionRoots);
+        }
+        gizmoTarget = aim;
+        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
+        // the tool the author chose stays for the next thing selected: losing its target sets it to none
+        TransformGizmo.Mode tool = gizmo.getMode();
+        sceneView.sceneEditor.setTransformGizmoTarget(aim);
+        gizmo.setMode(tool);
     }
 
     /**
      * A click in the Scene (Unreal's {@code SCSEditorViewportClient::ProcessClick}): what is drawn under it is selected
      * as a click on its Hierarchy row selects it, the row unfolded to and scrolled into view; a click on nothing clears
-     * the selection.
+     * the selection. With Ctrl it is added to the selection or taken out of it, as in the Hierarchy; a right click opens
+     * the menu of what is under it ({@link ViewportMenu}).
      */
-    private void picked(@Nullable ESObject object) {
-        if (object == null) {
-            clearSelection();
-        } else {
-            hierarchyView.select(object);
+    private void picked(@Nullable ESObject object, PrefabSceneAdapter.Click click, float x, float y) {
+        switch (click) {
+            case SELECT -> {
+                if (object == null) {
+                    clearSelection();
+                } else {
+                    hierarchyView.select(object);
+                }
+            }
+            case TOGGLE -> {
+                if (object != null) {
+                    List<ESObject> objects = new ArrayList<>(selection);
+                    if (!objects.remove(object)) {
+                        objects.add(object);
+                    }
+                    hierarchyView.select(objects);
+                }
+            }
+            case MENU -> ViewportMenu.open(this, object, x, y);
         }
     }
 
     /** Nothing selected: the Hierarchy's rows, the transform gizmo and the Inspector let go of this document's object. */
     public void clearSelection() {
         hierarchyView.clearSelection();
-        if (selected == null) {
+        if (selection.isEmpty()) {
             return;
         }
-        selected = null;
-        sceneView.adapter.setSelected(null);
-        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
-        // the tool the author chose stays for the next thing selected: losing its target sets it to none
-        TransformGizmo.Mode tool = gizmo.getMode();
-        sceneView.sceneEditor.setTransformGizmoTarget(null);
-        gizmo.setMode(tool);
-        ESObject root = tree.root();
-        if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                && (shown.object() == root || shown.object().isDescendantOf(root))) {
-            editor.inspectorView.clear();
-        }
+        selection.clear();
+        applySelection(false);
     }
 
     /** The selection shown in the Inspector again; false when nothing is selected. */
     boolean inspectSelected() {
-        if (selected == null) {
+        if (selection.isEmpty()) {
             return false;
         }
-        select(selected);
+        applySelection(true);
         return true;
     }
 
@@ -292,14 +407,21 @@ public final class PrefabSession {
         });
         // the old tree is only kept for an undo, which carries the toggles back the same way
         EditorVisibility.forget(old);
-        ESObject was = selected != null && (selected == old || selected.isDescendantOf(old)) ? selected : null;
+        List<ESObject> was = new ArrayList<>(selection);
         Set<UUID> unfolded = hierarchyView.unfoldedIds();
         sceneView.showPrefab(tree);
         hierarchyView.showPrefab(newRoot);
         hierarchyView.unfold(unfolded);
-        if (was != null) {
-            ESObject now = newRoot.findByUuid(was.uuid());
-            hierarchyView.select(now != null ? now : newRoot);
+        if (!was.isEmpty()) {
+            List<ESObject> now = new ArrayList<>(was.size());
+            for (ESObject object : was) {
+                ESObject found =
+                        object == old || object.isDescendantOf(old) ? newRoot.findByUuid(object.uuid()) : object;
+                if (found != null) {
+                    now.add(found);
+                }
+            }
+            hierarchyView.select(now.isEmpty() ? List.of(newRoot) : now);
         }
     }
 
@@ -314,6 +436,24 @@ public final class PrefabSession {
      * notice from. Once a second, checks nested prefabs saved elsewhere and this document's own file.
      */
     void tick() {
+        // an undo took a selected object out of the document (a duplicate undone, say): nothing may keep editing it
+        List<ESObject> gone = new ArrayList<>();
+        for (ESObject object : selection) {
+            if (!inDocument(object)) {
+                gone.add(object);
+            }
+        }
+        if (!gone.isEmpty()) {
+            selection.removeAll(gone);
+            // the Inspector lets go of it too: with nothing left selected it is otherwise only cleared of an object
+            // still in this document, since another document may have it
+            if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                    && gone.contains(shown.object())) {
+                editor.inspectorView.clear();
+            }
+            applySelection(true);
+        }
+        ESObject selected = selected();
         if (selected != null
                 && editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                 && shown.object() == selected
@@ -391,41 +531,51 @@ public final class PrefabSession {
     }
 
     private void onGizmoDragStart() {
-        if (closed || selected == null) {
-            gizmoDragObject = null;
-            gizmoDragMode = null;
-            return;
-        }
+        gizmoDragObjects = List.of();
+        gizmoBefore = List.of();
+        gizmoDragMode = null;
         TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
-        if (gizmo.getTargetTransform() != selected.transform()) {
-            gizmoDragObject = null;
-            gizmoDragMode = null;
+        if (closed || gizmoTarget == null || gizmo.getTargetTransform() != gizmoTarget) {
             return;
         }
-        gizmoDragObject = selected;
+        List<ESObject> objects;
+        if (gizmoTarget instanceof SelectionTransform group) {
+            objects = group.begin();
+        } else {
+            ESObject active = selected();
+            if (active == null) {
+                return;
+            }
+            objects = List.of(active);
+        }
+        gizmoDragObjects = objects;
+        gizmoBefore = snapshots(objects);
         gizmoDragMode = gizmo.getMode();
-        ESTransform t = selected.transform();
-        gizmoBeforePos.set(t.localPosition());
-        gizmoBeforeRot.set(t.localRotation());
-        gizmoBeforeScale.set(t.localScale());
     }
 
+    /**
+     * One History step for the drag, of every object it moved. A cancelled drag (right button, Esc) puts them back as
+     * they were to the bit: the gizmo's own undo goes through world space and left them a float off.
+     */
     private void onGizmoDragEnd(boolean cancelled) {
-        ESObject object = gizmoDragObject;
+        List<ESObject> objects = gizmoDragObjects;
+        List<TransformSnapshot> before = gizmoBefore;
         TransformGizmo.Mode mode = gizmoDragMode;
-        gizmoDragObject = null;
+        gizmoDragObjects = List.of();
+        gizmoBefore = List.of();
         gizmoDragMode = null;
-        if (cancelled || closed || object == null) {
+        if (gizmoTarget instanceof SelectionTransform group) {
+            group.end();
+        }
+        if (closed || objects.isEmpty()) {
             return;
         }
-        ESTransform t = object.transform();
-        Vector3f beforePos = new Vector3f(gizmoBeforePos);
-        Quaternionf beforeRot = new Quaternionf(gizmoBeforeRot);
-        Vector3f beforeScale = new Vector3f(gizmoBeforeScale);
-        Vector3f afterPos = new Vector3f(t.localPosition());
-        Quaternionf afterRot = new Quaternionf(t.localRotation());
-        Vector3f afterScale = new Vector3f(t.localScale());
-        if (beforePos.equals(afterPos) && beforeRot.equals(afterRot) && beforeScale.equals(afterScale)) {
+        if (cancelled) {
+            place(objects, before);
+            return;
+        }
+        List<TransformSnapshot> after = snapshots(objects);
+        if (after.equals(before)) {
             return;
         }
         String nameKey =
@@ -434,29 +584,33 @@ public final class PrefabSession {
                     case SCALE -> "transform.scale";
                     case TRANSLATE, NONE -> "transform.position";
                 };
-        Runnable applyAfter = () -> {
-            ESTransform target = object.transform();
-            target.localPosition(afterPos);
-            target.localRotation(afterRot);
-            target.localScale(afterScale);
-            onTransformEdited(object);
-        };
-        Runnable applyBefore = () -> {
-            ESTransform target = object.transform();
-            target.localPosition(beforePos);
-            target.localRotation(beforeRot);
-            target.localScale(beforeScale);
-            onTransformEdited(object);
-        };
         editor.historyView.pushHistory(
-                Component.translatable(nameKey), EditAction.of(applyAfter, applyBefore), null, false);
-        onTransformEdited(object);
+                Component.translatable(nameKey),
+                EditAction.of(() -> place(objects, after), () -> place(objects, before)),
+                null,
+                false);
+        onTransformEdited(objects);
     }
 
-    private void onTransformEdited(ESObject object) {
+    private static List<TransformSnapshot> snapshots(List<ESObject> objects) {
+        List<TransformSnapshot> snapshots = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            snapshots.add(TransformSnapshot.of(object.transform()));
+        }
+        return snapshots;
+    }
+
+    private void place(List<ESObject> objects, List<TransformSnapshot> transforms) {
+        for (int i = 0; i < objects.size(); i++) {
+            transforms.get(i).applyTo(objects.get(i).transform());
+        }
+        onTransformEdited(objects);
+    }
+
+    private void onTransformEdited(List<ESObject> objects) {
         prefabs.overridesChanged();
         if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
-                && shown.object() == object) {
+                && objects.contains(shown.object())) {
             shown.syncKnownState();
         }
     }

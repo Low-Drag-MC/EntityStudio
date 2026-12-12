@@ -29,13 +29,31 @@ record ObjectState(CompoundTag own, Map<UUID, CompoundTag> components) {
         return new ObjectState(own, changed);
     }
 
-    void restore(ESObject object) {
+    /** Whether the two states are the same: an edit that changed nothing, which is not a step of the History. */
+    boolean sameAs(ObjectState other) {
+        return own.equals(other.own) && components.equals(other.components);
+    }
+
+    /**
+     * Puts this state back on {@code object}.
+     *
+     * @return whether a component's data was read back: its rows may be other rows now (a mesh with more slots)
+     */
+    boolean restore(ESObject object) {
         object.applyOwnProperties(own);
+        boolean read = false;
         for (ESComponent component : object.components()) {
             CompoundTag data = components.get(component.id());
             if (data != null && !data.equals(component.serialize())) {
+                // the switch through its setter, which tells the component it went on or off: reading the data back
+                // only sets the field
+                if (data.contains("enabled")) {
+                    component.setEnabled(data.getBoolean("enabled"));
+                }
                 component.deserialize(data);
+                read = true;
             }
         }
+        return read;
     }
 }

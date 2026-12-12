@@ -20,6 +20,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -69,10 +70,19 @@ final class ViewportSelection implements AutoCloseable {
     private int sceneDepthHeight;
     private int sceneDepthFormat;
 
-    /** Draws the outline round {@code selected}'s own renderers over the viewport; none round an object without one. */
-    void outline(ESObject selected, MultiBufferSource.BufferSource buffers) {
+    /**
+     * Draws one outline round the selected objects' own renderers over the viewport, in one pass so two that touch read
+     * as one shape, as Unreal's does; none round an object without one.
+     */
+    void outline(Collection<ESObject> selected, MultiBufferSource.BufferSource buffers) {
         ShaderInstance shader = ESShaders.selectionOutline();
-        if (shader == null || !drawsAnything(selected)) {
+        List<ESObject> drawing = new ArrayList<>(selected.size());
+        for (ESObject object : selected) {
+            if (drawsAnything(object)) {
+                drawing.add(object);
+            }
+        }
+        if (shader == null || drawing.isEmpty()) {
             return;
         }
         buffers.endBatch();
@@ -89,7 +99,10 @@ final class ViewportSelection implements AutoCloseable {
             clear();
             DrawMaterial.writeDepthForMasks(true);
             try {
-                PrefabRenderWalk.renderOwn(selected, context(buffers));
+                PrefabRenderContext context = context(buffers);
+                for (ESObject object : drawing) {
+                    PrefabRenderWalk.renderOwn(object, context);
+                }
                 buffers.endBatch();
             } finally {
                 DrawMaterial.writeDepthForMasks(false);

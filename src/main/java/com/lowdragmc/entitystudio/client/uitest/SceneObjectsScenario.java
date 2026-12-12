@@ -375,8 +375,14 @@ public class SceneObjectsScenario implements UIScenario {
                             "the server's pig tagged a and b",
                             ctx -> serverPig() != null && serverPig().getTags().equals(Set.of("a", "b")))
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    // two Applies with clicks between are two edits, as two separate edits of one row are; a drag or
+                    // edits with no click between are one
                     .waitUntil(
-                            "untagged again: both applies one step, as changes to one object in a row are",
+                            "tagged a only: the second Apply a step of its own",
+                            ctx -> serverPig() != null && serverPig().getTags().equals(Set.of("a")))
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "untagged again",
                             ctx -> serverPig() != null && serverPig().getTags().isEmpty());
         });
 

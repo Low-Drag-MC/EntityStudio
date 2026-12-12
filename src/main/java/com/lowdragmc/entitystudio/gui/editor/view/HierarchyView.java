@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
+import com.lowdragmc.entitystudio.gui.editor.prefab.TransformSnapshot;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -40,6 +41,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -105,7 +107,10 @@ public class HierarchyView extends View {
         });
         addChildren(search, scroller);
         // rows are made again whenever the tree changes, and come shown
-        addEventListener(UIEvents.TICK, e -> applyFilter());
+        addEventListener(UIEvents.TICK, e -> {
+            applyFilter();
+            keepSelectionShown();
+        });
         // right-click anywhere (row or empty space) opens the context menu; capture phase so we
         // see it before the TreeList's own row handling.
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
@@ -203,11 +208,7 @@ public class HierarchyView extends View {
                             });
                     return container.addChildren(icon, label);
                 })
-                .setOnSelectedChanged(selected -> {
-                    if (selected.size() == 1) {
-                        session.select(selected.iterator().next().getKey());
-                    }
-                })
+                .setOnSelectedChanged(this::rowsSelected)
                 // a double-click renames, so it no longer unfolds: the arrow does that
                 .setDoubleClickToExpand(false)
                 .setOnDoubleClickNode(node -> {
@@ -498,6 +499,12 @@ public class HierarchyView extends View {
         for (var parent : affected) {
             snapshot.put(parent, new ArrayList<>(parent.childObjects()));
         }
+        // the moved objects' own TRS as it was, put back as it was: worked out again from where they stand in the
+        // world it came back a float off, and the Inspector showed 0.99999994 where the author had typed 1
+        var locals = new IdentityHashMap<ESObject, TransformSnapshot>();
+        for (var moved : moving) {
+            locals.put(moved, TransformSnapshot.of(moved.transform()));
+        }
         editor.historyView.pushHistory(
                 Component.translatable("es.hierarchy.move"),
                 EditAction.of(() -> applyReparent(moving, target, newParent, req.mode()), () -> {
@@ -511,6 +518,7 @@ public class HierarchyView extends View {
                             order.get(i).setSiblingIndex(i);
                         }
                     });
+                    locals.forEach((moved, local) -> local.applyTo(moved.transform()));
                 }));
     }
 
@@ -550,39 +558,142 @@ public class HierarchyView extends View {
         session.prefabs.instantiate(parent, skeleton, name);
     }
 
-    /** Expands down to, selects (notifying the session) and scrolls to the given object's row. */
+    /** Expands down to, selects (in the session) and scrolls to the given object's row. */
     public void select(ESObject object) {
-        var node = findNode(rootNode, object);
-        if (node != null) {
-            treeList.expandNodeAlongPath(node);
-            treeList.setSelected(List.of(node), true);
+        select(List.of(object));
+    }
+
+    /** Expands down to each, selects them in the session — the last the active one — and scrolls to the last's row. */
+    public void select(List<ESObject> objects) {
+        ESObjectTreeNode last = null;
+        for (ESObject object : objects) {
+            var node = findNode(rootNode, object);
+            if (node != null) {
+                treeList.expandNodeAlongPath(node);
+                last = node;
+            }
+        }
+        session.setSelection(objects);
+        if (last != null) {
             // a row the expansion just made is laid out a frame later; the delayed scroll waits for it
-            scroller.scrollToChildDelayed(treeList.getNodeUIs().get(node));
-        } else {
-            session.select(object);
+            scroller.scrollToChildDelayed(treeList.getNodeUIs().get(last));
         }
     }
 
     /** No row selected, the session not told: it is the one clearing. */
     public void clearSelection() {
         treeList.setSelected(List.of(), false);
+        rememberRows();
     }
 
+    /**
+     * Marks the session's selection on the rows, the session not told: it is the one choosing. A row folded away is
+     * still marked, so it shows selected when it is unfolded.
+     */
+    public void showSelected(List<ESObject> objects) {
+        List<ESObjectTreeNode> nodes = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            var node = findNode(rootNode, object);
+            if (node != null) {
+                nodes.add(node);
+            }
+        }
+        treeList.setSelected(nodes, false);
+        rememberRows();
+    }
+
+    /** The rows' selection as last seen, and which of those rows were on screen then: see {@link #rowsSelected}. */
+    private Set<ESObjectTreeNode> lastSelectedRows = Set.of();
+
+    private Set<ESObjectTreeNode> lastShownRows = Set.of();
+
+    private void rememberRows() {
+        lastSelectedRows = new HashSet<>(treeList.getSelected());
+        Set<ESObjectTreeNode> shown = new HashSet<>();
+        for (ESObjectTreeNode node : lastSelectedRows) {
+            if (treeList.getNodeUIs().containsKey(node)) {
+                shown.add(node);
+            }
+        }
+        lastShownRows = shown;
+    }
+
+    /**
+     * The rows' selection changed: the session follows, unless all that happened is that selected rows went away from
+     * the screen — a fold, a row made again after a move. The objects are still selected then, as in Unity, and marked
+     * again on the next tick ({@link #keepSelectionShown}); one taken out of the document leaves the selection by the
+     * session's own check. A click that drops a selected object whose row was already folded away does deselect it.
+     */
+    private void rowsSelected(Set<ESObjectTreeNode> rows) {
+        if (rows.size() < lastSelectedRows.size() && lastSelectedRows.containsAll(rows)) {
+            boolean onlyRowsGone = true;
+            for (ESObjectTreeNode node : lastSelectedRows) {
+                if (!rows.contains(node)
+                        && (!lastShownRows.contains(node)
+                                || treeList.getNodeUIs().containsKey(node))) {
+                    onlyRowsGone = false;
+                    break;
+                }
+            }
+            if (onlyRowsGone) {
+                rememberRows();
+                return;
+            }
+        }
+        List<ESObject> objects = new ArrayList<>(rows.size());
+        for (ESObjectTreeNode row : rows) {
+            objects.add(row.getKey());
+        }
+        if (objects.isEmpty()) {
+            session.clearSelection();
+        } else {
+            session.setSelection(objects);
+        }
+        rememberRows();
+    }
+
+    /** Marks the session's selection again where the rows dropped some of it: see {@link #rowsSelected}. */
+    private void keepSelectionShown() {
+        if (treeList.getSelected().size() != session.selection().size()) {
+            showSelected(session.selection());
+        } else if (!session.selection().isEmpty()) {
+            // a fold opened since: those rows are on screen now
+            rememberRows();
+        }
+    }
+
+    /** The row of {@code object} under {@code from}, made by walking down its parents: no search of the whole tree. */
     @Nullable
     private ESObjectTreeNode findNode(@Nullable ESObjectTreeNode from, ESObject object) {
         if (from == null) {
             return null;
         }
-        if (from.getKey() == object) {
-            return from;
-        }
-        for (var child : from.getChildren()) {
-            var found = findNode(child, object);
-            if (found != null) {
-                return found;
+        List<ESObject> path = new ArrayList<>();
+        for (ESObject at = object; at != null; at = at.parent()) {
+            path.add(at);
+            if (at == from.getKey()) {
+                break;
             }
         }
-        return null;
+        if (path.getLast() != from.getKey()) {
+            return null;
+        }
+        ESObjectTreeNode node = from;
+        for (int i = path.size() - 2; i >= 0; i--) {
+            ESObject next = path.get(i);
+            ESObjectTreeNode child = null;
+            for (ESObjectTreeNode candidate : node.getChildren()) {
+                if (candidate.getKey() == next) {
+                    child = candidate;
+                    break;
+                }
+            }
+            if (child == null) {
+                return null;
+            }
+            node = child;
+        }
+        return node;
     }
 
     // ------------------------------------------------------------------ commands
@@ -609,20 +720,29 @@ public class HierarchyView extends View {
     // The editor's keymap runs these too (ESEditor's hierarchy actions), so they work after a click on a row, which
     // leaves the focus on an ancestor the command events never reach this view from. Null when there is nothing to do.
 
+    /**
+     * What a remove, a duplicate or a copy takes: every selected object but the document's root, less those under
+     * another of them, which go along with it.
+     */
+    private List<ESObject> editable() {
+        if (root == null) {
+            return List.of();
+        }
+        List<ESObject> objects = new ArrayList<>(session.selection());
+        objects.removeIf(object -> object.parent() == null);
+        return PrefabSession.roots(objects, root);
+    }
+
     @Nullable
     public Runnable duplicateCommand() {
-        ESObject selected = session.selected();
-        return root == null || selected == null || selected.parent() == null
-                ? null
-                : () -> session.prefabs.duplicate(selected);
+        List<ESObject> objects = editable();
+        return objects.isEmpty() ? null : () -> session.prefabs.duplicate(objects);
     }
 
     @Nullable
     public Runnable copyCommand() {
-        ESObject selected = session.selected();
-        return root == null || selected == null || selected.parent() == null
-                ? null
-                : () -> session.prefabs.copy(selected);
+        List<ESObject> objects = editable();
+        return objects.isEmpty() ? null : () -> session.prefabs.copy(objects);
     }
 
     @Nullable
@@ -638,10 +758,8 @@ public class HierarchyView extends View {
 
     @Nullable
     public Runnable deleteCommand() {
-        ESObject selected = session.selected();
-        return root == null || selected == null || selected.parent() == null
-                ? null
-                : () -> session.prefabs.remove(selected);
+        List<ESObject> objects = editable();
+        return objects.isEmpty() ? null : () -> session.prefabs.remove(objects);
     }
 
     @Nullable
@@ -676,19 +794,27 @@ public class HierarchyView extends View {
 
     // ------------------------------------------------------------------ context menu
 
+    /**
+     * A right click on a row selects it first unless it is selected already, as in Unity, so the menu's Remove,
+     * Duplicate and Copy take what is selected; on empty space the menu is the root's and the selection stays.
+     */
     private void onMouseDown(UIEvent event) {
         if (event.button == 1 && root != null) {
             var hovered = treeList.getHoveredNode();
-            openNodeMenu(hovered != null ? hovered : rootNode, event);
+            if (hovered != null && !session.selection().contains(hovered.getKey())) {
+                select(hovered.getKey());
+            }
+            ESObject object = hovered != null ? hovered.getKey() : root;
+            editor.openMenu(event.x, event.y, objectMenu(object));
             event.stopPropagation();
         }
     }
 
-    private void openNodeMenu(@Nullable ESObjectTreeNode node, UIEvent event) {
-        if (node == null) {
-            return;
-        }
-        var object = node.getKey();
+    /**
+     * The menu of {@code object}, the Hierarchy's and the viewport's: adding, renaming and pasting are of {@code
+     * object}; removing, duplicating and copying are of the selection, which a right click on an object has made hold it.
+     */
+    public TreeBuilder.Menu objectMenu(ESObject object) {
         // no component menu here: components are added and removed in the Inspector, as in Unity (the header's
         // "..." menu, and the "Add Component" row). See ESObjectInspector
         NestedPrefabEditing nested = session.prefabs;
@@ -696,27 +822,34 @@ public class HierarchyView extends View {
         if (!isStandIn(object)) {
             menu.leaf(Icons.ADD_FILE, "es.hierarchy.add_child", () -> {
                 nested.addChild(object);
-                treeList.expandNodeAlongPath(node);
-                treeList.expandNode(node);
+                var node = findNode(rootNode, object);
+                if (node != null) {
+                    treeList.expandNodeAlongPath(node);
+                    treeList.expandNode(node);
+                }
             });
         }
         if (!isStandIn(object)) {
             menu.leaf(Icons.EDIT_FILE, "es.hierarchy.rename", () -> rename(object));
         }
-        if (object != root) {
+        List<ESObject> selected = editable();
+        if (object != root && !selected.isEmpty()) {
             // the TreeList's child sync drops the rows (and their selection) next tick
-            menu.leaf(Icons.REMOVE_FILE, "es.hierarchy.remove", () -> nested.remove(object));
-            menu.leaf(Icons.COPY, "es.hierarchy.duplicate", () -> nested.duplicate(object));
-            menu.leaf(Icons.COPY, "es.hierarchy.copy", () -> nested.copy(object));
+            menu.leaf(Icons.REMOVE_FILE, "es.hierarchy.remove", () -> nested.remove(selected));
+            menu.leaf(Icons.COPY, "es.hierarchy.duplicate", () -> nested.duplicate(selected));
+            menu.leaf(Icons.COPY, "es.hierarchy.copy", () -> nested.copy(selected));
         }
         if (NestedPrefabEditing.hasCopied() && !isStandIn(object)) {
             menu.leaf(Icons.PASTE, "es.hierarchy.paste", () -> {
                 nested.pasteInto(object);
-                treeList.expandNode(node);
+                var node = findNode(rootNode, object);
+                if (node != null) {
+                    treeList.expandNode(node);
+                }
             });
         }
         addPrefabMenu(menu, object);
-        editor.openMenu(event.x, event.y, menu);
+        return menu;
     }
 
     /** Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object. */

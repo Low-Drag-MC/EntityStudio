@@ -204,79 +204,162 @@ public final class NestedPrefabEditing {
 
     // ---- duplicate, copy, paste ----
 
-    /** The copied object as saved (nested prefabs as records); process-wide, so it pastes across documents. */
-    @Nullable
-    private static CompoundTag clipboard;
+    /**
+     * The copied objects as saved (nested prefabs as records), in the Hierarchy's order; process-wide, so they paste
+     * across documents.
+     */
+    private static List<CompoundTag> clipboard = List.of();
 
     public static boolean hasCopied() {
-        return clipboard != null;
+        return !clipboard.isEmpty();
     }
 
-    @Nullable
-    public ESObject duplicate(ESObject object) {
-        ESObject parent = object.parent();
-        if (parent == null || !inDocument(object)) {
-            return null;
-        }
-        ESObject copy = PrefabUtility.duplicate(object, library());
-        int index = object.siblingIndex() + 1;
-        push("es.hierarchy.history.duplicate", EditAction.of(() -> attach(copy, parent, index), () -> detach(copy)));
-        select(copy);
-        return copy;
-    }
-
-    public void copy(ESObject object) {
-        clipboard = new PrefabWriter().writeDetached(object);
-    }
-
-    /** Paste as Child, with fresh ids each time; refused when a nested prefab in it holds the document. */
-    @Nullable
-    public ESObject pasteInto(ESObject parent) {
+    /**
+     * Each object duplicated just after itself, as one step; the copies are selected, the last the copy of the last
+     * given. Objects under another of them are expected to be left out: they are copied with it.
+     */
+    public List<ESObject> duplicate(List<ESObject> objects) {
         PrefabUtility.Library library = library();
-        if (clipboard == null || !inDocument(parent)) {
-            return null;
+        List<ESObject> originals = new ArrayList<>(objects.size());
+        List<ESObject> parents = new ArrayList<>(objects.size());
+        List<ESObject> copies = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            ESObject parent = object.parent();
+            if (parent == null || !inDocument(object)) {
+                continue;
+            }
+            originals.add(object);
+            parents.add(parent);
+            copies.add(PrefabUtility.duplicate(object, library));
         }
-        // read back, then duplicated for fresh ids
-        ESObject copied = new PrefabBaker(library).read(clipboard.copy());
+        if (copies.isEmpty()) {
+            return List.of();
+        }
+        push(
+                "es.hierarchy.history.duplicate",
+                EditAction.of(
+                        () -> {
+                            // where the original is when the step runs: an earlier copy may have moved it down one
+                            for (int i = 0; i < copies.size(); i++) {
+                                attach(
+                                        copies.get(i),
+                                        parents.get(i),
+                                        originals.get(i).siblingIndex() + 1);
+                            }
+                        },
+                        () -> {
+                            for (int i = copies.size() - 1; i >= 0; i--) {
+                                detach(copies.get(i));
+                            }
+                        }));
+        select(copies);
+        return copies;
+    }
+
+    public void copy(List<ESObject> objects) {
+        List<CompoundTag> copied = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            copied.add(new PrefabWriter().writeDetached(object));
+        }
+        clipboard = List.copyOf(copied);
+    }
+
+    /**
+     * Paste as Child: what was copied, last under {@code parent}, with fresh ids each time, as one step; refused when a
+     * nested prefab in it holds the document. The pasted objects are selected.
+     */
+    public List<ESObject> pasteInto(ESObject parent) {
+        PrefabUtility.Library library = library();
+        if (clipboard.isEmpty() || !inDocument(parent)) {
+            return List.of();
+        }
         ResourceLocation document = session.id();
-        if (document != null) {
-            List<ResourceLocation> held = new ArrayList<>();
-            copied.forEachInSubtree(object -> {
-                PrefabLink link = object.prefabLink();
-                if (link != null && link.isRootOf(object)) {
-                    held.add(link.instance().prefab());
-                }
-            });
-            for (ResourceLocation prefab : held) {
-                if (PrefabUtility.wouldNest(document, prefab, library)) {
-                    tell(
-                            "es.prefab.nesting",
-                            Component.translatable("es.prefab.nesting.cyclic", prefab.toString(), document.toString()));
-                    return null;
+        List<ESObject> pasted = new ArrayList<>(clipboard.size());
+        for (CompoundTag tag : clipboard) {
+            // read back, then duplicated for fresh ids
+            ESObject copied = new PrefabBaker(library).read(tag.copy());
+            if (document != null) {
+                List<ResourceLocation> held = new ArrayList<>();
+                copied.forEachInSubtree(object -> {
+                    PrefabLink link = object.prefabLink();
+                    if (link != null && link.isRootOf(object)) {
+                        held.add(link.instance().prefab());
+                    }
+                });
+                for (ResourceLocation prefab : held) {
+                    if (PrefabUtility.wouldNest(document, prefab, library)) {
+                        tell(
+                                "es.prefab.nesting",
+                                Component.translatable(
+                                        "es.prefab.nesting.cyclic", prefab.toString(), document.toString()));
+                        return List.of();
+                    }
                 }
             }
+            pasted.add(PrefabUtility.duplicate(copied, library));
         }
-        ESObject pasted = PrefabUtility.duplicate(copied, library);
         int index = parent.childObjects().size();
-        push("es.hierarchy.history.paste", EditAction.of(() -> attach(pasted, parent, index), () -> detach(pasted)));
+        push(
+                "es.hierarchy.history.paste",
+                EditAction.of(
+                        () -> {
+                            for (int i = 0; i < pasted.size(); i++) {
+                                attach(pasted.get(i), parent, index + i);
+                            }
+                        },
+                        () -> {
+                            for (int i = pasted.size() - 1; i >= 0; i--) {
+                                detach(pasted.get(i));
+                            }
+                        }));
         select(pasted);
         return pasted;
     }
 
     // ---- structure ----
 
-    /** For a nested prefab's object this is a removal override. */
-    public void remove(ESObject object) {
-        ESObject parent = object.parent();
-        if (parent == null || !inDocument(object)) {
+    /**
+     * The objects taken out of the document, as one step; for a nested prefab's object this is a removal override.
+     * Objects under another of them are expected to be left out: they go with it.
+     */
+    public void remove(List<ESObject> objects) {
+        List<ESObject> removing = new ArrayList<>(objects.size());
+        List<ESObject> parents = new ArrayList<>(objects.size());
+        for (ESObject object : objects) {
+            if (object.parent() != null && inDocument(object)) {
+                removing.add(object);
+                parents.add(object.parent());
+            }
+        }
+        if (removing.isEmpty()) {
             return;
         }
-        int index = object.siblingIndex();
-        boolean selected = session.selected() != null
-                && (session.selected() == object || session.selected().isDescendantOf(object));
-        push("es.hierarchy.history.remove", EditAction.of(() -> detach(object), () -> attach(object, parent, index)));
-        if (selected) {
-            select(parent); // nothing may keep editing what is no longer in the document
+        // the active object's place, for what is selected after
+        ESObject active = session.selected();
+        ESObject after = null;
+        for (int i = 0; i < removing.size(); i++) {
+            if (active != null && (active == removing.get(i) || active.isDescendantOf(removing.get(i)))) {
+                after = parents.get(i);
+            }
+        }
+        // each one's place as the step takes it out, so undo puts them back in reverse at exactly those places
+        int[] indices = new int[removing.size()];
+        push(
+                "es.hierarchy.history.remove",
+                EditAction.of(
+                        () -> {
+                            for (int i = 0; i < removing.size(); i++) {
+                                indices[i] = removing.get(i).siblingIndex();
+                                detach(removing.get(i));
+                            }
+                        },
+                        () -> {
+                            for (int i = removing.size() - 1; i >= 0; i--) {
+                                attach(removing.get(i), parents.get(i), indices[i]);
+                            }
+                        }));
+        if (after != null && inDocument(after)) {
+            select(after); // nothing may keep editing what is no longer in the document
         }
     }
 
@@ -944,6 +1027,7 @@ public final class NestedPrefabEditing {
      */
     private void afterSwap(Map<ESObject, ESObject> outToIn, Set<UUID> unfolded) {
         ESObject selected = session.selected();
+        List<ESObject> selection = List.copyOf(session.selection());
         ESObject root = session.root();
         session.hierarchyView.unfold(unfolded);
         List<UUID> hidden = new ArrayList<>();
@@ -969,9 +1053,24 @@ public final class NestedPrefabEditing {
                 EditorVisibility.setHidden(now, true);
             }
         }
-        if (selected != null && selected != root && !selected.isDescendantOf(root)) {
-            ESObject now = root.findByUuid(selected.uuid());
-            select(now != null ? now : fallback != null && inDocument(fallback) ? fallback : root);
+        if (selection.stream().anyMatch(object -> !inDocument(object))) {
+            // each selected object by id in the document as it is now; the active one's subtree, or the root, when the
+            // swap took everything selected away
+            List<ESObject> carried = new ArrayList<>(selection.size());
+            for (ESObject object : selection) {
+                ESObject now = inDocument(object) ? object : root.findByUuid(object.uuid());
+                if (now != null && !carried.contains(now)) {
+                    carried.add(now);
+                }
+            }
+            ESObject active =
+                    selected == null ? null : inDocument(selected) ? selected : root.findByUuid(selected.uuid());
+            if (active == null) {
+                active = fallback != null && inDocument(fallback) ? fallback : root;
+            }
+            carried.remove(active);
+            carried.add(active);
+            select(carried);
         }
     }
 
@@ -1005,6 +1104,10 @@ public final class NestedPrefabEditing {
 
     private void select(ESObject object) {
         session.hierarchyView.select(object);
+    }
+
+    private void select(List<ESObject> objects) {
+        session.hierarchyView.select(objects);
     }
 
     private void push(String nameKey, EditAction action) {

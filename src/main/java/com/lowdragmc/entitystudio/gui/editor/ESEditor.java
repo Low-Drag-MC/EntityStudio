@@ -857,8 +857,13 @@ public class ESEditor extends Editor {
         ownTools.setSpace(scene.getSpace());
     }
 
+    /** How many steps the History keeps. */
+    public static final int HISTORY_STEPS = 100;
+
     public ESEditor() {
         this.icon.style(style -> style.backgroundTexture(ICON));
+        // LDLib2 keeps 20 steps; a scene put together object by object went past that in minutes
+        historyView.setMaxHistoryCount(HISTORY_STEPS);
         OPEN.add(new java.lang.ref.WeakReference<>(this));
         // Configurators that change the inspector's shape (mesh slots, component add/remove) ask for a rebuild instead
         // of waiting for a re-select, and the editor on screen answers. Installed once, not per editor: setHandler

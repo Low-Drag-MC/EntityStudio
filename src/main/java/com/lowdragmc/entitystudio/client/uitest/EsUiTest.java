@@ -46,6 +46,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -60,6 +61,7 @@ import java.io.File;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -168,6 +170,44 @@ public final class EsUiTest {
     public static void openEditorWithProject(ScenarioBuilder s) {
         openEditor(s);
         loadProject(s);
+    }
+
+    /**
+     * Opens the editor on a prefab {@code build} makes, written to the library as {@code name} and deleted on teardown,
+     * saying no to saving whatever was open; waits until its {@code named} object is in the editor.
+     *
+     * <p>For a scenario that undoes: an object added to an open document outside the History is gone the first time
+     * an undo reaches the History's first entry, which puts the document back as it was opened.
+     */
+    public static void openEditorWithPrefab(ScenarioBuilder s, String name, Supplier<ESObject> build, String named) {
+        String prefabKey = "es.written_prefab." + name;
+        String before = prefabKey + ".before";
+        openEditorWithProject(s);
+        s.step("write the prefab " + name, ctx -> ctx.put(prefabKey, EsFixtures.writePrefab(name, build.get())));
+        s.teardown("delete the prefab " + name, ctx -> EsFixtures.deletePrefab(ctx, ctx.get(prefabKey)));
+        s.settleMs(400).step("open it", ctx -> {
+            File file = PrefabLoader.fileFor(ctx.get(prefabKey));
+            ctx.put(before, Optional.ofNullable(editor(ctx).prefabRoot()));
+            try {
+                editor(ctx).loadProject(ESPrefabProject.TYPE.loadProjectFromFile(file), file);
+            } catch (Exception e) {
+                ctx.require("the prefab opened: " + e, false);
+            }
+        });
+        s.settleMs(300).timeoutMs(10_000).waitUntil("the prefab is in the editor", ctx -> {
+            for (var button : ctx.query().select(".__reject-button__").list()) {
+                var bounds = ElementBounds.of(button.element());
+                ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+                ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+                ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
+            }
+            ESObject root = editor(ctx).prefabRoot();
+            Optional<ESObject> was = ctx.get(before);
+            return root != null
+                    && (was == null || was.isEmpty() || was.get() != root)
+                    && root.findByName(named) != null
+                    && ctx.query().type(Dialog.class).count() == 0;
+        });
     }
 
     /**

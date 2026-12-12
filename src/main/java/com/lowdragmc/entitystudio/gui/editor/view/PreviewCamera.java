@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Scene;
+import java.util.Collection;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -36,20 +38,28 @@ public final class PreviewCamera {
      */
     @Nullable
     public static Framing framing(ESObject root) {
+        return framing(List.of(root));
+    }
+
+    /** As {@link #framing(ESObject)}, holding every one of {@code roots}' subtrees: several objects selected. */
+    @Nullable
+    public static Framing framing(Collection<ESObject> roots) {
         float[] bounds = {
             Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
         };
         boolean[] seen = {false};
-        root.forEachInSubtree(object -> {
-            Vector3f p = object.transform().worldPosition();
-            bounds[0] = Math.min(bounds[0], p.x);
-            bounds[1] = Math.min(bounds[1], p.y);
-            bounds[2] = Math.min(bounds[2], p.z);
-            bounds[3] = Math.max(bounds[3], p.x);
-            bounds[4] = Math.max(bounds[4], p.y);
-            bounds[5] = Math.max(bounds[5], p.z);
-            seen[0] = true;
-        });
+        for (ESObject root : roots) {
+            root.forEachInSubtree(object -> {
+                Vector3f p = object.transform().worldPosition();
+                bounds[0] = Math.min(bounds[0], p.x);
+                bounds[1] = Math.min(bounds[1], p.y);
+                bounds[2] = Math.min(bounds[2], p.z);
+                bounds[3] = Math.max(bounds[3], p.x);
+                bounds[4] = Math.max(bounds[4], p.y);
+                bounds[5] = Math.max(bounds[5], p.z);
+                seen[0] = true;
+            });
+        }
         if (!seen[0]) {
             return null;
         }
