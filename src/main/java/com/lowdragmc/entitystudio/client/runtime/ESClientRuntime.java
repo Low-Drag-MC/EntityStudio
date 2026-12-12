@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.client.prefab.ClothBlockGatherer;
 import com.lowdragmc.entitystudio.client.prefab.ESClientComponents;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIDrawer;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
 import com.lowdragmc.entitystudio.client.render.*;
@@ -282,6 +283,7 @@ public final class ESClientRuntime {
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
             LatePass.openLevel();
+            WorldUIDrawer.openLevel();
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
@@ -326,6 +328,8 @@ public final class ESClientRuntime {
         InstanceBatcher.flush();
         // and under a shader pack, what the entity pass queued to draw many to a draw (doc 37 §8)
         IrisBatch.flushLevel();
+        // and the world UIs seen through everything, over the bodies just drawn
+        WorldUIDrawer.drawOverBodies();
 
         // The upkeep belongs here and not on the components' teardown: these buffers are
         // client-side and a renderer component is not, so "whose side is this" stays a question the

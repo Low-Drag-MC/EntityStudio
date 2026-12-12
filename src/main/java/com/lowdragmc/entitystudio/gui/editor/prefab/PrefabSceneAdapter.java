@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.prefab.WorldUIDrawer;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
@@ -574,6 +575,7 @@ public class PrefabSceneAdapter {
         // what was queued goes out now, under this viewport's matrices; deformed first, as the level's flush does
         DeformScheduler.runQueuedWork();
         InstanceBatcher.flush();
+        WorldUIDrawer.drawOverBodies();
     }
 
     /**

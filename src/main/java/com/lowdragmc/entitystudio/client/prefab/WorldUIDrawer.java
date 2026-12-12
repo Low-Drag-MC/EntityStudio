@@ -12,8 +12,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -158,11 +161,58 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
             }
 
             applyFacing(component.facing(), poseStack, camera, shadowView);
-            VertexConsumer consumer = context.bufferSource().getBuffer(renderType(component, texture, shadowPass));
-            emit(component, poseStack.last().pose(), consumer);
+            RenderType type = renderType(component, texture, shadowPass);
+            if (!shadowPass && !component.depthTest() && (context.allowInstancing() || levelOpen)) {
+                OVER_BODIES.add(
+                        new Deferred(component, new Matrix4f(poseStack.last().pose()), context.bufferSource(), type));
+                return;
+            }
+            emit(component, poseStack.last().pose(), context.bufferSource().getBuffer(type));
         } finally {
             poseStack.popPose();
         }
+    }
+
+    /** A panel drawn through everything, held for {@link #drawOverBodies}. */
+    private record Deferred(WorldUIComponent component, Matrix4f pose, MultiBufferSource buffers, RenderType type) {}
+
+    private static final List<Deferred> OVER_BODIES = new ArrayList<>();
+
+    /**
+     * From the level's sky to its entities' flush: a living entity's mounts are drawn without the batcher (they are
+     * drawn in an inventory too, where nothing would flush it), but in here they are the level's, and their panels can
+     * wait for its flush like the rest.
+     */
+    private static boolean levelOpen;
+
+    /** The level has begun drawing; what an earlier frame left held back is dropped. */
+    public static void openLevel() {
+        OVER_BODIES.clear();
+        levelOpen = true;
+    }
+
+    /**
+     * Draws the panels with the depth test off that the pass just walked, over the bodies it has just drawn. Called
+     * straight after the pass's batch is flushed (the level's at {@code AFTER_ENTITIES}, an editor viewport's when it
+     * has drawn its document), under the same matrices.
+     *
+     * <p>Held back because the bodies are drawn at that flush, after every panel the walk drew as it went: a panel
+     * through walls was through the terrain but under every body, a prompt over a car door hidden by the door it was
+     * about and by the player in front of it. Ended at once rather than left in the buffer source, which would draw it
+     * at whatever asks the source for another render type next.
+     */
+    public static void drawOverBodies() {
+        levelOpen = false;
+        if (OVER_BODIES.isEmpty()) {
+            return;
+        }
+        for (Deferred each : OVER_BODIES) {
+            emit(each.component(), each.pose(), each.buffers().getBuffer(each.type()));
+            if (each.buffers() instanceof MultiBufferSource.BufferSource source) {
+                source.endBatch(each.type());
+            }
+        }
+        OVER_BODIES.clear();
     }
 
     /**

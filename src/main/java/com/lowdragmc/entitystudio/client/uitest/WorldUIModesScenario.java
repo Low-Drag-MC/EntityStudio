@@ -6,7 +6,12 @@ import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
@@ -20,11 +25,13 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -68,6 +75,11 @@ public class WorldUIModesScenario implements UIScenario {
     private static final String ORIGINAL_POSITION = "es.world_ui_modes.original_position";
     private static final String PANEL_PIXEL = "es.world_ui_modes.panel_pixel";
     private static final String FLAT_COLUMNS = "es.world_ui_modes.flat_columns";
+    private static final String BAR_ALONE = "es.world_ui_modes.bar_alone";
+    private static final String BLOCKER = "es.world_ui_modes.blocker";
+    /** How high the player body's chest is over its feet. */
+    private static final double BODY_CHEST = 1.1;
+
     private static final String WALL = "es.world_ui_modes.wall";
 
     /** A test-only interface: one half-transparent white panel, the whole canvas. */
@@ -430,6 +442,56 @@ public class WorldUIModesScenario implements UIScenario {
             }
         });
 
+        // ---- a body between the camera and the bar: through walls is through bodies too
+        // ⚠️ A body is drawn when the batch goes out after the entity pass, after every panel the walk drew on its way;
+        // a panel through walls was under every body in front of it until it was held back to after that flush.
+        s.settleMs(300)
+                .step("let it draw", ctx -> {})
+                .step("count the bar alone", ctx -> ctx.put(BAR_ALONE, WorldUIPixels.countBarRed(ctx)))
+                .server("stand a body halfway to the bar, its chest on the line to it", sc -> {
+                    var player = sc.player();
+                    StudioEntity body = ESEntities.STUDIO_ENTITY.get().create(sc.level());
+                    sc.check("a studio entity", body != null);
+                    // the bar is 2.45 over the villager's feet four blocks on, the eye 1.62 over the player's
+                    double line = player.getY() + 1.62 + (2.45 - 1.62) / 2;
+                    body.moveTo(player.getX(), line - BODY_CHEST, player.getZ() + 2, 180f, 0f);
+                    body.setNoGravity(true);
+                    sc.level().addFreshEntity(body);
+                    body.setPrefabRef(ResourceLocation.parse(PlayerPrefab.ID_STRING));
+                    sc.put(BLOCKER, body.getId());
+                })
+                .timeoutMs(20_000)
+                .waitUntil("the body is built here", ctx -> {
+                    Integer id = ctx.get(BLOCKER);
+                    Entity body = id == null ? null : ctx.player().level().getEntity(id);
+                    return body != null && ESEntityRuntime.find(body, MeshRendererBase.class) != null;
+                })
+                .settleMs(800)
+                .step("test it against the world", ctx -> WorldUIFixture.component(ctx)
+                        .setDepthTest(true))
+                .settleMs(300)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_modes_behind_a_body")
+                .check("tested against the world, the body hides some of it", ctx -> {
+                    int alone = ctx.<Integer>get(BAR_ALONE);
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels: alone " + alone + ", behind a body, depth-tested " + red);
+                    return alone > 20 && red < alone * 0.8;
+                })
+                .step("through walls again", ctx -> WorldUIFixture.component(ctx)
+                        .setDepthTest(false))
+                .settleMs(300)
+                .step("let it draw", ctx -> {})
+                .screenshot("world_ui_modes_through_a_body")
+                .check("drawn through walls, it is over the body", ctx -> {
+                    int alone = ctx.<Integer>get(BAR_ALONE);
+                    int red = WorldUIPixels.countBarRed(ctx);
+                    ctx.log("bar pixels: alone " + alone + ", behind a body, through walls " + red);
+                    return red >= alone * 0.95;
+                })
+                .server("take the body away", WorldUIModesScenario::removeBlocker);
+        s.teardownServer("make sure the body is gone", WorldUIModesScenario::removeBlocker);
+
         // ---- BILLBOARD_Y stays upright, so looking down foreshortens it
         // ⚠️ Steeply, not merely from above. The first version climbed four blocks and separated
         // the two modes by 15% — true, but five points clear of the assertion's bound, which is a
@@ -600,6 +662,14 @@ public class WorldUIModesScenario implements UIScenario {
      * A wall two blocks in front of where the camera stood, wide and tall enough to cover the sight
      * line to the bar over the villager's head four blocks out.
      */
+    private static void removeBlocker(ServerContext sc) {
+        Integer id = sc.get(BLOCKER);
+        Entity body = id == null ? null : sc.level().getEntity(id);
+        if (body != null) {
+            body.discard();
+        }
+    }
+
     private static String wall(BlockPos camera, String block) {
         return String.format(
                 Locale.ROOT,
