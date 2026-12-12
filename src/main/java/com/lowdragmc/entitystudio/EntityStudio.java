@@ -45,6 +45,9 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.fml.loading.FMLEnvironment;
+import net.neoforged.neoforge.client.gui.ConfigurationScreen;
+import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import org.slf4j.Logger;
 
 @Mod(EntityStudio.MODID)
@@ -58,6 +61,10 @@ public class EntityStudio {
         modContainer.registerConfig(ModConfig.Type.CLIENT, ESClientConfig.SPEC);
         // SERVER type: the world's own work and rules (navigation, perception, the ragdoll limit), owned by its admin
         modContainer.registerConfig(ModConfig.Type.SERVER, ESServerConfig.SPEC);
+        if (FMLEnvironment.dist.isClient()) {
+            // the Mods list's Config button: NeoForge's own screen over the two above, named by es.configuration.*
+            modContainer.registerExtensionPoint(IConfigScreenFactory.class, ConfigurationScreen::new);
+        }
         // Before anything can deserialize a prefab: LDLib2 memoizes the accessor it finds for a
         // type on first lookup, so registering after the first component is read would leave that
         // type permanently resolved to the wrong (default) accessor.
