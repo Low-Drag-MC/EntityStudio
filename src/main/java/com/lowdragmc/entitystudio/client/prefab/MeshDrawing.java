@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
+import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -177,6 +178,15 @@ public final class MeshDrawing {
         poseStack.pushPose();
         poseStack.mulPose(matrix);
         PoseStack.Pose pose = poseStack.last();
+        SkinnedMeshRendererComponent skinnedRenderer =
+                renderer instanceof SkinnedMeshRendererComponent skinned ? skinned : null;
+        ClothInstance worn = skinnedRenderer != null ? skinnedRenderer.clothInstance() : null;
+        // asked of the renderer, not its running cloth: a cloth held still or not built yet leaves its stand-in out too
+        int simulatedOnly = skinnedRenderer != null ? skinnedRenderer.hiddenClothSubmesh(mesh) : -1;
+        // everything below looks up the cut; not with a cloth, which writes back by the mesh's own vertex indices
+        if (worn == null && simulatedOnly < 0) {
+            mesh = PackFaceSplit.forDraw(mesh, pose.pose(), palette);
+        }
         // A renderer with morph weights draws its own copy of the geometry, so it cannot join the instanced batch
         // (doc 31 §3.3). One whose weights are all zero takes the shared buffers, which is why this asks the
         // renderer rather than the mesh.
@@ -186,11 +196,6 @@ public final class MeshDrawing {
         // the cloth blended into one section after its skinning (doc 72 §4.7); the stand-in it is simulated on, when
         // that is another section, left out
         ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
-        SkinnedMeshRendererComponent skinnedRenderer =
-                renderer instanceof SkinnedMeshRendererComponent skinned ? skinned : null;
-        ClothInstance worn = skinnedRenderer != null ? skinnedRenderer.clothInstance() : null;
-        // asked of the renderer, not its running cloth: a cloth held still or not built yet leaves its stand-in out too
-        int simulatedOnly = skinnedRenderer != null ? skinnedRenderer.hiddenClothSubmesh(mesh) : -1;
         // a cloth is simulated only while its renderer is drawn: told below once this draw draws anything of it, or
         // leaves a section out only because it is switched off (the cloth editor's All but the Cloth, a script). A body
         // drawn into a screen (the inventory's doll) does not count: it is posed with the screen's angles, not as it
@@ -495,8 +500,9 @@ public final class MeshDrawing {
         if (!castsShadow && shadowPass) {
             return;
         }
-        MeshRenderData gpuMesh = MeshRenderCache.get(mesh);
         PoseStack.Pose pose = context.poseStack().last();
+        mesh = PackFaceSplit.forDraw(mesh, pose.pose(), null);
+        MeshRenderData gpuMesh = MeshRenderCache.get(mesh);
         for (int s = 0; s < mesh.submeshCount(); s++) {
             List<DrawMaterial> passes = passes(material, List.of(), values, materialContext, !shadowPass);
             record(null, material, passes);

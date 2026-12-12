@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
+import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.client.scene.SceneAnchorRenderer;
@@ -293,6 +294,8 @@ public final class ESClientRuntime {
             // is not lit over again (doc 77 §3.4)
             LatePass.flush(event.getModelViewMatrix(), event.getProjectionMatrix());
             LatePass.endFrame();
+            // after the late passes, which may have drawn cuts queued earlier in the frame
+            PackFaceSplit.endFrame();
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL

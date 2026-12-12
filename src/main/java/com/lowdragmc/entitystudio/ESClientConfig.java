@@ -20,12 +20,21 @@ public final class ESClientConfig {
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
     private static final ModConfigSpec.BooleanValue MATERIAL_CACHE;
     private static final ModConfigSpec.BooleanValue STATIC_BOUNDS_CACHE;
+    private static final ModConfigSpec.DoubleValue SHADER_PACK_FACE_SIZE;
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
+
+    /**
+     * Two blocks: under photon's shadow bend, an edge passing half a block from the player puts its middle about 0.013
+     * of a block off, well inside the pack's own depth bias (about 0.05); four is off by 0.05 (doc 37 §9).
+     */
+    private static final double DEFAULT_FACE_SIZE = 2.0;
+    /** Finer buys nothing (0.002 of a block off at 1) and multiplies triangles by four a halving. */
+    private static final float MIN_FACE_SIZE = 0.5f;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -63,6 +72,16 @@ public final class ESClientConfig {
                         "Off, every model is measured every frame, as it always used to be: the switch to turn if",
                         "something is ever seen culled where it should be drawn. Takes effect at once.")
                 .define("staticBoundsCache", true);
+        SHADER_PACK_FACE_SIZE = builder.comment(
+                        "Under a shader pack with shadows, the longest edge, in blocks, a model's faces are drawn with.",
+                        "",
+                        "Most packs bend their shadow map around the player and can only bend a face at its corners,",
+                        "so a face much larger than this shades itself and takes shadows in the wrong place: dark",
+                        "patches on a large roof or floor that shift as the player moves. A longer face is cut into",
+                        "smaller ones, once per model, the first time it is drawn under such a pack. Smaller is more",
+                        "exact and costs more triangles, and anything under 0.5 is taken as 0.5; 0 draws every face",
+                        "as it is. Takes effect at once.")
+                .defineInRange("shaderPackFaceSize", DEFAULT_FACE_SIZE, 0.0, 64.0);
         builder.pop();
         builder.comment("Physics").push("physics");
         RIGID_BODY_NODES = builder.comment(
@@ -126,12 +145,38 @@ public final class ESClientConfig {
     }
 
     /**
-     * The two switches above as last read: they are asked per part drawn, every frame, and reading a config value walks
+     * The longest edge, in blocks, a model's faces are drawn with under a shader pack that has a shadow pass; 0 for
+     * faces as they are (doc 37 §9).
+     */
+    public static float shaderPackFaceSize() {
+        Float read = shaderPackFaceSizeRead;
+        if (read == null) {
+            try {
+                float blocks = SHADER_PACK_FACE_SIZE.get().floatValue();
+                shaderPackFaceSizeRead = read = blocks > 0f ? Math.max(blocks, MIN_FACE_SIZE) : 0f;
+            } catch (IllegalStateException | NullPointerException ignored) {
+                return (float) DEFAULT_FACE_SIZE; // not loaded yet
+            }
+        }
+        return read;
+    }
+
+    /** Sets {@link #shaderPackFaceSize} for this session, as editing the file would: a scenario's switch. */
+    public static void setShaderPackFaceSize(double blocks) {
+        SHADER_PACK_FACE_SIZE.set(blocks);
+        shaderPackFaceSizeRead = null;
+    }
+
+    /**
+     * The switches above as last read: they are asked per part drawn, every frame, and reading a config value walks
      * its path through the file's table each time (doc 79 §6.12). Forgotten when the file is loaded or read again, and
      * when a scenario sets one, so either still takes effect at once.
      */
     @Nullable
     private static volatile Boolean materialCacheRead, staticBoundsCacheRead;
+
+    @Nullable
+    private static volatile Float shaderPackFaceSizeRead;
 
     /** Sets {@link #materialCache} for this session, as editing the file would: a scenario's switch. */
     public static void setMaterialCache(boolean on) {
@@ -164,6 +209,7 @@ public final class ESClientConfig {
             if (event.getConfig().getSpec() == SPEC) {
                 materialCacheRead = null;
                 staticBoundsCacheRead = null;
+                shaderPackFaceSizeRead = null;
             }
         }
     }

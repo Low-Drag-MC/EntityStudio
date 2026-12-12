@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.prefab.WorldUIPanel;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
+import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
@@ -44,6 +45,7 @@ public final class ESRenderCaches {
      */
     public static void sweep() {
         WorldUIPanel.sweep();
+        PackFaceSplit.sweep();
         MeshRenderCache.sweep();
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
@@ -59,6 +61,7 @@ public final class ESRenderCaches {
         MorphedMeshes.releaseAll();
         SortedMeshes.releaseAll();
         IrisMeshCache.releaseAll();
+        PackFaceSplit.releaseAll();
         WorldUIPanel.releaseAll();
         // the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();

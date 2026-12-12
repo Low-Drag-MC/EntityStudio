@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
+import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -142,6 +143,7 @@ public final class WorldUIPanel implements WorldUIGeometry.Sink {
         if (mesh != null) {
             MeshRenderCache.release(mesh);
             IrisMeshCache.release(mesh);
+            PackFaceSplit.release(mesh);
             mesh = null;
         }
         emitted.clear();
