@@ -1133,6 +1133,29 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /** Off a ride onto the ground, the body stands: a rider is not on the ground, but the ride is no fall to land from. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void offARideTheBodyStandsRatherThanLands(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 3));
+            assertTrue(helper, "aboard", player.startRiding(boat, true));
+            player.setOnGround(false);
+            ticks(player, instance, 20);
+            assertEq(helper, "a second aboard, it rides", RIDE, lastBase(instance));
+            player.stopRiding();
+            boat.discard();
+            // put down beside it, and on the ground only once it has moved
+            player.setOnGround(false);
+            ticks(player, instance, 1);
+            assertEq(helper, "just off, it stands rather than falls", STAND, lastBase(instance));
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "on the ground, it stands rather than lands", STAND, lastBase(instance));
+        });
+        helper.succeed();
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCrossbowChargesInItsChargeTimeAndIsHeldUpLoaded(GameTestHelper helper) {

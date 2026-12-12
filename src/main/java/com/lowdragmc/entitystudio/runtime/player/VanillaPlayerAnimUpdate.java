@@ -660,6 +660,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             return BaseState.SLEEP;
         }
         if (body.isPassenger()) {
+            // carried, not falling: off it onto the ground, the body stands rather than lands from a fall as long as
+            // the ride (a rider is not on the ground, so every tick of it counted as one in the air)
+            airTime = 0f;
+            jumpTimer = 0f;
+            landTimer = 0f;
             return rowing(body) ? BaseState.ROW : BaseState.RIDE;
         }
         if (body.isAutoSpinAttack()) {
