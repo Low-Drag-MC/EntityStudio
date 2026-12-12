@@ -68,49 +68,33 @@ public final class IrisExtraStream {
         }
     }
 
+    /** How far past a vertex's own UV its tile centre is: half the tile a pack reads it in. */
+    static final float TILE_HALF = 1f / 1024f;
+
     /**
-     * The UV midpoint of the face a vertex belongs to, averaged over the faces sharing it.
+     * The vertex's own UV moved a hair up U and up V: the centre of the atlas tile a pack thinks the vertex is in.
      *
-     * <p>An approximation. In vanilla this attribute is the centre of the face's tile in the block atlas, and packs
-     * use {@code texCoord - midCoord} to find where inside a tile a fragment sits (generated normals, coated textures,
-     * parallax). Our UVs are not an atlas and a vertex is shared between triangles, so there is no single tile centre;
-     * the average of the incident triangles' UV centroids keeps the sign and magnitude of the offset sane, which is
-     * all those effects read.
+     * <p>In vanilla this is the centre of the face's tile in the block atlas, and packs rebuild a fragment's UV from it:
+     * {@code sign(uv - mid) * 0.5 + 0.5} times the tile's size {@code |uv - mid| * 2}, plus its corner (BSL with its
+     * materials on, Kappa, Bliss, iterationRP's parallax), and some divide by that size. The rebuild is right only when
+     * the three vertices of a triangle name one tile, which a triangle unwrapped anywhere on a texture never does: the
+     * average of the faces' UV centres this used to be warped every texture under those packs (doc 37 §11). A centre
+     * just past each vertex puts every vertex in the same corner of a tile that small, so the rebuild gives back the
+     * UV itself, interpolated as it should be, and no size is zero. What a pack draws from the tile's size (generated
+     * normals, coated textures, parallax depth) sees a tile too small to do anything: our textures are not tiles.
      */
     static float[] midTexCoords(SubMesh submesh) {
-        int vertices = submesh.vertexCount();
         float[] uv0 = submesh.uv0();
-        int[] indices = submesh.indices();
-        float[] sum = new float[vertices * 2];
-        int[] hits = new int[vertices];
-        for (int i = 0; i + 2 < indices.length; i += 3) {
-            int a = indices[i];
-            int b = indices[i + 1];
-            int c = indices[i + 2];
-            float u = (uv0[a * 2] + uv0[b * 2] + uv0[c * 2]) / 3f;
-            float v = (uv0[a * 2 + 1] + uv0[b * 2 + 1] + uv0[c * 2 + 1]) / 3f;
-            sum[a * 2] += u;
-            sum[a * 2 + 1] += v;
-            hits[a]++;
-            sum[b * 2] += u;
-            sum[b * 2 + 1] += v;
-            hits[b]++;
-            sum[c * 2] += u;
-            sum[c * 2 + 1] += v;
-            hits[c]++;
+        float[] mid = new float[submesh.vertexCount() * 2];
+        for (int i = 0; i < mid.length; i++) {
+            mid[i] = pastOf(uv0[i]);
         }
-        for (int v = 0; v < vertices; v++) {
-            if (hits[v] == 0) {
-                // an unreferenced vertex: report its own UV, so texCoord - midCoord is zero rather
-                // than a coordinate pointing at the origin of the texture
-                sum[v * 2] = uv0[v * 2];
-                sum[v * 2 + 1] = uv0[v * 2 + 1];
-            } else {
-                sum[v * 2] /= hits[v];
-                sum[v * 2 + 1] /= hits[v];
-            }
-        }
-        return sum;
+        return mid;
+    }
+
+    /** Past {@code coordinate} by {@link #TILE_HALF}, or by more where a float that large could not tell them apart. */
+    static float pastOf(float coordinate) {
+        return coordinate + Math.max(TILE_HALF, Math.ulp(coordinate) * 4f);
     }
 
     /**

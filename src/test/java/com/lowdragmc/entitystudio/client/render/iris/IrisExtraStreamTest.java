@@ -124,36 +124,48 @@ class IrisExtraStreamTest {
     }
 
     @Test
-    void theMidpointIsAveragedOverTheTrianglesSharingAVertex() {
-        // vertices 0 and 2 belong to both triangles, 1 and 3 to one each — so the shared ones get
-        // the mean of two centroids and the others get their own triangle's
-        float[] mid = IrisExtraStream.midTexCoords(quad());
-
-        float centroidA = (0 + 1 + 1) / 3f; // triangle 0,1,2 in u
-        float centroidB = (0 + 1 + 0) / 3f; // triangle 0,2,3 in u
-        assertEquals((centroidA + centroidB) / 2f, mid[0], 1e-5f, "shared vertex 0");
-        assertEquals(centroidA, mid[1 * 2], 1e-5f, "vertex 1 is in one triangle");
-        assertEquals(centroidB, mid[3 * 2], 1e-5f, "vertex 3 is in the other");
-    }
-
-    @Test
-    void aVertexNoTriangleUsesKeepsItsOwnCoordinate() {
-        // Not (0,0): a coordinate pointing at the origin of the texture is a real place, and a
-        // pack computing texCoord - midCoord from it gets an offset the size of the whole UV space.
-        float[] uv0 = {0, 0, 1, 0, 1, 1, 0.3f, 0.7f};
-        SubMesh submesh = new SubMesh(
+    void aPackRebuildsTheCoordinateOfEveryFragmentOfATriangle() {
+        // What BSL (materials on), Kappa and Bliss sample with: per vertex, the tile's corner, its size and where the
+        // vertex sits in it, each interpolated, then corner + where * size. A triangle unwrapped anywhere on its
+        // texture: with the faces' averaged centres this was, the middle of it came out almost 0.1 off in u.
+        float[] uv0 = {0.1f, 0.2f, 0.9f, 0.35f, 0.4f, 0.8f};
+        SubMesh triangle = new SubMesh(
                 0,
-                new float[] {0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0},
-                new float[] {0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1},
+                new float[] {0, 0, 0, 1, 0, 0, 0, 1, 0},
+                new float[] {0, 0, 1, 0, 0, 1, 0, 0, 1},
                 uv0,
                 null,
                 null,
                 null,
                 new int[] {0, 1, 2});
+        float[] mid = IrisExtraStream.midTexCoords(triangle);
 
-        float[] mid = IrisExtraStream.midTexCoords(submesh);
-        assertEquals(0.3f, mid[3 * 2], 1e-5f);
-        assertEquals(0.7f, mid[3 * 2 + 1], 1e-5f);
+        float[][] weights = {{1 / 3f, 1 / 3f, 1 / 3f}, {0.2f, 0.5f, 0.3f}, {0.7f, 0.1f, 0.2f}};
+        for (float[] w : weights) {
+            for (int axis = 0; axis < 2; axis++) {
+                float where = 0, size = 0, corner = 0, expected = 0;
+                for (int v = 0; v < 3; v++) {
+                    float uv = uv0[v * 2 + axis];
+                    float offset = uv - mid[v * 2 + axis];
+                    where += w[v] * (Math.signum(offset) * 0.5f + 0.5f);
+                    size += w[v] * Math.abs(offset) * 2f;
+                    corner += w[v] * Math.min(uv, mid[v * 2 + axis] - offset);
+                    expected += w[v] * uv;
+                }
+                assertEquals(expected, corner + where * size, 1e-5f, "axis " + axis + " at " + w[0] + "," + w[1]);
+                assertTrue(size > 0f, "a tile of no size is a division by zero in the packs that divide by it");
+            }
+        }
+    }
+
+    @Test
+    void aCoordinateTooLargeForTheHairStillGetsATileOfItsOwn() {
+        // 30000 + 1/1024 is 30000 again as a float: the tile would be zero across and the rebuild 0 / 0
+        for (float uv : new float[] {0f, 1f, -5f, 30_000f, -70_000f}) {
+            float mid = IrisExtraStream.pastOf(uv);
+            assertTrue(mid > uv, "past " + uv);
+            assertTrue(mid - uv < 0.1f, "close to " + uv);
+        }
     }
 
     @Test
