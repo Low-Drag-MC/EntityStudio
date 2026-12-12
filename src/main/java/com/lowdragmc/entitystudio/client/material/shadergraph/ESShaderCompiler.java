@@ -66,7 +66,6 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
             return null;
         }
         GlslType declared = GlslType.of(shaderVariable.getDataTypeHandle());
-        // what the program declares, never past the 36th
         int readable = Math.min(customDataTexels * 4, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS);
         if (index >= readable) {
             return new ShaderExpr(declared.glsl() + "(0.0)", declared);

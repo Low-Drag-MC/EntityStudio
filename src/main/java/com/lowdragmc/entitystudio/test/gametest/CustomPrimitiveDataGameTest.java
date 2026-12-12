@@ -238,6 +238,46 @@ public final class CustomPrimitiveDataGameTest {
         helper.succeed();
     }
 
+    /** The other way round: a name's first variable reads the data, so a later one of the name does, ticked or not. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLaterVariableOfANameReadsWhereTheFirstDoes(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ContextNodeModel fragment = (ContextNodeModel) graph.getFragmentStageModel();
+        ESShaderVariable first = (ESShaderVariable) flagged(exposed(graph, "Mask", TypeHandles.FLOAT, 0.5f), 8);
+        ESShaderVariable second = (ESShaderVariable) exposed(graph, "Mask2", TypeHandles.FLOAT, 0.5f);
+        second.setName("Mask");
+        wire(graph, addBlock(graph, fragment, FragmentAlphaBlock.class), "alpha", read(graph, second));
+        assertEq(helper, "the second, unticked, reads where the first does", 8, graph.primitiveDataIndexOf(second));
+        ESShaderVariable glow = (ESShaderVariable) flagged(exposed(graph, "Glow", TypeHandles.FLOAT, 0f), 8);
+        assertEq(helper, "and is told whose floats it shares", List.of("Glow"), second.overlapping());
+        glow.setCustomPrimitiveData(false);
+
+        GraphShader shader = GraphShader.compile("es_test:cpd_renamed_first", graph);
+        assertTrue(helper, "it compiles: " + shader.error(), shader.error() == null);
+        assertEq(
+                helper,
+                "the name reads the data",
+                8,
+                shader.description().param("Mask").primitiveDataIndex());
+        assertEq(
+                helper,
+                "three texels, to the first's float",
+                3,
+                shader.description().customPrimitiveDataTexels());
+        CompiledShaderGraph compiled = shader.compiled();
+        String source = compiled.fragmentSource();
+        assertTrue(
+                helper,
+                "the alpha is the third texel's first float, and no uniform is left for it: " + source,
+                source.contains(", 2).x") && compiled.uniformFields().get("Mask") == null);
+
+        first.setCustomPrimitiveData(false);
+        assertEq(helper, "the first unticked, neither reads it", -1, graph.primitiveDataIndexOf(second));
+        assertTrue(helper, "nor is told of any", second.overlapping().isEmpty());
+        helper.succeed();
+    }
+
     /**
      * Ticked as the editor's box does, a variable moves off floats another reads: to the first clear ones within one
      * texel, a vector's one fetch, and only when where it is is not clear; with none clear it stays. And it says whose
@@ -427,7 +467,10 @@ public final class CustomPrimitiveDataGameTest {
                         BuiltinShaders.LIT.defaults()));
     }
 
-    /** A renderer of a two-slot mesh, a material on each and an overlay, from a library of its own. */
+    /**
+     * A renderer of a two-slot mesh, a material on each and an overlay, from a library of its own. The overlay's
+     * material sets its float's value itself.
+     */
     private static MeshRendererComponent rendererWithMaterials() {
         ESCommonComponents.register();
         registerShaders();
@@ -435,7 +478,14 @@ public final class CustomPrimitiveDataGameTest {
                 .put(ESAssetKinds.MESH, "two_slots", twoSlots())
                 .put(ESAssetKinds.MATERIAL, "a", material("a", SHADER_A))
                 .put(ESAssetKinds.MATERIAL, "b", material("b", SHADER_B))
-                .put(ESAssetKinds.MATERIAL, "flash", material("flash", SHADER_OVERLAY))
+                .put(
+                        ESAssetKinds.MATERIAL,
+                        "flash",
+                        new MaterialData(
+                                "flash",
+                                SHADER_OVERLAY,
+                                Map.of("Flash", MaterialValue.scalar(0.4f)),
+                                RenderStateOverrides.NONE))
                 .build();
         MeshRendererComponent renderer = new MeshRendererComponent() {
             @Override
@@ -503,8 +553,8 @@ public final class CustomPrimitiveDataGameTest {
 
     /**
      * Defaults are what the data starts as and goes back to; setting one puts the data back to them. Filled from the
-     * materials, they are as long as the last float any of them reads, each parameter's value where it reads, and keep
-     * what was set where none does.
+     * materials, they are as long as the last float any of them reads, each parameter's value where it reads (the
+     * material's own where it sets one), and keep what was set where none does.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -530,7 +580,7 @@ public final class CustomPrimitiveDataGameTest {
         assertEq(helper, "slot 0's float", 0.25f, defaults[5], 0f);
         assertFloats(helper, "its colour", new float[] {0.2f, 0.4f, 0.6f, 1f}, Arrays.copyOfRange(defaults, 8, 12));
         assertEq(helper, "slot 1's float of the same name, where it reads", 0.9f, defaults[20], 0f);
-        assertEq(helper, "the overlay's", 1f, defaults[30], 0f);
+        assertEq(helper, "the overlay material's own value, over its shader's", 0.4f, defaults[30], 0f);
         assertFloats(helper, "the vector", new float[] {0.5f, 0.75f}, Arrays.copyOfRange(defaults, 34, 36));
         assertFloats(helper, "and the data put back to them", defaults, renderer.getCustomPrimitiveData());
         assertTrue(

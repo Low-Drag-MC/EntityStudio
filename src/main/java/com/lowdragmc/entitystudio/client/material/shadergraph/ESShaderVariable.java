@@ -107,9 +107,8 @@ public class ESShaderVariable extends VariableDeclarationModel {
     /** The other variables read from custom primitive data that read a float this one does; empty while it reads none. */
     public List<String> overlapping() {
         ESShaderGraph graph = graph();
-        return graph == null || graph.primitiveDataIndexOf(this) < 0
-                ? List.of()
-                : graph.customPrimitiveDataReaders(getName(), floats(primitiveDataIndex, components()));
+        int from = graph == null ? -1 : graph.primitiveDataIndexOf(this);
+        return from < 0 ? List.of() : graph.customPrimitiveDataReaders(getName(), floats(from, components()));
     }
 
     /** The floats {@code from} to {@code from + count - 1} that there are, one bit each. */
@@ -191,13 +190,13 @@ public class ESShaderVariable extends VariableDeclarationModel {
 
     /** Which floats it reads, and what is wrong with them: another variable's too, or past the last. */
     private Component readsText() {
-        if (readsFrom() < 0) {
-            return Component.literal("-");
-        }
         ESShaderGraph graph = graph();
-        if (graph != null && graph.primitiveDataIndexOf(this) < 0) {
+        if (graph != null && graph.primitiveDataIndexOf(this) != readsFrom()) {
             return Component.translatable("es.shader_graph.custom_primitive_data.reads.renamed")
                     .withStyle(ChatFormatting.GOLD);
+        }
+        if (readsFrom() < 0) {
+            return Component.literal("-");
         }
         int count = components();
         int last = primitiveDataIndex + count - 1;

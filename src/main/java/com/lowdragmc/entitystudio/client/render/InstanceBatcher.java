@@ -502,7 +502,7 @@ public final class InstanceBatcher {
                 at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
             }
         }
-        // last, and only for a program that reads it: nothing for every other, which is all but a few graphs
+        // last in the row: what comes before it is laid out as for a program that reads none
         int customFloats = group.customTexels * FLOATS_PER_TEXEL;
         if (customFloats > 0) {
             int given = customData == null ? 0 : Math.min(customData.length, customFloats);

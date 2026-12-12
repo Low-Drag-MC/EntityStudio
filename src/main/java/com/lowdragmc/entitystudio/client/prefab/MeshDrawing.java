@@ -324,8 +324,8 @@ public final class MeshDrawing {
         private final List<?>[] passes;
 
         /**
-         * Whether any pass reads custom primitive data: the renderer's is asked for only then. True for as long as the
-         * passes are these, and they are checked before every draw; a draw of a material that reads none drops it.
+         * Whether any pass reads custom primitive data, so a draw asks the renderer for its data only then. It holds
+         * while the passes are these, which every draw checks first.
          */
         private boolean readsCustomData;
 

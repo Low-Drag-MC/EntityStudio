@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.material.Material;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
@@ -65,6 +67,10 @@ public class MaterialEditorView extends InputAssetEditorView<MaterialDocument> {
 
     @Nullable
     private MaterialPreviewShapes shownShape;
+
+    /** The shader the preview's defaults were filled from; a graph saved again is a new one. */
+    @Nullable
+    private ShaderDescription shownShader;
 
     private boolean released;
 
@@ -132,11 +138,18 @@ public class MaterialEditorView extends InputAssetEditorView<MaterialDocument> {
             shownShape = shape;
             renderer.setMeshName(shape.ref());
         }
-        if (editVersion() != shownVersion) {
+        boolean edited = editVersion() != shownVersion;
+        if (edited) {
             shownVersion = editVersion();
             shown = working().toMaterial();
             // the same name, a new object: asked again, the renderer finds the new one
             renderer.setMaterials(new String[] {WORKING});
+        }
+        ShaderDescription shader = shown instanceof MaterialData data ? data.shader() : null;
+        if (edited || shader != shownShader) {
+            shownShader = shader;
+            // nothing in the preview sets custom primitive data, so it shows the parameters' own values
+            renderer.setupDefaultCustomPrimitiveDataFromMaterials();
         }
     }
 

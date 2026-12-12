@@ -149,19 +149,21 @@ public class ESShaderGraph extends RenderTypeGraph {
 
     /**
      * Where in the drawn object's custom primitive data {@code variable} is read from, or -1 for a value the material
-     * sets. A name's first exposed variable says, for every one of the name, since a material has one parameter of a
-     * name: a later one of a name the first reads from the material keeps reading the material, and the parameter,
-     * the program and the batch agree on which floats there are (blackboard renames do not keep names apart).
+     * sets. A name's first exposed variable says, for every exposed number of the name, whatever their own tick says,
+     * since a material has one parameter of a name: the parameter, the program and the batch then agree on which
+     * floats there are (blackboard renames do not keep names apart).
      */
     public int primitiveDataIndexOf(IVariable variable) {
-        if (!(variable instanceof ESShaderVariable shaderVariable) || shaderVariable.readsFrom() < 0) {
+        if (!(variable instanceof ESShaderVariable shaderVariable)
+                || shaderVariable.getScope() != VariableScope.EXPOSED
+                || !ESShaderVariable.readable(GlslType.of(shaderVariable.getDataTypeHandle()))) {
             return -1;
         }
         for (var decl : graphModel.getGraphVariableModels()) {
             if (decl instanceof VariableDeclarationModelBase vd
                     && listed(vd)
                     && vd.getName().equals(shaderVariable.getName())) {
-                return vd == variable ? shaderVariable.readsFrom() : -1;
+                return vd instanceof ESShaderVariable first ? first.readsFrom() : -1;
             }
         }
         return -1;
