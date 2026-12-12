@@ -922,7 +922,13 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * Custom Primitive Data Defaults.
      */
     @Persisted
-    private float[] customPrimitiveDataDefaults = new float[0];
+    private float[] customPrimitiveDataDefaults = NO_CUSTOM_PRIMITIVE_DATA;
+
+    /**
+     * Every renderer's defaults while it has none, one array for them all: a draw asks each renderer every frame, and
+     * one of its own would be a read from memory not otherwise touched, per renderer, for nothing.
+     */
+    private static final float[] NO_CUSTOM_PRIMITIVE_DATA = new float[0];
 
     /** What is drawn, made from the defaults the first time it is asked for; dropped when they are loaded anew. */
     @Nullable
@@ -946,10 +952,16 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @Nullable
     public float[] customPrimitiveDataForDraw() {
-        if (customPrimitiveData == null && customPrimitiveDataDefaults.length == 0) {
+        // by identity, no read of the array: an empty one that is not the shared one only costs the longer way to null
+        if (customPrimitiveData == null && customPrimitiveDataDefaults == NO_CUSTOM_PRIMITIVE_DATA) {
             return null;
         }
         return runtimeCustomPrimitiveData().forDraw(smoothParameters);
+    }
+
+    /** The defaults to keep: the shared array for none. */
+    private static float[] customPrimitiveDataDefaults(@Nullable float[] defaults) {
+        return defaults == null || defaults.length == 0 ? NO_CUSTOM_PRIMITIVE_DATA : defaults;
     }
 
     /**
@@ -1236,7 +1248,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             }
         }
         if (!Arrays.equals(next, customPrimitiveDataDefaults)) {
-            customPrimitiveDataDefaults = next;
+            customPrimitiveDataDefaults = customPrimitiveDataDefaults(next);
             resetCustomPrimitiveData();
         }
     }
@@ -1696,7 +1708,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                 "es.renderer.custom_primitive_data.from_materials",
                 this::setupDefaultCustomPrimitiveDataFromMaterials));
         actions.addInlineChild(customPrimitiveDataButton(actions, "es.renderer.custom_primitive_data.clear", () -> {
-            customPrimitiveDataDefaults = new float[0];
+            customPrimitiveDataDefaults = NO_CUSTOM_PRIMITIVE_DATA;
             resetCustomPrimitiveData();
         }));
         group.addConfigurator(actions);
@@ -1881,6 +1893,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @Override
     public void afterDeserialize() {
         invalidate();
+        customPrimitiveDataDefaults = customPrimitiveDataDefaults(customPrimitiveDataDefaults);
         // set from the defaults just loaded the next time it is asked for
         customPrimitiveData = null;
     }
