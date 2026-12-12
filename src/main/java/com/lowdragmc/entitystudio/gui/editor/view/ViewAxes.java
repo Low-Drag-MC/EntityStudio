@@ -20,7 +20,8 @@ import org.joml.Vector3f;
 /**
  * Which way the camera is facing, and a way to turn it: the XYZ triad in the bottom-left corner of every preview
  * viewport, as Blender's navigation gizmo and Unity's scene gizmo are. A click on an axis looks along it (from its
- * side), a click on the middle switches between perspective and orthographic ({@link ViewportNavigation}).
+ * side), a click on the middle switches between perspective and orthographic ({@link ViewportNavigation}) — or, while
+ * the camera looks along an axis, turns it round to look from the other end, as Blender's does.
  *
  * <p>Six handles, as theirs: the positive ends labelled, the negative ends rings. Minecraft's frame: X east (red), Y up
  * (green), Z south (blue), the colours the ground grid gives the X and Z lines. Drawn farthest first, so the handle
@@ -164,10 +165,15 @@ public final class ViewAxes extends UIElement {
         }
         // the triad's, not the scene's: a click on a handle must not start turning the camera by hand
         event.stopPropagation();
-        if (handle.view() == null) {
-            navigation.toggleProjection();
+        // looking along an axis, its end pointing at you sits on the middle: as in Blender, a click on either turns
+        // round to the other end
+        ViewportNavigation.View aligned = navigation.alignedView();
+        if (handle.view() != null) {
+            navigation.look(handle.view() == aligned ? aligned.opposite() : handle.view());
+        } else if (aligned != null) {
+            navigation.look(aligned.opposite());
         } else {
-            navigation.look(handle.view());
+            navigation.toggleProjection();
         }
     }
 
@@ -201,12 +207,16 @@ public final class ViewAxes extends UIElement {
             }
         }
         if (hovered != null && getModularUI() != null) {
-            Component tip = hovered.view() == null
+            ViewportNavigation.View aligned = navigation.alignedView();
+            Component tip = hovered.view() != null
                     ? Component.translatable(
-                            navigation.scene().isUseOrtho()
-                                    ? "es.viewport.view.to_perspective"
-                                    : "es.viewport.view.to_ortho")
-                    : Component.translatable(hovered.view().nameKey());
+                            (hovered.view() == aligned ? aligned.opposite() : hovered.view()).nameKey())
+                    : aligned != null
+                            ? Component.translatable(aligned.opposite().nameKey())
+                            : Component.translatable(
+                                    navigation.scene().isUseOrtho()
+                                            ? "es.viewport.view.to_perspective"
+                                            : "es.viewport.view.to_ortho");
             getModularUI().setHoverTooltip(List.of(tip), ItemStack.EMPTY, null, null);
         }
     }

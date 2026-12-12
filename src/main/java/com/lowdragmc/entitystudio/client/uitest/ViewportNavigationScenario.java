@@ -171,6 +171,27 @@ public class ViewportNavigationScenario implements UIScenario {
                                 && Math.abs(net.minecraft.util.Mth.wrapDegrees(
                                                 scene(ctx).getRotationYaw()))
                                         < 0.01f);
+        // looking along X, its end pointing at the viewer sits on the middle: a click there turns round, as Blender's
+        clickHandle(s, "click the middle, looking along X", null);
+        s.timeoutMs(3_000)
+                .waitUntil("the camera turns round", ctx -> !navigation(ctx).isTurning())
+                .check("to look from -X, level, still orthographic", ctx -> {
+                    ctx.log("yaw " + scene(ctx).getRotationYaw() + ", pitch "
+                            + scene(ctx).getRotationPitch());
+                    return Math.abs(scene(ctx).getRotationPitch()) < 0.01f
+                            && Math.abs(net.minecraft.util.Mth.wrapDegrees(
+                                            scene(ctx).getRotationYaw() - 180f))
+                                    < 0.01f
+                            && scene(ctx).isUseOrtho();
+                });
+        clickHandle(s, "click the middle, looking from -X", null);
+        s.timeoutMs(3_000)
+                .waitUntil("the camera turns back", ctx -> !navigation(ctx).isTurning())
+                .check(
+                        "from +X once more",
+                        ctx -> Math.abs(net.minecraft.util.Mth.wrapDegrees(
+                                        scene(ctx).getRotationYaw()))
+                                < 0.01f);
         EsUiTest.drag(s, "turn it by hand again", corner(0.6f, 0.3f), corner(0.8f, 0.35f));
         s.check("still orthographic: it was chosen", ctx -> scene(ctx).isUseOrtho());
         clickHandle(s, "click the middle again", null);

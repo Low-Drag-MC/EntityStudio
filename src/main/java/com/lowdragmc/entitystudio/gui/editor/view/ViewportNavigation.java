@@ -52,6 +52,18 @@ public final class ViewportNavigation {
             return toEye.x + toEye.y + toEye.z > 0f;
         }
 
+        /** The view from the other end of the same axis. */
+        public View opposite() {
+            return switch (this) {
+                case FRONT -> BACK;
+                case BACK -> FRONT;
+                case LEFT -> RIGHT;
+                case RIGHT -> LEFT;
+                case TOP -> BOTTOM;
+                case BOTTOM -> TOP;
+            };
+        }
+
         String axisLabel() {
             return toEye.x != 0f ? "X" : toEye.y != 0f ? "Y" : "Z";
         }
@@ -85,6 +97,24 @@ public final class ViewportNavigation {
     private float autoYaw;
     private float autoPitch;
 
+    /**
+     * The view along an axis a turn last ended on, and at what yaw and pitch: the camera looks along it while it still
+     * stands there, as Blender's view stays Top until it is turned by hand, however little.
+     */
+    @Nullable
+    private View shown;
+
+    private float shownYaw;
+    private float shownPitch;
+
+    /** Where the camera stood when the viewport was made: what {@link #resetCamera} turns back to. */
+    private final float homeYaw;
+
+    private final float homePitch;
+    private final Vector3f homeCenter;
+    private final float homeZoom;
+    private final boolean homeOrtho;
+
     private record Turn(
             long start,
             float fromYaw,
@@ -95,13 +125,19 @@ public final class ViewportNavigation {
             Vector3f toCenter,
             float fromZoom,
             float toZoom,
-            boolean orthoAtEnd) {}
+            boolean orthoAtEnd,
+            @Nullable View view) {}
 
     private ViewportNavigation(SceneEditor editor, Supplier<PreviewCamera.@Nullable Framing> focus) {
         this.editor = editor;
         this.scene = editor.scene;
         this.focus = focus;
         this.projection = findProjection(editor.topBar);
+        this.homeYaw = scene.getRotationYaw();
+        this.homePitch = scene.getRotationPitch();
+        this.homeCenter = new Vector3f(scene.getCenter());
+        this.homeZoom = scene.getZoom();
+        this.homeOrtho = scene.isUseOrtho();
     }
 
     /**
@@ -176,7 +212,7 @@ public final class ViewportNavigation {
             pitch = 0f;
         }
         boolean chosenOrtho = scene.isUseOrtho() && !autoOrtho;
-        startTurn(yaw, pitch, new Vector3f(scene.getCenter()), scene.getZoom(), !chosenOrtho);
+        startTurn(yaw, pitch, new Vector3f(scene.getCenter()), scene.getZoom(), !chosenOrtho, view);
     }
 
     /** Unreal's Alt+G: the perspective view, from wherever the camera is. */
@@ -184,6 +220,20 @@ public final class ViewportNavigation {
         finishTurn();
         autoOrtho = false;
         setOrtho(false);
+    }
+
+    /**
+     * The view along an axis the camera was turned to and has not been turned from since, or null: the middle of the
+     * triad then turns it round to the opposite side.
+     */
+    @Nullable
+    public View alignedView() {
+        return turn == null
+                        && shown != null
+                        && scene.getRotationYaw() == shownYaw
+                        && scene.getRotationPitch() == shownPitch
+                ? shown
+                : null;
     }
 
     /** The middle of the triad: perspective to orthographic or back, chosen by the author. */
@@ -203,11 +253,30 @@ public final class ViewportNavigation {
         if (framing == null) {
             return false;
         }
+        frame(framing);
+        return true;
+    }
+
+    /** Moves the camera to hold {@code framing}, without turning it, as {@link #frameFocus} does. */
+    public void frame(PreviewCamera.Framing framing) {
         Turn running = turn;
         float yaw = running != null ? running.toYaw() : scene.getRotationYaw();
         float pitch = running != null ? running.toPitch() : scene.getRotationPitch();
-        startTurn(yaw, pitch, framing.center(), framing.zoom(), running != null && running.orthoAtEnd());
-        return true;
+        startTurn(
+                yaw,
+                pitch,
+                framing.center(),
+                framing.zoom(),
+                running != null && running.orthoAtEnd(),
+                running != null ? running.view() : null);
+    }
+
+    /** Turns the camera back to where it stood when the viewport was made, in the projection it had then. */
+    public void resetCamera() {
+        finishTurn();
+        autoOrtho = false;
+        setOrtho(homeOrtho);
+        startTurn(homeYaw, homePitch, homeCenter, homeZoom, false, null);
     }
 
     /** Whether a turn is still running. */
@@ -220,7 +289,9 @@ public final class ViewportNavigation {
         return autoOrtho;
     }
 
-    private void startTurn(float yaw, float pitch, Vector3f center, float zoom, boolean orthoAtEnd) {
+    /** @param view the view along an axis the turn ends on, or null for a turn to anywhere else */
+    private void startTurn(
+            float yaw, float pitch, Vector3f center, float zoom, boolean orthoAtEnd, @Nullable View view) {
         turn = new Turn(
                 System.nanoTime(),
                 scene.getRotationYaw(),
@@ -231,7 +302,8 @@ public final class ViewportNavigation {
                 new Vector3f(center),
                 scene.getZoom(),
                 zoom,
-                orthoAtEnd);
+                orthoAtEnd,
+                view);
     }
 
     private void finishTurn() {
@@ -271,6 +343,11 @@ public final class ViewportNavigation {
         scene.setCameraYawAndPitch(yaw, pitch);
         if (t >= 1f) {
             turn = null;
+            if (running.view() != null) {
+                shown = running.view();
+                shownYaw = scene.getRotationYaw();
+                shownPitch = scene.getRotationPitch();
+            }
             if (running.orthoAtEnd()) {
                 setOrtho(true);
                 autoOrtho = true;
