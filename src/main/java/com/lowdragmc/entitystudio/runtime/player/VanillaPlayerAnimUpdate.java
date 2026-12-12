@@ -874,7 +874,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float weight = instance.curveValue(turnWeightCurve);
         if (weight <= 0.01f) {
             turnTime += dt;
-            if (turnTime > TURN_WAIT) {
+            // a body left further round than the head reaches is not carried meanwhile (onTheSpot): it waits for its
+            // step however long, and steps as soon as the montage over it lets the step's pose through
+            if (turnTime > TURN_WAIT && leftBehind <= TURN_LIMIT) {
                 endTurn();
                 turnBlocked = TURN_RETRY;
             }

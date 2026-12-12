@@ -1186,8 +1186,16 @@ public final class PlayerPrefabGameTest {
             drawnAt(helper, "off it, it faces where it sat", 90f, player, instance);
             for (int i = 0; i < 10; i++) {
                 ticks(player, instance, 1);
-                drawnAt(helper, "its step not playing yet, it still does", 90f, player, instance);
+                drawnAt(helper, "its step not playing yet (a montage over it), it still does", 90f, player, instance);
             }
+            assertEq(
+                    helper,
+                    "waiting for the step however long, not given up",
+                    VanillaPlayerAnimUpdate.BaseState.TURN.ordinal(),
+                    lastBase(instance));
+            turnCurves(instance, 1f, 0f, 0.02f);
+            ticks(player, instance, 1);
+            asking(helper, "the step's pose through, it sets off at once", -75f, instance);
 
             look(player, -20f);
             vanillaTurn(player, instance, 50f, 30f);
