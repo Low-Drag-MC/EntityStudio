@@ -16,8 +16,8 @@
 #if defined(ES_DEFORMED) || defined(ES_DEFORMED_INSTANCED)
 #define ES_DEFORMATION
 #endif
-// Texels of the drawn object's custom primitive data the program reads (es_custom_data.glsl): a shader graph reading
-// some defines it, every other program reads none.
+// Texels of the drawn object's custom primitive data the program reads (es_custom_data.glsl): a program reading some
+// defines it, every other program reads none.
 #ifndef ES_CUSTOM_DATA_TEXELS
 #define ES_CUSTOM_DATA_TEXELS 0
 #endif
@@ -63,9 +63,9 @@ in uvec4 Weights;
 //   3     tint colour
 //   4     (lightU, lightV, overlayU, overlayV)
 //   5     deformed: (poolBase, unused, unused, unused); skinned: the bone palette, three affine rows per bone, from here
-//   last ES_CUSTOM_DATA_TEXELS: the object's custom primitive data (es_custom_data.glsl), none for every program but a
-//         graph's reading some. Last, so nothing before it moves: es:lit, drawn in place of a graph that did not
-//         build, reads its bones where they always are
+//   last ES_CUSTOM_DATA_TEXELS: the object's custom primitive data (es_custom_data.glsl), none for every program but
+//         one reading some. Last, so nothing before it moves: es:lit, drawn in place of a program that did not build,
+//         reads its bones where they always are
 uniform samplerBuffer InstanceData;
 uniform int InstanceStride;
 // Where this draw's instances start: one buffer holds every draw of a flush, each draw's block after the one before,

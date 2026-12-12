@@ -12,9 +12,9 @@ package com.lowdragmc.entitystudio.core.material;
  * @param tip     what the editor's row says about it, as its author wrote it — a shader graph's variable
  *                tooltip; empty for a parameter whose tip is a lang key ({@code es.material.param.<name>.tip})
  * @param primitiveDataIndex where in the drawn object's custom primitive data its value is read from, its first float
- *                for one of several; -1, as for every parameter but a graph's that says so, for the material's own
- *                value. One read from there is the object's, not the material's: no material sets it, and two objects
- *                drawn with the same material differ in it while drawn in the same batch
+ *                for one of several; -1 for the material's own value ({@link #withCustomPrimitiveData}). One read
+ *                from there is the object's, not the material's: no material sets it, and two objects drawn with the
+ *                same material differ in it while drawn in the same batch
  */
 public record MaterialParam(
         String name,
@@ -68,6 +68,16 @@ public record MaterialParam(
     /** The same parameter with the editor's row saying {@code text} about it. */
     public MaterialParam withTip(String text) {
         return new MaterialParam(name, type, defaultValue, min, max, unbound, text, primitiveDataIndex);
+    }
+
+    /**
+     * The same parameter read from the drawn object's custom primitive data from {@code index}, or the material's own
+     * value for -1. A plain shader's fragment stage declares it as before, alone on its line: {@code uniform vec4 Glow;}.
+     *
+     * @throws IllegalArgumentException for a texture, an integer or a boolean, or an index past the last float
+     */
+    public MaterialParam withCustomPrimitiveData(int index) {
+        return new MaterialParam(name, type, defaultValue, min, max, unbound, tip, index);
     }
 
     /** Whether its value is the drawn object's custom primitive data rather than the material's: see the record. */

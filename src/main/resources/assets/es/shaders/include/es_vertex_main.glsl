@@ -27,6 +27,10 @@ out vec4 materialTint;
 out vec4 lightMapColor;
 out vec4 overlayColor;
 out vec2 texCoord0;
+#if ES_CUSTOM_DATA_TEXELS > 0
+// where the fragment stage reads the drawn object's custom primitive data, for a shader whose parameters read it
+flat out int es_customDataRow;
+#endif
 
 void main() {
     ESVertexData vertex = getESVertexData();
@@ -41,4 +45,7 @@ void main() {
     lightMapColor = texelFetch(Sampler2, vertex.LightCoord / 16, 0);
     overlayColor = texelFetch(Sampler1, vertex.OverlayCoord, 0);
     texCoord0 = vertex.UV0;
+#if ES_CUSTOM_DATA_TEXELS > 0
+    es_customDataRow = es_customRow();
+#endif
 }

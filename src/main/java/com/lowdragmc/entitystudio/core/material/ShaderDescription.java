@@ -50,7 +50,8 @@ public final class ShaderDescription {
     /**
      * @param tintParam the COLOR parameter that is the per-draw colour — multiplied into the vertex
      *                  colour and carried per instance in a batch, so a crowd tinted one by one is still
-     *                  one draw; null, or a name it does not declare as a colour, for none
+     *                  one draw; null, or a name it does not declare as a colour, for none. One read from custom
+     *                  primitive data is no tint: it is the object's, as any parameter read from there
      */
     public ShaderDescription(
             String id,
@@ -72,7 +73,9 @@ public final class ShaderDescription {
         this.depthTest = depthTest == null ? DepthTest.LEQUAL : depthTest;
         this.depthWrite = depthWrite;
         MaterialParam tint = tintParam == null ? null : map.get(tintParam);
-        this.tintParam = tint != null && tint.type() == MaterialParamType.COLOR ? tintParam : null;
+        this.tintParam = tint != null && tint.type() == MaterialParamType.COLOR && !tint.usesCustomPrimitiveData()
+                ? tintParam
+                : null;
         int floats = 0;
         for (MaterialParam param : this.params) {
             if (param.usesCustomPrimitiveData()) {

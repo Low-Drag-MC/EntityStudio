@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.material.shadergraph;
 
+import com.lowdragmc.entitystudio.client.material.CustomDataGlsl;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
@@ -32,11 +33,6 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     static final String FRAGMENT_OUTPUT = "    fragColor = vec4(kg_baseColor, kg_alpha);\n";
 
     static final String FRAGMENT_OUTPUT_DECLARATION = "\nout vec4 fragColor;\n";
-
-    /** The flat varying the fragment stage reads custom primitive data at (es_custom_data.glsl). */
-    private static final String CUSTOM_DATA_ROW = "es_customDataRow";
-
-    private static final String LANES = "xyzw";
 
     @Nullable
     private final ESShaderGraph shaderGraph;
@@ -71,27 +67,13 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
             return new ShaderExpr(declared.glsl() + "(0.0)", declared);
         }
         String row = varyingInput(
-                        CUSTOM_DATA_ROW,
+                        CustomDataGlsl.ROW,
                         GlslType.INT,
                         () -> new ShaderExpr("es_customRow()", GlslType.INT),
                         new ShaderExpr("0", GlslType.INT))
                 .code();
-        int count = declared.components();
-        String[] floats = new String[count];
-        int firstTexel = index / 4;
-        boolean oneTexel = (index + count - 1) / 4 == firstTexel && index + count <= readable;
-        if (oneTexel) {
-            StringBuilder lanes = new StringBuilder();
-            for (int i = 0; i < count; i++) {
-                lanes.append(LANES.charAt((index + i) % 4));
-            }
-            return new ShaderExpr("es_customData(" + row + ", " + firstTexel + ")." + lanes, declared);
-        }
-        for (int i = 0; i < count; i++) {
-            int at = index + i;
-            floats[i] = at < readable ? "es_customData(" + row + ", " + at / 4 + ")." + LANES.charAt(at % 4) : "0.0";
-        }
-        return new ShaderExpr(declared.glsl() + "(" + String.join(", ", floats) + ")", declared);
+        return new ShaderExpr(
+                CustomDataGlsl.read(row, index, declared.glsl(), declared.components(), readable), declared);
     }
 
     private boolean isAnyPreview() {

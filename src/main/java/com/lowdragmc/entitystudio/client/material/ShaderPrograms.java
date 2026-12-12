@@ -401,17 +401,12 @@ public final class ShaderPrograms {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "generated/" + name);
             ResourceLocation jsonLocation = ResourceLocation.fromNamespaceAndPath(
                     EntityStudio.MODID, "shaders/core/generated/" + name + ".json");
-            String vertexSources = withImports(
-                    resources,
-                    ResourceLocation.fromNamespaceAndPath(
-                            EntityStudio.MODID, "shaders/core/" + variant.vertex + ".vsh"));
-            String fragmentSources = withImports(
-                    resources,
-                    ResourceLocation.fromNamespaceAndPath(
-                            program.fragment().getNamespace(),
-                            "shaders/core/" + program.fragment().getPath() + ".fsh"));
+            String vertexSources = withImports(resources, stageFile(own(variant.vertex), ".vsh"), new HashMap<>());
+            Map<ResourceLocation, String> fragmentFiles = new LinkedHashMap<>();
+            String fragmentSources = withImports(resources, stageFile(program.fragment(), ".fsh"), fragmentFiles);
+            Stages stages = stages(shader, program, variant, resources, fragmentFiles, fragmentSources);
             JsonObject description =
-                    describe(shader, program, variant, vertexSources + fragmentSources, fragmentSources);
+                    describe(shader, variant, stages, vertexSources + fragmentSources, fragmentSources);
             if (description.getAsJsonArray("samplers").size() > MAX_SAMPLERS) {
                 EntityStudio.LOGGER.warn(
                         "[studio] shader '{}' samples {} textures; a program here can bind {}",
@@ -420,16 +415,112 @@ public final class ShaderPrograms {
                         MAX_SAMPLERS);
                 return null;
             }
-            byte[] json = description.toString().getBytes(StandardCharsets.UTF_8);
-            ResourceProvider withDescription = location -> location.equals(jsonLocation)
-                    ? Optional.of(new Resource(
-                            Minecraft.getInstance().getVanillaPackResources(), () -> new ByteArrayInputStream(json)))
-                    : resources.getResource(location);
+            Map<ResourceLocation, byte[]> served = new HashMap<>();
+            stages.sources().forEach((file, text) -> served.put(file, text.getBytes(StandardCharsets.UTF_8)));
+            served.put(jsonLocation, description.toString().getBytes(StandardCharsets.UTF_8));
+            ResourceProvider withDescription = location -> {
+                byte[] bytes = served.get(location);
+                return bytes != null
+                        ? Optional.of(new Resource(
+                                Minecraft.getInstance().getVanillaPackResources(),
+                                () -> new ByteArrayInputStream(bytes)))
+                        : resources.getResource(location);
+            };
             return linked(shader, variant, new ShaderInstance(withDescription, id, variant.format));
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("[studio] shader '{}' ({}) unavailable", shader.id(), variant, e);
             return null;
         }
+    }
+
+    private static ResourceLocation stageFile(ResourceLocation stage, String extension) {
+        return ResourceLocation.fromNamespaceAndPath(
+                stage.getNamespace(), "shaders/core/" + stage.getPath() + extension);
+    }
+
+    /**
+     * The stages a program is built from, as its description names them, and the text served for those not read as
+     * they are from the resources.
+     */
+    private record Stages(ResourceLocation vertex, ResourceLocation fragment, Map<ResourceLocation, String> sources) {}
+
+    /** The number the next fragment stage made here is named with: vanilla keeps a compiled stage by its name. */
+    private static int stagesMade;
+
+    /**
+     * The variant's vertex stage and the shader's fragment stage, or for a shader whose parameters read the drawn
+     * object's custom primitive data, the two made to read it: the vertex stage with the count defined, and the
+     * fragment stage with those parameters' declarations replaced in whichever of its files they are
+     * ({@link CustomDataGlsl}). The fragment stage keeps the directory of its file, so relative imports find theirs.
+     */
+    private static Stages stages(
+            ShaderDescription shader,
+            ShaderProgram program,
+            Variant variant,
+            ResourceProvider resources,
+            Map<ResourceLocation, String> fragmentFiles,
+            String fragmentSources)
+            throws IOException {
+        Stages plain = new Stages(own(variant.vertex), program.fragment(), Map.of());
+        int texels = shader.customPrimitiveDataTexels();
+        if (texels == 0) {
+            return plain;
+        }
+        Map<String, MaterialParam> reads = new LinkedHashMap<>();
+        for (MaterialParam param : shader.params()) {
+            // one named as a framework uniform is ignored, as describe() ignores any such parameter and says so
+            if (param.usesCustomPrimitiveData() && !isFrameworkName(param.name())) {
+                reads.put(param.name(), param);
+            }
+        }
+        ResourceLocation fragmentFile = stageFile(program.fragment(), ".fsh");
+        ResourceLocation fragment = program.fragment().withSuffix(".custom_data_" + stagesMade);
+        Map<ResourceLocation, String> sources = new HashMap<>();
+        Set<String> replaced = new HashSet<>();
+        fragmentFiles.forEach((file, text) -> {
+            String made = CustomDataGlsl.declarationsReplaced(text, reads.keySet(), replaced);
+            if (file.equals(fragmentFile)) {
+                sources.put(stageFile(fragment, ".fsh"), made);
+            } else if (!made.equals(text)) {
+                sources.put(file, made);
+            }
+        });
+        for (String name : reads.keySet()) {
+            if (!replaced.contains(name) && mentions(fragmentSources, name)) {
+                EntityStudio.LOGGER.warn(
+                        "[studio] shader '{}' reads '{}' from the drawn object's custom primitive data, but its"
+                                + " fragment stage has no line declaring it alone, as `uniform <type> {};`: it reads 0",
+                        shader.id(),
+                        name,
+                        name);
+            }
+        }
+        if (replaced.isEmpty()) {
+            return plain;
+        }
+        stagesMade++;
+        ResourceLocation vertex = own(variant.vertex + "_custom_data_" + texels);
+        sources.put(
+                stageFile(vertex, ".vsh"),
+                CustomDataGlsl.vertexStage(read(resources, stageFile(own(variant.vertex), ".vsh")), texels));
+        List<MaterialParam> readHere = new ArrayList<>();
+        reads.forEach((name, param) -> {
+            if (replaced.contains(name)) {
+                readHere.add(param);
+            }
+        });
+        sources.put(
+                ResourceLocation.parse(CustomDataGlsl.INCLUDE).withPrefix("shaders/include/"),
+                CustomDataGlsl.fragmentInclude(texels, variant.define(), readHere));
+        return new Stages(vertex, fragment, sources);
+    }
+
+    /** Whether it is a sampler or uniform the program has whatever the shader: a parameter so named is ignored. */
+    private static boolean isFrameworkName(String name) {
+        return name.equals("Sampler1")
+                || name.equals("Sampler2")
+                || BASE_UNIFORMS.containsKey(name)
+                || VANILLA_UNIFORMS.containsKey(name);
     }
 
     /**
@@ -464,12 +555,15 @@ public final class ShaderPrograms {
      * of warnings per program. It still logs a uniform the source names and the linker then drops (an unlit fragment
      * never reads the lit colour, so the light directions the vertex stage spends on it go) — a line per such uniform
      * per build, and true.
+     *
+     * <p>A parameter read from the drawn object's custom primitive data is no uniform: it is the object's, read where
+     * the stages put it ({@link #stages}).
      */
     private static JsonObject describe(
-            ShaderDescription shader, ShaderProgram program, Variant variant, String sources, String fragmentSources) {
+            ShaderDescription shader, Variant variant, Stages stages, String sources, String fragmentSources) {
         JsonObject json = new JsonObject();
-        json.addProperty("vertex", EntityStudio.MODID + ":" + variant.vertex);
-        json.addProperty("fragment", program.fragment().toString());
+        json.addProperty("vertex", stages.vertex().toString());
+        json.addProperty("fragment", stages.fragment().toString());
         JsonArray samplers = new JsonArray();
         JsonArray uniforms = new JsonArray();
         Set<String> declared = new HashSet<>();
@@ -504,6 +598,9 @@ public final class ShaderPrograms {
                         name);
                 continue;
             }
+            if (param.usesCustomPrimitiveData()) {
+                continue;
+            }
             if (param.type() == MaterialParamType.TEXTURE) {
                 samplers.add(sampler(name));
                 if (mentions(sources, name + "Rect") && declared.add(name + "Rect")) {
@@ -536,16 +633,24 @@ public final class ShaderPrograms {
      * the way the program's own compile resolves them ({@code ShaderInstance} through NeoForge's
      * {@code ClientHooks.getShaderImportLocation}): {@code <file.glsl>} from {@code shaders/include/},
      * {@code "file.glsl"} beside the shader — so a parameter used only inside an include is still declared.
+     *
+     * @param files filled with each file's own text, the shader's first
      */
-    private static String withImports(ResourceProvider resources, ResourceLocation file) throws IOException {
+    private static String withImports(
+            ResourceProvider resources, ResourceLocation file, Map<ResourceLocation, String> files) throws IOException {
         StringBuilder all = new StringBuilder();
-        appendWithImports(
-                resources, read(resources, file), FileUtil.getFullResourcePath(file.getPath()), new HashSet<>(), all);
+        String text = read(resources, file);
+        files.put(file, text);
+        appendWithImports(resources, text, FileUtil.getFullResourcePath(file.getPath()), files, all);
         return all.toString();
     }
 
     private static void appendWithImports(
-            ResourceProvider resources, String source, String basePath, Set<ResourceLocation> seen, StringBuilder all) {
+            ResourceProvider resources,
+            String source,
+            String basePath,
+            Map<ResourceLocation, String> files,
+            StringBuilder all) {
         all.append(source).append('\n');
         Matcher imports = IMPORT.matcher(source);
         while (imports.find()) {
@@ -557,11 +662,13 @@ public final class ShaderPrograms {
             } catch (RuntimeException unparsable) {
                 continue; // the compiler will say so, with the line
             }
-            if (!seen.add(file)) {
+            if (files.containsKey(file)) {
                 continue;
             }
             try {
-                appendWithImports(resources, read(resources, file), basePath, seen, all);
+                String text = read(resources, file);
+                files.put(file, text);
+                appendWithImports(resources, text, basePath, files, all);
             } catch (IOException missing) {
                 // the compiler will say so, with the line; the scan only loses the names in it
             }

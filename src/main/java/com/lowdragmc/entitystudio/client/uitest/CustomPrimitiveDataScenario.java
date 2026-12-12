@@ -10,6 +10,7 @@ import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
 
+import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderVariable;
@@ -21,7 +22,11 @@ import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.RenderState;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -62,6 +67,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntPredicate;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
@@ -70,14 +76,15 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.lwjgl.opengl.GL20;
 
 /**
  * <b>Custom primitive data, drawn</b> (design doc 77 §9): spheres on one material, each painted and placed by its own
  * renderer's data, still drawn together.
  *
  * <ul>
- *   <li><b>Every vertex variant links</b> for a graph reading it in both stages, and for one reading it in the late
- *       pass.</li>
+ *   <li><b>Every vertex variant links</b> for a graph reading it in both stages, for one reading it in the late pass,
+ *       and for a plain shader whose parameter Java says reads it.</li>
  *   <li><b>Five spheres on one material, one draw</b>, each its own colour from its renderer's saved defaults; one of
  *       them lifted by its own data in the vertex stage; one with none set, which reads 0 and is black.</li>
  *   <li><b>One drawn alone</b> reads its data from the uniform array, <b>one blended</b> waits for the batches with a
@@ -85,6 +92,8 @@ import org.joml.Vector4f;
  *   <li><b>A material's preview</b> shows its parameters' own values.</li>
  *   <li><b>Skinned spheres</b>, whose instances carry a bone palette before their data: two skinned in the vertex
  *       shader, one draw, and two deformed by the compute stage where there is one, another; each its own colour.</li>
+ *   <li><b>A plain shader</b>, es:lit's GLSL with its emission colour the object's, read across two texels: two
+ *       spheres one draw, one alone; each its own colour.</li>
  *   <li><b>A script repaints one</b> while the game runs: its colour changes, its neighbours' do not, and the five are
  *       still one draw; reset, it is its default again.</li>
  * </ul>
@@ -104,6 +113,23 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     private static final int OFFSET_AT = 0;
     /** Floats 4 to 7: its colour. */
     private static final int PAINT_AT = 4;
+
+    /** Floats 6 to 9, across two texels: the plain shader's emission colour. */
+    private static final int GLOW_AT = 6;
+
+    /**
+     * A plain shader, es:lit's GLSL, its emission colour said in Java to be the object's: on a black tint, all a sphere
+     * shows. Registered once, a description being registered for good.
+     */
+    private static final ShaderDescription PLAIN = new ShaderDescription(
+            "es_uitest:cpd_plain",
+            List.of(
+                    MaterialParam.texture(BuiltinShaders.BASE_COLOR),
+                    MaterialParam.color(BuiltinShaders.TINT, 1f, 1f, 1f, 1f),
+                    MaterialParam.texture(BuiltinShaders.EMISSION, MaterialParam.UnboundTexture.WHITE),
+                    MaterialParam.color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f)
+                            .withCustomPrimitiveData(GLOW_AT)),
+            new RenderState(BlendMode.CUTOUT, false, 0.5f));
 
     private static final String PREFAB = "es.cpd.prefab";
     /**
@@ -137,6 +163,9 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     private static final IntPredicate IS_TEAL = abgr -> near(abgr, 0, 128, 128);
     private static final IntPredicate IS_OLIVE = abgr -> near(abgr, 128, 128, 0);
     private static final IntPredicate IS_BROWN = abgr -> near(abgr, 128, 64, 0);
+    private static final IntPredicate IS_NAVY = abgr -> near(abgr, 0, 64, 128);
+    private static final IntPredicate IS_MAROON = abgr -> near(abgr, 128, 0, 64);
+    private static final IntPredicate IS_LEAF = abgr -> near(abgr, 64, 128, 0);
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -162,14 +191,22 @@ public class CustomPrimitiveDataScenario implements UIScenario {
             }
         });
 
-        s.step("register a graph painting and moving by the object's data, and one reading the scene as well", ctx -> {
-            ShaderGraphs.register(PAINTED, paintedGraph());
-            ShaderGraphs.register(PAINTED_LATE, paintedLateGraph());
-        });
+        s.step(
+                "register a graph painting and moving by the object's data, one reading the scene as well, and a plain"
+                        + " shader glowing by it",
+                ctx -> {
+                    ShaderGraphs.register(PAINTED, paintedGraph());
+                    ShaderGraphs.register(PAINTED_LATE, paintedLateGraph());
+                    Shaders.register(PLAIN);
+                    ShaderPrograms.register(
+                            PLAIN,
+                            ShaderProgram.builder(ResourceLocation.fromNamespaceAndPath("es", "es_lit"))
+                                    .build());
+                });
         s.check("every vertex variant links", ctx -> {
             boolean compute = GlCaps.canDeformOnGpu();
             List<String> failed = new ArrayList<>();
-            for (String id : GRAPHS) {
+            for (String id : List.of(PAINTED, PAINTED_LATE, PLAIN.id())) {
                 ShaderDescription shader = Shaders.byId(id);
                 for (ShaderPrograms.Variant variant : ShaderPrograms.Variant.values()) {
                     if (variant.needsCompute() && !compute) {
@@ -186,6 +223,23 @@ public class CustomPrimitiveDataScenario implements UIScenario {
             }
             ctx.log("failed " + failed);
             return failed.isEmpty();
+        });
+        s.check("and in each, the plain shader's emission colour is the object's, no uniform", ctx -> {
+            boolean compute = GlCaps.canDeformOnGpu();
+            List<String> uniform = new ArrayList<>();
+            for (ShaderPrograms.Variant variant : ShaderPrograms.Variant.values()) {
+                ShaderInstance program = variant.needsCompute() && !compute ? null : ShaderPrograms.get(PLAIN, variant);
+                if (program == null) {
+                    continue;
+                }
+                // alone, the data is an array the fragment stage reads, so the linker keeps it
+                boolean read = variant.instanced() || GL20.glGetUniformLocation(program.getId(), "CustomData") >= 0;
+                if (GL20.glGetUniformLocation(program.getId(), BuiltinShaders.EMISSION_COLOR) >= 0 || !read) {
+                    uniform.add(variant.name());
+                }
+            }
+            ctx.log("still a uniform in " + uniform);
+            return uniform.isEmpty();
         });
 
         s.step("author the spheres, each with its own defaults", ctx -> {
@@ -231,6 +285,16 @@ public class CustomPrimitiveDataScenario implements UIScenario {
             sphere(root, "LateOrange", 3.5f, 2.9f, mesh, late, true, new Vector4f(1f, 0.5f, 0f, 0f), null);
             // blended and alone: it waits for the batches to be drawn first, and is drawn with a copy of its data
             sphere(root, "Blended", -5f, 2.9f, mesh, blended, false, new Vector4f(0.5f, 0.25f, 0f, 1f), null);
+            String plain = ShaderGraphScenario.write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "CpdPlain",
+                    MaterialData.defaultMaterial("CpdPlain")
+                            .withShader(PLAIN.id())
+                            .withParam(BuiltinShaders.TINT, MaterialValue.color(0f, 0f, 0f, 1f)));
+            plainSphere(root, "PlainNavy", -5f, 0.9f, mesh, plain, true, new Vector4f(0f, 0.25f, 0.5f, 1f));
+            plainSphere(root, "PlainMaroon", 5f, 0.9f, mesh, plain, true, new Vector4f(0.5f, 0f, 0.25f, 1f));
+            plainSphere(root, "PlainAlone", 5f, 4.9f, mesh, plain, false, new Vector4f(0.25f, 0.5f, 0f, 1f));
             String skinned = ShaderGraphScenario.write(
                     ctx, MeshResource.INSTANCE, "CpdSkinnedSphere", skinnedSphere("CpdSkinnedSphere"));
             skinnedSphere(root, "SkinnedPink", 3f, skinned, painted, DeformCacheUsage.DISABLED, 1f, 0f, 0.5f);
@@ -278,7 +342,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                 })
                 .check(
                         "the five on one material one draw, the one alone and the blended one their own, the late two"
-                                + " one, each pair of skinned ones one",
+                                + " one, each pair of skinned ones one, the plain two one and the plain one alone its own",
                         ctx -> {
                             int sections = RenderPaths.lastFrame(RenderPath.RIGID);
                             int skinned = RenderPaths.lastFrame(RenderPath.VERTEX_SKINNED);
@@ -292,7 +356,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                             boolean skins = GlCaps.canDeformOnGpu()
                                     ? skinned == 2 && deformed == 2
                                     : skinned == 4 && deformed == 0;
-                            return sections == 9 && skins && calls == drawCalls();
+                            return sections == 12 && skins && calls == drawCalls();
                         })
                 .check("the lifted one stands higher, moved by its own data in the vertex stage", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
@@ -386,7 +450,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     }
 
     /** A sphere whose renderer's saved defaults hold its colour and how far it is moved; null for none set. */
-    private static void sphere(
+    private static MeshRendererComponent sphere(
             ESObject root,
             String name,
             float x,
@@ -409,6 +473,21 @@ public class CustomPrimitiveDataScenario implements UIScenario {
             renderer.setDefaultCustomPrimitiveDataVector4(PAINT_AT, paint);
         }
         root.addChild(child);
+        return renderer;
+    }
+
+    /** A sphere on the plain shader, its glow in its renderer's defaults. */
+    private static void plainSphere(
+            ESObject root,
+            String name,
+            float x,
+            float y,
+            String mesh,
+            String material,
+            boolean batched,
+            Vector4f glow) {
+        sphere(root, name, x, y, mesh, material, batched, null, null)
+                .setDefaultCustomPrimitiveDataVector4(GLOW_AT, glow);
     }
 
     /**
@@ -459,11 +538,12 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     }
 
     /**
-     * The batch on the painted material, the sphere alone, the blended one, the late two, the vertex-skinned pair, and
-     * the pair the compute stage deformed, which without one are skinned in the vertex shader with the others.
+     * The batch on the painted material, the sphere alone, the blended one, the late two, the vertex-skinned pair, the
+     * pair the compute stage deformed, which without one are skinned in the vertex shader with the others, and the
+     * plain shader's batch and its one alone.
      */
     private static int drawCalls() {
-        return GlCaps.canDeformOnGpu() ? 6 : 5;
+        return GlCaps.canDeformOnGpu() ? 8 : 7;
     }
 
     /** A material's editor, built and taken down without a window around it. */
@@ -551,6 +631,9 @@ public class CustomPrimitiveDataScenario implements UIScenario {
         counts.put("purple (skinned)", count(screen, IS_PURPLE));
         counts.put("teal (deformed)", count(screen, IS_TEAL));
         counts.put("olive (deformed)", count(screen, IS_OLIVE));
+        counts.put("navy (plain)", count(screen, IS_NAVY));
+        counts.put("maroon (plain)", count(screen, IS_MAROON));
+        counts.put("leaf (plain, alone)", count(screen, IS_LEAF));
         return counts;
     }
 
