@@ -879,6 +879,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
+     * Whether the entity this tree hangs on rides something. What it rides places it, so its root motion is consumed
+     * and dropped, as Unreal's character movement does in a mode that cannot move ({@code PerformMovement}, "Consume
+     * root motion"); moving the owner instead would carry the mesh off the body for as long as it sits there.
+     */
+    private boolean hostRides() {
+        ESObject root = owner();
+        var tree = root == null ? null : root.tree();
+        var host = tree == null ? null : tree.host();
+        return host != null && host.isPassenger();
+    }
+
+    /**
      * The graph's root motion mode, or the class default where there is no graph.
      *
      * <p>The server holds no graph (doc 16 §4.1), so it answers {@link RootMotionMode#DEFAULT} — montages drive the
@@ -2723,7 +2735,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 any = true;
             }
         }
-        if (!applyRootMotion || !any) {
+        if (!applyRootMotion || !any || hostRides()) {
             return;
         }
         Quaternionf rotation = new Quaternionf(owner.transform().localRotation());

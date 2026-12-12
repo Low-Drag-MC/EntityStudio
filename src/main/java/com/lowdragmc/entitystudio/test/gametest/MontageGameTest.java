@@ -236,6 +236,33 @@ public final class MontageGameTest {
         helper.succeed();
     }
 
+    /**
+     * On a body that rides something the travel is consumed and dropped: what it rides places it, and an owner moved
+     * inside the body's own prefab space would leave the mesh off the body for as long as it sits there.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRidersMontageRootMotionLeavesTheOwnerOnTheBody(GameTestHelper helper) {
+        Clip lunge = lunge();
+        var component = onAPig(helper, slotBlueprint(), lunge);
+        Entity mount = pig(helper, new BlockPos(3, 2, 1));
+        assertTrue(helper, "riding", pigOf.startRiding(mount, true));
+        var owner = component.owner();
+        float before = owner.transform().localPosition().x;
+
+        component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);
+        }
+        assertTrue(helper, "the lunge plays", component.montages().instances().size() == 1);
+        assertEq(helper, "the owner stays on the body", 0f, owner.transform().localPosition().x - before, EPS);
+
+        LocalPose pose = new LocalPose(3);
+        component.instance().evaluate(pose);
+        assertEq(helper, "and the travel is not left in the pose instead", 0f, pose.tx(0), EPS);
+        helper.succeed();
+    }
+
     /** Disabling the component ends its montages, the way UninitializeAnimation stops them. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
