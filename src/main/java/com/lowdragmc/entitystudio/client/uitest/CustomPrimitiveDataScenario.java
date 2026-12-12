@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderVariable;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
@@ -100,6 +101,12 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     private static final int PAINT_AT = 4;
 
     private static final String PREFAB = "es.cpd.prefab";
+    /**
+     * The five on one material in a tree of their own: a tree with nothing drawn another way is drawn from what it
+     * kept ({@code MeshDrawing.KeptDraw}), which reads their data as it is now.
+     */
+    private static final String PREFAB_KEPT = "es.cpd.prefab_kept";
+
     private static final String SPAWN_FROM = "es.cpd.spawn_from";
     private static final String DAY_TIME = "es.cpd.day_time";
     private static final String BLUE_BEFORE = "es.cpd.blue_before";
@@ -138,7 +145,10 @@ public class CustomPrimitiveDataScenario implements UIScenario {
         EsUiTest.restorePlayerOnTeardown(s);
         s.teardown("unregister the graphs", ctx -> GRAPHS.forEach(ShaderGraphs::unregister));
         ShaderGraphScenario.takeBackWhatWasWritten(s);
-        s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
+        s.teardown("and the prefabs", ctx -> {
+            EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
+            EsFixtures.deletePrefab(ctx, ctx.get(PREFAB_KEPT));
+        });
         s.teardownServer("give the day its time back", sc -> {
             Long time = sc.get(DAY_TIME);
             if (time != null) {
@@ -185,12 +195,12 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                     MaterialResource.INSTANCE,
                     "CpdPaintedLate",
                     MaterialData.defaultMaterial("CpdPaintedLate").withShader(PAINTED_LATE));
-            ESObject root = new ESObject("CustomPrimitiveDataProps");
-            sphere(root, RED, -3f, 0.9f, mesh, painted, true, new Vector4f(1f, 0f, 0f, 1f), null);
-            sphere(root, "Green", -1.5f, 0.9f, mesh, painted, true, new Vector4f(0f, 1f, 0f, 1f), null);
-            sphere(root, "Blue", 0f, 0.9f, mesh, painted, true, new Vector4f(0f, 0f, 1f, 1f), null);
+            ESObject kept = new ESObject("CustomPrimitiveDataKept");
+            sphere(kept, RED, -3f, 0.9f, mesh, painted, true, new Vector4f(1f, 0f, 0f, 1f), null);
+            sphere(kept, "Green", -1.5f, 0.9f, mesh, painted, true, new Vector4f(0f, 1f, 0f, 1f), null);
+            sphere(kept, "Blue", 0f, 0.9f, mesh, painted, true, new Vector4f(0f, 0f, 1f, 1f), null);
             sphere(
-                    root,
+                    kept,
                     LIFTED,
                     1.5f,
                     0.9f,
@@ -199,7 +209,9 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                     true,
                     new Vector4f(1f, 1f, 0f, 1f),
                     new Vector3f(0f, 1.6f, 0f));
-            sphere(root, "Unset", 3f, 0.9f, mesh, painted, true, null, null);
+            sphere(kept, "Unset", 3f, 0.9f, mesh, painted, true, null, null);
+            ctx.put(PREFAB_KEPT, EsFixtures.writePrefab("CustomPrimitiveDataKept", kept));
+            ESObject root = new ESObject("CustomPrimitiveDataProps");
             sphere(root, "Alone", -3f, 2.9f, mesh, painted, false, new Vector4f(1f, 0f, 1f, 1f), null);
             // the late pass's: three floats of colour
             sphere(root, "LateCyan", -1f, 2.9f, mesh, late, true, new Vector4f(0f, 1f, 1f, 0f), null);
@@ -220,7 +232,10 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                     sc.put(SPAWN_FROM, player.position().add(0, 20, 0));
                     sc.put(DAY_TIME, sc.level().getDayTime());
                     command(sc, "time set 6000");
-                    spawnBeforeTheCamera(sc, sc.<ResourceLocation>get(PREFAB).toString());
+                    spawnBeforeTheCamera(
+                            sc,
+                            sc.<ResourceLocation>get(PREFAB_KEPT).toString(),
+                            sc.<ResourceLocation>get(PREFAB).toString());
                 })
                 .timeoutMs(20_000)
                 .settleMs(1200)
@@ -242,9 +257,11 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                             int skinned = RenderPaths.lastFrame(RenderPath.VERTEX_SKINNED);
                             int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
                             int calls = RenderPaths.drawCallsLastFrame();
+                            // how many are drawn from what their tree kept: it keeps them a frame or so at a time
+                            int kept = MeshDrawing.keptDrawnLastFrame();
                             ctx.log("sections " + sections + ", skinned " + skinned + ", deformed " + deformed
                                     + ", draw calls " + calls + ", late " + LatePass.drawsLastFrame()
-                                    + ", compute " + GlCaps.canDeformOnGpu());
+                                    + ", compute " + GlCaps.canDeformOnGpu() + ", kept " + kept);
                             boolean skins = GlCaps.canDeformOnGpu()
                                     ? skinned == 2 && deformed == 2
                                     : skinned == 4 && deformed == 0;
@@ -265,20 +282,25 @@ public class CustomPrimitiveDataScenario implements UIScenario {
                     return RenderPaths.plainFallbacks() == 0;
                 }));
 
-        s.step("note the blue", ctx -> ctx.put(BLUE_BEFORE, count(EsUiTest.screenSnapshot(), IS_BLUE)))
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the five drawn from what their tree kept, the way a repaint has to reach",
+                        ctx -> MeshDrawing.keptDrawnLastFrame() == 5)
+                .step("note the blue", ctx -> ctx.put(BLUE_BEFORE, count(EsUiTest.screenSnapshot(), IS_BLUE)))
                 .step("a script repaints the red one blue", ctx -> renderer(ctx, RED)
                         .setCustomPrimitiveDataVector4(PAINT_AT, new Vector4f(0f, 0f, 1f, 1f)))
                 .settleMs(300)
-                .check("only it changed, and the five are still one draw", ctx -> {
+                .check("only it changed, and the five are still one draw, from what their tree kept", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
                     int red = count(screen, IS_RED);
                     int blue = count(screen, IS_BLUE);
                     int before = ctx.get(BLUE_BEFORE);
                     int green = count(screen, IS_GREEN);
                     int calls = RenderPaths.drawCallsLastFrame();
+                    int kept = MeshDrawing.keptDrawnLastFrame();
                     ctx.log("red " + red + ", blue " + blue + " (was " + before + "), green " + green + ", calls "
-                            + calls);
-                    return red < 100 && blue > before * 1.6 && green > SEEN && calls == drawCalls();
+                            + calls + ", kept " + kept);
+                    return red < 100 && blue > before * 1.6 && green > SEEN && calls == drawCalls() && kept == 5;
                 })
                 .step("reset it", ctx -> renderer(ctx, RED).resetCustomPrimitiveData())
                 .settleMs(300)
@@ -420,22 +442,31 @@ public class CustomPrimitiveDataScenario implements UIScenario {
         sc.server().getCommands().performPrefixedCommand(source, command);
     }
 
-    /** Spawns the prefab from where the scenario lifted the player to, facing south, the camera six blocks before it. */
-    private static void spawnBeforeTheCamera(ServerContext sc, String prefab) {
+    /**
+     * Spawns the prefabs at one place, from where the scenario lifted the player to, none of them falling, facing south,
+     * the camera seven blocks before them.
+     */
+    private static void spawnBeforeTheCamera(ServerContext sc, String... prefabs) {
         var player = sc.player();
         Vec3 from = sc.get(SPAWN_FROM);
         player.connection.teleport(from.x, from.y, from.z, 0f, 0f);
-        command(sc, "es spawn " + prefab);
-        command(sc, "es gravity false");
+        for (String prefab : prefabs) {
+            command(sc, "es spawn " + prefab);
+        }
         StudioEntity spawned = null;
+        int count = 0;
         for (var entity : sc.level().getEntities().getAll()) {
-            if (entity instanceof StudioEntity studio
-                    && (spawned == null || studio.distanceToSqr(player) < spawned.distanceToSqr(player))) {
-                spawned = studio;
+            if (entity instanceof StudioEntity studio && studio.distanceToSqr(player) < 16 * 16) {
+                // /es gravity takes the nearest only, and these are all as near
+                studio.setNoGravity(true);
+                count++;
+                if (spawned == null || studio.distanceToSqr(player) < spawned.distanceToSqr(player)) {
+                    spawned = studio;
+                }
             }
         }
-        if (spawned == null) {
-            throw new IllegalStateException("/es spawn " + prefab + " spawned nothing");
+        if (spawned == null || count != prefabs.length) {
+            throw new IllegalStateException("/es spawn of " + String.join(", ", prefabs) + " spawned " + count);
         }
         Vec3 at = spawned.position();
         // a spectator's eye is 1.62 over its feet

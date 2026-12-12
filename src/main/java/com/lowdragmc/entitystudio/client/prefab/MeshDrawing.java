@@ -323,6 +323,12 @@ public final class MeshDrawing {
         private final List<?>[] overlays;
         private final List<?>[] passes;
 
+        /**
+         * Whether any pass reads custom primitive data: the renderer's is asked for only then. True for as long as the
+         * passes are these, and they are checked before every draw; a draw of a material that reads none drops it.
+         */
+        private boolean readsCustomData;
+
         private KeptDraw(
                 MeshRendererBase renderer, ESObject owner, Mesh mesh, MeshRenderData buffers, int sectionCount) {
             this.renderer = renderer;
@@ -374,6 +380,7 @@ public final class MeshDrawing {
                     if (passes.get(p).samplesScene()) {
                         return null;
                     }
+                    kept.readsCustomData |= passes.get(p).customDataTexels() > 0;
                 }
                 kept.slots[s] = slot;
                 kept.sections[s] = buffers.streams().section(s);
@@ -421,7 +428,7 @@ public final class MeshDrawing {
             Matrix4f model = KEPT_MODEL.set(context.poseStack().last().pose()).mul(world);
             int light = context.packedLight();
             int overlay = MeshDrawCall.defaultOverlay();
-            float[] customData = renderer.customPrimitiveDataForDraw();
+            float[] customData = readsCustomData ? renderer.customPrimitiveDataForDraw() : null;
             StudioProfiler.beginSubmit();
             for (int s = 0; s < slots.length; s++) {
                 if (!renderer.isSectionShown(s)) {
