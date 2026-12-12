@@ -879,15 +879,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Whether the entity this tree hangs on rides something. What it rides places it, so its root motion is consumed
-     * and dropped, as Unreal's character movement does in a mode that cannot move ({@code PerformMovement}, "Consume
-     * root motion"); moving the owner instead would carry the mesh off the body for as long as it sits there.
+     * Whether this tree stands in a level, on an entity or by itself. There the body is what is placed, and root
+     * motion moves it only through its mover (see {@link MontageRootMotionBridge}); without one it is consumed and
+     * dropped. Only a document — an editor preview — moves its owner by it.
+     *
+     * @implNote Unreal: a mesh only travels by root motion through the movement component that consumes it, which
+     *     drops it in a mode that cannot move ({@code CharacterMovementComponent.cpp} {@code PerformMovement}, "Consume
+     *     root motion"); with no such component the montage plays in place. Moving the owner instead carried the mesh
+     *     off its entity for as long as the montage ran.
      */
-    private boolean hostRides() {
+    private boolean standsInALevel() {
         ESObject root = owner();
         var tree = root == null ? null : root.tree();
-        var host = tree == null ? null : tree.host();
-        return host != null && host.isPassenger();
+        return tree != null && tree.level() != null;
     }
 
     /**
@@ -2696,10 +2700,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Moves the owner by the root motion the graph produced this frame (doc 05 §4), height included. A clip's height is
-     * in its root motion only when its source lifts it ({@code ImportSettings.extractVerticalRootMotion}), and then it
-     * is gone from the pose, so dropping it here would lose it from the picture. Keeping a body on the floor is a
-     * mover's call, and a body with a mover takes its montage travel through one (see below), so a preview plays a
+     * Consumes the root motion the graph and the montages produced this frame (doc 05 §4), and in an editor preview
+     * moves the owner by it, height included. In a level it is consumed and dropped: a body there travels only through
+     * its mover ({@link #standsInALevel}). A clip's height is in its root motion only when its source lifts it
+     * ({@code ImportSettings.extractVerticalRootMotion}), and then it is gone from the pose, so a preview plays a
      * rising clip rising, as Unreal's viewport does.
      *
      * <p>The displacement is authored in the character's own frame, so it is rotated by the owner's orientation before
@@ -2735,7 +2739,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 any = true;
             }
         }
-        if (!applyRootMotion || !any || hostRides()) {
+        if (!applyRootMotion || !any || standsInALevel()) {
             return;
         }
         Quaternionf rotation = new Quaternionf(owner.transform().localRotation());

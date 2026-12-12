@@ -80,8 +80,7 @@ public class MontageServerGameTest {
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void withNoGraphAndNoFrameTheTickAdvancesAMontageFiresItsWindowAndMovesTheBody(
-            GameTestHelper helper) {
+    public static void withNoGraphAndNoFrameTheTickAdvancesAMontageAndFiresItsWindow(GameTestHelper helper) {
         Clip lunge = lunge();
         Montage montage = montageWithWindow(lunge);
         var component = onAServerPig(helper, lunge, montage);
@@ -163,10 +162,10 @@ public class MontageServerGameTest {
         assertEq(helper, "on the eighth tick: " + firedOnTick, 8, firedOnTick.get(1));
         assertEq(
                 helper,
-                "meanwhile the body lunged: 0.4 s of four blocks a second, through the tree",
-                1.6f,
+                "meanwhile the lunge, with no mover to carry it, was consumed on the spot",
+                0f,
                 owner.transform().localPosition().x - x0,
-                0.05f);
+                1e-4f);
         for (int i = 0; i < 12; i++) {
             ticks[0]++; // kept counting: a notify firing in here must not be reported as tick 8
             tick(pig);
@@ -176,7 +175,12 @@ public class MontageServerGameTest {
                 "section B, then the blend-out ran the montage to its end: " + heard,
                 heard.contains("section:B") && heard.getLast().equals("ended:false"));
         assertTrue(helper, "and it is gone", component.montages().instances().isEmpty());
-        assertEq(helper, "the whole lunge", 4f, owner.transform().localPosition().x - x0, 0.05f);
+        assertEq(
+                helper,
+                "and the owner never left the body",
+                0f,
+                owner.transform().localPosition().x - x0,
+                1e-4f);
         helper.succeed();
     }
 

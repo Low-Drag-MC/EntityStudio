@@ -17,15 +17,21 @@ import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontagePreviewGraph;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.notify.NamedNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -34,7 +40,7 @@ import org.joml.Vector2f;
 /**
  * A montage on a real entity, driven the way the world drives it (doc 24 §4.9.2): the Slot node
  * poses the entity from the montage's snapshot, the dispatch delivers what the montage queued, and
- * the owner moves by the montage's root motion. Every {@code MontagePlayer} test in JUnit holds the
+ * the montage's root motion is consumed. Every {@code MontagePlayer} test in JUnit holds the
  * player by hand; these are the only ones that go through {@code AnimationBlueprintComponent}.
  *
  * <p>The pig here is a server entity, so the tick is what advances its montages (doc 24 §4.5); a frame is run beside
@@ -214,52 +220,74 @@ public final class MontageGameTest {
         helper.succeed();
     }
 
-    /** Root motion the montage extracts moves the owner object — the graph's default mode includes montages. */
+    /**
+     * In a level a body travels by root motion only through its mover. Without one the travel is consumed and dropped,
+     * and the montage plays on the spot: moving the owner instead carried the mesh off its entity for as long as the
+     * montage ran (a rider's, sliding out of the seat it was put in).
+     */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aMontagesRootMotionMovesTheOwner(GameTestHelper helper) {
+    public static void aMontagesRootMotionLeavesABodyWithNoMoverOnTheSpot(GameTestHelper helper) {
         Clip lunge = lunge();
         var component = onAPig(helper, slotBlueprint(), lunge);
         var owner = component.owner();
         float before = owner.transform().localPosition().x;
+        double x0 = pigOf.getX();
 
         component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
         for (int i = 0; i < 10; i++) {
             frameThenTick(pigOf); // ten ticks: half a second of montage on a server entity
         }
-        float travelled = owner.transform().localPosition().x - before;
+        assertTrue(helper, "the lunge plays", component.montages().instances().size() == 1);
+        assertEq(helper, "the owner stays on the body", 0f, owner.transform().localPosition().x - before, EPS);
+        assertEq(helper, "and the body where it was", 0f, (float) (pigOf.getX() - x0), EPS);
+
+        LocalPose pose = new LocalPose(3);
+        component.instance().evaluate(pose);
+        assertEq(helper, "and the travel is not left in the pose instead", 0f, pose.tx(0), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * An editor preview — a tree in no level — is moved by the root motion it consumes, which is what the viewport's
+     * Process Root Motion toggle turns on and off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewsMontageRootMotionMovesItsOwner(GameTestHelper helper) {
+        Clip lunge = lunge();
+        var blueprint = slotBlueprint();
+        var root = new ESObject();
+        var component = new AnimationBlueprintComponent();
+        component.setSkeletonRef("s");
+        root.addComponent(component);
+        PrefabInstance.in(clipLibrary(ref -> {
+                    if ("idle".equals(ref)) {
+                        return constX("idle", "spine", 1f, 1f, true);
+                    }
+                    return lunge.name().equals(ref) ? lunge : null;
+                }))
+                .adopt(root);
+        CompoundTag ir = AnimGraphIRCodec.write(AnimGraphFrontend.translate(blueprint));
+        CompoundTag eventTag = blueprint.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
+        component.setLiveIr(() -> ir);
+        component.setLiveEventGraph(() -> eventTag);
+        component.resolveNow();
+        component.setUpdateRateOptimization(false);
+        assertTrue(helper, "a document: no level", root.tree().level() == null);
+        assertTrue(helper, "the blueprint resolved", component.instance() != null);
+        float before = root.transform().localPosition().x;
+
+        component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
+        for (int i = 0; i < 10; i++) {
+            component.advance(1f / 20f);
+        }
+        float travelled = root.transform().localPosition().x - before;
         assertEq(helper, "half a second of a four-block-per-second lunge", 2f, travelled, 0.15f);
 
         LocalPose pose = new LocalPose(3);
         component.instance().evaluate(pose);
         assertEq(helper, "and the travel is not also left in the pose", 0f, pose.tx(0), EPS);
-        helper.succeed();
-    }
-
-    /**
-     * On a body that rides something the travel is consumed and dropped: what it rides places it, and an owner moved
-     * inside the body's own prefab space would leave the mesh off the body for as long as it sits there.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aRidersMontageRootMotionLeavesTheOwnerOnTheBody(GameTestHelper helper) {
-        Clip lunge = lunge();
-        var component = onAPig(helper, slotBlueprint(), lunge);
-        Entity mount = pig(helper, new BlockPos(3, 2, 1));
-        assertTrue(helper, "riding", pigOf.startRiding(mount, true));
-        var owner = component.owner();
-        float before = owner.transform().localPosition().x;
-
-        component.montages().play(ESGameTestHelpers.montageOf("lunge_montage", lunge));
-        for (int i = 0; i < 10; i++) {
-            frameThenTick(pigOf);
-        }
-        assertTrue(helper, "the lunge plays", component.montages().instances().size() == 1);
-        assertEq(helper, "the owner stays on the body", 0f, owner.transform().localPosition().x - before, EPS);
-
-        LocalPose pose = new LocalPose(3);
-        component.instance().evaluate(pose);
-        assertEq(helper, "and the travel is not left in the pose instead", 0f, pose.tx(0), EPS);
         helper.succeed();
     }
 
