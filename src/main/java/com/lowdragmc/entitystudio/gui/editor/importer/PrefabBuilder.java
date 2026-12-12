@@ -10,6 +10,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.player.PlayerMaterials;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -20,6 +22,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
+import java.util.Arrays;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -199,6 +202,55 @@ public final class PrefabBuilder {
         return rigRoot;
     }
 
+    /**
+     * A mesh on its own, the "drag a mesh into the Hierarchy" step (Unity's): one object named after the asset, holding
+     * a renderer of it with the materials it came with ({@link #startingMaterials}).
+     *
+     * <p>A plain renderer whether or not the mesh is skinned, as the mesh viewer draws one: a mesh brings no rig, and a
+     * skinned renderer with no bones draws the same bind pose at the tree root instead of where the object is.
+     *
+     * @return the created object, already parented
+     */
+    public static ESObject instantiate(ESObject parent, Mesh mesh, IResourcePath path) {
+        String ref = path.getPathWithType();
+        ESObject meshObject = new ESObject(AssetLookup.displayName(path));
+        var renderer = meshObject.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(ref);
+        renderer.setMaterials(startingMaterials(ref, mesh));
+        parent.addChild(meshObject);
+        return meshObject;
+    }
+
+    /**
+     * What a mesh is drawn with where it came from: the built-in player's own materials, or what the import that wrote
+     * it gave each slot. A mesh is pure geometry, so a slot with neither (any mesh written as an asset of its own) is
+     * left empty, and draws as unassigned.
+     */
+    public static String[] startingMaterials(String meshRef, Mesh mesh) {
+        String[] slots = new String[Math.max(0, mesh.materialSlotCount())];
+        Arrays.fill(slots, "");
+        String[] known = playerMaterials(AssetLookup.displayName(meshRef));
+        if (known == null) {
+            known = importedMaterials(meshRef, mesh.name());
+        }
+        for (int slot = 0; slot < slots.length && slot < known.length; slot++) {
+            slots[slot] = known[slot] == null ? "" : known[slot];
+        }
+        return slots;
+    }
+
+    @Nullable
+    private static String[] playerMaterials(String name) {
+        for (PlayerModelAssets.MeshEntry entry : PlayerModelAssets.INSTANCE.meshEntries()) {
+            if (PlayerModelAssets.meshRef(entry.name()).equals(name)) {
+                return entry.materialSlots().stream()
+                        .map(PlayerMaterials::materialFor)
+                        .toArray(String[]::new);
+            }
+        }
+        return null;
+    }
+
     /** One object per joint in the skeleton's own hierarchy, holding the bind pose. */
     private static ESObject[] buildBones(ESObject modelRoot, @Nullable Skeleton skeleton) {
         if (skeleton == null) {
@@ -250,12 +302,7 @@ public final class PrefabBuilder {
      * the mesh is not in an import's cache: what an editor calls a part of the mesh by.
      */
     public static String[] slotNames(String meshRef, String meshName) {
-        var path = IResourcePath.parse(meshRef);
-        if (!(path instanceof FilePath filePath)) {
-            return new String[0];
-        }
-        File meshDir = filePath.file.getParentFile();
-        File cacheDir = meshDir == null ? null : meshDir.getParentFile();
+        File cacheDir = cacheDirOf(meshRef);
         if (cacheDir == null || !AssetFiles.isFile(new File(cacheDir, "manifest.nbt"))) {
             return new String[0];
         }
@@ -272,12 +319,7 @@ public final class PrefabBuilder {
      * manifest (one written as a separate asset).
      */
     public static String[] manifestMaterials(String meshRef, String meshName) {
-        var path = IResourcePath.parse(meshRef);
-        if (!(path instanceof FilePath filePath)) {
-            return new String[0];
-        }
-        File meshDir = filePath.file.getParentFile();
-        File cacheDir = meshDir == null ? null : meshDir.getParentFile();
+        File cacheDir = cacheDirOf(meshRef);
         if (cacheDir == null) {
             return new String[0];
         }
@@ -287,6 +329,31 @@ public final class PrefabBuilder {
             materials[slot] = materialRef(cacheDir, slotNames.getString(slot));
         }
         return materials;
+    }
+
+    /**
+     * The same, but only the materials the import wrote into its own cache. The manifest names a slot's material even
+     * when the import's selection left it out, and that name would find another model's material of the same name
+     * (Blender calls every first one {@code Material}); left empty instead, as the source's own drop leaves it.
+     */
+    private static String[] importedMaterials(String meshRef, String meshName) {
+        String[] materials = slotNames(meshRef, meshName);
+        File cacheDir = cacheDirOf(meshRef);
+        for (int slot = 0; slot < materials.length; slot++) {
+            File file = cacheDir == null || materials[slot].isEmpty() ? null : materialFile(cacheDir, materials[slot]);
+            materials[slot] = file != null && AssetFiles.isFile(file) ? refOf(file) : "";
+        }
+        return materials;
+    }
+
+    /** The import cache a mesh reference points into ({@code cache/<uuid>/mesh/<name>}), or null for none. */
+    @Nullable
+    private static File cacheDirOf(String meshRef) {
+        if (!(IResourcePath.parse(meshRef) instanceof FilePath filePath)) {
+            return null;
+        }
+        File meshDir = filePath.file.getParentFile();
+        return meshDir == null ? null : meshDir.getParentFile();
     }
 
     /**
@@ -343,10 +410,14 @@ public final class PrefabBuilder {
         if (materialName.isEmpty()) {
             return "";
         }
-        File file = new File(
+        File file = materialFile(cacheDir, materialName);
+        return AssetFiles.isFile(file) ? refOf(file) : materialName;
+    }
+
+    private static File materialFile(File cacheDir, String materialName) {
+        return new File(
                 new File(cacheDir, ImportedKind.MATERIAL.folder),
                 materialName + MaterialResource.INSTANCE.getFileExtension());
-        return AssetFiles.isFile(file) ? refOf(file) : materialName;
     }
 
     /** The skeleton asset a source imported: what a graph's tables are looked up on. */

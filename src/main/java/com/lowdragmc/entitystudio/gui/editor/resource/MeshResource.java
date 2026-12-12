@@ -75,8 +75,9 @@ public class MeshResource extends Resource<Mesh> {
                 }
             }
         };
-        // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
-        container.setOnDragProvider(provider::getResource);
+        // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it, or into the Hierarchy to
+        // place it; with its path, which the Hierarchy writes into the renderer
+        container.setOnDragProvider(path -> new DraggedAsset(provider.getResource(path), path));
         container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.MESH));
         // a mesh opens to be looked at, never edited: in any folder, the read-only ones included
         container.setCanOpen(path -> true);

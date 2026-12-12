@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.mesh.MeshViewerView;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
@@ -16,6 +17,9 @@ import com.lowdragmc.entitystudio.gui.editor.view.ViewAxes;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportSnap;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -62,6 +66,8 @@ public class ViewportNavigationScenario implements UIScenario {
     private static final String DISPLAY = "es.viewport_navigation.display";
     private static final String SHADED_WIRE = "es.viewport_navigation.shaded_wire";
     private static final String WIRE_ONLY = "es.viewport_navigation.wire_only";
+    /** How many objects under the prefab's top drew the body before the drop. */
+    private static final String PLACED = "es.viewport_navigation.placed";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -308,6 +314,50 @@ public class ViewportNavigationScenario implements UIScenario {
                 .settleMs(400)
                 .screenshot("05_slot_material_changed");
 
+        // ---- the mesh dragged from its tile into the prefab's Hierarchy: an object drawing it ----
+        s.step("arm a drag of the body, as its tile in the mesh panel makes it", ctx -> {
+            EsUiTest.bringToFront(EsUiTest.prefab(ctx).hierarchyView);
+            var panel = EsUiTest.providerContainer(ctx, MeshResource.INSTANCE, registeredFolder(MeshResource.INSTANCE));
+            ctx.require("the mesh panel is on screen", panel != null);
+            ctx.put(PLACED, placedBodies(ctx).size());
+            EsUiTest.armObjectDrag(ctx, panel.getOnDragProvider().apply(ctx.get(MESH)), "body");
+        });
+        EsUiTest.drag(s, "drop it on the prefab's top row", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
+            ESObject root = EsUiTest.editor(ctx).prefabRoot();
+            for (var row :
+                    EsUiTest.prefab(ctx).hierarchyView.treeList.getNodeUIs().entrySet()) {
+                if (row.getKey().getKey() == root) {
+                    ElementBounds bounds = ElementBounds.of(row.getValue());
+                    return new float[] {bounds.centerX(), bounds.centerY()};
+                }
+            }
+            ctx.require("the top row is drawn", false);
+            return null;
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the prefab's top holds one more object drawing the body",
+                        ctx -> placedBodies(ctx).size() == ctx.<Integer>get(PLACED) + 1)
+                .check("named as its tile, with a plain renderer and the player's own material in each slot", ctx -> {
+                    ESObject placed = placedBodies(ctx).getLast();
+                    String[] materials =
+                            placed.getComponent(MeshRendererComponent.class).materials();
+                    boolean filled = materials.length == viewer(ctx).mesh().materialSlotCount() && materials.length > 0;
+                    for (String material : materials) {
+                        filled &= !material.isEmpty();
+                    }
+                    ctx.log(placed.name() + ", slots " + List.of(materials));
+                    return filled
+                            && placed.getComponent(SkinnedMeshRendererComponent.class) == null
+                            && placed.name().equals(AssetLookup.displayName(ctx.<IResourcePath>get(MESH)));
+                })
+                .check(
+                        "and selected",
+                        ctx -> EsUiTest.prefab(ctx).selected()
+                                == placedBodies(ctx).getLast())
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check("and it is gone", ctx -> placedBodies(ctx).size() == ctx.<Integer>get(PLACED));
+
         // ---- the snap steps, in the prefab's Scene, and on its gizmo ----
         s.step("bring the prefab's Scene forward", ctx -> EsUiTest.bringToFront(EsUiTest.prefab(ctx).sceneView));
         s.settleMs(200);
@@ -369,6 +419,21 @@ public class ViewportNavigationScenario implements UIScenario {
                     }
                     ctx.<ResourceProviderContainer<?>>get(PANEL).removeSelf();
                 });
+    }
+
+    // ---- the Hierarchy ----
+
+    /** The objects directly under the prefab's top that draw the body, in order. */
+    private static List<ESObject> placedBodies(TestContext ctx) {
+        String ref = ctx.<IResourcePath>get(MESH).getPathWithType();
+        List<ESObject> found = new ArrayList<>();
+        for (ESObject child : EsUiTest.editor(ctx).prefabRoot().childObjects()) {
+            MeshRendererComponent renderer = child.getComponent(MeshRendererComponent.class);
+            if (renderer != null && ref.equals(renderer.meshName())) {
+                found.add(child);
+            }
+        }
+        return found;
     }
 
     // ---- the viewer ----

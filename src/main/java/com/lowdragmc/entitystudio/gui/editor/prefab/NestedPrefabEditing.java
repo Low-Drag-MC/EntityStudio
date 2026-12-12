@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
@@ -23,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabReplacingSettings
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -180,6 +182,21 @@ public final class NestedPrefabEditing {
         int index = built.siblingIndex();
         push(
                 "es.hierarchy.history.instantiate_skeleton",
+                EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
+        select(built);
+        return built;
+    }
+
+    /** A mesh dropped on the Hierarchy: one object holding a renderer of it, with the materials it came with. */
+    @Nullable
+    public ESObject instantiate(ESObject parent, Mesh mesh, IResourcePath path) {
+        if (!inDocument(parent)) {
+            return null;
+        }
+        ESObject built = PrefabBuilder.instantiate(parent, mesh, path);
+        int index = built.siblingIndex();
+        push(
+                "es.hierarchy.history.instantiate_mesh",
                 EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
         select(built);
         return built;

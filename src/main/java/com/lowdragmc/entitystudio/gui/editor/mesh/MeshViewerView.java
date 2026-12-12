@@ -10,8 +10,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
-import com.lowdragmc.entitystudio.runtime.player.PlayerMaterials;
-import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -33,7 +31,6 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -114,7 +111,7 @@ public class MeshViewerView extends View {
         this.path = path;
         this.mesh = mesh;
         String ref = path.getPathWithType();
-        this.materials = startingMaterials(ref, mesh);
+        this.materials = PrefabBuilder.startingMaterials(ref, mesh);
 
         // the vertices as they are, a skinned mesh in its bind pose: a plain renderer draws no deformation
         ESObject root = new ESObject(mesh.name());
@@ -304,35 +301,6 @@ public class MeshViewerView extends View {
             group.addConfigurators(row);
         }
         return group;
-    }
-
-    /**
-     * What the mesh is drawn with where it came from: the built-in player's own materials, or what the import that wrote
-     * it gave each slot; a slot with neither is left empty.
-     */
-    static String[] startingMaterials(String ref, Mesh mesh) {
-        String[] slots = new String[Math.max(0, mesh.materialSlotCount())];
-        Arrays.fill(slots, "");
-        String[] known = playerMaterials(AssetLookup.displayName(ref));
-        if (known == null) {
-            known = PrefabBuilder.manifestMaterials(ref, mesh.name());
-        }
-        for (int slot = 0; slot < slots.length && slot < known.length; slot++) {
-            slots[slot] = known[slot] == null ? "" : known[slot];
-        }
-        return slots;
-    }
-
-    @Nullable
-    private static String[] playerMaterials(String name) {
-        for (PlayerModelAssets.MeshEntry entry : PlayerModelAssets.INSTANCE.meshEntries()) {
-            if (PlayerModelAssets.meshRef(entry.name()).equals(name)) {
-                return entry.materialSlots().stream()
-                        .map(PlayerMaterials::materialFor)
-                        .toArray(String[]::new);
-            }
-        }
-        return null;
     }
 
     /** The mesh's own box, as the resource tile frames it, with the headroom every preview gives. */

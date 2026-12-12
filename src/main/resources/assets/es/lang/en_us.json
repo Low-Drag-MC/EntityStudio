@@ -596,6 +596,7 @@
   "es.hierarchy.source_empty": "%s has nothing to build yet: import it first.",
   "es.hierarchy.history.instantiate_skeleton": "Place Skeleton",
   "es.hierarchy.skeleton_empty": "%s has no joints to build.",
+  "es.hierarchy.history.instantiate_mesh": "Place Mesh",
   "es.prefab.menu": "Prefab",
   "es.prefab.open": "Open Prefab '%s'",
   "es.prefab.revert": "Revert",

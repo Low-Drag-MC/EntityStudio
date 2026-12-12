@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
@@ -58,8 +59,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>drag rows to reorder / reparent objects (multi-selection drags together, undoable)</li>
  *   <li>per-row eye toggle = this session's {@link EditorVisibility} (hidden parents hide subtrees)</li>
  *   <li>right-click = context menu: add, remove, duplicate, copy, paste, and Unity's Prefab submenu</li>
- *   <li>drop a Source Model tile or a prefab on a row = place an occurrence of it under that object
- *       (or under the prefab root when dropped on empty space)</li>
+ *   <li>drop a Source Model tile, a skeleton, a mesh or a prefab on a row = place an occurrence of it under that
+ *       object (or under the prefab root when dropped on empty space)</li>
  * </ul>
  */
 public class HierarchyView extends View {
@@ -111,7 +112,7 @@ public class HierarchyView extends View {
         // Ctrl+D/C/V act on the selected object when no text field has focus
         addEventListener(UIEvents.VALIDATE_COMMAND, this::onValidateCommand);
         addEventListener(UIEvents.EXECUTE_COMMAND, this::onExecuteCommand);
-        // a Source Model, skeleton or prefab dropped on empty space goes under the root
+        // a Source Model, skeleton, mesh or prefab dropped on empty space goes under the root
         addEventListener(UIEvents.DRAG_PERFORM, e -> {
             if (root == null || isStandIn(root)) {
                 return; // a variant whose base could not be read: nothing added to it would be saved
@@ -121,6 +122,9 @@ public class HierarchyView extends View {
             } else if (e.dragHandler.getDraggingObject() instanceof DraggedAsset asset
                     && asset.value() instanceof Skeleton skeleton) {
                 instantiate(root, skeleton, asset.path().getResourceName());
+            } else if (e.dragHandler.getDraggingObject() instanceof DraggedAsset asset
+                    && asset.value() instanceof Mesh mesh) {
+                session.prefabs.instantiate(root, mesh, asset.path());
             } else {
                 dropPrefabs(root, e.dragHandler.getDraggingObject());
             }
@@ -246,15 +250,21 @@ public class HierarchyView extends View {
                     nodeUI.addChildAt(eyeButton, 0);
                     // for UI tests, by the name at creation
                     nodeUI.setId("es_hier_" + node.getKey().name().replaceAll("[^A-Za-z0-9_]", "_"));
-                    // a Source Model, skeleton or prefab dropped on a row goes under that object
+                    // a Source Model, skeleton, mesh or prefab dropped on a row goes under that object
                     nodeUI.addEventListener(UIEvents.DRAG_PERFORM, e -> {
                         Object payload = e.dragHandler.getDraggingObject();
                         Skeleton skeleton =
                                 payload instanceof DraggedAsset asset && asset.value() instanceof Skeleton dropped
                                         ? dropped
                                         : null;
+                        Mesh mesh = payload instanceof DraggedAsset asset && asset.value() instanceof Mesh dropped
+                                ? dropped
+                                : null;
                         if (isStandIn(node.getKey())
-                                && (payload instanceof SourceModel || skeleton != null || carriesPrefab(payload))) {
+                                && (payload instanceof SourceModel
+                                        || skeleton != null
+                                        || mesh != null
+                                        || carriesPrefab(payload))) {
                             // a stand-in takes nothing, and the drop must not fall through to the root
                             e.stopPropagation();
                             return;
@@ -268,6 +278,9 @@ public class HierarchyView extends View {
                                     node.getKey(),
                                     skeleton,
                                     ((DraggedAsset) payload).path().getResourceName());
+                            e.stopPropagation();
+                        } else if (mesh != null) {
+                            session.prefabs.instantiate(node.getKey(), mesh, ((DraggedAsset) payload).path());
                             e.stopPropagation();
                         } else if (single != null) {
                             // Ctrl: Unity's drop menu

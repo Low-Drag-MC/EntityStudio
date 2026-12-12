@@ -584,6 +584,7 @@
   "es.hierarchy.source_empty": "%s 还没有可构建的内容：请先导入。",
   "es.hierarchy.history.instantiate_skeleton": "放置骨架",
   "es.hierarchy.skeleton_empty": "%s 没有可构建的骨骼。",
+  "es.hierarchy.history.instantiate_mesh": "放置网格体",
   "es.prefab.menu": "预制体",
   "es.prefab.open": "打开预制体“%s”",
   "es.prefab.revert": "还原",
