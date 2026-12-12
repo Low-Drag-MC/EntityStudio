@@ -183,6 +183,38 @@ public class ESShaderGraph extends RenderTypeGraph {
         return (Math.min(floats, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS) + 3) / 4;
     }
 
+    /**
+     * The floats of custom primitive data the exposed variables read, one bit each, but for those of {@code name}: what
+     * a variable of that name keeps clear of not to share a value with another.
+     */
+    public long customPrimitiveDataTaken(String name) {
+        long taken = 0L;
+        for (ExposedVar variable : exposedVariables()) {
+            if (variable.usesCustomPrimitiveData() && !variable.name().equals(name)) {
+                taken |= ESShaderVariable.floats(
+                        variable.primitiveDataIndex(), variable.type().components());
+            }
+        }
+        return taken;
+    }
+
+    /** The exposed variables, but those of {@code name}, that read any of {@code floats} (one bit each), in order. */
+    public List<String> customPrimitiveDataReaders(String name, long floats) {
+        List<String> readers = new ArrayList<>();
+        for (ExposedVar variable : exposedVariables()) {
+            if (variable.usesCustomPrimitiveData()
+                    && !variable.name().equals(name)
+                    && (ESShaderVariable.floats(
+                                            variable.primitiveDataIndex(),
+                                            variable.type().components())
+                                    & floats)
+                            != 0L) {
+                readers.add(variable.name());
+            }
+        }
+        return readers;
+    }
+
     /** An exposed variable with a name and a type GLSL has: one a material may set. */
     private static boolean listed(VariableDeclarationModelBase variable) {
         String name = variable.getName();

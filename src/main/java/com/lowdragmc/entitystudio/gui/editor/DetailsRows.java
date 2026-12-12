@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.function.Supplier;
@@ -28,6 +29,28 @@ public final class DetailsRows {
                 .adaptiveWidth(true)
                 .textAlignVertical(Vertical.CENTER));
         label.layout(l -> l.height(14));
+        row.addInlineChild(label);
+        return row;
+    }
+
+    /**
+     * {@link #readOnlyRow(String, Supplier)} for words that can run long and carry their own colours — a warning, say:
+     * they take what the row has left and wrap onto as many lines as they need, one line centred beside the name.
+     */
+    public static Configurator readOnlyWrappingRow(String nameKey, Supplier<Component> value) {
+        Configurator row = new Configurator(nameKey);
+        Label label = new Label();
+        label.bindDataSource(SupplierDataSource.of(value));
+        label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
+                .textWrap(TextWrap.WRAP)
+                .textAlignVertical(Vertical.CENTER));
+        label.layout(l -> {
+            l.flex(1);
+            l.minWidth(0);
+            l.minHeight(14);
+        });
         row.addInlineChild(label);
         return row;
     }

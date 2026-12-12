@@ -238,6 +238,58 @@ public final class CustomPrimitiveDataGameTest {
         helper.succeed();
     }
 
+    /**
+     * Ticked as the editor's box does, a variable moves off floats another reads: to the first clear ones within one
+     * texel, a vector's one fetch, and only when where it is is not clear; with none clear it stays. And it says whose
+     * it shares.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void tickingOneMovesItOffAnothersFloats(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        ESShaderVariable paint = (ESShaderVariable) flagged(exposed(graph, "Paint", TypeHandles.COLOR, 0xFFFFFFFF), 0);
+        ESShaderVariable glow = (ESShaderVariable) exposed(graph, "Glow", TypeHandles.FLOAT, 0f);
+        glow.useCustomPrimitiveData(true);
+        assertEq(helper, "a number goes to the first clear float", 4, glow.getPrimitiveDataIndex());
+        ESShaderVariable tint = (ESShaderVariable) exposed(graph, "Tint", RenderTypeGraphTypes.VEC4, new Vector4f());
+        tint.useCustomPrimitiveData(true);
+        assertEq(helper, "four go to the next whole texel, not across two", 8, tint.getPrimitiveDataIndex());
+        ESShaderVariable uv = (ESShaderVariable) exposed(graph, "Uv", RenderTypeGraphTypes.VEC2, new Vector2f());
+        uv.useCustomPrimitiveData(true);
+        assertEq(helper, "two fill what a texel has left", 5, uv.getPrimitiveDataIndex());
+        ESShaderVariable lift = (ESShaderVariable) exposed(graph, "Lift", TypeHandles.FLOAT, 0f);
+        lift.setPrimitiveDataIndex(20);
+        lift.useCustomPrimitiveData(true);
+        assertEq(helper, "one where nothing is stays", 20, lift.getPrimitiveDataIndex());
+        assertTrue(
+                helper,
+                "none shares: " + paint.overlapping() + glow.overlapping() + tint.overlapping() + uv.overlapping(),
+                paint.overlapping().isEmpty()
+                        && glow.overlapping().isEmpty()
+                        && tint.overlapping().isEmpty()
+                        && uv.overlapping().isEmpty());
+
+        glow.setPrimitiveDataIndex(2);
+        assertEq(helper, "moved onto the colour, it says so", List.of("Paint"), glow.overlapping());
+        assertEq(helper, "and so does the colour", List.of("Glow"), paint.overlapping());
+        glow.useCustomPrimitiveData(false);
+        assertTrue(
+                helper,
+                "unticked, it reads none and the colour shares none",
+                glow.overlapping().isEmpty() && paint.overlapping().isEmpty());
+
+        ESShaderGraph full = emptyGraph();
+        for (int i = 0; i < 9; i++) {
+            flagged(exposed(full, "V" + i, RenderTypeGraphTypes.VEC4, new Vector4f()), i * 4);
+        }
+        ESShaderVariable late = (ESShaderVariable) exposed(full, "Late", TypeHandles.FLOAT, 0f);
+        late.setPrimitiveDataIndex(7);
+        late.useCustomPrimitiveData(true);
+        assertEq(helper, "with no float clear it stays", 7, late.getPrimitiveDataIndex());
+        assertEq(helper, "and says whose it reads", List.of("V1"), late.overlapping());
+        helper.succeed();
+    }
+
     /** Read in the vertex stage, it is read where the object is: no row is handed down. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
