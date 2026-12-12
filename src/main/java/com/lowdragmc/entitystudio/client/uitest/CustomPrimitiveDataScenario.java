@@ -1,0 +1,514 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.option;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
+
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderVariable;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.client.render.RenderPath;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
+import com.lowdragmc.entitystudio.core.material.Shaders;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.IntPredicate;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
+/**
+ * <b>Custom primitive data, drawn</b> (design doc 77 §9): spheres on one material, each painted and placed by its own
+ * renderer's data, still drawn together.
+ *
+ * <ul>
+ *   <li><b>Every vertex variant links</b> for a graph reading it in both stages, and for one reading it in the late
+ *       pass.</li>
+ *   <li><b>Five spheres on one material, one draw</b>, each its own colour from its renderer's saved defaults; one of
+ *       them lifted by its own data in the vertex stage; one with none set, which reads 0 and is black.</li>
+ *   <li><b>One drawn alone</b> reads its data from the uniform array, and <b>two reading the scene</b> go through the
+ *       late pass, together.</li>
+ *   <li><b>Skinned spheres</b>, whose instances carry a bone palette before their data: two skinned in the vertex
+ *       shader, one draw, and two deformed by the compute stage where there is one, another; each its own colour.</li>
+ *   <li><b>A script repaints one</b> while the game runs: its colour changes, its neighbours' do not, and the five are
+ *       still one draw; reset, it is its default again.</li>
+ * </ul>
+ */
+@LDLRegisterClient(
+        name = "es_custom_primitive_data",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class CustomPrimitiveDataScenario implements UIScenario {
+
+    private static final String PAINTED = "es_uitest:cpd_painted";
+    private static final String PAINTED_LATE = "es_uitest:cpd_painted_late";
+    private static final List<String> GRAPHS = List.of(PAINTED, PAINTED_LATE);
+
+    /** Floats 0 to 2: how far a sphere's vertices move. */
+    private static final int OFFSET_AT = 0;
+    /** Floats 4 to 7: its colour. */
+    private static final int PAINT_AT = 4;
+
+    private static final String PREFAB = "es.cpd.prefab";
+    private static final String SPAWN_FROM = "es.cpd.spawn_from";
+    private static final String DAY_TIME = "es.cpd.day_time";
+    private static final String BLUE_BEFORE = "es.cpd.blue_before";
+
+    private static final String RED = "Red";
+    private static final String LIFTED = "Lifted";
+    /** The one joint the skinned sphere has, a child of each skinned sphere's object. */
+    private static final String BONE = "CpdBone";
+
+    /** Well under a sphere's pixels at the smallest window a run uses. */
+    private static final int SEEN = 1500;
+
+    private static final IntPredicate IS_RED = abgr -> near(abgr, 255, 0, 0);
+    private static final IntPredicate IS_GREEN = abgr -> near(abgr, 0, 255, 0);
+    private static final IntPredicate IS_BLUE = abgr -> near(abgr, 0, 0, 255);
+    private static final IntPredicate IS_YELLOW = abgr -> near(abgr, 255, 255, 0);
+    private static final IntPredicate IS_BLACK = abgr -> near(abgr, 0, 0, 0);
+    private static final IntPredicate IS_MAGENTA = abgr -> near(abgr, 255, 0, 255);
+    private static final IntPredicate IS_CYAN = abgr -> near(abgr, 0, 255, 255);
+    private static final IntPredicate IS_ORANGE = abgr -> near(abgr, 255, 128, 0);
+    private static final IntPredicate IS_PURPLE = abgr -> near(abgr, 128, 0, 255);
+    private static final IntPredicate IS_PINK = abgr -> near(abgr, 255, 0, 128);
+    private static final IntPredicate IS_TEAL = abgr -> near(abgr, 0, 128, 128);
+    private static final IntPredicate IS_OLIVE = abgr -> near(abgr, 128, 128, 0);
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "shader_graph")
+                .guiScale(2)
+                .scenarioTimeoutMs(180_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("unregister the graphs", ctx -> GRAPHS.forEach(ShaderGraphs::unregister));
+        ShaderGraphScenario.takeBackWhatWasWritten(s);
+        s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
+        s.teardownServer("give the day its time back", sc -> {
+            Long time = sc.get(DAY_TIME);
+            if (time != null) {
+                sc.level().setDayTime(time);
+            }
+        });
+
+        s.step("register a graph painting and moving by the object's data, and one reading the scene as well", ctx -> {
+            ShaderGraphs.register(PAINTED, paintedGraph());
+            ShaderGraphs.register(PAINTED_LATE, paintedLateGraph());
+        });
+        s.check("every vertex variant links", ctx -> {
+            boolean compute = GlCaps.canDeformOnGpu();
+            List<String> failed = new ArrayList<>();
+            for (String id : GRAPHS) {
+                ShaderDescription shader = Shaders.byId(id);
+                for (ShaderPrograms.Variant variant : ShaderPrograms.Variant.values()) {
+                    if (variant.needsCompute() && !compute) {
+                        continue;
+                    }
+                    if (shader == null || ShaderPrograms.get(shader, variant) == null) {
+                        failed.add(id + " " + variant);
+                    }
+                }
+                Component error = ShaderGraphs.errorOf(id);
+                if (error != null) {
+                    ctx.log(id + ": " + error.getString());
+                }
+            }
+            ctx.log("failed " + failed);
+            return failed.isEmpty();
+        });
+
+        s.step("author the spheres, each with its own defaults", ctx -> {
+            String mesh = ShaderGraphScenario.write(
+                    ctx, MeshResource.INSTANCE, "CpdSphere", IrisPbrScenario.uvSphere("CpdSphere", 0.85f, 32, 20));
+            String painted = ShaderGraphScenario.write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "CpdPainted",
+                    MaterialData.defaultMaterial("CpdPainted").withShader(PAINTED));
+            String late = ShaderGraphScenario.write(
+                    ctx,
+                    MaterialResource.INSTANCE,
+                    "CpdPaintedLate",
+                    MaterialData.defaultMaterial("CpdPaintedLate").withShader(PAINTED_LATE));
+            ESObject root = new ESObject("CustomPrimitiveDataProps");
+            sphere(root, RED, -3f, 0.9f, mesh, painted, true, new Vector4f(1f, 0f, 0f, 1f), null);
+            sphere(root, "Green", -1.5f, 0.9f, mesh, painted, true, new Vector4f(0f, 1f, 0f, 1f), null);
+            sphere(root, "Blue", 0f, 0.9f, mesh, painted, true, new Vector4f(0f, 0f, 1f, 1f), null);
+            sphere(
+                    root,
+                    LIFTED,
+                    1.5f,
+                    0.9f,
+                    mesh,
+                    painted,
+                    true,
+                    new Vector4f(1f, 1f, 0f, 1f),
+                    new Vector3f(0f, 1.6f, 0f));
+            sphere(root, "Unset", 3f, 0.9f, mesh, painted, true, null, null);
+            sphere(root, "Alone", -3f, 2.9f, mesh, painted, false, new Vector4f(1f, 0f, 1f, 1f), null);
+            // the late pass's: three floats of colour
+            sphere(root, "LateCyan", -1f, 2.9f, mesh, late, true, new Vector4f(0f, 1f, 1f, 0f), null);
+            sphere(root, "LateOrange", 3.5f, 2.9f, mesh, late, true, new Vector4f(1f, 0.5f, 0f, 0f), null);
+            String skinned = ShaderGraphScenario.write(
+                    ctx, MeshResource.INSTANCE, "CpdSkinnedSphere", skinnedSphere("CpdSkinnedSphere"));
+            skinnedSphere(root, "SkinnedPink", 3f, skinned, painted, DeformCacheUsage.DISABLED, 1f, 0f, 0.5f);
+            skinnedSphere(root, "SkinnedPurple", 1f, skinned, painted, DeformCacheUsage.DISABLED, 0.5f, 0f, 1f);
+            skinnedSphere(root, "DeformedTeal", -1f, skinned, painted, DeformCacheUsage.ENABLED, 0f, 0.5f, 0.5f);
+            skinnedSphere(root, "DeformedOlive", -3f, skinned, painted, DeformCacheUsage.ENABLED, 0.5f, 0.5f, 0f);
+            ctx.put(PREFAB, EsFixtures.writePrefab("CustomPrimitiveDataProps", root));
+        });
+
+        EsUiTest.clearSubjects(s);
+        s.setGameMode(GameType.SPECTATOR)
+                .server("at noon in the air: the spheres, the camera before them", sc -> {
+                    var player = sc.player();
+                    sc.put(SPAWN_FROM, player.position().add(0, 20, 0));
+                    sc.put(DAY_TIME, sc.level().getDayTime());
+                    command(sc, "time set 6000");
+                    spawnBeforeTheCamera(sc, sc.<ResourceLocation>get(PREFAB).toString());
+                })
+                .timeoutMs(20_000)
+                .settleMs(1200)
+                .waitUntil("the spheres reach the client", ctx -> renderer(ctx, RED) != null)
+                .settleMs(600)
+                .step("count from here", ctx -> RenderPaths.resetTotals())
+                .screenshot("custom_primitive_data");
+
+        s.group("each sphere is drawn with its own data", g -> g.check("each its own colour", ctx -> {
+                    Map<String, Integer> counts = colours(EsUiTest.screenSnapshot());
+                    ctx.log("colours " + counts);
+                    return counts.values().stream().allMatch(count -> count > SEEN);
+                })
+                .check(
+                        "the five on one material one draw, the one alone its own, the late two one, each pair of"
+                                + " skinned ones one",
+                        ctx -> {
+                            int sections = RenderPaths.lastFrame(RenderPath.RIGID);
+                            int skinned = RenderPaths.lastFrame(RenderPath.VERTEX_SKINNED);
+                            int deformed = RenderPaths.lastFrame(RenderPath.COMPUTE_DEFORMED);
+                            int calls = RenderPaths.drawCallsLastFrame();
+                            ctx.log("sections " + sections + ", skinned " + skinned + ", deformed " + deformed
+                                    + ", draw calls " + calls + ", late " + LatePass.drawsLastFrame()
+                                    + ", compute " + GlCaps.canDeformOnGpu());
+                            boolean skins = GlCaps.canDeformOnGpu()
+                                    ? skinned == 2 && deformed == 2
+                                    : skinned == 4 && deformed == 0;
+                            return sections == 8 && skins && calls == drawCalls();
+                        })
+                .check("the lifted one stands higher, moved by its own data in the vertex stage", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int width = ctx.mc().getMainRenderTarget().width;
+                    double yellow = middleRow(screen, width, IS_YELLOW);
+                    double red = middleRow(screen, width, IS_RED);
+                    int height = screen.length / width;
+                    ctx.log("middle row of yellow " + yellow + ", of red " + red + ", of " + height);
+                    // the screen's rows run down; 1.6 blocks at seven is about a sixth of the height at this FOV
+                    return yellow >= 0 && red >= 0 && red - yellow > height * 0.1;
+                })
+                .check("and nothing fell back to the plain lit shader", ctx -> {
+                    ctx.log(RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());
+                    return RenderPaths.plainFallbacks() == 0;
+                }));
+
+        s.step("note the blue", ctx -> ctx.put(BLUE_BEFORE, count(EsUiTest.screenSnapshot(), IS_BLUE)))
+                .step("a script repaints the red one blue", ctx -> renderer(ctx, RED)
+                        .setCustomPrimitiveDataVector4(PAINT_AT, new Vector4f(0f, 0f, 1f, 1f)))
+                .settleMs(300)
+                .check("only it changed, and the five are still one draw", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int red = count(screen, IS_RED);
+                    int blue = count(screen, IS_BLUE);
+                    int before = ctx.get(BLUE_BEFORE);
+                    int green = count(screen, IS_GREEN);
+                    int calls = RenderPaths.drawCallsLastFrame();
+                    ctx.log("red " + red + ", blue " + blue + " (was " + before + "), green " + green + ", calls "
+                            + calls);
+                    return red < 100 && blue > before * 1.6 && green > SEEN && calls == drawCalls();
+                })
+                .step("reset it", ctx -> renderer(ctx, RED).resetCustomPrimitiveData())
+                .settleMs(300)
+                .check("it is red again", ctx -> {
+                    int red = count(EsUiTest.screenSnapshot(), IS_RED);
+                    ctx.log("red " + red);
+                    return red > SEEN;
+                });
+    }
+
+    /**
+     * Unlit: the colour at {@link #PAINT_AT}, a colour, on vertices moved by the vector at {@link #OFFSET_AT}, in
+     * object space.
+     */
+    private static ESShaderGraph paintedGraph() {
+        ESShaderGraph graph = emptyGraph();
+        VariableDeclarationModelBase offset =
+                flagged(exposed(graph, "Offset", RenderTypeGraphTypes.VEC3, new Vector3f()), OFFSET_AT);
+        VariableDeclarationModelBase paint = flagged(exposed(graph, "Paint", TypeHandles.COLOR, 0xFFFFFFFF), PAINT_AT);
+        NodeModel position = addNode(graph, PositionNode.class);
+        option(position, "space", "object");
+        NodeModel moved = addNode(graph, AddNode.class);
+        wire(graph, moved, "a", out(position, "out"));
+        wire(graph, moved, "b", read(graph, offset));
+        wire(
+                graph,
+                addBlock(graph, ShaderGraphBuilder.vertexStage(graph), VertexModelPositionBlock.class),
+                "position",
+                out(moved, "out"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", read(graph, paint));
+        return graph;
+    }
+
+    /** Three floats of colour at {@link #PAINT_AT}, plus none of the scene: reading it is what sends it late. */
+    private static ESShaderGraph paintedLateGraph() {
+        ESShaderGraph graph = emptyGraph();
+        VariableDeclarationModelBase paint =
+                flagged(exposed(graph, "Paint", RenderTypeGraphTypes.VEC3, new Vector3f(1f, 1f, 1f)), PAINT_AT);
+        NodeModel none = addNode(graph, MultiplyNode.class);
+        wire(graph, none, "a", out(addNode(graph, SceneColorNode.class), "out"));
+        wire(graph, none, "b", read(graph, exposed(graph, "SceneShare", TypeHandles.FLOAT, 0f)));
+        NodeModel sum = addNode(graph, AddNode.class);
+        wire(graph, sum, "a", read(graph, paint));
+        wire(graph, sum, "b", out(none, "out"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(sum, "out"));
+        return graph;
+    }
+
+    private static VariableDeclarationModelBase flagged(VariableDeclarationModelBase variable, int index) {
+        ESShaderVariable shaderVariable = (ESShaderVariable) variable;
+        shaderVariable.setCustomPrimitiveData(true);
+        shaderVariable.setPrimitiveDataIndex(index);
+        return variable;
+    }
+
+    /** A sphere whose renderer's saved defaults hold its colour and how far it is moved; null for none set. */
+    private static void sphere(
+            ESObject root,
+            String name,
+            float x,
+            float y,
+            String mesh,
+            String material,
+            boolean batched,
+            @Nullable Vector4f paint,
+            @Nullable Vector3f offset) {
+        ESObject child = new ESObject(name);
+        child.transform().localPosition(x, y, 0f);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        renderer.setGpuInstancing(batched);
+        if (offset != null) {
+            renderer.setDefaultCustomPrimitiveDataVector3(OFFSET_AT, offset);
+        }
+        if (paint != null) {
+            renderer.setDefaultCustomPrimitiveDataVector4(PAINT_AT, paint);
+        }
+        root.addChild(child);
+    }
+
+    /**
+     * The sphere skinned to one joint at the origin, every vertex wholly its: drawn where that joint's object is, through
+     * a palette of one bone.
+     */
+    private static Mesh skinnedSphere(String name) {
+        SubMesh rigid = IrisPbrScenario.uvSphere(name, 0.85f, 32, 20).submesh(0);
+        int vertices = rigid.positions().length / 3;
+        float[] weights = new float[vertices * 4];
+        for (int v = 0; v < vertices; v++) {
+            weights[v * 4] = 1f;
+        }
+        SubMesh skinned = new SubMesh(
+                0,
+                rigid.positions(),
+                rigid.normals(),
+                rigid.uv0(),
+                null,
+                new byte[vertices * 4],
+                weights,
+                rigid.indices());
+        return new Mesh(name, new String[] {BONE}, new Matrix4f[] {new Matrix4f()}, new SubMesh[] {skinned});
+    }
+
+    /** A skinned sphere in the top row, its joint a child of its object, its colour in its renderer's defaults. */
+    private static void skinnedSphere(
+            ESObject root,
+            String name,
+            float x,
+            String mesh,
+            String material,
+            DeformCacheUsage usage,
+            float r,
+            float g,
+            float b) {
+        ESObject body = new ESObject(name);
+        body.transform().localPosition(x, 4.9f, 0f);
+        ESObject bone = new ESObject(BONE);
+        body.addChild(bone);
+        SkinnedMeshRendererComponent renderer = body.addComponent(new SkinnedMeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        renderer.setDeformCacheUsage(usage);
+        renderer.setBones(new ESObject[] {bone});
+        renderer.setDefaultCustomPrimitiveDataVector4(PAINT_AT, new Vector4f(r, g, b, 1f));
+        root.addChild(body);
+    }
+
+    /**
+     * The batch on the painted material, the sphere alone, the late two, the vertex-skinned pair, and the pair the
+     * compute stage deformed, which without one are skinned in the vertex shader with the others.
+     */
+    private static int drawCalls() {
+        return GlCaps.canDeformOnGpu() ? 5 : 4;
+    }
+
+    private static void command(ServerContext sc, String command) {
+        var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+        sc.server().getCommands().performPrefixedCommand(source, command);
+    }
+
+    /** Spawns the prefab from where the scenario lifted the player to, facing south, the camera six blocks before it. */
+    private static void spawnBeforeTheCamera(ServerContext sc, String prefab) {
+        var player = sc.player();
+        Vec3 from = sc.get(SPAWN_FROM);
+        player.connection.teleport(from.x, from.y, from.z, 0f, 0f);
+        command(sc, "es spawn " + prefab);
+        command(sc, "es gravity false");
+        StudioEntity spawned = null;
+        for (var entity : sc.level().getEntities().getAll()) {
+            if (entity instanceof StudioEntity studio
+                    && (spawned == null || studio.distanceToSqr(player) < spawned.distanceToSqr(player))) {
+                spawned = studio;
+            }
+        }
+        if (spawned == null) {
+            throw new IllegalStateException("/es spawn " + prefab + " spawned nothing");
+        }
+        Vec3 at = spawned.position();
+        // a spectator's eye is 1.62 over its feet
+        player.connection.teleport(at.x, at.y + 1.9 - 1.62, at.z - 7.0, 0f, 0f);
+    }
+
+    /** This client's renderer on the object of that name, or null while the spheres have not arrived. */
+    @Nullable
+    private static MeshRendererBase renderer(TestContext ctx, String object) {
+        var level = ctx.level();
+        if (level == null) {
+            return null;
+        }
+        for (var entity : level.entitiesForRendering()) {
+            PrefabInstance tree = entity == ctx.mc().player ? null : ESEntityRuntime.instance(entity, ESMount.BODY);
+            MeshRendererBase found = tree == null
+                    ? null
+                    : tree.root()
+                            .getComponentInChildren(
+                                    MeshRendererBase.class,
+                                    renderer -> object.equals(renderer.owner().name()));
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    private static Map<String, Integer> colours(int[] screen) {
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        counts.put("red", count(screen, IS_RED));
+        counts.put("green", count(screen, IS_GREEN));
+        counts.put("blue", count(screen, IS_BLUE));
+        counts.put("yellow (lifted)", count(screen, IS_YELLOW));
+        counts.put("black (unset)", count(screen, IS_BLACK));
+        counts.put("magenta (alone)", count(screen, IS_MAGENTA));
+        counts.put("cyan (late)", count(screen, IS_CYAN));
+        counts.put("orange (late)", count(screen, IS_ORANGE));
+        counts.put("pink (skinned)", count(screen, IS_PINK));
+        counts.put("purple (skinned)", count(screen, IS_PURPLE));
+        counts.put("teal (deformed)", count(screen, IS_TEAL));
+        counts.put("olive (deformed)", count(screen, IS_OLIVE));
+        return counts;
+    }
+
+    /** The mean row of the pixels that match, the screen's top row 0; -1 for none. */
+    private static double middleRow(int[] screen, int width, IntPredicate match) {
+        long rows = 0;
+        int matched = 0;
+        for (int i = 0; i < screen.length; i++) {
+            if (match.test(screen[i])) {
+                rows += i / width;
+                matched++;
+            }
+        }
+        return matched == 0 ? -1 : (double) rows / matched;
+    }
+
+    // ---- pixels, as NativeImage packs them: ABGR
+
+    private static boolean near(int abgr, int r, int g, int b) {
+        return Math.abs((abgr & 0xFF) - r) <= 12
+                && Math.abs(((abgr >> 8) & 0xFF) - g) <= 12
+                && Math.abs(((abgr >> 16) & 0xFF) - b) <= 12;
+    }
+
+    private static int count(int[] screen, IntPredicate match) {
+        int count = 0;
+        for (int abgr : screen) {
+            if (match.test(abgr)) {
+                count++;
+            }
+        }
+        return count;
+    }
+}

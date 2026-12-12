@@ -37,6 +37,8 @@ public final class ShaderDescription {
     @Nullable
     private final String tintParam;
 
+    private final int customPrimitiveDataTexels;
+
     /**
      * A shader with the entity pass's depth state — less-or-equal, written — whose tint is {@code Tint} if it declares
      * one.
@@ -71,6 +73,23 @@ public final class ShaderDescription {
         this.depthWrite = depthWrite;
         MaterialParam tint = tintParam == null ? null : map.get(tintParam);
         this.tintParam = tint != null && tint.type() == MaterialParamType.COLOR ? tintParam : null;
+        int floats = 0;
+        for (MaterialParam param : this.params) {
+            if (param.usesCustomPrimitiveData()) {
+                floats = Math.max(
+                        floats, param.primitiveDataIndex() + param.type().floats());
+            }
+        }
+        this.customPrimitiveDataTexels = (Math.min(floats, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS) + 3) / 4;
+    }
+
+    /**
+     * How many four-float texels of the drawn object's custom primitive data its program reads: enough to hold the
+     * last float any parameter reads from there, so 0 for a shader with no such parameter. Each instance of a batch
+     * drawn with it carries that many more, read by its own.
+     */
+    public int customPrimitiveDataTexels() {
+        return customPrimitiveDataTexels;
     }
 
     /** Namespaced and stable — {@code "es:lit"}; what a material stores. */

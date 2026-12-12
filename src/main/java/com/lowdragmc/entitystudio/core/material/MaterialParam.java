@@ -11,6 +11,10 @@ package com.lowdragmc.entitystudio.core.material;
  *                ignored otherwise
  * @param tip     what the editor's row says about it, as its author wrote it — a shader graph's variable
  *                tooltip; empty for a parameter whose tip is a lang key ({@code es.material.param.<name>.tip})
+ * @param primitiveDataIndex where in the drawn object's custom primitive data its value is read from, its first float
+ *                for one of several; -1, as for every parameter but a graph's that says so, for the material's own
+ *                value. One read from there is the object's, not the material's: no material sets it, and two objects
+ *                drawn with the same material differ in it while drawn in the same batch
  */
 public record MaterialParam(
         String name,
@@ -19,7 +23,11 @@ public record MaterialParam(
         float min,
         float max,
         UnboundTexture unbound,
-        String tip) {
+        String tip,
+        int primitiveDataIndex) {
+
+    /** How many floats of custom primitive data an object carries: Unreal's {@code NumCustomPrimitiveDataFloats}. */
+    public static final int CUSTOM_PRIMITIVE_DATA_FLOATS = 36;
 
     public MaterialParam {
         if (defaultValue.type() != type) {
@@ -28,6 +36,23 @@ public record MaterialParam(
         }
         unbound = unbound == null ? UnboundTexture.MISSING : unbound;
         tip = tip == null ? "" : tip;
+        if (primitiveDataIndex >= 0
+                && (primitiveDataIndex >= CUSTOM_PRIMITIVE_DATA_FLOATS || !type.isNumeric() || type.floats() < 1)) {
+            throw new IllegalArgumentException("parameter '" + name + "' cannot be read from custom primitive data "
+                    + primitiveDataIndex + " as a " + type);
+        }
+        primitiveDataIndex = Math.max(-1, primitiveDataIndex);
+    }
+
+    public MaterialParam(
+            String name,
+            MaterialParamType type,
+            MaterialValue defaultValue,
+            float min,
+            float max,
+            UnboundTexture unbound,
+            String tip) {
+        this(name, type, defaultValue, min, max, unbound, tip, -1);
     }
 
     public MaterialParam(
@@ -42,7 +67,12 @@ public record MaterialParam(
 
     /** The same parameter with the editor's row saying {@code text} about it. */
     public MaterialParam withTip(String text) {
-        return new MaterialParam(name, type, defaultValue, min, max, unbound, text);
+        return new MaterialParam(name, type, defaultValue, min, max, unbound, text, primitiveDataIndex);
+    }
+
+    /** Whether its value is the drawn object's custom primitive data rather than the material's: see the record. */
+    public boolean usesCustomPrimitiveData() {
+        return primitiveDataIndex >= 0;
     }
 
     /** A texture that draws the missing-texture checker while unbound, so an unassigned one is seen. */

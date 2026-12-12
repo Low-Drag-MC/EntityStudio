@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -52,12 +53,19 @@ public final class MeshDrawCall {
     private static int paletteLocation = -1;
     private static int paletteProgram = -1;
 
+    private static FloatBuffer customDataBuffer;
+    private static int customDataLocation = -1;
+    private static int customDataProgram = -1;
+
     private MeshDrawCall() {}
 
     /**
      * Draws one section with the given per-subject constants.
      *
-     * @param palette the bone matrices, already refreshed for this frame, or null for rigid geometry
+     * @param palette       the bone matrices, already refreshed for this frame, or null for rigid geometry
+     * @param sortedIndices a depth-sorted index buffer for this subject ({@code SortedMeshes}), or -1 for the mesh's
+     *                      own
+     * @param customData    the subject's custom primitive data, or null for none: 0 wherever the program reads past it
      * @return false when the GPU path is unavailable and the caller must fall back
      */
     public static boolean draw(
@@ -68,24 +76,9 @@ public final class MeshDrawCall {
             PoseStack.Pose pose,
             DrawMaterial material,
             int packedLight,
-            int packedOverlay) {
-        return draw(mesh, section, palette, slot, pose, material, packedLight, packedOverlay, -1);
-    }
-
-    /**
-     * @param sortedIndices a depth-sorted index buffer for this subject ({@code SortedMeshes}), or -1 for the mesh's
-     *                      own
-     */
-    public static boolean draw(
-            MeshRenderData mesh,
-            MeshSection section,
-            @Nullable SkinPalette palette,
-            @Nullable DeformPool.Slot slot,
-            PoseStack.Pose pose,
-            DrawMaterial material,
-            int packedLight,
             int packedOverlay,
-            int sortedIndices) {
+            int sortedIndices,
+            @Nullable float[] customData) {
         // Three ways to get a vertex, in order of preference: already deformed into the pool,
         // deformed by the vertex shader as it draws, or not deformed at all. The first two produce
         // the same picture.
@@ -163,6 +156,10 @@ public final class MeshDrawCall {
         if (deformInShader) {
             uploadPalette(shader, palette);
         }
+        // the material actually drawn: es:lit, standing in for a graph that did not build, reads none
+        if (material.customDataTexels() > 0) {
+            uploadCustomData(shader, material.customDataTexels(), customData);
+        }
         int borrowed = 0;
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
@@ -211,18 +208,50 @@ public final class MeshDrawCall {
         GL20.glUniform4fv(paletteLocation, paletteBuffer);
     }
 
-    /** Forgets the cached {@code Palette} location: GL recycles program names (see {@code ShaderPrograms.close}). */
+    /** {@code CustomData}, a raw array as the palette is: what the program reads, the rest of a texel past it 0. */
+    private static void uploadCustomData(ShaderInstance shader, int texels, @Nullable float[] customData) {
+        int program = shader.getId();
+        if (program != customDataProgram) {
+            customDataProgram = program;
+            customDataLocation = GL20.glGetUniformLocation(program, "CustomData");
+        }
+        if (customDataLocation < 0) {
+            return;
+        }
+        if (customDataBuffer == null) {
+            customDataBuffer = MemoryUtil.memAllocFloat(MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS);
+        }
+        int floats = Math.min(texels * 4, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS);
+        int given = customData == null ? 0 : Math.min(customData.length, floats);
+        customDataBuffer.clear();
+        for (int i = 0; i < floats; i++) {
+            customDataBuffer.put(i < given ? customData[i] : 0f);
+        }
+        customDataBuffer.flip();
+        GL20.glUniform4fv(customDataLocation, customDataBuffer);
+    }
+
+    /**
+     * Forgets the cached {@code Palette} and {@code CustomData} locations: GL recycles program names (see
+     * {@code ShaderPrograms.close}).
+     */
     public static void invalidateProgramCache() {
         paletteProgram = -1;
         paletteLocation = -1;
+        customDataProgram = -1;
+        customDataLocation = -1;
     }
 
-    /** Frees the palette scratch, through {@code ESRenderCaches}. */
+    /** Frees the palette and custom data scratch, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         RenderSystem.assertOnRenderThread();
         if (paletteBuffer != null) {
             MemoryUtil.memFree(paletteBuffer);
             paletteBuffer = null;
+        }
+        if (customDataBuffer != null) {
+            MemoryUtil.memFree(customDataBuffer);
+            customDataBuffer = null;
         }
         invalidateProgramCache();
     }

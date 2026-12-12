@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
@@ -24,7 +25,10 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
@@ -43,6 +47,7 @@ import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -909,6 +914,415 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return from + (to - from) * along;
     }
 
+    // ------------------------------------------------------------------ custom primitive data (doc 77 §9)
+
+    /**
+     * What this renderer's custom primitive data starts as, and goes back to on {@link #resetCustomPrimitiveData}:
+     * saved with it, edited in its Details. Unreal's {@code UPrimitiveComponent::CustomPrimitiveData}, shown there as
+     * Custom Primitive Data Defaults.
+     */
+    @Persisted
+    private float[] customPrimitiveDataDefaults = new float[0];
+
+    /** What is drawn, made from the defaults the first time it is asked for; dropped when they are loaded anew. */
+    @Nullable
+    private transient CustomPrimitiveData customPrimitiveData;
+
+    /** Bumped by the Details buttons, whose edits change which rows there are ({@link #detailsEpoch}). */
+    private transient int customPrimitiveDataRows;
+
+    private CustomPrimitiveData runtimeCustomPrimitiveData() {
+        CustomPrimitiveData data = customPrimitiveData;
+        if (data == null) {
+            data = customPrimitiveData = new CustomPrimitiveData();
+            data.reset(customPrimitiveDataDefaults);
+        }
+        return data;
+    }
+
+    /**
+     * What a draw of this renderer this frame gives the parameters that read custom primitive data, or null for none
+     * set, which they read as 0. Render thread; not to be kept past the frame, nor written.
+     */
+    @Nullable
+    public float[] customPrimitiveDataForDraw() {
+        if (customPrimitiveData == null && customPrimitiveDataDefaults.length == 0) {
+            return null;
+        }
+        return runtimeCustomPrimitiveData().forDraw(smoothParameters);
+    }
+
+    /**
+     * Sets one number of this renderer's custom primitive data: what a material parameter that reads from there reads
+     * for this renderer alone, so renderers drawn with one material differ in it and are still drawn together. Set
+     * tick after tick, it is drawn moving smoothly from one tick's value to the next, as Smooth Parameters says. A
+     * change on this renderer only: not saved, not sent to the other side.
+     *
+     * @param dataIndex which number, 0 to 35
+     * @param value     its value
+     * @implNote Unreal's {@code SetCustomPrimitiveDataFloat}; the smoothing is ours, see {@link #withParameterValues}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setCustomPrimitiveDataFloat(int dataIndex, float value) {
+        runtimeCustomPrimitiveData().set(dataIndex, new float[] {value}, smoothParameters);
+    }
+
+    /**
+     * Sets two numbers of this renderer's custom primitive data at once, from that index on.
+     *
+     * @param dataIndex where the first goes, 0 to 35; one past 35 is dropped
+     * @param value     x, then y
+     * @implNote Unreal's {@code SetCustomPrimitiveDataVector2}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setCustomPrimitiveDataVector2(int dataIndex, Vector2f value) {
+        if (value != null) {
+            runtimeCustomPrimitiveData().set(dataIndex, new float[] {value.x, value.y}, smoothParameters);
+        }
+    }
+
+    /**
+     * Sets three numbers of this renderer's custom primitive data at once, from that index on.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param value     x, y, then z
+     * @implNote Unreal's {@code SetCustomPrimitiveDataVector3}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setCustomPrimitiveDataVector3(int dataIndex, Vector3f value) {
+        if (value != null) {
+            runtimeCustomPrimitiveData().set(dataIndex, new float[] {value.x, value.y, value.z}, smoothParameters);
+        }
+    }
+
+    /**
+     * Sets four numbers of this renderer's custom primitive data at once, from that index on: a colour, say, red green
+     * blue alpha in x y z w.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param value     x, y, z, then w
+     * @implNote Unreal's {@code SetCustomPrimitiveDataVector4}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setCustomPrimitiveDataVector4(int dataIndex, Vector4f value) {
+        if (value != null) {
+            runtimeCustomPrimitiveData()
+                    .set(dataIndex, new float[] {value.x, value.y, value.z, value.w}, smoothParameters);
+        }
+    }
+
+    /**
+     * Sets as many numbers of this renderer's custom primitive data as are given, from that index on.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param values    the numbers, in order
+     * @implNote Unreal's {@code SetCustomPrimitiveDataFloatArray}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setCustomPrimitiveDataFloatArray(int dataIndex, List<Float> values) {
+        runtimeCustomPrimitiveData().set(dataIndex, floats(values), smoothParameters);
+    }
+
+    /**
+     * Sets the custom primitive data a scalar parameter of that name reads: the first material this renderer draws
+     * with that has one says where. Nothing happens when none does, or its parameter does not read from there.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param value         its value
+     * @implNote Unreal's {@code SetScalarParameterForCustomPrimitiveData}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setScalarParameterForCustomPrimitiveData(String parameterName, float value) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, true);
+        if (param != null && param.usesCustomPrimitiveData()) {
+            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), new float[] {value}, smoothParameters);
+        }
+    }
+
+    /**
+     * Sets the custom primitive data a vector or colour parameter of that name reads, as many numbers as it has: the
+     * first material this renderer draws with that has one says where. Nothing happens when none does, or its
+     * parameter does not read from there.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param value         its value, x y z w; a parameter with fewer numbers takes the first of them
+     * @implNote Unreal's {@code SetVectorParameterForCustomPrimitiveData}, which always writes four: its vector
+     *     parameters all have four, ours may have two or three, and a fourth written past them would land on what
+     *     another parameter reads.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setVectorParameterForCustomPrimitiveData(String parameterName, Vector4f value) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, false);
+        if (value != null && param != null && param.usesCustomPrimitiveData()) {
+            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), declared(param, value), smoothParameters);
+        }
+    }
+
+    /**
+     * Where in custom primitive data a scalar parameter of that name reads its value: the first material this renderer
+     * draws with that has one answers.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @return the index of its number, or -1 when no material has one or it does not read from there
+     * @implNote Unreal's {@code GetCustomPrimitiveDataIndexForScalarParameter}, which asks the slots' materials; we ask
+     *     the overlays after them, which are drawn with the same data.
+     */
+    @ScriptCallable(pure = true, category = "es_material")
+    public int getCustomPrimitiveDataIndexForScalarParameter(String parameterName) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, true);
+        return param == null ? -1 : param.primitiveDataIndex();
+    }
+
+    /**
+     * Where in custom primitive data a vector or colour parameter of that name reads its value: the first material this
+     * renderer draws with that has one answers.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @return the index of its first number, or -1 when no material has one or it does not read from there
+     * @implNote Unreal's {@code GetCustomPrimitiveDataIndexForVectorParameter}; overlays as for scalars.
+     */
+    @ScriptCallable(pure = true, category = "es_material")
+    public int getCustomPrimitiveDataIndexForVectorParameter(String parameterName) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, false);
+        return param == null ? -1 : param.primitiveDataIndex();
+    }
+
+    /**
+     * Puts this renderer's custom primitive data back to its defaults, from the next frame on.
+     *
+     * @implNote Unreal's {@code ResetCustomPrimitiveData}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void resetCustomPrimitiveData() {
+        if (customPrimitiveData != null) {
+            customPrimitiveData.reset(customPrimitiveDataDefaults);
+        }
+    }
+
+    /**
+     * Sets one number of this renderer's custom primitive data defaults, and puts the data back to them. Saved with the
+     * renderer when set in the editor; a change made while the game runs is not saved, nor sent to the other side.
+     *
+     * @param dataIndex which number, 0 to 35
+     * @param value     its value
+     * @implNote Unreal's {@code SetDefaultCustomPrimitiveDataFloat}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setDefaultCustomPrimitiveDataFloat(int dataIndex, float value) {
+        setDefaultCustomPrimitiveData(dataIndex, new float[] {value});
+    }
+
+    /**
+     * Sets two numbers of this renderer's custom primitive data defaults at once, from that index on, and puts the
+     * data back to them.
+     *
+     * @param dataIndex where the first goes, 0 to 35; one past 35 is dropped
+     * @param value     x, then y
+     * @implNote Unreal's {@code SetDefaultCustomPrimitiveDataVector2}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setDefaultCustomPrimitiveDataVector2(int dataIndex, Vector2f value) {
+        if (value != null) {
+            setDefaultCustomPrimitiveData(dataIndex, new float[] {value.x, value.y});
+        }
+    }
+
+    /**
+     * Sets three numbers of this renderer's custom primitive data defaults at once, from that index on, and puts the
+     * data back to them.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param value     x, y, then z
+     * @implNote Unreal's {@code SetDefaultCustomPrimitiveDataVector3}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setDefaultCustomPrimitiveDataVector3(int dataIndex, Vector3f value) {
+        if (value != null) {
+            setDefaultCustomPrimitiveData(dataIndex, new float[] {value.x, value.y, value.z});
+        }
+    }
+
+    /**
+     * Sets four numbers of this renderer's custom primitive data defaults at once, from that index on, and puts the
+     * data back to them.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param value     x, y, z, then w
+     * @implNote Unreal's {@code SetDefaultCustomPrimitiveDataVector4}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setDefaultCustomPrimitiveDataVector4(int dataIndex, Vector4f value) {
+        if (value != null) {
+            setDefaultCustomPrimitiveData(dataIndex, new float[] {value.x, value.y, value.z, value.w});
+        }
+    }
+
+    /**
+     * Sets as many numbers of this renderer's custom primitive data defaults as are given, from that index on, and puts
+     * the data back to them.
+     *
+     * @param dataIndex where the first goes, 0 to 35; those past 35 are dropped
+     * @param values    the numbers, in order
+     * @implNote Unreal's {@code SetDefaultCustomPrimitiveDataFloatArray}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setDefaultCustomPrimitiveDataFloatArray(int dataIndex, List<Float> values) {
+        setDefaultCustomPrimitiveData(dataIndex, floats(values));
+    }
+
+    /**
+     * Sets the default a scalar parameter of that name reads from custom primitive data, and puts the data back to the
+     * defaults: the first material this renderer draws with that has one says where.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param value         its value
+     * @implNote Unreal's {@code SetScalarParameterForDefaultCustomPrimitiveData}.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setScalarParameterForDefaultCustomPrimitiveData(String parameterName, float value) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, true);
+        if (param != null && param.usesCustomPrimitiveData()) {
+            setDefaultCustomPrimitiveData(param.primitiveDataIndex(), new float[] {value});
+        }
+    }
+
+    /**
+     * Sets the default a vector or colour parameter of that name reads from custom primitive data, as many numbers as
+     * it has, and puts the data back to the defaults: the first material this renderer draws with that has one says
+     * where.
+     *
+     * @param parameterName the parameter's name in the shader
+     * @param value         its value, x y z w; a parameter with fewer numbers takes the first of them
+     * @implNote Unreal's {@code SetVectorParameterForDefaultCustomPrimitiveData}; as many as it has for the reason
+     *     {@link #setVectorParameterForCustomPrimitiveData} gives.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setVectorParameterForDefaultCustomPrimitiveData(String parameterName, Vector4f value) {
+        MaterialParam param = customPrimitiveDataParameter(parameterName, false);
+        if (value != null && param != null && param.usesCustomPrimitiveData()) {
+            setDefaultCustomPrimitiveData(param.primitiveDataIndex(), declared(param, value));
+        }
+    }
+
+    /**
+     * Makes this renderer's custom primitive data defaults what its materials say: as many numbers as their parameters
+     * read, each parameter's own value where it reads; what is set past the last one they read is dropped. The data is
+     * put back to the defaults.
+     *
+     * @implNote Unreal's {@code SetupDefaultCustomPrimitiveDataFromMaterials}, which keeps what is set below that
+     *     last number where no parameter reads, as {@code SetNumZeroed} does; materials as for the index lookups.
+     */
+    @ScriptCallable(each = true, category = "es_material")
+    public void setupDefaultCustomPrimitiveDataFromMaterials() {
+        List<MaterialParam> read = new ArrayList<>();
+        List<MaterialData> from = new ArrayList<>();
+        int floats = 0;
+        for (MaterialData material : drawnMaterialData()) {
+            for (MaterialParam param : material.shader().params()) {
+                if (param.usesCustomPrimitiveData()) {
+                    read.add(param);
+                    from.add(material);
+                    floats = Math.max(
+                            floats, param.primitiveDataIndex() + param.type().floats());
+                }
+            }
+        }
+        float[] next = Arrays.copyOf(
+                customPrimitiveDataDefaults, Math.min(floats, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS));
+        for (int i = 0; i < read.size(); i++) {
+            MaterialValue value = from.get(i).param(read.get(i).name());
+            if (value != null && value.type() == read.get(i).type()) {
+                next = CustomPrimitiveData.withDefaults(next, read.get(i).primitiveDataIndex(), value.floats());
+            }
+        }
+        if (!Arrays.equals(next, customPrimitiveDataDefaults)) {
+            customPrimitiveDataDefaults = next;
+            resetCustomPrimitiveData();
+        }
+    }
+
+    /** A copy of the custom primitive data as last set: Unreal's {@code GetCustomPrimitiveData}. */
+    public float[] getCustomPrimitiveData() {
+        return customPrimitiveData == null ? customPrimitiveDataDefaults.clone() : customPrimitiveData.values();
+    }
+
+    /** A copy of the custom primitive data defaults: Unreal's {@code GetDefaultCustomPrimitiveData}. */
+    public float[] getDefaultCustomPrimitiveData() {
+        return customPrimitiveDataDefaults.clone();
+    }
+
+    /** Unreal's {@code SetDefaultCustomPrimitiveData}: the data goes back to the defaults only when they changed. */
+    private void setDefaultCustomPrimitiveData(int dataIndex, float[] values) {
+        float[] next = CustomPrimitiveData.withDefaults(customPrimitiveDataDefaults, dataIndex, values);
+        if (next != customPrimitiveDataDefaults) {
+            customPrimitiveDataDefaults = next;
+            resetCustomPrimitiveData();
+        }
+    }
+
+    /**
+     * The first parameter of that name and kind in a material this renderer draws with, whether it reads custom
+     * primitive data or not, as Unreal answers with the first material that has the name; null for none.
+     */
+    @Nullable
+    private MaterialParam customPrimitiveDataParameter(@Nullable String name, boolean scalar) {
+        if (name == null || name.isEmpty()) {
+            return null;
+        }
+        for (MaterialData material : drawnMaterialData()) {
+            MaterialParam param = material.shader().param(name);
+            if (param != null
+                    && (scalar
+                            ? param.type() == MaterialParamType.FLOAT
+                            : param.type().floats() > 1)) {
+                return param;
+            }
+        }
+        return null;
+    }
+
+    /** The materials with a shader this renderer draws with: its slots', in slot order, then its overlays. */
+    private List<MaterialData> drawnMaterialData() {
+        resolve();
+        List<MaterialData> out = new ArrayList<>();
+        for (Material material : resolvedMaterials) {
+            if (material instanceof MaterialData data) {
+                out.add(data);
+            }
+        }
+        for (Material material : resolvedOverlays) {
+            if (material instanceof MaterialData data) {
+                out.add(data);
+            }
+        }
+        for (List<Material> slot : resolvedSlotOverlays) {
+            for (Material material : slot) {
+                if (material instanceof MaterialData data) {
+                    out.add(data);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** As many of {@code value}'s numbers as the parameter has. */
+    private static float[] declared(MaterialParam param, Vector4f value) {
+        return Arrays.copyOf(
+                new float[] {value.x, value.y, value.z, value.w}, param.type().floats());
+    }
+
+    private static float[] floats(@Nullable List<Float> values) {
+        if (values == null) {
+            return NO_VALUES;
+        }
+        float[] out = new float[values.size()];
+        for (int i = 0; i < out.length; i++) {
+            Float value = values.get(i);
+            out[i] = value == null ? 0f : value;
+        }
+        return out;
+    }
+
     // ------------------------------------------------------------------ overlays (doc 48 §5.5)
 
     /**
@@ -1232,7 +1646,186 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                 true);
         distance.setRange(0f, 1024f);
         father.addConfigurator(distance.setTips("es.renderer.overlay_max_draw_distance.tips"));
+        addCustomPrimitiveDataRows(father);
         addMorphRows(father);
+    }
+
+    /**
+     * The custom primitive data defaults: a row for each parameter of this renderer's materials that reads from there,
+     * named for it, then one for each number set that none of them reads now; nothing while there is neither.
+     *
+     * @implNote Unreal's Custom Primitive Data Defaults customization ({@code FCustomPrimitiveDataCustomization}), with
+     *     its overlap warning and its Undeclared rows; its array add button is left out, as a number no material reads
+     *     draws nothing.
+     */
+    private void addCustomPrimitiveDataRows(ConfiguratorGroup father) {
+        List<MaterialParam> read = customPrimitiveDataParameters();
+        boolean[] readAt = new boolean[MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS];
+        for (MaterialParam param : read) {
+            for (int i = param.primitiveDataIndex(); i < end(param); i++) {
+                readAt[i] = true;
+            }
+        }
+        List<Integer> unread = new ArrayList<>();
+        for (int i = 0; i < customPrimitiveDataDefaults.length; i++) {
+            if (!readAt[i]) {
+                unread.add(i);
+            }
+        }
+        if (read.isEmpty() && unread.isEmpty()) {
+            return;
+        }
+        ConfiguratorGroup group = new ConfiguratorGroup("es.renderer.custom_primitive_data");
+        group.setTips("es.renderer.custom_primitive_data.tips");
+        for (MaterialParam param : read) {
+            addCustomPrimitiveDataRow(group, param, read);
+        }
+        for (int index : unread) {
+            group.addConfigurator(new NumberConfigurator(
+                            "",
+                            () -> defaultCustomPrimitiveDataAt(index),
+                            value -> setDefaultCustomPrimitiveData(index, new float[] {value.floatValue()}),
+                            0f,
+                            false)
+                    .setLabel(Component.translatable("es.renderer.custom_primitive_data.undeclared", index))
+                    .setTips("es.renderer.custom_primitive_data.undeclared.tips"));
+        }
+        Configurator actions = new Configurator("");
+        actions.addInlineChild(customPrimitiveDataButton(
+                actions,
+                "es.renderer.custom_primitive_data.from_materials",
+                this::setupDefaultCustomPrimitiveDataFromMaterials));
+        actions.addInlineChild(customPrimitiveDataButton(actions, "es.renderer.custom_primitive_data.clear", () -> {
+            customPrimitiveDataDefaults = new float[0];
+            resetCustomPrimitiveData();
+        }));
+        group.addConfigurator(actions);
+        father.addConfigurator(group);
+    }
+
+    /** One parameter's rows: a number, a colour, or a number per axis, each saying which index it is. */
+    private void addCustomPrimitiveDataRow(ConfiguratorGroup group, MaterialParam param, List<MaterialParam> read) {
+        int index = param.primitiveDataIndex();
+        List<Component> tips = new ArrayList<>();
+        tips.add(
+                param.tip().isEmpty()
+                        ? Component.translatable("es.renderer.custom_primitive_data.param.tips", param.name())
+                        : Component.literal(param.tip()));
+        LinkedHashSet<String> overlapping = new LinkedHashSet<>();
+        for (MaterialParam other : read) {
+            if (!other.name().equals(param.name()) && other.primitiveDataIndex() < end(param) && index < end(other)) {
+                overlapping.add(other.name());
+            }
+        }
+        if (!overlapping.isEmpty()) {
+            tips.add(Component.translatable(
+                    "es.renderer.custom_primitive_data.overlap", String.join(", ", overlapping)));
+        }
+        Component[] tip = tips.toArray(Component[]::new);
+        switch (param.type()) {
+            case COLOR ->
+                group.addConfigurator(new HDRColorConfigurator(
+                                "[" + index + "] " + param.name(),
+                                () -> {
+                                    float[] rgba = new float[4];
+                                    for (int i = 0; i < 4; i++) {
+                                        rgba[i] = defaultCustomPrimitiveDataAt(index + i);
+                                    }
+                                    return HDRColor.fromPremultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
+                                },
+                                value -> {
+                                    Vector4f rgba = value.toVector4f();
+                                    setDefaultCustomPrimitiveData(index, new float[] {rgba.x, rgba.y, rgba.z, rgba.w});
+                                },
+                                HDRColor.fromPremultiplied(0f, 0f, 0f, 0f),
+                                false,
+                                true)
+                        .setTips(tip));
+            case FLOAT -> {
+                NumberConfigurator row = new NumberConfigurator(
+                        "[" + index + "] " + param.name(),
+                        () -> defaultCustomPrimitiveDataAt(index),
+                        value -> setDefaultCustomPrimitiveData(index, new float[] {value.floatValue()}),
+                        0f,
+                        false);
+                if (param.max() > param.min()) {
+                    row.setRange(param.min(), param.max()).setWheel((param.max() - param.min()) / 20f);
+                }
+                group.addConfigurator(row.setTips(tip));
+            }
+            default -> {
+                String[] axes = {"x", "y", "z", "w"};
+                for (int i = index; i < end(param); i++) {
+                    int at = i;
+                    group.addConfigurator(new NumberConfigurator(
+                                    "[" + at + "] " + param.name() + "." + axes[at - index],
+                                    () -> defaultCustomPrimitiveDataAt(at),
+                                    value -> setDefaultCustomPrimitiveData(at, new float[] {value.floatValue()}),
+                                    0f,
+                                    false)
+                            .setTips(tip));
+                }
+            }
+        }
+    }
+
+    /** A button on the defaults' last row: an edit the Inspector records, after which the rows are built again. */
+    private Button customPrimitiveDataButton(Configurator row, String key, Runnable edit) {
+        Button button = new Button();
+        button.setText(key, true)
+                .setOnClick(event -> {
+                    // through the row's writer: in a simulation's Inspector this is the server's copy, on its thread
+                    row.write(() -> {
+                        edit.run();
+                        customPrimitiveDataRows++;
+                    });
+                    row.notifyChanges();
+                })
+                .layout(l -> l.flex(1).height(14));
+        button.style(style -> style.tooltips(Component.translatable(key + ".tips")));
+        return button;
+    }
+
+    /**
+     * The parameters this renderer's materials read from custom primitive data, each once, by index: what its Details
+     * rows are built from.
+     */
+    private List<MaterialParam> customPrimitiveDataParameters() {
+        Map<String, MaterialParam> found = new LinkedHashMap<>();
+        for (MaterialData material : drawnMaterialData()) {
+            for (MaterialParam param : material.shader().params()) {
+                if (param.usesCustomPrimitiveData()) {
+                    found.putIfAbsent(param.name() + "|" + param.primitiveDataIndex() + "|" + param.type(), param);
+                }
+            }
+        }
+        List<MaterialParam> sorted = new ArrayList<>(found.values());
+        sorted.sort((a, b) -> a.primitiveDataIndex() != b.primitiveDataIndex()
+                ? Integer.compare(a.primitiveDataIndex(), b.primitiveDataIndex())
+                : a.name().compareTo(b.name()));
+        return sorted;
+    }
+
+    /** One past the last index a parameter reads, no further than there are numbers. */
+    private static int end(MaterialParam param) {
+        return Math.min(param.primitiveDataIndex() + param.type().floats(), MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS);
+    }
+
+    private float defaultCustomPrimitiveDataAt(int index) {
+        return index < customPrimitiveDataDefaults.length ? customPrimitiveDataDefaults[index] : 0f;
+    }
+
+    /**
+     * The custom primitive data rows follow the parameters the materials read and how many numbers are set, so they
+     * move this too.
+     */
+    @Override
+    public int detailsEpoch() {
+        int epoch = 31 * (31 * super.detailsEpoch() + customPrimitiveDataRows) + customPrimitiveDataDefaults.length;
+        for (MaterialParam param : customPrimitiveDataParameters()) {
+            epoch = 31 * epoch + Objects.hash(param.name(), param.primitiveDataIndex(), param.type(), param.tip());
+        }
+        return epoch;
     }
 
     /** A list of material references with add / remove / reorder — the order is the order they are drawn in. */
@@ -1288,5 +1881,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @Override
     public void afterDeserialize() {
         invalidate();
+        // set from the defaults just loaded the next time it is asked for
+        customPrimitiveData = null;
     }
 }

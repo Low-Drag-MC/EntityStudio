@@ -76,8 +76,10 @@ public final class DrawMaterial {
             for (MaterialParam param : shader.params()) {
                 if (param.type() == MaterialParamType.TEXTURE) {
                     textures.add(param);
-                } else if (!param.name().equals(shader.tintParam())) {
-                    values.add(param); // the tint goes up per draw or per instance, not as a uniform here
+                } else if (!param.name().equals(shader.tintParam()) && !param.usesCustomPrimitiveData()) {
+                    // the tint goes up per draw or per instance, not as a uniform here; one read from the drawn
+                    // object's custom primitive data is the object's, and no part of the material at all
+                    values.add(param);
                 }
             }
             String[] samplers = new String[textures.size()];
@@ -328,6 +330,14 @@ public final class DrawMaterial {
 
     public ShaderDescription shader() {
         return shader;
+    }
+
+    /**
+     * The texels of the drawn object's custom primitive data its program reads: what each instance of its batch
+     * carries after its header ({@link ShaderDescription#customPrimitiveDataTexels()}).
+     */
+    public int customDataTexels() {
+        return shader.customPrimitiveDataTexels();
     }
 
     public ShaderProgram program() {

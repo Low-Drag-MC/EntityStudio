@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.material.shadergraph;
 
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
@@ -7,8 +8,10 @@ import com.lowdragmc.kilagraph.rendertype.compiler.ShaderExpr;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElement;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElements;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Compiles a shader graph over our vertex stages ({@code es_vertex.glsl}): a vertex is fetched the way the drawing
@@ -30,8 +33,66 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
 
     static final String FRAGMENT_OUTPUT_DECLARATION = "\nout vec4 fragColor;\n";
 
+    /** The flat varying the fragment stage reads custom primitive data at (es_custom_data.glsl). */
+    private static final String CUSTOM_DATA_ROW = "es_customDataRow";
+
+    private static final String LANES = "xyzw";
+
+    @Nullable
+    private final ESShaderGraph shaderGraph;
+
+    /** {@link ESShaderGraph#customPrimitiveDataTexels()}: the same count its shader declares, so the batch agrees. */
+    private final int customDataTexels;
+
     public ESShaderCompiler(RenderTypeGraph graph) {
         super(graph);
+        this.shaderGraph = graph instanceof ESShaderGraph esGraph ? esGraph : null;
+        this.customDataTexels = shaderGraph == null ? 0 : shaderGraph.customPrimitiveDataTexels();
+    }
+
+    /**
+     * A variable read from the drawn object's custom primitive data: its floats from where it says, and 0 for any past
+     * the last, as Unreal reads one (doc 77 §9). The previews keep it a material field, so its value on the blackboard
+     * is what they show.
+     */
+    @Nullable
+    @Override
+    protected ShaderExpr exposedVariable(IVariable variable, GlslType type) {
+        if (isAnyPreview() || shaderGraph == null || !(variable instanceof ESShaderVariable shaderVariable)) {
+            return null;
+        }
+        int index = shaderGraph.primitiveDataIndexOf(variable);
+        if (index < 0) {
+            return null;
+        }
+        GlslType declared = GlslType.of(shaderVariable.getDataTypeHandle());
+        // what the program declares, never past the 36th
+        int readable = Math.min(customDataTexels * 4, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS);
+        if (index >= readable) {
+            return new ShaderExpr(declared.glsl() + "(0.0)", declared);
+        }
+        String row = varyingInput(
+                        CUSTOM_DATA_ROW,
+                        GlslType.INT,
+                        () -> new ShaderExpr("es_customRow()", GlslType.INT),
+                        new ShaderExpr("0", GlslType.INT))
+                .code();
+        int count = declared.components();
+        String[] floats = new String[count];
+        int firstTexel = index / 4;
+        boolean oneTexel = (index + count - 1) / 4 == firstTexel && index + count <= readable;
+        if (oneTexel) {
+            StringBuilder lanes = new StringBuilder();
+            for (int i = 0; i < count; i++) {
+                lanes.append(LANES.charAt((index + i) % 4));
+            }
+            return new ShaderExpr("es_customData(" + row + ", " + firstTexel + ")." + lanes, declared);
+        }
+        for (int i = 0; i < count; i++) {
+            int at = index + i;
+            floats[i] = at < readable ? "es_customData(" + row + ", " + at / 4 + ")." + LANES.charAt(at % 4) : "0.0";
+        }
+        return new ShaderExpr(declared.glsl() + "(" + String.join(", ", floats) + ")", declared);
     }
 
     private boolean isAnyPreview() {
@@ -59,8 +120,13 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         fragment = fragment.substring(0, output)
                 + "    if (kg_alpha < " + ALPHA_CUTOFF + ") discard;\n"
                 + fragment.substring(output);
+        String customData = customDataTexels > 0
+                ? "\n#define ES_CUSTOM_DATA_TEXELS " + customDataTexels
+                        + "\n#define ES_CUSTOM_DATA_FRAGMENT\n#moj_import <es:es_custom_data.glsl>"
+                : "";
         fragment = fragment.substring(0, declaration)
                 + "\nuniform float " + ALPHA_CUTOFF + ";"
+                + customData
                 + fragment.substring(declaration);
         Map<String, GlslType> builtins = new LinkedHashMap<>(compiled.builtinUniforms());
         builtins.put(ALPHA_CUTOFF, GlslType.FLOAT);
@@ -148,7 +214,10 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         if (isAnyPreview()) {
             return super.vertexInputsBlock();
         }
-        return "#moj_import <es:es_vertex.glsl>\n";
+        // before the import: es_vertex.glsl lays out an instance by it
+        return customDataTexels > 0
+                ? "#define ES_CUSTOM_DATA_TEXELS " + customDataTexels + "\n#moj_import <es:es_vertex.glsl>\n"
+                : "#moj_import <es:es_vertex.glsl>\n";
     }
 
     @Override

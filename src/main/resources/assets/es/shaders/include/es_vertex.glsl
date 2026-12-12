@@ -16,6 +16,11 @@
 #if defined(ES_DEFORMED) || defined(ES_DEFORMED_INSTANCED)
 #define ES_DEFORMATION
 #endif
+// Texels of the drawn object's custom primitive data the program reads (es_custom_data.glsl): a shader graph reading
+// some defines it, every other program reads none.
+#ifndef ES_CUSTOM_DATA_TEXELS
+#define ES_CUSTOM_DATA_TEXELS 0
+#endif
 
 // The same depth in every program built on this stage: a glint is drawn over the base pass with depth test EQUAL, by
 // another program, and GLSL only promises two programs agree when gl_Position is invariant and computed by the same
@@ -58,6 +63,9 @@ in uvec4 Weights;
 //   3     tint colour
 //   4     (lightU, lightV, overlayU, overlayV)
 //   5     deformed: (poolBase, unused, unused, unused); skinned: the bone palette, three affine rows per bone, from here
+//   last ES_CUSTOM_DATA_TEXELS: the object's custom primitive data (es_custom_data.glsl), none for every program but a
+//         graph's reading some. Last, so nothing before it moves: es:lit, drawn in place of a graph that did not
+//         build, reads its bones where they always are
 uniform samplerBuffer InstanceData;
 uniform int InstanceStride;
 // Where this draw's instances start: one buffer holds every draw of a flush, each draw's block after the one before,
@@ -82,6 +90,7 @@ const int ES_MAX_BONES = 256;
 uniform vec4 Palette[ES_MAX_BONES * 3];
 #endif
 #endif
+#moj_import <es:es_custom_data.glsl>
 
 struct ESVertexData {
     // camera-relative, which is the space vanilla's fog and lighting helpers expect

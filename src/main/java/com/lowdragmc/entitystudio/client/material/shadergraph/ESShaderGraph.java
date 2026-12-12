@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.client.material.shadergraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.kilagraph.graph.exec.EvaluationEnvironment;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.GlslFormat;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
@@ -11,9 +14,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
@@ -85,31 +91,105 @@ public class ESShaderGraph extends RenderTypeGraph {
         return nodes;
     }
 
+    @Override
+    protected CustomGraphModelImpl createGraphModel() {
+        return new ESShaderGraphModel(this);
+    }
+
     /**
      * One variable on the blackboard a material may set.
      *
      * @param color whether it is a colour rather than four numbers — the editor's colour picker
      * @param tip   the variable's description as its author wrote it, then any tooltip set in code; empty for none
+     * @param primitiveDataIndex where in the drawn object's custom primitive data it is read from, or -1 for a value the
+     *                           material sets ({@link ESShaderVariable#readsFrom()})
+     * @param primitiveDataDefault for one read from there, its value on the blackboard, which is what filling an
+     *                             object's defaults from its materials gives it; empty otherwise
      */
-    public record ExposedVar(String name, GlslType type, boolean color, String tip) {}
+    public record ExposedVar(
+            String name,
+            GlslType type,
+            boolean color,
+            String tip,
+            int primitiveDataIndex,
+            float[] primitiveDataDefault) {
+
+        public boolean usesCustomPrimitiveData() {
+            return primitiveDataIndex >= 0;
+        }
+    }
 
     /** The blackboard's exposed variables, in its order: what a material on this graph may set. */
     public List<ExposedVar> exposedVariables() {
         List<ExposedVar> result = new ArrayList<>();
+        Set<String> named = new HashSet<>();
         for (var decl : graphModel.getGraphVariableModels()) {
-            if (decl instanceof VariableDeclarationModelBase vd && vd.getScope() == VariableScope.EXPOSED) {
+            if (decl instanceof VariableDeclarationModelBase vd && listed(vd)) {
                 String name = vd.getName();
                 GlslType glslType = GlslType.of(vd.getDataTypeHandle());
-                if (name == null || name.isBlank() || glslType == null) {
-                    continue;
-                }
                 // equals, not ==: a graph read back from its file has handles of its own
                 boolean color = TypeHandles.COLOR.equals(vd.getDataTypeHandle())
                         || TypeHandles.HDR_COLOR.equals(vd.getDataTypeHandle());
-                result.add(new ExposedVar(name, glslType, color, tipOf(vd.getCustomTooltips())));
+                boolean first = named.add(name);
+                int primitiveDataIndex = first && vd instanceof ESShaderVariable variable ? variable.readsFrom() : -1;
+                float[] primitiveDataDefault = primitiveDataIndex < 0
+                        ? new float[0]
+                        : GlslFormat.components(EvaluationEnvironment.defaultValueOf(vd), glslType);
+                result.add(new ExposedVar(
+                        name,
+                        glslType,
+                        color,
+                        tipOf(vd.getCustomTooltips()),
+                        primitiveDataIndex,
+                        primitiveDataDefault));
             }
         }
         return result;
+    }
+
+    /**
+     * Where in the drawn object's custom primitive data {@code variable} is read from, or -1 for a value the material
+     * sets. A name's first exposed variable says, for every one of the name, since a material has one parameter of a
+     * name: a later one of a name the first reads from the material keeps reading the material, and the parameter,
+     * the program and the batch agree on which floats there are (blackboard renames do not keep names apart).
+     */
+    public int primitiveDataIndexOf(IVariable variable) {
+        if (!(variable instanceof ESShaderVariable shaderVariable) || shaderVariable.readsFrom() < 0) {
+            return -1;
+        }
+        for (var decl : graphModel.getGraphVariableModels()) {
+            if (decl instanceof VariableDeclarationModelBase vd
+                    && listed(vd)
+                    && vd.getName().equals(shaderVariable.getName())) {
+                return vd == variable ? shaderVariable.readsFrom() : -1;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * How many four-float texels of custom primitive data its programs read, from every exposed variable read from
+     * there whether the graph uses it or not: what its shader declares ({@code ShaderDescription
+     * #customPrimitiveDataTexels}), which a batch's instances must carry exactly, the program and the batcher agreeing.
+     */
+    public int customPrimitiveDataTexels() {
+        int floats = 0;
+        for (ExposedVar variable : exposedVariables()) {
+            if (variable.usesCustomPrimitiveData()) {
+                floats = Math.max(
+                        floats, variable.primitiveDataIndex() + variable.type().components());
+            }
+        }
+        return (Math.min(floats, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS) + 3) / 4;
+    }
+
+    /** An exposed variable with a name and a type GLSL has: one a material may set. */
+    private static boolean listed(VariableDeclarationModelBase variable) {
+        String name = variable.getName();
+        return variable.getScope() == VariableScope.EXPOSED
+                && name != null
+                && !name.isBlank()
+                && GlslType.of(variable.getDataTypeHandle()) != null;
     }
 
     private static String tipOf(@Nullable Tooltips tooltips) {

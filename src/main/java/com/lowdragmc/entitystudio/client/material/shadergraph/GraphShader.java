@@ -19,8 +19,10 @@ import com.lowdragmc.kilagraph.rendertype.compiler.StageAffinity;
 import com.lowdragmc.kilagraph.rendertype.compiler.StageError;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -109,17 +111,23 @@ public final class GraphShader {
      * The blackboard's exposed variables a material may set, in the blackboard's order: those the graph reads, as the
      * types a material's rows edit. A matrix, gradient or curve has no row; it draws with its value on the graph.
      * Two variables of one name are one parameter: KilaGraph looks either up by that name and finds the same one.
+     *
+     * <p>One read from the drawn object's custom primitive data is declared whether the graph reads it or not: every
+     * such variable is in the texels its programs read ({@link ESShaderGraph#customPrimitiveDataTexels}), and the
+     * shader's count of them is worked out from its parameters, so the two agree.
      */
     private static List<MaterialParam> params(
             ESShaderGraph graph, CompiledShaderGraph compiled, Map<String, String> uniforms) {
         List<MaterialParam> params = new ArrayList<>();
+        Set<String> named = new HashSet<>();
         for (ESShaderGraph.ExposedVar variable : graph.exposedVariables()) {
-            if (uniforms.containsKey(variable.name())) {
+            if (named.contains(variable.name())) {
                 continue;
             }
             MaterialParam param = param(variable, compiled, uniforms);
             if (param != null) {
                 params.add(param);
+                named.add(variable.name());
             }
         }
         return params;
@@ -129,6 +137,29 @@ public final class GraphShader {
     private static MaterialParam param(
             ESShaderGraph.ExposedVar variable, CompiledShaderGraph compiled, Map<String, String> uniforms) {
         String name = variable.name();
+        if (variable.usesCustomPrimitiveData()) {
+            MaterialParamType type =
+                    switch (variable.type()) {
+                        case FLOAT -> MaterialParamType.FLOAT;
+                        case VEC2 -> MaterialParamType.VEC2;
+                        case VEC3 -> MaterialParamType.VEC3;
+                        default -> variable.color() ? MaterialParamType.COLOR : MaterialParamType.VEC4;
+                    };
+            float[] values = new float[type.floats()];
+            float[] given = variable.primitiveDataDefault();
+            System.arraycopy(given, 0, values, 0, Math.min(given.length, values.length));
+            // no uniform: what the program reads is the object's, and the value is only what filling an object's
+            // defaults from its materials gives it
+            return new MaterialParam(
+                    name,
+                    type,
+                    MaterialValue.numeric(type, values),
+                    0f,
+                    0f,
+                    null,
+                    variable.tip(),
+                    variable.primitiveDataIndex());
+        }
         if (variable.type() == GlslType.SAMPLER2D) {
             String sampler = compiled.variableSamplers().get(name);
             if (sampler == null) {

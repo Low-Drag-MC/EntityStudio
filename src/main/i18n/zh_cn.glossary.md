@@ -114,6 +114,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | skinned mesh | 蒙皮网格体 |
 | material / shader / texture | 材质 / 着色器 / 纹理 |
 | renderer | 渲染器 |
+| custom primitive data（渲染器自己的、材质参数能读的那组数，doc 77 §9） | 自定义图元数据 |
 | animation blueprint (ABP) | 动画蓝图 |
 | anim graph | 动画图表 |
 | state machine / state / transition | 状态机 / 状态 / 过渡 |

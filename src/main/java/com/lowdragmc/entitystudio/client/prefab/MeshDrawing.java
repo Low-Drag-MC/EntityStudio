@@ -227,6 +227,7 @@ public final class MeshDrawing {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
         boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
+        float[] customData = renderer.customPrimitiveDataForDraw();
         for (int s = 0; s < mesh.submeshCount(); s++) {
             if (s == simulatedOnly) {
                 continue;
@@ -279,7 +280,8 @@ public final class MeshDrawing {
                     cloth,
                     morphed,
                     instanced,
-                    sortedIndices);
+                    sortedIndices,
+                    customData);
         }
         poseStack.popPose();
     }
@@ -419,6 +421,7 @@ public final class MeshDrawing {
             Matrix4f model = KEPT_MODEL.set(context.poseStack().last().pose()).mul(world);
             int light = context.packedLight();
             int overlay = MeshDrawCall.defaultOverlay();
+            float[] customData = renderer.customPrimitiveDataForDraw();
             StudioProfiler.beginSubmit();
             for (int s = 0; s < slots.length; s++) {
                 if (!renderer.isSectionShown(s)) {
@@ -431,7 +434,7 @@ public final class MeshDrawing {
                 }
                 for (int p = 0; p < sectionPasses.size(); p++) {
                     InstanceBatcher.enqueue(
-                            buffers, sections[s], sectionPasses.get(p), model, null, null, light, overlay);
+                            buffers, sections[s], sectionPasses.get(p), model, null, null, light, overlay, customData);
                 }
                 RenderPaths.count(RenderPath.RIGID);
             }
@@ -507,7 +510,7 @@ public final class MeshDrawing {
             List<DrawMaterial> passes = passes(material, List.of(), values, materialContext, !shadowPass);
             record(null, material, passes);
             if (!passes.isEmpty()) {
-                drawSection(context, owner, mesh, gpuMesh, s, passes, pose, null, null, null, false, false, -1);
+                drawSection(context, owner, mesh, gpuMesh, s, passes, pose, null, null, null, false, false, -1, null);
             }
         }
     }
@@ -540,8 +543,9 @@ public final class MeshDrawing {
      * Draws one section's passes by the first path that can take them: late, in a pack's batch, through
      * a pack's program, by our programs after the pack, instanced, one draw, or on the CPU.
      *
-     * @param owner     what the section is drawn for: the renderer, which a pack's batch keeps a subject against
-     * @param instanced whether the section may join an instanced draw
+     * @param owner      what the section is drawn for: the renderer, which a pack's batch keeps a subject against
+     * @param instanced  whether the section may join an instanced draw
+     * @param customData the renderer's custom primitive data as drawn this frame, or null for none
      */
     private static void drawSection(
             PrefabRenderContext context,
@@ -556,7 +560,8 @@ public final class MeshDrawing {
             @Nullable ClothInstance cloth,
             boolean morphed,
             boolean instanced,
-            int sortedIndices) {
+            int sortedIndices,
+            @Nullable float[] customData) {
         SubMesh submesh = mesh.submesh(s);
         MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
         // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
@@ -603,7 +608,8 @@ public final class MeshDrawing {
                             sortedIndices,
                             instanced,
                             false,
-                            beforeTranslucent);
+                            beforeTranslucent,
+                            customData);
                 } else if (pass.castsShadow()) {
                     // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
                     // what ours would draw undistorted
@@ -627,7 +633,16 @@ public final class MeshDrawing {
         }
         if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
             passes = queueLateOverlays(
-                    passes, gpuMesh, section, sectionPalette, sectionSlot, pose, context, sortedIndices, instanced);
+                    passes,
+                    gpuMesh,
+                    section,
+                    sectionPalette,
+                    sectionSlot,
+                    pose,
+                    context,
+                    sortedIndices,
+                    instanced,
+                    customData);
         }
         // Before the instanced branch, and that order is the decision: a pack's entity program has no
         // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
@@ -726,7 +741,8 @@ public final class MeshDrawing {
                         sortedIndices,
                         instanced,
                         false,
-                        false);
+                        false,
+                        customData);
             }
             StudioProfiler.endSubmit();
             RenderPaths.count(path);
@@ -745,7 +761,8 @@ public final class MeshDrawing {
                         sectionPalette,
                         sectionSlot,
                         context.packedLight(),
-                        MeshDrawCall.defaultOverlay());
+                        MeshDrawCall.defaultOverlay(),
+                        customData);
             }
             StudioProfiler.endSubmit();
             // counted here though the draw happens at the flush: the batcher counts calls, not sections
@@ -770,7 +787,8 @@ public final class MeshDrawing {
                     passes,
                     context.packedLight(),
                     MeshDrawCall.defaultOverlay(),
-                    sortedIndices);
+                    sortedIndices,
+                    customData);
             StudioProfiler.endSubmit();
             RenderPaths.count(path);
             return;
@@ -794,7 +812,8 @@ public final class MeshDrawing {
                     passes.get(0),
                     context.packedLight(),
                     MeshDrawCall.defaultOverlay(),
-                    sortedIndices);
+                    sortedIndices,
+                    customData);
             for (int p = 1; drawn && p < passes.size(); p++) {
                 if (MeshDrawCall.draw(
                         gpuMesh,
@@ -805,7 +824,8 @@ public final class MeshDrawing {
                         passes.get(p),
                         context.packedLight(),
                         MeshDrawCall.defaultOverlay(),
-                        sortedIndices)) {
+                        sortedIndices,
+                        customData)) {
                     RenderPaths.countDrawCall();
                 }
             }
@@ -873,7 +893,8 @@ public final class MeshDrawing {
             PoseStack.Pose pose,
             PrefabRenderContext context,
             int sortedIndices,
-            boolean instanced) {
+            boolean instanced,
+            @Nullable float[] customData) {
         List<DrawMaterial> now = null;
         boolean beforeTranslucent = false;
         for (int p = 1; p < passes.size(); p++) {
@@ -896,7 +917,8 @@ public final class MeshDrawing {
                         instanced,
                         // over what the pack drew only while it draws the level: in an editor's viewport ours drew it
                         LatePass.takesOurs(),
-                        beforeTranslucent);
+                        beforeTranslucent,
+                        customData);
             } else if (now != null) {
                 now.add(pass);
             }

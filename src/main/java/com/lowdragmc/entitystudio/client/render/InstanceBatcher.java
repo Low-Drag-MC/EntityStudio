@@ -223,6 +223,8 @@ public final class InstanceBatcher {
 
         private int floats;
         private int paletteTexels = -1;
+        /** Its material's custom primitive data texels, each instance's last: the same for the group, by the key. */
+        private int customTexels;
         /** The first instance's material: everything but its tint is the whole group's, by the key. */
         private DrawMaterial material;
 
@@ -252,7 +254,12 @@ public final class InstanceBatcher {
 
         /** {@link #paletteTexels} is only meaningful once something has been written. */
         int instanceCount() {
-            return floats == 0 ? 0 : floats / ((HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL);
+            return floats == 0 ? 0 : floats / (stride() * FLOATS_PER_TEXEL);
+        }
+
+        /** An instance's texels: the header, its palette or pool base, its custom primitive data. */
+        int stride() {
+            return HEADER_TEXELS + paletteTexels + customTexels;
         }
     }
 
@@ -273,6 +280,7 @@ public final class InstanceBatcher {
             int packedLight,
             int packedOverlay,
             int sortedIndices,
+            @Nullable float[] customData,
             int queued) {
 
         int order() {
@@ -436,6 +444,8 @@ public final class InstanceBatcher {
      * @param modelMatrix the model transform for this instance, camera-relative
      * @param palette     the bone matrices, or null for rigid geometry: a static prop, or a section of a rigged model
      *                    that carries no weights
+     * @param customData  the drawn object's custom primitive data, as many floats as it has (0 past them), or null for
+     *                    none; copied, and only as much as the material's program reads
      */
     public static void enqueue(
             MeshRenderData mesh,
@@ -445,7 +455,8 @@ public final class InstanceBatcher {
             @Nullable SkinPalette palette,
             @Nullable DeformPool.Slot slot,
             int packedLight,
-            int packedOverlay) {
+            int packedOverlay,
+            @Nullable float[] customData) {
         // A subject already deformed into the pool carries no palette here: the palette did its work
         // in the compute pass. For a twenty-five bone rig that is six texels an instance rather than
         // eighty, uploaded every frame; the deformation path's second saving after not skinning the
@@ -463,7 +474,7 @@ public final class InstanceBatcher {
         float b = material.b();
         float a = material.a();
         // straight into the group's own storage, grown to a power of two; no per-instance array
-        int needed = group.floats + (HEADER_TEXELS + paletteTexels) * FLOATS_PER_TEXEL;
+        int needed = group.floats + group.stride() * FLOATS_PER_TEXEL;
         if (group.room.request(needed) || group.data.length < needed) {
             group.data = Arrays.copyOf(group.data, group.room.capacity());
         }
@@ -491,6 +502,16 @@ public final class InstanceBatcher {
                 at = putRow(data, at, m.m02(), m.m12(), m.m22(), m.m32());
             }
         }
+        // last, and only for a program that reads it: nothing for every other, which is all but a few graphs
+        int customFloats = group.customTexels * FLOATS_PER_TEXEL;
+        if (customFloats > 0) {
+            int given = customData == null ? 0 : Math.min(customData.length, customFloats);
+            if (given > 0) {
+                System.arraycopy(customData, 0, data, at, given);
+            }
+            Arrays.fill(data, at + given, at + customFloats, 0f);
+            at += customFloats;
+        }
         group.floats = at;
     }
 
@@ -503,6 +524,7 @@ public final class InstanceBatcher {
         }
         group.floats = 0;
         group.paletteTexels = paletteTexels;
+        group.customTexels = first.customDataTexels();
         group.material = first;
         group.queued = queuedSoFar++;
         key.openedIn = flushes;
@@ -524,6 +546,8 @@ public final class InstanceBatcher {
      * the other as a draw of its own would. For a pass that is not {@link #orderFree}, where the caller would otherwise
      * draw it at once and a flush will follow under the same matrices. Not with a bone palette: the one a mesh's
      * subjects share is refilled for the next subject before the flush.
+     *
+     * @param customData the drawn object's custom primitive data, or null for none; copied
      */
     public static void defer(
             MeshRenderData mesh,
@@ -533,7 +557,8 @@ public final class InstanceBatcher {
             List<DrawMaterial> passes,
             int packedLight,
             int packedOverlay,
-            int sortedIndices) {
+            int sortedIndices,
+            @Nullable float[] customData) {
         LOOSE.add(new Loose(
                 mesh,
                 section,
@@ -544,6 +569,7 @@ public final class InstanceBatcher {
                 packedLight,
                 packedOverlay,
                 sortedIndices,
+                customData == null ? null : customData.clone(),
                 queuedSoFar++));
     }
 
@@ -703,7 +729,8 @@ public final class InstanceBatcher {
                 passes.get(0),
                 loose.packedLight(),
                 loose.packedOverlay(),
-                loose.sortedIndices());
+                loose.sortedIndices(),
+                loose.customData());
         for (int p = 1; drawn && p < passes.size(); p++) {
             if (MeshDrawCall.draw(
                     loose.mesh(),
@@ -714,7 +741,8 @@ public final class InstanceBatcher {
                     passes.get(p),
                     loose.packedLight(),
                     loose.packedOverlay(),
-                    loose.sortedIndices())) {
+                    loose.sortedIndices(),
+                    loose.customData())) {
                 RenderPaths.countDrawCall();
             }
         }
@@ -986,7 +1014,7 @@ public final class InstanceBatcher {
         MeshRenderData mesh = key.mesh();
         // the stride when it changes, and after every apply(), which uploads every uniform the program declares and so
         // puts these two back at their declared defaults
-        int stride = HEADER_TEXELS + group.paletteTexels;
+        int stride = group.stride();
         if (strideLocation >= 0 && stride != strideSet) {
             GL20.glUniform1i(strideLocation, stride);
             strideSet = stride;

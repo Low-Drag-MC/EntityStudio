@@ -70,7 +70,8 @@ public final class LatePass {
             int sortedIndices,
             boolean instanced,
             boolean overPack,
-            boolean beforeTranslucent) {
+            boolean beforeTranslucent,
+            @Nullable float[] customData) {
 
         /**
          * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in
@@ -158,6 +159,7 @@ public final class LatePass {
      * @param instanced whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
      * @param overPack  an overlay of ours over a pass the pack drew
      * @param beforeTranslucent what {@link #drawsBeforeTranslucent} said of the first pass the section queued
+     * @param customData the drawn object's custom primitive data, or null for none; copied when the pass reads it
      */
     public static void queue(
             MeshRenderData data,
@@ -171,7 +173,8 @@ public final class LatePass {
             int sortedIndices,
             boolean instanced,
             boolean overPack,
-            boolean beforeTranslucent) {
+            boolean beforeTranslucent,
+            @Nullable float[] customData) {
         QUEUE.add(new QueuedDraw(
                 data,
                 section,
@@ -185,7 +188,8 @@ public final class LatePass {
                 sortedIndices,
                 instanced && sortedIndices < 0,
                 overPack,
-                beforeTranslucent));
+                beforeTranslucent,
+                customData != null && material.customDataTexels() > 0 ? customData.clone() : null));
     }
 
     /**
@@ -413,7 +417,8 @@ public final class LatePass {
                         draw.palette(),
                         draw.deformSlot(),
                         draw.packedLight(),
-                        draw.packedOverlay());
+                        draw.packedOverlay(),
+                        draw.customData());
                 batched++;
                 draws++;
                 continue;
@@ -430,7 +435,8 @@ public final class LatePass {
                     draw.material(),
                     draw.packedLight(),
                     draw.packedOverlay(),
-                    draw.sortedIndices())) {
+                    draw.sortedIndices(),
+                    draw.customData())) {
                 draws++;
                 batches++;
                 RenderPaths.countDrawCall();

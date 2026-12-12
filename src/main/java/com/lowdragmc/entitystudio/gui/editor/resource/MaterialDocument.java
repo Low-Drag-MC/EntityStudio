@@ -316,7 +316,10 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         ConfiguratorGroup parameters = new ConfiguratorGroup("es.material.parameters");
         parameters.setCollapse(false);
         for (MaterialParam param : shader.params()) {
-            addRows(parameters, param, onGraph);
+            // each drawn object's own value, set on its renderer: a material has none to edit (Unreal shows no row)
+            if (!param.usesCustomPrimitiveData()) {
+                addRows(parameters, param, onGraph);
+            }
         }
         father.addConfigurator(parameters);
 
