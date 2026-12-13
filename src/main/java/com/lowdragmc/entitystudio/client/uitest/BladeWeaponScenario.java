@@ -34,6 +34,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.CameraType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -138,6 +139,18 @@ public class BladeWeaponScenario implements UIScenario {
                     "es mount @s " + BladeWeaponExample.MOUNT + " "
                             + sc.<BladeWeaponExample.Built>get(BUILT).prefab() + " additive");
         });
+        // The teleport turns the view only. A body left turned by what ran before (vanilla keeps it within 50 degrees
+        // of the view) is drawn stepping round after the view for a while, its root turned, and a swing measured from
+        // there reads that step.
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the view ahead here",
+                        ctx -> Math.abs(Mth.wrapDegrees(ctx.mc().player.getYRot())) < 1e-3f);
+        s.step("and the body", ctx -> {
+            var me = ctx.mc().player;
+            me.yBodyRot = 0f;
+            me.yBodyRotO = 0f;
+        });
         // first: a body nobody draws is not posed, and first person here draws no hands
         s.step("look at it from the front", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_FRONT));
         s.timeoutMs(15_000)
@@ -154,6 +167,9 @@ public class BladeWeaponScenario implements UIScenario {
             ctx.put(SEEN, new BladeWeaponProbe.Seen(me));
             return straight(ctx, me);
         });
+        s.check(
+                "and the body faces ahead, its root as bound: what the swing's turn is measured from",
+                ctx -> BladeWeaponProbe.bodyTurn(ctx.mc().player) < DEGREE);
         s.timeoutMs(10_000)
                 .waitUntil(
                         "the body's ability system has the blade's ability",
