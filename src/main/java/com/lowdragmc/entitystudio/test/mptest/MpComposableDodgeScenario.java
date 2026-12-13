@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -56,6 +57,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Every tick of it the body goes on at the montage's pace — none stands still, none is pulled back by the
  *       server.</li>
  *   <li>The server and the watcher have the driver where it went, and the ability is over on both ends.</li>
+ *   <li>Dodged again with the view turned past the body, and again walking sideways, it goes the same way from the
+ *       view: vanilla's body angle, behind the view or turned toward the walk, does not steer it.</li>
  * </ol>
  */
 @LDLRegister(
@@ -75,6 +78,7 @@ public class MpComposableDodgeScenario implements MPScenario {
     private static final String DODGE_KEY = "key.keyboard.r";
     private static final String START = "es.mp.dodge.start";
     private static final String WATCHING = "es.mp.dodge.watching";
+    private static final String VIEW = "es.mp.dodge.view";
     /** {@code EsMpFixtures}' attack played straight through: three seconds, two thirds of a block a second. */
     private static final double LUNGE = 2.0;
 
@@ -149,8 +153,7 @@ public class MpComposableDodgeScenario implements MPScenario {
                                         != null)
                 .step("note where it is, and watch it every tick", ctx -> {
                     ctx.put(START, driver(ctx).position());
-                    SAMPLES.clear();
-                    ctx.put(WATCHING, EsMpClient.everyTick(ctx, MpComposableDodgeScenario::sample, SAMPLES));
+                    watch(ctx);
                 })
                 .settleMs(80)
                 .step("press R", ctx -> EsMpClient.hold(ctx, DODGE_KEY))
@@ -169,6 +172,7 @@ public class MpComposableDodgeScenario implements MPScenario {
                         "⭐ every tick it was carried, it went on at the montage's pace: none stood still, none was"
                                 + " pulled back",
                         ctx -> evenlyCarried(ctx, ctx.get(START), driver(ctx).position()))
+                .check("⭐ to the right of the view it set off with: the lunge is the model's +x", ctx -> wentRight(ctx))
                 .timeoutMs(5_000)
                 .waitUntil(
                         "⭐ the dodge ended here",
@@ -193,6 +197,42 @@ public class MpComposableDodgeScenario implements MPScenario {
                     ctx.log("the watcher has it " + went + " blocks on");
                     return Math.abs(went - LUNGE) < 0.3;
                 }));
+
+        // The body's angle and the view are two numbers. Standing, vanilla keeps the body 50 degrees behind a view
+        // turned further; walking sideways, it turns the body 50 degrees toward the walk. A dodge goes the way the
+        // view looks all the same, and the body is turned to it.
+        s.client(EsMpStage.DRIVER, "the driver dodges again with the view turned away from the body", b -> b.step(
+                        "turn the view 70 degrees, standing", ctx -> EsMpClient.turnViewBy(ctx, 70f))
+                .timeoutMs(3_000)
+                .waitUntil(
+                        "vanilla leaves the body behind the view",
+                        ctx -> Math.abs(Mth.wrapDegrees(driver(ctx).getYRot() - driver(ctx).yBodyRot)) > 30f)
+                .step("watch it", MpComposableDodgeScenario::watch)
+                .step("press R", ctx -> EsMpClient.hold(ctx, DODGE_KEY))
+                .step("let go", EsMpClient::release)
+                .timeoutMs(10_000)
+                .waitUntil("⭐ the dodge carries its body", ctx -> carried(driver(ctx)))
+                .check(
+                        "⭐ turned to the view",
+                        ctx -> Math.abs(Mth.wrapDegrees(driver(ctx).getYRot() - driver(ctx).yBodyRot)) < 1f)
+                .timeoutMs(10_000)
+                .waitUntil("and is over", ctx -> !carried(driver(ctx)))
+                .step("stop watching", MpComposableDodgeScenario::stopWatching)
+                .check("⭐ to the right of the view, not of the body", ctx -> wentRight(ctx)));
+        s.client(EsMpStage.DRIVER, "and once more walking sideways", b -> b.step("hold A", EsMpClient::holdLeft)
+                .timeoutMs(3_000)
+                .waitUntil(
+                        "vanilla turns the body toward the walk",
+                        ctx -> Math.abs(Mth.wrapDegrees(driver(ctx).getYRot() - driver(ctx).yBodyRot)) > 30f)
+                .step("watch it", MpComposableDodgeScenario::watch)
+                .step("press R as well", ctx -> EsMpClient.hold(ctx, DODGE_KEY))
+                .timeoutMs(10_000)
+                .waitUntil("⭐ the dodge carries its body", ctx -> carried(driver(ctx)))
+                .step("let go of both", EsMpClient::release)
+                .timeoutMs(10_000)
+                .waitUntil("and is over", ctx -> !carried(driver(ctx)))
+                .step("stop watching", MpComposableDodgeScenario::stopWatching)
+                .check("⭐ to the right of the view, not of the walk", ctx -> wentRight(ctx)));
 
         s.teardownClient(
                 EsMpStage.DRIVER,
@@ -282,6 +322,32 @@ public class MpComposableDodgeScenario implements MPScenario {
     private static Sample sample(TestContext ctx) {
         Player self = driver(ctx);
         return self == null ? new Sample(Vec3.ZERO, false) : new Sample(self.position(), carried(self));
+    }
+
+    /** Records the driver every tick from now, and the view it has. */
+    private static void watch(TestContext ctx) {
+        ctx.put(VIEW, driver(ctx).getYRot());
+        SAMPLES.clear();
+        ctx.put(WATCHING, EsMpClient.everyTick(ctx, MpComposableDodgeScenario::sample, SAMPLES));
+    }
+
+    /** Whether the ticks the dodge carried the body went a quarter turn right of the view watched from. */
+    private static boolean wentRight(TestContext ctx) {
+        Sample first = null;
+        Sample last = null;
+        for (Sample sample : SAMPLES) {
+            if (sample.carried()) {
+                first = first == null ? sample : first;
+                last = sample;
+            }
+        }
+        if (first == null || first == last) {
+            return false;
+        }
+        Vec3 way = last.at().subtract(first.at());
+        float fromView = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-way.x, way.z)) - ctx.<Float>get(VIEW));
+        ctx.log("carried " + String.format(Locale.ROOT, "%.1f", fromView) + " degrees from the view");
+        return Math.abs(fromView - 90f) < 5f;
     }
 
     private static void stopWatching(TestContext ctx) {

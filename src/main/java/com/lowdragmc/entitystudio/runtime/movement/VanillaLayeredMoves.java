@@ -44,12 +44,18 @@ import org.joml.Vector3fc;
  * moves leave it, on every copy ({@link IESEntity#esRootMotionYaw}). Anything but a player turns as a whole, its own
  * angle and its head's, as a mover turns its body; a player's own angle is its view.
  *
+ * <p>The moves face the body's angle, where vanilla draws it, but for a player: theirs is kept up to 50 degrees behind the
+ * view, or turned toward a walk, so a player's moves face the view, and a held facing sets off from there. A play that
+ * takes over from one still holding goes on from the facing held, as on a mover.
+ *
  * <p>Only the copy vanilla moves the body on runs the moves ({@link #drives}), every tick ({@link #afterTick}).
  *
  * @implNote Unreal's root motion on a character ({@code UCharacterMovementComponent}): extracted, warped by
  *     {@code UMotionWarpingComponent}, and made the velocity of the move the movement mode performs — also for a
  *     character with no controller, which walking otherwise leaves where it is ({@code PhysWalking}'s
- *     {@code HasAnimRootMotion() || CurrentRootMotion.HasOverrideVelocity()}).
+ *     {@code HasAnimRootMotion() || CurrentRootMotion.HasOverrideVelocity()}). A player's view is the actor's
+ *     rotation, which a character's controller turns to its own by default ({@code bUseControllerRotationYaw}); the
+ *     mesh it draws may lag behind that, as vanilla's body angle does.
  */
 public final class VanillaLayeredMoves implements LayeredMoveQueue {
 
@@ -85,6 +91,8 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
     private float turn;
     /** Whether the moves' turn replaces vanilla's this tick. */
     private boolean holds;
+    /** Whether the facing was held last tick, and so goes on from where it was held to. */
+    private boolean held;
 
     @Nullable
     private WorldEntityLocator locator;
@@ -123,6 +131,8 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
         if (entity.esLayeredMoves() != this) {
             entity.esSetLayeredMoves(this);
             tickTaken = true;
+            // a hold ended by a cancel between the travel and the tick's end was never seen to end
+            held = false;
         }
         return true;
     }
@@ -187,6 +197,7 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
             }
         }
         blueprint.publishRootMotionYaw(body, holds ? facing : Float.NaN);
+        held = holds;
     }
 
     /**
@@ -202,6 +213,7 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
             run();
             state.layered.applyFinishVelocity(proposal, DT);
             blueprint.publishRootMotionYaw(body, Float.NaN);
+            held = false;
         }
         tickTaken = false;
         if (state.layered.isEmpty() && IESEntity.of(body).esLayeredMoves() == this) {
@@ -213,7 +225,8 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
 
     /** One tick of the moves, into {@link #layered}: whether any contributed. */
     private boolean run() {
-        facing = body.yBodyRot;
+        // held, the body's angle is that facing, or where a sequence's key or the editor put the body since
+        facing = body instanceof Player && !held ? body.getYRot() : body.yBodyRot;
         env.tags.external(fallsUnderGravity() ? FALLS : GameplayTagContainer.EMPTY);
         env.position.set(body.getX(), body.getY(), body.getZ());
         var owner = blueprint.owner();

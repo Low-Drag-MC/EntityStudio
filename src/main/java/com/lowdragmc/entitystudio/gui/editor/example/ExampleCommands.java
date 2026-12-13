@@ -126,6 +126,7 @@ public final class ExampleCommands {
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("weapon").executes(context -> install(context.getSource(), Which.WEAPON)))
+                .then(createLiteral("dodge").executes(context -> install(context.getSource(), Which.DODGE)))
                 .then(createLiteral("blade").executes(context -> install(context.getSource(), Which.BLADE)))
                 .then(createLiteral("katana").executes(context -> install(context.getSource(), Which.KATANA)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
@@ -247,6 +248,11 @@ public final class ExampleCommands {
          */
         WEAPON,
         /**
+         * Dodges worn beside the built-in player, which no mover drives: Shift with a way held, and R for a dash the
+         * view steers — see {@link DodgeExample}. Needs no imported source.
+         */
+        DODGE,
+        /**
          * A blade animated in Blender on one armature with the built-in player, bending as the body swings it — see
          * {@link BladeWeaponExample}. Built from one export in the library's {@code sources/} folder.
          */
@@ -340,6 +346,10 @@ public final class ExampleCommands {
             }
             if (which == Which.WEAPON) {
                 weapon(source);
+                return 1;
+            }
+            if (which == Which.DODGE) {
+                dodge(source);
                 return 1;
             }
             if (which == Which.BLADE) {
@@ -826,6 +836,41 @@ public final class ExampleCommands {
                 source,
                 "{k:R}: the slash, one montage on the body. The arm swings, the blade bends back and whips through: "
                         + "its own bones take the montage's tracks for them. The blade plays nothing itself");
+        point(source, "take it off with {c:/es unmount @s " + mount + "}");
+    }
+
+    /** Builds {@link DodgeExample} and says how to wear it beside the built-in player and what to try. */
+    private static void dodge(CommandSourceStack source) {
+        var built = DodgeExample.install("Dodge");
+        String mount = DodgeExample.MOUNT;
+        say(source, "built {n:" + built.prefab() + "}");
+        point(
+                source,
+                "wear the built-in player, unless you already do: {c:/es mount @s " + PlayerPrefab.ID_STRING + "}");
+        point(source, "then the dodges beside it: {c:/es mount @s " + mount + " " + built.prefab() + " additive}");
+        point(
+                source,
+                "or open it in the editor and press Play: its Pre-mounts put the built-in player on first, and it on "
+                        + mount);
+        say(source, "then, in third person ({k:F5}):");
+        point(
+                source,
+                "hold {k:W}, {k:A}, {k:S} or {k:D} and press {k:Shift}: a dodge that way from where you look. Forward"
+                        + " is a long dash, the others a short step. The body is the built-in player's crouch, slid:"
+                        + " watch which way it goes. One key at a time: with two held, one dodge cuts the other short."
+                        + " {k:Shift} is sneaking too, so while it is held a dodge stops at a ledge");
+        point(
+                source,
+                "stand still and turn the view a little past the body: the feet stay, the head turns. {k:Shift}"
+                        + " with {k:W}: the dash goes where you look, and the body turns to it as it sets off");
+        point(
+                source,
+                "walk sideways with {k:A} for a moment, the body turned toward the walk, then {k:Shift}: still"
+                        + " straight to the left of where you look");
+        point(
+                source,
+                "move the mouse during the dash: it keeps the way it set off. {k:R} is the same dash with its play"
+                        + " allowing the turn: the mouse steers it");
         point(source, "take it off with {c:/es unmount @s " + mount + "}");
     }
 

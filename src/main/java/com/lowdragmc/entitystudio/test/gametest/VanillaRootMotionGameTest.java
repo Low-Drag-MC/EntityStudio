@@ -598,6 +598,39 @@ public class VanillaRootMotionGameTest {
     }
 
     /**
+     * A mob sets off the way its body faces, as it is drawn: not its own angle, where it last walked, nor its look. Only
+     * a player's moves face elsewhere, its view, which the game test has no client to drive.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMobSetsOffTheWayItsBodyFaces(GameTestHelper helper) {
+        Clip lunge = rootMotionClip("lunge", 4f);
+        Montage montage = montageOf("vanilla_lunge_body", lunge);
+        var component = onAPig(helper, new BlockPos(6, 2, 3), montage, root -> {}, lunge);
+        ((Pig) body).setNoAi(true);
+        body.setYRot(-40f);
+        body.yHeadRot = -90f;
+        body.yBodyRot = 0f;
+        body.yBodyRotO = 0f;
+        double x0 = body.getX();
+        double z0 = body.getZ();
+        play(component, montage, helper);
+        ticks(1);
+        assertEq(
+                helper,
+                "⭐ held to the body's angle",
+                0f,
+                Mth.wrapDegrees(IESEntity.of(body).esRootMotionYaw()),
+                0.01f);
+        for (int i = 0; i < 30 && IESEntity.of(body).esLayeredMoves() != null; i++) {
+            ticks(1);
+        }
+        assertEq(helper, "⭐ the lunge went the body's way, along −x", -4f, (float) (body.getX() - x0), 0.1f);
+        assertEq(helper, "and nothing along z", 0f, (float) (body.getZ() - z0), 0.1f);
+        helper.succeed();
+    }
+
+    /**
      * Put somewhere facing anew mid-lunge (as a sequence keys it, or the editor places it), the body goes on the new
      * way, as a mover placed anew does: the facing it set off with does not turn it back.
      */
