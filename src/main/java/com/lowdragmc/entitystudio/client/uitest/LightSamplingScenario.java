@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisVertexLight;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -25,13 +26,18 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.function.Consumer;
 import net.minecraft.client.Camera;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -44,6 +50,8 @@ import org.joml.Vector3f;
  *   <li>lit where its vertices are (the default, for a mesh that long), its left end is lit by the glowstone and its right
  *       end only by the night sky; drawn alone rather than batched, and depth-sorted, the same;
  *   <li>the small square keeps the one place's light by default, and takes the glowstone's when asked to;
+ *   <li>the same after its chunks unload on the client, the render distance shrinks and grows back, the bar reaches
+ *       across the whole window and back, and after nothing drew it long enough for all of it to be let go;
  *   <li>with the glowstone gone, the left end goes dark within frames.
  * </ul>
  *
@@ -74,6 +82,9 @@ public class LightSamplingScenario implements UIScenario {
     private static final String GLOW_WAS = "es.light_sampling.glow_was";
     private static final String READ = "es.light_sampling.read.";
     private static final String FOV_EFFECTS = "es.light_sampling.fov_effects";
+    private static final String RENDER_DISTANCE = "es.light_sampling.render_distance";
+    private static final String KEPT_UNLOADED = "es.light_sampling.kept_unloaded";
+    private static final String POOL = "es.light_sampling.pool";
 
     private static final ResourceLocation WHITE =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_light_sampling_white");
@@ -109,6 +120,12 @@ public class LightSamplingScenario implements UIScenario {
             Double scale = ctx.get(FOV_EFFECTS);
             if (scale != null) {
                 ctx.mc().options.fovEffectScale().set(scale);
+            }
+        });
+        s.teardown("and the render distance", ctx -> {
+            Integer distance = ctx.get(RENDER_DISTANCE);
+            if (distance != null) {
+                ctx.mc().options.renderDistance().set(distance);
             }
         });
 
@@ -165,6 +182,75 @@ public class LightSamplingScenario implements UIScenario {
             bar(ctx).setLightSampling(LightSampling.AUTO);
             renderer(ctx, SMALL).setLightSampling(LightSampling.AUTO);
         });
+
+        measured(s, "after its chunks unloaded", ctx -> {
+            int was = LevelLightVolume.kept();
+            Vec3 at = ctx.get(PackScenes.SUBJECT_AT);
+            ClientLevel level = ctx.mc().level;
+            for (int cx = SectionPos.blockToSectionCoord(at.x - 16);
+                    cx <= SectionPos.blockToSectionCoord(at.x + 16);
+                    cx++) {
+                for (int cz = SectionPos.blockToSectionCoord(at.z - 8);
+                        cz <= SectionPos.blockToSectionCoord(at.z + 8);
+                        cz++) {
+                    LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, false);
+                    if (chunk != null) {
+                        // not posted: every other listener would forget a chunk that is still there
+                        LevelLightVolume.onChunkUnload(new ChunkEvent.Unload(chunk));
+                    }
+                }
+            }
+            ctx.log("sections kept " + was + ", after the unload " + LevelLightVolume.kept());
+            ctx.put(KEPT_UNLOADED, new int[] {was, LevelLightVolume.kept()});
+        });
+        measured(s, "a shorter render distance", ctx -> {
+            int was = ctx.mc().options.getEffectiveRenderDistance();
+            ctx.put(RENDER_DISTANCE, ctx.mc().options.renderDistance().get());
+            ctx.mc().options.renderDistance().set(2);
+            ctx.require(
+                    "the render distance " + was + " made shorter",
+                    ctx.mc().options.getEffectiveRenderDistance() < was);
+        });
+        measured(
+                s,
+                "the render distance back",
+                ctx -> ctx.mc().options.renderDistance().set(ctx.<Integer>get(RENDER_DISTANCE)));
+
+        s.step("the bar reaching across the window", ctx -> {
+            var transform = bar(ctx).owner().transform();
+            transform.localScale(40, 160, 1);
+            transform.localRotation(new Quaternionf().rotationY((float) Math.PI / 4));
+        });
+        s.timeoutMs(10_000)
+                .waitUntil("more sections kept than a smaller pool holds", ctx -> LevelLightVolume.kept() > 512);
+        s.step("the bar back", ctx -> {
+            ctx.put(POOL, new int[] {LevelLightVolume.capacity(), 0});
+            var transform = bar(ctx).owner().transform();
+            transform.localScale(1, 1, 1);
+            transform.localRotation(new Quaternionf());
+        });
+        s.timeoutMs(25_000)
+                .waitUntil(
+                        "what it no longer stands in let go, and the pool smaller",
+                        ctx -> LevelLightVolume.capacity() < ctx.<int[]>get(POOL)[0]);
+        measured(s, "after the pool shrank", ctx -> {
+            int[] pool = ctx.get(POOL);
+            pool[1] = LevelLightVolume.capacity();
+            ctx.log("pool " + pool[0] + " sections, then " + pool[1] + " for " + LevelLightVolume.kept());
+        });
+
+        s.step("nothing lit where its vertices are drawn", ctx -> {
+            PackScenes.visible(ctx, BAR, false);
+            PackScenes.visible(ctx, SMALL, false);
+        });
+        s.timeoutMs(25_000)
+                .waitUntil(
+                        "all of it let go", ctx -> LevelLightVolume.capacity() == 0 && IrisVertexLight.capacity() == 0);
+        measured(s, "drawn again", ctx -> {
+            PackScenes.visible(ctx, BAR, true);
+            PackScenes.visible(ctx, SMALL, true);
+        });
+
         s.server("the glowstone taken away", sc -> sc.level().setBlockAndUpdate(sc.get(GLOW_AT), sc.get(GLOW_WAS)));
         PackScenes.change(s, "its light gone from the client", ctx -> {});
         read(s, "dark");
@@ -211,6 +297,25 @@ public class LightSamplingScenario implements UIScenario {
                     double perVertex = ctx.<double[]>get(READ + "each vertex, drawn alone")[2];
                     return !follows(ctx) || Math.abs(small - point) <= 6 && perVertex > small + 8;
                 })
+                .check("a chunk unloading lets go of its sections, and they are read again when drawn", ctx -> {
+                    int[] kept = ctx.get(KEPT_UNLOADED);
+                    return kept[0] > 0
+                            && kept[1] == 0
+                            && same(ctx, ctx.get(READ + "after its chunks unloaded"), ctx.get(READ + "default"));
+                })
+                .check(
+                        "a shorter render distance and back, the same",
+                        ctx -> same(ctx, ctx.get(READ + "a shorter render distance"), ctx.get(READ + "default"))
+                                && same(ctx, ctx.get(READ + "the render distance back"), ctx.get(READ + "default")))
+                .check("the pool grows to what is asked for, and shrinks back once it is let go", ctx -> {
+                    int[] pool = ctx.get(POOL);
+                    return pool[0] > 512
+                            && pool[1] < pool[0]
+                            && same(ctx, ctx.get(READ + "after the pool shrank"), ctx.get(READ + "default"));
+                })
+                .check(
+                        "with nothing drawn all of it is let go, and drawn again it is lit the same",
+                        ctx -> same(ctx, ctx.get(READ + "drawn again"), ctx.get(READ + "default")))
                 .check("with the glowstone gone, the end by it goes dark", ctx -> {
                     double[] dark = ctx.get(READ + "dark");
                     double[] light = ctx.get(READ + "default");

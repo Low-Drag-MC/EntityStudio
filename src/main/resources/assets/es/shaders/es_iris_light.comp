@@ -1,9 +1,7 @@
 #version 430
 
-// Under a shader pack, for a subject drawn on its own rather than in a batch (depth-sorted, morphed, or with no room
-// in the batch's pool) and lit where its vertices are (doc 82): each vertex's light, for the pack's program to read as
-// its UV2 instead of one value for the whole subject. The batch's kernel, es_iris_pose.comp, writes the same light
-// beside the vertices it poses.
+// Under a shader pack, each vertex's light for a subject drawn on its own and lit where its vertices are (doc 82), read
+// by the pack's program as UV2. A batch's kernel, es_iris_pose.comp, writes the same beside the vertices it poses.
 
 layout(local_size_x = 64) in;
 
