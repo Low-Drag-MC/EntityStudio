@@ -173,7 +173,15 @@ public final class MeshDrawCall {
         }
         boolean mirrored = Winding.mirrored(pose.pose());
         Winding.begin(mirrored);
-        mesh.draw(section, binding, 1, sortedIndices);
+        if (BackThenFront.splits(material, sortedIndices >= 0)) {
+            BackThenFront.back();
+            mesh.draw(section, binding, 1, sortedIndices);
+            BackThenFront.front();
+            mesh.draw(section, binding, 1, sortedIndices);
+            BackThenFront.end();
+        } else {
+            mesh.draw(section, binding, 1, sortedIndices);
+        }
         Winding.end(mirrored);
         if (fromPool) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);

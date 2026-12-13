@@ -182,7 +182,34 @@ public final class IrisBatch {
             int order,
             boolean mirrored) {}
 
-    private record Entry(Subject subject, MeshSection section, DrawMaterial material, ShaderInstance shader) {}
+    private record Entry(Subject subject, MeshSection section, DrawMaterial material, ShaderInstance shader) {
+
+        /** How far its subject stands from the eye, squared: the level pass's poses are camera-relative. */
+        float fromEye() {
+            Matrix4f placed = subject.placed;
+            return placed.m30() * placed.m30() + placed.m31() * placed.m31() + placed.m32() * placed.m32();
+        }
+    }
+
+    /**
+     * The subjects of a group that blends, farthest first: one multi-draw draws them in this order, so a near one is
+     * blended over a far one (doc 77 §8.15.2).
+     */
+    private static final Comparator<Entry> FARTHEST_FIRST = (x, y) -> Float.compare(y.fromEye(), x.fromEye());
+
+    private static final Comparator<Map.Entry<GroupKey, List<Entry>>> BY_ORDER =
+            Comparator.comparingInt(group -> group.getKey().order());
+
+    /**
+     * Within an order, what does not blend first, then what blends by its farthest subject, farthest first, as the
+     * batcher without a pack orders it. A group is one multi-draw, so a material's subjects standing among another's
+     * are not split around them.
+     */
+    private static final Comparator<Map.Entry<GroupKey, List<Entry>>> BY_ORDER_FARTHEST_FIRST =
+            BY_ORDER.thenComparingDouble(group -> {
+                Entry farthest = group.getValue().get(0);
+                return farthest.material().blends() ? -farthest.fromEye() : Double.NEGATIVE_INFINITY;
+            });
 
     /** One pass's queue: the level's or the shadow map's. */
     private static final class Pass {
@@ -645,8 +672,15 @@ public final class IrisBatch {
     private static void draw(Pass pass) {
         Minecraft minecraft = Minecraft.getInstance();
         List<Map.Entry<GroupKey, List<Entry>>> groups = new ArrayList<>(pass.groups.entrySet());
+        if (!pass.shadow) {
+            for (Map.Entry<GroupKey, List<Entry>> group : groups) {
+                if (group.getValue().get(0).material().blends()) {
+                    group.getValue().sort(FARTHEST_FIRST);
+                }
+            }
+        }
         // base passes before what goes over them (a glint tests against the depth its base wrote)
-        groups.sort((x, y) -> Integer.compare(x.getKey().order(), y.getKey().order()));
+        groups.sort(pass.shadow ? BY_ORDER : BY_ORDER_FARTHEST_FIRST);
         for (Map.Entry<GroupKey, List<Entry>> group : groups) {
             List<Entry> entries = group.getValue();
             Entry first = entries.get(0);

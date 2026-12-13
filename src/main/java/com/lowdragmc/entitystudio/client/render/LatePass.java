@@ -71,7 +71,8 @@ public final class LatePass {
             boolean instanced,
             boolean overPack,
             boolean beforeTranslucent,
-            @Nullable float[] customData) {
+            @Nullable float[] customData,
+            float depth) {
 
         /**
          * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in
@@ -84,8 +85,14 @@ public final class LatePass {
 
     private static final int OVER_PACK = 1;
 
+    /**
+     * Within a phase and a pass order, what does not blend before what does, and what blends farthest first, as the
+     * batcher orders it (doc 77 §8.15.2); a pass that blends and writes depth, as under a pack, would otherwise hide an
+     * opaque one behind it drawn after it. Only the draws made here: the batched ones are ordered by the batcher's flush.
+     */
     private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
-            .thenComparingInt(draw -> draw.material().order());
+            .thenComparingInt(draw -> draw.material().order())
+            .thenComparingDouble(draw -> draw.material().blends() ? -draw.depth() : Double.NEGATIVE_INFINITY);
 
     private static final List<QueuedDraw> QUEUE = new ArrayList<>();
     /** The part of the queue {@link #flushBeforeTranslucent} draws, taken out of it. */
@@ -189,7 +196,12 @@ public final class LatePass {
                 instanced && sortedIndices < 0,
                 overPack,
                 beforeTranslucent,
-                customData != null && material.customDataTexels() > 0 ? customData.clone() : null));
+                customData != null && material.customDataTexels() > 0 ? customData.clone() : null,
+                InstanceBatcher.fromEye(
+                        RenderSystem.getModelViewMatrix(),
+                        pose.pose().m30(),
+                        pose.pose().m31(),
+                        pose.pose().m32())));
     }
 
     /**

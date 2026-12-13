@@ -30,6 +30,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
@@ -248,6 +249,8 @@ public final class InstanceBatcher {
         private int meshId;
         /** Where its instances start in the frame's buffer, in texels. */
         private int base;
+        /** For one whose order is not free, how far its farthest instance is from the eye, squared ({@link #farFirst}). */
+        private float depth;
 
         private Group(GroupKey key) {
             this.key = key;
@@ -268,8 +271,8 @@ public final class InstanceBatcher {
      * A section that cannot join a group (sorted, morphed, a World UI panel, instancing switched off) and whose first
      * pass is not {@linkplain #orderFree free to be drawn in any order}. Drawn there and then, it would go out before
      * every group queued around it, and the groups' opaque surfaces behind it after it: hidden where it writes depth,
-     * painted over where it does not. So the flush draws it, after its phase's free groups, where it was queued among
-     * the rest — the order the groups that blend keep (doc 79 §6.3).
+     * painted over where it does not. So the flush draws it, after its phase's free groups, among the rest by how far it
+     * is from the eye, as the groups that blend are (doc 79 §6.3, doc 77 §8.15.2).
      */
     private record Loose(
             MeshRenderData mesh,
@@ -282,7 +285,8 @@ public final class InstanceBatcher {
             int packedOverlay,
             int sortedIndices,
             @Nullable float[] customData,
-            int queued) {
+            int queued,
+            float depth) {
 
         int order() {
             return passes.get(0).order();
@@ -322,8 +326,11 @@ public final class InstanceBatcher {
      * earlier subject opened before this subject's own base group was; drawn in that order, the glint lands before the
      * armor under it and is painted over. Within a phase, the groups whose order the depth buffer decides go first,
      * next to the ones sharing their program, then their material, then their mesh, which is what lets each be set up
-     * once (doc 79 §4.2). The rest after them, as they were queued: what blends is drawn over what is behind it, and a
-     * pass tested EQUAL needs the surface it lands on drawn already.
+     * once (doc 79 §4.2). The rest after them, farthest first, as Unreal and Unity order what blends: what blends is
+     * drawn over what is behind it, and a pass tested EQUAL needs the surface it lands on drawn already, which an earlier
+     * phase drew. How far is the group's farthest instance's distance from the eye, its instances drawn farthest first
+     * within it ({@link #farFirst}); a group is one call, so copies of one mesh standing among other see-through things
+     * are not split around them, and there the order is only near right (doc 77 §8.15.2). Equally far, as queued.
      *
      * <p>Materials are brought together by their hashes, which equal ones share: two that differ and hash alike are
      * drawn next to each other and set up each in turn, as two that differ always are. Meshes by their numbers.
@@ -341,6 +348,8 @@ public final class InstanceBatcher {
         private long[] second = new long[0];
 
         private int[] queued = new int[0];
+        /** How far from the eye, for a group whose order is not free; 0 for the rest. */
+        private float[] depth = new float[0];
         /** Indices into the above in drawing order. */
         private int[] sorted = new int[0];
 
@@ -355,12 +364,14 @@ public final class InstanceBatcher {
                 first = Arrays.copyOf(first, size);
                 second = Arrays.copyOf(second, size);
                 queued = Arrays.copyOf(queued, size);
+                depth = Arrays.copyOf(depth, size);
                 sorted = Arrays.copyOf(sorted, size);
             }
             groups[count] = group;
             first[count] = (long) group.order << 33 | (group.orderFree ? group.program & 0xFFFFFFFFL : 1L << 32);
             second[count] = group.orderFree ? (long) group.materialHash << 32 | group.meshId & 0xFFFFFFFFL : 0L;
             queued[count] = group.queued;
+            depth[count] = group.orderFree ? 0f : group.depth;
             floats += group.floats;
             count++;
         }
@@ -385,7 +396,8 @@ public final class InstanceBatcher {
                 if (groups[i] != other.groups[i]
                         || first[i] != other.first[i]
                         || second[i] != other.second[i]
-                        || queued[i] != other.queued[i]) {
+                        || queued[i] != other.queued[i]
+                        || depth[i] != other.depth[i]) {
                     return false;
                 }
             }
@@ -399,6 +411,9 @@ public final class InstanceBatcher {
         @Override
         public int compare(int a, int b) {
             int c = Long.compare(first[a], first[b]);
+            if (c == 0) {
+                c = Float.compare(depth[b], depth[a]);
+            }
             if (c == 0) {
                 c = Long.compare(second[a], second[b]);
             }
@@ -416,7 +431,24 @@ public final class InstanceBatcher {
     /** This flush's groups, and the last flush's, kept to be compared with. */
     private static DrawOrder drawing = new DrawOrder(), drawnBefore = new DrawOrder();
 
-    private static final Comparator<Loose> BY_PHASE = Comparator.comparingInt(Loose::order);
+    /** The loose sections in the order {@link DrawOrder} draws the groups whose order is not free: phase, farthest first. */
+    private static final Comparator<Loose> LOOSE_ORDER = (x, y) -> {
+        int c = Integer.compare(x.order(), y.order());
+        if (c == 0) {
+            c = Float.compare(y.depth(), x.depth());
+        }
+        return c != 0 ? c : Integer.compare(x.queued(), y.queued());
+    };
+
+    /** The instances of a group in drawing order, farthest first ({@link #farFirst}); equally far, as queued. */
+    private static float[] instanceDepths = new float[0];
+
+    private static final IntComparator FARTHEST_INSTANCE_FIRST = (a, b) -> {
+        int c = Float.compare(instanceDepths[b], instanceDepths[a]);
+        return c != 0 ? c : Integer.compare(a, b);
+    };
+    private static int[] instanceOrder = new int[0];
+    private static float[] instanceScratch = new float[0];
 
     private static FloatBuffer uploadBuffer;
     private static int instanceBuffer = -1;
@@ -571,7 +603,63 @@ public final class InstanceBatcher {
                 packedOverlay,
                 sortedIndices,
                 customData == null ? null : customData.clone(),
-                queuedSoFar++));
+                queuedSoFar++,
+                fromEye(
+                        RenderSystem.getModelViewMatrix(),
+                        pose.pose().m30(),
+                        pose.pose().m31(),
+                        pose.pose().m32())));
+    }
+
+    /**
+     * How far a point is from the eye, squared, under {@code view}: the level's model matrices are camera-relative and
+     * its view a turn, an editor viewport's view is its whole camera, and either way the view a flush draws under is
+     * the one its draws were queued under. Measured to the object's origin, not its bounds' centre as Unreal does: the
+     * draw data carries no bounds.
+     */
+    static float fromEye(Matrix4fc view, float x, float y, float z) {
+        float ex = view.m00() * x + view.m10() * y + view.m20() * z + view.m30();
+        float ey = view.m01() * x + view.m11() * y + view.m21() * z + view.m31();
+        float ez = view.m02() * x + view.m12() * y + view.m22() * z + view.m32();
+        return ex * ex + ey * ey + ez * ez;
+    }
+
+    /**
+     * Puts the instances of a group whose order is not free farthest first, as one call draws them in the order they
+     * lie in its block, and returns how far the farthest is: the near copies of a see-through mesh are blended over the
+     * far ones. Left as it is when it is in that order already, as a still scene's is.
+     */
+    private static float farFirst(Group group, Matrix4fc view) {
+        int perInstance = group.stride() * FLOATS_PER_TEXEL;
+        int count = group.instanceCount();
+        if (instanceDepths.length < count) {
+            instanceDepths = new float[Math.max(count, instanceDepths.length * 2)];
+            instanceOrder = new int[instanceDepths.length];
+        }
+        float[] data = group.data;
+        float farthest = 0f;
+        boolean inOrder = true;
+        for (int i = 0; i < count; i++) {
+            // the translation is the last of each of the three model rows
+            int at = i * perInstance;
+            float depth = fromEye(view, data[at + 3], data[at + 7], data[at + 11]);
+            instanceDepths[i] = depth;
+            instanceOrder[i] = i;
+            inOrder &= i == 0 || depth <= instanceDepths[i - 1];
+            farthest = Math.max(farthest, depth);
+        }
+        if (inOrder) {
+            return farthest;
+        }
+        IntArrays.quickSort(instanceOrder, 0, count, FARTHEST_INSTANCE_FIRST);
+        if (instanceScratch.length < group.floats) {
+            instanceScratch = new float[Math.max(group.floats, instanceScratch.length * 2)];
+        }
+        for (int k = 0; k < count; k++) {
+            System.arraycopy(data, instanceOrder[k] * perInstance, instanceScratch, k * perInstance, perInstance);
+        }
+        System.arraycopy(instanceScratch, 0, data, 0, group.floats);
+        return farthest;
     }
 
     private static int putRow(float[] out, int at, float x, float y, float z, float w) {
@@ -600,8 +688,7 @@ public final class InstanceBatcher {
         if (summing) {
             lastSum = sum();
         }
-        // stable: within a phase they stay as they were queued
-        LOOSE.sort(BY_PHASE);
+        LOOSE.sort(LOOSE_ORDER);
         // before any program's samplers are bound: making the buffer texture binds texture 0 on the active unit
         ensureBuffers();
         boolean uploaded = uploadAll();
@@ -682,6 +769,7 @@ public final class InstanceBatcher {
      */
     private static void resolve() {
         drawing.clear();
+        Matrix4fc view = RenderSystem.getModelViewMatrix();
         for (int i = 0; i < OPENED.size(); i++) {
             GroupKey key = OPENED.get(i);
             Group group = key.group;
@@ -702,14 +790,25 @@ public final class InstanceBatcher {
             group.program = shader.getId();
             group.materialHash = key.materialHash;
             group.meshId = key.meshId;
+            group.depth = group.orderFree ? 0f : farFirst(group, view);
             drawing.add(group);
         }
     }
 
-    /** Whether a loose section goes out before a group: in an earlier phase, or queued before it among the unfree. */
+    /**
+     * Whether a loose section goes out before a group: in an earlier phase, or among the unfree farther from the eye, or
+     * as far and queued before it.
+     */
     private static boolean before(Loose loose, Group group) {
         int order = group.material.order();
-        return loose.order() < order || loose.order() == order && !group.orderFree && loose.queued() < group.queued;
+        if (loose.order() != order) {
+            return loose.order() < order;
+        }
+        if (group.orderFree) {
+            return false;
+        }
+        int c = Float.compare(loose.depth(), group.depth);
+        return c != 0 ? c > 0 : loose.queued() < group.queued;
     }
 
     /**
@@ -1034,7 +1133,15 @@ public final class InstanceBatcher {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         Winding.begin(key.mirrored);
-        mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+        if (BackThenFront.splits(group.drawnAs, false)) {
+            BackThenFront.back();
+            mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+            BackThenFront.front();
+            mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+            BackThenFront.end();
+        } else {
+            mesh.drawInBatch(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+        }
         Winding.end(key.mirrored);
         if (fromPool) {
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);

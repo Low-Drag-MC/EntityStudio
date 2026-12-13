@@ -1340,6 +1340,112 @@ public final class EsFixtures {
         deletePrefab(ctx, ctx.get(GLASS_OVER_BOX_PREFAB));
     }
 
+    public static final String SEE_THROUGH_STACK_PREFAB = "es.see_through_stack_prefab";
+
+    /** How high over the subject's feet the upper of two stacked see-through things is; the lower is two below it. */
+    public static final float STACK_TOP = 7f;
+
+    /**
+     * See-through things over one another, to be looked down on and up at (doc 77 §8.15.2), each a case of its own
+     * the scenario shows alone. The upper one is first in the tree, so queued first: drawn as queued, the lower one
+     * would be painted over it from above. Unlit and half see-through, so on screen the one drawn last is the one whose
+     * colour is strongest.
+     *
+     * <ul>
+     *   <li>{@code Red} over {@code Blue}: two panes in materials of their own (red and blue concrete), two groups.
+     *   <li>{@code TintRed} over {@code TintBlue}: two panes in one material but for the tint, which an instance
+     *       carries: one group of two instances.
+     *   <li>{@code Sandwich}: one two-sided see-through mesh, a red top authored before a blue bottom.
+     * </ul>
+     */
+    public static ResourceLocation createSeeThroughStackPrefab() {
+        String cube = CharacterExample.writeAsset(MeshResource.INSTANCE, "SeeThroughCube", propCube());
+        ESObject root = new ESObject("SeeThroughStack");
+        root.addChild(seeThroughPane(cube, "Red", STACK_TOP, seeThrough("SeeThroughRed", "red_concrete", 1f, 1f, 1f)));
+        root.addChild(
+                seeThroughPane(cube, "Blue", STACK_TOP - 2, seeThrough("SeeThroughBlue", "blue_concrete", 1f, 1f, 1f)));
+        root.addChild(seeThroughPane(
+                cube, "TintRed", STACK_TOP, seeThrough("SeeThroughTintRed", "white_concrete", 1f, 0.2f, 0.2f)));
+        root.addChild(seeThroughPane(
+                cube, "TintBlue", STACK_TOP - 2, seeThrough("SeeThroughTintBlue", "white_concrete", 0.2f, 0.2f, 1f)));
+
+        ESObject sandwich = new ESObject("Sandwich");
+        sandwich.transform().localPosition().set(0, STACK_TOP - 1, 0);
+        sandwich.transform().localScale().set(3, 2, 3);
+        var renderer = sandwich.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(CharacterExample.writeAsset(MeshResource.INSTANCE, "SeeThroughSandwich", sandwich()));
+        MaterialData material =
+                seeThrough("SeeThroughSandwich", "white_concrete", 1f, 1f, 1f).withTwoSided(true);
+        renderer.setMaterials(
+                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, "SeeThroughSandwich", material)});
+        root.addChild(sandwich);
+        return writePrefab("SeeThroughStack", root);
+    }
+
+    private static ESObject seeThroughPane(String cube, String name, float y, MaterialData material) {
+        ESObject pane = new ESObject(name);
+        pane.transform().localPosition().set(0, y, 0);
+        pane.transform().localScale().set(3, 0.1f, 3);
+        var renderer = pane.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(cube);
+        renderer.setMaterials(
+                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, material.name(), material)});
+        return pane;
+    }
+
+    private static MaterialData seeThrough(String name, String block, float r, float g, float b) {
+        return unlitBlock(name, block)
+                .withBlend(BlendMode.TRANSLUCENT)
+                .withCutoff(0f)
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, 0.5f));
+    }
+
+    /**
+     * The top and bottom faces of {@link #propCube()}, facing out as they do there, the top first in the index order
+     * and coloured red, the bottom blue: two of its own faces a two-sided see-through mesh shows through each other.
+     */
+    private static Mesh sandwich() {
+        Mesh cube = propCube();
+        SubMesh faces = cube.submesh(0);
+        int[] keep = {4, 5}; // propCube's faces: +z, -z, +x, -x, +y, -y
+        float[] positions = new float[8 * 3];
+        float[] normals = new float[8 * 3];
+        float[] uv0 = new float[8 * 2];
+        byte[] colors = new byte[8 * 4];
+        int[] indices = new int[12];
+        for (int k = 0; k < keep.length; k++) {
+            int from = keep[k] * 4;
+            System.arraycopy(faces.positions(), from * 3, positions, k * 12, 12);
+            System.arraycopy(faces.normals(), from * 3, normals, k * 12, 12);
+            System.arraycopy(faces.uv0(), from * 2, uv0, k * 8, 8);
+            for (int corner = 0; corner < 4; corner++) {
+                int at = (k * 4 + corner) * 4;
+                colors[at] = (byte) (k == 0 ? 255 : 51);
+                colors[at + 1] = (byte) 51;
+                colors[at + 2] = (byte) (k == 0 ? 51 : 255);
+                colors[at + 3] = (byte) 255;
+            }
+            for (int i = 0; i < 6; i++) {
+                indices[k * 6 + i] = faces.indices()[keep[k] * 6 + i] - from + k * 4;
+            }
+        }
+        return new Mesh("SeeThroughSandwich", new String[0], new Matrix4f[0], new SubMesh[] {
+            new SubMesh(0, positions, normals, uv0, colors, null, null, indices)
+        });
+    }
+
+    /** Takes what {@link #createSeeThroughStackPrefab} wrote back out of the library. */
+    public static void removeSeeThroughStack(TestContext ctx) {
+        removeAsset(ctx, MeshResource.INSTANCE, "SeeThroughCube");
+        removeAsset(ctx, MeshResource.INSTANCE, "SeeThroughSandwich");
+        for (String material : new String[] {
+            "SeeThroughRed", "SeeThroughBlue", "SeeThroughTintRed", "SeeThroughTintBlue", "SeeThroughSandwich"
+        }) {
+            removeAsset(ctx, MaterialResource.INSTANCE, material);
+        }
+        deletePrefab(ctx, ctx.get(SEE_THROUGH_STACK_PREFAB));
+    }
+
     private static MaterialData unlitBlock(String name, String block) {
         var sprite = new AtlasSpriteSource(
                 TextureAtlas.LOCATION_BLOCKS, ResourceLocation.withDefaultNamespace("block/" + block));
