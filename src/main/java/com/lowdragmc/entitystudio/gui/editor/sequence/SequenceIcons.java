@@ -100,6 +100,8 @@ final class SequenceIcons {
             "post_effect",
             "weight",
             "parameter",
+            "material",
+            "custom_data",
             "control_rig",
             "rig_control",
             "unknown");

@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import java.util.Arrays;
 import java.util.List;
@@ -304,6 +305,172 @@ public final class MaterialParameterSmoothingGameTest {
         assertEq(helper, "another thread is not", FrameTime.NO_TICK, elsewhere.get());
         assertEq(helper, "and nobody is once it ends", FrameTime.NO_TICK, FrameTime.tickInProgress());
         helper.succeed();
+    }
+
+    /**
+     * A value set on one slot is drawn on that slot's passes over what is set on all of them, and on no other slot's;
+     * taken back, the slot draws what is set on all again. With nothing set on a slot, a slot's pass is the one every
+     * slot gets, made no second time.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aValueSetOnOneSlotIsDrawnOverTheOnesSetOnAll(GameTestHelper helper) {
+        ESCommonComponents.register();
+        Shaders.register(SHADER);
+        MeshRendererComponent renderer = new MeshRendererComponent();
+        MaterialData pass = material("slots");
+        renderer.setScalarParameterValueOnMaterials(AMOUNT, 0.2f);
+        assertTrue(
+                helper,
+                "nothing on a slot: its pass is every slot's",
+                renderer.withParameterValues(1, pass) == renderer.withParameterValues(pass));
+
+        int before = renderer.materialParameterVersion();
+        renderer.setMaterialParameterValue(1, AMOUNT, new float[] {0.7f});
+        renderer.setMaterialParameterValue(1, TINT, new float[] {0f, 0f, 1f, 0.5f});
+        renderer.setMaterialParameterValue(1, OFFSET, new float[] {1f, 2f, 3f, 1f});
+        assertTrue(helper, "a value set is a change", renderer.materialParameterVersion() != before);
+        MaterialData second = renderer.withParameterValues(1, pass);
+        assertEq(helper, "⭐ the slot's own number", 0.7f, second.param(AMOUNT).asFloat(), 0f);
+        assertFloats(helper, "its colour", new float[] {0f, 0f, 1f, 0.5f}, second, TINT);
+        assertFloats(helper, "a vector, as many numbers as it has", new float[] {1f, 2f, 3f}, second, OFFSET);
+        assertTrue(helper, "made once", renderer.withParameterValues(1, pass) == second);
+        MaterialData first = renderer.withParameterValues(0, pass);
+        assertEq(
+                helper,
+                "⭐ another slot draws what is set on all",
+                0.2f,
+                first.param(AMOUNT).asFloat(),
+                0f);
+        assertFloats(helper, "and the material's own colour", new float[] {1f, 1f, 1f, 1f}, first, TINT);
+        assertEq(
+                helper,
+                "as every slot's pass does",
+                0.2f,
+                renderer.withParameterValues(pass).param(AMOUNT).asFloat(),
+                0f);
+        assertTrue(helper, "the material asset is untouched", pass.params().isEmpty());
+
+        assertFloats(
+                helper,
+                "what is set on it, read back",
+                new float[] {0.7f},
+                renderer.getMaterialParameterValue(1, AMOUNT, true));
+        assertTrue(helper, "nothing set on the other", renderer.getMaterialParameterValue(0, AMOUNT, true) == null);
+        assertTrue(
+                helper,
+                "a number is not the vector of its name",
+                renderer.getMaterialParameterValue(1, AMOUNT, false) == null);
+        assertFloats(
+                helper,
+                "what is set on all, read back",
+                new float[] {0.2f},
+                renderer.getMaterialParameterValue(MeshRendererBase.ALL_SLOTS, AMOUNT, true));
+        renderer.getMaterialParameterValue(1, AMOUNT, true)[0] = 9f;
+        assertFloats(helper, "a copy", new float[] {0.7f}, renderer.getMaterialParameterValue(1, AMOUNT, true));
+
+        int set = renderer.materialParameterVersion();
+        renderer.setMaterialParameterValue(1, AMOUNT, new float[] {0.7f});
+        assertEq(helper, "set to what it was, no change", set, renderer.materialParameterVersion());
+        renderer.setMaterialParameterValue(1, AMOUNT, new float[] {0.1f, 0.2f});
+        assertEq(
+                helper,
+                "two numbers are neither a number nor a vector: nothing set",
+                set,
+                renderer.materialParameterVersion());
+        renderer.setMaterialParameterValue(-7, AMOUNT, new float[] {0.3f});
+        assertFloats(
+                helper,
+                "a slot below the first is every slot",
+                new float[] {0.3f},
+                renderer.getMaterialParameterValue(MeshRendererBase.ALL_SLOTS, AMOUNT, true));
+
+        renderer.clearMaterialParameterValue(1, AMOUNT, true);
+        assertEq(
+                helper,
+                "⭐ taken back, the slot draws what is set on all",
+                0.3f,
+                renderer.withParameterValues(1, pass).param(AMOUNT).asFloat(),
+                0f);
+        assertFloats(
+                helper,
+                "and keeps the rest of its own",
+                new float[] {0f, 0f, 1f, 0.5f},
+                renderer.withParameterValues(1, pass),
+                TINT);
+        int cleared = renderer.materialParameterVersion();
+        renderer.clearMaterialParameterValue(1, AMOUNT, true);
+        assertEq(helper, "taken back twice, no change", cleared, renderer.materialParameterVersion());
+        renderer.clearMaterialParameterValue(1, TINT, false);
+        renderer.clearMaterialParameterValue(1, OFFSET, false);
+        assertTrue(
+                helper,
+                "nothing on a slot again: every slot's pass",
+                renderer.withParameterValues(1, pass) == renderer.withParameterValues(pass));
+        renderer.clearMaterialParameterValue(MeshRendererBase.ALL_SLOTS, AMOUNT, true);
+        assertTrue(helper, "nothing set at all: the pass as it is", renderer.withParameterValues(1, pass) == pass);
+        helper.succeed();
+    }
+
+    /** A value set on one slot tick after tick is drawn between the ticks as one set on all is. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aValueOnOneSlotIsDrawnBetweenTicksToo(GameTestHelper helper) {
+        ESCommonComponents.register();
+        Shaders.register(SHADER);
+        MeshRendererComponent renderer = new MeshRendererComponent();
+        MaterialData pass = material("slot_smoothing");
+        FrameTime.install(() -> along);
+        try {
+            tick(() -> renderer.setMaterialParameterValue(0, AMOUNT, new float[] {0.2f}));
+            tick(() -> renderer.setMaterialParameterValue(0, AMOUNT, new float[] {0.6f}));
+            along = 0.5f;
+            MaterialData half = renderer.withParameterValues(0, pass);
+            assertEq(helper, "⭐ half way", 0.4f, half.param(AMOUNT).asFloat(), 1e-6f);
+            along = 0.75f;
+            assertEq(
+                    helper,
+                    "and further on the next frame",
+                    0.5f,
+                    renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
+                    1e-6f);
+            assertEq(
+                    helper,
+                    "another slot has nothing of it",
+                    0f,
+                    renderer.withParameterValues(1, pass).param(AMOUNT).asFloat(),
+                    0f);
+            along = 1f;
+            assertEq(
+                    helper,
+                    "the whole tick in, what it set",
+                    0.6f,
+                    renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
+                    0f);
+            renderer.setSmoothParameters(false);
+            tick(() -> renderer.setMaterialParameterValue(0, AMOUNT, new float[] {1f}));
+            along = 0.5f;
+            assertEq(
+                    helper,
+                    "smoothing off, what the tick set",
+                    1f,
+                    renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
+                    0f);
+        } finally {
+            FrameTime.install(null);
+            FrameTime.endTick();
+            along = 1f;
+        }
+        helper.succeed();
+    }
+
+    private static void assertFloats(GameTestHelper helper, String label, float[] expected, float[] actual) {
+        boolean near = actual != null && actual.length == expected.length;
+        for (int i = 0; near && i < expected.length; i++) {
+            near = Math.abs(actual[i] - expected[i]) < 1e-6f;
+        }
+        assertTrue(
+                helper, label + ": expected " + Arrays.toString(expected) + ", got " + Arrays.toString(actual), near);
     }
 
     private static MaterialData material(String name) {

@@ -17,12 +17,16 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CustomPrimitiveDataTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.MaterialParameterTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ParameterKind;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.List;
 import java.util.UUID;
@@ -241,6 +245,81 @@ class SequenceCodecTest {
                 (ControlRigTrack) read.bindings().get(0).tracks().get(1);
         assertEquals(new ComponentPath("hand", "control_rig", 1), component.component());
         assertEquals(SequenceTrack.WhenFinished.KEEP, component.whenFinished());
+    }
+
+    @Test
+    void materialParameterAndCustomDataTracksAreKeptWithTheirSlotsKindsAndIndexes() {
+        ComponentPath body = new ComponentPath("Body", "mesh_renderer", 1);
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("actor", tracks -> tracks.materialParameters(body, keys -> keys.scalar("Glow", 0f, 0f)
+                                .scalar("Glow", 1f, 4f)
+                                .color("Tint", 0.5f, 1f, 0.5f, 0.25f, 1f)
+                                .vector("Offset", 0f, 1f, 2f, 3f))
+                        .materialParameters(body, keys -> keys.slot(2)
+                                .scalar("Glow", 0f, 9f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP))
+                        .customPrimitiveData(body, keys -> keys.scalar(4, 0f, 1f)
+                                .vector2(34, 0f, 0.5f, 0.75f)
+                                .vector3(0, 1f, 1f, 2f, 3f)
+                                .color(8, 0f, 1f, 0f, 0f, 1f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP)))
+                .build();
+        Sequence read = SequenceCodec.read(SequenceCodec.write(written));
+        assertEquals(written, read);
+        List<SequenceTrack> tracks = read.bindings().get(0).tracks();
+        MaterialParameterTrack all = (MaterialParameterTrack) tracks.get(0);
+        assertEquals(MeshRendererBase.ALL_SLOTS, all.slot(), "every material unless a slot is said");
+        assertEquals(SequenceTrack.WhenFinished.RESTORE, all.whenFinished(), "put back unless said");
+        assertEquals(
+                List.of("Glow", "Tint", "Offset"),
+                all.parameters().stream()
+                        .map(MaterialParameterTrack.Parameter::name)
+                        .toList());
+        assertEquals(ParameterKind.COLOR, all.parameters().get(1).kind());
+        assertEquals(4, all.parameters().get(1).channels().size(), "a colour's alpha too");
+        assertEquals(2, ((MaterialParameterTrack) tracks.get(1)).slot());
+        CustomPrimitiveDataTrack data = (CustomPrimitiveDataTrack) tracks.get(2);
+        assertEquals(
+                List.of(4, 34, 0, 8),
+                data.channels().stream()
+                        .map(CustomPrimitiveDataTrack.Channel::index)
+                        .toList());
+        assertEquals(ParameterKind.VECTOR2, data.channels().get(1).kind());
+        assertEquals(SequenceTrack.WhenFinished.KEEP, data.whenFinished());
+    }
+
+    @Test
+    void aMaterialTrackSaysNothingOfWhatItLeavesAtItsDefaults() {
+        ComponentPath body = ComponentPath.of("mesh_renderer");
+        CompoundTag tag = SequenceCodec.write(Sequence.builder()
+                .role("actor", tracks -> tracks.materialParameters(body, keys -> keys.scalar("Glow", 0f, 1f)))
+                .build());
+        CompoundTag track = tag.getList("bindings", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getList("tracks", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getCompound("data");
+        assertTrue(track.contains("parameters"), track.toString());
+        assertTrue(!track.contains("slot") && !track.contains("whenFinished"), track.toString());
+    }
+
+    @Test
+    void customDataPastItsLastNumberIsCutAndAKindNobodyKnowsIsANumber() {
+        CustomPrimitiveDataTrack.Channel last =
+                new CustomPrimitiveDataTrack.Channel(99, ParameterKind.COLOR, List.of());
+        assertEquals(35, last.index(), "no number past the 36th");
+        assertEquals(4, last.channels().size(), "each number of its kind a curve, empty when not given");
+        assertTrue(!last.keyed());
+        CompoundTag saved = CustomPrimitiveDataTrack.TYPE.write(
+                new CustomPrimitiveDataTrack.Builder(ComponentPath.of("mesh_renderer"))
+                        .vector3(3, 0f, 1f, 2f, 3f)
+                        .build());
+        saved.getList("channels", Tag.TAG_COMPOUND).getCompound(0).putString("kind", "quaternion");
+        CustomPrimitiveDataTrack read = CustomPrimitiveDataTrack.TYPE.read(saved);
+        assertEquals(ParameterKind.SCALAR, read.channels().get(0).kind());
+        assertEquals(3, read.channels().get(0).index());
+        assertEquals(1f, read.channels().get(0).channels().get(0).eval(0f), "its first number kept");
     }
 
     @Test

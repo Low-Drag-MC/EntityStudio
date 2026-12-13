@@ -145,6 +145,11 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         if (own != null) {
             point.values.put("value", own);
         }
+        // and on a material parameter or custom data channel at what the material or the renderer has
+        float[] owns = row.points.isEmpty() ? SequenceMaterialRows.ownValues((SequenceDocument) document, row) : null;
+        for (int i = 0; owns != null && i < owns.length; i++) {
+            point.values.put(SequenceRowTypes.parameterChannel(i), owns[i]);
+        }
         row.add(point);
         ((SequenceDocument) document).touch();
         return point;
@@ -220,6 +225,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         ((SequenceDocument) document).restore(((Snapshot) snapshot).sequence());
         SequencePostEffects.syncAll((SequenceDocument) document);
         SequenceControlRigs.syncAll((SequenceDocument) document);
+        SequenceMaterialRows.syncAll((SequenceDocument) document);
     }
 
     @Override

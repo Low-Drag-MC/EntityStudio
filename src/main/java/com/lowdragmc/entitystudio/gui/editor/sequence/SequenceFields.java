@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.FieldKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
@@ -259,6 +260,8 @@ final class SequenceFields {
                 case CONTROL_RIG -> SequenceControlRigs.addSource(group, field, values, document, slot, edit);
                 case COMPONENT -> said(group, field, componentRow(field, fields, values, document, slot, edit));
                 case NUMBER_PROPERTY, COLOR_PROPERTY -> said(group, field, propertyRow(field, values, document, edit));
+                case RENDERER -> said(group, field, rendererRow(field, values, document, slot, edit));
+                case MATERIAL_SLOT -> said(group, field, materialSlotRow(field, values, document, slot, edit));
             }
         }
     }
@@ -357,21 +360,7 @@ final class SequenceFields {
             SequenceDocument document,
             @Nullable Slot slot,
             Consumer<Runnable> edit) {
-        // as the body's list names it: "the first lamp" and "the lamp on the head" may be the one lamp. Asked every
-        // tick and finding out builds the body, so cached until the row or the body's prefab changes
-        ComponentPath[] asked = {null};
-        String[] askedOf = {null};
-        ComponentPath[] named = {null};
-        Supplier<ComponentPath> current = () -> {
-            ComponentPath path = SequenceRowTypes.componentOf(values);
-            String prefab = slot == null ? "" : slot.prefab;
-            if (!path.equals(asked[0]) || !prefab.equals(askedOf[0])) {
-                asked[0] = path;
-                askedOf[0] = prefab;
-                named[0] = SequenceProperties.canonical(slot, path);
-            }
-            return named[0];
-        };
+        Supplier<ComponentPath> current = chosenComponent(values, slot);
         ComponentPath now = current.get();
         List<ComponentPath> components = new ArrayList<>(SequenceProperties.componentsOf(slot));
         if (!now.kind().isEmpty() && !components.contains(now)) {
@@ -407,6 +396,110 @@ final class SequenceFields {
                 component -> SequenceProperties.nameOf(slot, component).getString());
         row.selector.layout(l -> l.widthPercent(100));
         row.setId("es_sequence_component");
+        return row;
+    }
+
+    /**
+     * The row's component as the body's list names it: "the first lamp" and "the lamp on the head" may be the one lamp.
+     * Asked every tick and finding out builds the body, so cached until the row or the body's prefab changes.
+     */
+    private static Supplier<ComponentPath> chosenComponent(Map<String, Object> values, @Nullable Slot slot) {
+        ComponentPath[] asked = {null};
+        String[] askedOf = {null};
+        ComponentPath[] named = {null};
+        return () -> {
+            ComponentPath path = SequenceRowTypes.componentOf(values);
+            String prefab = slot == null ? "" : slot.prefab;
+            if (!path.equals(asked[0]) || !prefab.equals(askedOf[0])) {
+                asked[0] = path;
+                askedOf[0] = prefab;
+                named[0] = SequenceProperties.canonical(slot, path);
+            }
+            return named[0];
+        };
+    }
+
+    /** The object's mesh renderers; another renderer lists other channels ({@link SequenceMaterialRows}). */
+    private static Configurator rendererRow(
+            Field field,
+            Map<String, Object> values,
+            SequenceDocument document,
+            @Nullable Slot slot,
+            Consumer<Runnable> edit) {
+        Supplier<ComponentPath> current = chosenComponent(values, slot);
+        ComponentPath now = current.get();
+        List<ComponentPath> renderers = new ArrayList<>(SequenceMaterialRows.renderersOf(slot));
+        if (!now.kind().isEmpty() && !renderers.contains(now)) {
+            renderers.add(0, now); // one the body has not got still shows, not a blank
+        }
+        SelectorConfigurator<ComponentPath> row = new SelectorConfigurator<>(
+                field.label(),
+                current,
+                value -> {
+                    if (value != null && !current.get().equals(value)) {
+                        edit.accept(() -> {
+                            SequenceRowTypes.putComponent(values, value);
+                            document.touch();
+                        });
+                    }
+                },
+                now,
+                true,
+                renderers,
+                component -> SequenceProperties.nameOf(slot, component).getString());
+        row.selector.layout(l -> l.widthPercent(100));
+        row.setId("es_sequence_renderer");
+        return row;
+    }
+
+    /** All of the renderer's materials, or one of its slots: listed again whenever the renderer above changes. */
+    private static Configurator materialSlotRow(
+            Field field,
+            Map<String, Object> values,
+            SequenceDocument document,
+            @Nullable Slot slot,
+            Consumer<Runnable> edit) {
+        String key = field.key();
+        Supplier<ComponentPath> component = chosenComponent(values, slot);
+        Supplier<Integer> chosen =
+                () -> values.get(key) instanceof Number number ? number.intValue() : MeshRendererBase.ALL_SLOTS;
+        ComponentPath[] listedFor = {null};
+        MeshRendererBase[] renderer = {null};
+        SelectorConfigurator<Integer> row = new SelectorConfigurator<>(
+                field.label(),
+                chosen,
+                value -> {
+                    if (value != null) {
+                        set(values, key, value, document, edit);
+                    }
+                },
+                chosen.get(),
+                true,
+                List.of(),
+                at -> SequenceMaterialRows.slotName(renderer[0], at).getString());
+        row.selector.layout(l -> l.widthPercent(100));
+        Runnable list = () -> {
+            ComponentPath now = component.get();
+            if (now.equals(listedFor[0])) {
+                return;
+            }
+            listedFor[0] = now;
+            renderer[0] = SequenceMaterialRows.rendererOf(slot, now);
+            List<Integer> slots = new ArrayList<>();
+            int count = renderer[0] == null ? 0 : SequenceMaterialRows.slotCount(renderer[0]);
+            for (int i = MeshRendererBase.ALL_SLOTS; i < count; i++) {
+                slots.add(i);
+            }
+            int at = chosen.get();
+            if (!slots.contains(at)) {
+                slots.add(at);
+            }
+            row.selector.setCandidates(slots);
+            row.selector.setSelected(at, false);
+        };
+        list.run();
+        row.addEventListener(UIEvents.TICK, e -> list.run());
+        row.setId("es_sequence_material_slot");
         return row;
     }
 

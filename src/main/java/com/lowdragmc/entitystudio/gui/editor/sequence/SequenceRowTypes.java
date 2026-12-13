@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
+import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Where;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
@@ -29,12 +31,15 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CustomPrimitiveDataTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.MaterialParameterTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ParameterKind;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
@@ -1762,6 +1767,319 @@ public final class SequenceRowTypes {
         return row;
     }
 
+    // ---- a mesh renderer's material parameters and custom primitive data keyed (doc 69 §37)
+
+    /** A material parameters row's setting: which material slot of its renderer, or {@link MeshRendererBase#ALL_SLOTS}. */
+    static final String MATERIAL_SLOT = "materialSlot";
+
+    /** A custom data channel's setting, never shown: where its numbers start, which is what it is. */
+    static final String DATA_INDEX = "at";
+
+    /** A parameter channel's number {@code i}, as its points hold it. */
+    public static String parameterChannel(int i) {
+        return "c" + i;
+    }
+
+    public static int materialSlotOf(Row row) {
+        return row.setting(MATERIAL_SLOT) instanceof Number slot ? slot.intValue() : MeshRendererBase.ALL_SLOTS;
+    }
+
+    /**
+     * One material parameter under a Material Parameters row, named by its row's label, or one run of custom primitive
+     * data under a Custom Primitive Data row, from its {@link #DATA_INDEX}: a key holds all its numbers.
+     */
+    public static final class ParameterChannelRow extends SequenceRowType {
+
+        final ParameterKind kind;
+        private final List<Field> values;
+
+        private ParameterChannelRow(ParameterKind kind, boolean customData, String nameKey, String tipsKey) {
+            super(
+                    (customData ? "custom_data_" : "material_") + kind.name().toLowerCase(java.util.Locale.ROOT),
+                    nameKey,
+                    tipsKey,
+                    Where.CHANNEL,
+                    GREEN);
+            this.kind = kind;
+            List<Field> all = new ArrayList<>(parameterFields(kind));
+            all.add(SHAPE_FIELD);
+            this.values = List.copyOf(all);
+        }
+
+        @Override
+        public String icon() {
+            return "parameter";
+        }
+
+        @Override
+        public List<Field> values() {
+            return values;
+        }
+
+        @Override
+        public String labelOf(Row row, Point point) {
+            return kind == ParameterKind.SCALAR ? trim(point.number(parameterChannel(0))) : "";
+        }
+
+        /** A colour's keys are drawn in it. */
+        @Override
+        public int colour(Row row, Point point) {
+            if (kind != ParameterKind.COLOR) {
+                return super.colour(row, point);
+            }
+            return 0xFF000000 | byteOf(point, 0) << 16 | byteOf(point, 1) << 8 | byteOf(point, 2);
+        }
+
+        private static int byteOf(Point point, int channel) {
+            return Math.round(Math.max(0f, Math.min(1f, point.number(parameterChannel(channel)))) * 255f);
+        }
+
+        int index(Row row) {
+            return Math.max(
+                    0, Math.min(Math.round(row.number(DATA_INDEX)), MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS - 1));
+        }
+
+        List<RichCurve> curves(Row row) {
+            List<RichCurve> curves = new ArrayList<>();
+            for (int i = 0; i < kind.channels(); i++) {
+                curves.add(curve(row, parameterChannel(i)));
+            }
+            return curves;
+        }
+
+        @Override
+        public @Nullable Row fromTrack(SequenceTrack track) {
+            return null;
+        }
+
+        @Override
+        public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+            return null;
+        }
+    }
+
+    private static List<Field> parameterFields(ParameterKind kind) {
+        return switch (kind) {
+            case SCALAR ->
+                List.of(Field.number("c0", 0f).named("es.sequence.field.value", "es.sequence.tip.material.value"));
+            case VECTOR2 ->
+                List.of(
+                        Field.number("c0", 0f).named("es.sequence.field.vector_x", "es.sequence.tip.material.vector"),
+                        Field.number("c1", 0f).named("es.sequence.field.vector_y", "es.sequence.tip.material.vector"));
+            case VECTOR3 ->
+                List.of(
+                        Field.number("c0", 0f).named("es.sequence.field.vector_x", "es.sequence.tip.material.vector"),
+                        Field.number("c1", 0f).named("es.sequence.field.vector_y", "es.sequence.tip.material.vector"),
+                        Field.number("c2", 0f).named("es.sequence.field.vector_z", "es.sequence.tip.material.vector"));
+            case COLOR ->
+                List.of(
+                        Field.number("c0", 1f).named("es.sequence.field.red", "es.sequence.tip.material.color"),
+                        Field.number("c1", 1f).named("es.sequence.field.green", "es.sequence.tip.material.color"),
+                        Field.number("c2", 1f).named("es.sequence.field.blue", "es.sequence.tip.material.color"),
+                        Field.number("c3", 1f).named("es.sequence.field.alpha", "es.sequence.tip.material.alpha"));
+        };
+    }
+
+    private static final Map<ParameterKind, ParameterChannelRow> MATERIAL_CHANNELS =
+            new java.util.EnumMap<>(ParameterKind.class);
+    private static final Map<ParameterKind, ParameterChannelRow> CUSTOM_DATA_CHANNELS =
+            new java.util.EnumMap<>(ParameterKind.class);
+
+    static {
+        for (ParameterKind kind : ParameterKind.values()) {
+            // a material's two-number one is never listed (ParameterKind.of): only one read from a file keys it
+            MATERIAL_CHANNELS.put(
+                    kind,
+                    new ParameterChannelRow(
+                            kind,
+                            false,
+                            "es.sequence.row.material_parameter",
+                            "es.sequence.row.material_parameter.tips"));
+            CUSTOM_DATA_CHANNELS.put(
+                    kind,
+                    new ParameterChannelRow(
+                            kind,
+                            true,
+                            "es.sequence.row.custom_data_channel",
+                            "es.sequence.row.custom_data_channel.tips"));
+        }
+    }
+
+    /** Every parameter channel kind, for whoever looks a row kind up by its id. */
+    static List<ParameterChannelRow> parameterChannels() {
+        List<ParameterChannelRow> all = new ArrayList<>(MATERIAL_CHANNELS.values());
+        all.addAll(CUSTOM_DATA_CHANNELS.values());
+        return all;
+    }
+
+    /** A channel for material parameter {@code name}. */
+    static Row materialChannel(ParameterKind kind, String name) {
+        Row row = new Row(MATERIAL_CHANNELS.get(kind));
+        row.label = name;
+        return row;
+    }
+
+    static boolean isMaterialChannel(Row row) {
+        return row.type instanceof ParameterChannelRow channel && MATERIAL_CHANNELS.get(channel.kind) == channel;
+    }
+
+    /** A channel for the custom primitive data from {@code index} on. */
+    static Row customDataChannel(ParameterKind kind, int index) {
+        Row row = new Row(CUSTOM_DATA_CHANNELS.get(kind));
+        row.settings.put(DATA_INDEX, (float) index);
+        row.label = "[" + index + "]";
+        return row;
+    }
+
+    /**
+     * A channel's keys as a row: a point at every moment any of its numbers is keyed, holding each number there; a
+     * number with no keys at all holds what an unkeyed one is written as.
+     */
+    private static Row keysOf(Row row, ParameterKind kind, List<RichCurve> channels) {
+        RichCurve[] curves = channels.stream().filter(curve -> !curve.isEmpty()).toArray(RichCurve[]::new);
+        for (float time : times(curves)) {
+            Point point = new Point(time);
+            for (int i = 0; i < channels.size(); i++) {
+                RichCurve curve = channels.get(i);
+                point.values.put(parameterChannel(i), curve.isEmpty() ? kind.unkeyed() : curve.eval(time, 0f));
+                keepTangentsAt(point, parameterChannel(i), curve, time);
+            }
+            point.values.put(SHAPE, shapeAt(time, curves));
+            row.points.add(point);
+        }
+        return row;
+    }
+
+    public static final SequenceRowType MATERIAL_PARAMETERS =
+            new SequenceRowType(
+                    "material_parameters",
+                    "es.sequence.row.material_parameters",
+                    "es.sequence.row.material_parameters.tips",
+                    Where.SLOT,
+                    GREEN) {
+                /** Bodies only: the sequence's own cameras and lights draw no mesh. */
+                @Override
+                public boolean fits(@Nullable SequenceDocument.Slot slot) {
+                    return slot != null && !slot.kind.isBuiltIn();
+                }
+
+                @Override
+                public String icon() {
+                    return "material";
+                }
+
+                @Override
+                public List<Field> settings() {
+                    return List.of(
+                            Field.renderer(COMPONENT)
+                                    .named("es.sequence.field.renderer", "es.sequence.tip.material.renderer"),
+                            Field.materialSlot(MATERIAL_SLOT)
+                                    .named("es.sequence.field.material_slot", "es.sequence.tip.material.slot"),
+                            Field.choice(WHEN_FINISHED, WhenFinished.RESTORE.name(), KEEP_OR_RESTORE)
+                                    .named(
+                                            "es.sequence.field.when_finished",
+                                            "es.sequence.tip.material.when_finished"));
+                }
+
+                @Override
+                public boolean hasPoints() {
+                    return false;
+                }
+
+                @Override
+                public @Nullable Row fromTrack(SequenceTrack track) {
+                    if (!(track instanceof MaterialParameterTrack material)) {
+                        return null;
+                    }
+                    Row row = new Row(this);
+                    putComponent(row.settings, material.component());
+                    row.settings.put(MATERIAL_SLOT, material.slot());
+                    row.settings.put(WHEN_FINISHED, material.whenFinished().name());
+                    for (MaterialParameterTrack.Parameter parameter : material.parameters()) {
+                        Row channel = materialChannel(parameter.kind(), parameter.name());
+                        row.children.add(keysOf(channel, parameter.kind(), parameter.channels()));
+                    }
+                    return row;
+                }
+
+                @Override
+                public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+                    List<MaterialParameterTrack.Parameter> parameters = new ArrayList<>();
+                    for (Row child : row.children) {
+                        // an unkeyed one is left out, so the material's own value stands
+                        if (child.type instanceof ParameterChannelRow channel
+                                && !child.points.isEmpty()
+                                && !child.label.isBlank()) {
+                            parameters.add(new MaterialParameterTrack.Parameter(
+                                    child.label, channel.kind, channel.curves(child)));
+                        }
+                    }
+                    return new MaterialParameterTrack(
+                            componentOf(row.settings), materialSlotOf(row), parameters, whenFinished(row));
+                }
+            };
+
+    public static final SequenceRowType CUSTOM_PRIMITIVE_DATA =
+            new SequenceRowType(
+                    "custom_primitive_data",
+                    "es.sequence.row.custom_primitive_data",
+                    "es.sequence.row.custom_primitive_data.tips",
+                    Where.SLOT,
+                    GREEN) {
+                @Override
+                public boolean fits(@Nullable SequenceDocument.Slot slot) {
+                    return slot != null && !slot.kind.isBuiltIn();
+                }
+
+                @Override
+                public String icon() {
+                    return "custom_data";
+                }
+
+                @Override
+                public List<Field> settings() {
+                    return List.of(
+                            Field.renderer(COMPONENT)
+                                    .named("es.sequence.field.renderer", "es.sequence.tip.custom_data.renderer"),
+                            Field.choice(WHEN_FINISHED, WhenFinished.RESTORE.name(), KEEP_OR_RESTORE)
+                                    .named(
+                                            "es.sequence.field.when_finished",
+                                            "es.sequence.tip.custom_data.when_finished"));
+                }
+
+                @Override
+                public boolean hasPoints() {
+                    return false;
+                }
+
+                @Override
+                public @Nullable Row fromTrack(SequenceTrack track) {
+                    if (!(track instanceof CustomPrimitiveDataTrack data)) {
+                        return null;
+                    }
+                    Row row = new Row(this);
+                    putComponent(row.settings, data.component());
+                    row.settings.put(WHEN_FINISHED, data.whenFinished().name());
+                    for (CustomPrimitiveDataTrack.Channel channel : data.channels()) {
+                        Row made = customDataChannel(channel.kind(), channel.index());
+                        row.children.add(keysOf(made, channel.kind(), channel.channels()));
+                    }
+                    return row;
+                }
+
+                @Override
+                public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+                    List<CustomPrimitiveDataTrack.Channel> channels = new ArrayList<>();
+                    for (Row child : row.children) {
+                        if (child.type instanceof ParameterChannelRow channel && !child.points.isEmpty()) {
+                            channels.add(new CustomPrimitiveDataTrack.Channel(
+                                    channel.index(child), channel.kind, channel.curves(child)));
+                        }
+                    }
+                    return new CustomPrimitiveDataTrack(componentOf(row.settings), channels, whenFinished(row));
+                }
+            };
+
     /** A track of a kind this editor does not know: kept opaque, shown, and not edited. */
     public static final SequenceRowType UNKNOWN =
             new SequenceRowType(
@@ -1794,6 +2112,8 @@ public final class SequenceRowTypes {
             CONTROL_RIG,
             PROPERTY,
             COLOR,
+            MATERIAL_PARAMETERS,
+            CUSTOM_PRIMITIVE_DATA,
             LOOK_AT,
             FOCUS,
             FX,

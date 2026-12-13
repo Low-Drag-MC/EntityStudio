@@ -8,12 +8,14 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.CustomPrimitiveDataTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.MaterialParameterTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
@@ -517,6 +519,27 @@ public record Sequence(
         /** A colour on one of its components, keyed: for a body with several of the kind. */
         public BindingBuilder color(ComponentPath component, String property, Consumer<ColorTrack.Builder> keys) {
             ColorTrack.Builder builder = new ColorTrack.Builder(component, property);
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /**
+         * Material parameters of one of its mesh renderers, keyed: on every material it draws with unless
+         * {@code keys.slot(n)} says one slot's ({@link MaterialParameterTrack}).
+         */
+        public BindingBuilder materialParameters(
+                ComponentPath renderer, Consumer<MaterialParameterTrack.Builder> keys) {
+            MaterialParameterTrack.Builder builder = new MaterialParameterTrack.Builder(renderer);
+            keys.accept(builder);
+            tracks.add(builder.build());
+            return this;
+        }
+
+        /** The custom primitive data of one of its mesh renderers, keyed ({@link CustomPrimitiveDataTrack}). */
+        public BindingBuilder customPrimitiveData(
+                ComponentPath renderer, Consumer<CustomPrimitiveDataTrack.Builder> keys) {
+            CustomPrimitiveDataTrack.Builder builder = new CustomPrimitiveDataTrack.Builder(renderer);
             keys.accept(builder);
             tracks.add(builder.build());
             return this;

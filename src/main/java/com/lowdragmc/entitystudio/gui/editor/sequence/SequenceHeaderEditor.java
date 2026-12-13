@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
@@ -35,6 +36,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -326,15 +328,19 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
 
     /**
      * Each track kind that fits the header, but not a single kind already there; for an object, also each keyable
-     * property of its components not keyed yet, by name.
+     * property of its components not keyed yet, by name, and its mesh renderers' materials and custom data.
      */
     private static void addMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, ClipTrack track) {
         Slot slot = slotOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         List<SequenceDocument.Row> there = slot == null ? document.rows() : slot.rows;
         for (SequenceRowType type : SequenceRowTypes.TRACKS) {
-            // a property is added by what it keys, below, not as a kind of track
-            if (type == SequenceRowTypes.PROPERTY || type == SequenceRowTypes.COLOR || !type.fits(slot)) {
+            // a property or a renderer's materials are added by what they key, below, not as a kind of track
+            if (type == SequenceRowTypes.PROPERTY
+                    || type == SequenceRowTypes.COLOR
+                    || type == SequenceRowTypes.MATERIAL_PARAMETERS
+                    || type == SequenceRowTypes.CUSTOM_PRIMITIVE_DATA
+                    || !type.fits(slot)) {
                 continue;
             }
             if (type.single() && there.stream().anyMatch(row -> row.type == type)) {
@@ -365,7 +371,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         if (slot == null) {
             return;
         }
-        List<ComponentPath> components = SequenceProperties.componentsOf(slot);
+        List<ComponentPath> components = SequenceMaterialRows.keyableOf(slot);
         if (components.isEmpty()) {
             return;
         }
@@ -374,8 +380,77 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             menu.branch(
                     SequenceIcons.of(SequenceRowTypes.PROPERTY),
                     SequenceProperties.nameOf(slot, component),
-                    properties -> propertyMenu(properties, ctx, slot, component));
+                    properties -> {
+                        propertyMenu(properties, ctx, slot, component);
+                        materialMenu(properties, ctx, slot, component);
+                    });
         }
+    }
+
+    /**
+     * For a mesh renderer: its materials' parameters, on all of them or on one slot's, and its custom primitive data;
+     * each once, as a second would only write over the first.
+     */
+    private static void materialMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, Slot slot, ComponentPath component) {
+        MeshRendererBase renderer = SequenceMaterialRows.rendererOf(slot, component);
+        if (renderer == null) {
+            return;
+        }
+        if (!SequenceProperties.of(component.kind()).isEmpty()) {
+            menu.crossLine();
+        }
+        List<Integer> free = new ArrayList<>();
+        for (int at = MeshRendererBase.ALL_SLOTS; at < SequenceMaterialRows.slotCount(renderer); at++) {
+            if (!keys(slot, SequenceRowTypes.MATERIAL_PARAMETERS, component, at)) {
+                free.add(at);
+            }
+        }
+        if (!free.isEmpty()) {
+            menu.branch(
+                    SequenceIcons.of(SequenceRowTypes.MATERIAL_PARAMETERS),
+                    Component.translatable(SequenceRowTypes.MATERIAL_PARAMETERS.nameKey()),
+                    slots -> {
+                        for (int at : free) {
+                            slots.leaf(
+                                    SequenceIcons.of(SequenceRowTypes.MATERIAL_PARAMETERS),
+                                    SequenceMaterialRows.slotName(renderer, at),
+                                    () -> addMaterialRow(
+                                            ctx, slot, component, SequenceRowTypes.MATERIAL_PARAMETERS, at));
+                        }
+                    });
+        }
+        if (!keys(slot, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, component, MeshRendererBase.ALL_SLOTS)) {
+            menu.leaf(
+                    SequenceIcons.of(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA),
+                    Component.translatable(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA.nameKey()),
+                    () -> addMaterialRow(
+                            ctx, slot, component, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, MeshRendererBase.ALL_SLOTS));
+        }
+    }
+
+    /** Whether a row of {@code type} keys that renderer already, on {@code at} for a material row. */
+    private static boolean keys(Slot slot, SequenceRowType type, ComponentPath component, int at) {
+        return slot.rows.stream()
+                .anyMatch(row -> row.type == type
+                        && SequenceProperties.canonical(slot, SequenceRowTypes.componentOf(row.settings))
+                                .equals(component)
+                        && (type != SequenceRowTypes.MATERIAL_PARAMETERS
+                                || SequenceRowTypes.materialSlotOf(row) == at));
+    }
+
+    private static void addMaterialRow(
+            ClipTimelineContext ctx, Slot slot, ComponentPath component, SequenceRowType type, int at) {
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
+            SequenceDocument.Row row = SequenceRowTypes.create(type);
+            SequenceRowTypes.putComponent(row.settings, component);
+            if (type == SequenceRowTypes.MATERIAL_PARAMETERS) {
+                row.settings.put(SequenceRowTypes.MATERIAL_SLOT, at);
+            }
+            document.addRow(slot, row);
+            SequenceMaterialRows.sync(row, slot);
+        });
     }
 
     /**
@@ -738,8 +813,10 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
                     if (!value.equals(slot.prefab)) {
                         slot.prefab = value;
-                        // another body, another skeleton and other rigs: the rows of their controls are made again
+                        // another body, another skeleton and other rigs, other materials: the rows of their controls
+                        // and parameters are made again
                         SequenceControlRigs.syncSlot(slot);
+                        SequenceMaterialRows.syncSlot(slot);
                         document.touch();
                     }
                 }));

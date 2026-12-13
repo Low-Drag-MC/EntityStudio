@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -48,6 +49,10 @@ public abstract class SequenceRowType {
         NUMBER_PROPERTY,
         /** A colour property of that component. */
         COLOR_PROPERTY,
+        /** One of the row's object's mesh renderers, kept as the row's {@code component} is. */
+        RENDERER,
+        /** One material slot of the renderer that row names, or all of them ({@code MeshRendererBase.ALL_SLOTS}). */
+        MATERIAL_SLOT,
         /** A {@code Vector3f} (offset, rotation, scale), never changed in place. */
         VECTOR,
         /** A list of {@code FxDrive}s over a point's length, for the effect named by the point's {@code fx} field. */
@@ -164,6 +169,14 @@ public abstract class SequenceRowType {
         /** A property of the component the same row names, by its script name. */
         public static Field property(String key, String initial, boolean colour) {
             return of(key, colour ? FieldKind.COLOR_PROPERTY : FieldKind.NUMBER_PROPERTY, initial, 0f, 0f, List.of());
+        }
+
+        public static Field renderer(String key) {
+            return of(key, FieldKind.RENDERER, "", 0f, 0f, List.of());
+        }
+
+        public static Field materialSlot(String key) {
+            return of(key, FieldKind.MATERIAL_SLOT, MeshRendererBase.ALL_SLOTS, 0f, 0f, List.of());
         }
 
         public static Field vector(String key, float initial) {

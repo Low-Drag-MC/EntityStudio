@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -85,6 +86,21 @@ public final class SequenceTracks {
                                 .append(SequenceProperties.nameOf(SequenceProperties.canonical(slot, component)))
                                 .append(": ")
                                 .append(keyed);
+            }
+            if (SequenceMaterialRows.isTrack(row)) {
+                // named by its renderer, prefixed as a property is, and a material row by its slot
+                MutableComponent named = Component.empty()
+                        .append(SequenceProperties.nameOf(
+                                SequenceProperties.canonical(slot, SequenceRowTypes.componentOf(row.settings))))
+                        .append(": ")
+                        .append(name);
+                if (row.type == SequenceRowTypes.MATERIAL_PARAMETERS) {
+                    int at = SequenceRowTypes.materialSlotOf(row);
+                    named.append(" (")
+                            .append(SequenceMaterialRows.slotName(null, at))
+                            .append(")");
+                }
+                return named;
             }
             if (row.type == SequenceRowTypes.CONTROL_RIG) {
                 // which rig: made from the skeleton, the asset's name, or the component it is on

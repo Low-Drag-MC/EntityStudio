@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
@@ -49,6 +50,8 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.MaterialParameterTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ParameterKind;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
@@ -123,7 +126,15 @@ class SequenceDocumentTest {
                                 .at("hand")
                                 .detached()
                                 .volume(0.5f)
-                                .pitch(0.8f)))
+                                .pitch(0.8f))
+                        .materialParameters(new ComponentPath("Body", "mesh_renderer", 1), keys -> keys.slot(1)
+                                .scalar("Glow", 0f, 0f)
+                                .scalar("Glow", 2f, 3f)
+                                .color("Tint", 1f, 1f, 0.5f, 0f, 1f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP))
+                        .customPrimitiveData(
+                                ComponentPath.of("mesh_renderer"),
+                                keys -> keys.color(8, 0f, 1f, 0f, 0f, 1f).scalar(4, 1f, 0.5f)))
                 .camera("wide", tracks -> tracks.transform(keys -> keys.key(0f, 0f, 1.6f, -4f, 0f, 5f)
                                 .key(2f, 2f, 1.6f, -4f, 20f, 5f)
                                 .smooth())
@@ -673,8 +684,128 @@ class SequenceDocumentTest {
         types.add(SequenceRowTypes.PARAMETER);
         types.add(SequenceRowTypes.RIG_WEIGHT);
         types.addAll(SequenceRowTypes.rigControls());
+        types.addAll(SequenceRowTypes.parameterChannels());
         types.add(SequenceRowTypes.UNKNOWN);
         return types;
+    }
+
+    /**
+     * A material parameters or custom data row is its renderer, its slot and how it finishes, and a channel a keyed
+     * parameter or run of numbers, a key holding all its numbers: each makes its track again as it was, and a channel
+     * with no keys is left out of it.
+     */
+    @Test
+    void materialAndCustomDataRowsMakeTheirTracksAgain() {
+        ComponentPath body = new ComponentPath("Body", "mesh_renderer", 1);
+        Sequence written = Sequence.builder()
+                .duration(3f)
+                .role("actor", tracks -> tracks.materialParameters(body, keys -> keys.slot(2)
+                                .scalar("Glow", 0f, 0f)
+                                .scalar("Glow", 2f, 3f)
+                                .vector("Offset", 1f, 1f, 2f, 3f)
+                                .color("Tint", 0.5f, 2f, 0.5f, 0f, 1f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP))
+                        .customPrimitiveData(body, keys -> keys.color(8, 0f, 1f, 0f, 0f, 1f)
+                                .color(8, 1f, 0f, 1f, 0f, 0.5f)
+                                .vector2(34, 0.5f, 0.25f, 0.75f)))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        Slot actor = document.slot("actor");
+        List<SequenceTrack> tracks = written.binding("actor").tracks();
+        for (int i = 0; i < tracks.size(); i++) {
+            Row row = actor.rows.get(i);
+            assertEquals(tracks.get(i), row.type.toTrack(row, document), "made again from its row: " + row.type.id());
+        }
+
+        Row material = actor.rows.get(0);
+        assertEquals(SequenceRowTypes.MATERIAL_PARAMETERS, material.type);
+        assertEquals(2, SequenceRowTypes.materialSlotOf(material));
+        assertEquals(body, SequenceRowTypes.componentOf(material.settings));
+        assertEquals(
+                List.of("Glow", "Offset", "Tint"),
+                material.children.stream().map(channel -> channel.label).toList());
+        Row tint = material.children.get(2);
+        assertTrue(SequenceRowTypes.isMaterialChannel(tint));
+        assertEquals("material_color", tint.type.id());
+        assertEquals(1, tint.points.size(), "one key holds all four numbers");
+        assertEquals(0.5f, tint.points.get(0).number(SequenceRowTypes.parameterChannel(1)));
+        assertEquals(0f, tint.points.get(0).number(SequenceRowTypes.parameterChannel(2)));
+        assertEquals(1f, tint.points.get(0).number(SequenceRowTypes.parameterChannel(3)));
+        assertEquals(
+                0xFFFF8000,
+                tint.type.colour(tint, tint.points.get(0)),
+                "⭐ its key drawn in its colour, past 1 as bright as 1");
+        assertEquals(
+                "3",
+                material.children
+                        .get(0)
+                        .type
+                        .labelOf(
+                                material.children.get(0),
+                                material.children.get(0).points.get(1)));
+
+        Row data = actor.rows.get(1);
+        assertEquals(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, data.type);
+        assertEquals(
+                List.of("[8]", "[34]"),
+                data.children.stream().map(channel -> channel.label).toList());
+        assertFalse(SequenceRowTypes.isMaterialChannel(data.children.get(0)));
+        assertEquals("custom_data_vector2", data.children.get(1).type.id());
+
+        // a key added on a new channel, and one left with none
+        Row glow = SequenceRowTypes.materialChannel(ParameterKind.SCALAR, "Rim");
+        document.addChannel(material, glow);
+        Row unkeyed = SequenceRowTypes.materialChannel(ParameterKind.SCALAR, "Unkeyed");
+        document.addChannel(material, unkeyed);
+        Point key = glow.type.newPoint(glow, 1f);
+        key.values.put(SequenceRowTypes.parameterChannel(0), 0.75f);
+        glow.add(key);
+        MaterialParameterTrack made = (MaterialParameterTrack) material.type.toTrack(material, document);
+        assertEquals(
+                List.of("Glow", "Offset", "Tint", "Rim"),
+                made.parameters().stream()
+                        .map(MaterialParameterTrack.Parameter::name)
+                        .toList());
+        assertEquals(0.75f, made.parameters().get(3).channels().get(0).eval(1f), 1e-6f);
+        Sequence saved = SequenceCodec.read(SequenceCodec.write(document.toSequence()));
+        assertEquals(
+                4,
+                ((MaterialParameterTrack) saved.binding("actor").tracks().get(0))
+                        .parameters()
+                        .size(),
+                "⭐ saved with the sequence, the unkeyed one not");
+    }
+
+    /**
+     * A track whose numbers were keyed at different moments, as a file or another mod might make one: opened, each
+     * number has a key wherever any of them has; one never keyed holds what it is written as unkeyed, and an unedited
+     * row writes the track it was read from back.
+     */
+    @Test
+    void aChannelKeyedAtDifferentMomentsIsOneKeyWhereverAnyNumberIsKeyed() {
+        RichCurve red = new RichCurve();
+        red.addKey(0f, 0.5f);
+        red.addKey(2f, 1f);
+        RichCurve green = new RichCurve();
+        green.addKey(1f, 0.25f);
+        MaterialParameterTrack track = new MaterialParameterTrack(
+                ComponentPath.of("mesh_renderer"),
+                MeshRendererBase.ALL_SLOTS,
+                List.of(new MaterialParameterTrack.Parameter(
+                        "Tint", ParameterKind.COLOR, List.of(red, green, new RichCurve(), new RichCurve()))),
+                SequenceTrack.WhenFinished.RESTORE);
+        Sequence written =
+                Sequence.builder().role("actor", tracks -> tracks.track(track)).build();
+        SequenceDocument document = SequenceDocument.of(written);
+        Row tint = document.slot("actor").rows.get(0).children.get(0);
+        assertEquals(
+                List.of(0f, 1f, 2f),
+                tint.points.stream().map(point -> point.time).toList());
+        Point middle = tint.points.get(1);
+        assertEquals(0.75f, middle.number(SequenceRowTypes.parameterChannel(0)), 1e-6f, "red between its keys");
+        assertEquals(0.25f, middle.number(SequenceRowTypes.parameterChannel(1)), 1e-6f);
+        assertEquals(1f, middle.number(SequenceRowTypes.parameterChannel(2)), "an unkeyed colour number is 1");
+        assertEquals(written, document.toSequence(), "unedited, the track it was read from");
     }
 
     /** A field with no name is drawn as an empty label, and one with no tips leaves the author guessing. */

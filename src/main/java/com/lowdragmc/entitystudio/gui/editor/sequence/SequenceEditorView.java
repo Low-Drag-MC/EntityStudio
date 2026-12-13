@@ -81,9 +81,10 @@ public class SequenceEditorView extends View implements TimelineHost {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
         this.onSave = onSave;
-        // before savedVersion: the unkeyed post-effect and control channels this adds are not an edit
+        // before savedVersion: the unkeyed post-effect, control and material channels this adds are not an edit
         SequencePostEffects.syncAll(state.document);
         SequenceControlRigs.syncAll(state.document);
+        SequenceMaterialRows.syncAll(state.document);
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
         preview.editsWith(this::edit);
@@ -513,6 +514,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         state.document.restore(snapshot);
         SequencePostEffects.syncAll(state.document);
         SequenceControlRigs.syncAll(state.document);
+        SequenceMaterialRows.syncAll(state.document);
         state.setFrameRate(Math.round(state.document.frameRate()));
         // before the panels are told: selections and Details rows still hold the objects the restore replaced
         timeline.dropSelections();

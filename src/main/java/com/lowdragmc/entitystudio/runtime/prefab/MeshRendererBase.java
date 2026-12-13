@@ -34,6 +34,7 @@ import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -567,6 +568,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     private static final class MaterialParameterValue {
         private final String name;
         private final boolean scalar;
+
+        /** The slot whose sections draw it, or {@link #ALL_SLOTS}. */
+        private final int slot;
+
         private float[] values;
 
         @Nullable
@@ -584,9 +589,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         /** Whether the frames after {@link #tick} draw it between {@link #from} and {@link #values}. */
         private boolean moving;
 
-        private MaterialParameterValue(String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+        private MaterialParameterValue(
+                String name, boolean scalar, int slot, float[] values, @Nullable TextureBinding texture) {
             this.name = name;
             this.scalar = scalar;
+            this.slot = slot;
             this.values = values;
             this.from = values;
             this.texture = texture;
@@ -596,16 +603,36 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         private static int kind(boolean scalar, @Nullable TextureBinding texture) {
             return texture != null ? 2 : scalar ? 0 : 1;
         }
+
+        private static String key(int kind, int slot, String name) {
+            return kind + ":" + slot + ":" + name;
+        }
     }
+
+    /** The slot a material value is set on when it is set on every material the renderer draws with. */
+    public static final int ALL_SLOTS = -1;
 
     /**
      * What this renderer sets on its materials, by parameter name and kind — Unreal's dynamic material instance values,
      * which belong to the component and to no material asset: not saved, not sent, gone with the component. By kind as
      * well as name, as Unreal's {@code ScalarParameterValues} / {@code VectorParameterValues} /
      * {@code TextureParameterValues} are three lists: a scalar set under a name must not erase a texture set under the
-     * same name, since two materials may use the name for different things.
+     * same name, since two materials may use the name for different things. And by slot: a value set on one slot alone
+     * is Unreal's instance made for that slot, drawn over what is set on them all.
      */
     private final transient Map<String, MaterialParameterValue> materialParameters = new LinkedHashMap<>();
+
+    /** How many of {@link #materialParameters} are set on one slot alone. */
+    private transient int slotParameterCount;
+
+    /**
+     * Per slot, each pass material with every value on it, by the identity of the material with the values set on all
+     * slots: for {@link #slotMaterialsVersion}, and made again every frame while a value moves.
+     */
+    @Nullable
+    private transient Map<Integer, Map<MaterialData, MaterialData>> slotMaterials;
+
+    private transient int slotMaterialsVersion = -1;
 
     /** Bumped whenever a value changes, not when one is set to what it already was. */
     private transient int materialParameterVersion;
@@ -671,7 +698,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         MaterialData drawn = settled;
         for (MaterialParameterValue set : materialParameters.values()) {
-            if (!set.moving || set.tick != tick) {
+            if (!set.moving || set.tick != tick || set.slot != ALL_SLOTS) {
                 continue;
             }
             var declared = pass.shader().param(set.name);
@@ -685,6 +712,53 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         moving.put(pass, drawn);
         return drawn;
+    }
+
+    /**
+     * {@link #withParameterValues(MaterialData)} for a pass drawn on one slot's sections — the slot's own material or
+     * an overlay over it — with what is set on that slot alone over what is set on them all.
+     */
+    public MaterialData withParameterValues(int slot, MaterialData pass) {
+        MaterialData drawn = withParameterValues(pass);
+        if (slotParameterCount == 0 || slot < 0) {
+            return drawn;
+        }
+        long tick = FrameTime.ticks();
+        float along = FrameTime.partialTicks();
+        boolean between = smoothParameters && movingTick == tick && along < 1f;
+        Map<Integer, Map<MaterialData, MaterialData>> bySlot = slotMaterials;
+        if (bySlot == null) {
+            bySlot = slotMaterials = new HashMap<>();
+        }
+        if (slotMaterialsVersion != materialParameterVersion || between) {
+            bySlot.clear();
+            slotMaterialsVersion = materialParameterVersion;
+        }
+        Map<MaterialData, MaterialData> known = bySlot.computeIfAbsent(slot, s -> new IdentityHashMap<>());
+        MaterialData made = known.get(drawn);
+        if (made != null) {
+            return made;
+        }
+        made = drawn;
+        for (MaterialParameterValue set : materialParameters.values()) {
+            if (set.slot != slot) {
+                continue;
+            }
+            var declared = pass.shader().param(set.name);
+            var value = declared == null
+                    ? null
+                    : between && set.moving && set.tick == tick
+                            ? valueBetween(declared.type(), set, along)
+                            : valueFor(declared.type(), set);
+            if (value != null) {
+                made = made.withParam(set.name, value);
+            }
+        }
+        if (known.size() > 256) {
+            known.clear();
+        }
+        known.put(drawn, made);
+        return made;
     }
 
     /** Bumped whenever a value {@link #withParameterValues} puts on a material changes. */
@@ -715,6 +789,9 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         }
         MaterialData dynamic = pass;
         for (MaterialParameterValue set : materialParameters.values()) {
+            if (set.slot != ALL_SLOTS) {
+                continue;
+            }
             var declared = pass.shader().param(set.name);
             var value = declared == null ? null : valueFor(declared.type(), set);
             if (value != null) {
@@ -743,7 +820,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setScalarParameterValueOnMaterials(String parameterName, float parameterValue) {
-        setMaterialParameter(parameterName, true, new float[] {parameterValue}, null);
+        setMaterialParameter(ALL_SLOTS, parameterName, true, new float[] {parameterValue}, null);
     }
 
     /**
@@ -759,7 +836,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setVectorParameterValueOnMaterials(String parameterName, Vector3f parameterValue) {
         setMaterialParameter(
-                parameterName, false, new float[] {parameterValue.x, parameterValue.y, parameterValue.z, 1f}, null);
+                ALL_SLOTS,
+                parameterName,
+                false,
+                new float[] {parameterValue.x, parameterValue.y, parameterValue.z, 1f},
+                null);
     }
 
     /**
@@ -776,6 +857,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     public void setColorParameterValueOnMaterials(
             String parameterName, @ScriptPin(kind = "color") Vector4f parameterValue) {
         setMaterialParameter(
+                ALL_SLOTS,
                 parameterName,
                 false,
                 new float[] {parameterValue.x, parameterValue.y, parameterValue.z, parameterValue.w},
@@ -792,7 +874,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @param texture       what it samples — a texture file by name, or any {@link TextureSource}
      */
     public void setTextureParameterValueOnMaterials(String parameterName, TextureBinding texture) {
-        setMaterialParameter(parameterName, false, NO_VALUES, texture == null ? TextureBinding.NONE : texture);
+        setMaterialParameter(
+                ALL_SLOTS, parameterName, false, NO_VALUES, texture == null ? TextureBinding.NONE : texture);
     }
 
     private static final float[] NO_VALUES = new float[0];
@@ -810,6 +893,53 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(name = "setTextureParameterValueOnMaterials", each = true, category = "es_material")
     public void setTextureParameterValueOnMaterials(String parameterName, String texture) {
         setTextureParameterValueOnMaterials(parameterName, textureFromText(texture));
+    }
+
+    /**
+     * Sets a number, vector or colour parameter of that name on the materials one slot draws with — its own and the
+     * overlays drawn over its sections — over what is set on them all; or, for {@link #ALL_SLOTS}, on every material
+     * as {@link #setScalarParameterValueOnMaterials} and its siblings do. Drawn moving between ticks by their rule.
+     *
+     * @param slot          a material slot of the mesh, or {@link #ALL_SLOTS}
+     * @param parameterName the parameter's name in the shader
+     * @param values        one for a scalar parameter; four for a vector or a colour, alpha last
+     * @implNote A track of Unreal's Sequencer keys one slot's material through the dynamic material instance it makes
+     *     for the slot ({@code FComponentMaterialInfo}); a value set here on a slot is what such an instance holds.
+     */
+    public void setMaterialParameterValue(int slot, String parameterName, float[] values) {
+        if (values.length == 1 || values.length == 4) {
+            setMaterialParameter(Math.max(slot, ALL_SLOTS), parameterName, values.length == 1, values.clone(), null);
+        }
+    }
+
+    /**
+     * What {@link #setMaterialParameterValue} or its siblings last set there, a copy; null while nothing is, and each
+     * material draws its own value.
+     *
+     * @param scalar the scalar of that name, else the vector or colour
+     */
+    @Nullable
+    public float[] getMaterialParameterValue(int slot, String parameterName, boolean scalar) {
+        MaterialParameterValue set = materialParameters.get(MaterialParameterValue.key(
+                MaterialParameterValue.kind(scalar, null), Math.max(slot, ALL_SLOTS), parameterName));
+        return set == null ? null : set.values.clone();
+    }
+
+    /**
+     * Takes back what was set there, so each material draws its own value again (or, on one slot, what is set on them
+     * all): Unreal's {@code ClearParameterValues} on the instance, for one parameter.
+     *
+     * @param scalar the scalar of that name, else the vector or colour
+     */
+    public void clearMaterialParameterValue(int slot, String parameterName, boolean scalar) {
+        MaterialParameterValue removed = materialParameters.remove(MaterialParameterValue.key(
+                MaterialParameterValue.kind(scalar, null), Math.max(slot, ALL_SLOTS), parameterName));
+        if (removed != null) {
+            if (removed.slot != ALL_SLOTS) {
+                slotParameterCount--;
+            }
+            materialParameterVersion++;
+        }
     }
 
     /**
@@ -837,17 +967,20 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * there, to the newer value; set anywhere else, or after a tick that left it alone, it does not move.
      */
     private void setMaterialParameter(
-            @Nullable String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
+            int slot, @Nullable String name, boolean scalar, float[] values, @Nullable TextureBinding texture) {
         if (name == null || name.isEmpty()) {
             return;
         }
-        String key = MaterialParameterValue.kind(scalar, texture) + ":" + name;
+        String key = MaterialParameterValue.key(MaterialParameterValue.kind(scalar, texture), slot, name);
         long tick = texture == null && smoothParameters ? FrameTime.tickInProgress() : FrameTime.NO_TICK;
         MaterialParameterValue set = materialParameters.get(key);
         if (set == null) {
-            set = new MaterialParameterValue(name, scalar, values, texture);
+            set = new MaterialParameterValue(name, scalar, slot, values, texture);
             set.tick = tick;
             materialParameters.put(key, set);
+            if (slot != ALL_SLOTS) {
+                slotParameterCount++;
+            }
             materialParameterVersion++;
             return;
         }

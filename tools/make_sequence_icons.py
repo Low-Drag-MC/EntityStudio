@@ -289,6 +289,32 @@ MARKS = {
         "...####...",
         "..........",
     ],
+    # a mesh renderer's material parameters keyed: a shaded ball, lit from the upper left
+    "material": [
+        "..........",
+        "...####...",
+        "..######..",
+        ".##..####.",
+        ".##..####.",
+        ".########.",
+        ".########.",
+        "..######..",
+        "...####...",
+        "..........",
+    ],
+    # its custom primitive data keyed: numbers in a grid of cells
+    "custom_data": [
+        "..........",
+        "..........",
+        ".###..###.",
+        ".#.#..#.#.",
+        ".###..###.",
+        "..........",
+        ".###..###.",
+        ".#.#..#.#.",
+        ".###..###.",
+        "..........",
+    ],
     # a rig's controls keyed on a body: a ring about a joint, and one control of it
     "control_rig": [
         "..........",

@@ -253,7 +253,13 @@ public final class MeshDrawing {
                 if (materialContext == null) {
                     materialContext = materialContextOf(renderer);
                 }
-                passes = passes(slotMaterial, slotOverlays, renderer::withParameterValues, materialContext, overlays);
+                int slot = submesh.materialSlot();
+                passes = passes(
+                        slotMaterial,
+                        slotOverlays,
+                        pass -> renderer.withParameterValues(slot, pass),
+                        materialContext,
+                        overlays);
                 MaterialPassCache.keep(renderer, s, overlays, slotMaterial, slotOverlays, passes);
             }
             record(host, slotMaterial, passes);
