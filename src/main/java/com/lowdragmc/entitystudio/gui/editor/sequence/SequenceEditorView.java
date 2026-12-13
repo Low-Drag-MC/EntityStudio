@@ -66,6 +66,7 @@ public class SequenceEditorView extends View implements TimelineHost {
     private final SequenceScenePanel scene;
     private final SequenceTimelineView timeline;
     private final SequenceDetailsPanel details;
+    private final SequenceAssetWatch assetWatch = new SequenceAssetWatch();
 
     /** The line under the toolbar while the sequence is linked to a clip, and what was last done with it. */
     private final ClipLinkBar linkBar;
@@ -128,6 +129,9 @@ public class SequenceEditorView extends View implements TimelineHost {
             ViewContainer host = getViewContainer();
             if (host != null && host.isViewSelected(this) && lastShown.get() != this) {
                 lastShown = new WeakReference<>(this);
+            }
+            if (assetWatch.poll(state.document)) {
+                timeline.requestRebuild();
             }
             preview.tick();
         });

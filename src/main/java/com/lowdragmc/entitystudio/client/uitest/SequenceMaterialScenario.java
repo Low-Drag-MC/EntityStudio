@@ -105,6 +105,19 @@ public class SequenceMaterialScenario implements UIScenario {
                     MaterialParam.color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f)),
             new RenderState(BlendMode.CUTOUT, false, 0.5f));
 
+    private static final String EXTRA = "Extra";
+
+    /** The same with one number more: the glowing material saved again on it while the sequence is open. */
+    private static final ShaderDescription GLOW_MORE = new ShaderDescription(
+            "es_uitest:seq_material_glow_more",
+            List.of(
+                    MaterialParam.texture(BuiltinShaders.BASE_COLOR),
+                    MaterialParam.color(BuiltinShaders.TINT, 1f, 1f, 1f, 1f),
+                    MaterialParam.texture(BuiltinShaders.EMISSION, MaterialParam.UnboundTexture.WHITE),
+                    MaterialParam.color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f),
+                    MaterialParam.scalar(EXTRA, 0f, 0f, 1f)),
+            new RenderState(BlendMode.CUTOUT, false, 0.5f));
+
     /** A vector the data sphere's material reads from its data and draws nothing with: a row to key a vector on. */
     private static final String SPARE = "Spare";
 
@@ -169,7 +182,7 @@ public class SequenceMaterialScenario implements UIScenario {
         });
 
         s.step("register a plain shader glowing by its material, and one glowing by the object's data", ctx -> {
-            for (ShaderDescription shader : List.of(GLOW, DATA)) {
+            for (ShaderDescription shader : List.of(GLOW, DATA, GLOW_MORE)) {
                 Shaders.register(shader);
                 ShaderPrograms.register(
                         shader,
@@ -184,14 +197,7 @@ public class SequenceMaterialScenario implements UIScenario {
                     MeshResource.INSTANCE,
                     "SeqMatSphere",
                     IrisPbrScenario.uvSphere("SeqMatSphere", 0.85f, 32, 20));
-            String glow = ShaderGraphScenario.write(
-                    ctx,
-                    MaterialResource.INSTANCE,
-                    "SeqMatGlow",
-                    MaterialData.defaultMaterial("SeqMatGlow")
-                            .withShader(GLOW.id())
-                            .withParam(BuiltinShaders.TINT, MaterialValue.color(0f, 0f, 0f, 1f))
-                            .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.25f, 0.5f, 0f, 1f)));
+            String glow = ShaderGraphScenario.write(ctx, MaterialResource.INSTANCE, "SeqMatGlow", glowing(GLOW));
             String data = ShaderGraphScenario.write(
                     ctx,
                     MaterialResource.INSTANCE,
@@ -680,6 +686,25 @@ public class SequenceMaterialScenario implements UIScenario {
                     .waitUntil(
                             "the first row alone again",
                             ctx -> materialRows(ctx).size() == 1);
+            g.step(
+                    "save its material again on a shader with a number more, the sequence open",
+                    ctx -> ShaderGraphScenario.write(ctx, MaterialResource.INSTANCE, "SeqMatGlow", glowing(GLOW_MORE)));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the open sequence lists that number at once", ctx -> {
+                        List<String> channels = labels(materialRows(ctx).getFirst());
+                        ctx.log("with the number more, channels " + channels);
+                        return channels.equals(List.of(BuiltinShaders.TINT, BuiltinShaders.EMISSION_COLOR, EXTRA));
+                    })
+                    .step(
+                            "save it back as it was",
+                            ctx -> ShaderGraphScenario.write(
+                                    ctx, MaterialResource.INSTANCE, "SeqMatGlow", glowing(GLOW)))
+                    .waitUntil("⭐ the number gone again, the keyed colour kept", ctx -> {
+                        SequenceDocument.Row row = materialRows(ctx).getFirst();
+                        ctx.log("back, channels " + labels(row));
+                        return labels(row).equals(List.of(BuiltinShaders.TINT, BuiltinShaders.EMISSION_COLOR))
+                                && row.children.get(1).points.size() == 1;
+                    });
             g.step("make another edit and take it back", ctx -> {
                 SequenceDocument document = view(ctx).state().document;
                 view(ctx).edit("es.sequence.edit.duration", () -> document.setDuration(document.duration() + 1));
@@ -903,6 +928,14 @@ public class SequenceMaterialScenario implements UIScenario {
     }
 
     // ------------------------------------------------------------------------------------------- helpers
+
+    /** Black but for its own emission colour. */
+    private static MaterialData glowing(ShaderDescription shader) {
+        return MaterialData.defaultMaterial("SeqMatGlow")
+                .withShader(shader.id())
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(0f, 0f, 0f, 1f))
+                .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.25f, 0.5f, 0f, 1f));
+    }
 
     /** Spheres side by side, a slot each. */
     private static Mesh spheres(String name, int count) {

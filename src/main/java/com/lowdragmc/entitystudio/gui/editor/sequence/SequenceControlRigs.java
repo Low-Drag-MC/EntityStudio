@@ -235,10 +235,39 @@ final class SequenceControlRigs {
         }
     }
 
-    static void syncSlot(Slot slot) {
+    /** @return whether any row's channels changed */
+    static boolean syncSlot(Slot slot) {
+        boolean changed = false;
         for (Row row : slot.rows) {
-            sync(row, slot);
+            changed |= sync(row, slot);
         }
+        return changed;
+    }
+
+    /**
+     * Adds what {@code track}'s controls are listed from to {@code into}, as the library holds it now: its rig, and the
+     * skeleton it is run on. Loads nothing ({@link ESAssets#getKnown}); another object for any is a re-save.
+     */
+    static void readFrom(Row track, @Nullable ESObject body, List<Object> into) {
+        ESAssets assets = ESAssets.installed(true);
+        String source = track.text(RIG_SOURCE);
+        into.add(source);
+        into.add(assets.getKnown(ESAssetKinds.CONTROL_RIG, track.text(RIG)));
+        if (body == null) {
+            return;
+        }
+        if (RIG_COMPONENT.equals(source)) {
+            ComponentPath path = SequenceRowTypes.componentOf(track.settings);
+            into.add(path);
+            if (path.in(body) instanceof ControlRigComponent component) {
+                into.add(assets.getKnown(
+                        ESAssetKinds.CONTROL_RIG, component.controlRigRef().ref()));
+                into.add(assets.getKnown(ESAssetKinds.SKELETON, component.skeletonRef()));
+            }
+            return;
+        }
+        PoseSourceComponent pose = poseSourceOf(body);
+        into.add(pose == null ? null : assets.getKnown(ESAssetKinds.SKELETON, pose.skeletonRef()));
     }
 
     @Nullable

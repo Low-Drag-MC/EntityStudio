@@ -350,11 +350,51 @@ final class SequenceMaterialRows {
         }
     }
 
-    /** And when what the object is made from changes: other renderers, other materials. */
-    static void syncSlot(Slot slot) {
+    /**
+     * And when what the object is made from changes: other renderers, other materials.
+     *
+     * @return whether any row's channels changed
+     */
+    static boolean syncSlot(Slot slot) {
+        boolean changed = false;
         for (Row row : slot.rows) {
-            sync(row, slot);
+            changed |= sync(row, slot);
         }
+        return changed;
+    }
+
+    /**
+     * Adds what {@code track}'s channels are listed from to {@code into}, as the library holds it now: its renderer's
+     * mesh, and each material it draws with, with the shader that declares the parameters. Loads nothing
+     * ({@link ESAssets#getKnown}); another object for any is a re-save.
+     */
+    static void readFrom(Row track, @Nullable ESObject body, List<Object> into) {
+        ComponentPath path = SequenceRowTypes.componentOf(track.settings);
+        into.add(path);
+        into.add(SequenceRowTypes.materialSlotOf(track));
+        if (body == null || !(path.in(body) instanceof MeshRendererBase renderer)) {
+            return;
+        }
+        Mesh mesh = library().getKnown(ESAssetKinds.MESH, renderer.meshRef().ref());
+        into.add(mesh);
+        String[] materials = renderer.materials();
+        int count = mesh != null ? mesh.materialSlotCount() : materials.length;
+        for (int i = 0; i < count; i++) {
+            readMaterial(i < materials.length ? materials[i] : null, into);
+            for (String overlay : renderer.getOverlayMaterials(true, i)) {
+                readMaterial(overlay, into);
+            }
+        }
+        for (String overlay : renderer.getOverlayMaterials(false, 0)) {
+            readMaterial(overlay, into);
+        }
+    }
+
+    private static void readMaterial(@Nullable String ref, List<Object> into) {
+        MaterialData material =
+                library().getKnown(ESAssetKinds.MATERIAL, ref) instanceof MaterialData data ? data : null;
+        into.add(material);
+        into.add(material == null ? null : material.shader());
     }
 
     /** What a channel keys as listed from its renderer's materials; null for one they have not got. */
