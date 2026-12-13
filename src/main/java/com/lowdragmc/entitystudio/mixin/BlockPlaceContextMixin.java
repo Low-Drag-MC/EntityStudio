@@ -24,13 +24,12 @@ public abstract class BlockPlaceContextMixin {
 
     @Inject(method = "<init>(Lnet/minecraft/world/item/context/UseOnContext;)V", at = @At("RETURN"))
     private void entitystudio$besideSurface(UseOnContext context, CallbackInfo callback) {
+        // this context's cell, not {@code context}'s: one already moved beside a block answers the cell beside
+        BlockPlaceContext self = (BlockPlaceContext) (Object) this;
         if (replaceClicked
                 && BuildableSurfaces.anywhere()
                 && BuildableSurfaces.clicked(
-                        context.getLevel(),
-                        context.getClickedPos(),
-                        context.getClickedFace(),
-                        context.getClickLocation())) {
+                        self.getLevel(), self.getClickedPos(), self.getClickedFace(), self.getClickLocation())) {
             replaceClicked = false;
         }
     }

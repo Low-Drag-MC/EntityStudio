@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.SurfaceSupports;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -40,6 +41,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.SupportType;
+import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -47,6 +49,8 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -81,10 +85,19 @@ public final class BuildableSurfaceGameTest {
     /** The slab as it is after its prefab was edited: the same box, not ticked Buildable. */
     private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("estest", "plain_slab");
 
+    /** A rigid body whose shape is a buildable box. */
+    private static final ResourceLocation CRATE = ResourceLocation.fromNamespaceAndPath("estest", "buildable_crate");
+
     static {
         Prefabs.register(SLAB, () -> surface(1.5f, 0.5f, 1.5f, true));
         Prefabs.register(POST, () -> surface(0.25f, 0.5f, 0.25f, true));
         Prefabs.register(PLAIN, () -> surface(1.5f, 0.5f, 1.5f, false));
+        Prefabs.register(CRATE, () -> {
+            ESObject root = new ESObject("crate");
+            root.addComponent(new RigidBodyComponent());
+            root.addChild(surface(0.5f, 0.5f, 0.5f, true));
+            return root;
+        });
     }
 
     private BuildableSurfaceGameTest() {}
@@ -241,6 +254,24 @@ public final class BuildableSurfaceGameTest {
                                             .defaultBlockState()
                                             .setValue(WallSignBlock.FACING, Direction.EAST),
                                     EAST_OF));
+                    assertTrue(
+                            helper,
+                            "a banner on the top",
+                            survives(helper, Blocks.WHITE_BANNER.defaultBlockState(), ON_TOP));
+                    assertTrue(
+                            helper,
+                            "a banner on its east face",
+                            survives(
+                                    helper,
+                                    Blocks.WHITE_WALL_BANNER
+                                            .defaultBlockState()
+                                            .setValue(WallBannerBlock.FACING, Direction.EAST),
+                                    EAST_OF));
+                    assertTrue(helper, "a cake on the top", survives(helper, Blocks.CAKE.defaultBlockState(), ON_TOP));
+                    assertTrue(
+                            helper,
+                            "a cake with a candle on the top",
+                            survives(helper, Blocks.CANDLE_CAKE.defaultBlockState(), ON_TOP));
                     ItemFrame frame = new ItemFrame(level, helper.absolutePos(EAST_OF), Direction.EAST);
                     assertTrue(helper, "an item frame on its east face", frame.survives());
                     BlockPos onPost = new BlockPos(7, 4, 6);
@@ -438,6 +469,90 @@ public final class BuildableSurfaceGameTest {
                             "its entity gone, the torch drops: " + at(helper, ON_TOP),
                             at(helper, ON_TOP).isAir());
                     assertTrue(helper, "as an item", torchesDropped(helper) > 0);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Its entity untracked but alive (its chunk no longer ticking entities): away, not gone. A torch on it stays, and
+     * nothing is due.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_untracked", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whatASurfaceHeldStaysWhenItsEntityIsOnlyUntracked(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        ServerLevel level = helper.getLevel();
+        BlockPos inside = helper.absolutePos(INSIDE);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> {
+                    torchOnTop(helper);
+                    NeoForge.EVENT_BUS.post(new EntityLeaveLevelEvent(slab.body(), level));
+                    assertTrue(helper, "untracked: no surface now", !BuildableSurfaces.isSurface(slab.collider()));
+                    Blocks.AIR.defaultBlockState().updateNeighbourShapes(level, inside, Block.UPDATE_ALL);
+                    assertTrue(
+                            helper,
+                            "held while it is untracked",
+                            at(helper, ON_TOP).is(Blocks.TORCH));
+                })
+                .thenExecuteAfter((int) SurfaceSupports.GRACE + 5, () -> {
+                    SurfaceSupports supports = BuildableSurfaces.supportsOf(level);
+                    assertTrue(helper, "and after the grace", at(helper, ON_TOP).is(Blocks.TORCH));
+                    assertTrue(helper, "nothing is due", supports != null && supports.staleCount() == 0);
+                    slab.body().discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Its entity back from a prefab edited meanwhile, its slab no longer buildable, and gone before it has run long
+     * enough to be compared: what it held drops all the same.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_gone_early", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void whatASurfaceHeldDropsWhenItsEntityGoesBeforeItIsCompared(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        Entity[] back = new Entity[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> {
+                    torchOnTop(helper);
+                    back[0] = reload(helper, slab.body(), PLAIN);
+                })
+                .thenExecuteAfter(1, () -> back[0].discard())
+                .thenExecuteAfter((int) SurfaceSupports.GRACE + 10, () -> {
+                    assertTrue(
+                            helper,
+                            "its entity gone, the torch drops: " + at(helper, ON_TOP),
+                            at(helper, ON_TOP).isAir());
+                    assertTrue(helper, "as an item", torchesDropped(helper) > 0);
+                })
+                .thenSucceed();
+    }
+
+    /** A shape of a rigid body moves with the body, which a block cannot follow: ticked Buildable, it is no surface. */
+    @GameTest(template = "empty", batch = BATCH + "_rigid", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aShapeOfARigidBodyIsNoSurface(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed crate = place(helper, CRATE, SLAB_AT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "a rigid body's shape", RigidBodyComponent.holding(crate.collider()) != null))
+                .thenExecuteAfter(3, () -> {
+                    assertTrue(
+                            helper,
+                            "ticked Buildable and no surface",
+                            crate.collider().isBuildable() && !BuildableSurfaces.isSurface(crate.collider()));
+                    crate.body().discard();
                 })
                 .thenSucceed();
     }

@@ -73,11 +73,23 @@ class BuildableSurfacesTest {
         assertTrue(supports.holds(CELL, Direction.UP, SupportType.FULL, 100 + SurfaceSupports.GRACE - 1));
         assertFalse(supports.holds(CELL, Direction.UP, SupportType.FULL, 100 + SurfaceSupports.GRACE));
         assertTrue(supports.holds(other, Direction.UP, SupportType.FULL, 1000), "the other surface did not change");
-        // held again while waiting: fresh, and only for what it holds now
-        supports.hold(CELL, first, Direction.UP, SupportType.CENTER);
-        assertEquals(0, supports.staleCount());
-        assertTrue(supports.holds(CELL, Direction.UP, SupportType.CENTER, 1000));
-        assertFalse(supports.holds(CELL, Direction.UP, SupportType.RIGID, 1000), "what it held before it changed");
+    }
+
+    /**
+     * A face of a waiting cell asked again and still held does not take the cell out of the wait: a wall torch on its
+     * side whose wall went must still be told, though the floor under the torch on its top is still there.
+     */
+    @Test
+    void aWaitingCellHeldAgainStillWaitsForItsOtherFaces() {
+        SurfaceSupports supports = new SurfaceSupports();
+        UUID owner = UUID.randomUUID();
+        supports.hold(CELL, owner, Direction.UP, SupportType.CENTER);
+        supports.hold(CELL, owner, Direction.EAST, SupportType.FULL);
+        supports.changed(owner, 100);
+        supports.hold(CELL, owner, Direction.UP, SupportType.CENTER);
+        assertEquals(1, supports.staleCount(), "still to be looked at again");
+        assertTrue(supports.holds(CELL, Direction.UP, SupportType.CENTER, 100 + SurfaceSupports.GRACE - 1));
+        assertFalse(supports.holds(CELL, Direction.EAST, SupportType.FULL, 100 + SurfaceSupports.GRACE));
     }
 
     @Test

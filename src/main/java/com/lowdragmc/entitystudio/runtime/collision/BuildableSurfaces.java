@@ -10,6 +10,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -92,9 +94,10 @@ public final class BuildableSurfaces {
 
     /**
      * Levels with a surface or a record of one, on this machine. The first thing {@code isFaceSturdy} asks, and in a
-     * world without buildable colliders the only thing.
+     * world without buildable colliders the only thing. Each level adds or takes away its own one from its own thread
+     * ({@link Index#counted}): the client's and the integrated server's levels change it at once.
      */
-    private static volatile int levelsInUse;
+    private static final AtomicInteger LEVELS_IN_USE = new AtomicInteger();
 
     /** One level's surfaces: where they are, coarsely, and on a server what they held. */
     static final class Index implements SurfaceSupports.Live {
@@ -106,13 +109,14 @@ public final class BuildableSurfaces {
         final Long2IntOpenHashMap sections = new Long2IntOpenHashMap();
 
         int surfaces;
-        /** Inside {@code isValidSpawn}: nothing spawns on a surface (see {@link #spawning}). */
+        /** Inside {@code isValidSpawn}: nothing spawns on a surface (see {@link BuildableSurfaces#holdSpawning}). */
         int spawning;
 
         @Nullable
         SurfaceSupports supports;
 
         boolean closed;
+        boolean counted;
 
         Index(Level level) {
             this.level = level;
@@ -279,7 +283,7 @@ public final class BuildableSurfaces {
         Index index = INDEXES.computeIfAbsent(level, Index::new);
         Entry entry = new Entry(index, volume, owner, at, turn, shape);
         entry.count(1);
-        recount();
+        recount(index);
         return entry;
     }
 
@@ -305,7 +309,7 @@ public final class BuildableSurfaces {
                     entry.maxY,
                     entry.maxZ);
         }
-        recount();
+        recount(index);
     }
 
     /** Whether a surface released with its entity is gone, or only away with it: unloaded with its chunk or rider. */
@@ -314,21 +318,19 @@ public final class BuildableSurfaces {
         return reason == null || reason.shouldDestroy() || reason == Entity.RemovalReason.CHANGED_DIMENSION;
     }
 
-    private static void recount() {
-        int inUse = 0;
-        for (Index index : INDEXES.values()) {
-            if (index.inUse()) {
-                inUse++;
-            }
+    private static void recount(Index index) {
+        boolean inUse = !index.closed && index.inUse();
+        if (inUse != index.counted) {
+            index.counted = inUse;
+            LEVELS_IN_USE.addAndGet(inUse ? 1 : -1);
         }
-        levelsInUse = inUse;
     }
 
     // ---- what vanilla asks ----
 
     /** Whether any level on this machine has a surface or a record of one — the gate on every hook. */
     public static boolean anywhere() {
-        return levelsInUse > 0;
+        return LEVELS_IN_USE.get() > 0;
     }
 
     /** Whether {@code volume} is a buildable surface now, which the crosshair meets as a block's face. */
@@ -345,7 +347,7 @@ public final class BuildableSurfaces {
     /**
      * Whether {@code face} of {@code cell}, which vanilla found holds nothing, is held by a surface — what
      * {@code BlockState.isFaceSturdy} answers on top of vanilla's. Only for a cell nothing stands in ({@code state}'s
-     * collision shape empty), on the level's own thread, and not for a spawn ({@link #spawning}).
+     * collision shape empty), on the level's own thread, and not for a spawn ({@link #holdSpawning}).
      *
      * <p>On a server, a face held is written down ({@link SurfaceSupports}); one asked again while its surface is away
      * is held as it was.
@@ -494,7 +496,6 @@ public final class BuildableSurfaces {
         Met met = new Met();
         Entity first = null;
         for (float[] sample : samples(type)) {
-            // the two axes across the face: for X they are Y and Z, for Y X and Z, for Z X and Y
             double x = cx + (axis == Direction.Axis.X ? 0 : sample[0]);
             double y = cy + (axis == Direction.Axis.X ? sample[0] : axis == Direction.Axis.Y ? 0 : sample[1]);
             double z = cz + (axis == Direction.Axis.Z ? 0 : sample[1]);
@@ -591,7 +592,7 @@ public final class BuildableSurfaces {
      */
     @Nullable
     public static Object holdSpawning(BlockGetter getter) {
-        if (levelsInUse == 0 || !(getter instanceof Level level)) {
+        if (!anywhere() || !(getter instanceof Level level)) {
             return null;
         }
         Index index = INDEXES.get(level);
@@ -613,7 +614,7 @@ public final class BuildableSurfaces {
     private static SurfaceSupports supports(Index index, ServerLevel level) {
         if (index.supports == null) {
             index.supports = SurfaceSupports.of(level);
-            recount();
+            recount(index);
         }
         return index.supports;
     }
@@ -624,8 +625,9 @@ public final class BuildableSurfaces {
         if (event.getLevel() instanceof ServerLevel level) {
             SurfaceSupports found = SurfaceSupports.existing(level);
             if (found != null && found.any()) {
-                INDEXES.computeIfAbsent(level, Index::new).supports = found;
-                recount();
+                Index index = INDEXES.computeIfAbsent(level, Index::new);
+                index.supports = found;
+                recount(index);
             }
         }
     }
@@ -636,7 +638,7 @@ public final class BuildableSurfaces {
      */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
-        if (levelsInUse == 0 || !(event.getLevel() instanceof ServerLevel level)) {
+        if (!anywhere() || !(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
         Index index = INDEXES.get(level);
@@ -646,16 +648,36 @@ public final class BuildableSurfaces {
     }
 
     /**
+     * An entity killed, discarded or gone to another dimension: all it held is looked at again, the cells its surfaces
+     * never came back to as well — its surfaces' own going only covers where they were.
+     */
+    @SubscribeEvent
+    public static void onEntityLeave(EntityLeaveLevelEvent event) {
+        if (!anywhere() || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Entity.RemovalReason reason = event.getEntity().getRemovalReason();
+        if (reason == null || !reason.shouldDestroy() && reason != Entity.RemovalReason.CHANGED_DIMENSION) {
+            return;
+        }
+        Index index = INDEXES.get(level);
+        if (index != null && index.supports != null) {
+            index.supports.changed(event.getEntity().getUUID(), level.getGameTime());
+        }
+    }
+
+    /**
      * Once a server level tick: owners back compared with what they held, and what surfaces that changed or went away
      * held looked at again.
      */
     public static void tick(Level level) {
-        if (levelsInUse == 0 || !(level instanceof ServerLevel server)) {
+        if (!anywhere() || !(level instanceof ServerLevel server)) {
             return;
         }
         Index index = INDEXES.get(level);
         if (index != null && index.supports != null) {
             index.supports.tick(server, index);
+            recount(index);
         }
     }
 
@@ -667,7 +689,7 @@ public final class BuildableSurfaces {
         Index index = INDEXES.remove(level);
         if (index != null) {
             index.closed = true;
-            recount();
+            recount(index);
         }
     }
 

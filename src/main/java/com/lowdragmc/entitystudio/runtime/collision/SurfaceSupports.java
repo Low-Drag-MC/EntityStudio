@@ -27,7 +27,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a server level's buildable surfaces held (doc 83 §4): per empty cell whose face a surface held, whose surface
+ * What a server level's buildable surfaces held (doc 83 §3.6): per empty cell whose face a surface held, whose surface
  * it was and which faces, and how (middle, rim). Saved with the level.
  *
  * <p>So what hangs on a surface stays while the surface is away. A model is one entity, its chunk loaded or not
@@ -57,7 +57,6 @@ public final class SurfaceSupports extends SavedData {
 
     private static final long FRESH = Long.MIN_VALUE;
 
-    /** One cell's record. */
     static final class Mark {
         UUID owner;
         /** Two bits a face, in {@code Direction} order: its middle held, its rim held. */
@@ -154,11 +153,7 @@ public final class SurfaceSupports extends SavedData {
             mark.faces = 0;
             ownedBy(owner).add(cell);
         }
-        if (mark.staleSince != FRESH) {
-            mark.staleSince = FRESH;
-            mark.faces = 0; // what it held before it changed is not what it holds now
-            stale.remove(cell);
-        }
+        // a cell waiting to be looked at again stays waiting: its other faces may hang on the surface that changed
         mark.faces |= bits;
         setDirty();
     }

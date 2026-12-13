@@ -16,8 +16,8 @@ import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 
 /**
  * The outline of the cell whose face the crosshair is on when that face is a buildable collider's (doc 83), as vanilla
- * outlines the block it is on: the cell is empty, and vanilla outlines nothing there. Its top shows where the surface
- * is met, and a block goes on that face as on a block's.
+ * outlines the block it is on: the cell is empty, and vanilla outlines nothing there. The face of it the crosshair is on
+ * is where the surface is met, and a block goes against it as against a block's.
  *
  * <p>After whoever hides the outline (a free camera, a sequence's eye), which cancels the event.
  */

@@ -1714,10 +1714,14 @@ public class ColliderComponent extends ESComponent {
         return surfaceEntry;
     }
 
-    /** Keeps its place among the buildable surfaces in step with where the tick put it. */
     private void syncSurface(Level level) {
         Entity host = host();
-        if (!buildable || !inWorld || host == null || !BuildableSurfaces.blocksAim(this)) {
+        // a shape of a rigid body moves with the body, which a block cannot follow
+        if (!buildable
+                || !inWorld
+                || host == null
+                || !BuildableSurfaces.blocksAim(this)
+                || RigidBodyComponent.holding(this) != null) {
             leaveSurfaces(true);
             return;
         }
