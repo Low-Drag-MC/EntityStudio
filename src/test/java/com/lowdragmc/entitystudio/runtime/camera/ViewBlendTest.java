@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A view blended between two: position, facing, bars, angle and focus, each as its kind blends. Numbers only; that a
- * client's frame is drawn from them is {@code es_sequence}'s to say.
+ * client's frame is drawn from them is {@code es_sequence}'s and {@code es_camera}'s to say.
  */
 class ViewBlendTest {
 
@@ -52,6 +52,53 @@ class ViewBlendTest {
         // the bars a quarter in: from none to a ninth of the height
         assertEquals(1f - 0.25f / 9f, blend.pictureHeight, 1e-6f);
         assertEquals(1f, blend.pictureWidth, 1e-6f);
+    }
+
+    /** A turn and a tilt at once blend as each, so the view never rolls on the way; and each takes the short way. */
+    @Test
+    void itTurnsAndTiltsEachTheShortWayWithoutRolling() {
+        ViewBlend blend = ends();
+        CameraView.lensRotation(0f, -45f, 0f, blend.from.rotation);
+        CameraView.lensRotation(135f, 20f, 0f, blend.to.rotation);
+        Vector3f angles = CameraView.lensAngles(blend.blend(true, 0.5f, WINDOW).rotation, new Vector3f());
+        assertEquals(67.5f, angles.x, 1e-3f);
+        assertEquals(-12.5f, angles.y, 1e-3f);
+        assertEquals(0f, angles.z, 1e-3f, "no roll in between");
+
+        CameraView.lensRotation(170f, 0f, 0f, blend.from.rotation);
+        CameraView.lensRotation(-170f, 0f, 10f, blend.to.rotation);
+        CameraView.lensAngles(blend.blend(true, 0.25f, WINDOW).rotation, angles);
+        assertEquals(175f, angles.x, 1e-3f, "across the back, not the long way round");
+        assertEquals(2.5f, angles.z, 1e-3f);
+    }
+
+    /** From a view looking straight down or up, only the pitch moves: no roll, no swing of the yaw. */
+    @Test
+    void fromStraightDownOrUpItOnlyTips() {
+        for (float pole : new float[] {90f, -90f}) {
+            ViewBlend blend = ends();
+            CameraView.lensRotation(120f, pole, 0f, blend.from.rotation);
+            CameraView.lensRotation(120f, pole / 9f, 0f, blend.to.rotation);
+            for (float w : new float[] {0.25f, 0.5f}) {
+                Vector3f angles = CameraView.lensAngles(blend.blend(true, w, WINDOW).rotation, new Vector3f());
+                assertEquals(120f, angles.x, 1e-2f, "the yaw at " + pole + ", " + w);
+                assertEquals(pole + (pole / 9f - pole) * w, angles.y, 1e-2f);
+                assertEquals(0f, angles.z, 1e-2f, "the roll at " + pole + ", " + w);
+            }
+        }
+    }
+
+    /** On a body's frame (walking a wall), the angles are the body's: the same blend, turned with it. */
+    @Test
+    void onABodysFrameTheAnglesAreReadAgainstIt() {
+        Quaternionf frame = new Quaternionf().rotateZ((float) Math.toRadians(90));
+        ViewBlend blend = ends();
+        blend.from.rotation.set(frame).mul(CameraView.lensRotation(0f, -45f, 0f, new Quaternionf()));
+        blend.to.rotation.set(frame).mul(CameraView.lensRotation(135f, 20f, 0f, new Quaternionf()));
+        Vector3f angles = CameraView.lensAngles(blend.blend(true, 0.5f, WINDOW, frame).rotation, frame, new Vector3f());
+        assertEquals(67.5f, angles.x, 1e-3f);
+        assertEquals(-12.5f, angles.y, 1e-3f);
+        assertEquals(0f, angles.z, 1e-3f);
     }
 
     @Test

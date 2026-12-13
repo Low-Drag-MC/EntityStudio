@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
@@ -17,8 +19,9 @@ import org.joml.Vector3f;
  * without walking into it.
  *
  * <p>A target made {@link #at} is a place. One made {@link #following} is an entity (and optionally
- * a bone of it), re-read every tick while the warp is active — Unreal's {@code bFollowComponent},
- * for a lunge at something that is itself moving. Both carry a {@link #locationOffset} read per
+ * a bone of it, or an object of its prefab — Unreal's scene component and socket), re-read every
+ * tick while the warp is active — Unreal's {@code bFollowComponent}, for a lunge at something
+ * that is itself moving. Both carry a {@link #locationOffset} read per
  * {@link #offsetDirection} and a {@link #rotationOffset}, so "a block short of the enemy, facing
  * it" is one target rather than arithmetic in a script.
  *
@@ -43,9 +46,13 @@ import org.joml.Vector3f;
  * @param y                resolved location, world blocks
  * @param z                resolved location, world blocks
  * @param yaw              resolved facing, body yaw degrees
- * @param follow           whether to re-read {@link #entityId}/{@link #bone} every tick
+ * @param follow           whether to re-read the entity every tick
  * @param entityId         the entity followed; 0 for none
  * @param bone             the bone followed; empty for the entity's own position
+ * @param mount            the mount of the entity {@link #object} is on; empty for none
+ * @param object           the object of the entity's prefab followed ({@code ESObject.uuid()}: the same on every copy of
+ *                         the prefab, and in every mount of it, hence {@link #mount}); null for none. Wins over
+ *                         {@link #bone}, which is read only while the object has never been found
  * @param offsetDirection  how {@link #locationOffset} is read
  * @param locationOffset   {@code x} forward, {@code y} up, {@code z} right — or world axes; see
  *                         {@link OffsetDirection}
@@ -65,6 +72,8 @@ public record WarpTarget(
         boolean follow,
         int entityId,
         String bone,
+        String mount,
+        @Nullable UUID object,
         OffsetDirection offsetDirection,
         Vector3f locationOffset,
         float rotationOffset,
@@ -80,6 +89,7 @@ public record WarpTarget(
             throw new IllegalArgumentException("a warp target needs a name");
         }
         bone = bone == null ? "" : bone;
+        mount = mount == null ? "" : mount;
         offsetDirection = offsetDirection == null ? OffsetDirection.TARGET_FORWARD : offsetDirection;
         locationOffset = locationOffset == null ? new Vector3f() : new Vector3f(locationOffset);
         if (entityId < 0) {
@@ -92,7 +102,22 @@ public record WarpTarget(
     /** A fixed place — Unreal's {@code AddOrUpdateWarpTargetFromLocationAndRotation}. */
     public static WarpTarget at(String name, double x, double y, double z, float yaw) {
         return new WarpTarget(
-                name, x, y, z, yaw, false, 0, "", OffsetDirection.TARGET_FORWARD, null, 0f, false, false, null);
+                name,
+                x,
+                y,
+                z,
+                yaw,
+                false,
+                0,
+                "",
+                "",
+                null,
+                OffsetDirection.TARGET_FORWARD,
+                null,
+                0f,
+                false,
+                false,
+                null);
     }
 
     /** A fixed place with no particular facing — Unreal's {@code AddOrUpdateWarpTargetFromLocation}. */
@@ -117,11 +142,45 @@ public record WarpTarget(
             OffsetDirection direction,
             Vector3f offset,
             float rotationOffset) {
+        return following(name, entityId, bone, "", null, follow, direction, offset, rotationOffset);
+    }
+
+    /**
+     * The same, at an object of a mount of the entity's: its place and facing, as Unreal's reads a scene component's.
+     *
+     * @param mount  the mount the object is on
+     * @param object the object's uuid ({@code ESObject.uuid()}); null for none
+     */
+    public static WarpTarget following(
+            String name,
+            int entityId,
+            String bone,
+            String mount,
+            @Nullable UUID object,
+            boolean follow,
+            OffsetDirection direction,
+            Vector3f offset,
+            float rotationOffset) {
         if (entityId <= 0) {
             throw new IllegalArgumentException("warp target '" + name + "' needs an entity to follow");
         }
         return new WarpTarget(
-                name, 0d, 0d, 0d, 0f, follow, entityId, bone, direction, offset, rotationOffset, false, false, null);
+                name,
+                0d,
+                0d,
+                0d,
+                0f,
+                follow,
+                entityId,
+                bone,
+                mount,
+                object,
+                direction,
+                offset,
+                rotationOffset,
+                false,
+                false,
+                null);
     }
 
     // ---- changing one ----
@@ -136,6 +195,8 @@ public record WarpTarget(
                 follow,
                 entityId,
                 bone,
+                mount,
+                object,
                 offsetDirection,
                 locationOffset,
                 rotationOffset,
@@ -155,6 +216,8 @@ public record WarpTarget(
                 follow,
                 entityId,
                 bone,
+                mount,
+                object,
                 offsetDirection,
                 locationOffset,
                 rotationOffset,
@@ -176,6 +239,8 @@ public record WarpTarget(
                 follow,
                 entityId,
                 bone,
+                mount,
+                object,
                 offsetDirection,
                 locationOffset,
                 rotationOffset,
@@ -269,6 +334,8 @@ public record WarpTarget(
                 follow,
                 entityId,
                 bone,
+                mount,
+                object,
                 offsetDirection,
                 locationOffset,
                 rotationOffset,
@@ -297,6 +364,8 @@ public record WarpTarget(
         out.bool(follow);
         out.varInt(entityId);
         out.utf(bone);
+        out.utf(mount);
+        out.utf(object == null ? "" : object.toString());
         out.i8(offsetDirection.ordinal());
         out.f32(locationOffset.x);
         out.f32(locationOffset.y);
@@ -319,6 +388,8 @@ public record WarpTarget(
         boolean follow = in.bool();
         int entityId = in.varInt();
         String bone = in.utf();
+        String mount = in.utf();
+        UUID object = uuidOrNull(in.utf());
         OffsetDirection direction = OffsetDirection.byOrdinal(in.i8());
         Vector3f offset = new Vector3f(in.f32(), in.f32(), in.f32());
         float rotationOffset = in.f32();
@@ -334,12 +405,23 @@ public record WarpTarget(
                 follow,
                 Math.max(0, entityId),
                 bone,
+                mount,
+                object,
                 direction,
                 offset,
                 rotationOffset,
                 warpingPaused,
                 rootMotionPaused,
                 cache);
+    }
+
+    @Nullable
+    private static UUID uuidOrNull(String text) {
+        try {
+            return text.isEmpty() ? null : UUID.fromString(text);
+        } catch (IllegalArgumentException notAnId) {
+            return null;
+        }
     }
 
     @Override
@@ -355,6 +437,8 @@ public record WarpTarget(
                 && follow == other.follow
                 && entityId == other.entityId
                 && bone.equals(other.bone)
+                && mount.equals(other.mount)
+                && Objects.equals(object, other.object)
                 && offsetDirection == other.offsetDirection
                 && locationOffset.equals(other.locationOffset)
                 && rotationOffset == other.rotationOffset
@@ -374,6 +458,8 @@ public record WarpTarget(
                 follow,
                 entityId,
                 bone,
+                mount,
+                object,
                 offsetDirection,
                 locationOffset,
                 rotationOffset,
@@ -391,6 +477,9 @@ public record WarpTarget(
                 .append(String.format(Locale.ROOT, "(%.2f, %.2f, %.2f) yaw %.1f", x, y, z, yaw));
         if (entityId > 0) {
             text.append(follow ? " following " : " from ").append('#').append(entityId);
+            if (object != null) {
+                text.append(" object ").append(mount).append(':').append(object);
+            }
             if (!bone.isEmpty()) {
                 text.append('/').append(bone);
             }

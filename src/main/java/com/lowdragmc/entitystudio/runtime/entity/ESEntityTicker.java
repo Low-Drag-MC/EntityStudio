@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapLedger;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
@@ -128,6 +129,8 @@ public final class ESEntityTicker {
         // per level, not per entity: a mob carrying a poison is rare, and the per-entity path must stay free for
         // entities carrying nothing
         PlainBodyEffects.tick(event.getLevel());
+        // after the entities, whose trees made and dropped bodies: the ones made since are told whom to let through
+        MoveIgnores.tick(event.getLevel());
         // the prefabs standing in the level by themselves (a target actor, its reticle), on either side
         ESLevelRuntime.tickPlaced(event.getLevel());
         // a server's sequences, on by a tick (doc 69): a client's go by its frames

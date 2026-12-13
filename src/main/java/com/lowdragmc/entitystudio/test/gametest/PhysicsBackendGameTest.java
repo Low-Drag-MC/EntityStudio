@@ -526,6 +526,55 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
+     * The bodies of an entity it ignores when moving pass through its capsule as its own do (doc 80 §11.20): a box of
+     * that entity's inside it stays, another is pushed out; taken back, the first is pushed out too.
+     */
+    @GameTest(template = "empty", batch = "es_physics_move_ignore", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void theBodiesOfWhatItIgnoresWhenMovingPassThroughIt(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 7);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 3.5);
+        CharacterMovementComponent mover = walker.movement();
+        Entity car = helper.spawn(EntityType.ARMOR_STAND, new Vec3(0.5, 2, 6.5));
+        Body[] boxes = new Body[2];
+        Vector3d[] from = new Vector3d[2];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenExecute(() -> {
+                    for (int i = 0; i < 2; i++) {
+                        // inside its capsule, floating, apart from each other; both the car's
+                        boxes[i] = physics(helper)
+                                .createBody(new BodyDef()
+                                        .type(BodyType.DYNAMIC)
+                                        .gravityScale(0)
+                                        .position(walker.getX(), walker.getY() + 1.5 - 0.5 * i, walker.getZ()));
+                        ShapeDef shape = new ShapeDef().density(5f);
+                        shape.enableCustomFiltering = true;
+                        boxes[i].createShape(shape, Geometry.Box.of(0.1f, 0.1f, 0.1f));
+                        from[i] = boxes[i].position(new Vector3d());
+                    }
+                    LevelBodies.setIgnoredEntity(boxes[0], car);
+                    com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).ignoreWhenMoving(car, true);
+                })
+                .thenExecuteAfter(5, () -> {
+                    double ignored = boxes[0].position(new Vector3d()).distance(from[0]);
+                    double other = boxes[1].position(new Vector3d()).distance(from[1]);
+                    helper.assertTrue(ignored < 0.01, "the car's stays where it is, in it: moved " + ignored);
+                    helper.assertTrue(other > 0.05, "a box of nobody's is pushed out: moved " + other);
+                    com.lowdragmc.entitystudio.runtime.collision.Body.of(walker).ignoreWhenMoving(car, false);
+                })
+                .thenExecuteAfter(5, () -> {
+                    double moved = boxes[0].position(new Vector3d()).distance(from[0]);
+                    helper.assertTrue(moved > 0.05, "taken back, the car's is pushed out too: moved " + moved);
+                    for (Body box : boxes) {
+                        box.destroy();
+                    }
+                    car.discard();
+                    finish(helper, walker, 7, 7);
+                });
+    }
+
+    /**
      * Its physics collision off, its capsule meets nothing — a body shape's switch, off as a game turns its
      * character's capsule off for the ragdoll: a box inside it stays there, and it
      * stands on the deck it stood on, found by the ground query as ChaosMover's is; on again, the box is pushed out.
@@ -857,6 +906,7 @@ public final class PhysicsBackendGameTest {
                                             0,
                                             EntityShapes.tagOf(walker),
                                             0,
+                                            new long[0],
                                             List.of(),
                                             state,
                                             null,

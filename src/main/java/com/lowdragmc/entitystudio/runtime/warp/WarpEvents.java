@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -29,8 +30,8 @@ import org.joml.Vector3f;
  * What a mover's motion warping asks of user code, as events: a window's begin, update and end
  * ({@link MotionWarping.Listener}, Unreal's {@code OnWarpBegin/Update/End} on {@code UAnimNotifyState_MotionWarping}),
  * a script root motion window's rewrite ({@link RootMotionProcessor}, {@code BP_ProcessRootMotion}) and a script
- * switch-off condition's answer ({@link ConditionEvaluator}, {@code BP_Check}). One per mover; a script on any mount of
- * the entity hears every mover's.
+ * switch-off condition's answer ({@link ConditionEvaluator}, {@code BP_Check}). One per mover, and one per animation
+ * blueprint for a body no mover drives; a script on any mount of the entity hears them all.
  *
  * <p>{@link #muted}: a replay re-runs ticks the scripts already heard about, and hearing "warp began" a second
  * time for the same window would be a lie. The mover mutes this for the length of a replay, as no notify fires
@@ -236,7 +237,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
 
     // ---- as a script hears them (ESEvent) ----
 
-    /** Every mover on the entity the script's tree rides — whichever of them is warping. */
+    /** Whatever warps the entity the script's tree rides: its movers, and its blueprints' montages. */
     private static final ESEvent.Locator<WarpEvents> ENTITY_MOVERS = new ESEvent.Locator<>() {
         @Override
         public void locate(ESObject listener, String objectName, List<WarpEvents> into) {
@@ -247,6 +248,11 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             }
             for (MovementComponent mover : ESEntityRuntime.findAll(host, MovementComponent.class, new ArrayList<>(1))) {
                 into.add(mover.warpEvents());
+            }
+            // listed whether or not a montage has played yet: playing one changes nothing that would locate again
+            for (AnimationBlueprintComponent blueprint :
+                    ESEntityRuntime.findAll(host, AnimationBlueprintComponent.class, new ArrayList<>(1))) {
+                into.add(blueprint.rootMotionWarpEvents());
             }
         }
 

@@ -1,7 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.camera;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
+import net.minecraft.util.Mth;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * A view part of the way between two others: what is seen while one shot blends to the next, or to and from the
@@ -51,12 +56,19 @@ public final class ViewBlend {
         return blended;
     }
 
+    /** {@link #blend(boolean, float, float, Quaternionfc)} for views with no body's frame. */
+    public ViewBlend blend(boolean hasFrom, float weight, float windowAspect) {
+        return blend(hasFrom, weight, windowAspect, null);
+    }
+
     /**
      * @param hasFrom      whether {@link #from} was filled; without it the view is {@link #to}
      * @param weight       0..1 towards {@link #to}
      * @param windowAspect width over height
+     * @param frame        the body's frame both ends are turned by ({@link CameraViewer#frame}), if any: their angles
+     *                     are read against it
      */
-    public ViewBlend blend(boolean hasFrom, float weight, float windowAspect) {
+    public ViewBlend blend(boolean hasFrom, float weight, float windowAspect, @Nullable Quaternionfc frame) {
         this.blended = hasFrom && weight < 1f;
         this.weight = blended ? Math.max(0f, weight) : 1f;
         toHeight = CameraView.pictureHeight(to.aspect, windowAspect);
@@ -72,7 +84,7 @@ public final class ViewBlend {
         }
         float w = this.weight;
         from.position.lerp(to.position, w, position);
-        from.rotation.slerp(to.rotation, w, rotation);
+        blendFacing(w, frame);
         fromHeight = CameraView.pictureHeight(from.aspect, windowAspect);
         pictureWidth = lerp(w, CameraView.pictureWidth(from.aspect, windowAspect), toWidth);
         pictureHeight = lerp(w, fromHeight, toHeight);
@@ -95,6 +107,48 @@ public final class ViewBlend {
     }
 
     private float blur = 1f;
+
+    private final Quaternionf unframed = new Quaternionf();
+    private final Vector3f fromAngles = new Vector3f();
+    private final Vector3f toAngles = new Vector3f();
+
+    /**
+     * Yaw, pitch and roll each the short way round: a turn and a tilt at once stay a turn and a tilt, where blending
+     * the facing as one rotation rolls the view on the way.
+     *
+     * @implNote Unreal's {@code BlendViewInfo}: {@code Rotation + OtherWeight * (Other - Rotation).GetNormalized()}.
+     */
+    private void blendFacing(float w, @Nullable Quaternionfc frame) {
+        anglesOf(from.rotation, frame, fromAngles);
+        anglesOf(to.rotation, frame, toAngles);
+        CameraView.lensRotation(
+                Mth.rotLerp(w, fromAngles.x, toAngles.x),
+                Mth.rotLerp(w, fromAngles.y, toAngles.y),
+                Mth.rotLerp(w, fromAngles.z, toAngles.z),
+                rotation);
+        if (frame != null) {
+            rotation.premul(frame);
+        }
+    }
+
+    /**
+     * {@link CameraView#lensAngles(Quaternionfc, Quaternionfc, Vector3f)}, with a view looking straight up or down
+     * turned by its yaw alone. There yaw and roll are one turn, which {@code yawPitchRollOf} may put in the roll, and a
+     * roll blended towards the other end's would tilt the horizon of a view that only tips up.
+     */
+    private void anglesOf(Quaternionfc lens, @Nullable Quaternionfc frame, Vector3f dest) {
+        if (frame == null) {
+            unframed.set(lens);
+        } else {
+            unframed.set(frame).conjugate().mul(lens);
+        }
+        Orientation.yawPitchRollOf(unframed.rotateY((float) -Math.PI), dest);
+        if (Math.abs(dest.y) > 89.9f) {
+            // at pitch ±90, toQuaternion(yaw, ±90, roll) is toQuaternion(yaw ± roll, ±90, 0)
+            dest.x = Mth.wrapDegrees(dest.x + (dest.y > 0f ? dest.z : -dest.z));
+            dest.z = 0f;
+        }
+    }
 
     /** How much of the lens's blur shows, 0..1: less than all while blending with a view that has none. */
     public float blur() {

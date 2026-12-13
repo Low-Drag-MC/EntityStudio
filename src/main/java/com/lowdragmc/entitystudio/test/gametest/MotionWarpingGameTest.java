@@ -186,9 +186,10 @@ public class MotionWarpingGameTest {
      * Unreal's {@code OnWarpBegin/Update/End} on the notify.
      *
      * <p>Begin and end filter on the target's name, so a window aimed at something else is not heard;
-     * update takes every window, so the empty filter is exercised too.
+     * update takes every window, so the empty filter is exercised too. {@code VanillaRootMotionGameTest} hears a body
+     * with no mover through it.
      */
-    private static CompoundTag warpEventScript() {
+    static CompoundTag warpEventScript() {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addEvent(model, WarpEvents.ON_WARP_BEGIN, new Vector2f(0, 0));

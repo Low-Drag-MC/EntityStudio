@@ -154,6 +154,36 @@ public abstract class EntityMixin implements IESEntity {
         entitystudio$bodyFrame = frame;
     }
 
+    /** See {@link IESEntity#esRootMotionYaw}: NaN for every body no animation is turning. */
+    @Unique
+    private float entitystudio$rootMotionYaw = Float.NaN;
+
+    @Override
+    public float esRootMotionYaw() {
+        return entitystudio$rootMotionYaw;
+    }
+
+    @Override
+    public void esSetRootMotionYaw(float yaw) {
+        entitystudio$rootMotionYaw = yaw;
+    }
+
+    /** See {@link IESEntity#esLayeredMoves}. */
+    @Unique
+    @Nullable
+    private VanillaLayeredMoves entitystudio$layeredMoves;
+
+    @Override
+    @Nullable
+    public VanillaLayeredMoves esLayeredMoves() {
+        return entitystudio$layeredMoves;
+    }
+
+    @Override
+    public void esSetLayeredMoves(@Nullable VanillaLayeredMoves moves) {
+        entitystudio$layeredMoves = moves;
+    }
+
     /**
      * The body's up as the simulation has it when that is not the world's, else null — the question
      * every hook below asks first, and answers with a field read for every entity nothing turned.

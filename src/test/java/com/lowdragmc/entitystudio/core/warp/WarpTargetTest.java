@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.warp;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -9,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import java.util.UUID;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -123,5 +125,40 @@ class WarpTargetTest {
         bytes = new ESStateBytes();
         fixed.write(bytes);
         assertEquals(fixed, WarpTarget.read(ESStateBytes.reading(bytes.toByteArray())));
+    }
+
+    @Test
+    void anObjectFollowedIsPartOfTheTargetAndGoesOverTheWire() {
+        UUID seat = UUID.fromString("0b6f1f3e-6b8e-4b7a-9a43-2f0b3c1d5e77");
+        WarpTarget target = seat("left", seat);
+        assertEquals(seat, target.object());
+        assertEquals("left", target.mount());
+        assertNotEquals(target, seat("", null), "the object tells two targets on one entity apart");
+        assertNotEquals(target, seat("right", seat), "and so does the mount: one prefab on two has the same uuids");
+        assertTrue(target.toString().contains("left:" + seat));
+        ESStateBytes bytes = new ESStateBytes();
+        target.write(bytes);
+        WarpTarget back = WarpTarget.read(ESStateBytes.reading(bytes.toByteArray()));
+        assertEquals(target, back);
+        assertEquals(target.hashCode(), back.hashCode());
+        assertEquals(seat, back.object());
+        assertEquals("left", back.mount());
+        ESStateBytes none = new ESStateBytes();
+        seat("", null).write(none);
+        assertNull(WarpTarget.read(ESStateBytes.reading(none.toByteArray())).object());
+    }
+
+    private static WarpTarget seat(String mount, UUID object) {
+        return WarpTarget.following(
+                        "seat",
+                        42,
+                        "",
+                        mount,
+                        object,
+                        true,
+                        OffsetDirection.TARGET_FORWARD,
+                        new Vector3f(0f, -0.5f, 0f),
+                        0f)
+                .resolvedFrom(3f, 1f, 2f, 90f, 0f, 0f, 0f);
     }
 }

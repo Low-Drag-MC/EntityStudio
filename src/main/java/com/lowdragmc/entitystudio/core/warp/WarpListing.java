@@ -38,6 +38,9 @@ public final class WarpListing {
         }
         StringBuilder text =
                 new StringBuilder(target.name()).append(" following #").append(target.entityId());
+        if (target.object() != null) {
+            text.append(" object ").append(target.mount()).append(':').append(target.object());
+        }
         if (!target.bone().isEmpty()) {
             text.append('/').append(target.bone());
         }

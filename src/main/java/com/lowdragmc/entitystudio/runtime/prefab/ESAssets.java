@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
@@ -258,6 +261,26 @@ public final class ESAssets {
     public static ESAssets deriving() {
         return DERIVING.get();
     }
+
+    /**
+     * This library as a montage's root motion reads it ({@code MontageRootMotionMove}): one object per library, so a
+     * move bound to it is not bound again every tick.
+     */
+    public MontageAssets montages() {
+        return montages;
+    }
+
+    private final MontageAssets montages = new MontageAssets() {
+        @Override
+        public Montage montage(String ref) {
+            return get(ESAssetKinds.MONTAGE, ref);
+        }
+
+        @Override
+        public Clip clip(String name) {
+            return get(ESAssetKinds.CLIP, name);
+        }
+    };
 
     /**
      * The asset, or null when this side has none. A derived kind nobody hands over directly is derived

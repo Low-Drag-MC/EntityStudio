@@ -270,6 +270,16 @@ public final class MontageRootMotionMove extends LayeredMove {
         warping.reset();
     }
 
+    /**
+     * Taken up by another montage's travel — this play re-anchored at a new section or rate, or the next montage — the
+     * body is carried on, not stopped for the tick between: {@link #finish} is for the end of the travel. Unreal's move
+     * leaves nothing behind either way (its default, {@code MaintainLastRootMotionVelocity}).
+     */
+    @Override
+    public boolean handsOverTo(LayeredMove next) {
+        return next instanceof MontageRootMotionMove;
+    }
+
     /** The warping this move runs: its windows, its open ones, and where a listener is set. */
     public MotionWarping warping() {
         return warping;

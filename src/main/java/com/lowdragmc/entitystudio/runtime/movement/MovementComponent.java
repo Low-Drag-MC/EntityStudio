@@ -1,8 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageAssets;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.*;
@@ -114,7 +112,8 @@ import org.joml.Vector3fc;
  * body.
  */
 @ScriptClass(category = "es_movement")
-public abstract class MovementComponent extends ESComponent implements MovementView, MoveIntent.MoveTarget {
+public abstract class MovementComponent extends ESComponent
+        implements MovementView, MoveIntent.MoveTarget, LayeredMoveQueue {
 
     /** Where a mode's authored numbers live inside {@code _additional}. */
     public static final String MODES_KEY = "modes";
@@ -1321,6 +1320,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @return false when the group was full and the move was refused — see {@code LayeredMoveGroup.MAX_MOVES} — or
      *         on a client outside the simulation
      */
+    @Override
     public boolean queueLayeredMove(LayeredMove move) {
         return !refusedOutsideTheSimulation("queueLayeredMove") && addLayeredMove(move);
     }
@@ -1337,6 +1337,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Ends every layered move of a kind. The server's call, as queueing one is: a client refuses one between its ticks
      * ({@link #queueLayeredMove}), as it does each cancel below.
      */
+    @Override
     public boolean cancelLayeredMoves(LayeredMoveType<?> type) {
         if (refusedOutsideTheSimulation("cancelLayeredMoves")) {
             return false;
@@ -1352,6 +1353,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Ends one layered move, if that exact move is still running — see
      * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup#cancel(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove)}.
      */
+    @Override
     public boolean cancelLayeredMove(@Nullable LayeredMove move) {
         if (refusedOutsideTheSimulation("cancelLayeredMove")) {
             return false;
@@ -5545,40 +5547,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     private transient int blueprintEpoch = -1;
 
-    // the tree's library, in the shape a montage root-motion move reads; rebuilt only when the tree's library changes
-    @Nullable
-    private transient MontageAssets montageAssets;
-
-    @Nullable
-    private transient ESAssets montageAssetsOf;
-
     @Nullable
     private MontageAssets montageAssets() {
         var tree = owner() == null ? null : owner().tree();
         ESAssets library = tree == null ? null : tree.assets();
-        if (library == null) {
-            return null;
-        }
-        if (library != montageAssetsOf) {
-            montageAssetsOf = library;
-            montageAssets = new MontageAssets() {
-                @Override
-                public Montage montage(String ref) {
-                    return library.get(ESAssetKinds.MONTAGE, ref);
-                }
-
-                @Override
-                public Clip clip(String name) {
-                    return library.get(ESAssetKinds.CLIP, name);
-                }
-            };
-        }
-        return montageAssets;
+        return library == null ? null : library.montages();
     }
 
     /**
-     * Where an authored layered move finds its graph: this tree's library, adapted. Cached on the library's identity
-     * like {@link #montageAssets()}, not rebuilt per tick.
+     * Where an authored layered move finds its graph: this tree's library, adapted. Cached on the library's identity,
+     * not rebuilt per tick.
      */
     @Nullable
     private MoveGraphAssets moveGraphAssets() {

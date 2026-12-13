@@ -221,9 +221,10 @@ public final class MontageGameTest {
     }
 
     /**
-     * In a level a body travels by root motion only through its mover. Without one the travel is consumed and dropped,
-     * and the montage plays on the spot: moving the owner instead carried the mesh off its entity for as long as the
-     * montage ran (a rider's, sliding out of the seat it was put in).
+     * In a level root motion never moves the drawn prefab: moving the owner carried the mesh off its entity for as long
+     * as the montage ran (a rider's, sliding out of the seat it was put in). The entity is what travels — through its
+     * mover, or vanilla's move when it has none ({@code VanillaRootMotionGameTest}), which reads the montage by its
+     * reference. Played by object, as here, nothing could read it, and the body stays where it was.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

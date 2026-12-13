@@ -192,10 +192,7 @@ public class MovementMixer {
         // animation came out of may answer for itself (RootMotionTurn): a finisher locked where the character lets the
         // camera steer every other attack.
         if (moveToMix.hasAngularVelocity) {
-            CharacterMovementSettings character = settings.characterMovement();
-            boolean compose = mix == MoveMixMode.ADDITIVE_VELOCITY
-                    || (moveToMix.angularIsRootMotion && moveToMix.rootMotionTurn.allowsModeTurn(character));
-            if (compose) {
+            if (composesTurn(moveToMix, settings)) {
                 cumulative.angularYaw += moveToMix.angularYaw;
                 cumulative.angularPitch += moveToMix.angularPitch;
                 cumulative.angularRoll += moveToMix.angularRoll;
@@ -216,6 +213,17 @@ public class MovementMixer {
         // PreferredMode in its two whole-proposal overrides, where nothing reads it afterwards (a mode's own request
         // there is another field, NextModeName). Here the two share one field, so carried, it became the mode's
         // request at the end of every slice while the move ran, and a jump that landed was pulled back into the air.
+    }
+
+    /**
+     * Whether the layers' turn goes on top of the mode's rather than in its place ({@link #mixProposedMoves}). Asked
+     * also where the mode's turn is not in the proposal: a body vanilla moves turns by vanilla's own rules, which a turn
+     * in their place holds back ({@code VanillaLayeredMoves}).
+     */
+    public boolean composesTurn(ProposedMove moveToMix, SharedSettings settings) {
+        return moveToMix.mixMode == MoveMixMode.ADDITIVE_VELOCITY
+                || (moveToMix.angularIsRootMotion
+                        && moveToMix.rootMotionTurn.allowsModeTurn(settings.characterMovement()));
     }
 
     /** Clears the round — Unreal's {@code ResetMixerState}, before the layered moves are mixed. */

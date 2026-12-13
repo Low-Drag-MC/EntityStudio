@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.warp.SwitchOffConditions;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import java.util.List;
@@ -159,6 +160,45 @@ public class MotionWarpingComponent extends ESComponent {
         }
         return addOrUpdateWarpTarget(
                 WarpTarget.following(name, entity.getId(), bone, follow, direction, offset, rotationOffset));
+    }
+
+    /**
+     * Puts a warp target of this name on the body at an object of an entity's prefab — a seat, a door, a marker put in
+     * the prefab for it. Its place and facing are read, so a body warped to it ends up standing there facing the way
+     * it faces. Replaces one already there.
+     *
+     * @param name           the warp target's name, as a warp notify names it
+     * @param object         the object, on a prefab an entity wears or is
+     * @param follow         whether to keep re-reading it while the warp runs; off reads it once, at the next solve
+     * @param direction      how the offset is read: the object's own facing, the line from the object to the body, or
+     *                       the world's axes
+     * @param offset         {@code x} forward, {@code y} up, {@code z} right, per the direction
+     * @param rotationOffset degrees added to the facing
+     * @return false when refused: an empty name, an object on no entity, or the body carries as many targets as it can
+     * @implNote Unreal's {@code AddOrUpdateWarpTargetFromComponent} given a scene component of another actor.
+     */
+    @ScriptCallable(name = "addOrUpdateWarpTargetFromObject")
+    public boolean addOrUpdateWarpTargetFromObject(
+            String name,
+            @Nullable ESObject object,
+            boolean follow,
+            OffsetDirection direction,
+            Vector3f offset,
+            float rotationOffset) {
+        if (!named(name)) {
+            return false;
+        }
+        var tree = object == null ? null : object.tree();
+        Entity host = tree == null ? null : tree.host();
+        if (host == null) {
+            ESRpc.warnOnce(
+                    "warp-target-no-object:" + name,
+                    "a warp target '{}' was made from no object, or one on no entity; it was not added",
+                    name);
+            return false;
+        }
+        return addOrUpdateWarpTarget(WarpTarget.following(
+                name, host.getId(), "", object.mountId(), object.uuid(), follow, direction, offset, rotationOffset));
     }
 
     /**
@@ -308,7 +348,12 @@ public class MotionWarpingComponent extends ESComponent {
             if (target.entityId() <= 0 || (!target.follow() && target.isResolved())) {
                 continue;
             }
-            if (locator.locate(target.entityId(), target.bone(), scratch)) {
+            boolean located = locator.locate(target.entityId(), target.bone(), target.mount(), target.object(), scratch)
+                    // an object not found keeps the target where it was last read; one never read takes the bone's
+                    || target.object() != null
+                            && !target.isResolved()
+                            && locator.locate(target.entityId(), target.bone(), scratch);
+            if (located) {
                 WarpTarget resolved = target.resolvedFrom(
                         scratch[0], scratch[1], scratch[2], (float) scratch[3], owner.x, owner.y, owner.z);
                 if (!resolved.equals(target)) {

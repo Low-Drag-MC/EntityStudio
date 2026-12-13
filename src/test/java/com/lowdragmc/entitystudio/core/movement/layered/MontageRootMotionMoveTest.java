@@ -850,6 +850,35 @@ class MontageRootMotionMoveTest {
         assertEquals(2f, out.velocity.y, EPS, "at the clip's own rate");
     }
 
+    /**
+     * A montage's travel taken up by the next (a re-anchor, a chained montage) carries the body on: the stop it leaves
+     * at the end of its travel is not applied on the tick between. Ended with anything else queued, it still stops.
+     */
+    @Test
+    void travelTakenUpByTheNextMontageLeavesNoStop() {
+        Clip lunge = lunge("lunge", 4f, true);
+        Montage asset = montage(lunge);
+        env.assets = library(asset, lunge);
+        for (boolean montageNext : new boolean[] {true, false}) {
+            LayeredMoveGroup group = new LayeredMoveGroup();
+            MontageRootMotionMove first = MontageRootMotionMove.of("lib:m", 0f, 1f, asset, 1f);
+            group.add(first);
+            generate(group, 0.05f);
+            assertTrue(group.cancel(first));
+            group.add(
+                    montageNext
+                            ? MontageRootMotionMove.of("lib:m", 0.5f, 1f, asset, 1f)
+                            : LinearVelocityMove.push(new Vector3f(), 1f, MoveMixMode.ADDITIVE_VELOCITY));
+
+            generate(group, 0.05f);
+            boolean left = group.applyFinishVelocity(out, 0.05f);
+
+            assertEquals(!montageNext, left, "montage next = " + montageNext);
+            // the model's +x points along −x (see theClipsTravelBecomesAVelocityTurnedIntoTheBodysFacing)
+            assertEquals(montageNext ? -4f : 0f, out.velocity.x, EPS, "montage next = " + montageNext);
+        }
+    }
+
     /** A 1 s climb in a montage that blends itself out over a quarter of a second at its end. */
     private static Montage blendingOutAfter(Clip clip, List<MontageSection> sections) {
         return new Montage(

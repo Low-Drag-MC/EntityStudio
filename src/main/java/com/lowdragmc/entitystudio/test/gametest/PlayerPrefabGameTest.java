@@ -48,11 +48,14 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
@@ -1152,6 +1155,48 @@ public final class PlayerPrefabGameTest {
             player.setOnGround(true);
             ticks(player, instance, 1);
             assertEq(helper, "on the ground, it stands rather than lands", STAND, lastBase(instance));
+        });
+        helper.succeed();
+    }
+
+    /**
+     * A body with no gravity, off the ground (carried up and down by a montage's root motion), is not in the air: it
+     * walks rather than falls, and with its gravity back on the ground it stands rather than lands.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void withNoGravityTheBodyNeitherFallsNorLands(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setNoGravity(true);
+            player.setOnGround(false);
+            move(player, instance, 0.1, 0.0);
+            ticks(player, instance, 20);
+            assertTrue(
+                    helper,
+                    "a second off the ground, it is not in the air",
+                    lastBase(instance) != JUMP_AIR && lastBase(instance) != JUMP_START);
+            player.setNoGravity(false);
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "gravity back, on the ground, it stands rather than lands", STAND, lastBase(instance));
+
+            // a gravity of 0 is no gravity too: what a modifier gives for a while (a way into a seat, say)
+            AttributeModifier off = new AttributeModifier(
+                    ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test_no_gravity"),
+                    -1.0,
+                    AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+            player.getAttribute(Attributes.GRAVITY).addTransientModifier(off);
+            player.setOnGround(false);
+            move(player, instance, 0.1, 0.0);
+            ticks(player, instance, 20);
+            assertTrue(
+                    helper,
+                    "with a gravity of 0, a second off the ground, it is not in the air",
+                    lastBase(instance) != JUMP_AIR && lastBase(instance) != JUMP_START);
+            player.getAttribute(Attributes.GRAVITY).removeModifier(off.id());
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "and back, it stands", STAND, lastBase(instance));
         });
         helper.succeed();
     }

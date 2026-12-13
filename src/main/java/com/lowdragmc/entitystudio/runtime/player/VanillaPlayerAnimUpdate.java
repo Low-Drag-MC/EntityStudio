@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothConfig;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
@@ -529,7 +530,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * a bow, hurt, hovering) is stale and would play a landing, a release or a flight it never made.
      */
     private void forgetTheGap(LivingEntity body) {
-        wasGrounded = body.onGround();
+        wasGrounded = grounded(body);
         airTime = 0f;
         jumpTimer = 0f;
         landTimer = 0f;
@@ -637,10 +638,24 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         return seenFlying;
     }
 
+    /**
+     * Whether the body is not in the air, as far as its animation goes: on the ground, or with no gravity
+     * ({@link LivingEntity#getGravity}: the flag, or a gravity attribute of 0) — nothing pulls it down, so what takes it
+     * up and down is its own (a montage's root motion takes its height then, {@code VanillaLayeredMoves}), and it neither
+     * falls nor lands, however far off the ground it is.
+     *
+     * @implNote Unreal's Flying, which an animation blueprint does not read as falling ({@code IsFalling} is the
+     *     Falling mode only): a climb authored with its height in the root is played in Flying, and ends without a
+     *     landing.
+     */
+    private static boolean grounded(LivingEntity body) {
+        return body.onGround() || body.getGravity() == 0.0;
+    }
+
     private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal) {
         // in every state, so the one after a landing, a ladder, a boat or water knows whether the body is still
         stillTime = horizontal >= STILL_SPEED ? 0f : stillTime + dt;
-        boolean grounded = body.onGround();
+        boolean grounded = grounded(body);
         if (grounded) {
             if (!wasGrounded && airTime > LAND_AFTER && horizontal < 3f && !body.isCrouching()) {
                 landTimer = LAND_TIME;
@@ -757,13 +772,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * drags the body round with the view, the feet stay and the body steps round ({@link #onTheSpot}).
      *
      * <p>Only where vanilla's angle comes from that turn: a player's, on its feet or in the air. A mob's body has its
-     * own rules ({@code BodyRotationControl}); a vehicle, a bed, a death or a driving mover sets it otherwise. Anything
-     * else that sets it (a command, a mod) is noticed when the angle is not what the turn would have made it, and
-     * taken as it is.
+     * own rules ({@code BodyRotationControl}); a vehicle, a bed, a death, a driving mover or a montage's root motion
+     * sets it otherwise. Anything else that sets it (a command, a mod) is noticed when the angle is not what the turn
+     * would have made it, and taken as it is.
      */
     private float facing(AnimGraphInstance instance, LivingEntity body, BaseState state, float dt, float pt) {
         boolean ours = body instanceof Player
                 && DrivenEntities.drivingMover(body) == null
+                && Float.isNaN(IESEntity.of(body).esRootMotionYaw())
                 && switch (state) {
                     case RIDE, ROW, SLEEP, DEATH, DEATH_FORWARD -> false;
                     default -> true;

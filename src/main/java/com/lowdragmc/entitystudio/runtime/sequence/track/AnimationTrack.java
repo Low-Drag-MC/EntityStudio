@@ -727,6 +727,8 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                             false,
                             0,
                             "",
+                            "",
+                            null,
                             warp.direction(),
                             warp.offset(),
                             warp.rotation(),

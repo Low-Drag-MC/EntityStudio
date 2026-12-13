@@ -409,7 +409,9 @@ public final class LayeredMoveGroup {
             // Gather, then tell it — Unreal's order for both the cancelled and the finished sweep
             // (GatherResidualVelocitySettings, then EndMove). The simulation reads the FinishVelocity, not anything
             // the hook does, so it is collected first and not from inside the hook.
-            gatherFinishVelocity(move, state, env);
+            if (!handedOver(move)) {
+                gatherFinishVelocity(move, state, env);
+            }
             move.onEnd(context);
             return true;
         });
@@ -419,6 +421,16 @@ public final class LayeredMoveGroup {
             moves.addAll(queued);
             queued.clear();
         }
+    }
+
+    /** Whether a move queued for this flush takes the body over from {@code ending} ({@link LayeredMove#handsOverTo}). */
+    private boolean handedOver(LayeredMove ending) {
+        for (int i = 0; i < queued.size(); i++) {
+            if (ending.handsOverTo(queued.get(i))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -488,9 +500,12 @@ public final class LayeredMoveGroup {
      * <p>{@code delta} is rewritten with the velocity for the reason {@code MovementMixer.mixProposedMoves} gives:
      * {@code simulate} sweeps the delta and assigns the velocity, and a body that moved by one and reported the other
      * has animation and displacement disagreeing.
+     *
+     * @return whether any move that ended left something behind
      */
-    public void applyFinishVelocity(ProposedMove out, float dt) {
-        if (applyResidual || residualClamp >= 0f) {
+    public boolean applyFinishVelocity(ProposedMove out, float dt) {
+        boolean applies = applyResidual || residualClamp >= 0f;
+        if (applies) {
             if (applyResidual) {
                 float keepY = residualKeepsVertical ? out.velocity.y : residual.y;
                 out.velocity.set(residual.x, keepY, residual.z);
@@ -504,6 +519,7 @@ public final class LayeredMoveGroup {
             out.delta.set(out.velocity).mul(dt);
         }
         resetResidual();
+        return applies;
     }
 
     private void resetResidual() {

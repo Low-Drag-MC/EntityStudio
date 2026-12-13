@@ -61,6 +61,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
@@ -71,6 +72,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
+import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
@@ -591,9 +593,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Hands a root-motion montage's travel to the host's mover as a layered move, and takes it back when the montage
-     * ends (doc 24 §4.4; Unreal's {@code FLayeredMove_AnimRootMotion}, which "will end itself if the animation is
-     * interrupted").
+     * Hands a root-motion montage's travel to the host's mover as a layered move, or with no mover to the body's own
+     * layered moves ({@link VanillaLayeredMoves}), and takes it back when the montage ends (doc 24 §4.4; Unreal's
+     * {@code FLayeredMove_AnimRootMotion}, which "will end itself if the animation is interrupted").
      *
      * <p>A montage blending out on its own keeps carrying the body through the blend-out tail, as it keeps extracting
      * until it terminates; one that was cut stops at the cut ({@code onMontageBlendingOut}). A new root-motion montage
@@ -613,6 +615,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         @Nullable
         private MontageRootMotionMove carriedMove;
 
+        /**
+         * Where {@link #carriedMove} was queued, and so where it is taken back from: a mover switched on or off while
+         * the montage plays is not where it went.
+         */
+        @Nullable
+        private LayeredMoveQueue carriedOn;
+
         /** Played under a prediction key: the owner predicted it, and the owner's requests carry its travel. */
         private static boolean predicted(MontageInstance instance) {
             return instance.predictionKey() != 0;
@@ -625,6 +634,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             var mover = hostMover();
             if (mover == null) {
+                // the copy vanilla moves the body on; elsewhere the montage plays where the body is put
+                VanillaLayeredMoves moves = vanillaMoves();
+                if (moves != null && movesTheBody(instance)) {
+                    queueTravel(moves, instance);
+                }
                 return;
             }
             // Only a copy that decides where this body goes. On a simulated proxy the solver never runs, and queueing
@@ -638,18 +652,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                             && body.level().isClientSide()) {
                 return;
             }
-            RootMotionMode mode = rootMotionMode();
-            if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION
-                    || mode == RootMotionMode.IGNORE_ROOT_MOTION
-                    || !applyRootMotion) {
-                return;
-            }
-            if (instance.assetRef().isEmpty()) {
-                // played by object, not by name: nothing another copy could resolve, so the move
-                // cannot exist — the montage still plays, its travel is simply not applied
-                EntityStudio.LOGGER.warn(
-                        "montage '{}' has root motion but was played without a reference; " + "a mover cannot carry it",
-                        instance.montage().name());
+            if (!movesTheBody(instance)) {
                 return;
             }
             if (predicted(instance) && mover.isSteeredByRequests()) {
@@ -662,10 +665,42 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // comes, replaces that move on the tick it names; standing down on the key alone left the watcher's
                 // proxy with no move at all.
                 carried = -1;
-                carriedMove = null;
+                letGoOfCarried(mover);
                 return;
             }
             carry(mover, instance);
+        }
+
+        /**
+         * Lets go of the move this copy queued, taken back where it went unless that is {@code here}, whose own way of
+         * replacing it (a new move, the request stream) handles it.
+         */
+        private void letGoOfCarried(LayeredMoveQueue here) {
+            if (carriedMove != null && carriedOn != null && carriedOn != here) {
+                carriedOn.cancelLayeredMove(carriedMove);
+            }
+            carriedMove = null;
+            carriedOn = null;
+        }
+
+        /** Whether the blueprint lets this play's root motion move the body at all. */
+        private boolean movesTheBody(MontageInstance instance) {
+            RootMotionMode mode = rootMotionMode();
+            if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION
+                    || mode == RootMotionMode.IGNORE_ROOT_MOTION
+                    || !applyRootMotion) {
+                return false;
+            }
+            if (instance.assetRef().isEmpty()) {
+                // played by object, not by name: nothing another copy could resolve, so the move
+                // cannot exist — the montage still plays, its travel is simply not applied
+                WarnOnce.warn(
+                        "es-montage-travel-no-ref:" + instance.montage().name(),
+                        "montage '{}' has root motion but was played without a reference; its travel is not applied",
+                        instance.montage().name());
+                return false;
+            }
+            return true;
         }
 
         /**
@@ -685,10 +720,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (instance.instanceId() != carried || instance.isInterrupted()) {
                 return;
             }
-            var mover = hostMover();
-            if (mover != null) {
-                carry(mover, instance);
-            }
+            reanchor(instance);
         }
 
         /**
@@ -704,9 +736,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (instance.instanceId() != carried || instance.isInterrupted()) {
                 return; // cut: see onMontageSectionChanged
             }
+            reanchor(instance);
+        }
+
+        private void reanchor(MontageInstance instance) {
             var mover = hostMover();
             if (mover != null) {
                 carry(mover, instance);
+            } else if (vanillaMoves() instanceof VanillaLayeredMoves moves) {
+                queueTravel(moves, instance);
             }
         }
 
@@ -724,7 +762,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 // on the tick that request names — a start and every re-anchor alike
                 carried = instance.instanceId();
                 carriedByRequest = true;
-                carriedMove = null; // not ours to end; the request stream's CANCEL does that
+                letGoOfCarried(mover); // not ours to end; the request stream's CANCEL does that
                 return;
             }
             carriedByRequest = false;
@@ -736,7 +774,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // is cosmetic, and the body's position belongs to the authority.
             if (mover.role() == MovementRole.AUTONOMOUS) {
                 carried = -1;
-                carriedMove = null;
+                letGoOfCarried(mover);
                 // Keyed by the montage, not the call site: a single key reports the first montage this happens to and
                 // swallows every other one.
                 WarnOnce.warn(
@@ -747,7 +785,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         instance.montage().name());
                 return;
             }
-            mover.cancelLayeredMoves(MontageRootMotionMove.TYPE);
+            queueTravel(mover, instance);
+        }
+
+        /** The play's travel, queued on this copy as a move of its own. */
+        private void queueTravel(LayeredMoveQueue moves, MontageInstance instance) {
+            carriedByRequest = false;
+            letGoOfCarried(moves);
+            moves.cancelLayeredMoves(MontageRootMotionMove.TYPE);
             ESObject root = owner();
             var tree = root == null ? null : root.tree();
             var move = MontageRootMotionMove.of(
@@ -757,16 +802,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     instance.montage(),
                     tree == null ? 1f : tree.modelToBlocks(),
                     instance.rootMotionMix());
-            if (mover.queueLayeredMove(move)) {
+            if (moves.queueLayeredMove(move)) {
                 carried = instance.instanceId();
                 // Remembered so this montage's end takes back exactly what it put in. A re-anchor replaces it; anything
                 // else that installs travel simply makes it not be found.
                 carriedMove = move;
+                carriedOn = moves;
             } else {
                 carried = -1;
-                carriedMove = null;
-                EntityStudio.LOGGER.warn(
-                        "montage '{}': the mover's layered move group is full, its root motion is dropped",
+                WarnOnce.warn(
+                        "es-montage-travel-full:" + instance.montage().name(),
+                        "montage '{}': the body's layered moves are full, its root motion is dropped",
                         instance.montage().name());
             }
         }
@@ -808,11 +854,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // Fading the travel over the blend instead left the body standing still under legs already walking.
             float fade = 0f;
             var mover = hostMover();
-            if (mover == null) {
-                return;
-            }
             // under its play's key: a CANCEL for the play a START this tick re-anchors is not dropped for it
             if (carriedByRequest
+                    && mover != null
                     && mover.requestMontageMove(
                             MontageMoveIntentBlock.CANCEL,
                             instance.assetRef(),
@@ -838,12 +882,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             var mover = hostMover();
             boolean byRequest = carriedByRequest;
             carriedByRequest = false;
-            if (mover == null) {
-                return;
-            }
             // Named, so an exit arriving after the next montage has started is a no-op rather than a theft — see
             // MontageMoveIntentBlock.cancel(String).
-            if (byRequest) {
+            if (byRequest && mover != null) {
                 if (mover.requestMontageMove(MontageMoveIntentBlock.CANCEL, assetRef, 0f, 1f)) {
                     // ends on both ends on the tick the request names; the montage's own end reaches
                     // the server k ticks after it happened here, and must not be what ends the move
@@ -861,8 +902,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             // owner's, and by then the owner's request stream has usually installed the next montage's travel. Ending
             // by kind took that away — carried on the owner's side, walked by the keys here, and the correction pushed
             // that walk onto the player. See aMontageEndingTakesOnlyTheTravelItAnchored.
-            mover.cancelLayeredMove(carriedMove);
+            if (carriedOn != null) {
+                carriedOn.cancelLayeredMove(carriedMove);
+            }
             carriedMove = null;
+            carriedOn = null;
         }
     }
 
@@ -880,13 +924,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Whether this tree stands in a level, on an entity or by itself. There the body is what is placed, and root
-     * motion moves it only through its mover (see {@link MontageRootMotionBridge}); without one it is consumed and
-     * dropped. Only a document — an editor preview — moves its owner by it.
+     * motion moves it only through its mover (see {@link MontageRootMotionBridge}), or with none through vanilla's
+     * travel ({@link VanillaLayeredMoves}). Only a document — an editor preview — moves its owner by it.
      *
      * @implNote Unreal: a mesh only travels by root motion through the movement component that consumes it, which
      *     drops it in a mode that cannot move ({@code CharacterMovementComponent.cpp} {@code PerformMovement}, "Consume
-     *     root motion"); with no such component the montage plays in place. Moving the owner instead carried the mesh
-     *     off its entity for as long as the montage ran.
+     *     root motion"). Moving the owner instead carried the mesh off its entity for as long as the montage ran.
      */
     private boolean standsInALevel() {
         ESObject root = owner();
@@ -2582,6 +2625,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     static final String SERVER_ATTACK_REPORTS = "server_attack_reports";
+    /** The facing a montage's root motion gives a body its own client moves — see {@link #publishRootMotionYaw}. */
+    static final String SERVER_ROOT_MOTION_YAW = "server_root_motion_yaw";
 
     private void sendAttackReports(AttackReports.Play play, String source, int notify, CompoundTag reports) {
         rpc(SERVER_ATTACK_REPORTS, play.montage(), play.key(), source, notify, reports);
@@ -2606,7 +2651,108 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                                 RpcArgTypes.NBT),
                         (self, args, call) -> self.receiveAttackReports(
                                 (String) args[0], (Integer) args[1], (String) args[2], (Integer) args[3], (CompoundTag)
-                                        args[4]));
+                                        args[4]))
+                .server(
+                        SERVER_ROOT_MOTION_YAW,
+                        RpcArgs.of(RpcArgTypes.FLOAT),
+                        (self, args, call) -> self.setReplicatedRootMotionYaw((Float) args[0]));
+    }
+
+    // ---- a body no mover drives (doc 80 §11.20) ----
+
+    /** The body's layered moves this blueprint's montages travel by, made when first needed. */
+    @Nullable
+    private transient VanillaLayeredMoves vanillaMoves;
+
+    /**
+     * The facing the body's layered moves hold it at, as every copy should hold it: published by the copy that moves
+     * the body, replicated to the others ({@code root_motion_yaw}). NaN when nothing holds it.
+     */
+    private transient float rootMotionYaw = Float.NaN;
+
+    /** The last facing this client told the server, so a body standing still costs no traffic. */
+    private transient float rootMotionYawSent = Float.NaN;
+
+    /**
+     * The warp events that root motion raises — {@code On Warp Begin} and the rest, as a mover's are. Made with the
+     * component, not with the first montage: a script finds the events it listens to when it subscribes, and would
+     * never hear ones made after.
+     */
+    private final transient WarpEvents rootMotionWarpEvents = new WarpEvents();
+
+    /** The warp events root motion on a body no mover drives raises; a mover raises its own. */
+    public WarpEvents rootMotionWarpEvents() {
+        return rootMotionWarpEvents;
+    }
+
+    /**
+     * Where this blueprint's montages queue their travel when no mover drives the body: its layered moves on the copy
+     * that moves it ({@link VanillaLayeredMoves#drives}), standing in a level; null elsewhere, where the montage plays
+     * where the body is put.
+     */
+    @Nullable
+    private VanillaLayeredMoves vanillaMoves() {
+        if (!(hostEntity() instanceof LivingEntity body) || !standsInALevel() || !VanillaLayeredMoves.drives(body)) {
+            return null;
+        }
+        if (vanillaMoves == null) {
+            vanillaMoves = new VanillaLayeredMoves(this, body);
+        }
+        return vanillaMoves;
+    }
+
+    /**
+     * The copy that moves the body publishes the facing its moves hold it at — NaN when they let go: a player's client
+     * tells its server, which replicates it to the other watchers; a server-moved body's server replicates it directly.
+     */
+    public void publishRootMotionYaw(LivingEntity body, float yaw) {
+        holdRootMotionYaw(body, yaw);
+        if (body.level().isClientSide()
+                && Float.floatToRawIntBits(yaw) != Float.floatToRawIntBits(rootMotionYawSent)
+                && (Float.isNaN(yaw) || Float.isNaN(rootMotionYawSent) || Math.abs(yaw - rootMotionYawSent) > 0.01f)) {
+            rootMotionYawSent = yaw;
+            rpc(SERVER_ROOT_MOTION_YAW, yaw);
+        }
+    }
+
+    /**
+     * A copy that does not move the body takes the facing it is told — by the owning client's call on its server (the
+     * layer has checked the caller owns the body), by replication elsewhere; the one that does keeps its own, as what
+     * comes back to it is older than what it has done since.
+     */
+    private void setReplicatedRootMotionYaw(float yaw) {
+        Entity host = hostEntity();
+        if (host instanceof LivingEntity living && VanillaLayeredMoves.drives(living)) {
+            return;
+        }
+        holdRootMotionYaw(host, yaw);
+    }
+
+    /**
+     * A copy that has come to move the body holds only the facing its own moves give it. One it was told by the copy
+     * that moved the body before — a rider who has got off, a server that handed the body to its rider — will not be
+     * told again: that copy's letting go is not its to say any more.
+     */
+    private void letGoOfAToldRootMotionYaw() {
+        if (!Float.isNaN(rootMotionYaw)
+                && hostEntity() instanceof LivingEntity body
+                && VanillaLayeredMoves.drives(body)
+                && IESEntity.of(body).esLayeredMoves() == null) {
+            publishRootMotionYaw(body, Float.NaN);
+        }
+    }
+
+    /** Holds the facing on this copy and its body; on the server a change goes to the watchers at once. */
+    private void holdRootMotionYaw(@Nullable Entity host, float yaw) {
+        boolean changed = Float.floatToRawIntBits(yaw) != Float.floatToRawIntBits(rootMotionYaw);
+        rootMotionYaw = yaw;
+        if (host != null) {
+            IESEntity.of(host).esSetRootMotionYaw(yaw);
+        }
+        var level = level();
+        if (changed && level != null && !level.isClientSide()) {
+            markStateDirty();
+        }
     }
 
     private void receiveAttackReports(String montage, int key, String source, int notify, CompoundTag reports) {
@@ -2702,8 +2848,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Consumes the root motion the graph and the montages produced this frame (doc 05 §4), and in an editor preview
      * moves the owner by it, height included. In a level it is consumed and dropped: a body there travels only through
-     * its mover ({@link #standsInALevel}). A clip's height is in its root motion only when its source lifts it
-     * ({@code ImportSettings.extractVerticalRootMotion}), and then it is gone from the pose, so a preview plays a
+     * its mover or its layered moves ({@link #standsInALevel}). A clip's height is in its root motion only when its
+     * source lifts it ({@code ImportSettings.extractVerticalRootMotion}), and then it is gone from the pose, so a preview plays a
      * rising clip rising, as Unreal's viewport does.
      *
      * <p>The displacement is authored in the character's own frame, so it is rotated by the owner's orientation before
@@ -3082,6 +3228,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the montages go first, while the graph is still there to hear their windows close —
         // Unreal's UninitializeAnimation stops every montage before the notify states
         montages.terminateAll();
+        // now, and told: a copy that was only told the facing will not be told again
+        if (!Float.isNaN(rootMotionYaw)) {
+            holdRootMotionYaw(hostEntity(), Float.NaN);
+        }
         // the same closing: a disabled component's windows will not be ticked again
         EntityAnimator current = animator;
         if (current != null) {
@@ -3693,7 +3843,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         "montages",
                         ESStateField.NET,
                         AnimationBlueprintComponent::writeMontages,
-                        AnimationBlueprintComponent::readMontages);
+                        AnimationBlueprintComponent::readMontages)
+                // the facing a montage's root motion gives a body no mover drives (doc 80 §11.20): vanilla sends no
+                // body angle, so the watchers are told it — NET only, it lasts as long as a montage
+                .f32(
+                        "root_motion_yaw",
+                        ESStateField.NET,
+                        component -> component.rootMotionYaw,
+                        AnimationBlueprintComponent::setReplicatedRootMotionYaw);
     }
 
     /** The authority's instance ids → this copy's, for the records that played them here. */
@@ -3939,6 +4096,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         playEventGraphs();
         playDueMontages();
         tickMontages(deltaSeconds);
+        letGoOfAToldRootMotionYaw();
         // How the server learns which variables replicate: elsewhere the projection is read while resolving a
         // blueprint, which the client's animator drives and a server lacks — so a server held an empty set and sent
         // nothing while every client computed a default.

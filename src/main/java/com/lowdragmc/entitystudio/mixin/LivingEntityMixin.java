@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -24,7 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Turns off vanilla's velocity integrator for a body an EntityStudio mover is driving.
+ * Turns off vanilla's velocity integrator for a body an EntityStudio mover is driving, and mixes a body's layered moves
+ * into it when none is.
  *
  * <p>{@code LivingEntity.travel} is the whole of vanilla's movement (gravity, drag, water and lava physics, elytra,
  * the walk speed attribute) and the {@code move(MoverType.SELF, …)} that applies it. Our solver produces the same
@@ -93,6 +95,29 @@ public abstract class LivingEntityMixin {
             return;
         }
         callback.cancel();
+    }
+
+    /**
+     * With no mover of ours, the body's layered moves (a montage's root motion) are mixed into vanilla's travel, on the
+     * copy that moves the body ({@link VanillaLayeredMoves#drives}). Taken at the call rather than in {@code travel}: a
+     * mob that overrides it without calling it (a ghast, a phantom, a fish in water) never reaches the head of
+     * {@code LivingEntity}'s.
+     */
+    @WrapOperation(
+            method = {"aiStep", "travelRidden"},
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+                                    "Lnet/minecraft/world/entity/LivingEntity;travel(Lnet/minecraft/world/phys/Vec3;)V"))
+    private void entitystudio$layeredMovesTravel(LivingEntity self, Vec3 travelVector, Operation<Void> original) {
+        VanillaLayeredMoves moves = IESEntity.of(self).esLayeredMoves();
+        if (moves == null || DrivenEntities.isDriven(self) || !VanillaLayeredMoves.drives(self)) {
+            original.call(self, travelVector);
+            return;
+        }
+        original.call(self, moves.beforeTravel(travelVector));
+        moves.afterTravel();
     }
 
     /**
@@ -195,13 +220,28 @@ public abstract class LivingEntityMixin {
      * {@code BodyRotationControl} is where a mob's body angle comes from), so it would take two injections, and it
      * would drop the {@code animStep} negation that makes a vanilla model's legs swing backwards when it walks
      * backwards.
+     *
+     * <p>A body no mover drives is held the same way to the facing its layered moves turn it to, on every copy: the one
+     * moving it published that facing ({@link IESEntity#esRootMotionYaw}), and {@code tickHeadTurn} would turn it
+     * toward its travel instead. Its layered moves see their tick out here too ({@link VanillaLayeredMoves#afterTick}).
      */
     @Inject(method = "tick", at = @At("TAIL"))
-    private void entitystudio$moverOwnsTheBodyAngle(CallbackInfo callback) {
+    private void entitystudio$endOfTheTick(CallbackInfo callback) {
         LivingEntity self = (LivingEntity) (Object) this;
+        IESEntity body = IESEntity.of(self);
+        // also under a mover switched on since they were queued
+        VanillaLayeredMoves moves = body.esLayeredMoves();
+        if (moves != null) {
+            moves.afterTick();
+        }
         MovementView mover = DrivenEntities.drivingMover(self);
         if (mover != null) {
             self.yBodyRot = mover.yaw();
+            return;
+        }
+        float animated = body.esRootMotionYaw();
+        if (!Float.isNaN(animated)) {
+            self.yBodyRot = animated;
         }
     }
 

@@ -33,14 +33,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *     this.setRotation(event angles)                        ours, through the event
  *     this.setPosition(eyes)                                ours: the rig's lens
  *     if (detached) {
- *         if (reverse) this.setRotation(yRot + 180, ...)    skipped when the rig has an arm: it turned round
- *         this.move(-this.getMaxZoom(distance), 0, 0)       skipped when the rig has an arm: it reached back
+ *         if (reverse) this.setRotation(yRot + 180, ...)    skipped when placed in full: an arm turned round
+ *         this.move(-this.getMaxZoom(distance), 0, 0)       skipped when placed in full: an arm reached back
  *     }
  * </pre>
  *
  * <p>Vanilla's pull-back cannot be kept under an arm: it moves along the lens, and a lens tilted on the end of an arm
  * does not look along the arm. The rig sweeps its own arm, as vanilla sweeps its own. A camera with no arm keeps both,
- * so its third person is vanilla's, the distance event and whatever listens to it included.
+ * so its third person is vanilla's, the distance event and whatever listens to it included — except while the view
+ * blends between two cameras, which places both ends in full ({@link ViewPoint#placedInFull}).
  *
  * <p>{@code @WrapOperation} rather than {@code @Redirect}: a redirect owns the call site outright and the second mod
  * to want it fails to load.
@@ -87,8 +88,8 @@ public abstract class CameraMixin {
     }
 
     /**
-     * Third person from the front: an arm of the rig's turned round already, so vanilla's turn-round is not repeated. A
-     * camera with no arm keeps it; its third person is vanilla's.
+     * Third person from the front: an arm of the rig's, or a blend placing both ends, turned round already, so vanilla's
+     * turn-round is not repeated. A camera with no arm keeps it; its third person is vanilla's.
      *
      * <p>{@code ordinal = 1}: the event's angles are ordinal 0, and the bed's {@code setRotation} is the two-argument
      * overload, which is not this one.
@@ -97,13 +98,13 @@ public abstract class CameraMixin {
             method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;setRotation(FFF)V", ordinal = 1))
     private void entitystudio$turnRound(Camera self, float yRot, float xRot, float roll, Operation<Void> original) {
-        if (!entitystudio$armPlaced(self)) {
+        if (!entitystudio$placedInFull(self)) {
             original.call(self, yRot, xRot, roll);
         }
     }
 
     /**
-     * Third person: an arm of the rig's reached back already, swept against the level.
+     * Third person: an arm of the rig's, or a blend placing both ends, reached back already, swept against the level.
      *
      * <p>{@code ordinal = 0}: ordinal 1 is the bed's {@code move(0, 0.3, 0)}, which a sleeping body keeps.
      */
@@ -111,7 +112,7 @@ public abstract class CameraMixin {
             method = "setup",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;move(FFF)V", ordinal = 0))
     private void entitystudio$pullBack(Camera self, float zoom, float dy, float dx, Operation<Void> original) {
-        if (!entitystudio$armPlaced(self)) {
+        if (!entitystudio$placedInFull(self)) {
             original.call(self, zoom, dy, dx);
         }
     }
@@ -119,13 +120,13 @@ public abstract class CameraMixin {
     /** …and nothing is swept for a pull-back that is not happening: eight raycasts a frame, saved. */
     @WrapOperation(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float entitystudio$sweep(Camera self, float maxZoom, Operation<Float> original) {
-        return entitystudio$armPlaced(self) ? 0f : original.call(self, maxZoom);
+        return entitystudio$placedInFull(self) ? 0f : original.call(self, maxZoom);
     }
 
     @Unique
-    private static boolean entitystudio$armPlaced(Camera self) {
+    private static boolean entitystudio$placedInFull(Camera self) {
         ViewPoint pose = ESCameraDriver.viewPointFor(self);
-        return pose != null && pose.armPlaced();
+        return pose != null && pose.placedInFull();
     }
 
     /** Once the camera is placed, overlays (a shake, a move on top of the game's camera) move and turn it further. */

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
+import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
 import net.minecraft.core.Direction;
@@ -323,6 +324,33 @@ public interface IESEntity {
 
     /** See {@link #esBodyFrame}. */
     default void esSetBodyFrame(@Nullable MovementView frame) {}
+
+    /**
+     * The facing a layered move's turn holds this body at, as a body yaw; NaN when nothing does — a body no mover of
+     * ours drives, turned by a montage's root motion ({@link VanillaLayeredMoves}). The copy that moves the body
+     * publishes it and every copy holds {@code yBodyRot} to it ({@code LivingEntityMixin}). Kept on the entity, as
+     * {@link #esBodyFrame} is, because it is asked for every living body every tick and is nearly always NaN.
+     *
+     * <p>A default only so that {@code StudioEntity} compiles: {@code EntityMixin} keeps the field on every entity.
+     */
+    default float esRootMotionYaw() {
+        return Float.NaN;
+    }
+
+    /** See {@link #esRootMotionYaw}. */
+    default void esSetRootMotionYaw(float yaw) {}
+
+    /**
+     * This body's layered moves on this copy while it has any, else null — asked by vanilla's {@code travel} every tick
+     * for every living body ({@code LivingEntityMixin}), so kept here rather than looked up.
+     */
+    @Nullable
+    default VanillaLayeredMoves esLayeredMoves() {
+        return null;
+    }
+
+    /** See {@link #esLayeredMoves}. */
+    default void esSetLayeredMoves(@Nullable VanillaLayeredMoves moves) {}
 
     /**
      * This body's up when something has turned it off the world's, else null. The first question for vanilla code that

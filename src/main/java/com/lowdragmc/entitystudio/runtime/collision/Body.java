@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.mixin.ServerLevelPartsAccessor;
@@ -107,6 +108,50 @@ public final class Body {
             // the next update, by which time whatever the end was meant to undo has run a tick longer
             OverlapLedger.endEverythingWith(entity);
         }
+    }
+
+    /**
+     * Lets this entity's own moves through another entity's physics bodies, or stops: the bodies that are part of it —
+     * a car's — no longer stop this entity walking, are not pushed by it, and do not push it. Each side keeps its own;
+     * an ability run on both sides calls it on both. Not saved: who to pass through is a decision of the running game.
+     * Its volumes keep their own lists. Its Rigid Body nodes pass through too.
+     *
+     * <p>Should Ignore starts ticked.
+     *
+     * @param actor        the entity to pass through, or meet again
+     * @param shouldIgnore false takes it back
+     * @implNote Unreal's {@code IgnoreActorWhenMoving} on a Pawn's capsule ({@code APawn::MoveIgnoreActorAdd} calls it
+     * on the root component), which leaves the actor out of the capsule's moves. Ours reaches the physics bodies the
+     * actor owns, its blocking volumes' included. Differences: ours goes both ways — the actor's bodies are not pushed
+     * by this entity and do not push it — where Unreal's leaves the other actor's components to be told themselves;
+     * Unreal's capsule also leaves the actor out of its own overlaps, where this body's overlaps are not changed (both on
+     * purpose, doc 80 §11.20); and the actor's own vanilla hard box (a boat's, a shulker's) still stops this entity.
+     */
+    @ScriptCallable(name = "ignoreActorWhenMoving")
+    public void ignoreWhenMoving(Entity actor, @ScriptPin(defaultValue = "true") boolean shouldIgnore) {
+        if (actor != null) {
+            MoveIgnores.ignore(entity, actor, shouldIgnore);
+        }
+    }
+
+    /**
+     * The entities Ignore Actor When Moving lets this entity's moves through.
+     *
+     * @implNote Unreal's {@code GetMoveIgnoreActors} on a Pawn's capsule.
+     */
+    @ScriptCallable(name = "getMoveIgnoreActors", pure = true)
+    public List<Entity> ignoredWhenMoving() {
+        return MoveIgnores.of(entity);
+    }
+
+    /**
+     * Meets every entity's physics bodies again.
+     *
+     * @implNote Unreal's {@code ClearMoveIgnoreActors} on a Pawn's capsule.
+     */
+    @ScriptCallable(name = "clearMoveIgnoreActors")
+    public void clearIgnoredWhenMoving() {
+        MoveIgnores.clear(entity);
     }
 
     /**

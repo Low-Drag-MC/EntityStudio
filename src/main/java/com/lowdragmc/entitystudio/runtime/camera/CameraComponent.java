@@ -306,6 +306,40 @@ public class CameraComponent extends ESComponent {
     public float hurtTilt = 1f;
 
     /**
+     * For a camera on something a rider steers, such as a vehicle: seconds the view blends over from the rider's own
+     * camera to this one as they start steering it, and back as they stop. 0 cuts.
+     *
+     * @implNote Ours: Unreal cuts to a possessed pawn's camera ({@code APlayerController::AutoManageActiveCameraTarget}
+     *     hands {@code SetViewTarget} no transition), and a game that wants a blend calls
+     *     {@code SetViewTargetWithBlend} itself. Here steering it is what looks through it (doc 80 §4.1.4), with no call
+     *     to make, so the camera says how. The blend is {@code ESCameraDriver}'s, as for a view target.
+     */
+    @Configurable(name = "es.camera.steer_blend_time", tips = "es.camera.steer_blend_time.tip")
+    @ConfigNumber(
+            range = {0f, 10f},
+            wheel = 0.1f)
+    @ScriptProperty(keywords = {"blend", "transition", "vehicle camera", "enter vehicle"})
+    public float steerBlendTime = 0f;
+
+    /** How the view paces its blend to this camera as a rider starts steering its body, and back as they stop. */
+    @Configurable(name = "es.camera.steer_blend_function", tips = "es.camera.steer_blend_function.tip")
+    @ScriptProperty(keywords = {"blend curve", "ease"})
+    public ViewBlendFunction steerBlendFunction = ViewBlendFunction.CUBIC;
+
+    /** How strongly Ease In, Ease Out and Ease In Out ease the steering blend: 1 is an even pace, higher eases more. */
+    @Configurable(name = "es.camera.steer_blend_exponent", tips = "es.camera.steer_blend_exponent.tip")
+    @ConfigNumber(
+            range = {0.1f, 10f},
+            wheel = 0.1f)
+    @ScriptProperty(keywords = {"blend exponent", "ease"})
+    public float steerBlendExponent = 2f;
+
+    /** How the view gets to this camera as a rider starts steering its body, and away as they stop. */
+    public ViewTransition steerTransition() {
+        return new ViewTransition(Math.max(0f, steerBlendTime), steerBlendFunction, steerBlendExponent, false);
+    }
+
+    /**
      * The hurt tilt of whatever {@code body} looks through in {@code perspective}: its camera's, Minecraft's whole for
      * a body with none.
      */
@@ -511,6 +545,14 @@ public class CameraComponent extends ESComponent {
         viewer.detached = !firstPerson;
         viewer.reversed = reversed;
         viewer.sweep = sweep;
+        return viewOrVanilla(camera, viewer, dest);
+    }
+
+    /**
+     * {@code camera}'s view for {@code viewer}, or vanilla's for a body that wears none — worked out here in full,
+     * third person's pull-back included, when the viewer says vanilla will not pull back itself.
+     */
+    public static CameraView viewOrVanilla(@Nullable CameraComponent camera, CameraViewer viewer, CameraView dest) {
         return (camera != null ? camera : PLAIN).view(viewer, dest);
     }
 

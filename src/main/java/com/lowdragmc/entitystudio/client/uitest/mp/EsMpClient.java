@@ -32,6 +32,8 @@ import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
@@ -42,6 +44,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -554,6 +559,16 @@ public final class EsMpClient {
         }
         var delta = player.getDeltaMovement();
         return Math.hypot(delta.x, delta.z) * 20.0; // blocks per tick -> blocks per second
+    }
+
+    /**
+     * Adds {@code read} to {@code into} at the end of every client tick, until the handle returned is run. A step's
+     * check runs once a frame, and a slow frame runs several ticks: what one tick did is seen only from here.
+     */
+    public static <T> Runnable everyTick(TestContext ctx, Function<TestContext, T> read, List<T> into) {
+        Consumer<ClientTickEvent.Post> listener = event -> into.add(read.apply(ctx));
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, listener);
+        return () -> NeoForge.EVENT_BUS.unregister(listener);
     }
 
     /**

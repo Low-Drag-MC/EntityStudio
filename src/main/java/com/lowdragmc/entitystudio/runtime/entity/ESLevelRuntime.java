@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -79,8 +80,28 @@ public final class ESLevelRuntime {
     @Nullable
     private WindSources winds;
 
+    @Nullable
+    private MoveIgnores moveIgnores;
+
     private ESLevelRuntime(Level level) {
         this.level = level;
+    }
+
+    // ---- whose bodies an entity's moves pass through ----
+
+    /** The level's move ignores, made if there are none yet: for an entity starting to ignore one. */
+    public MoveIgnores moveIgnores() {
+        MoveIgnores made = moveIgnores;
+        if (made == null) {
+            moveIgnores = made = new MoveIgnores(level);
+        }
+        return made;
+    }
+
+    /** The level's move ignores, or null before the first: for asking. */
+    @Nullable
+    public MoveIgnores existingMoveIgnores() {
+        return moveIgnores;
     }
 
     // ---- the wind ----

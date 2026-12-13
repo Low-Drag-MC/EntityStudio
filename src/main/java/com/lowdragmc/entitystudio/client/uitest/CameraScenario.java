@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
+import com.lowdragmc.entitystudio.runtime.camera.ViewBlendFunction;
+import com.lowdragmc.entitystudio.runtime.camera.ViewTransition;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
@@ -22,6 +24,8 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -75,6 +79,17 @@ public class CameraScenario implements UIScenario {
     private static final String WIDE_MULTIPLE = "es.camera_wide_multiple";
     private static final String PIVOT_NORTH = "es.camera_pivot_north";
     private static final String PIVOT_EAST = "es.camera_pivot_east";
+    private static final String STEER_PREFAB = "es.camera_steer_prefab";
+    private static final String BOAT = "es.camera_boat";
+    private static final String BLEND_FROM = "es.camera_blend_from";
+    private static final String BLEND_TO = "es.camera_blend_to";
+    private static final String BLEND_AT = "es.camera_blend_at";
+
+    /** The boat's camera: twice vanilla's arm, so the two ends of the blend are well apart. */
+    private static final float STEER_ARM = 8f;
+
+    /** A second at an even pace: half way is half a second in, whatever the frame rate. */
+    private static final ViewTransition SECOND = new ViewTransition(1f, ViewBlendFunction.LINEAR, 2f, false);
 
     /** Tilted enough to be unmistakable, and not so far that a screenshot looks broken. */
     private static final float ROLL = 25f;
@@ -197,6 +212,14 @@ public class CameraScenario implements UIScenario {
                     // ⚠️ No arm at all, and nothing else authored: third person must be vanilla's own, to the
                     // hundredth of a block — a camera added for its FOV must not take the player's F5 away
                     ctx.put(BARE_PREFAB, EsFixtures.createBareCameraPrefab("CamBare", null, c -> {}));
+                    // for a boat: the view blends to it over a second as the player takes the oars
+                    ctx.put(STEER_PREFAB, EsFixtures.createCameraPrefab("CamSteer", r -> {
+                        r.arm().targetArmLength = STEER_ARM;
+                        r.camera().steerBlendTime = 1f;
+                        r.camera().steerBlendFunction = ViewBlendFunction.LINEAR;
+                        // so first person in the boat is the player's own view: a change of camera, not of steering
+                        r.camera().perspective = PerspectiveFilter.THIRD_PERSON;
+                    }));
                     // …and one that is moved and rolled, for the editor's copy of vanilla's arm to be held to
                     // the game's own, which is vanilla's code rather than ours
                     ctx.put(
@@ -816,6 +839,149 @@ public class CameraScenario implements UIScenario {
             });
         });
 
+        // Each half asks for a moment at NEITHER end while the blend is part of the way, and at the share of the way
+        // the pace says: a cut is at one end or the other on every frame, so it can never pass.
+        s.group("looking through something else can blend over to it and back", g -> {
+            unmount(g);
+            g.step("third person", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.timeoutMs(10_000).waitUntil("the cutscene entity is still there", ctx -> cutsceneEntity(ctx) != null);
+            // its end is where looking through it really puts the view (pulled back from its eyes, as far as the
+            // blocks let it), seen by cutting over to it once, and recorded once vanilla's eye height has eased over
+            g.settleMs(400).step("cut over to it", ctx -> ESCameraDriver.viewThrough(cutsceneEntity(ctx)));
+            g.settleMs(400).step("record its view, and cut back", ctx -> {
+                ctx.put(BLEND_TO, cameraAt(ctx));
+                ESCameraDriver.restoreView();
+            });
+            g.step("record where the player's own view is", ctx -> ctx.put(BLEND_FROM, cameraAt(ctx)));
+
+            g.step("blend over to it in a second", ctx -> ESCameraDriver.viewThrough(cutsceneEntity(ctx), SECOND));
+            g.timeoutMs(5_000)
+                    .waitUntil("part of the way there, at neither end", ctx -> between(ctx, BLEND_FROM, BLEND_TO));
+            g.timeoutMs(5_000).waitUntil("then wholly through it", ctx -> {
+                ctx.log("there " + cameraAt(ctx).distanceTo(ctx.get(BLEND_TO)) + " from its view");
+                return !ESCameraDriver.isBlending() && cameraAt(ctx).distanceTo(ctx.get(BLEND_TO)) < 0.3;
+            });
+
+            g.step("blend back to the player", ctx -> ESCameraDriver.viewThrough(null, SECOND));
+            g.timeoutMs(5_000)
+                    .waitUntil("part of the way back, at neither end", ctx -> between(ctx, BLEND_TO, BLEND_FROM));
+            // a new blend begun part of the way sets off from the picture on screen, not from either end
+            g.step("turn round for the entity again, part of the way", ctx -> {
+                ctx.put(BLEND_AT, cameraAt(ctx));
+                ESCameraDriver.viewThrough(cutsceneEntity(ctx), SECOND);
+            });
+            g.ticks(1).check("setting off from where the view was", ctx -> {
+                Vec3 at = ctx.get(BLEND_AT);
+                double jump = cameraAt(ctx).distanceTo(at);
+                double way = at.distanceTo(ctx.get(BLEND_TO));
+                ctx.log("moved " + jump + " since the turn, of the " + way + " to go");
+                // a tick of a second's blend is a twentieth of the way; setting off from an end is a jump
+                return ESCameraDriver.isBlending() && jump < 0.2 * way + 0.1;
+            });
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "and through it in the end",
+                            ctx -> !ESCameraDriver.isBlending() && cameraAt(ctx).distanceTo(ctx.get(BLEND_TO)) < 0.3);
+            g.step("blend back to the player once more", ctx -> ESCameraDriver.viewThrough(null, SECOND));
+            g.timeoutMs(5_000).waitUntil("part of the way back again", ctx -> between(ctx, BLEND_TO, BLEND_FROM));
+            g.timeoutMs(5_000).waitUntil("then the player's own view, where it was", ctx -> {
+                ctx.log("back " + cameraAt(ctx).distanceTo(ctx.get(BLEND_FROM)) + " from where it was");
+                return !ESCameraDriver.isBlending()
+                        && ctx.mc().getCameraEntity() == ctx.mc().player
+                        && cameraAt(ctx).distanceTo(ctx.get(BLEND_FROM)) < 0.3;
+            });
+        });
+
+        // A boat: vanilla's own steerable thing, so getControlledVehicle names it, with nothing but a camera prefab
+        // on it. The player wears nothing, so their end of the blend is vanilla's own view, which no arm places.
+        s.group("steering something blends over to its camera and back", g -> {
+            unmount(g);
+            g.step("third person", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.server("put a boat with a camera where the player stands, both facing north", sc -> {
+                var player = sc.player();
+                player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                Boat boat = EntityType.BOAT.create(player.level());
+                if (boat == null) {
+                    return;
+                }
+                boat.moveTo(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                player.level().addFreshEntity(boat);
+                sc.put(BOAT, boat.getId());
+                ResourceLocation prefab = sc.get(STEER_PREFAB);
+                sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                player.createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "es mount " + boat.getStringUUID() + " " + MOUNT + " " + prefab);
+            });
+            g.timeoutMs(15_000).waitUntil("the boat and its camera reach the client", ctx -> {
+                Entity boat = boat(ctx);
+                return boat != null && ESEntityRuntime.find(boat, CameraComponent.class) != null;
+            });
+            g.settleMs(300).server("get in", sc -> {
+                Entity boat = sc.player().level().getEntity(sc.<Integer>get(BOAT));
+                if (boat != null) {
+                    sc.player().startRiding(boat, true);
+                }
+            });
+            g.timeoutMs(5_000).waitUntil("the view sets off for the boat's camera", ctx -> ESCameraDriver.isBlending());
+            g.timeoutMs(5_000).waitUntil("part of the way there, at neither end", ctx -> {
+                double fromOwn = cameraAt(ctx).distanceTo(ownView(ctx));
+                double fromBoats = cameraAt(ctx).distanceTo(boatsView(ctx));
+                ctx.log("weight " + ESCameraDriver.blendWeight() + ", " + fromOwn + " from the player's own view, "
+                        + fromBoats + " from the boat's");
+                return midBlend() && fromOwn > 1.0 && fromBoats > 1.0;
+            });
+            g.timeoutMs(5_000).waitUntil("then wholly the boat's camera", ctx -> {
+                Entity boat = boat(ctx);
+                double reach = cameraAt(ctx).distanceTo(boat.getEyePosition(1f));
+                ctx.log("placed by " + ESCameraDriver.placedCamera() + ", " + reach + " from the boat's eyes");
+                return !ESCameraDriver.isBlending()
+                        && ESCameraDriver.placedCamera() == ESEntityRuntime.find(boat, CameraComponent.class)
+                        && reach > STEER_ARM - 2f;
+            });
+            g.step("first person, still steering", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+            g.ticks(2)
+                    .check(
+                            "⭐ the player's own view at once: a change of perspective is a cut",
+                            ctx -> !ESCameraDriver.isBlending() && ESCameraDriver.placedCamera() == null);
+            g.step("and third again", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            g.ticks(2)
+                    .check(
+                            "⭐ the boat's camera at once",
+                            ctx -> !ESCameraDriver.isBlending()
+                                    && ESCameraDriver.placedCamera()
+                                            == ESEntityRuntime.find(boat(ctx), CameraComponent.class));
+
+            g.server("get out", sc -> sc.player().stopRiding());
+            g.timeoutMs(5_000).waitUntil("the view sets off back", ctx -> ESCameraDriver.isBlending());
+            g.timeoutMs(5_000).waitUntil("part of the way back, at neither end", ctx -> {
+                double fromOwn = cameraAt(ctx).distanceTo(ownView(ctx));
+                double fromBoats = cameraAt(ctx).distanceTo(boatsView(ctx));
+                ctx.log("weight " + ESCameraDriver.blendWeight() + ", " + fromOwn + " from the player's own view, "
+                        + fromBoats + " from the boat's");
+                return midBlend() && fromOwn > 1.0 && fromBoats > 1.0;
+            });
+            // the end being left goes from under the blend: it stays where it was last seen, and the blend goes on
+            g.server("take the boat away, part of the way", sc -> {
+                Entity boat = sc.player().level().getEntity(sc.<Integer>get(BOAT));
+                if (boat != null) {
+                    boat.discard();
+                }
+            });
+            g.timeoutMs(2_000).waitUntil("gone here while the view is still on its way", ctx -> boat(ctx) == null);
+            g.check("still on its way", ctx -> ESCameraDriver.isBlending());
+            g.timeoutMs(5_000).waitUntil("then wholly the player's own, vanilla's arm", ctx -> {
+                ctx.log("placed by " + ESCameraDriver.placedCamera() + ", " + cameraDistance(ctx) + " from the eyes");
+                return !ESCameraDriver.isBlending()
+                        && ESCameraDriver.placedCamera() == null
+                        && cameraDistance(ctx) > 3.0
+                        && cameraDistance(ctx) < CameraComponent.VANILLA_ARM_LENGTH + 0.3;
+            });
+        });
+
         s.group("taking the prefab off gives the camera back", g -> {
             unmount(g);
             g.settleMs(600).step("let vanilla have the camera", ctx -> {});
@@ -848,6 +1014,13 @@ public class CameraScenario implements UIScenario {
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s " + MOUNT);
             var player = sc.player();
+            // a steering group that failed half way leaves the player in its boat
+            Integer boatId = sc.get(BOAT);
+            Entity boat = boatId == null ? null : player.level().getEntity(boatId);
+            if (boat != null) {
+                player.stopRiding();
+                boat.discard();
+            }
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
@@ -965,6 +1138,47 @@ public class CameraScenario implements UIScenario {
     private static double sideOfBody(float bodyYaw, Vec3 offset) {
         var right = Vec3.directionFromRotation(0f, bodyYaw + 90f);
         return offset.x * right.x + offset.z * right.z;
+    }
+
+    private static Vec3 cameraAt(TestContext ctx) {
+        return ctx.mc().gameRenderer.getMainCamera().getPosition();
+    }
+
+    private static boolean midBlend() {
+        float weight = ESCameraDriver.blendWeight();
+        return ESCameraDriver.isBlending() && weight > 0.3f && weight < 0.7f;
+    }
+
+    /** Part of the way between two recorded views that hold still: at neither end, and where the blend's share says. */
+    private static boolean between(TestContext ctx, String fromKey, String toKey) {
+        Vec3 from = ctx.get(fromKey);
+        Vec3 to = ctx.get(toKey);
+        Vec3 at = cameraAt(ctx);
+        float weight = ESCameraDriver.blendWeight();
+        double off = at.distanceTo(from.lerp(to, weight));
+        ctx.log("weight " + weight + ", " + at.distanceTo(from) + " from the start, " + at.distanceTo(to)
+                + " from the end, " + off + " off where the share puts it");
+        return midBlend() && at.distanceTo(from) > 1.0 && at.distanceTo(to) > 1.0 && off < 0.3;
+    }
+
+    @Nullable
+    private static Entity boat(TestContext ctx) {
+        Integer id = ctx.get(BOAT);
+        return id == null || ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+    }
+
+    /** Where vanilla's third person puts the player's own view just now: back along their look from their eyes. */
+    private static Vec3 ownView(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        Vec3 look = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
+        return player.getEyePosition(1f).subtract(look.scale(CameraComponent.VANILLA_ARM_LENGTH));
+    }
+
+    /** Where the boat's camera puts the view just now: its arm back along the player's look from the boat's eyes. */
+    private static Vec3 boatsView(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        Vec3 look = Vec3.directionFromRotation(player.getXRot(), player.getYRot());
+        return boat(ctx).getEyePosition(1f).subtract(look.scale(STEER_ARM));
     }
 
     /** How far the camera ended up from the player's eyes — the arm length after collision. */

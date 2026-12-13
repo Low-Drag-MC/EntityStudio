@@ -370,6 +370,7 @@ public final class PhysicsVanillaEffectsGameTest {
                                             0,
                                             EntityShapes.tagOf(walker),
                                             0,
+                                            new long[0],
                                             List.of(),
                                             state,
                                             null,

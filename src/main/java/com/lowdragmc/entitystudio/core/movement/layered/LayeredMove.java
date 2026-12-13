@@ -159,6 +159,14 @@ public abstract class LayeredMove {
     public void onEnd(Context context) {}
 
     /**
+     * Whether this move, ending on the flush {@code next} starts on, hands the body over to it rather than ends: its
+     * {@link #finish} is not applied, {@code next} carrying the body on. None by default.
+     */
+    public boolean handsOverTo(LayeredMove next) {
+        return false;
+    }
+
+    /**
      * What a move is handed when it starts or ends. Narrow, and read-only apart from the move's own fields, for the
      * reason {@code InstantMoveEffect.Context} gives: a hook that could reach the whole mover is one through which a
      * replay stops matching.
