@@ -2,15 +2,24 @@ package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.lowdraglib2.client.shader.management.Shader;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderProgram;
 import com.mojang.blaze3d.systems.RenderSystem;
+import java.io.BufferedReader;
+import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3fc;
+import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL43;
+import org.lwjgl.system.MemoryStack;
 
 /**
  * One compute program, and the two calls nobody else has.
@@ -56,7 +65,7 @@ public final class ComputeProgram implements AutoCloseable {
         }
         Shader shader = null;
         try {
-            shader = Shader.loadShader(Shader.ShaderType.COMPUTE, source);
+            shader = Shader.loadShader(Shader.ShaderType.COMPUTE, withIncludes(source, new HashSet<>()));
             ShaderProgram program = new ShaderProgram();
             program.attach(shader);
             program.linkProgram();
@@ -72,6 +81,7 @@ public final class ComputeProgram implements AutoCloseable {
                 program.delete();
                 return null;
             }
+            LevelLightVolume.pointSamplers(program.programId);
             EntityStudio.LOGGER.info("[studio] compute shader '{}' ready", source);
             return new ComputeProgram(source, program);
         } catch (Exception e) {
@@ -85,6 +95,41 @@ public final class ComputeProgram implements AutoCloseable {
                 shader.deleteShader();
             }
         }
+    }
+
+    /**
+     * The GLSL at {@code source} with each {@code #moj_import <namespace:path>} line replaced by that include, as vanilla
+     * includes one into a shader of its own ({@code namespace:shaders/include/path}): a kernel shares a function with our
+     * vertex stage rather than keeping a copy of it (the light lookup, doc 82). An include already in is not taken
+     * again.
+     */
+    private static String withIncludes(ResourceLocation source, Set<ResourceLocation> included) throws IOException {
+        var resource = Minecraft.getInstance().getResourceManager().getResource(source);
+        if (resource.isEmpty()) {
+            throw new IOException("found no resource with ID " + source);
+        }
+        StringBuilder text = new StringBuilder();
+        try (BufferedReader reader = resource.get().openAsReader()) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String trimmed = line.trim();
+                if (trimmed.startsWith("#moj_import <") && trimmed.endsWith(">")) {
+                    ResourceLocation include = ResourceLocation.parse(trimmed.substring(13, trimmed.length() - 1));
+                    ResourceLocation path = include.withPrefix("shaders/include/");
+                    if (included.add(path)) {
+                        text.append(withIncludes(path, included));
+                    }
+                    continue;
+                }
+                text.append(line).append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    /** The GL name of the program, for what binds to it by hand. */
+    public int programId() {
+        return program.programId;
     }
 
     /** Makes this the current program. Uniforms and buffer bindings apply to whatever is current. */
@@ -108,6 +153,38 @@ public final class ComputeProgram implements AutoCloseable {
         int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
         if (location >= 0) {
             GL20.glUniform1f(location, value);
+        }
+    }
+
+    public void setFloats(String name, float x, float y, float z) {
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            GL20.glUniform3f(location, x, y, z);
+        }
+    }
+
+    public void setInts(String name, int x, int y) {
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            GL20.glUniform2i(location, x, y);
+        }
+    }
+
+    public void setMatrix(String name, Matrix4fc value) {
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                GL20.glUniformMatrix4fv(location, false, value.get(stack.mallocFloat(16)));
+            }
+        }
+    }
+
+    public void setMatrix(String name, Matrix3fc value) {
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                GL20.glUniformMatrix3fv(location, false, value.get(stack.mallocFloat(9)));
+            }
         }
     }
 

@@ -8,7 +8,9 @@ import com.lowdragmc.entitystudio.client.prefab.WorldUIPanel;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
+import com.lowdragmc.entitystudio.client.render.iris.IrisVertexLight;
 import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
@@ -50,6 +52,8 @@ public final class ESRenderCaches {
         IrisMeshCache.sweep();
         ESTextureCache.sweep();
         GlowMasks.sweep();
+        LevelLightVolume.sweep();
+        IrisVertexLight.sweep();
     }
 
     public static void releaseAll() {
@@ -80,6 +84,9 @@ public final class ESRenderCaches {
         // the two draw paths' own scratch
         InstanceBatcher.releaseAll();
         MeshDrawCall.releaseAll();
+        // the level's light kept for meshes lit where their vertices are, which holds on to the level (doc 82)
+        LevelLightVolume.releaseAll();
+        IrisVertexLight.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
         RenderBounds.clear();

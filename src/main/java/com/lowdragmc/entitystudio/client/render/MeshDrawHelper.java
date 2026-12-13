@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import org.joml.Vector3f;
 
 /**
  * Writes a submesh into a vanilla {@link VertexConsumer}: the CPU fallback ({@code RenderPath.CPU}), for rigid and
@@ -121,11 +123,28 @@ public final class MeshDrawHelper {
         }
         float u = texture.u0() + (texture.u1() - texture.u0()) * uv0[t];
         float v = texture.v0() + (texture.v1() - texture.v0()) * uv0[t + 1];
+        int light = (packedLight & LevelLightVolume.PER_VERTEX) == 0
+                ? packedLight
+                : lightAt(pose, positions, normals, p, packedLight & ~LevelLightVolume.PER_VERTEX);
         consumer.addVertex(pose, positions[p], positions[p + 1], positions[p + 2])
                 .setColor(r, g, b, a)
                 .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
-                .setLight(packedLight)
+                .setLight(light)
                 .setNormal(pose, normals[p], normals[p + 1], normals[p + 2]);
+    }
+
+    private static final Vector3f AT = new Vector3f();
+    private static final Vector3f FACING = new Vector3f();
+
+    /** A vertex's light where it stands, camera-relative as the pose puts it (doc 82). */
+    private static int lightAt(PoseStack.Pose pose, float[] positions, float[] normals, int p, int fallback) {
+        Vector3f at = pose.pose().transformPosition(positions[p], positions[p + 1], positions[p + 2], AT);
+        Vector3f facing = pose.normal().transform(normals[p], normals[p + 1], normals[p + 2], FACING);
+        float length = facing.length();
+        if (length > 0f) {
+            facing.div(length);
+        }
+        return LevelLightVolume.sample(at.x, at.y, at.z, facing.x, facing.y, facing.z, fallback);
     }
 }

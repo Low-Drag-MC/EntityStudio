@@ -91,6 +91,7 @@ uniform vec4 Palette[ES_MAX_BONES * 3];
 #endif
 #endif
 #moj_import <es:es_custom_data.glsl>
+#moj_import <es:es_light_volume.glsl>
 
 struct ESVertexData {
     // camera-relative, which is the space vanilla's fog and lighting helpers expect
@@ -183,6 +184,10 @@ ESVertexData getESVertexData() {
     d.UV0 = UV0;
     d.Color = tint * Color;
     d.Tint = tint;
+    // a mesh lit where each vertex is: the light there, the one place's where none is kept (doc 82)
+    if (lightCoord.x >= ES_LIGHT_PER_VERTEX) {
+        lightCoord = esLightAt(d.Position, d.Normal, ivec2(lightCoord.x - ES_LIGHT_PER_VERTEX, lightCoord.y));
+    }
     d.LightCoord = lightCoord;
     d.OverlayCoord = overlayCoord;
     return d;

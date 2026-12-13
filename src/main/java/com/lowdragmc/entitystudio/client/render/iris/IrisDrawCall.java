@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.Winding;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -252,6 +253,22 @@ public final class IrisDrawCall {
             colorModulator.set(material.r(), material.g(), material.b(), material.a());
         }
 
+        int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
+        int geometryVertex = slot != null ? slot.offset() : 0;
+        int light = unlit ? LightTexture.FULL_BRIGHT : packedLight & ~LevelLightVolume.PER_VERTEX;
+        // lit where its vertices are (doc 82): their light written now, a dispatch having a program of its own
+        long lightOffset = -1;
+        if (!unlit && !shadowPass && (packedLight & LevelLightVolume.PER_VERTEX) != 0) {
+            lightOffset = IrisVertexLight.write(
+                    geometrySource,
+                    geometryVertex,
+                    data.streams().vertexCount(),
+                    pose.pose(),
+                    pose.normal(),
+                    packedLight);
+        }
+        int lightBuffer = lightOffset >= 0 ? IrisVertexLight.buffer() : 0;
+
         // applies the program and, for an Iris shader, binds the framebuffer holding every render
         // target the pack's entity program declares, which is the reason this path exists
         shader.apply();
@@ -261,23 +278,38 @@ public final class IrisDrawCall {
         }
         IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
 
-        int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
-        int geometryVertex = slot != null ? slot.offset() : 0;
         // a morphed subject's own copy gives only its deformed positions and normals; the rest is the mesh's, held by
         // the shared data, which outlives a copy released frames after its weights go back to zero
         MeshRenderData shared = MeshRenderCache.get(mesh);
         IrisMeshData irisMesh = IrisMeshCache.get(mesh, shared != null ? shared : data);
-        int light = unlit ? LightTexture.FULL_BRIGHT : packedLight;
         int item = IrisCompat.itemId(material.packItem());
         boolean mirrored = Winding.mirrored(pose.pose());
         Winding.begin(mirrored);
         Uniform turned = PackBackFaces.back(material, shader, shadowPass, sortedIndices >= 0, mirrored);
         boolean drawn = irisMesh.draw(
-                section, shader.getId(), geometrySource, geometryVertex, light, packedOverlay, sortedIndices, item);
+                section,
+                shader.getId(),
+                geometrySource,
+                geometryVertex,
+                light,
+                lightBuffer,
+                lightOffset,
+                packedOverlay,
+                sortedIndices,
+                item);
         if (turned != null) {
             PackBackFaces.front(turned, mirrored);
             irisMesh.draw(
-                    section, shader.getId(), geometrySource, geometryVertex, light, packedOverlay, sortedIndices, item);
+                    section,
+                    shader.getId(),
+                    geometrySource,
+                    geometryVertex,
+                    light,
+                    lightBuffer,
+                    lightOffset,
+                    packedOverlay,
+                    sortedIndices,
+                    item);
         }
         Winding.end(mirrored);
         if (drawn && shadowPass) {

@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.PackFaceSplit;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -35,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LightSampling;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -51,6 +53,8 @@ import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -228,6 +232,7 @@ public final class MeshDrawing {
         }
         boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
         float[] customData = renderer.customPrimitiveDataForDraw();
+        int light = lightFor(context, renderer, mesh, pose.pose());
         for (int s = 0; s < mesh.submeshCount(); s++) {
             if (s == simulatedOnly) {
                 continue;
@@ -281,10 +286,76 @@ public final class MeshDrawing {
                     morphed,
                     instanced,
                     sortedIndices,
-                    customData);
+                    customData,
+                    light);
         }
         poseStack.popPose();
     }
+
+    /**
+     * The packed light a renderer is drawn with: its tree's, marked to be taken where each vertex is
+     * ({@link LevelLightVolume#PER_VERTEX}) when the renderer asks for that and it is drawn in the level, as itself
+     * (doc 82). The box it stands in is asked of {@link LevelLightVolume} here, before any of its sections is queued.
+     * Not into a screen, the hands' pass or an editor's viewport (none of which is culled by the level's view), nor a
+     * shadow, which takes no light.
+     */
+    static int lightFor(PrefabRenderContext context, MeshRendererBase renderer, Mesh mesh, Matrix4f pose) {
+        int light = context.packedLight();
+        LightSampling sampling = renderer.lightSampling();
+        if (sampling == LightSampling.POINT || context.cull() == null || intoScreen() || IrisCompat.isShadowPass()) {
+            return light;
+        }
+        float[] box = mesh.bounds();
+        Vector3f corner = LIGHT_CORNER;
+        if (sampling == LightSampling.AUTO) {
+            // its own sides at the pose's scale along each: the same however it is turned
+            pose.getScale(corner);
+            float longest = Math.max(
+                    (box[3] - box[0]) * corner.x, Math.max((box[4] - box[1]) * corner.y, (box[5] - box[2]) * corner.z));
+            if (!sampling.perVertex(longest)) {
+                return light;
+            }
+        }
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < 8; i++) {
+            pose.transformPosition(
+                    (i & 1) == 0 ? box[0] : box[3],
+                    (i & 2) == 0 ? box[1] : box[4],
+                    (i & 4) == 0 ? box[2] : box[5],
+                    corner);
+            minX = Math.min(minX, corner.x);
+            minY = Math.min(minY, corner.y);
+            minZ = Math.min(minZ, corner.z);
+            maxX = Math.max(maxX, corner.x);
+            maxY = Math.max(maxY, corner.y);
+            maxZ = Math.max(maxZ, corner.z);
+        }
+        // the pose is camera-relative; and where the culling has it drawn besides, which follows a skinned mesh's bones
+        // and its cloth past the mesh as authored
+        Vec3 camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        AABB seen = RenderBounds.seenBox(renderer);
+        boolean served = seen == null
+                ? LevelLightVolume.require(
+                        Minecraft.getInstance().level,
+                        camera.x + minX,
+                        camera.y + minY,
+                        camera.z + minZ,
+                        camera.x + maxX,
+                        camera.y + maxY,
+                        camera.z + maxZ)
+                : LevelLightVolume.require(
+                        Minecraft.getInstance().level,
+                        Math.min(camera.x + minX, seen.minX),
+                        Math.min(camera.y + minY, seen.minY),
+                        Math.min(camera.z + minZ, seen.minZ),
+                        Math.max(camera.x + maxX, seen.maxX),
+                        Math.max(camera.y + maxY, seen.maxY),
+                        Math.max(camera.z + maxZ, seen.maxZ));
+        return served ? light | LevelLightVolume.PER_VERTEX : light;
+    }
+
+    private static final Vector3f LIGHT_CORNER = new Vector3f();
 
     // ---- a still tree's renderer, drawn again from what it was drawn with (doc 79 §6.12)
 
@@ -426,7 +497,7 @@ public final class MeshDrawing {
             }
             // as draw multiplies the object's matrix onto the pose stack's top, bit for bit
             Matrix4f model = KEPT_MODEL.set(context.poseStack().last().pose()).mul(world);
-            int light = context.packedLight();
+            int light = lightFor(context, renderer, mesh, model);
             int overlay = MeshDrawCall.defaultOverlay();
             float[] customData = readsCustomData ? renderer.customPrimitiveDataForDraw() : null;
             StudioProfiler.beginSubmit();
@@ -517,7 +588,22 @@ public final class MeshDrawing {
             List<DrawMaterial> passes = passes(material, List.of(), values, materialContext, !shadowPass);
             record(null, material, passes);
             if (!passes.isEmpty()) {
-                drawSection(context, owner, mesh, gpuMesh, s, passes, pose, null, null, null, false, false, -1, null);
+                drawSection(
+                        context,
+                        owner,
+                        mesh,
+                        gpuMesh,
+                        s,
+                        passes,
+                        pose,
+                        null,
+                        null,
+                        null,
+                        false,
+                        false,
+                        -1,
+                        null,
+                        context.packedLight());
             }
         }
     }
@@ -568,7 +654,8 @@ public final class MeshDrawing {
             boolean morphed,
             boolean instanced,
             int sortedIndices,
-            @Nullable float[] customData) {
+            @Nullable float[] customData,
+            int light) {
         SubMesh submesh = mesh.submesh(s);
         MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
         // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
@@ -610,7 +697,7 @@ public final class MeshDrawing {
                             sectionSlot,
                             pose,
                             pass,
-                            context.packedLight(),
+                            light,
                             MeshDrawCall.defaultOverlay(),
                             sortedIndices,
                             instanced,
@@ -628,7 +715,7 @@ public final class MeshDrawing {
                             sectionSlot,
                             pose,
                             pass,
-                            context.packedLight(),
+                            light,
                             MeshDrawCall.defaultOverlay(),
                             sortedIndices);
                 }
@@ -646,7 +733,7 @@ public final class MeshDrawing {
                     sectionPalette,
                     sectionSlot,
                     pose,
-                    context,
+                    light,
                     sortedIndices,
                     instanced,
                     customData);
@@ -677,7 +764,7 @@ public final class MeshDrawing {
                             palette != null && mesh.isSkinned(),
                             pose,
                             packPasses,
-                            context.packedLight(),
+                            light,
                             MeshDrawCall.defaultOverlay(),
                             context.bufferSource());
             StudioProfiler.endSubmit();
@@ -698,7 +785,7 @@ public final class MeshDrawing {
                     sectionSlot,
                     pose,
                     packPasses.get(0),
-                    context.packedLight(),
+                    light,
                     MeshDrawCall.defaultOverlay(),
                     sortedIndices);
             // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
@@ -712,7 +799,7 @@ public final class MeshDrawing {
                         sectionSlot,
                         pose,
                         packPasses.get(p),
-                        context.packedLight(),
+                        light,
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices)) {
                     RenderPaths.countDrawCall();
@@ -743,7 +830,7 @@ public final class MeshDrawing {
                         sectionSlot,
                         pose,
                         pass,
-                        context.packedLight(),
+                        light,
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices,
                         instanced,
@@ -767,7 +854,7 @@ public final class MeshDrawing {
                         pose.pose(),
                         sectionPalette,
                         sectionSlot,
-                        context.packedLight(),
+                        light,
                         MeshDrawCall.defaultOverlay(),
                         customData);
             }
@@ -792,7 +879,7 @@ public final class MeshDrawing {
                     sectionSlot,
                     pose,
                     passes,
-                    context.packedLight(),
+                    light,
                     MeshDrawCall.defaultOverlay(),
                     sortedIndices,
                     customData);
@@ -817,7 +904,7 @@ public final class MeshDrawing {
                     sectionSlot,
                     pose,
                     passes.get(0),
-                    context.packedLight(),
+                    light,
                     MeshDrawCall.defaultOverlay(),
                     sortedIndices,
                     customData);
@@ -829,7 +916,7 @@ public final class MeshDrawing {
                         sectionSlot,
                         pose,
                         passes.get(p),
-                        context.packedLight(),
+                        light,
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices,
                         customData)) {
@@ -875,7 +962,7 @@ public final class MeshDrawing {
                     pass.g(),
                     pass.b(),
                     pass.a(),
-                    context.packedLight(),
+                    light,
                     pass.packTexture());
             RenderPaths.countDrawCall();
         }
@@ -898,7 +985,7 @@ public final class MeshDrawing {
             @Nullable SkinPalette palette,
             @Nullable DeformPool.Slot slot,
             PoseStack.Pose pose,
-            PrefabRenderContext context,
+            int light,
             int sortedIndices,
             boolean instanced,
             @Nullable float[] customData) {
@@ -918,7 +1005,7 @@ public final class MeshDrawing {
                         slot,
                         pose,
                         pass,
-                        context.packedLight(),
+                        light,
                         MeshDrawCall.defaultOverlay(),
                         sortedIndices,
                         instanced,

@@ -298,6 +298,16 @@ public final class RenderBounds {
     }
 
     /**
+     * The box a renderer was last culled by, in the level and grown a little: where it draws, a skinned mesh's moved
+     * bones and its cloth included. Null when it has none.
+     */
+    @Nullable
+    public static AABB seenBox(ESComponent component) {
+        Seen seen = COMPONENTS.get(component);
+        return seen == null ? null : seen.box();
+    }
+
+    /**
      * A renderer's box this frame, grown a little for the frustum, and the radius of the ball round the ungrown box.
      */
     private record Seen(AABB box, double radius) {}

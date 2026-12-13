@@ -133,19 +133,28 @@ public final class ComponentSerializationGameTest {
         assertTrue(helper, "instancing is on by default", renderer.allowsInstancing());
         assertEq(helper, "and nothing is sorted", MeshSortMode.NONE, renderer.sortMode());
         assertTrue(helper, "and it casts a shadow", renderer.castsShadow());
+        assertEq(helper, "and is lit by size", LightSampling.AUTO, renderer.lightSampling());
 
         renderer.setGpuInstancing(false);
         renderer.setSortMode(MeshSortMode.DISTANCE);
         renderer.setCastShadow(false);
+        renderer.setLightSampling(LightSampling.PER_VERTEX);
         CompoundTag tag = renderer.serialize();
         assertEq(helper, "the sort mode is written by name", "distance", tag.getString("sortMode"));
         assertTrue(helper, "and the instancing flag is written", tag.contains("gpuInstancing"));
         assertTrue(helper, "and the shadow flag", tag.contains("castShadow"));
+        assertEq(helper, "and the light sampling, by name", "per_vertex", tag.getString("lightSampling"));
 
         MeshRendererComponent reloaded = (MeshRendererComponent) roundTrip(helper, renderer);
         assertEq(helper, "the sort mode came back", MeshSortMode.DISTANCE, reloaded.sortMode());
         assertTrue(helper, "and it still refuses the batch", !reloaded.allowsInstancing());
         assertTrue(helper, "and casts no shadow", !reloaded.castsShadow());
+        assertEq(helper, "and is lit where each vertex is", LightSampling.PER_VERTEX, reloaded.lightSampling());
+        // a prefab saved before the setting has none: lit by size
+        tag.remove("lightSampling");
+        MeshRendererComponent older = new MeshRendererComponent();
+        older.deserialize(tag);
+        assertEq(helper, "a prefab without it is lit by size", LightSampling.AUTO, older.lightSampling());
 
         // instancing back ON, sorting still on: sorting has to win
         reloaded.setGpuInstancing(true);

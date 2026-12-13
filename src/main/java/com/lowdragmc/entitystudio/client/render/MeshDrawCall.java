@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
@@ -153,6 +154,9 @@ public final class MeshDrawCall {
 
         shader.apply();
         LatePass.afterApply(material);
+        if ((packedLight & LevelLightVolume.PER_VERTEX) != 0) {
+            LevelLightVolume.bind(shader.getId());
+        }
         if (deformInShader) {
             uploadPalette(shader, palette);
         }

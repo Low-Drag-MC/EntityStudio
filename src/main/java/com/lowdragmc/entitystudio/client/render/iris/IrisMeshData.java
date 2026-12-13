@@ -148,6 +148,8 @@ public final class IrisMeshData implements AutoCloseable {
      *                       mesh's own stream, the slot's offset for a pool
      * @param packedLight    vanilla's packed light, and {@code packedOverlay} its overlay — both per
      *                       subject, so both are constant attributes rather than vertex data
+     * @param lightBuffer    a buffer holding each vertex's light instead ({@link IrisVertexLight}), or 0 for
+     *                       {@code packedLight}; {@code lightOffset} is where the mesh's first vertex's is, in bytes
      * @param indexOverride  a depth-sorted index buffer, or -1 for the mesh's own
      * @param itemId         what the pack reads as the item being drawn ({@code currentRenderedItemId}) —
      *                       an armor piece's, as Iris sets around vanilla's; 0 for none
@@ -158,6 +160,8 @@ public final class IrisMeshData implements AutoCloseable {
             int geometrySource,
             int geometryVertex,
             int packedLight,
+            int lightBuffer,
+            long lightOffset,
             int packedOverlay,
             int indexOverride,
             int itemId) {
@@ -187,7 +191,13 @@ public final class IrisMeshData implements AutoCloseable {
         GlStateManager._glBindBuffer(
                 GL15.GL_ELEMENT_ARRAY_BUFFER, indexOverride >= 0 ? indexOverride : data.indexBuffer());
         constant(locations.uv1, packedOverlay & 0xFFFF, packedOverlay >> 16 & 0xFFFF, 0);
-        constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);
+        if (lightBuffer != 0) {
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, lightBuffer);
+            pointer(locations.uv2, VertexFormatElement.UV2, lightOffset, Integer.BYTES);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        } else {
+            constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);
+        }
         // (entityId, blockEntityId, currentRenderedItemId) — Iris's EntityPatcher reads the three
         constant(locations.entityId, ENTITY_ID_NONE, 0, itemId);
         GL32.glDrawElementsBaseVertex(
@@ -211,6 +221,13 @@ public final class IrisMeshData implements AutoCloseable {
                     MeshStreams.NORMAL_OFFSET,
                     MeshStreams.GEOMETRY_STRIDE);
             GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+        }
+        if (lightBuffer != 0) {
+            // likewise, or the array holds the light buffer's storage once it is let go
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, data.staticBuffer());
+            pointer(locations.uv2, VertexFormatElement.UV2, 0, MeshStreams.STATIC_STRIDE);
+            GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
+            constant(locations.uv2, packedLight & 0xFFFF, packedLight >> 16 & 0xFFFF, 0);
         }
         GlStateManager._glBindVertexArray(0);
         // or vanilla's next immediate draw in the format it bound last is issued against no array

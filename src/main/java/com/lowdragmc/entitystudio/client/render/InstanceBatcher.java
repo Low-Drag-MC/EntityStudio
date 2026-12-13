@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
@@ -998,6 +999,8 @@ public final class InstanceBatcher {
         strideSet = -1;
         LatePass.afterApply(material);
         bindInstanceData(shader);
+        // for an instance lit where its vertices are, which any group may hold (doc 82); nothing when none asked
+        LevelLightVolume.bind(shader.getId());
     }
 
     /** Another material on the program already in use: its state, textures and values. */

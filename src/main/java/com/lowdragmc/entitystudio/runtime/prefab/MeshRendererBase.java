@@ -85,6 +85,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptProperty(readOnly = true, getter = "castsShadow", category = "es_rendering")
     private boolean castShadow = true;
 
+    /** Where this mesh takes the level's light from: see {@link LightSampling}. */
+    @Configurable(name = "es.renderer.light_sampling", tips = "es.renderer.light_sampling.tips")
+    private LightSampling lightSampling = LightSampling.AUTO;
+
     /**
      * Whether a number set on the materials every tick is drawn moving smoothly from one tick's value to the next. Off,
      * each value shows as it is set: for one that jumps, such as a fraction wrapping from 0.9 back to 0.1, which would
@@ -1444,6 +1448,15 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     public boolean castsShadow() {
         return castShadow;
+    }
+
+    public LightSampling lightSampling() {
+        return lightSampling;
+    }
+
+    /** Sets where this mesh takes the level's light from. A change on this renderer only: not sent to the other side. */
+    public void setLightSampling(LightSampling sampling) {
+        lightSampling = sampling == null ? LightSampling.AUTO : sampling;
     }
 
     /**

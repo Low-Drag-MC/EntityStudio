@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.client.render.Winding;
 import com.lowdragmc.entitystudio.client.render.deform.ComputeProgram;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
@@ -553,6 +554,8 @@ public final class IrisBatch {
         int pool = DeformScheduler.poolBufferId();
         // the pack keeps its own buffers on these for the whole frame (StorageBindings)
         int[] bindings = StorageBindings.save(STORAGE_BINDINGS);
+        // the level's light for a subject lit where its vertices are (doc 82), its units handed back after
+        LevelLightVolume.bindCompute(compute);
         try {
             bind(0, POOL.sourceBuffer());
             // never read for a subject drawn as authored, but a binding with no buffer is not left for a driver to
@@ -590,6 +593,7 @@ public final class IrisBatch {
                 start = end;
             }
         } finally {
+            LevelLightVolume.unbindCompute();
             StorageBindings.restore(bindings);
             compute.release();
         }

@@ -32,6 +32,19 @@ out vec2 texCoord0;
 flat out int es_customDataRow;
 #endif
 
+// The light map at light coordinates (level * 16): a whole level is one texel, as before; a mesh lit where each vertex
+// is lands between levels, and is blended between the four texels around it as a vanilla smooth-lit face is (doc 82).
+vec4 esLightMapColor(ivec2 coord) {
+    ivec2 low = coord >> 4;
+    if (all(equal(coord & 15, ivec2(0)))) {
+        return texelFetch(Sampler2, low, 0);
+    }
+    vec2 f = vec2(coord & 15) / 16.0;
+    ivec2 high = min(low + 1, ivec2(15));
+    return mix(mix(texelFetch(Sampler2, low, 0), texelFetch(Sampler2, ivec2(high.x, low.y), 0), f.x),
+               mix(texelFetch(Sampler2, ivec2(low.x, high.y), 0), texelFetch(Sampler2, high, 0), f.x), f.y);
+}
+
 void main() {
     ESVertexData vertex = getESVertexData();
 
@@ -42,7 +55,7 @@ void main() {
     materialTint = vertex.Tint;
     vertexColor = minecraft_mix_light(Light0_Direction, Light1_Direction, vertex.Normal, vertexTint);
     vertexColorBack = minecraft_mix_light(Light0_Direction, Light1_Direction, -vertex.Normal, vertexTint);
-    lightMapColor = texelFetch(Sampler2, vertex.LightCoord / 16, 0);
+    lightMapColor = esLightMapColor(vertex.LightCoord);
     overlayColor = texelFetch(Sampler1, vertex.OverlayCoord, 0);
     texCoord0 = vertex.UV0;
 #if ES_CUSTOM_DATA_TEXELS > 0
