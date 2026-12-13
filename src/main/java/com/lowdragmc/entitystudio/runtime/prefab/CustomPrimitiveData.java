@@ -61,27 +61,42 @@ final class CustomPrimitiveData {
         long tick = smooth ? FrameTime.tickInProgress() : FrameTime.NO_TICK;
         boolean changed = false;
         for (int i = 0; i < count; i++) {
-            int at = index + i;
-            if (tick == FrameTime.NO_TICK) {
-                continued &= ~bit(at);
-            } else if (setIn[at] == tick - 1) {
-                continued |= bit(at);
-                from[at] = values[at];
-            } else if (setIn[at] != tick) {
-                continued &= ~bit(at);
-            }
-            // set again in the same tick, it still moves from where the tick before left it
-            changed |= values[at] != given[i];
-            values[at] = given[i];
-            setIn[at] = tick;
-            if ((continued & bit(at)) != 0 && from[at] != values[at]) {
-                moving |= bit(at);
-                movingTick = tick;
-            } else {
-                moving &= ~bit(at);
-            }
+            changed |= put(index + i, given[i], tick);
         }
         drawnTick = FrameTime.NO_TICK;
+        return changed;
+    }
+
+    /** One float, as {@link #set(int, float[], boolean)} sets each: for a caller setting them every frame. */
+    boolean set(int index, float value, boolean smooth) {
+        if (index < 0 || index >= MAX) {
+            return false;
+        }
+        grow(index + 1);
+        boolean changed = put(index, value, smooth ? FrameTime.tickInProgress() : FrameTime.NO_TICK);
+        drawnTick = FrameTime.NO_TICK;
+        return changed;
+    }
+
+    private boolean put(int at, float value, long tick) {
+        if (tick == FrameTime.NO_TICK) {
+            continued &= ~bit(at);
+        } else if (setIn[at] == tick - 1) {
+            continued |= bit(at);
+            from[at] = values[at];
+        } else if (setIn[at] != tick) {
+            continued &= ~bit(at);
+        }
+        // set again in the same tick, it still moves from where the tick before left it
+        boolean changed = values[at] != value;
+        values[at] = value;
+        setIn[at] = tick;
+        if ((continued & bit(at)) != 0 && from[at] != values[at]) {
+            moving |= bit(at);
+            movingTick = tick;
+        } else {
+            moving &= ~bit(at);
+        }
         return changed;
     }
 

@@ -1130,7 +1130,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataFloat(int dataIndex, float value) {
-        runtimeCustomPrimitiveData().set(dataIndex, new float[] {value}, smoothParameters);
+        runtimeCustomPrimitiveData().set(dataIndex, value, smoothParameters);
     }
 
     /**
@@ -1201,7 +1201,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     public void setScalarParameterForCustomPrimitiveData(String parameterName, float value) {
         MaterialParam param = customPrimitiveDataParameter(parameterName, true);
         if (param != null && param.usesCustomPrimitiveData()) {
-            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), new float[] {value}, smoothParameters);
+            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), value, smoothParameters);
         }
     }
 
