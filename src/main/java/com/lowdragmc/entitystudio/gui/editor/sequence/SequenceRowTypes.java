@@ -1781,7 +1781,11 @@ public final class SequenceRowTypes {
     }
 
     public static int materialSlotOf(Row row) {
-        return row.setting(MATERIAL_SLOT) instanceof Number slot ? slot.intValue() : MeshRendererBase.ALL_SLOTS;
+        return materialSlotOf(row.settings);
+    }
+
+    static int materialSlotOf(Map<String, Object> settings) {
+        return settings.get(MATERIAL_SLOT) instanceof Number slot ? slot.intValue() : MeshRendererBase.ALL_SLOTS;
     }
 
     /**

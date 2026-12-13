@@ -12,10 +12,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ParameterKind;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -95,6 +98,59 @@ final class SequenceMaterialRows {
      */
     private static ESAssets library() {
         return ESAssets.installed(true);
+    }
+
+    /** A renderer a row keys, and its material slot there ({@link MeshRendererBase#ALL_SLOTS} for a data row). */
+    record Keyed(ComponentPath renderer, int slot) {}
+
+    /**
+     * What the rows of {@code type} on {@code slot} other than the one with {@code self} for settings key, each renderer
+     * named as {@link #renderersOf} names it: a second row on one of them would only write over the first, so neither
+     * the + menu nor Details offers it.
+     */
+    static Set<Keyed> keyedByOthers(Slot slot, @Nullable Map<String, Object> self, SequenceRowType type) {
+        Set<Keyed> keyed = new HashSet<>();
+        for (Row row : slot.rows) {
+            if (row.type == type && row.settings != self) {
+                keyed.add(new Keyed(
+                        SequenceProperties.canonical(slot, SequenceRowTypes.componentOf(row.settings)),
+                        SequenceRowTypes.materialSlotOf(row)));
+            }
+        }
+        return keyed;
+    }
+
+    /**
+     * What the renderer and slot fields of the row with {@code settings} offer is read from, cheap enough to compare
+     * every tick: the row's own choice, the other rows of its kind, and the body, which another stand-in, its prefab
+     * saved again or the renderer's mesh imported again changes under fields already listed.
+     */
+    static List<Object> offeredFrom(Slot slot, Map<String, Object> settings, @Nullable MeshRendererBase renderer) {
+        List<Object> from = new ArrayList<>();
+        from.add(SequenceRowTypes.componentOf(settings));
+        from.add(SequenceRowTypes.materialSlotOf(settings));
+        from.add(slot.prefab);
+        ResourceLocation prefab = slot.prefab.isEmpty() ? null : ResourceLocation.tryParse(slot.prefab);
+        // a built-in body is made by code, the same every time
+        from.add(prefab == null || Prefabs.has(prefab) ? null : library().getKnown(ESAssetKinds.PREFAB, slot.prefab));
+        from.add(
+                renderer == null
+                        ? null
+                        : library()
+                                .getKnown(ESAssetKinds.MESH, renderer.meshRef().ref()));
+        SequenceRowType type = null;
+        for (Row row : slot.rows) {
+            if (row.settings == settings) {
+                type = row.type;
+            }
+        }
+        for (Row row : slot.rows) {
+            if (row.type == type && row.settings != settings) {
+                from.add(SequenceRowTypes.componentOf(row.settings));
+                from.add(SequenceRowTypes.materialSlotOf(row));
+            }
+        }
+        return from;
     }
 
     /** As many as its mesh has; as many as it names materials for while the mesh does not resolve. */

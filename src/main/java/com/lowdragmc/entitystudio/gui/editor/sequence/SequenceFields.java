@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -502,7 +503,10 @@ final class SequenceFields {
         };
     }
 
-    /** The object's mesh renderers; another renderer lists other channels ({@link SequenceMaterialRows}). */
+    /**
+     * The object's mesh renderers, but for those another row of this one's kind keys on its slot; another renderer lists
+     * other channels ({@link SequenceMaterialRows}).
+     */
     private static Configurator rendererRow(
             Field field,
             Map<String, Object> values,
@@ -510,11 +514,6 @@ final class SequenceFields {
             @Nullable Slot slot,
             Consumer<Runnable> edit) {
         Supplier<ComponentPath> current = chosenComponent(values, slot);
-        ComponentPath now = current.get();
-        List<ComponentPath> renderers = new ArrayList<>(SequenceMaterialRows.renderersOf(slot));
-        if (!now.kind().isEmpty() && !renderers.contains(now)) {
-            renderers.add(0, now); // one the body has not got still shows, not a blank
-        }
         SelectorConfigurator<ComponentPath> row = new SelectorConfigurator<>(
                 field.label(),
                 current,
@@ -526,16 +525,41 @@ final class SequenceFields {
                         });
                     }
                 },
-                now,
+                current.get(),
                 true,
-                renderers,
+                List.of(),
                 component -> SequenceProperties.nameOf(slot, component).getString());
         row.selector.layout(l -> l.widthPercent(100));
+        Object[] listedFrom = {null};
+        Runnable list = () -> {
+            List<Object> from = slot == null ? List.of() : SequenceMaterialRows.offeredFrom(slot, values, null);
+            if (from.equals(listedFrom[0])) {
+                return;
+            }
+            listedFrom[0] = from;
+            ComponentPath now = current.get();
+            Set<SequenceMaterialRows.Keyed> keyed =
+                    slot == null ? Set.of() : SequenceMaterialRows.keyedByOthers(slot, values, rowTypeOf(slot, values));
+            int at = SequenceRowTypes.materialSlotOf(values);
+            List<ComponentPath> renderers = new ArrayList<>();
+            for (ComponentPath renderer : SequenceMaterialRows.renderersOf(slot)) {
+                if (renderer.equals(now) || !keyed.contains(new SequenceMaterialRows.Keyed(renderer, at))) {
+                    renderers.add(renderer);
+                }
+            }
+            if (!now.kind().isEmpty() && !renderers.contains(now)) {
+                renderers.add(0, now); // one the body has not got still shows, not a blank
+            }
+            row.selector.setCandidates(renderers);
+            row.selector.setSelected(now, false);
+        };
+        list.run();
+        row.addEventListener(UIEvents.TICK, e -> list.run());
         row.setId("es_sequence_renderer");
         return row;
     }
 
-    /** All of the renderer's materials, or one of its slots: listed again whenever the renderer above changes. */
+    /** All of the renderer's materials, or one of its slots, but for those another row keys on that renderer. */
     private static Configurator materialSlotRow(
             Field field,
             Map<String, Object> values,
@@ -544,9 +568,8 @@ final class SequenceFields {
             Consumer<Runnable> edit) {
         String key = field.key();
         Supplier<ComponentPath> component = chosenComponent(values, slot);
-        Supplier<Integer> chosen =
-                () -> values.get(key) instanceof Number number ? number.intValue() : MeshRendererBase.ALL_SLOTS;
-        ComponentPath[] listedFor = {null};
+        Supplier<Integer> chosen = () -> SequenceRowTypes.materialSlotOf(values);
+        Object[] listedFrom = {null};
         MeshRendererBase[] renderer = {null};
         SelectorConfigurator<Integer> row = new SelectorConfigurator<>(
                 field.label(),
@@ -562,18 +585,25 @@ final class SequenceFields {
                 at -> SequenceMaterialRows.slotName(renderer[0], at).getString());
         row.selector.layout(l -> l.widthPercent(100));
         Runnable list = () -> {
-            ComponentPath now = component.get();
-            if (now.equals(listedFor[0])) {
+            List<Object> from = slot == null ? List.of() : SequenceMaterialRows.offeredFrom(slot, values, renderer[0]);
+            if (from.equals(listedFrom[0])) {
                 return;
             }
-            listedFor[0] = now;
+            ComponentPath now = component.get();
             renderer[0] = SequenceMaterialRows.rendererOf(slot, now);
+            // read again with the renderer just found, so its mesh is what the next tick compares
+            listedFrom[0] = slot == null ? List.of() : SequenceMaterialRows.offeredFrom(slot, values, renderer[0]);
+            Set<SequenceMaterialRows.Keyed> keyed = slot == null
+                    ? Set.of()
+                    : SequenceMaterialRows.keyedByOthers(slot, values, SequenceRowTypes.MATERIAL_PARAMETERS);
+            int at = chosen.get();
             List<Integer> slots = new ArrayList<>();
             int count = renderer[0] == null ? 0 : SequenceMaterialRows.slotCount(renderer[0]);
             for (int i = MeshRendererBase.ALL_SLOTS; i < count; i++) {
-                slots.add(i);
+                if (i == at || !keyed.contains(new SequenceMaterialRows.Keyed(now, i))) {
+                    slots.add(i);
+                }
             }
-            int at = chosen.get();
             if (!slots.contains(at)) {
                 slots.add(at);
             }
@@ -584,6 +614,16 @@ final class SequenceFields {
         row.addEventListener(UIEvents.TICK, e -> list.run());
         row.setId("es_sequence_material_slot");
         return row;
+    }
+
+    @Nullable
+    private static SequenceRowType rowTypeOf(Slot slot, Map<String, Object> settings) {
+        for (SequenceDocument.Row row : slot.rows) {
+            if (row.settings == settings) {
+                return row.type;
+            }
+        }
+        return null;
     }
 
     /** The colours, or the numbers and switches, of component kind {@code kind}. */

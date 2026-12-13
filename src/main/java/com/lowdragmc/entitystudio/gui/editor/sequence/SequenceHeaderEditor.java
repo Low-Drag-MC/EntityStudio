@@ -400,9 +400,11 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         if (!SequenceProperties.of(component.kind()).isEmpty()) {
             menu.crossLine();
         }
+        Set<SequenceMaterialRows.Keyed> keyed =
+                SequenceMaterialRows.keyedByOthers(slot, null, SequenceRowTypes.MATERIAL_PARAMETERS);
         List<Integer> free = new ArrayList<>();
         for (int at = MeshRendererBase.ALL_SLOTS; at < SequenceMaterialRows.slotCount(renderer); at++) {
-            if (!keys(slot, SequenceRowTypes.MATERIAL_PARAMETERS, component, at)) {
+            if (!keyed.contains(new SequenceMaterialRows.Keyed(component, at))) {
                 free.add(at);
             }
         }
@@ -420,23 +422,14 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         }
                     });
         }
-        if (!keys(slot, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, component, MeshRendererBase.ALL_SLOTS)) {
+        if (!SequenceMaterialRows.keyedByOthers(slot, null, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA)
+                .contains(new SequenceMaterialRows.Keyed(component, MeshRendererBase.ALL_SLOTS))) {
             menu.leaf(
                     SequenceIcons.of(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA),
                     Component.translatable(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA.nameKey()),
                     () -> addMaterialRow(
                             ctx, slot, component, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, MeshRendererBase.ALL_SLOTS));
         }
-    }
-
-    /** Whether a row of {@code type} keys that renderer already, on {@code at} for a material row. */
-    private static boolean keys(Slot slot, SequenceRowType type, ComponentPath component, int at) {
-        return slot.rows.stream()
-                .anyMatch(row -> row.type == type
-                        && SequenceProperties.canonical(slot, SequenceRowTypes.componentOf(row.settings))
-                                .equals(component)
-                        && (type != SequenceRowTypes.MATERIAL_PARAMETERS
-                                || SequenceRowTypes.materialSlotOf(row) == at));
     }
 
     private static void addMaterialRow(

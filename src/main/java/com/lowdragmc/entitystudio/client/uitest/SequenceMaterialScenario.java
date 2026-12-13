@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.CustomPrimitiveDataTrac
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -177,7 +178,7 @@ public class SequenceMaterialScenario implements UIScenario {
             }
         });
         s.step("author the pair on one material, a slot each, and the sphere glowing by its data", ctx -> {
-            String pair = ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "SeqMatPair", pair("SeqMatPair"));
+            String pair = ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "SeqMatPair", spheres("SeqMatPair", 2));
             String sphere = ShaderGraphScenario.write(
                     ctx,
                     MeshResource.INSTANCE,
@@ -599,6 +600,86 @@ public class SequenceMaterialScenario implements UIScenario {
                         ctx.log("keyed at " + Arrays.toString(key));
                         return Arrays.equals(key, new float[] {0.25f, 0.5f, 0f, 1f});
                     });
+            g.step(
+                    "pick the row, for its Details",
+                    ctx -> selectRow(ctx, materialRows(ctx).getFirst()));
+            g.timeoutMs(10_000).waitUntil("its slot field offers all materials and each slot", ctx -> {
+                List<?> slots = offered(ctx, "es_sequence_material_slot");
+                ctx.log("its slot field offers " + slots);
+                return List.of(MeshRendererBase.ALL_SLOTS, 0, 1).equals(slots);
+            });
+            EsUiTest.clickPoint(
+                    g, "the + on the role's row, for a second row", ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_")));
+            g.waitUntil(
+                    "its menu", ctx -> menuSays(ctx, ".__menu_branch-node__").contains(rendererOn(PAIR)));
+            EsUiTest.hoverMenuBranch(g, "the pair's renderer", rendererOn(PAIR));
+            g.waitUntil("its materials", ctx -> menuSays(ctx, ".__menu_branch-node__")
+                    .contains(says(SequenceRowTypes.MATERIAL_PARAMETERS.nameKey())));
+            EsUiTest.hoverMenuBranch(
+                    g, "its material parameters", says(SequenceRowTypes.MATERIAL_PARAMETERS.nameKey()));
+            g.waitUntil("⭐ the second slot, which the row keys, is not offered again", ctx -> {
+                List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
+                ctx.log("slots " + leaves);
+                return leaves.contains(says("es.sequence.material_slot.all"))
+                        && leaves.stream().anyMatch(leaf -> isSlot(leaf, 0))
+                        && leaves.stream().noneMatch(leaf -> isSlot(leaf, 1));
+            });
+            EsUiTest.clickMenuLeaf(g, "all its materials", says("es.sequence.material_slot.all"));
+            g.timeoutMs(10_000)
+                    .waitUntil("two rows", ctx -> materialRows(ctx).size() == 2)
+                    .step(
+                            "pick the first row again",
+                            ctx -> selectRow(ctx, materialRows(ctx).getFirst()))
+                    .waitUntil(
+                            "⭐ its slot field offers each slot, but not all materials, which the new row keys", ctx -> {
+                                List<?> slots = offered(ctx, "es_sequence_material_slot");
+                                ctx.log("the first's slot field offers " + slots);
+                                return List.of(0, 1).equals(slots);
+                            })
+                    .step(
+                            "save the pair's mesh again with a third sphere, these Details up",
+                            ctx -> ShaderGraphScenario.write(
+                                    ctx, MeshResource.INSTANCE, "SeqMatPair", spheres("SeqMatPair", 3)))
+                    .waitUntil("⭐ the Details up offer its third slot at once", ctx -> {
+                        List<?> slots = offered(ctx, "es_sequence_material_slot");
+                        ctx.log("with three spheres, the first's slot field offers " + slots);
+                        return List.of(0, 1, 2).equals(slots);
+                    });
+            EsUiTest.clickPoint(g, "the + once more", ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_")));
+            g.waitUntil(
+                    "its menu", ctx -> menuSays(ctx, ".__menu_branch-node__").contains(rendererOn(GLOWING)));
+            EsUiTest.hoverMenuBranch(g, "the glowing sphere's renderer", rendererOn(GLOWING));
+            g.waitUntil("its materials", ctx -> menuSays(ctx, ".__menu_branch-node__")
+                    .contains(says(SequenceRowTypes.MATERIAL_PARAMETERS.nameKey())));
+            EsUiTest.hoverMenuBranch(
+                    g, "its material parameters", says(SequenceRowTypes.MATERIAL_PARAMETERS.nameKey()));
+            g.waitUntil("its slots", ctx -> menuSays(ctx, ".__menu_leaf-node__")
+                    .contains(says("es.sequence.material_slot.all")));
+            EsUiTest.clickMenuLeaf(g, "all its materials", says("es.sequence.material_slot.all"));
+            g.timeoutMs(10_000)
+                    .waitUntil("three rows", ctx -> materialRows(ctx).size() == 3)
+                    .step(
+                            "pick the pair's all-materials row",
+                            ctx -> selectRow(ctx, materialRows(ctx).get(1)))
+                    .waitUntil(
+                            "⭐ its renderer field leaves out the sphere, whose materials another row keys all of;"
+                                    + " its slot field the slot the first row keys",
+                            ctx -> {
+                                List<?> renderers = offered(ctx, "es_sequence_renderer");
+                                List<?> slots = offered(ctx, "es_sequence_material_slot");
+                                ctx.log("renderers " + renderers + ", slots " + slots);
+                                return List.of(PAIR_RENDERER).equals(renderers)
+                                        && List.of(MeshRendererBase.ALL_SLOTS, 0, 2)
+                                                .equals(slots);
+                            })
+                    .step("undo both rows, and save the mesh back as it was", ctx -> {
+                        EsUiTest.editor(ctx).historyView.undo();
+                        EsUiTest.editor(ctx).historyView.undo();
+                        ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "SeqMatPair", spheres("SeqMatPair", 2));
+                    })
+                    .waitUntil(
+                            "the first row alone again",
+                            ctx -> materialRows(ctx).size() == 1);
             g.step("make another edit and take it back", ctx -> {
                 SequenceDocument document = view(ctx).state().document;
                 view(ctx).edit("es.sequence.edit.duration", () -> document.setDuration(document.duration() + 1));
@@ -740,6 +821,34 @@ public class SequenceMaterialScenario implements UIScenario {
         throw new IllegalStateException("no channel " + label + " in the timeline");
     }
 
+    private static List<SequenceDocument.Row> materialRows(TestContext ctx) {
+        return body(ctx).rows.stream()
+                .filter(row -> row.type == SequenceRowTypes.MATERIAL_PARAMETERS)
+                .toList();
+    }
+
+    /** What a click on a track's name does: its Details shown. */
+    private static void selectRow(TestContext ctx, SequenceDocument.Row row) {
+        for (ClipTrack track : view(ctx).timeline().rows()) {
+            if (track instanceof SequenceTracks.TrackRow shown && shown.row() == row) {
+                view(ctx).timeline().selectTrack(track);
+                return;
+            }
+        }
+        throw new IllegalStateException("no track of " + row.type.id() + " in the timeline");
+    }
+
+    /** What the Details field of that id offers, or null while none is up. */
+    @Nullable
+    private static List<?> offered(TestContext ctx, String id) {
+        for (SelectorConfigurator<?> field : inInspector(ctx, SelectorConfigurator.class)) {
+            if (id.equals(field.getId())) {
+                return field.selector.getCandidates();
+            }
+        }
+        return null;
+    }
+
     /** The sequence view's own Inspector shows what is picked on its timeline. */
     private static <T> List<T> inInspector(TestContext ctx, Class<T> type) {
         return collect(view(ctx), type);
@@ -795,10 +904,14 @@ public class SequenceMaterialScenario implements UIScenario {
 
     // ------------------------------------------------------------------------------------------- helpers
 
-    private static Mesh pair(String name) {
+    /** Spheres side by side, a slot each. */
+    private static Mesh spheres(String name, int count) {
         SubMesh sphere = IrisPbrScenario.uvSphere(name, 0.85f, 32, 20).submesh(0);
-        return new Mesh(
-                name, new String[0], new Matrix4f[0], new SubMesh[] {moved(sphere, 0, -1.1f), moved(sphere, 1, 1.1f)});
+        SubMesh[] each = new SubMesh[count];
+        for (int i = 0; i < count; i++) {
+            each[i] = moved(sphere, i, -1.1f + 2.2f * i);
+        }
+        return new Mesh(name, new String[0], new Matrix4f[0], each);
     }
 
     private static SubMesh moved(SubMesh sphere, int slot, float x) {

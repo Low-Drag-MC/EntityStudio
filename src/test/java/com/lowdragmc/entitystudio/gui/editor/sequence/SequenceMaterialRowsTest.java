@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -18,14 +19,21 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceMaterialRows.Keyed;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceMaterialRows.Listed;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ParameterKind;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,13 +79,19 @@ class SequenceMaterialRowsTest {
                     new MaterialParam("Fade", MaterialParamType.FLOAT, MaterialValue.scalar(0f), 0f, 0f, null, "", 4)),
             BuiltinShaders.LIT.defaults());
 
+    private static final String BODY = "estest:seq_rows_body";
+
     @BeforeEach
     void installTheLibrary() {
         Shaders.register(FIRST);
         Shaders.register(SECOND);
         Shaders.register(OVERLAY);
-        ESAssets.installClient(ESAssets.builder()
-                .put(ESAssetKinds.MESH, "two_slots", twoSlots())
+        ESAssets.installClient(library(twoSlots()).build());
+    }
+
+    private static ESAssets.Builder library(Mesh mesh) {
+        return ESAssets.builder()
+                .put(ESAssetKinds.MESH, "two_slots", mesh)
                 .put(
                         ESAssetKinds.MATERIAL,
                         "first",
@@ -93,8 +107,7 @@ class SequenceMaterialRowsTest {
                 .put(
                         ESAssetKinds.MATERIAL,
                         "overlay",
-                        new MaterialData("overlay", OVERLAY.id(), Map.of(), RenderStateOverrides.NONE))
-                .build());
+                        new MaterialData("overlay", OVERLAY.id(), Map.of(), RenderStateOverrides.NONE));
     }
 
     @AfterEach
@@ -230,5 +243,84 @@ class SequenceMaterialRowsTest {
         Listed renamed = new Listed("Shadow", ParameterKind.COLOR, 8, new float[] {1f, 1f, 1f, 1f});
         assertTrue(SequenceMaterialRows.order(track, List.of(fade, renamed)));
         assertEquals("[8] Shadow", track.children.get(1).label);
+    }
+
+    /**
+     * A renderer and slot another row of the kind keys is offered by neither the + menu nor Details; what Details
+     * compares every tick to list them again moves with the body and the other rows of the kind, and with nothing else.
+     */
+    @Test
+    void whatAnotherRowKeysIsNotOfferedAndTheListFollowsTheBody() {
+        Mesh mesh = twoSlots();
+        ESObject body = new ESObject("body");
+        body.addComponent(renderer());
+        body.addComponent(renderer());
+        ESAssets.installClient(
+                library(mesh).put(ESAssetKinds.PREFAB, BODY, body).build());
+        Slot slot = SequenceDocument.of(Sequence.builder().duration(4f).build())
+                .addSlot(SequenceBinding.Kind.ROLE, "actor");
+        slot.prefab = BODY;
+        List<ComponentPath> renderers = SequenceMaterialRows.renderersOf(slot);
+        assertEquals(2, renderers.size());
+        ComponentPath first = renderers.get(0);
+
+        Row one = materialRow(slot, first, 0);
+        Row all = materialRow(slot, first, MeshRendererBase.ALL_SLOTS);
+        Row data = SequenceRowTypes.create(SequenceRowTypes.CUSTOM_PRIMITIVE_DATA);
+        SequenceRowTypes.putComponent(data.settings, first);
+        slot.rows.add(data);
+
+        assertEquals(
+                Set.of(new Keyed(first, MeshRendererBase.ALL_SLOTS)),
+                SequenceMaterialRows.keyedByOthers(slot, one.settings, SequenceRowTypes.MATERIAL_PARAMETERS),
+                "⭐ the other row's, not its own");
+        assertEquals(
+                Set.of(new Keyed(first, 0), new Keyed(first, MeshRendererBase.ALL_SLOTS)),
+                SequenceMaterialRows.keyedByOthers(slot, null, SequenceRowTypes.MATERIAL_PARAMETERS),
+                "the + menu's: every row's");
+        assertEquals(
+                Set.of(new Keyed(first, MeshRendererBase.ALL_SLOTS)),
+                SequenceMaterialRows.keyedByOthers(slot, null, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA),
+                "a data row keys its renderer whole");
+        assertEquals(
+                Set.of(),
+                SequenceMaterialRows.keyedByOthers(slot, data.settings, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA));
+
+        MeshRendererBase drawn = SequenceMaterialRows.rendererOf(slot, first);
+        List<Object> listed = SequenceMaterialRows.offeredFrom(slot, one.settings, drawn);
+        assertEquals(listed, SequenceMaterialRows.offeredFrom(slot, one.settings, drawn), "nothing changed");
+        SequenceRowTypes.putComponent(data.settings, renderers.get(1));
+        assertEquals(
+                listed,
+                SequenceMaterialRows.offeredFrom(slot, one.settings, drawn),
+                "a row of another kind changes nothing it offers");
+
+        all.settings.put(SequenceRowTypes.MATERIAL_SLOT, 1);
+        List<Object> otherMoved = SequenceMaterialRows.offeredFrom(slot, one.settings, drawn);
+        assertNotEquals(listed, otherMoved, "⭐ another row of its kind chose another slot");
+
+        Mesh again = twoSlots();
+        ESAssets.installClient(
+                library(again).put(ESAssetKinds.PREFAB, BODY, body).build());
+        List<Object> reimported = SequenceMaterialRows.offeredFrom(slot, one.settings, drawn);
+        assertNotEquals(otherMoved, reimported, "⭐ the mesh imported again, maybe with other slots");
+
+        ESObject saved = new ESObject("body");
+        saved.addComponent(renderer());
+        ESAssets.installClient(
+                library(again).put(ESAssetKinds.PREFAB, BODY, saved).build());
+        List<Object> resaved = SequenceMaterialRows.offeredFrom(slot, one.settings, drawn);
+        assertNotEquals(reimported, resaved, "⭐ the body's prefab saved again");
+
+        slot.prefab = "estest:seq_rows_other";
+        assertNotEquals(resaved, SequenceMaterialRows.offeredFrom(slot, one.settings, drawn), "another stand-in");
+    }
+
+    private static Row materialRow(Slot slot, ComponentPath renderer, int at) {
+        Row row = SequenceRowTypes.create(SequenceRowTypes.MATERIAL_PARAMETERS);
+        SequenceRowTypes.putComponent(row.settings, renderer);
+        row.settings.put(SequenceRowTypes.MATERIAL_SLOT, at);
+        slot.rows.add(row);
+        return row;
     }
 }
