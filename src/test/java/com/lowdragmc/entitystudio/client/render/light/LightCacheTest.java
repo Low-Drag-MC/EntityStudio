@@ -141,6 +141,40 @@ class LightCacheTest {
     }
 
     @Test
+    void sectionsAskedForAgainAfterAWhileAreCheckedWithinTheFramesBudget() {
+        Level level = new Level();
+        for (int x = 0; x < 8; x++) {
+            level.block(x, 0, 0, 1);
+        }
+        // four checked a frame
+        LightCache cache = new LightCache(2, 4, 64, 4);
+        cache.place(0, 0, 0, 8, 4);
+        cache.beginFrame(1, level);
+        cache.require(level, 0, 2, 2, 2, 126, 14, 14);
+        for (int x = 0; x < 8; x++) {
+            level.block(x, 0, 0, 9);
+        }
+        cache.beginFrame(5, level);
+        cache.require(level, 0, 2, 2, 2, 126, 14, 14);
+        assertEquals(4, sectionsLit(cache, 9), "no more than the budget at once");
+        for (int frame = 6; frame < 8; frame++) {
+            cache.beginFrame(frame, level);
+            cache.require(level, 0, 2, 2, 2, 126, 14, 14);
+        }
+        assertEquals(8, sectionsLit(cache, 9), "the rest in the frames after");
+    }
+
+    private static int sectionsLit(LightCache cache, int light) {
+        int n = 0;
+        for (int x = 0; x < 8; x++) {
+            if (blockLight(cache, x, 0, 0) == light) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Test
     void skyBorrowedFromAboveIsWatchedThroughThatSection() {
         Level level = new Level();
         level.sky(0, 3, 0, 7);

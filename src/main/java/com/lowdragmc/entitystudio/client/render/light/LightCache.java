@@ -43,6 +43,9 @@ final class LightCache {
     private int frame = Integer.MIN_VALUE;
     private int[] asked = new int[0];
     private int loads, reloads, loadsLastFrame, reloadsLastFrame;
+    /** Kept sections checked this frame, at its start and as they are asked for again. */
+    private int checks;
+
     private int checkCursor;
 
     private int perSide;
@@ -82,6 +85,7 @@ final class LightCache {
         reloadsLastFrame = next ? reloads : 0;
         loads = 0;
         reloads = 0;
+        checks = 0;
         frame = now;
         if (next) {
             check(previous, source);
@@ -160,8 +164,10 @@ final class LightCache {
                         kept.put(key, brick);
                         window.pages[page] = (short) (brick + 1);
                         dirty(sx - window.originX, sy - window.originY, sz - window.originZ);
-                    } else if (usedFrame[brick] < frame - 1) {
-                        // not asked for last frame, so not among those checked at this one's start
+                    } else if (usedFrame[brick] < frame - 1 && checks < checkBudget) {
+                        // not asked for last frame, so not among those checked at this one's start; past the budget it
+                        // is among the next frame's
+                        checks++;
                         checkOne(brick, source);
                     }
                     usedFrame[brick] = frame;
@@ -216,7 +222,7 @@ final class LightCache {
         window.bricks = new byte[0];
         asked = new int[0];
         frame = Integer.MIN_VALUE;
-        loads = reloads = loadsLastFrame = reloadsLastFrame = 0;
+        loads = reloads = loadsLastFrame = reloadsLastFrame = checks = 0;
         checkCursor = 0;
         perSide = 0;
         slots = 0;
@@ -303,12 +309,11 @@ final class LightCache {
         if (checkCursor >= count) {
             checkCursor = 0;
         }
-        int checked = 0;
-        for (int n = count; n > 0 && checked < checkBudget; n--) {
+        for (int n = count; n > 0 && checks < checkBudget; n--) {
             int brick = checkCursor;
             checkCursor = checkCursor + 1 >= count ? 0 : checkCursor + 1;
             if (section[brick] != NONE && usedFrame[brick] == asked) {
-                checked++;
+                checks++;
                 checkOne(brick, source);
             }
         }

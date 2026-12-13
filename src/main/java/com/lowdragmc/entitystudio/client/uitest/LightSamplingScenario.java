@@ -22,20 +22,21 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.function.Consumer;
 import net.minecraft.client.Camera;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.event.level.ChunkEvent;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -50,8 +51,9 @@ import org.joml.Vector3f;
  *   <li>lit where its vertices are (the default, for a mesh that long), its left end is lit by the glowstone and its right
  *       end only by the night sky; drawn alone rather than batched, and depth-sorted, the same;
  *   <li>the small square keeps the one place's light by default, and takes the glowstone's when asked to;
- *   <li>the same after its chunks unload on the client, the render distance shrinks and grows back, the bar reaches
- *       across the whole window and back, and after nothing drew it long enough for all of it to be let go;
+ *   <li>the same after the render distance shrinks and grows back; while a plate above it has filled the pool at its
+ *       largest; after its chunks unload (the player far away) and come back; after the nether and back; and after
+ *       nothing drew it long enough for all of it to be let go;
  *   <li>with the glowstone gone, the left end goes dark within frames.
  * </ul>
  *
@@ -76,6 +78,8 @@ public class LightSamplingScenario implements UIScenario {
 
     private static final String BAR = "Bar";
     private static final String SMALL = "Small";
+    /** The bar's mesh far above it, hidden until it is stretched across the window. */
+    private static final String PLATE = "Plate";
 
     private static final String PREFAB = "es.light_sampling.prefab";
     private static final String GLOW_AT = "es.light_sampling.glow_at";
@@ -83,8 +87,9 @@ public class LightSamplingScenario implements UIScenario {
     private static final String READ = "es.light_sampling.read.";
     private static final String FOV_EFFECTS = "es.light_sampling.fov_effects";
     private static final String RENDER_DISTANCE = "es.light_sampling.render_distance";
-    private static final String KEPT_UNLOADED = "es.light_sampling.kept_unloaded";
     private static final String POOL = "es.light_sampling.pool";
+    private static final String STOOD = "es.light_sampling.stood";
+    private static final String FORCED = "es.light_sampling.forced";
 
     private static final ResourceLocation WHITE =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_light_sampling_white");
@@ -105,6 +110,18 @@ public class LightSamplingScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
+        // before the player is put back where they stood, which is within the level they are in
+        s.teardownServer("the player back in the overworld", sc -> {
+            if (sc.player().level().dimension() != Level.OVERWORLD && sc.get(STOOD) != null) {
+                standBack(sc, sc.server().overworld());
+            }
+        });
+        s.teardownServer("and the bar's chunk no longer forced", sc -> {
+            String forced = sc.get(FORCED);
+            if (forced != null) {
+                PackScenes.command(sc, "execute in minecraft:overworld run forceload remove " + forced);
+            }
+        });
         EsUiTest.restorePlayerOnTeardown(s);
         PackScenes.restoreTimeOnTeardown(s);
         ShaderGraphScenario.takeBackWhatWasWritten(s);
@@ -146,8 +163,11 @@ public class LightSamplingScenario implements UIScenario {
                                     MaterialValue.texture(TextureBinding.of(new GameTextureSource(WHITE, false))))
                             .withTwoSided(true));
             ESObject root = new ESObject("LightSamplingTest");
-            add(root, BAR, Vec3.ZERO, strip(ctx, BAR, HALF, 0.5f, 16), material);
+            String bar = strip(ctx, BAR, HALF, 0.5f, 16);
+            add(root, BAR, Vec3.ZERO, bar, material);
             add(root, SMALL, SMALL_AT, strip(ctx, SMALL, SMALL_HALF, SMALL_HALF, 1), material);
+            // stretched 160 high from here, it stands in none of the bar's sections
+            add(root, PLATE, new Vec3(0, 100, 0), bar, material).setVisible(false);
             ctx.put(PREFAB, EsFixtures.writePrefab("LightSamplingTest", root));
         });
 
@@ -183,26 +203,6 @@ public class LightSamplingScenario implements UIScenario {
             renderer(ctx, SMALL).setLightSampling(LightSampling.AUTO);
         });
 
-        measured(s, "after its chunks unloaded", ctx -> {
-            int was = LevelLightVolume.kept();
-            Vec3 at = ctx.get(PackScenes.SUBJECT_AT);
-            ClientLevel level = ctx.mc().level;
-            for (int cx = SectionPos.blockToSectionCoord(at.x - 16);
-                    cx <= SectionPos.blockToSectionCoord(at.x + 16);
-                    cx++) {
-                for (int cz = SectionPos.blockToSectionCoord(at.z - 8);
-                        cz <= SectionPos.blockToSectionCoord(at.z + 8);
-                        cz++) {
-                    LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, false);
-                    if (chunk != null) {
-                        // not posted: every other listener would forget a chunk that is still there
-                        LevelLightVolume.onChunkUnload(new ChunkEvent.Unload(chunk));
-                    }
-                }
-            }
-            ctx.log("sections kept " + was + ", after the unload " + LevelLightVolume.kept());
-            ctx.put(KEPT_UNLOADED, new int[] {was, LevelLightVolume.kept()});
-        });
         measured(s, "a shorter render distance", ctx -> {
             int was = ctx.mc().options.getEffectiveRenderDistance();
             ctx.put(RENDER_DISTANCE, ctx.mc().options.renderDistance().get());
@@ -216,28 +216,101 @@ public class LightSamplingScenario implements UIScenario {
                 "the render distance back",
                 ctx -> ctx.mc().options.renderDistance().set(ctx.<Integer>get(RENDER_DISTANCE)));
 
-        s.step("the bar reaching across the window", ctx -> {
-            var transform = bar(ctx).owner().transform();
+        // the pool at its largest and full: a window holding more sections than it, and the plate across all of them
+        s.step(
+                "a longer render distance",
+                ctx -> ctx.mc().options.renderDistance().set(12));
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the server sending that far", ctx -> ctx.mc().options.getEffectiveRenderDistance() >= 12);
+        s.step("the bar and the square hidden, the plate shown across the window", ctx -> {
+            PackScenes.visible(ctx, BAR, false);
+            PackScenes.visible(ctx, SMALL, false);
+            var transform = renderer(ctx, PLATE).owner().transform();
             transform.localScale(40, 160, 1);
             transform.localRotation(new Quaternionf().rotationY((float) Math.PI / 4));
+            PackScenes.visible(ctx, PLATE, true);
         });
-        s.timeoutMs(10_000)
-                .waitUntil("more sections kept than a smaller pool holds", ctx -> LevelLightVolume.kept() > 512);
-        s.step("the bar back", ctx -> {
-            ctx.put(POOL, new int[] {LevelLightVolume.capacity(), 0});
-            var transform = bar(ctx).owner().transform();
-            transform.localScale(1, 1, 1);
-            transform.localRotation(new Quaternionf());
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "the pool at its largest and full",
+                        ctx -> LevelLightVolume.capacity() == 4096 && LevelLightVolume.kept() == 4096);
+        // the plate's sections were asked for the frame before: the bar's are read in their place from the frame after
+        measured(s, "the bar back while the pool is full", ctx -> {
+            PackScenes.visible(ctx, PLATE, false);
+            PackScenes.visible(ctx, BAR, true);
+            PackScenes.visible(ctx, SMALL, true);
+        });
+        s.step("the pool as it was read", ctx -> {
+            ctx.put(POOL, new int[] {LevelLightVolume.capacity(), LevelLightVolume.kept(), 0});
+            ctx.log("pool " + LevelLightVolume.capacity() + " sections, " + LevelLightVolume.kept() + " kept");
         });
         s.timeoutMs(25_000)
                 .waitUntil(
-                        "what it no longer stands in let go, and the pool smaller",
-                        ctx -> LevelLightVolume.capacity() < ctx.<int[]>get(POOL)[0]);
+                        "the plate's sections let go, and the pool smaller", ctx -> LevelLightVolume.capacity() < 4096);
         measured(s, "after the pool shrank", ctx -> {
             int[] pool = ctx.get(POOL);
-            pool[1] = LevelLightVolume.capacity();
-            ctx.log("pool " + pool[0] + " sections, then " + pool[1] + " for " + LevelLightVolume.kept());
+            pool[2] = LevelLightVolume.capacity();
+            ctx.log("pool then " + pool[2] + " sections for " + LevelLightVolume.kept());
         });
+        s.step(
+                "the render distance back again",
+                ctx -> ctx.mc().options.renderDistance().set(ctx.<Integer>get(RENDER_DISTANCE)));
+
+        // back along z, where the bar's sections span no more than two chunks, to seven from the farther: six or seven
+        // is past the server's view of 4, so they are forgotten, and within the client's store (the view and 3), so
+        // they are dropped with an unload event (any farther and they are replaced without one); and turned away
+        s.server("the player seven chunks back, facing away from the bar", sc -> {
+            ServerPlayer player = sc.player();
+            sc.put(STOOD, new double[] {player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot()
+            });
+            // the bar stays as it is while no player is near
+            Vec3 at = sc.get(PackScenes.SUBJECT_AT);
+            String forced = (int) Math.floor(at.x) + " " + (int) Math.floor(at.z);
+            PackScenes.command(sc, "execute in minecraft:overworld run forceload add " + forced);
+            sc.put(FORCED, forced);
+            // the bar's sections reach a block and a half past the bar and the square, a block more for the culling box
+            int farther = SectionPos.blockToSectionCoord(at.z + SMALL_AT.z + SMALL_HALF + 2.5);
+            double back = SectionPos.sectionToBlockCoord(farther - 7) + 8;
+            player.connection.teleport(player.getX(), player.getY(), back, player.getYRot() + 180, player.getXRot());
+        });
+        // nothing asks for the bar's sections from there, and they are not idle for long enough to go: only its chunks
+        // unloading lets them go
+        s.timeoutMs(8_000).waitUntil("the bar's sections let go as its chunks unload on the client", ctx -> {
+            Vec3 at = ctx.get(PackScenes.SUBJECT_AT);
+            boolean unloaded = !ctx.mc()
+                    .level
+                    .getChunkSource()
+                    .hasChunk(SectionPos.blockToSectionCoord(at.x), SectionPos.blockToSectionCoord(at.z));
+            if (ctx.attempt() % 60 == 0) {
+                ctx.log("chunk unloaded " + unloaded + ", sections kept " + LevelLightVolume.kept());
+            }
+            return unloaded && LevelLightVolume.kept() == 0;
+        });
+        s.server("and back", sc -> standBack(sc, sc.server().overworld()));
+        returned(s, "the bar drawn again");
+        read(s, "after its chunks came back");
+
+        s.server("the player in the nether", sc -> {
+            double[] stood = sc.get(STOOD);
+            ServerPlayer player = sc.player();
+            player.teleportTo(
+                    sc.server().getLevel(Level.NETHER),
+                    stood[0] / 8,
+                    100,
+                    stood[2] / 8,
+                    player.getYRot(),
+                    player.getXRot());
+        });
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "in the nether, all of the overworld's light let go",
+                        ctx -> ctx.mc().level != null
+                                && ctx.mc().level.dimension() == Level.NETHER
+                                && LevelLightVolume.capacity() == 0);
+        s.server("and back", sc -> standBack(sc, sc.server().overworld()));
+        returned(s, "the bar drawn again in the overworld");
+        read(s, "after the nether");
 
         s.step("nothing lit where its vertices are drawn", ctx -> {
             PackScenes.visible(ctx, BAR, false);
@@ -297,22 +370,36 @@ public class LightSamplingScenario implements UIScenario {
                     double perVertex = ctx.<double[]>get(READ + "each vertex, drawn alone")[2];
                     return !follows(ctx) || Math.abs(small - point) <= 6 && perVertex > small + 8;
                 })
-                .check("a chunk unloading lets go of its sections, and they are read again when drawn", ctx -> {
-                    int[] kept = ctx.get(KEPT_UNLOADED);
-                    return kept[0] > 0
-                            && kept[1] == 0
-                            && same(ctx, ctx.get(READ + "after its chunks unloaded"), ctx.get(READ + "default"));
-                })
                 .check(
                         "a shorter render distance and back, the same",
-                        ctx -> same(ctx, ctx.get(READ + "a shorter render distance"), ctx.get(READ + "default"))
+                        // a pack's fog can follow the render distance: miniature's starts at a share of it, a small
+                        // one at night, and greys the bar and the square lit at one place alike
+                        ctx -> (IrisCompat.isUsingShaderPack()
+                                        || same(
+                                                ctx,
+                                                ctx.get(READ + "a shorter render distance"),
+                                                ctx.get(READ + "default")))
                                 && same(ctx, ctx.get(READ + "the render distance back"), ctx.get(READ + "default")))
-                .check("the pool grows to what is asked for, and shrinks back once it is let go", ctx -> {
+                .check("with the pool at its largest and full, the bar takes the place of what is not drawn", ctx -> {
                     int[] pool = ctx.get(POOL);
-                    return pool[0] > 512
-                            && pool[1] < pool[0]
+                    return pool[0] == 4096
+                            && pool[1] == 4096
+                            && same(
+                                    ctx,
+                                    ctx.get(READ + "the bar back while the pool is full"),
+                                    ctx.get(READ + "default"));
+                })
+                .check("and the pool shrinks back once that is let go", ctx -> {
+                    int[] pool = ctx.get(POOL);
+                    return pool[2] < pool[0]
                             && same(ctx, ctx.get(READ + "after the pool shrank"), ctx.get(READ + "default"));
                 })
+                .check(
+                        "after its chunks unloaded and came back, the same",
+                        ctx -> same(ctx, ctx.get(READ + "after its chunks came back"), ctx.get(READ + "default")))
+                .check(
+                        "after the nether and back, the same",
+                        ctx -> same(ctx, ctx.get(READ + "after the nether"), ctx.get(READ + "default")))
                 .check(
                         "with nothing drawn all of it is let go, and drawn again it is lit the same",
                         ctx -> same(ctx, ctx.get(READ + "drawn again"), ctx.get(READ + "default")))
@@ -360,8 +447,15 @@ public class LightSamplingScenario implements UIScenario {
         return light[0] - point[0] > 8 && alone[2] - light[2] > 8;
     }
 
-    /** Both ends within a tenth, or a few levels, of the default's. */
+    /**
+     * Both ends within a tenth, or a few levels, of the default's. Always so under a pack that lights the bar itself: its
+     * picture says nothing of our light, and changes on its own as the pack's lighting settles or the level about it
+     * changes (Revoxelation's darkening the whole run through, SEUS PTGI's still converging at the default's reading).
+     */
     private static boolean same(TestContext ctx, double[] seen, double[] expected) {
+        if (!follows(ctx)) {
+            return true;
+        }
         for (int i = 0; i < 2; i++) {
             if (Math.abs(seen[i] - expected[i]) > expected[i] * 0.1 + 4) {
                 ctx.log(String.format("end %d: %.1f, the default's %.1f", i, seen[i], expected[i]));
@@ -439,12 +533,31 @@ public class LightSamplingScenario implements UIScenario {
         return ShaderGraphScenario.write(ctx, MeshResource.INSTANCE, "LightSampling" + name, mesh);
     }
 
-    private static void add(ESObject root, String name, Vec3 at, String mesh, String material) {
+    private static ESObject add(ESObject root, String name, Vec3 at, String mesh, String material) {
         ESObject child = new ESObject(name);
         child.transform().localPosition((float) at.x, (float) at.y, (float) at.z);
         MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
         renderer.setMeshName(mesh);
         renderer.setMaterials(new String[] {material});
         root.addChild(child);
+        return child;
+    }
+
+    private static void standBack(ServerContext sc, ServerLevel level) {
+        double[] stood = sc.get(STOOD);
+        ServerPlayer player = sc.player();
+        player.teleportTo(level, stood[0], stood[1], stood[2], (float) stood[3], (float) stood[4]);
+        player.setDeltaMovement(0, 0, 0);
+    }
+
+    /** Back where the bar was read before, once the bar is drawn there again. */
+    private static void returned(ScenarioBuilder s, String what) {
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        what,
+                        ctx -> ctx.mc().level != null
+                                && ctx.mc().level.dimension() == Level.OVERWORLD
+                                && PackScenes.renderer(ctx, SMALL) != null);
+        PackScenes.waitUntilStill(s, "the bar");
     }
 }

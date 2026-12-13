@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.util.Arrays;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.joml.Vector3f;
 
@@ -40,60 +41,55 @@ public final class MeshDrawHelper {
             int packedLight,
             ResolvedTexture texture) {
         int[] indices = submesh.indices();
+        int[] lights = (packedLight & LevelLightVolume.PER_VERTEX) == 0
+                ? null
+                : light(pose, positions, normals, indices, packedLight & ~LevelLightVolume.PER_VERTEX);
         for (int i = 0; i < indices.length; i += 3) {
-            emit(
-                    consumer,
-                    pose,
-                    submesh,
-                    positions,
-                    normals,
-                    indices[i],
-                    tintR,
-                    tintG,
-                    tintB,
-                    tintA,
-                    packedLight,
-                    texture);
-            emit(
-                    consumer,
-                    pose,
-                    submesh,
-                    positions,
-                    normals,
-                    indices[i + 1],
-                    tintR,
-                    tintG,
-                    tintB,
-                    tintA,
-                    packedLight,
-                    texture);
-            emit(
-                    consumer,
-                    pose,
-                    submesh,
-                    positions,
-                    normals,
-                    indices[i + 2],
-                    tintR,
-                    tintG,
-                    tintB,
-                    tintA,
-                    packedLight,
-                    texture);
-            emit(
-                    consumer,
-                    pose,
-                    submesh,
-                    positions,
-                    normals,
-                    indices[i + 2],
-                    tintR,
-                    tintG,
-                    tintB,
-                    tintA,
-                    packedLight,
-                    texture);
+            for (int corner = 0; corner < 4; corner++) {
+                int index = indices[i + Math.min(corner, 2)];
+                emit(
+                        consumer,
+                        pose,
+                        submesh,
+                        positions,
+                        normals,
+                        index,
+                        tintR,
+                        tintG,
+                        tintB,
+                        tintA,
+                        lights == null ? packedLight : lights[index],
+                        texture);
+            }
         }
+    }
+
+    private static int[] lights = new int[0];
+    private static int[] litIn = new int[0];
+    private static int draw;
+
+    /**
+     * The light of each vertex the triangles use, where it stands (doc 82): once a draw, not once for every corner it is
+     * of — the lookup costs more than the rest of a vertex.
+     */
+    private static int[] light(PoseStack.Pose pose, float[] positions, float[] normals, int[] indices, int fallback) {
+        // a skinner's arrays can be longer than this mesh
+        int count = positions.length / 3;
+        if (lights.length < count) {
+            lights = new int[count];
+            litIn = new int[count];
+        }
+        if (++draw == 0) {
+            Arrays.fill(litIn, 0);
+            draw = 1;
+        }
+        for (int index : indices) {
+            if (litIn[index] != draw) {
+                litIn[index] = draw;
+                lights[index] = lightAt(pose, positions, normals, index * 3, fallback);
+            }
+        }
+        return lights;
     }
 
     private static void emit(
@@ -107,7 +103,7 @@ public final class MeshDrawHelper {
             float tintG,
             float tintB,
             float tintA,
-            int packedLight,
+            int light,
             ResolvedTexture texture) {
         float[] uv0 = submesh.uv0();
         byte[] colors = submesh.colors();
@@ -123,9 +119,6 @@ public final class MeshDrawHelper {
         }
         float u = texture.u0() + (texture.u1() - texture.u0()) * uv0[t];
         float v = texture.v0() + (texture.v1() - texture.v0()) * uv0[t + 1];
-        int light = (packedLight & LevelLightVolume.PER_VERTEX) == 0
-                ? packedLight
-                : lightAt(pose, positions, normals, p, packedLight & ~LevelLightVolume.PER_VERTEX);
         consumer.addVertex(pose, positions[p], positions[p + 1], positions[p + 2])
                 .setColor(r, g, b, a)
                 .setUv(u, v)

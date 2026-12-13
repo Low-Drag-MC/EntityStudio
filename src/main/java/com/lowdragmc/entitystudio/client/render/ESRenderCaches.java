@@ -34,16 +34,9 @@ public final class ESRenderCaches {
     private ESRenderCaches() {}
 
     /**
-     * Frees every cached render resource. Safe from any thread and safe to call twice.
-     *
-     * <p>The GL half has to run on the render thread, and this is not always called from it:
-     * {@code ClientPlayerNetworkEvent.LoggingOut} arrives on the main thread when the player quits and on the network
-     * thread when the connection drops. Deleting a VAO from the wrong thread is undefined behaviour that usually looks
-     * like working.
-     */
-    /**
      * Frees what is kept for an asset nothing holds any more: the buffers of a mesh collected once it was unloaded and
-     * nothing drew it, a released texture not drawn lately (doc 66 §7.1). Render thread, once a frame.
+     * nothing drew it, a released texture not drawn lately (doc 66 §7.1), the level's light no mesh asked for lately
+     * (doc 82). Render thread, once a frame.
      */
     public static void sweep() {
         WorldUIPanel.sweep();
@@ -56,6 +49,14 @@ public final class ESRenderCaches {
         IrisVertexLight.sweep();
     }
 
+    /**
+     * Frees every cached render resource. Safe from any thread and safe to call twice.
+     *
+     * <p>The GL half has to run on the render thread, and this is not always called from it:
+     * {@code ClientPlayerNetworkEvent.LoggingOut} arrives on the main thread when the player quits and on the network
+     * thread when the connection drops. Deleting a VAO from the wrong thread is undefined behaviour that usually looks
+     * like working.
+     */
     public static void releaseAll() {
         if (!RenderSystem.isOnRenderThread()) {
             RenderSystem.recordRenderCall(ESRenderCaches::releaseAll);
