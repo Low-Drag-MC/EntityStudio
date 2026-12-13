@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import de.javagl.jgltf.model.*;
 import de.javagl.jgltf.model.io.GltfModelReader;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -185,6 +186,10 @@ public final class GltfImporter implements ModelImporter {
 
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
+        /** The BLEND materials whose texture said they are not see-through, by name ({@link #blendAsDrawn}). */
+        final Map<MaterialModel, String> blendReadFromTexture = new IdentityHashMap<>();
+
+        final Map<ImageModel, BlendMode> drawnAlphaOf = new IdentityHashMap<>();
         final List<ImportedTexture> textures = new ArrayList<>();
         final Map<ImageModel, String> textureNames = new IdentityHashMap<>();
         final List<Clip> clips = new ArrayList<>();
@@ -209,6 +214,12 @@ public final class GltfImporter implements ModelImporter {
         ImportResult run() {
             convertSkeleton();
             convertMeshes();
+            blendReadFromTexture.forEach((model, name) -> issues.add(ImportIssue.info(
+                    "blend_as_drawn",
+                    "'" + name + "' is marked see-through (BLEND), but its texture has no see-through texels beyond"
+                            + " its edges; imported as "
+                            + materials.get(materialSlots.get(model)).blend().name()
+                            + ".")));
             // every clip, whatever the source writes: what is written is ImportSelection's business, and a listing of
             // what the file holds has to see the ones left out too
             if (convertClips) {
@@ -495,6 +506,13 @@ public final class GltfImporter implements ModelImporter {
                                 convertPrimitive(node, primitive, skinned, rigidJoint != null, local, morphNames);
                         if (submesh != null) {
                             submeshes.add(submesh);
+                            // glTF multiplies the vertex colour's alpha in: a material whose texture is solid
+                            // fades where its vertices do, and is see-through after all
+                            if (blendReadFromTexture.containsKey(primitive.getMaterialModel())
+                                    && seeThrough(submesh.colors())) {
+                                blendReadFromTexture.remove(primitive.getMaterialModel());
+                                materials.set(global, materials.get(global).withBlend(BlendMode.TRANSLUCENT));
+                            }
                         }
                     }
                     if (submeshes.isEmpty()) continue;
@@ -1005,7 +1023,7 @@ public final class GltfImporter implements ModelImporter {
             material = material.withBlend(
                             switch (pbr.getAlphaMode()) {
                                 case MASK -> BlendMode.CUTOUT;
-                                case BLEND -> BlendMode.TRANSLUCENT;
+                                case BLEND -> blendAsDrawn(materialModel, name, pbr, baseColor);
                                 case null, default -> BlendMode.OPAQUE;
                             })
                     .withCutoff(cutoff == null ? 0.5f : cutoff.floatValue())
@@ -1014,6 +1032,79 @@ public final class GltfImporter implements ModelImporter {
             Double roughness = metallicRoughness == null ? null : metallicRoughness.getRoughnessFactor();
             material = attachLabPbrMaps(material, name, pbr, metallic, roughness, emissive);
             return material;
+        }
+
+        /**
+         * What a material the file calls BLEND draws as. Blender writes BLEND for any material whose texture's alpha
+         * is wired to the shader, so a character with cut-out texels (gaps between armour plates, a ragged hem)
+         * arrives marked see-through though no texel of it is half-clear. Drawn translucent it writes no depth
+         * ({@code DrawMaterial.depthWrite}) and, two-sided, shows its inside through its front. Its texture decides:
+         * every texel solid is opaque; every texel clear or solid, bar a few half-clear ones along the cut edges, is
+         * a cutout; more than that, a see-through factor, a texture that cannot be read, or see-through vertex
+         * colours (checked per primitive, where they are read) is translucent, as the file says.
+         */
+        private BlendMode blendAsDrawn(
+                MaterialModel materialModel, String name, PbrMaterialModel pbr, @Nullable double[] baseColor) {
+            TextureModel texture = pbr.getBaseColorTextureModel();
+            if (baseColor != null && baseColor.length > 3 && baseColor[3] < 1.0
+                    || texture == null
+                    || texture.getImageModel() == null) {
+                return BlendMode.TRANSLUCENT;
+            }
+            BlendMode drawn = drawnAlphaOf.computeIfAbsent(
+                    texture.getImageModel(), image -> drawnAlpha(LabPbrPacker.decode(imageBytesOf(texture))));
+            if (drawn != BlendMode.TRANSLUCENT) {
+                blendReadFromTexture.put(materialModel, name);
+            }
+            return drawn;
+        }
+
+        /**
+         * The share of a texture's visible texels that may be half-clear and still be a cutout's: the soft rim a
+         * painter's brush or a resize leaves along a cut edge, a few hundred texels of a 1024² character sheet, not a
+         * pane of glass.
+         */
+        static final double CUT_EDGE_SHARE = 0.01;
+
+        static BlendMode drawnAlpha(@Nullable BufferedImage image) {
+            if (image == null) {
+                return BlendMode.TRANSLUCENT;
+            }
+            if (!image.getColorModel().hasAlpha()) {
+                return BlendMode.OPAQUE;
+            }
+            int width = image.getWidth();
+            int[] row = new int[width];
+            long clear = 0, half = 0, solid = 0;
+            for (int y = 0; y < image.getHeight(); y++) {
+                image.getRGB(0, y, width, 1, row, 0, width);
+                for (int argb : row) {
+                    int alpha = argb >>> 24;
+                    if (alpha == 0) {
+                        clear++;
+                    } else if (alpha == 255) {
+                        solid++;
+                    } else {
+                        half++;
+                    }
+                }
+            }
+            if (clear == 0 && half == 0) {
+                return BlendMode.OPAQUE;
+            }
+            return half <= (solid + half) * CUT_EDGE_SHARE ? BlendMode.CUTOUT : BlendMode.TRANSLUCENT;
+        }
+
+        static boolean seeThrough(@Nullable byte[] rgba) {
+            if (rgba == null) {
+                return false;
+            }
+            for (int i = 3; i < rgba.length; i += 4) {
+                if (rgba[i] != (byte) 255) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private MaterialData attachLabPbrMaps(

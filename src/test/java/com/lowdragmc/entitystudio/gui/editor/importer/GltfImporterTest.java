@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -27,6 +29,7 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.UnaryOperator;
+import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -321,24 +324,7 @@ class GltfImporterTest {
     /** Vertex colours, linear in the file as every glTF colour is, are shown as their display values. */
     @Test
     void vertexColoursAreShownAsTheFileMeansThem() throws IOException {
-        ByteBuffer colours = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
-        for (int v = 0; v < 3; v++) {
-            colours.putFloat(0.5f).putFloat(0.2f).putFloat(0f).putFloat(0.5f);
-        }
-        String b64 = Base64.getEncoder().encodeToString(colours.array());
-        Path file = writeTestGltf(json -> mustReplace(
-                mustReplace(
-                        mustReplace(
-                                mustReplace(json, "\"WEIGHTS_0\": 2},", "\"WEIGHTS_0\": 2, \"COLOR_0\": 7},"),
-                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"}",
-                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"},"
-                                        + " {\"bufferView\": 7, \"componentType\": 5126, \"count\": 3, \"type\":"
-                                        + " \"VEC4\"}"),
-                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32}",
-                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32},"
-                                + " {\"buffer\": 1, \"byteOffset\": 0, \"byteLength\": 48}"),
-                "\"}]\n}",
-                "\"}, {\"byteLength\": 48, \"uri\": \"data:application/octet-stream;base64," + b64 + "\"}]\n}"));
+        Path file = writeTestGltf(json -> withVertexColours(json, 0.5f));
         ImportResult result =
                 new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, true, false, 0f));
 
@@ -349,6 +335,124 @@ class GltfImporterTest {
         assertEquals(124, rgba[1] & 0xFF, "green 0.2 at 0.485");
         assertEquals(0, rgba[2] & 0xFF);
         assertEquals(128, rgba[3] & 0xFF, "alpha is not a colour and stays 0.5");
+    }
+
+    /** The test scene's three vertices coloured (0.5, 0.2, 0) with {@code alpha}, read from a second buffer. */
+    private static String withVertexColours(String json, float alpha) {
+        ByteBuffer colours = ByteBuffer.allocate(48).order(ByteOrder.LITTLE_ENDIAN);
+        for (int v = 0; v < 3; v++) {
+            colours.putFloat(0.5f).putFloat(0.2f).putFloat(0f).putFloat(alpha);
+        }
+        String b64 = Base64.getEncoder().encodeToString(colours.array());
+        return mustReplace(
+                mustReplace(
+                        mustReplace(
+                                mustReplace(json, "\"WEIGHTS_0\": 2", "\"WEIGHTS_0\": 2, \"COLOR_0\": 7"),
+                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"}",
+                                "{\"bufferView\": 6, \"componentType\": 5126, \"count\": 2, \"type\": \"VEC4\"},"
+                                        + " {\"bufferView\": 7, \"componentType\": 5126, \"count\": 3, \"type\":"
+                                        + " \"VEC4\"}"),
+                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32}",
+                        "{\"buffer\": 0, \"byteOffset\": 240, \"byteLength\": 32},"
+                                + " {\"buffer\": 1, \"byteOffset\": 0, \"byteLength\": 48}"),
+                "\"}]\n}",
+                "\"}, {\"byteLength\": 48, \"uri\": \"data:application/octet-stream;base64," + b64 + "\"}]\n}");
+    }
+
+    /**
+     * The test scene painted with a material marked BLEND and two-sided, as Blender writes any material whose
+     * texture's alpha is wired in, its base colour {@code texture} and {@code factor} the rest of its
+     * {@code pbrMetallicRoughness} (empty or starting with a comma).
+     */
+    private File writeTestGltfWithBlendTexture(BufferedImage texture, String factor, UnaryOperator<String> edit)
+            throws IOException {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        ImageIO.write(texture, "png", png);
+        String uri = "data:image/png;base64," + Base64.getEncoder().encodeToString(png.toByteArray());
+        Path file = writeTestGltf(json -> edit.apply(mustReplace(
+                mustReplace(
+                        json,
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2},",
+                        "\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2}, \"material\": 0,"),
+                "\"animations\": [{",
+                "\"materials\": [{\"name\": \"Skin\", \"alphaMode\": \"BLEND\", \"doubleSided\": true,"
+                        + " \"pbrMetallicRoughness\": {\"baseColorTexture\": {\"index\": 0}" + factor + "}}],\n"
+                        + "\"textures\": [{\"source\": 0}],\n"
+                        + "\"images\": [{\"uri\": \"" + uri + "\"}],\n"
+                        + "\"animations\": [{")));
+        return file.toFile();
+    }
+
+    /** A 20×20 sheet: {@code clear} fully clear texels, then {@code half} at alpha 128, the rest solid. */
+    private static BufferedImage sheet(int clear, int half) {
+        BufferedImage image = new BufferedImage(20, 20, BufferedImage.TYPE_INT_ARGB);
+        for (int i = 0; i < 400; i++) {
+            int alpha = i < clear ? 0 : i < clear + half ? 128 : 255;
+            image.setRGB(i % 20, i / 20, alpha << 24 | 0x806040);
+        }
+        return image;
+    }
+
+    private MaterialData importedBlend(BufferedImage texture, String factor, UnaryOperator<String> edit)
+            throws IOException {
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeTestGltfWithBlendTexture(texture, factor, edit),
+                        new ImportSettings(1f, false, true, false, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        MaterialData skin = material(result, "Skin");
+        assertEquals(
+                skin.blend() != BlendMode.TRANSLUCENT,
+                result.issues().stream().anyMatch(issue -> issue.code().equals("blend_as_drawn")),
+                "the report says so exactly when the file's BLEND was not taken: " + result.issues());
+        return skin;
+    }
+
+    /**
+     * Blender marks a character BLEND whenever its texture's alpha is wired to the shader, cut-out texels or not.
+     * Imported translucent it wrote no depth and, two-sided, showed its inside through its front (0.0.4).
+     */
+    @Test
+    void aBlendMaterialWhoseTextureIsOnlyCutComesInAsACutout() throws IOException {
+        MaterialData skin = importedBlend(sheet(200, 1), "", json -> json);
+
+        assertEquals(BlendMode.CUTOUT, skin.blend(), "clear or solid, bar one soft texel on a cut edge");
+        assertTrue(skin.twoSided(), "two-sided as the file says");
+        assertEquals(0.5f, skin.cutoff(), "glTF's cutoff");
+    }
+
+    @Test
+    void aBlendMaterialWhoseTextureIsAllSolidComesInOpaque() throws IOException {
+        assertEquals(
+                BlendMode.OPAQUE, importedBlend(sheet(0, 0), "", json -> json).blend());
+    }
+
+    @Test
+    void aBlendMaterialWithHalfClearTexelsStaysTranslucent() throws IOException {
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(sheet(200, 40), "", json -> json).blend());
+    }
+
+    @Test
+    void aBlendMaterialWithASeeThroughFactorStaysTranslucent() throws IOException {
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(sheet(200, 0), ", \"baseColorFactor\": [1, 1, 1, 0.5]", json -> json)
+                        .blend());
+    }
+
+    @Test
+    void aBlendMaterialWithSeeThroughVertexColoursStaysTranslucent() throws IOException {
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(sheet(200, 0), "", json -> withVertexColours(json, 0.5f))
+                        .blend());
+        assertEquals(
+                BlendMode.CUTOUT,
+                importedBlend(sheet(200, 0), "", json -> withVertexColours(json, 1f))
+                        .blend(),
+                "solid vertex colours change nothing");
     }
 
     @Test
