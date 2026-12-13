@@ -6932,6 +6932,8 @@
   "es.material.two_sided.tip": "背面也要绘制。",
   "es.material.cutoff": "裁剪阈值",
   "es.material.cutoff.tip": "在 CUTOUT 模式下，alpha 低于此值的像素不绘制。",
+  "es.material.back_then_front": "先画背面再画正面",
+  "es.material.back_then_front.tip": "仅对双面且为 TRANSLUCENT 的材质生效：先画背面、再画正面，让封闭的半透明形状近的一面显示在远的一面之上。多一次绘制。",
   "es.debugger.hierarchy": "层级",
   "es.debugger.world": "世界",
   "es.debugger.attach.no_object": "没找到对象：附着在根上",

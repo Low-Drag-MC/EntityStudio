@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
@@ -113,7 +114,8 @@ class MeshMaterialCodecTest {
                 .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.1f, 0.2f, 0.3f, 1f))
                 .withBlend(BlendMode.TRANSLUCENT)
                 .withCutoff(0.42f)
-                .withTwoSided(true);
+                .withTwoSided(true)
+                .withBackThenFront(true);
         MaterialData back = (MaterialData) MaterialCodec.read(MaterialCodec.write(material));
         assertEquals(material, back, "field for field, overrides and state included");
         assertEquals("skin", back.name());
@@ -123,5 +125,17 @@ class MeshMaterialCodecTest {
         assertEquals(BlendMode.TRANSLUCENT, back.blend());
         assertEquals(0.42f, back.cutoff(), 1e-6f);
         assertEquals(true, back.twoSided());
+        assertEquals(true, back.backThenFront());
+    }
+
+    /** A material saved before it was a setting draws as it did then: one side at a time only when asked. */
+    @Test
+    void aMaterialThatNeverSaidDrawsBothSidesAtOnce() {
+        MaterialData material = MaterialData.defaultMaterial("glass")
+                .withBlend(BlendMode.TRANSLUCENT)
+                .withTwoSided(true);
+        MaterialData back = (MaterialData) MaterialCodec.read(MaterialCodec.write(material));
+        assertNull(back.state().backThenFront(), "nothing said, nothing stored");
+        assertEquals(false, back.backThenFront());
     }
 }

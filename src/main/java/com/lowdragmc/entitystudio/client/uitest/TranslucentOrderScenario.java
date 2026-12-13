@@ -17,7 +17,8 @@ import java.util.function.Consumer;
 import net.minecraft.world.level.GameType;
 
 /**
- * <b>What blends is drawn farthest first, and a two-sided see-through mesh its back faces first</b> (doc 77 §8.15.2).
+ * <b>What blends is drawn farthest first, and a two-sided see-through mesh its back faces first when its material asks
+ * </b> (doc 77 §8.15.2, §8.15.4).
  *
  * <p>Half see-through things over one another, the upper one queued first ({@link
  * EsFixtures#createSeeThroughStackPrefab}). Drawn as queued, the lower one is painted over the upper one, so from above
@@ -32,7 +33,7 @@ import net.minecraft.world.level.GameType;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class TranslucentOrderScenario implements UIScenario {
 
-    private static final Set<String> CASES = Set.of("Red", "Blue", "TintRed", "TintBlue", "Sandwich");
+    private static final Set<String> CASES = Set.of("Red", "Blue", "TintRed", "TintBlue", "Sandwich", "PlainSandwich");
 
     /** How much stronger the colour drawn last is, at least: about 40 is what half over half makes of these. */
     private static final int MARGIN = 15;
@@ -116,7 +117,10 @@ public class TranslucentOrderScenario implements UIScenario {
         s.check("from below, the blue copy is over the red one", ctx -> strongest(ctx, 2, 0))
                 .screenshot("13_one_group_from_below");
 
-        // one two-sided mesh, its red top authored before its blue bottom
+        // one two-sided mesh, its red top authored before its blue bottom: as authored unless its material asks
+        s.step("show the sandwich whose material does not draw back then front", ctx -> showOnly(ctx, "PlainSandwich"));
+        fromAbove(s);
+        s.check("drawn as authored, from above its bottom is over its top", ctx -> strongest(ctx, 2, 0));
         s.step("show the sandwich", ctx -> showOnly(ctx, "Sandwich"));
         fromAbove(s);
         s.check("from above, its top is over its bottom", ctx -> strongest(ctx, 0, 2))

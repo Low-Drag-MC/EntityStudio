@@ -6948,6 +6948,8 @@
   "es.material.two_sided.tip": "Draw the back faces too.",
   "es.material.cutoff": "Cutoff",
   "es.material.cutoff.tip": "In CUTOUT, pixels with less alpha than this are not drawn.",
+  "es.material.back_then_front": "Back Then Front",
+  "es.material.back_then_front.tip": "Two Sided and TRANSLUCENT only: draws the back faces first, then the front ones, so the near side of a closed see-through shape shows over its far side. Costs one more draw.",
   "es.debugger.hierarchy": "Hierarchy",
   "es.debugger.world": "World",
   "es.debugger.attach.no_object": "object not found: on the root",

@@ -294,7 +294,7 @@ public final class MaterialExtensibilityGameTest {
                 "hologram",
                 "file(fx/hologram.es_shader_graph)",
                 params,
-                new RenderStateOverrides(BlendMode.ADDITIVE, true, 0.35f));
+                new RenderStateOverrides(BlendMode.ADDITIVE, true, 0.35f, null));
 
         CompoundTag file = MaterialCodec.write(material);
         assertEq(helper, "it is a shader material", MaterialTypes.SHADER.id(), file.getString("type"));

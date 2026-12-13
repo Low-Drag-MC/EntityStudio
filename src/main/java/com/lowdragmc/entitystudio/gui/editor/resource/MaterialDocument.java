@@ -109,6 +109,9 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
 
     @Nullable
     private Float cutoff;
+
+    @Nullable
+    private Boolean backThenFront;
     /** A texture name typed while the source was something else, so switching back restores it. */
     private final Map<String, String> rememberedFiles = new HashMap<>();
     /** A source set up and then switched away from, by parameter and kind, so switching back restores it. */
@@ -162,6 +165,7 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
         document.blend = data.state().blend();
         document.twoSided = data.state().twoSided();
         document.cutoff = data.state().cutoff();
+        document.backThenFront = data.state().backThenFront();
         return document;
     }
 
@@ -182,7 +186,8 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
             // a shader this build lacks: its defaults are unknown, so every override is kept as it was
             Map<String, MaterialValue> kept = new LinkedHashMap<>();
             params.forEach((parameter, value) -> kept.put(parameter, current(parameter, value)));
-            return new MaterialData(name, shaderRef, kept, new RenderStateOverrides(blend, twoSided, cutoff));
+            return new MaterialData(
+                    name, shaderRef, kept, new RenderStateOverrides(blend, twoSided, cutoff, backThenFront));
         }
         MaterialData material = MaterialData.defaultMaterial(name).withShader(shaderRef);
         for (Map.Entry<String, MaterialValue> entry : params.entrySet()) {
@@ -204,7 +209,10 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                         material.withParam(entry.getKey(), MaterialValue.texture(TextureBinding.of(entry.getValue())));
             }
         }
-        return material.withBlend(blend).withTwoSided(twoSided).withCutoff(cutoff);
+        return material.withBlend(blend)
+                .withTwoSided(twoSided)
+                .withCutoff(cutoff)
+                .withBackThenFront(backThenFront);
     }
 
     public String name() {
@@ -354,6 +362,13 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                 .setRange(0f, 1f)
                 .setWheel(0.05f)
                 .setTips("es.material.cutoff.tip"));
+        state.addConfigurator(new BooleanConfigurator(
+                        "es.material.back_then_front",
+                        () -> backThenFront != null ? backThenFront : defaults.backThenFront(),
+                        value -> backThenFront = value == null || value == defaults.backThenFront() ? null : value,
+                        defaults.backThenFront(),
+                        false)
+                .setTips("es.material.back_then_front.tip"));
         father.addConfigurator(state);
     }
 
@@ -759,6 +774,6 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
     @Override
     public String toString() {
         return "MaterialDocument(" + name + " on " + shaderRef + ", overrides " + params.keySet() + ", state "
-                + Arrays.asList(blend, twoSided, cutoff) + ")";
+                + Arrays.asList(blend, twoSided, cutoff, backThenFront) + ")";
     }
 }

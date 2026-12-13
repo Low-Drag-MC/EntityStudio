@@ -46,14 +46,21 @@ class MaterialDataTest {
         assertEquals(0.5f, material.cutoff(), 0f);
         assertTrue(material.state().isEmpty());
 
-        MaterialData changed =
-                material.withBlend(BlendMode.TRANSLUCENT).withTwoSided(true).withCutoff(0.3f);
+        assertFalse(material.backThenFront());
+
+        MaterialData changed = material.withBlend(BlendMode.TRANSLUCENT)
+                .withTwoSided(true)
+                .withCutoff(0.3f)
+                .withBackThenFront(true);
         assertEquals(BlendMode.TRANSLUCENT, changed.blend());
         assertTrue(changed.twoSided());
         assertEquals(0.3f, changed.cutoff(), 0f);
+        assertTrue(changed.backThenFront());
 
-        MaterialData agreed =
-                changed.withBlend(BlendMode.CUTOUT).withTwoSided(false).withCutoff(0.5f);
+        MaterialData agreed = changed.withBlend(BlendMode.CUTOUT)
+                .withTwoSided(false)
+                .withCutoff(0.5f)
+                .withBackThenFront(false);
         assertTrue(agreed.state().isEmpty(), "back at the shader's values, nothing is overridden");
     }
 

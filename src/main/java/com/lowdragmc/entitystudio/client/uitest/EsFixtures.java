@@ -1355,7 +1355,8 @@ public final class EsFixtures {
      *   <li>{@code Red} over {@code Blue}: two panes in materials of their own (red and blue concrete), two groups.
      *   <li>{@code TintRed} over {@code TintBlue}: two panes in one material but for the tint, which an instance
      *       carries: one group of two instances.
-     *   <li>{@code Sandwich}: one two-sided see-through mesh, a red top authored before a blue bottom.
+     *   <li>{@code Sandwich}: one two-sided see-through mesh, a red top authored before a blue bottom, its material
+     *       drawing back then front; {@code PlainSandwich} the same mesh in the same place, its material not.
      * </ul>
      */
     public static ResourceLocation createSeeThroughStackPrefab() {
@@ -1369,17 +1370,24 @@ public final class EsFixtures {
         root.addChild(seeThroughPane(
                 cube, "TintBlue", STACK_TOP - 2, seeThrough("SeeThroughTintBlue", "white_concrete", 0.2f, 0.2f, 1f)));
 
-        ESObject sandwich = new ESObject("Sandwich");
+        String mesh = CharacterExample.writeAsset(MeshResource.INSTANCE, "SeeThroughSandwich", sandwich());
+        MaterialData twoSided = seeThrough("SeeThroughPlainSandwich", "white_concrete", 1f, 1f, 1f)
+                .withTwoSided(true);
+        root.addChild(sandwichObject("PlainSandwich", mesh, twoSided));
+        root.addChild(sandwichObject(
+                "Sandwich", mesh, twoSided.withName("SeeThroughSandwich").withBackThenFront(true)));
+        return writePrefab("SeeThroughStack", root);
+    }
+
+    private static ESObject sandwichObject(String name, String mesh, MaterialData material) {
+        ESObject sandwich = new ESObject(name);
         sandwich.transform().localPosition().set(0, STACK_TOP - 1, 0);
         sandwich.transform().localScale().set(3, 2, 3);
         var renderer = sandwich.addComponent(new MeshRendererComponent());
-        renderer.setMeshName(CharacterExample.writeAsset(MeshResource.INSTANCE, "SeeThroughSandwich", sandwich()));
-        MaterialData material =
-                seeThrough("SeeThroughSandwich", "white_concrete", 1f, 1f, 1f).withTwoSided(true);
+        renderer.setMeshName(mesh);
         renderer.setMaterials(
-                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, "SeeThroughSandwich", material)});
-        root.addChild(sandwich);
-        return writePrefab("SeeThroughStack", root);
+                new String[] {CharacterExample.writeAsset(MaterialResource.INSTANCE, material.name(), material)});
+        return sandwich;
     }
 
     private static ESObject seeThroughPane(String cube, String name, float y, MaterialData material) {
@@ -1439,7 +1447,12 @@ public final class EsFixtures {
         removeAsset(ctx, MeshResource.INSTANCE, "SeeThroughCube");
         removeAsset(ctx, MeshResource.INSTANCE, "SeeThroughSandwich");
         for (String material : new String[] {
-            "SeeThroughRed", "SeeThroughBlue", "SeeThroughTintRed", "SeeThroughTintBlue", "SeeThroughSandwich"
+            "SeeThroughRed",
+            "SeeThroughBlue",
+            "SeeThroughTintRed",
+            "SeeThroughTintBlue",
+            "SeeThroughSandwich",
+            "SeeThroughPlainSandwich"
         }) {
             removeAsset(ctx, MaterialResource.INSTANCE, material);
         }

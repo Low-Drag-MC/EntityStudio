@@ -70,7 +70,7 @@ public class IrisTranslucentOrderScenario implements UIScenario {
 
     private static void lowerShowsThrough(ScenarioBuilder s, String upper, String lower, String what) {
         PackScenes.change(s, "show " + upper + " over " + lower, ctx -> {
-            for (String name : new String[] {"Red", "Blue", "TintRed", "TintBlue", "Sandwich"}) {
+            for (String name : new String[] {"Red", "Blue", "TintRed", "TintBlue", "Sandwich", "PlainSandwich"}) {
                 PackScenes.visible(ctx, name, name.equals(upper) || name.equals(lower));
             }
         });

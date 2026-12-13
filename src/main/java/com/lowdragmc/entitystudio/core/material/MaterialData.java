@@ -139,6 +139,10 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
         return renderState().cutoff();
     }
 
+    public boolean backThenFront() {
+        return renderState().backThenFront();
+    }
+
     // ---- the built-in parameters, by name
 
     public TextureBinding baseColor() {
@@ -208,6 +212,10 @@ public record MaterialData(String name, String shaderRef, Map<String, MaterialVa
 
     public MaterialData withCutoff(@Nullable Float cutoff) {
         return new MaterialData(name, shaderRef, params, state.withCutoff(cutoff, shader().defaults()));
+    }
+
+    public MaterialData withBackThenFront(@Nullable Boolean backThenFront) {
+        return new MaterialData(name, shaderRef, params, state.withBackThenFront(backThenFront, shader().defaults()));
     }
 
     /**

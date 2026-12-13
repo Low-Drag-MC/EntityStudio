@@ -130,6 +130,7 @@ public final class DrawMaterial {
     private final BlendMode blend;
     private final boolean twoSided;
     private final float cutoff;
+    private final boolean backThenFront;
     private final boolean overlay;
 
     @Nullable
@@ -227,6 +228,7 @@ public final class DrawMaterial {
         this.blend = material.blend();
         this.twoSided = material.twoSided();
         this.cutoff = discardBelow(blend, material.cutoff());
+        this.backThenFront = material.backThenFront();
         this.overlay = overlay;
         this.packItem = packItem;
         this.order = order;
@@ -261,6 +263,7 @@ public final class DrawMaterial {
         this.blend = BlendMode.ADDITIVE;
         this.twoSided = base.twoSided;
         this.cutoff = BLEND_FLOOR;
+        this.backThenFront = false;
         this.overlay = true;
         this.packItem = base.packItem;
         this.order = base.order;
@@ -309,7 +312,8 @@ public final class DrawMaterial {
                 .withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, a))
                 .withBlend(blend)
                 .withTwoSided(twoSided)
-                .withCutoff(material.cutoff());
+                .withCutoff(material.cutoff())
+                .withBackThenFront(backThenFront);
         return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, order, packTexture);
     }
 
@@ -375,6 +379,10 @@ public final class DrawMaterial {
 
     public boolean twoSided() {
         return twoSided;
+    }
+
+    public boolean backThenFront() {
+        return backThenFront;
     }
 
     /** The alpha below which a pixel is discarded, already reduced by {@link #discardBelow}. */
@@ -684,6 +692,7 @@ public final class DrawMaterial {
             h = 31 * h + of.blend.hashCode();
             h = 31 * h + Boolean.hashCode(of.twoSided);
             h = 31 * h + Float.hashCode(of.cutoff);
+            h = 31 * h + Boolean.hashCode(of.backThenFront);
             h = 31 * h + of.order;
             h = 31 * h + Boolean.hashCode(of.overlay);
             h = 31 * h + Boolean.hashCode(of.glowPass);
@@ -706,6 +715,7 @@ public final class DrawMaterial {
                     && x.blend == y.blend
                     && x.twoSided == y.twoSided
                     && x.cutoff == y.cutoff
+                    && x.backThenFront == y.backThenFront
                     && x.order == y.order
                     && x.overlay == y.overlay
                     && x.glowPass == y.glowPass

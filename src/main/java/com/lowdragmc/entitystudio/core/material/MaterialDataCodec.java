@@ -19,7 +19,7 @@ import org.slf4j.Logger;
  *   params: { BaseColor: { type: "TEXTURE", value: "hf_murasama" },
  *             Overlay:   { type: "TEXTURE", source: "es:game_texture", config: { location: "..." } },
  *             Tint:      { type: "COLOR", value: [packed floats] }, ... },
- *   state:  { blend?: "TRANSLUCENT", twoSided?: true, cutoff?: 0.4 } }
+ *   state:  { blend?: "TRANSLUCENT", twoSided?: true, cutoff?: 0.4, backThenFront?: true } }
  * </pre>
  */
 public final class MaterialDataCodec {
@@ -47,6 +47,9 @@ public final class MaterialDataCodec {
         if (overrides.cutoff() != null) {
             state.putFloat("cutoff", overrides.cutoff());
         }
+        if (overrides.backThenFront() != null) {
+            state.putBoolean("backThenFront", overrides.backThenFront());
+        }
         tag.put("state", state);
         return tag;
     }
@@ -70,7 +73,8 @@ public final class MaterialDataCodec {
                 new RenderStateOverrides(
                         state.contains("blend", Tag.TAG_STRING) ? blendOf(state.getString("blend")) : null,
                         state.contains("twoSided", Tag.TAG_BYTE) ? state.getBoolean("twoSided") : null,
-                        state.contains("cutoff", Tag.TAG_FLOAT) ? state.getFloat("cutoff") : null));
+                        state.contains("cutoff", Tag.TAG_FLOAT) ? state.getFloat("cutoff") : null,
+                        state.contains("backThenFront", Tag.TAG_BYTE) ? state.getBoolean("backThenFront") : null));
     }
 
     public static CompoundTag writeValue(MaterialValue value) {
