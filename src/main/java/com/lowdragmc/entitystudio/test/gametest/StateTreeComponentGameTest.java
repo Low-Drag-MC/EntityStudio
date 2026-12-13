@@ -385,15 +385,18 @@ public final class StateTreeComponentGameTest {
     /**
      * A level going away with a tree running on a body in it is not kept: the level's runtime lets its bodies go, the tree
      * stops and its node's state is left — and the stop, asking about its body, makes no runtime for the level again. In
-     * the nether, which no other test uses, on a body never put into it — its runtime let go as the server's shutdown does;
-     * a batch of its own, as letting go also drops the side's waiting remote calls.
+     * the nether, on a body never put into it — its runtime let go as the server's shutdown does; a batch of its own, as
+     * letting go also drops the side's waiting remote calls. Batches run in no set order, and others use the nether: what
+     * one left there is let go first.
      */
     @GameTest(template = "empty", batch = "state_tree_unload", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
     public static void aLevelGoingAwayIsNotKeptByItsTreesStopping(GameTestHelper helper) {
         registerNodes();
         ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
-        helper.assertTrue(nether != null && ESLevelRuntime.existing(nether) == null, "the nether, carrying nothing");
+        helper.assertTrue(nether != null, "the nether");
+        ESLevelRuntime.unload(nether);
+        helper.assertTrue(ESLevelRuntime.existing(nether) == null, "the nether, carrying nothing");
         StateTreeEditorData data = newTree();
         StateTreeEditorState root = data.addSubTree("Root");
         root.addTask(new NeedsController());
