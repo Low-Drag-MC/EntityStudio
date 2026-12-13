@@ -179,9 +179,9 @@ public class ColliderComponent extends ESComponent {
      * Whether Minecraft meets it as the faces of blocks: the crosshair stops on it as on a block, blocks go in against
      * it, and torches, ladders, rails, signs and item frames hold on it; what it held drops when it moves or goes. Only
      * where it blocks Vanilla Aim, and only on an entity. Off on a bare collider; the Solid preset and the collider
-     * generator put it on.
+     * generator put it on. Not sent to the other side, as no collision setting is: a script changing it runs on both.
      *
-     * @implNote Ours, doc 83. Unreal has no blocks to meet.
+     * @implNote Ours, doc 83. Unreal has no blocks to meet. Not replicated for the reason in the class doc (doc 41 §12).
      */
     @Configurable(name = "es.collider.buildable", tips = "es.collider.buildable.tips")
     @ScriptProperty(getter = "isBuildable", setter = "setBuildable")

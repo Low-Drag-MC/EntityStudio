@@ -39,12 +39,18 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.LanternBlock;
+import net.minecraft.world.level.block.LeverBlock;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.SupportType;
+import net.minecraft.world.level.block.VineBlock;
 import net.minecraft.world.level.block.WallBannerBlock;
 import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -88,10 +94,14 @@ public final class BuildableSurfaceGameTest {
     /** A rigid body whose shape is a buildable box. */
     private static final ResourceLocation CRATE = ResourceLocation.fromNamespaceAndPath("estest", "buildable_crate");
 
+    /** The slab two blocks high: y 3 to 5. */
+    private static final ResourceLocation THICK = ResourceLocation.fromNamespaceAndPath("estest", "buildable_thick");
+
     static {
         Prefabs.register(SLAB, () -> surface(1.5f, 0.5f, 1.5f, true));
         Prefabs.register(POST, () -> surface(0.25f, 0.5f, 0.25f, true));
         Prefabs.register(PLAIN, () -> surface(1.5f, 0.5f, 1.5f, false));
+        Prefabs.register(THICK, () -> surface(1.5f, 1.0f, 1.5f, true));
         Prefabs.register(CRATE, () -> {
             ESObject root = new ESObject("crate");
             root.addComponent(new RigidBodyComponent());
@@ -192,9 +202,9 @@ public final class BuildableSurfaceGameTest {
     }
 
     /**
-     * Every way a block asks what it hangs on or stands on: a face whole (a wall torch, a wall sign), its middle (a
-     * torch, a hanging lantern, a sign, an item frame) and its rim (a rail) — and the rim not where only the middle is
-     * there. Nothing spawns on it, though its top is sturdy, and the floor beside it is as it was.
+     * Every way a block asks what it hangs on or stands on: a face whole (a wall torch, a wall sign, snow, a vine), its
+     * middle (a torch, a hanging lantern, a sign, a carpet, an item frame) and its rim (a rail) — and the rim not where
+     * only the middle is there. Nothing spawns on it, though its top is sturdy, and the floor beside it is as it was.
      */
     @GameTest(template = "empty", batch = BATCH + "_holds", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -272,6 +282,28 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "a cake with a candle on the top",
                             survives(helper, Blocks.CANDLE_CAKE.defaultBlockState(), ON_TOP));
+                    assertTrue(
+                            helper,
+                            "a carpet on the top",
+                            survives(helper, Blocks.WHITE_CARPET.defaultBlockState(), ON_TOP));
+                    assertTrue(
+                            helper,
+                            "not off its edge",
+                            !survives(helper, Blocks.WHITE_CARPET.defaultBlockState(), new BlockPos(1, 4, 3)));
+                    assertTrue(helper, "snow on the top", survives(helper, Blocks.SNOW.defaultBlockState(), ON_TOP));
+                    assertTrue(
+                            helper,
+                            "a vine on its east face",
+                            survives(helper, Blocks.VINE.defaultBlockState().setValue(VineBlock.WEST, true), EAST_OF));
+                    assertTrue(
+                            helper,
+                            "glow lichen on its east face",
+                            survives(
+                                    helper,
+                                    Blocks.GLOW_LICHEN
+                                            .defaultBlockState()
+                                            .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true),
+                                    EAST_OF));
                     ItemFrame frame = new ItemFrame(level, helper.absolutePos(EAST_OF), Direction.EAST);
                     assertTrue(helper, "an item frame on its east face", frame.survives());
                     BlockPos onPost = new BlockPos(7, 4, 6);
@@ -382,6 +414,207 @@ public final class BuildableSurfaceGameTest {
                         pig.discard();
                     }
                 })
+                .thenSucceed();
+    }
+
+    /**
+     * A right click on the top, as a player's through the game's own handling, is on the top and not on what is in the
+     * cell under it: a lever there is not pulled, and stone in hand still goes on the top. Not where the block in the
+     * cell is flush with the top, as a full one is: the click is on it.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_behind", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aClickOnASurfaceLeavesWhatIsBehindItAlone(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        ServerLevel level = helper.getLevel();
+        BlockPos inside = helper.absolutePos(INSIDE);
+        Vec3 onTop = helper.absoluteVec(new Vec3(3.5, 4.0, 3.5));
+        BlockHitResult hit = new BlockHitResult(onTop, Direction.UP, inside, false);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> {
+                    // no neighbour told: the lever, the chest and the stone stand where the slab is
+                    level.setBlock(
+                            inside,
+                            Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR),
+                            Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "the click is on the top",
+                            BuildableSurfaces.clicked(level, inside, Direction.UP, onTop));
+                    ServerPlayer player = helper.makeMockServerPlayerInLevel();
+                    player.gameMode.useItemOn(player, level, ItemStack.EMPTY, InteractionHand.MAIN_HAND, hit);
+                    assertTrue(
+                            helper,
+                            "an empty hand does not pull the lever",
+                            !at(helper, INSIDE).getValue(LeverBlock.POWERED));
+                    ItemStack stone = new ItemStack(Items.STONE);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stone);
+                    player.gameMode.useItemOn(player, level, stone, InteractionHand.MAIN_HAND, hit);
+                    assertTrue(
+                            helper,
+                            "stone in hand goes on the top",
+                            at(helper, ON_TOP).is(Blocks.STONE));
+                    assertTrue(
+                            helper,
+                            "and does not pull it either",
+                            at(helper, INSIDE).is(Blocks.LEVER)
+                                    && !at(helper, INSIDE).getValue(LeverBlock.POWERED));
+                    player.discard();
+                    level.setBlock(inside, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "a chest short of the top is behind it",
+                            BuildableSurfaces.clicked(level, inside, Direction.UP, onTop));
+                    level.setBlock(inside, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "a full block flush with it is clicked itself",
+                            !BuildableSurfaces.clicked(level, inside, Direction.UP, onTop));
+                    level.setBlock(inside, Blocks.WHEAT.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    ServerPlayer farmer = helper.makeMockServerPlayerInLevel();
+                    ItemStack boneMeal = new ItemStack(Items.BONE_MEAL, 4);
+                    farmer.setItemInHand(InteractionHand.MAIN_HAND, boneMeal);
+                    farmer.gameMode.useItemOn(farmer, level, boneMeal, InteractionHand.MAIN_HAND, hit);
+                    assertTrue(
+                            helper,
+                            "bone meal on the top does not grow the wheat under it",
+                            at(helper, INSIDE).getValue(CropBlock.AGE) == 0 && boneMeal.getCount() == 4);
+                    farmer.discard();
+                    level.setBlock(inside, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Water on the top, walled in round it, spreads over the top and not into the slab, and between two sources becomes
+     * one as on a block. Ticked off, it is held through the grace, though made to spread again, then pours in.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_water", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void waterDoesNotFlowThroughASurface(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        ServerLevel level = helper.getLevel();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> {
+                    for (int x = 1; x <= 5; x++) {
+                        for (int z = 1; z <= 5; z++) {
+                            if (x == 1 || x == 5 || z == 1 || z == 5) {
+                                helper.setBlock(new BlockPos(x, 4, z), Blocks.GLASS);
+                            }
+                        }
+                    }
+                    helper.setBlock(new BlockPos(2, 4, 3), Blocks.WATER);
+                    helper.setBlock(new BlockPos(4, 4, 3), Blocks.WATER);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the water spreads to the top's corner",
+                        at(helper, new BlockPos(2, 4, 2)).getFluidState().is(Fluids.FLOWING_WATER)))
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "and between the sources becomes one",
+                        at(helper, ON_TOP).getFluidState().isSource()))
+                .thenExecuteAfter(10, () -> {
+                    for (BlockPos cell : BlockPos.betweenClosed(new BlockPos(2, 3, 2), new BlockPos(4, 3, 4))) {
+                        assertTrue(
+                                helper,
+                                "and not into the slab at " + cell.toShortString(),
+                                at(helper, cell).getFluidState().isEmpty());
+                    }
+                    slab.collider().setBuildable(false);
+                    // settled water does not tick: one made to, so the record is what keeps it out
+                    BlockPos source = helper.absolutePos(ON_TOP);
+                    level.scheduleTick(source, level.getFluidState(source).getType(), 1);
+                })
+                .thenExecuteAfter(
+                        (int) SurfaceSupports.GRACE / 2,
+                        () -> assertTrue(
+                                helper,
+                                "held through the grace",
+                                at(helper, INSIDE).getFluidState().isEmpty()))
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "then it pours in",
+                        !at(helper, INSIDE).getFluidState().isEmpty()))
+                .thenExecute(() -> {
+                    drain(helper);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Water inside the slab — it stood in water, or was poured in while it was off — stays in: out through its bottom
+     * and sides is across a surface as in. Not out and back each time the cell outside dries, as it would were only the
+     * outside's side of each face asked.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_water_in", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void waterInsideASurfaceStaysIn(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> helper.setBlock(INSIDE, Blocks.WATER))
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "it spreads through the slab",
+                        at(helper, new BlockPos(2, 3, 2)).getFluidState().is(Fluids.FLOWING_WATER)))
+                .thenExecuteAfter(20, () -> {
+                    for (BlockPos cell : BlockPos.betweenClosed(new BlockPos(1, 2, 1), new BlockPos(5, 3, 5))) {
+                        boolean inside = cell.getY() == 3
+                                && cell.getX() >= 2
+                                && cell.getX() <= 4
+                                && cell.getZ() >= 2
+                                && cell.getZ() <= 4;
+                        assertTrue(
+                                helper,
+                                "and not out of it, at " + cell.toShortString(),
+                                inside || at(helper, cell).getFluidState().isEmpty());
+                    }
+                    drain(helper);
+                })
+                .thenSucceed();
+    }
+
+    /** No water left round the site for the next batch. */
+    private static void drain(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos from = helper.absolutePos(new BlockPos(-1, 2, -1));
+        BlockPos to = helper.absolutePos(new BlockPos(8, 5, 7));
+        for (BlockPos cell : BlockPos.betweenClosed(from, to)) {
+            if (!level.getFluidState(cell).isEmpty()) {
+                level.setBlock(cell, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    /**
+     * A vine under a surface two blocks thick hangs from its underside, which vanilla asks as the top face of the cell
+     * above the vine — the slab's inside here, no face of it.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_vine", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aVineHangsUnderAThickSurface(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed thick = place(helper, THICK, SLAB_AT);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(thick.collider())))
+                .thenExecute(() -> assertTrue(
+                        helper,
+                        "a vine under it",
+                        survives(helper, Blocks.VINE.defaultBlockState().setValue(VineBlock.UP, true), UNDER)))
                 .thenSucceed();
     }
 

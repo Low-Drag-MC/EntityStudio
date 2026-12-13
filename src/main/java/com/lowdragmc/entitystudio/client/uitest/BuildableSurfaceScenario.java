@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.function.Function;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -24,9 +25,12 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -41,6 +45,7 @@ import org.joml.Quaternionf;
  *
  * <ul>
  *   <li>the crosshair on its top is a block face, of the cell under the top; the use key then puts a torch on it;
+ *   <li>with a lever hidden in that cell, the attack, pick and use keys on the top leave the lever alone;
  *   <li>on its front, the use key puts stone in front of it, and a torch beside the stone on the wall;
  *   <li>the slab taken away, both torches drop within the grace and the stone stays;
  *   <li>a slab that is not buildable in its place is met as an entity, as before, and the use key puts nothing there.
@@ -125,6 +130,41 @@ public class BuildableSurfaceScenario implements UIScenario {
             g.timeoutMs(10_000).waitUntilServer("a torch stands on it", sc -> sc.level()
                     .getBlockState(sc.<BlockPos>get(SITE).offset(0, 1, -4))
                     .is(Blocks.TORCH));
+        });
+
+        s.group("a lever in the cell under its top, a block to the west", g -> {
+            g.server("put it there, without telling its neighbours, and look at the top above it", sc -> {
+                BlockPos site = sc.get(SITE);
+                sc.level()
+                        .setBlock(
+                                site.offset(-1, 0, -4),
+                                Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR),
+                                Block.UPDATE_CLIENTS);
+                look(sc, top(site).add(-1, 0, 0));
+            });
+            g.timeoutMs(10_000).waitUntil("this client has it, and the crosshair is the top of its cell", ctx -> {
+                BlockPos lever = ctx.<BlockPos>get(SITE).offset(-1, 0, -4);
+                return ctx.mc().level.getBlockState(lever).is(Blocks.LEVER) && aimedAt(ctx, lever, Direction.UP);
+            });
+            hold(g, ItemStack.EMPTY);
+            press(g, "attack", ctx -> ctx.mc().options.keyAttack);
+            g.check("the attack key was read: the hand swings, as at air", ctx -> ctx.mc().player.swinging);
+            press(g, "pick block", ctx -> ctx.mc().options.keyPickItem);
+            use(g);
+            g.serverTicks(5);
+            g.checkServer("the clicks on the top neither broke the lever nor pulled it", sc -> {
+                BlockState lever =
+                        sc.level().getBlockState(sc.<BlockPos>get(SITE).offset(-1, 0, -4));
+                return lever.is(Blocks.LEVER) && !lever.getValue(LeverBlock.POWERED);
+            });
+            g.check(
+                    "nor picked it into the hand",
+                    ctx -> ctx.mc().player.getMainHandItem().isEmpty());
+            g.server("take it out", sc -> sc.level()
+                    .setBlock(
+                            sc.<BlockPos>get(SITE).offset(-1, 0, -4),
+                            Blocks.AIR.defaultBlockState(),
+                            Block.UPDATE_CLIENTS));
         });
 
         s.group("on its front", g -> {
@@ -260,9 +300,13 @@ public class BuildableSurfaceScenario implements UIScenario {
      * owes back to back, and a key held past its repeat delay (four ticks) uses again — a second stone on the first.
      */
     private static void use(ScenarioBuilder s) {
+        press(s, "use", ctx -> ctx.mc().options.keyUse);
+    }
+
+    private static void press(ScenarioBuilder s, String what, Function<TestContext, KeyMapping> key) {
         s.step(
-                "click the use key",
-                ctx -> KeyMapping.click(ctx.mc().options.keyUse.getKey()));
+                "click the " + what + " key",
+                ctx -> KeyMapping.click(key.apply(ctx).getKey()));
         s.ticks(2);
     }
 }

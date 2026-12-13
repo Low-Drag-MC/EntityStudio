@@ -10,6 +10,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.BannerBlock;
 import net.minecraft.world.level.block.CakeBlock;
 import net.minecraft.world.level.block.CandleCakeBlock;
+import net.minecraft.world.level.block.CarpetBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.StandingSignBlock;
 import net.minecraft.world.level.block.SupportType;
@@ -20,10 +21,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Signs, banners and cakes on a buildable collider (doc 83). They ask whether what they stand on or hang from is solid
- * ({@code isSolid}), which knows no place, rather than whether its face is sturdy: asked here as a sturdy middle, as
- * the rest are ({@code BlockStateSurfaceMixin}). A wall one hangs from the cell behind it, a standing one stands on the
- * one below.
+ * Signs, banners, cakes and carpets on a buildable collider (doc 83). They ask whether what they stand on or hang from
+ * is solid ({@code isSolid}) or there at all (a carpet: not air), which knows no place, rather than whether its face
+ * is sturdy: asked here as a sturdy middle, as the rest are ({@code BlockStateSurfaceMixin}). A wall one hangs from the
+ * cell behind it, a standing one stands on the one below.
  */
 @Mixin({
     StandingSignBlock.class,
@@ -31,7 +32,8 @@ import org.spongepowered.asm.mixin.injection.At;
     BannerBlock.class,
     WallBannerBlock.class,
     CakeBlock.class,
-    CandleCakeBlock.class
+    CandleCakeBlock.class,
+    CarpetBlock.class
 })
 public abstract class SolidSupportMixin {
 

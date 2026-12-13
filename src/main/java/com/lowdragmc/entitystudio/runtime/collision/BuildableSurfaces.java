@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,11 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ArmorStandItem;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.HangingEntityItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.SupportType;
@@ -24,10 +30,13 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.util.TriState;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -90,6 +99,9 @@ public final class BuildableSurfaces {
     /** How far round a surface its cells are looked for: the cell in front of a face is up to a block and a half off. */
     private static final double REACH = 2.0;
 
+    /** How near a click a block's own face counts as under it: one flush with the surface, not one a pixel behind. */
+    private static final double TOUCH = 1.0E-3;
+
     private static final Map<Level, Index> INDEXES = new ConcurrentHashMap<>();
 
     /**
@@ -117,6 +129,16 @@ public final class BuildableSurfaces {
 
         boolean closed;
         boolean counted;
+
+        /**
+         * This tick's answers to whether a fluid crosses a boundary near a surface, per axis by the cell on its low side:
+         * a fluid's search for a way down asks the same few hundred boundaries over and over within one tick.
+         */
+        final Long2ByteOpenHashMap[] flows = {
+            new Long2ByteOpenHashMap(), new Long2ByteOpenHashMap(), new Long2ByteOpenHashMap()
+        };
+
+        long flowsTick = Long.MIN_VALUE;
 
         Index(Level level) {
             this.level = level;
@@ -256,6 +278,7 @@ public final class BuildableSurfaces {
                 }
             }
             index.surfaces += by;
+            index.flowsTick = Long.MIN_VALUE;
         }
     }
 
@@ -378,10 +401,63 @@ public final class BuildableSurfaces {
     }
 
     /**
-     * Whether a click on {@code face} of the empty {@code cell}, at {@code at}, was a click on a surface: the crosshair's
-     * own test again, a block either side of where it landed. What makes a block put against it go in front of it rather
-     * than into the cell clicked ({@code BlockPlaceContext}), and a spawn egg put its creature there. Live only: a click
-     * is on what is there.
+     * Whether a surface stands between {@code from} and {@code to}, the cell beside it along {@code direction}, which a
+     * fluid does not cross as it does not a block's face ({@code FlowingFluid.canPassThroughWall}). Facing either cell,
+     * as a block's face would stop it either way: water already inside a model stays in. Their middles only, and once
+     * a tick per boundary near a surface. A face held, so written down and held while its surface is away, as a torch's
+     * is: water on a floor does not pour into the model while the model is unloaded.
+     */
+    public static boolean stopsFlow(
+            Level level, Direction direction, BlockPos from, BlockState fromState, BlockPos to, BlockState toState) {
+        Index index = INDEXES.get(level);
+        if (index == null || index.closed || Thread.currentThread() != index.thread) {
+            return false;
+        }
+        boolean near = index.surfaces > 0
+                && (index.sections.containsKey(SectionPos.asLong(to))
+                        || index.sections.containsKey(SectionPos.asLong(from)));
+        if (!near) {
+            return walled(level, direction, from, fromState, to, toState);
+        }
+        long now = level.getGameTime();
+        if (index.flowsTick != now) {
+            for (Long2ByteOpenHashMap flows : index.flows) {
+                flows.clear();
+                flows.trim(1024);
+            }
+            index.flowsTick = now;
+        }
+        Long2ByteOpenHashMap flows = index.flows[direction.getAxis().ordinal()];
+        long boundary = (direction.getAxisDirection() == Direction.AxisDirection.POSITIVE ? from : to).asLong();
+        if (flows.containsKey(boundary)) {
+            return flows.get(boundary) != 0;
+        }
+        boolean stops = walled(level, direction, from, fromState, to, toState);
+        flows.put(boundary, (byte) (stops ? 1 : 0));
+        return stops;
+    }
+
+    private static boolean walled(
+            Level level, Direction direction, BlockPos from, BlockState fromState, BlockPos to, BlockState toState) {
+        return supports(level, to, direction.getOpposite(), SupportType.CENTER, toState)
+                || supports(level, from, direction, SupportType.CENTER, fromState);
+    }
+
+    /**
+     * Whether the cell under {@code pos} is as solid as a fluid between two sources asks, to become one itself: its top
+     * a surface's, as a block's ({@code FlowingFluid.getNewLiquid}).
+     */
+    public static boolean floorsSource(Level level, BlockPos pos, BlockState below) {
+        return supports(level, pos.below(), Direction.UP, SupportType.CENTER, below);
+    }
+
+    /**
+     * Whether a click on {@code face} of {@code cell}, at {@code at}, was a click on a surface: the crosshair's own test
+     * again, a block either side of where it landed. What makes a block put against it go in front of it rather than
+     * into the cell clicked ({@code BlockPlaceContext}), a spawn egg put its creature there, and a click leave alone
+     * whatever is in the cell behind the surface — a lever, a chest against the wall's inner face. Not where the block
+     * in the cell reaches the point itself, as a full block flush with the surface does: vanilla's look meets it there
+     * as soon, and the click is on it. Live only: a click is on what is there.
      *
      * <p>Where it landed, not the cell's middle: near a surface's edge the middle may be off it, and the block would go
      * into the empty cell behind the surface.
@@ -394,7 +470,7 @@ public final class BuildableSurfaces {
                 || Thread.currentThread() != index.thread
                 || !index.sections.containsKey(SectionPos.asLong(cell))
                 || !enabled()
-                || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+                || reaches(level, cell, face, at)) {
             return false;
         }
         CollisionWorld world = CollisionWorld.existing(level);
@@ -408,6 +484,15 @@ public final class BuildableSurfaces {
         return nearest(world, index, at.x + dx, at.y + dy, at.z + dz, at.x - dx, at.y - dy, at.z - dz, met, null, null)
                 && met.face == face
                 && cellBehind(met.point, face).equals(cell);
+    }
+
+    private static boolean reaches(Level level, BlockPos cell, Direction face, Vec3 at) {
+        VoxelShape shape = level.getBlockState(cell).getShape(level, cell);
+        if (shape.isEmpty()) {
+            return false;
+        }
+        Vec3 step = new Vec3(face.getStepX() * TOUCH, face.getStepY() * TOUCH, face.getStepZ() * TOUCH);
+        return shape.clip(at.add(step), at.subtract(step), cell) != null;
     }
 
     /**
@@ -630,6 +715,38 @@ public final class BuildableSurfaces {
                 recount(index);
             }
         }
+    }
+
+    /**
+     * A right click on a surface is on the surface, not on what is in the cell behind it ({@link #clicked}): a lever
+     * or a chest inside the model, against the inner face of the wall clicked, is not used through it. Nor is the item
+     * used on it — bone meal on a crop there, flint and steel on a candle — unless the item only puts what it makes in
+     * front of the face, as a block does ({@code BlockPlaceContextMixin}). Both sides, as vanilla asks both.
+     */
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        BlockHitResult hit = event.getHitVec();
+        Level level = event.getLevel();
+        BlockPos cell = hit.getBlockPos();
+        if (!anywhere() || !clicked(level, cell, hit.getDirection(), hit.getLocation())) {
+            return;
+        }
+        event.setUseBlock(TriState.FALSE);
+        if (!placesInFront(event.getItemStack().getItem())
+                && !level.getBlockState(cell).getShape(level, cell).isEmpty()) {
+            event.setUseItem(TriState.FALSE);
+        }
+    }
+
+    /**
+     * Whether an item used on a face leaves the cell clicked alone and puts what it makes in the one in front: a block,
+     * a spawn egg ({@code SpawnEggItemMixin}), an armour stand, a painting or an item frame.
+     */
+    private static boolean placesInFront(Item item) {
+        return item instanceof BlockItem
+                || item instanceof SpawnEggItem
+                || item instanceof ArmorStandItem
+                || item instanceof HangingEntityItem;
     }
 
     /**

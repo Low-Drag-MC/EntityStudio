@@ -18,6 +18,7 @@
     "EntityStorageAccessor",
     "EntityStorageSandboxMixin",
     "EntityTypeAccessor",
+    "FlowingFluidMixin",
     "ItemFrameMixin",
     "ItemLookMixin",
     "LivingEntityDamageContainerMixin",
@@ -27,6 +28,7 @@
     "LivingEntityMixin",
     "MinecraftServerAccessor",
     "MobMixin",
+    "MultifaceAttachMixin",
     "PersistentEntitySectionManagerAccessor",
     "PlayerInvoker",
     "PlayerMixin",
@@ -39,13 +41,15 @@
     "ServerTeleportMixin",
     "ServerTickRateManagerMixin",
     "ServerVehicleMoveMixin",
+    "SnowLayerSupportMixin",
     "SolidSupportMixin",
     "SpawnEggItemMixin",
     "StructureTemplateAccessor",
     "TamableAnimalMixin",
     "ThrowableProjectileMixin",
     "TickRateManagerMixin",
-    "TrapDoorBlockAccessor"
+    "TrapDoorBlockAccessor",
+    "VineCeilingMixin"
   ],
   "client": [
     "client.CameraAccessor",
@@ -63,6 +67,7 @@
     "client.LevelRendererMixin",
     "client.LocalPlayerMixin",
     "client.MinecraftGameViewMixin",
+    "client.MinecraftSurfaceClickMixin",
     "client.MouseHandlerAccessor",
     "client.MouseHandlerGameViewMixin",
     "client.MouseHandlerMixin"
