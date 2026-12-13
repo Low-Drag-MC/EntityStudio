@@ -52,6 +52,15 @@ public enum ParameterKind {
         return List.copyOf(out);
     }
 
+    static boolean anyKeyed(List<RichCurve> curves) {
+        for (RichCurve curve : curves) {
+            if (!curve.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     String id() {
         return name().toLowerCase(Locale.ROOT);
     }

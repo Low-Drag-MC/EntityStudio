@@ -59,14 +59,8 @@ public record MaterialParameterTrack(
             channels = kind.fit(channels);
         }
 
-        /** Whether anything is keyed on it. */
         public boolean keyed() {
-            for (RichCurve channel : channels) {
-                if (!channel.isEmpty()) {
-                    return true;
-                }
-            }
-            return false;
+            return ParameterKind.anyKeyed(channels);
         }
     }
 
@@ -286,11 +280,7 @@ public record MaterialParameterTrack(
                 }
             }
             if (parameter == null) {
-                List<RichCurve> channels = new ArrayList<>();
-                for (int i = 0; i < kind.channels(); i++) {
-                    channels.add(new RichCurve());
-                }
-                parameter = new Parameter(name, kind, channels);
+                parameter = new Parameter(name, kind, List.of());
                 parameters.add(parameter);
             }
             for (int i = 0; i < values.length; i++) {

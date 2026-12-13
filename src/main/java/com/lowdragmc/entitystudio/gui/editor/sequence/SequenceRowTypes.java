@@ -1821,7 +1821,6 @@ public final class SequenceRowTypes {
             return kind == ParameterKind.SCALAR ? trim(point.number(parameterChannel(0))) : "";
         }
 
-        /** A colour's keys are drawn in it. */
         @Override
         public int colour(Row row, Point point) {
             if (kind != ParameterKind.COLOR) {
@@ -1912,7 +1911,6 @@ public final class SequenceRowTypes {
         return all;
     }
 
-    /** A channel for material parameter {@code name}. */
     static Row materialChannel(ParameterKind kind, String name) {
         Row row = new Row(MATERIAL_CHANNELS.get(kind));
         row.label = name;
@@ -1923,7 +1921,6 @@ public final class SequenceRowTypes {
         return row.type instanceof ParameterChannelRow channel && MATERIAL_CHANNELS.get(channel.kind) == channel;
     }
 
-    /** A channel for the custom primitive data from {@code index} on. */
     static Row customDataChannel(ParameterKind kind, int index) {
         Row row = new Row(CUSTOM_DATA_CHANNELS.get(kind));
         row.settings.put(DATA_INDEX, (float) index);

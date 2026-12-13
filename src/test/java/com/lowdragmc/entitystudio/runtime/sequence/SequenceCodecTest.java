@@ -311,6 +311,12 @@ class SequenceCodecTest {
         assertEquals(35, last.index(), "no number past the 36th");
         assertEquals(4, last.channels().size(), "each number of its kind a curve, empty when not given");
         assertTrue(!last.keyed());
+        CustomPrimitiveDataTrack past = new CustomPrimitiveDataTrack.Builder(ComponentPath.of("mesh_renderer"))
+                .scalar(40, 0f, 1f)
+                .scalar(50, 1f, 2f)
+                .build();
+        assertEquals(1, past.channels().size(), "keys cut to the one last number are one channel's");
+        assertEquals(2, past.channels().get(0).channels().get(0).numKeys());
         CompoundTag saved = CustomPrimitiveDataTrack.TYPE.write(
                 new CustomPrimitiveDataTrack.Builder(ComponentPath.of("mesh_renderer"))
                         .vector3(3, 0f, 1f, 2f, 3f)

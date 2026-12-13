@@ -68,7 +68,8 @@ import org.joml.Vector4f;
  *   <li><b>Played</b>: what is keyed on every material and on one slot's is each drawn on its own sections, the slot's
  *       over every slot's; the data is drawn where the playback is held, followed when it is put elsewhere.</li>
  *   <li><b>Stopped</b>: each value is put back as it was — the one a script set, none where there was none, the data's
- *       defaults — and what a track keeps stays.</li>
+ *       defaults — and what a track keeps stays. With a second playback on the same slot, the first over leaves the
+ *       slot to it, and the last over puts back what was there before either.</li>
  *   <li><b>Keyed</b>: a renderer in the + menu offers its materials' parameters per slot and its data; the row added
  *       has a channel for each thing its materials have, the first key starts from what they have, and an undo takes
  *       each step back.</li>
@@ -120,6 +121,7 @@ public class SequenceMaterialScenario implements UIScenario {
 
     private static final String PREFAB = "es.seq_material.prefab";
     private static final String ENTITY = "es.seq_material.entity";
+    private static final String FIRST = "es.seq_material.first";
     private static final String DAY_TIME = "es.seq_material.day_time";
     private static final String PATH = "es.seq_material.path";
 
@@ -259,12 +261,14 @@ public class SequenceMaterialScenario implements UIScenario {
 
         s.server("play a sequence on it, held at one second", sc -> {
             Entity body = sc.level().getEntity(sc.<Integer>get(ENTITY));
-            Sequences.play(sc.level(), sequence())
-                    .bind(BODY, body)
-                    .origin(body)
-                    .startAt(1f)
-                    .paused()
-                    .start();
+            sc.put(
+                    FIRST,
+                    Sequences.play(sc.level(), sequence())
+                            .bind(BODY, body)
+                            .origin(body)
+                            .startAt(1f)
+                            .paused()
+                            .start());
         });
         held(s, 1f);
         s.timeoutMs(10_000)
@@ -317,25 +321,63 @@ public class SequenceMaterialScenario implements UIScenario {
                     && count(screen, IS_GREEN) > SEEN;
         });
 
-        s.server("stop it", sc -> Sequences.stopAll(sc.level()));
-        s.timeoutMs(20_000).waitUntil("over here too", ctx -> playing(ctx) == null);
+        s.server("a second playback keys the second slot blue while the first still holds it", sc -> {
+            Entity body = sc.level().getEntity(sc.<Integer>get(ENTITY));
+            Sequences.play(sc.level(), secondSlotBlue())
+                    .bind(BODY, body)
+                    .origin(body)
+                    .paused()
+                    .start();
+        });
+        s.timeoutMs(20_000)
+                .waitUntil("both play here", ctx -> playingHere(ctx) == 2)
+                .settleMs(300);
+        s.server("stop the first alone", sc -> sc.<SequencePlayer>get(FIRST).stop());
+        s.timeoutMs(20_000).waitUntil("the second alone plays here", ctx -> playingHere(ctx) == 1);
         s.timeoutMs(10_000)
-                .waitUntil("⭐ each value put back: the script's on all, none on the slot, the data's defaults", ctx -> {
+                .waitUntil("⭐ the first's values put back, but not the slot the second still keys", ctx -> {
                     MeshRendererBase pair = renderer(ctx, PAIR);
                     float[] all = pair.getMaterialParameterValue(
                             MeshRendererBase.ALL_SLOTS, BuiltinShaders.EMISSION_COLOR, false);
                     float[] second = pair.getMaterialParameterValue(1, BuiltinShaders.EMISSION_COLOR, false);
-                    float[] data = renderer(ctx, GLOWING).getCustomPrimitiveData();
-                    float[] glow = {
-                        at(data, GLOW_AT), at(data, GLOW_AT + 1), at(data, GLOW_AT + 2), at(data, GLOW_AT + 3)
-                    };
-                    ctx.log("all " + Arrays.toString(all) + ", slot 1 " + Arrays.toString(second) + ", glow "
-                            + Arrays.toString(glow) + ", kept " + at(data, KEPT_AT));
+                    ctx.log("all " + Arrays.toString(all) + ", slot 1 " + Arrays.toString(second));
                     return Arrays.equals(all, new float[] {1f, 1f, 0f, 1f})
-                            && second == null
-                            && Arrays.equals(glow, new float[] {0.5f, 0f, 0.25f, 1f})
-                            && Math.abs(at(data, KEPT_AT) - keyed(KEPT_AT, 3f)) < 1e-4f;
+                            && Arrays.equals(second, new float[] {0f, 0f, 1f, 1f});
                 })
+                .settleMs(300)
+                .check("drawn so: one of the pair yellow, the other blue, the sphere its own", ctx -> {
+                    int[] screen = EsUiTest.screenSnapshot();
+                    int yellow = count(screen, IS_YELLOW);
+                    int blue = count(screen, IS_BLUE);
+                    int maroon = count(screen, IS_MAROON);
+                    int firstLeft = count(screen, IS_RED) + count(screen, IS_GREEN);
+                    ctx.log("yellow " + yellow + ", blue " + blue + ", maroon " + maroon + ", red and green "
+                            + firstLeft);
+                    return yellow > SEEN && blue > SEEN && maroon > SEEN && firstLeft < 100;
+                });
+
+        s.server("stop it", sc -> Sequences.stopAll(sc.level()));
+        s.timeoutMs(20_000).waitUntil("over here too", ctx -> playing(ctx) == null);
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ each value put back as it was before either: the script's on all, none on the slot, the "
+                                + "data's defaults",
+                        ctx -> {
+                            MeshRendererBase pair = renderer(ctx, PAIR);
+                            float[] all = pair.getMaterialParameterValue(
+                                    MeshRendererBase.ALL_SLOTS, BuiltinShaders.EMISSION_COLOR, false);
+                            float[] second = pair.getMaterialParameterValue(1, BuiltinShaders.EMISSION_COLOR, false);
+                            float[] data = renderer(ctx, GLOWING).getCustomPrimitiveData();
+                            float[] glow = {
+                                at(data, GLOW_AT), at(data, GLOW_AT + 1), at(data, GLOW_AT + 2), at(data, GLOW_AT + 3)
+                            };
+                            ctx.log("all " + Arrays.toString(all) + ", slot 1 " + Arrays.toString(second) + ", glow "
+                                    + Arrays.toString(glow) + ", kept " + at(data, KEPT_AT));
+                            return Arrays.equals(all, new float[] {1f, 1f, 0f, 1f})
+                                    && second == null
+                                    && Arrays.equals(glow, new float[] {0.5f, 0f, 0.25f, 1f})
+                                    && Math.abs(at(data, KEPT_AT) - keyed(KEPT_AT, 3f)) < 1e-4f;
+                        })
                 .settleMs(300)
                 .check("⭐ and drawn so: both of the pair yellow again, the sphere its own", ctx -> {
                     int[] screen = EsUiTest.screenSnapshot();
@@ -363,6 +405,17 @@ public class SequenceMaterialScenario implements UIScenario {
                         .customPrimitiveData(DATA_RENDERER, keys -> keys.scalar(KEPT_AT, 0f, 0.25f)
                                 .scalar(KEPT_AT, 2f, 0.75f)
                                 .whenFinished(SequenceTrack.WhenFinished.KEEP)))
+                .build();
+    }
+
+    /** Another playback on the same slot: what was there before the first is what both of them leave. */
+    private static Sequence secondSlotBlue() {
+        return Sequence.builder()
+                .duration(4f)
+                .role(
+                        BODY,
+                        tracks -> tracks.materialParameters(PAIR_RENDERER, keys -> keys.slot(1)
+                                .color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f, 1f)))
                 .build();
     }
 
@@ -638,6 +691,18 @@ public class SequenceMaterialScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    private static int playingHere(TestContext ctx) {
+        int count = 0;
+        if (ctx.mc().level != null) {
+            for (SequencePlayer each : Sequences.playing(ctx.mc().level)) {
+                if (!each.isFinished()) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static float at(float[] data, int index) {

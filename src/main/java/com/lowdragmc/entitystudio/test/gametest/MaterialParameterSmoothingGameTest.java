@@ -428,11 +428,12 @@ public final class MaterialParameterSmoothingGameTest {
             MaterialData half = renderer.withParameterValues(0, pass);
             assertEq(helper, "⭐ half way", 0.4f, half.param(AMOUNT).asFloat(), 1e-6f);
             along = 0.75f;
+            MaterialData further = renderer.withParameterValues(0, pass);
             assertEq(
                     helper,
                     "and further on the next frame",
                     0.5f,
-                    renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
+                    further.param(AMOUNT).asFloat(),
                     1e-6f);
             assertEq(
                     helper,
@@ -440,10 +441,19 @@ public final class MaterialParameterSmoothingGameTest {
                     0f,
                     renderer.withParameterValues(1, pass).param(AMOUNT).asFloat(),
                     0f);
+            assertTrue(helper, "made once in a frame", renderer.withParameterValues(0, pass) == further);
             along = 1f;
             assertEq(
                     helper,
-                    "the whole tick in, what it set",
+                    "⭐ the whole tick in, what it set, not the frame before's",
+                    0.6f,
+                    renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
+                    0f);
+            tick(() -> {});
+            along = 0.5f;
+            assertEq(
+                    helper,
+                    "⭐ half way through the tick after, nothing set in it: still what it set",
                     0.6f,
                     renderer.withParameterValues(0, pass).param(AMOUNT).asFloat(),
                     0f);

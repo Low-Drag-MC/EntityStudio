@@ -53,12 +53,7 @@ public record CustomPrimitiveDataTrack(ComponentPath component, List<Channel> ch
         }
 
         public boolean keyed() {
-            for (RichCurve channel : channels) {
-                if (!channel.isEmpty()) {
-                    return true;
-                }
-            }
-            return false;
+            return ParameterKind.anyKeyed(channels);
         }
 
         /** How many of its numbers there is room for. */
@@ -225,6 +220,8 @@ public record CustomPrimitiveDataTrack(ComponentPath component, List<Channel> ch
         }
 
         private Builder key(int index, ParameterKind kind, float time, float... values) {
+            // as the channel cuts it: two keys past the end are one channel's
+            index = Math.max(0, Math.min(index, MaterialParam.CUSTOM_PRIMITIVE_DATA_FLOATS - 1));
             Channel channel = null;
             for (Channel each : channels) {
                 if (each.index == index && each.kind == kind) {
@@ -232,11 +229,7 @@ public record CustomPrimitiveDataTrack(ComponentPath component, List<Channel> ch
                 }
             }
             if (channel == null) {
-                List<RichCurve> curves = new ArrayList<>();
-                for (int i = 0; i < kind.channels(); i++) {
-                    curves.add(new RichCurve());
-                }
-                channel = new Channel(index, kind, curves);
+                channel = new Channel(index, kind, List.of());
                 channels.add(channel);
             }
             for (int i = 0; i < values.length; i++) {

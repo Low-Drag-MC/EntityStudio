@@ -627,12 +627,17 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
 
     /**
      * Per slot, each pass material with every value on it, by the identity of the material with the values set on all
-     * slots: for {@link #slotMaterialsVersion}, and made again every frame while a value moves.
+     * slots: for one version and, while a value moves, one frame. Null while no value is set on a slot alone.
      */
     @Nullable
     private transient Map<Integer, Map<MaterialData, MaterialData>> slotMaterials;
 
     private transient int slotMaterialsVersion = -1;
+
+    /** The tick and partial tick {@link #slotMaterials} was drawn between, or {@link FrameTime#NO_TICK} for none. */
+    private transient long slotMaterialsTick = FrameTime.NO_TICK;
+
+    private transient int slotMaterialsAlongBits;
 
     /** Bumped whenever a value changes, not when one is set to what it already was. */
     private transient int materialParameterVersion;
@@ -726,13 +731,20 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         long tick = FrameTime.ticks();
         float along = FrameTime.partialTicks();
         boolean between = smoothParameters && movingTick == tick && along < 1f;
+        // what is made between two ticks is that frame's alone: kept past it, a value would stop short of where it went
+        long drawnTick = between ? tick : FrameTime.NO_TICK;
+        int alongBits = between ? Float.floatToIntBits(along) : 0;
         Map<Integer, Map<MaterialData, MaterialData>> bySlot = slotMaterials;
         if (bySlot == null) {
             bySlot = slotMaterials = new HashMap<>();
         }
-        if (slotMaterialsVersion != materialParameterVersion || between) {
+        if (slotMaterialsVersion != materialParameterVersion
+                || slotMaterialsTick != drawnTick
+                || slotMaterialsAlongBits != alongBits) {
             bySlot.clear();
             slotMaterialsVersion = materialParameterVersion;
+            slotMaterialsTick = drawnTick;
+            slotMaterialsAlongBits = alongBits;
         }
         Map<MaterialData, MaterialData> known = bySlot.computeIfAbsent(slot, s -> new IdentityHashMap<>());
         MaterialData made = known.get(drawn);
@@ -935,8 +947,8 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         MaterialParameterValue removed = materialParameters.remove(MaterialParameterValue.key(
                 MaterialParameterValue.kind(scalar, null), Math.max(slot, ALL_SLOTS), parameterName));
         if (removed != null) {
-            if (removed.slot != ALL_SLOTS) {
-                slotParameterCount--;
+            if (removed.slot != ALL_SLOTS && --slotParameterCount == 0) {
+                slotMaterials = null;
             }
             materialParameterVersion++;
         }
