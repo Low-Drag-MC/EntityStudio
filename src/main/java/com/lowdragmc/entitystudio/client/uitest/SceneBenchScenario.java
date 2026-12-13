@@ -62,7 +62,7 @@ public class SceneBenchScenario implements UIScenario {
     /** What every asset written is named from, so the teardown takes back exactly these. */
     private static final String NAME = "BenchScene";
 
-    private static final String[] SPRITES = {
+    static final String[] SPRITES = {
         "stone",
         "granite",
         "diorite",
@@ -100,7 +100,7 @@ public class SceneBenchScenario implements UIScenario {
     private static final String DAY_TIME = "es.bench_scene_day_time";
     private static final String FPS_LIMIT = "es.bench_scene_fps_limit";
     private static final String VSYNC = "es.bench_scene_vsync";
-    private static final String LAST_SAMPLE = "es.bench_scene_last_sample";
+    static final String LAST_SAMPLE = "es.bench_scene_last_sample";
     private static final String CACHES_WERE = "es.bench_scene_caches_were";
     private static final String GAME_MODE = "es.bench_scene_game_mode";
 
@@ -223,8 +223,8 @@ public class SceneBenchScenario implements UIScenario {
         // two thousand assets left in the library would be every later scenario's to browse
         s.teardown("take the scene back out of the library", ctx -> {
             EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
-            removeAssets(ctx, MeshResource.INSTANCE);
-            removeAssets(ctx, MaterialResource.INSTANCE);
+            removeAssets(ctx, MeshResource.INSTANCE, NAME);
+            removeAssets(ctx, MaterialResource.INSTANCE, NAME);
         });
     }
 
@@ -243,7 +243,7 @@ public class SceneBenchScenario implements UIScenario {
     }
 
     /** One window: the frame rate, what submitting cost, and how many calls it took. */
-    private static void measure(ScenarioBuilder s, String where, int pass) {
+    static void measure(ScenarioBuilder s, String where, int pass) {
         String label = where + " #" + pass;
         // settleMs waits after the step it is chained to, so the window is the wait after starting
         s.settleMs(4000).step("start the profiler (" + label + ")", ctx -> StudioProfiler.start());
@@ -310,7 +310,7 @@ public class SceneBenchScenario implements UIScenario {
     }
 
     /** A box standing on {@code lift}, its own four vertices a face. */
-    private static SubMesh box(int slot, float w, float h, float d, float lift) {
+    static SubMesh box(int slot, float w, float h, float d, float lift) {
         float[][] normalsOf = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
         float[] positions = new float[6 * 4 * 3];
         float[] normals = new float[6 * 4 * 3];
@@ -346,14 +346,14 @@ public class SceneBenchScenario implements UIScenario {
         return new SubMesh(slot, positions, normals, uv0, null, null, null, indices);
     }
 
-    private static void removeAssets(TestContext ctx, Resource<?> resource) {
+    static void removeAssets(TestContext ctx, Resource<?> resource, String prefix) {
         var provider = EsUiTest.fileProvider(resource);
         if (provider == null) {
             return;
         }
         List<IResourcePath> doomed = new ArrayList<>();
         for (var entry : provider) {
-            if (provider.getResourceName(entry.getKey()).startsWith(NAME)) {
+            if (provider.getResourceName(entry.getKey()).startsWith(prefix)) {
                 doomed.add(entry.getKey());
             }
         }

@@ -326,11 +326,7 @@ public final class InstanceBatcher {
      * earlier subject opened before this subject's own base group was; drawn in that order, the glint lands before the
      * armor under it and is painted over. Within a phase, the groups whose order the depth buffer decides go first,
      * next to the ones sharing their program, then their material, then their mesh, which is what lets each be set up
-     * once (doc 79 §4.2). The rest after them, farthest first, as Unreal and Unity order what blends: what blends is
-     * drawn over what is behind it, and a pass tested EQUAL needs the surface it lands on drawn already, which an earlier
-     * phase drew. How far is the group's farthest instance's distance from the eye, its instances drawn farthest first
-     * within it ({@link #farFirst}); a group is one call, so copies of one mesh standing among other see-through things
-     * are not split around them, and there the order is only near right (doc 77 §8.15.2). Equally far, as queued.
+     * once (doc 79 §4.2). The rest after them, farthest first ({@link #farthestFirst}).
      *
      * <p>Materials are brought together by their hashes, which equal ones share: two that differ and hash alike are
      * drawn next to each other and set up each in turn, as two that differ always are. Meshes by their numbers.
@@ -338,9 +334,12 @@ public final class InstanceBatcher {
      * <p>Sorted by those numbers laid out in flat arrays, not by comparing the groups: a level of thousands of groups
      * sorted by reading each wherever it lies was a tenth of its render thread (doc 79 §6.12). And not sorted at all
      * when the flush opened the same groups, in the same order, with the same numbers as the one before: a level
-     * standing still.
+     * standing still, or one the eye moves through, as only the few that blend are put in order again.
      */
     private static final class DrawOrder implements IntComparator {
+        /** In {@link #first}, a group whose order is not free, in place of its program. */
+        private static final long KEEPS_PLACE = 1L << 32;
+
         private Group[] groups = new Group[0];
         /** The phase, whether the group keeps its place among the queued, and its program. */
         private long[] first = new long[0];
@@ -348,10 +347,15 @@ public final class InstanceBatcher {
         private long[] second = new long[0];
 
         private int[] queued = new int[0];
-        /** How far from the eye, for a group whose order is not free; 0 for the rest. */
+        /** How far from the eye, for a group whose order is not free. */
         private float[] depth = new float[0];
         /** Indices into the above in drawing order. */
         private int[] sorted = new int[0];
+
+        private final IntComparator farthestFirst = (a, b) -> {
+            int c = Float.compare(depth[b], depth[a]);
+            return c != 0 ? c : Integer.compare(queued[a], queued[b]);
+        };
 
         private int count;
         /** What all of them hold together. */
@@ -368,10 +372,10 @@ public final class InstanceBatcher {
                 sorted = Arrays.copyOf(sorted, size);
             }
             groups[count] = group;
-            first[count] = (long) group.order << 33 | (group.orderFree ? group.program & 0xFFFFFFFFL : 1L << 32);
+            first[count] = (long) group.order << 33 | (group.orderFree ? group.program & 0xFFFFFFFFL : KEEPS_PLACE);
             second[count] = group.orderFree ? (long) group.materialHash << 32 | group.meshId & 0xFFFFFFFFL : 0L;
             queued[count] = group.queued;
-            depth[count] = group.orderFree ? 0f : group.depth;
+            depth[count] = group.depth;
             floats += group.floats;
             count++;
         }
@@ -380,12 +384,36 @@ public final class InstanceBatcher {
         private void order(DrawOrder before) {
             if (sameAs(before)) {
                 System.arraycopy(before.sorted, 0, sorted, 0, count);
-                return;
+            } else {
+                for (int i = 0; i < count; i++) {
+                    sorted[i] = i;
+                }
+                IntArrays.quickSort(sorted, 0, count, this);
             }
-            for (int i = 0; i < count; i++) {
-                sorted[i] = i;
+            farthestFirst();
+        }
+
+        /**
+         * Puts each phase's groups whose order is not free farthest first, by their farthest instance, as Unreal and
+         * Unity order what blends. A group is one call and is not split around the others, so there the order is only
+         * near right (doc 77 §8.15.2). A pass tested EQUAL lands on what an earlier phase drew, so its place among
+         * them does not matter. They lie together: they compare alike but for their place in the queue.
+         */
+        private void farthestFirst() {
+            int k = 0;
+            while (k < count) {
+                long phase = first[sorted[k]];
+                int end = k + 1;
+                if ((phase & KEEPS_PLACE) != 0) {
+                    while (end < count && first[sorted[end]] == phase) {
+                        end++;
+                    }
+                    if (end - k > 1) {
+                        IntArrays.quickSort(sorted, k, end, farthestFirst);
+                    }
+                }
+                k = end;
             }
-            IntArrays.quickSort(sorted, 0, count, this);
         }
 
         private boolean sameAs(DrawOrder other) {
@@ -396,8 +424,7 @@ public final class InstanceBatcher {
                 if (groups[i] != other.groups[i]
                         || first[i] != other.first[i]
                         || second[i] != other.second[i]
-                        || queued[i] != other.queued[i]
-                        || depth[i] != other.depth[i]) {
+                        || queued[i] != other.queued[i]) {
                     return false;
                 }
             }
@@ -411,9 +438,6 @@ public final class InstanceBatcher {
         @Override
         public int compare(int a, int b) {
             int c = Long.compare(first[a], first[b]);
-            if (c == 0) {
-                c = Float.compare(depth[b], depth[a]);
-            }
             if (c == 0) {
                 c = Long.compare(second[a], second[b]);
             }
@@ -440,15 +464,16 @@ public final class InstanceBatcher {
         return c != 0 ? c : Integer.compare(x.queued(), y.queued());
     };
 
-    /** The instances of a group in drawing order, farthest first ({@link #farFirst}); equally far, as queued. */
+    // what farFirst puts a group's instances in order with, sized as the upload buffer is
+    private static final ScratchCapacity SORT_ROOM = new ScratchCapacity(64);
     private static float[] instanceDepths = new float[0];
+    private static int[] instanceOrder = new int[0];
+    private static float[] heldInstance = new float[0];
 
     private static final IntComparator FARTHEST_INSTANCE_FIRST = (a, b) -> {
         int c = Float.compare(instanceDepths[b], instanceDepths[a]);
         return c != 0 ? c : Integer.compare(a, b);
     };
-    private static int[] instanceOrder = new int[0];
-    private static float[] instanceScratch = new float[0];
 
     private static FloatBuffer uploadBuffer;
     private static int instanceBuffer = -1;
@@ -606,60 +631,89 @@ public final class InstanceBatcher {
                 queuedSoFar++,
                 fromEye(
                         RenderSystem.getModelViewMatrix(),
+                        orthographic(),
                         pose.pose().m30(),
                         pose.pose().m31(),
                         pose.pose().m32())));
     }
 
     /**
-     * How far a point is from the eye, squared, under {@code view}: the level's model matrices are camera-relative and
-     * its view a turn, an editor viewport's view is its whole camera, and either way the view a flush draws under is
-     * the one its draws were queued under. Measured to the object's origin, not its bounds' centre as Unreal does: the
-     * draw data carries no bounds.
+     * How far a point is from the eye, to put what blends in order by: the distance squared, or along the view under
+     * an orthographic projection (the editor's axis views), which looks from everywhere at once, as Unity sorts.
+     * {@code view} is the model-view the draws are queued and flushed under: in the level only the camera's turn (its
+     * model matrices are camera-relative), in an editor viewport its whole camera. To the object's origin, not its
+     * bounds' centre as Unreal measures: the draw data carries no bounds.
      */
-    static float fromEye(Matrix4fc view, float x, float y, float z) {
+    static float fromEye(Matrix4fc view, boolean orthographic, float x, float y, float z) {
+        float ez = view.m02() * x + view.m12() * y + view.m22() * z + view.m32();
+        if (orthographic) {
+            return -ez;
+        }
         float ex = view.m00() * x + view.m10() * y + view.m20() * z + view.m30();
         float ey = view.m01() * x + view.m11() * y + view.m21() * z + view.m31();
-        float ez = view.m02() * x + view.m12() * y + view.m22() * z + view.m32();
         return ex * ex + ey * ey + ez * ez;
     }
 
+    static boolean orthographic() {
+        return RenderSystem.getProjectionMatrix().m23() == 0f;
+    }
+
     /**
-     * Puts the instances of a group whose order is not free farthest first, as one call draws them in the order they
-     * lie in its block, and returns how far the farthest is: the near copies of a see-through mesh are blended over the
-     * far ones. Left as it is when it is in that order already, as a still scene's is.
+     * Puts a group's instances farthest first, as one call draws them in the order they lie in its block, and returns
+     * how far the farthest is.
      */
-    private static float farFirst(Group group, Matrix4fc view) {
+    private static float farFirst(Group group, Matrix4fc view, boolean orthographic) {
         int perInstance = group.stride() * FLOATS_PER_TEXEL;
         int count = group.instanceCount();
-        if (instanceDepths.length < count) {
-            instanceDepths = new float[Math.max(count, instanceDepths.length * 2)];
-            instanceOrder = new int[instanceDepths.length];
+        if (SORT_ROOM.request(count) || instanceDepths.length < count) {
+            instanceDepths = new float[SORT_ROOM.capacity()];
+            instanceOrder = new int[SORT_ROOM.capacity()];
         }
         float[] data = group.data;
-        float farthest = 0f;
+        float farthest = Float.NEGATIVE_INFINITY; // along an orthographic view it can be behind the eye
         boolean inOrder = true;
         for (int i = 0; i < count; i++) {
             // the translation is the last of each of the three model rows
             int at = i * perInstance;
-            float depth = fromEye(view, data[at + 3], data[at + 7], data[at + 11]);
+            float depth = fromEye(view, orthographic, data[at + 3], data[at + 7], data[at + 11]);
             instanceDepths[i] = depth;
             instanceOrder[i] = i;
             inOrder &= i == 0 || depth <= instanceDepths[i - 1];
             farthest = Math.max(farthest, depth);
         }
-        if (inOrder) {
-            return farthest;
+        if (!inOrder) {
+            IntArrays.quickSort(instanceOrder, 0, count, FARTHEST_INSTANCE_FIRST);
+            moveInto(instanceOrder, count, data, perInstance);
         }
-        IntArrays.quickSort(instanceOrder, 0, count, FARTHEST_INSTANCE_FIRST);
-        if (instanceScratch.length < group.floats) {
-            instanceScratch = new float[Math.max(group.floats, instanceScratch.length * 2)];
-        }
-        for (int k = 0; k < count; k++) {
-            System.arraycopy(data, instanceOrder[k] * perInstance, instanceScratch, k * perInstance, perInstance);
-        }
-        System.arraycopy(instanceScratch, 0, data, 0, group.floats);
         return farthest;
+    }
+
+    /**
+     * Rearranges {@code count} records of {@code size} floats in place so that the record at {@code k} is the one that
+     * was at {@code order[k]}, a cycle at a time: one record held aside rather than a copy of the whole block. Leaves
+     * {@code order} spent.
+     */
+    static void moveInto(int[] order, int count, float[] data, int size) {
+        if (heldInstance.length < size) {
+            heldInstance = new float[size];
+        }
+        for (int start = 0; start < count; start++) {
+            if (order[start] < 0 || order[start] == start) {
+                continue;
+            }
+            System.arraycopy(data, start * size, heldInstance, 0, size);
+            int to = start;
+            while (true) {
+                int from = order[to];
+                order[to] = -1;
+                if (from == start) {
+                    System.arraycopy(heldInstance, 0, data, to * size, size);
+                    break;
+                }
+                System.arraycopy(data, from * size, data, to * size, size);
+                to = from;
+            }
+        }
     }
 
     private static int putRow(float[] out, int at, float x, float y, float z, float w) {
@@ -770,6 +824,7 @@ public final class InstanceBatcher {
     private static void resolve() {
         drawing.clear();
         Matrix4fc view = RenderSystem.getModelViewMatrix();
+        boolean orthographic = orthographic();
         for (int i = 0; i < OPENED.size(); i++) {
             GroupKey key = OPENED.get(i);
             Group group = key.group;
@@ -790,7 +845,7 @@ public final class InstanceBatcher {
             group.program = shader.getId();
             group.materialHash = key.materialHash;
             group.meshId = key.meshId;
-            group.depth = group.orderFree ? 0f : farFirst(group, view);
+            group.depth = group.orderFree ? 0f : farFirst(group, view, orthographic);
             drawing.add(group);
         }
     }
@@ -1046,6 +1101,15 @@ public final class InstanceBatcher {
                 freeInstanceBuffer();
             }
         }
+        if (SORT_ROOM.endFrame()) {
+            freeSortScratch();
+        }
+    }
+
+    private static void freeSortScratch() {
+        instanceDepths = new float[0];
+        instanceOrder = new int[0];
+        heldInstance = new float[0];
     }
 
     private static void freeUploadBuffer() {
@@ -1077,6 +1141,8 @@ public final class InstanceBatcher {
         UPLOAD_ROOM.reset();
         freeUploadBuffer();
         freeInstanceBuffer();
+        SORT_ROOM.reset();
+        freeSortScratch();
         invalidateProgramCache();
     }
 

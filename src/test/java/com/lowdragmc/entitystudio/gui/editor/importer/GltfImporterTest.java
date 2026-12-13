@@ -456,6 +456,78 @@ class GltfImporterTest {
     }
 
     @Test
+    void aBlendMaterialSeeThroughOnlyOnALaterPrimitiveStaysTranslucent() throws IOException {
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(sheet(200, 0), "", json -> withSolidPrimitiveFirst(withVertexColours(json, 0.5f)))
+                        .blend());
+    }
+
+    /** A primitive without vertex colours in the same material put before the test scene's own one. */
+    private static String withSolidPrimitiveFirst(String json) {
+        return mustReplace(
+                json,
+                "\"meshes\": [{\"primitives\": [{",
+                "\"meshes\": [{\"primitives\": [{\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1, \"WEIGHTS_0\": 2},"
+                        + " \"material\": 0, \"indices\": 3}, {");
+    }
+
+    @Test
+    void aBlendMaterialWithATextureWithoutAlphaComesInOpaque() throws IOException {
+        assertEquals(
+                BlendMode.OPAQUE,
+                importedBlend(new BufferedImage(20, 20, BufferedImage.TYPE_INT_RGB), "", json -> json)
+                        .blend());
+    }
+
+    @Test
+    void aBlendMaterialWhoseTextureCannotBeReadStaysTranslucent() throws IOException {
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(
+                                sheet(200, 1),
+                                "",
+                                json -> json.replaceAll(
+                                        "\"images\": \\[\\{\"uri\": \"[^\"]*\"}]",
+                                        "\"images\": [{\"uri\": \"data:image/png;base64,AAAA\"}]"))
+                        .blend());
+    }
+
+    /** Four half-clear texels of 400 visible are the 1% a cut edge may have; a fifth is glass. */
+    @Test
+    void aCutoutMayHaveOnePercentOfItsVisibleTexelsHalfClear() throws IOException {
+        assertEquals(
+                BlendMode.CUTOUT, importedBlend(sheet(0, 4), "", json -> json).blend());
+        assertEquals(
+                BlendMode.TRANSLUCENT,
+                importedBlend(sheet(0, 5), "", json -> json).blend());
+    }
+
+    @Test
+    void twoBlendMaterialsSharingATextureAreBothReadFromIt() throws IOException {
+        ImportResult result = new GltfImporter()
+                .importModel(
+                        writeTestGltfWithBlendTexture(
+                                sheet(200, 1),
+                                "",
+                                json -> mustReplace(
+                                        mustReplace(
+                                                json,
+                                                "{\"baseColorTexture\": {\"index\": 0}}}],",
+                                                "{\"baseColorTexture\": {\"index\": 0}}}, {\"name\": \"Cape\","
+                                                        + " \"alphaMode\": \"BLEND\", \"pbrMetallicRoughness\":"
+                                                        + " {\"baseColorTexture\": {\"index\": 0}}}],"),
+                                        "\"meshes\": [{\"primitives\": [{",
+                                        "\"meshes\": [{\"primitives\": [{\"attributes\": {\"POSITION\": 0, \"JOINTS_0\": 1,"
+                                                + " \"WEIGHTS_0\": 2}, \"material\": 1, \"indices\": 3}, {")),
+                        new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        assertEquals(BlendMode.CUTOUT, material(result, "Skin").blend());
+        assertEquals(BlendMode.CUTOUT, material(result, "Cape").blend());
+    }
+
+    @Test
     void importsSkeletonMeshAndAnimation() throws IOException {
         ImportResult result = new GltfImporter()
                 .importModel(writeTestGltf().toFile(), new ImportSettings(1f, false, true, false, 0f));

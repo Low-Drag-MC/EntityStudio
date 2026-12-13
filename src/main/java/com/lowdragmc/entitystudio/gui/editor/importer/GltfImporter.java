@@ -1035,13 +1035,10 @@ public final class GltfImporter implements ModelImporter {
         }
 
         /**
-         * What a material the file calls BLEND draws as. Blender writes BLEND for any material whose texture's alpha
-         * is wired to the shader, so a character with cut-out texels (gaps between armour plates, a ragged hem)
-         * arrives marked see-through though no texel of it is half-clear. Drawn translucent it writes no depth
-         * ({@code DrawMaterial.depthWrite}) and, two-sided, shows its inside through its front. Its texture decides:
-         * every texel solid is opaque; every texel clear or solid, bar a few half-clear ones along the cut edges, is
-         * a cutout; more than that, a see-through factor, a texture that cannot be read, or see-through vertex
-         * colours (checked per primitive, where they are read) is translucent, as the file says.
+         * What a material the file calls BLEND draws as, by its texture (doc 77 §8.15.1). Blender writes BLEND for any
+         * material whose texture's alpha is wired to the shader, so a character with cut-out texels arrives marked
+         * see-through; drawn translucent it writes no depth ({@code DrawMaterial.depthWrite}) and, two-sided, shows its
+         * inside through its front. See-through vertex colours are checked per primitive, where they are read.
          */
         private BlendMode blendAsDrawn(
                 MaterialModel materialModel, String name, PbrMaterialModel pbr, @Nullable double[] baseColor) {

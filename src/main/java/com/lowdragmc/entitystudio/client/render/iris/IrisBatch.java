@@ -191,19 +191,15 @@ public final class IrisBatch {
         }
     }
 
-    /**
-     * The subjects of a group that blends, farthest first: one multi-draw draws them in this order, so a near one is
-     * blended over a far one (doc 77 §8.15.2).
-     */
+    /** The subjects of a group that blends, as its multi-draw draws them (doc 77 §8.15.2). */
     private static final Comparator<Entry> FARTHEST_FIRST = (x, y) -> Float.compare(y.fromEye(), x.fromEye());
 
     private static final Comparator<Map.Entry<GroupKey, List<Entry>>> BY_ORDER =
             Comparator.comparingInt(group -> group.getKey().order());
 
     /**
-     * Within an order, what does not blend first, then what blends by its farthest subject, farthest first, as the
-     * batcher without a pack orders it. A group is one multi-draw, so a material's subjects standing among another's
-     * are not split around them.
+     * Within an order, what does not blend first, then what blends by its farthest subject, as the batcher without a
+     * pack orders it; a group is one multi-draw and is not split around the others.
      */
     private static final Comparator<Map.Entry<GroupKey, List<Entry>>> BY_ORDER_FARTHEST_FIRST =
             BY_ORDER.thenComparingDouble(group -> {

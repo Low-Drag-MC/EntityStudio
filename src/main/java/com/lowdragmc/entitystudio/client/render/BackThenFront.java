@@ -1,14 +1,14 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.lwjgl.opengl.GL11;
 
 /**
- * A two-sided pass that blends, drawn a side at a time: its back faces, then its front faces, so a closed shell's near
+ * A two-sided translucent pass drawn a side at a time, its back faces then its front ones, so a closed shell's near
  * side is blended over its far side whatever order its triangles were authored in (doc 77 §8.15.2; HDRP's "back then
- * front rendering"). A blending pass writes no depth ({@link DrawMaterial#depthWrite()}), so its own triangles do not
- * hide one another, and drawn at once a far face authored after a near one is painted over it. Two draws and twice the
- * vertex work for such a pass, the same pixels.
+ * front rendering"). It writes no depth, so drawn at once a far face authored after a near one is painted over it.
+ * Twice the calls and the vertex work, the same pixels. Not for an additive pass, whose order does not change the sum.
  *
  * <p>Not for a mesh whose triangles are sorted back to front already: split by side, a near back face would go out
  * before a far front face. Not a cure for a folded or crossed mesh either, whose front faces overlap one another.
@@ -22,16 +22,14 @@ public final class BackThenFront {
     private BackThenFront() {}
 
     public static boolean splits(DrawMaterial pass, boolean sorted) {
-        return pass.twoSided() && pass.blends() && !sorted;
+        return pass.twoSided() && pass.blend() == BlendMode.TRANSLUCENT && !sorted;
     }
 
-    /** The front faces culled, for the back ones to be drawn. */
     public static void back() {
         RenderSystem.enableCull();
         GL11.glCullFace(GL11.GL_FRONT);
     }
 
-    /** The back faces culled, for the front ones. */
     public static void front() {
         GL11.glCullFace(GL11.GL_BACK);
     }

@@ -121,6 +121,21 @@ public class TranslucentOrderScenario implements UIScenario {
         fromAbove(s);
         s.check("from above, its top is over its bottom", ctx -> strongest(ctx, 0, 2))
                 .screenshot("14_two_sided_from_above");
+
+        // its front faces wound the other way round: each side culled by its own front
+        s.step(
+                "mirror the sandwich",
+                ctx -> forEach(ctx, "Sandwich", r -> r.owner().transform().localScale(-3f, 2f, 3f)));
+        fromAbove(s);
+        s.check("mirrored, from above its top is still over its bottom", ctx -> strongest(ctx, 0, 2));
+        s.step("draw it on its own", ctx -> forEach(ctx, "Sandwich", r -> r.setGpuInstancing(false)));
+        fromAbove(s);
+        s.check("drawn on its own, from above its top is still over its bottom", ctx -> strongest(ctx, 0, 2));
+        s.step(
+                "and unmirrored",
+                ctx -> forEach(ctx, "Sandwich", r -> r.owner().transform().localScale(3f, 2f, 3f)));
+        fromAbove(s);
+        s.check("unmirrored and on its own, from above its top is over its bottom", ctx -> strongest(ctx, 0, 2));
     }
 
     /** Looking straight down at the stack from four blocks over its upper one. */

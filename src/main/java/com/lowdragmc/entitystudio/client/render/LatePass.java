@@ -86,9 +86,8 @@ public final class LatePass {
     private static final int OVER_PACK = 1;
 
     /**
-     * Within a phase and a pass order, what does not blend before what does, and what blends farthest first, as the
-     * batcher orders it (doc 77 §8.15.2); a pass that blends and writes depth, as under a pack, would otherwise hide an
-     * opaque one behind it drawn after it. Only the draws made here: the batched ones are ordered by the batcher's flush.
+     * Within a phase and a pass order, what does not blend first, then what blends farthest first, as the batcher
+     * orders it (doc 77 §8.15.2). Only the draws made here: the batched ones go in the batcher's order.
      */
     private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
             .thenComparingInt(draw -> draw.material().order())
@@ -199,6 +198,7 @@ public final class LatePass {
                 customData != null && material.customDataTexels() > 0 ? customData.clone() : null,
                 InstanceBatcher.fromEye(
                         RenderSystem.getModelViewMatrix(),
+                        InstanceBatcher.orthographic(),
                         pose.pose().m30(),
                         pose.pose().m31(),
                         pose.pose().m32())));
