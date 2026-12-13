@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.SurfaceSupports;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import net.minecraft.core.BlockPos;
@@ -486,6 +488,24 @@ public final class BuildableSurfaceGameTest {
                     back[0].discard();
                 })
                 .thenSucceed();
+    }
+
+    /** A wall added as the Solid preset is Buildable; a collider added bare is not. */
+    @GameTest(template = "empty", batch = BATCH + "_preset", timeoutTicks = 20)
+    @PrefixGameTestTemplate(false)
+    public static void theSolidPresetIsBuildableAndABareColliderIsNot(GameTestHelper helper) {
+        ESComponentType.Preset solid = ESComponents.of(ColliderComponent.TYPE).presets().stream()
+                .filter(preset -> preset.id().equals("solid"))
+                .findFirst()
+                .orElse(null);
+        assertTrue(helper, "a Solid preset", solid != null);
+        ColliderComponent made = (ColliderComponent) solid.factory().get();
+        assertTrue(
+                helper,
+                "Block All and Buildable",
+                CollisionProfiles.BLOCK_ALL.equals(made.profile()) && made.isBuildable());
+        assertTrue(helper, "a bare collider is not Buildable", !new ColliderComponent().isBuildable());
+        helper.succeed();
     }
 
     /**

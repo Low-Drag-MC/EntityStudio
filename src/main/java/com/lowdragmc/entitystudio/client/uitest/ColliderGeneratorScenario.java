@@ -161,7 +161,8 @@ public class ColliderGeneratorScenario implements UIScenario {
                         && colliders(object(ctx, "Cube")).isEmpty());
 
         s.click(APPLY);
-        s.check("the cube has a solid box and the pyramid a solid hull, and nothing else was added", ctx -> {
+        // Buildable by default (doc 83), as the Solid preset's are
+        s.check("the cube has a solid box and the pyramid a solid hull, both buildable, and nothing else", ctx -> {
             List<ColliderComponent> cube = colliders(object(ctx, "Cube"));
             List<ColliderComponent> pyramid = colliders(object(ctx, "Pyramid"));
             ctx.log("cube " + kinds(cube) + ", pyramid " + kinds(pyramid));
@@ -171,6 +172,8 @@ public class ColliderGeneratorScenario implements UIScenario {
                     && pyramid.get(0).shape().kind == EsShape.Kind.CONVEX
                     && solid(cube.get(0))
                     && solid(pyramid.get(0))
+                    && cube.get(0).isBuildable()
+                    && pyramid.get(0).isBuildable()
                     && colliders(EsUiTest.prefab(ctx).root()).isEmpty()
                     && EsUiTest.prefab(ctx).root().getComponent(RigidBodyComponent.class) == null;
         });

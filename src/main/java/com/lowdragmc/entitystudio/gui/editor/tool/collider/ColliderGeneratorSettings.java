@@ -33,11 +33,11 @@ public final class ColliderGeneratorSettings implements IConfigurable {
     public boolean replace = true;
 
     /**
-     * The colliders put on are Buildable (doc 83). Read as they are put on, not part of {@link #choices()}: it changes
-     * nothing fitted, and ticking it must not fit everything again.
+     * The colliders put on are Buildable (doc 83), as the Solid preset's are: they are its colliders. Read as they are
+     * put on, not part of {@link #choices()}: it changes nothing fitted, and ticking it must not fit everything again.
      */
     @Configurable(name = "es.tool.collider_generator.buildable", tips = "es.tool.collider_generator.buildable.tips")
-    public boolean buildable;
+    public boolean buildable = true;
 
     /** The choices as they are now, to compare with the ones a result was made with. */
     Choices choices() {

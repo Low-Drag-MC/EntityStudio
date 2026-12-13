@@ -3450,7 +3450,7 @@
   "es.component.collider.preset.attack_volume": "Starts as a blade or a claw: the Attack Volume preset, out of the world until an Attack Window lights it, with Overlap Events on.",
   "es.component.collider.preset.trigger": "Starts as a region that notices bodies and lit blades but not hurt boxes: the Trigger preset, with Overlap Events on.",
   "es.component.collider.solid": "Solid",
-  "es.component.collider.preset.solid": "Starts as a wall, a floor or a rock: the Block All preset, with Overlap Events off. With no rigid body above it, it stays solid wherever its object is, which is all a piece of scenery needs.",
+  "es.component.collider.preset.solid": "Starts as a wall, a floor or a rock: the Block All preset, with Overlap Events off and Buildable on. With no rigid body above it, it stays solid wherever its object is, which is all a piece of scenery needs.",
   "es.component.character_movement.tooltip": "Moves the entity with its own walking, falling, swimming, climbing, flying and gliding, in place of vanilla movement.",
   "es.component.character_movement.desc.1": "While enabled it decides where the body goes every tick: it takes the requested speed and facing, runs the current movement mode, and moves the entity's box through the world. Each mode, the settings the modes share, and the rules for switching between them are groups in the Inspector.",
   "es.component.character_movement.desc.2": "It steers nothing on its own. Player Input, Walk Forward or an AI Controller's Nav Mover on the prefab tells it where to go each tick. Montage root motion, launches and knockbacks are moves queued on it.",
