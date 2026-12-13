@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.ai.perception.PerceptionSystem;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapLedger;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
@@ -134,6 +135,8 @@ public final class ESEntityTicker {
         // the other half of onEntityLeaveLevel, not a fallback: ends the entities of an unloading chunk, which reach
         // that event still alive. See ESLevelRuntime.prune
         ESLevelRuntime.prune(event.getLevel());
+        // what changed surfaces held, looked at again once everything this tick has been put where it goes
+        BuildableSurfaces.tick(event.getLevel());
     }
 
     /** A level that unloaded takes everything with it; ids mean nothing once it is gone. */
@@ -142,6 +145,8 @@ public final class ESEntityTicker {
         if (event.getLevel() instanceof Level level) {
             // before the trees go: what a sequence put up or looked through is taken down by the sequence
             Sequences.unload(level);
+            // before the trees go too: their buildable colliders leave with the level, which takes nothing down
+            BuildableSurfaces.unload(level);
             ESLevelRuntime.unload(level);
             // in this handler so the two cannot get out of step. It owns native memory: an unreleased collision world
             // leaks off-heap, where no heap dump names this mod

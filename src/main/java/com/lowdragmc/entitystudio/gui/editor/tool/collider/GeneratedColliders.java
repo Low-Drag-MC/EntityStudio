@@ -29,6 +29,9 @@ final class GeneratedColliders {
 
     private final List<ObjectColliders> objects;
     private final boolean replace;
+    /** The new colliders are Buildable (doc 83). */
+    private final boolean buildable;
+
     private final List<ESObject> bodiesOn;
     private final Runnable changed;
 
@@ -41,9 +44,15 @@ final class GeneratedColliders {
     /** Taken off by the last execute, to put back on undo. */
     private final List<Taken> taken = new ArrayList<>();
 
-    GeneratedColliders(List<ObjectColliders> objects, boolean replace, List<ESObject> bodiesOn, Runnable changed) {
+    GeneratedColliders(
+            List<ObjectColliders> objects,
+            boolean replace,
+            boolean buildable,
+            List<ESObject> bodiesOn,
+            Runnable changed) {
         this.objects = objects;
         this.replace = replace;
+        this.buildable = buildable;
         this.bodiesOn = bodiesOn;
         this.changed = changed;
     }
@@ -95,6 +104,7 @@ final class GeneratedColliders {
                     ColliderComponent collider = ColliderComponent.solid(placed.shape());
                     collider.offset().set(placed.offset());
                     collider.rotationDegrees().set(placed.rotation());
+                    collider.setBuildable(buildable);
                     each.object().addComponent(collider);
                     if (collider.owner() == each.object()) {
                         put.add(new Put(each.object(), collider));

@@ -1,0 +1,691 @@
+package com.lowdragmc.entitystudio.runtime.collision;
+
+import com.lowdragmc.entitystudio.ESServerConfig;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.SupportType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
+import org.joml.Vector3f;
+
+/**
+ * Colliders Minecraft meets as the faces of blocks (doc 83): a collider ticked Buildable that blocks
+ * {@code es:vanilla_aim}, on an entity. The crosshair stops on it as on a block, a block goes in against it, and what
+ * hangs on a wall or stands on a floor (a torch, a ladder, a rail, a sign, an item frame) holds on it.
+ *
+ * <p>The face is the one of the cell behind it, the cell the surface is nearest the edge of: along the face's axis the
+ * nearest whole number, across it the cell the point is in. So a block put on it sits up to half a block into it or
+ * off it, and a model built on the grid is met exactly.
+ *
+ * <p>What holds is asked as vanilla asks a block ({@code BlockState.isFaceSturdy}): a full face, its middle or its rim,
+ * each by points across the cell's face, each point a ray from the middle of the cell in front of it straight back,
+ * at most a block. Every point has to meet a buildable surface facing that way (nearest of the six, so steeper than
+ * 45 degrees is a wall).
+ *
+ * <p>What hangs on a surface outlives the entity carrying it being away — an unloaded chunk, entities not loaded yet,
+ * a model too big for the view distance — through {@link SurfaceSupports}, the server's record of what each surface
+ * held. Only a surface that changed or went away takes what it held down, a second later.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID)
+public final class BuildableSurfaces {
+
+    private BuildableSurfaces() {}
+
+    /** Across a face, in blocks from its middle: vanilla's rim is the outer eighth of it. */
+    static final float EDGE = 7f / 16f;
+
+    /** Vanilla's {@code SupportType.CENTER}: its middle. */
+    static final float[][] MIDDLE = {{0f, 0f}};
+
+    /** Vanilla's {@code SupportType.RIGID}: the rim, which a rail and a pressure plate stand on. */
+    static final float[][] RIM = {
+        {-EDGE, -EDGE}, {0f, -EDGE}, {EDGE, -EDGE}, {-EDGE, 0f}, {EDGE, 0f}, {-EDGE, EDGE}, {0f, EDGE}, {EDGE, EDGE}
+    };
+
+    /** Vanilla's {@code SupportType.FULL}: all of it. */
+    static final float[][] WHOLE = {
+        {0f, 0f},
+        {-EDGE, -EDGE},
+        {0f, -EDGE},
+        {EDGE, -EDGE},
+        {-EDGE, 0f},
+        {EDGE, 0f},
+        {-EDGE, EDGE},
+        {0f, EDGE},
+        {EDGE, EDGE}
+    };
+
+    /** What a ray is asked with where it starts, to leave out what it starts inside. */
+    private static final EsShape POINT = EsShape.sphere(1.0E-4f);
+
+    private static final Quaternionf NO_TURN = new Quaternionf();
+
+    /** How far round a surface its cells are looked for: the cell in front of a face is up to a block and a half off. */
+    private static final double REACH = 2.0;
+
+    private static final Map<Level, Index> INDEXES = new ConcurrentHashMap<>();
+
+    /**
+     * Levels with a surface or a record of one, on this machine. The first thing {@code isFaceSturdy} asks, and in a
+     * world without buildable colliders the only thing.
+     */
+    private static volatile int levelsInUse;
+
+    /** One level's surfaces: where they are, coarsely, and on a server what they held. */
+    static final class Index implements SurfaceSupports.Live {
+
+        final Level level;
+        /** The level's own thread, the one everything here is asked from. */
+        final Thread thread = Thread.currentThread();
+        /** Per section, how many surfaces are near enough to hold something in it. */
+        final Long2IntOpenHashMap sections = new Long2IntOpenHashMap();
+
+        int surfaces;
+        /** Inside {@code isValidSpawn}: nothing spawns on a surface (see {@link #spawning}). */
+        int spawning;
+
+        @Nullable
+        SurfaceSupports supports;
+
+        boolean closed;
+
+        Index(Level level) {
+            this.level = level;
+        }
+
+        boolean inUse() {
+            return surfaces > 0 || supports != null && supports.any();
+        }
+
+        @Override
+        public boolean holds(Entity owner, BlockPos cell, Direction face, SupportType type) {
+            return !closed && held(this, cell, face, type) == owner;
+        }
+    }
+
+    /** Where one collider stands among its level's surfaces, as it was placed. */
+    public static final class Entry {
+
+        final Index index;
+        final ColliderComponent volume;
+        final Entity owner;
+        private final double x;
+        private final double y;
+        private final double z;
+        private final Quaternionf turn;
+        private final EsShape shape;
+        private final int minX;
+        private final int minY;
+        private final int minZ;
+        private final int maxX;
+        private final int maxY;
+        private final int maxZ;
+
+        private Entry(
+                Index index, ColliderComponent volume, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
+            this.index = index;
+            this.volume = volume;
+            this.owner = owner;
+            this.x = at.x();
+            this.y = at.y();
+            this.z = at.z();
+            this.turn = new Quaternionf(turn);
+            this.shape = shape.copy();
+            // its own box turned, not its bounding sphere: a scene's floor a thousand blocks across and one high is a
+            // layer of sections, where the sphere's cube would be hundreds of thousands
+            float[] box = localBox(shape);
+            double loX = Double.MAX_VALUE, loY = Double.MAX_VALUE, loZ = Double.MAX_VALUE;
+            double hiX = -Double.MAX_VALUE, hiY = -Double.MAX_VALUE, hiZ = -Double.MAX_VALUE;
+            Vector3f corner = new Vector3f();
+            for (int i = 0; i < 8; i++) {
+                corner.set(box[(i & 1) == 0 ? 0 : 3], box[(i & 2) == 0 ? 1 : 4], box[(i & 4) == 0 ? 2 : 5])
+                        .rotate(turn);
+                loX = Math.min(loX, corner.x);
+                loY = Math.min(loY, corner.y);
+                loZ = Math.min(loZ, corner.z);
+                hiX = Math.max(hiX, corner.x);
+                hiY = Math.max(hiY, corner.y);
+                hiZ = Math.max(hiZ, corner.z);
+            }
+            this.minX = SectionPos.blockToSectionCoord(Mth.floor(x + loX - REACH));
+            this.minY = SectionPos.blockToSectionCoord(Mth.floor(y + loY - REACH));
+            this.minZ = SectionPos.blockToSectionCoord(Mth.floor(z + loZ - REACH));
+            this.maxX = SectionPos.blockToSectionCoord(Mth.floor(x + hiX + REACH));
+            this.maxY = SectionPos.blockToSectionCoord(Mth.floor(y + hiY + REACH));
+            this.maxZ = SectionPos.blockToSectionCoord(Mth.floor(z + hiZ + REACH));
+        }
+
+        /** The shape's box in its own space, as min x, y, z then max x, y, z. */
+        private static float[] localBox(EsShape shape) {
+            return switch (shape.kind) {
+                case BOX -> {
+                    Vector3f h = shape.halfExtents;
+                    yield new float[] {-h.x, -h.y, -h.z, h.x, h.y, h.z};
+                }
+                case SPHERE -> {
+                    float r = shape.radius;
+                    yield new float[] {-r, -r, -r, r, r, r};
+                }
+                case CAPSULE -> {
+                    float r = shape.halfHeight + shape.radius;
+                    yield new float[] {-r, -r, -r, r, r, r};
+                }
+                case CONVEX -> {
+                    float[] points = shape.hullPoints();
+                    float[] box = {
+                        Float.MAX_VALUE,
+                        Float.MAX_VALUE,
+                        Float.MAX_VALUE,
+                        -Float.MAX_VALUE,
+                        -Float.MAX_VALUE,
+                        -Float.MAX_VALUE
+                    };
+                    for (int i = 0; i + 2 < points.length; i += 3) {
+                        for (int axis = 0; axis < 3; axis++) {
+                            box[axis] = Math.min(box[axis], points[i + axis]);
+                            box[axis + 3] = Math.max(box[axis + 3], points[i + axis]);
+                        }
+                    }
+                    yield points.length < 3 ? new float[6] : box;
+                }
+                case MESH -> {
+                    CollisionMesh mesh = shape.collisionMesh;
+                    if (mesh == null) {
+                        yield new float[6];
+                    }
+                    Vector3f s = shape.meshScale;
+                    float ax = mesh.minX() * s.x, bx = mesh.maxX() * s.x;
+                    float ay = mesh.minY() * s.y, by = mesh.maxY() * s.y;
+                    float az = mesh.minZ() * s.z, bz = mesh.maxZ() * s.z;
+                    yield new float[] {
+                        Math.min(ax, bx), Math.min(ay, by), Math.min(az, bz),
+                        Math.max(ax, bx), Math.max(ay, by), Math.max(az, bz)
+                    };
+                }
+            };
+        }
+
+        private boolean same(Level level, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
+            return index.level == level
+                    && this.owner == owner
+                    && x == at.x()
+                    && y == at.y()
+                    && z == at.z()
+                    && this.turn.equals(turn)
+                    && this.shape.sameAs(shape);
+        }
+
+        private void count(int by) {
+            for (int sx = minX; sx <= maxX; sx++) {
+                for (int sy = minY; sy <= maxY; sy++) {
+                    for (int sz = minZ; sz <= maxZ; sz++) {
+                        long key = SectionPos.asLong(sx, sy, sz);
+                        if (index.sections.addTo(key, by) + by <= 0) {
+                            index.sections.remove(key);
+                        }
+                    }
+                }
+            }
+            index.surfaces += by;
+        }
+    }
+
+    // ---- the colliders' side ----
+
+    /**
+     * {@code volume} among its level's surfaces where it was just put: the same entry when nothing about it changed, a
+     * new one otherwise. A surface that moved, turned or changed shape has gone from where it was: what it held there is
+     * looked at again.
+     */
+    static Entry place(
+            @Nullable Entry was,
+            ColliderComponent volume,
+            Level level,
+            Entity owner,
+            Vector3dc at,
+            Quaternionf turn,
+            EsShape shape) {
+        if (was != null && !was.index.closed && was.same(level, owner, at, turn, shape)) {
+            return was;
+        }
+        if (was != null) {
+            remove(was, true);
+        }
+        Index index = INDEXES.computeIfAbsent(level, Index::new);
+        Entry entry = new Entry(index, volume, owner, at, turn, shape);
+        entry.count(1);
+        recount();
+        return entry;
+    }
+
+    /**
+     * Out of its level's surfaces. {@code gone}: the surface is no more, and what it held is looked at again once
+     * {@link SurfaceSupports#GRACE} is up; not gone, it is only away (its entity untracked or unloaded) and what it held
+     * stays.
+     */
+    static void remove(Entry entry, boolean gone) {
+        Index index = entry.index;
+        if (index.closed) {
+            return; // the level is going, and with it everything: nothing went away
+        }
+        entry.count(-1);
+        if (gone && index.supports != null && index.level instanceof ServerLevel server) {
+            index.supports.changed(
+                    entry.owner.getUUID(),
+                    server.getGameTime(),
+                    entry.minX,
+                    entry.minY,
+                    entry.minZ,
+                    entry.maxX,
+                    entry.maxY,
+                    entry.maxZ);
+        }
+        recount();
+    }
+
+    /** Whether a surface released with its entity is gone, or only away with it: unloaded with its chunk or rider. */
+    static boolean goneWith(Entry entry) {
+        Entity.RemovalReason reason = entry.owner.getRemovalReason();
+        return reason == null || reason.shouldDestroy() || reason == Entity.RemovalReason.CHANGED_DIMENSION;
+    }
+
+    private static void recount() {
+        int inUse = 0;
+        for (Index index : INDEXES.values()) {
+            if (index.inUse()) {
+                inUse++;
+            }
+        }
+        levelsInUse = inUse;
+    }
+
+    // ---- what vanilla asks ----
+
+    /** Whether any level on this machine has a surface or a record of one — the gate on every hook. */
+    public static boolean anywhere() {
+        return levelsInUse > 0;
+    }
+
+    /** Whether {@code volume} is a buildable surface now, which the crosshair meets as a block's face. */
+    public static boolean isSurface(ColliderComponent volume) {
+        Entry entry = volume.surfaceEntry();
+        return entry != null && !entry.index.closed && enabled();
+    }
+
+    /** Whether surfaces are on at all: the server's switch, which a client is sent. */
+    public static boolean enabled() {
+        return ESServerConfig.buildableColliders();
+    }
+
+    /**
+     * Whether {@code face} of {@code cell}, which vanilla found holds nothing, is held by a surface — what
+     * {@code BlockState.isFaceSturdy} answers on top of vanilla's. Only for a cell nothing stands in ({@code state}'s
+     * collision shape empty), on the level's own thread, and not for a spawn ({@link #spawning}).
+     *
+     * <p>On a server, a face held is written down ({@link SurfaceSupports}); one asked again while its surface is away
+     * is held as it was.
+     */
+    public static boolean supports(Level level, BlockPos cell, Direction face, SupportType type, BlockState state) {
+        Index index = INDEXES.get(level);
+        if (index == null || index.closed || index.spawning > 0 || Thread.currentThread() != index.thread) {
+            return false;
+        }
+        boolean near = index.surfaces > 0 && index.sections.containsKey(SectionPos.asLong(cell));
+        SurfaceSupports supports = index.supports;
+        if (!near && (supports == null || !supports.any())) {
+            return false;
+        }
+        if (!enabled() || !state.getCollisionShape(level, cell).isEmpty()) {
+            return false;
+        }
+        if (near) {
+            Entity owner = held(index, cell, face, type);
+            if (owner != null) {
+                if (level instanceof ServerLevel server) {
+                    supports(index, server).hold(cell.asLong(), owner.getUUID(), face, type);
+                }
+                return true;
+            }
+        }
+        return supports != null && supports.holds(cell.asLong(), face, type, level.getGameTime());
+    }
+
+    /**
+     * Whether a click on {@code face} of the empty {@code cell}, at {@code at}, was a click on a surface: the crosshair's
+     * own test again, a block either side of where it landed. What makes a block put against it go in front of it rather
+     * than into the cell clicked ({@code BlockPlaceContext}), and a spawn egg put its creature there. Live only: a click
+     * is on what is there.
+     *
+     * <p>Where it landed, not the cell's middle: near a surface's edge the middle may be off it, and the block would go
+     * into the empty cell behind the surface.
+     */
+    public static boolean clicked(Level level, BlockPos cell, Direction face, Vec3 at) {
+        Index index = INDEXES.get(level);
+        if (index == null
+                || index.closed
+                || index.surfaces == 0
+                || Thread.currentThread() != index.thread
+                || !index.sections.containsKey(SectionPos.asLong(cell))
+                || !enabled()
+                || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) {
+            return false;
+        }
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world == null) {
+            return false;
+        }
+        Met met = new Met();
+        double dx = face.getStepX() * 0.5;
+        double dy = face.getStepY() * 0.5;
+        double dz = face.getStepZ() * 0.5;
+        return nearest(world, index, at.x + dx, at.y + dy, at.z + dz, at.x - dx, at.y - dy, at.z - dz, met, null, null)
+                && met.face == face
+                && cellBehind(met.point, face).equals(cell);
+    }
+
+    /**
+     * What a surface on vanilla's line of aim makes of it: the crosshair ({@code GameRenderer.pick}) and an item's own
+     * look ({@code Item.getPlayerPOVHitResult}). The first buildable surface along the line, nearer than what vanilla
+     * met, is the face of the cell behind it — as a block, {@code asBlock}; or, for the item's look, where the look
+     * stops, a miss. Vanilla's answer otherwise.
+     *
+     * <p>A block goes in the cell in front as against any face, even where another part of the model reaches into
+     * that cell (an inside corner off the grid): as a block on the grid half sinks into a surface off it.
+     */
+    public static HitResult aim(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla, boolean asBlock) {
+        Level level = viewer.level();
+        Index index = INDEXES.get(level);
+        if (index == null
+                || index.closed
+                || index.surfaces == 0
+                || Thread.currentThread() != index.thread
+                || !enabled()) {
+            return vanilla;
+        }
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world == null) {
+            return vanilla;
+        }
+        Vec3 end = vanilla.getType() == HitResult.Type.MISS ? to : vanilla.getLocation();
+        Met met = new Met();
+        Entity ridden = viewer.getRootVehicle();
+        if (!nearest(world, index, from.x, from.y, from.z, end.x, end.y, end.z, met, viewer, ridden)) {
+            return vanilla;
+        }
+        Vec3 at = new Vec3(met.point.x, met.point.y, met.point.z);
+        Direction face = met.face;
+        BlockPos cell = cellBehind(met.point, face);
+        return asBlock ? new BlockHitResult(at, face, cell, false) : BlockHitResult.miss(at, face, cell);
+    }
+
+    /**
+     * The cell whose {@code face} a surface met at {@code point} is: along the face's axis, the cell on the far side of
+     * the nearest grid line; across it, the cell the point is in.
+     */
+    public static BlockPos cellBehind(Vector3dc point, Direction face) {
+        int x = Mth.floor(point.x());
+        int y = Mth.floor(point.y());
+        int z = Mth.floor(point.z());
+        int line = (int) Math.round(along(point, face.getAxis()));
+        int behind = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? line - 1 : line;
+        return switch (face.getAxis()) {
+            case X -> new BlockPos(behind, y, z);
+            case Y -> new BlockPos(x, behind, z);
+            case Z -> new BlockPos(x, y, behind);
+        };
+    }
+
+    private static double along(Vector3dc point, Direction.Axis axis) {
+        return switch (axis) {
+            case X -> point.x();
+            case Y -> point.y();
+            case Z -> point.z();
+        };
+    }
+
+    /** The points a face is asked at, for vanilla's support type. */
+    static float[][] samples(SupportType type) {
+        return switch (type) {
+            case FULL -> WHOLE;
+            case CENTER -> MIDDLE;
+            case RIGID -> RIM;
+        };
+    }
+
+    /**
+     * The entity whose surface holds {@code face} of {@code cell} at every point {@code type} asks, or null: from the
+     * middle of the cell in front of the face, along the face's two other axes, straight back a block.
+     */
+    @Nullable
+    private static Entity held(Index index, BlockPos cell, Direction face, SupportType type) {
+        CollisionWorld world = CollisionWorld.existing(index.level);
+        if (world == null) {
+            return null;
+        }
+        double cx = cell.getX() + 0.5 + face.getStepX();
+        double cy = cell.getY() + 0.5 + face.getStepY();
+        double cz = cell.getZ() + 0.5 + face.getStepZ();
+        Direction.Axis axis = face.getAxis();
+        Met met = new Met();
+        Entity first = null;
+        for (float[] sample : samples(type)) {
+            // the two axes across the face: for X they are Y and Z, for Y X and Z, for Z X and Y
+            double x = cx + (axis == Direction.Axis.X ? 0 : sample[0]);
+            double y = cy + (axis == Direction.Axis.X ? sample[0] : axis == Direction.Axis.Y ? 0 : sample[1]);
+            double z = cz + (axis == Direction.Axis.Z ? 0 : sample[1]);
+            if (!nearest(
+                            world,
+                            index,
+                            x,
+                            y,
+                            z,
+                            x - face.getStepX(),
+                            y - face.getStepY(),
+                            z - face.getStepZ(),
+                            met,
+                            null,
+                            null)
+                    || met.face != face) {
+                return null;
+            }
+            if (first == null) {
+                first = met.entry.owner;
+            }
+        }
+        return first;
+    }
+
+    /** The nearest surface a ray met: where, which way its face is, and whose. */
+    static final class Met {
+        final Vector3d point = new Vector3d();
+        Direction face = Direction.UP;
+        Entry entry;
+        float fraction;
+    }
+
+    /**
+     * The nearest buildable surface from one point to another, not one the ray starts inside nor one {@code viewer} or
+     * what it rides carries; its face toward the ray, whichever side of a triangle it met.
+     */
+    private static boolean nearest(
+            CollisionWorld world,
+            Index index,
+            double fromX,
+            double fromY,
+            double fromZ,
+            double toX,
+            double toY,
+            double toZ,
+            Met met,
+            @Nullable Entity viewer,
+            @Nullable Entity ridden) {
+        long channel = CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID);
+        long types = CollisionChannels.mask(CollisionChannels.Kind.OBJECT);
+        List<Object> inside = world.overlap(POINT, fromX, fromY, fromZ, NO_TURN, channel, types);
+        met.entry = null;
+        met.fraction = Float.MAX_VALUE;
+        Vector3f normal = new Vector3f();
+        world.castAll(
+                null, fromX, fromY, fromZ, NO_TURN, toX, toY, toZ, channel, types, (owner, point, n, fraction) -> {
+                    if (fraction < met.fraction
+                            && owner instanceof ColliderComponent volume
+                            && !inside.contains(volume)) {
+                        Entry entry = volume.surfaceEntry();
+                        if (entry != null
+                                && entry.index == index
+                                && (viewer == null
+                                        || entry.owner != viewer && entry.owner.getRootVehicle() != ridden)) {
+                            met.entry = entry;
+                            met.fraction = fraction;
+                            met.point.set(point);
+                            normal.set(n);
+                        }
+                    }
+                    return false;
+                });
+        if (met.entry == null) {
+            return false;
+        }
+        // a triangle met from behind is faced from the side the ray came from: a floor's underside is a ceiling
+        double dx = toX - fromX;
+        double dy = toY - fromY;
+        double dz = toZ - fromZ;
+        if (normal.x * dx + normal.y * dy + normal.z * dz > 0) {
+            normal.negate();
+        }
+        met.face = Direction.getNearest(normal.x, normal.y, normal.z);
+        return true;
+    }
+
+    // ---- spawning ----
+
+    /**
+     * Entered around {@code BlockState.isValidSpawn}, whose default is a sturdy top: no creature spawns on a surface.
+     * Vanilla's natural spawning only looks below the height map, which a model standing on the ground is above, so
+     * letting it would spawn creatures in some of a model and not the rest. The index to hand back, or null.
+     */
+    @Nullable
+    public static Object holdSpawning(BlockGetter getter) {
+        if (levelsInUse == 0 || !(getter instanceof Level level)) {
+            return null;
+        }
+        Index index = INDEXES.get(level);
+        if (index == null || Thread.currentThread() != index.thread) {
+            return null;
+        }
+        index.spawning++;
+        return index;
+    }
+
+    public static void releaseSpawning(@Nullable Object held) {
+        if (held instanceof Index index) {
+            index.spawning--;
+        }
+    }
+
+    // ---- the level's side ----
+
+    private static SurfaceSupports supports(Index index, ServerLevel level) {
+        if (index.supports == null) {
+            index.supports = SurfaceSupports.of(level);
+            recount();
+        }
+        return index.supports;
+    }
+
+    /** A server level's record is read as it loads: what hangs on a surface is held before the surface is back. */
+    @SubscribeEvent
+    public static void onLevelLoad(LevelEvent.Load event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            SurfaceSupports found = SurfaceSupports.existing(level);
+            if (found != null && found.any()) {
+                INDEXES.computeIfAbsent(level, Index::new).supports = found;
+                recount();
+            }
+        }
+    }
+
+    /**
+     * An entity coming into a server level that held something on its surfaces before it went away is compared with
+     * that once its surfaces are back in place ({@link SurfaceSupports#returned}).
+     */
+    @SubscribeEvent
+    public static void onEntityJoin(EntityJoinLevelEvent event) {
+        if (levelsInUse == 0 || !(event.getLevel() instanceof ServerLevel level)) {
+            return;
+        }
+        Index index = INDEXES.get(level);
+        if (index != null && index.supports != null) {
+            index.supports.returned(event.getEntity().getUUID());
+        }
+    }
+
+    /**
+     * Once a server level tick: owners back compared with what they held, and what surfaces that changed or went away
+     * held looked at again.
+     */
+    public static void tick(Level level) {
+        if (levelsInUse == 0 || !(level instanceof ServerLevel server)) {
+            return;
+        }
+        Index index = INDEXES.get(level);
+        if (index != null && index.supports != null) {
+            index.supports.tick(server, index);
+        }
+    }
+
+    /**
+     * A level going: its surfaces go with it, which is not their going away — before its entities' trees are let go,
+     * so their colliders leaving take nothing down.
+     */
+    public static void unload(Level level) {
+        Index index = INDEXES.remove(level);
+        if (index != null) {
+            index.closed = true;
+            recount();
+        }
+    }
+
+    /** How many surfaces a level has, for the tests. */
+    public static int count(Level level) {
+        Index index = INDEXES.get(level);
+        return index == null ? 0 : index.surfaces;
+    }
+
+    /** A level's record of what its surfaces hold, or null; for the tests. */
+    @Nullable
+    public static SurfaceSupports supportsOf(Level level) {
+        Index index = INDEXES.get(level);
+        return index == null ? null : index.supports;
+    }
+
+    /** Whether a collider can be a surface by its responses: vanilla meets only what blocks its aim. */
+    static boolean blocksAim(ColliderComponent volume) {
+        return volume.responses().get(CollisionChannels.VANILLA_AIM_ID) == ChannelResponse.BLOCK;
+    }
+}

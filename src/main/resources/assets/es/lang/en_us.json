@@ -937,6 +937,8 @@
   "es.tool.collider_generator.children.tips": "Generate for every object under the selected ones (the prefab's root when none is) too, each object its own colliders, and an object selected under another one once. Off: the selected objects only.",
   "es.tool.collider_generator.replace": "Replace Solid Colliders",
   "es.tool.collider_generator.replace.tips": "Take the Solid colliders these objects already have off before putting the new ones on, so running it again does not stack them. Colliders on other profiles (hurt boxes, triggers) are left alone.",
+  "es.tool.collider_generator.buildable": "Buildable",
+  "es.tool.collider_generator.buildable.tips": "Tick Buildable on the colliders put on: Minecraft treats them as the faces of blocks, so blocks can be placed against them and torches, signs and the like hold on them.",
   "es.tool.collider_generator.apply": "Generate Colliders",
   "es.tool.collider_generator.apply.tips": "Puts on the colliders drawn in the viewport, for the ticked objects. One step to undo.",
   "es.tool.collider_generator.history": "Generate Colliders",
@@ -4607,6 +4609,8 @@
   "es.collider.contribute_to_mass.tips": "With physics on and a rigid body over it: whether its volume weighs in that body's mass. Off, it is solid but weighs nothing - a handle, a thin plate.",
   "es.collider.can_character_step_up_on": "Can Character Step Up On",
   "es.collider.can_character_step_up_on.tips": "Whether a creature or player walking into it steps up onto it when its top is within their step height. Only the step: one that landed on it walks on it either way. Yes (the default): stepped onto, as a slab is - unless the entity it is part of says no, as a character's body shape does. No: it stops them - or, a rigid body they push, is pushed: set it on a low crate meant to be pushed along. (Owner): as its entity says. Only its physics: a solid collider, or a rigid body's.",
+  "es.collider.buildable": "Buildable",
+  "es.collider.buildable.tips": "Minecraft treats it as the faces of blocks: the crosshair stops on it as on a block, blocks can be placed against it, and torches, ladders, buttons, rails, signs, banners and item frames hold on it. It still cannot be mined, buckets and boats cannot be used on it, and creatures do not spawn on it. A block goes in the cell in front of it, on the block grid: it may sink into it or stand off it by up to half a block, by none if the model is built on the grid. What it held drops when it moves, changes or goes away - not while its entity is only unloaded. Only where it blocks Vanilla Aim, and only on an entity.",
   "es.collider.rotation": "Rotation",
   "es.collider.rotation.tips": "The shape's own turn relative to its object, in degrees. Needed by the two shapes that have an axis: a capsule is laid along its local Y.",
   "es.collider.kind": "Shape",
@@ -11220,5 +11224,9 @@
   "es.configuration.players": "Players",
   "es.configuration.players.tooltip": "What happens to players joining this world.",
   "es.configuration.wearBuiltInPlayerOnFirstJoin": "Built-in Player on First Join",
-  "es.configuration.wearBuiltInPlayerOnFirstJoin.tooltip": "Put EntityStudio's own player model on a player the first time they join this world, at the mount point body (/es unmount <player> body takes it off). Once per player: taken off or replaced later, it is not put back. A player already wearing something when they first join is left as they are."
+  "es.configuration.wearBuiltInPlayerOnFirstJoin.tooltip": "Put EntityStudio's own player model on a player the first time they join this world, at the mount point body (/es unmount <player> body takes it off). Once per player: taken off or replaced later, it is not put back. A player already wearing something when they first join is left as they are.",
+  "es.configuration.colliders": "Colliders",
+  "es.configuration.colliders.tooltip": "How colliders meet Minecraft's own rules.",
+  "es.configuration.buildableColliders": "Buildable Colliders",
+  "es.configuration.buildableColliders.tooltip": "Colliders ticked Buildable are treated as the faces of blocks: blocks can be placed against them, and torches, ladders, rails, signs and item frames hold on them. Off, they are treated as their entity, as any other collider is, and what held on them drops the next time it checks."
 }

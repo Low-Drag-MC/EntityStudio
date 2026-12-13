@@ -26,6 +26,7 @@ public final class ESServerConfig {
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
     private static final ModConfigSpec.BooleanValue WEAR_BUILT_IN_PLAYER;
+    private static final ModConfigSpec.BooleanValue BUILDABLE_COLLIDERS;
 
     static final String[] PRELOAD_ON_SPAWN_COMMENT = {
         "When a prefab is first spawned, load in the background what it will only use later: the animations its",
@@ -125,7 +126,24 @@ public final class ESServerConfig {
                                 + " something when they first join is left as they are.")
                 .define("wearBuiltInPlayerOnFirstJoin", true);
         builder.pop();
+        builder.comment("Colliders").push("colliders");
+        BUILDABLE_COLLIDERS = builder.comment(
+                        "Colliders ticked Buildable are met as the faces of blocks: blocks go in against them and"
+                                + " torches, ladders, rails, signs and item frames hold on them.",
+                        "Off, they are met as their entity, as any other collider, and what held on them drops when"
+                                + " next it looks.")
+                .define("buildableColliders", true);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** Whether colliders ticked Buildable are met as the faces of blocks (doc 83). */
+    public static boolean buildableColliders() {
+        try {
+            return BUILDABLE_COLLIDERS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
     }
 
     /** Whether a spawned prefab has what it uses later loaded in the background (doc 66 §5.3). */

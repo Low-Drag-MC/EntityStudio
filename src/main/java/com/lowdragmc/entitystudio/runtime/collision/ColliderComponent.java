@@ -175,6 +175,17 @@ public class ColliderComponent extends ESComponent {
     @ScriptProperty(getter = "canCharacterStepUpOn", setter = "setCanCharacterStepUpOn")
     protected CanBeCharacterBase canCharacterStepUpOn = CanBeCharacterBase.YES;
 
+    /**
+     * Whether Minecraft meets it as the faces of blocks: the crosshair stops on it as on a block, blocks go in against
+     * it, and torches, ladders, rails, signs and item frames hold on it; what it held drops when it moves or goes. Only
+     * where it blocks Vanilla Aim, and only on an entity. Off by default.
+     *
+     * @implNote Ours, doc 83. Unreal has no blocks to meet.
+     */
+    @Configurable(name = "es.collider.buildable", tips = "es.collider.buildable.tips")
+    @ScriptProperty(getter = "isBuildable", setter = "setBuildable")
+    protected boolean buildable = false;
+
     /** The table the rules make, rebuilt when they change. */
     @Nullable
     private transient ResponseTable table;
@@ -1534,6 +1545,7 @@ public class ColliderComponent extends ESComponent {
         ensureVolume(level);
         writeTransform();
         placeSolid(level);
+        syncSurface(level);
         drawnThisFrame = false; // a frame that does not work it out again draws where the tick put it
         drawnWanted = false;
         syncPart(level);
@@ -1678,6 +1690,45 @@ public class ColliderComponent extends ESComponent {
     public void setCanCharacterStepUpOn(CanBeCharacterBase stepUpOn) {
         if (stepUpOn != null) {
             canCharacterStepUpOn = stepUpOn;
+        }
+    }
+
+    public boolean isBuildable() {
+        return buildable;
+    }
+
+    /** Takes hold at its next tick; turned off, what it held drops a second later. */
+    public void setBuildable(boolean buildable) {
+        this.buildable = buildable;
+    }
+
+    // ---- as the faces of blocks (doc 83) ----
+
+    /** Where it stands among its level's buildable surfaces; null when it is not one now. */
+    @Nullable
+    private transient BuildableSurfaces.Entry surfaceEntry;
+
+    @Nullable
+    BuildableSurfaces.Entry surfaceEntry() {
+        return surfaceEntry;
+    }
+
+    /** Keeps its place among the buildable surfaces in step with where the tick put it. */
+    private void syncSurface(Level level) {
+        Entity host = host();
+        if (!buildable || !inWorld || host == null || !BuildableSurfaces.blocksAim(this)) {
+            leaveSurfaces(true);
+            return;
+        }
+        surfaceEntry = BuildableSurfaces.place(
+                surfaceEntry, this, level, host, writtenPosition, writtenOrientation, placedShape());
+    }
+
+    /** {@code gone}: it is no longer a surface (what it held drops); otherwise only away with its entity. */
+    private void leaveSurfaces(boolean gone) {
+        if (surfaceEntry != null) {
+            BuildableSurfaces.remove(surfaceEntry, gone);
+            surfaceEntry = null;
         }
     }
 
@@ -1963,6 +2014,8 @@ public class ColliderComponent extends ESComponent {
         boolean wasInWorld = inWorld;
         inWorld = false;
         outOfWorld = OutOfWorld.UNTRACKED;
+        // away, not gone: an unloading chunk's entities come this way first, and what hangs on them stays
+        leaveSurfaces(false);
         endAllOverlaps();
         // its part too: left standing in the level's part table, an explosion there hurt the host through it
         dropPart();
@@ -2596,6 +2649,9 @@ public class ColliderComponent extends ESComponent {
     }
 
     private void release() {
+        if (surfaceEntry != null) {
+            leaveSurfaces(BuildableSurfaces.goneWith(surfaceEntry));
+        }
         // before anything is torn down: whoever was inside has to be told they no longer are
         endAllOverlaps();
         dropPart();

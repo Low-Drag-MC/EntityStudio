@@ -886,7 +886,11 @@ final class ColliderGeneratorView extends ToolView {
             objects.add(new GeneratedColliders.ObjectColliders(item.object, placed));
         }
         GeneratedColliders edit = new GeneratedColliders(
-                objects, shown.choices.replace(), shown.choices.rigidBody() ? bodies(shown.targets) : List.of(), () -> {
+                objects,
+                shown.choices.replace(),
+                settings.buildable,
+                shown.choices.rigidBody() ? bodies(shown.targets) : List.of(),
+                () -> {
                     session.prefabs.overridesChanged();
                 });
         session.editor.historyView.pushHistory(

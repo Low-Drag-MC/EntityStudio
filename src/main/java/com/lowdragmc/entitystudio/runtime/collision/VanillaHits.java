@@ -98,6 +98,11 @@ public final class VanillaHits {
             query.filter(entity -> entity.canRiderInteract() || entity.getRootVehicle() != ridden);
         }
         for (HitResult hit : query.multi()) {
+            // the crosshair met a buildable collider as a block's face (doc 83), not its entity; a thrown thing still
+            // strikes the entity
+            if (!thrown && hit.volume() != null && BuildableSurfaces.isSurface(hit.volume())) {
+                return null;
+            }
             // the first thing met, blocking or not: an arrow through a cape into a shield met the cape
             if (hit.entity() != null) {
                 return hit;

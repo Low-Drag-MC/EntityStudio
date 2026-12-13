@@ -925,6 +925,8 @@
   "es.tool.collider_generator.children.tips": "选中对象（没选时是预制体的根）下面的所有对象也一起生成，每个对象各有自己的碰撞体；选中的对象在另一个选中的对象下面时只算一次。不勾：只处理选中的对象本身。",
   "es.tool.collider_generator.replace": "替换实心碰撞体",
   "es.tool.collider_generator.replace.tips": "先去掉这些对象上已有的实心碰撞体，再放上新的，这样重复生成不会叠在一起。其他预设的碰撞体（受击框、触发器等）不受影响。",
+  "es.tool.collider_generator.buildable": "可放方块",
+  "es.tool.collider_generator.buildable.tips": "给生成的碰撞体勾上「可放方块」：原版把它们当成方块的面，可以贴着放方块，火把、告示牌这类东西也能挂上去。",
   "es.tool.collider_generator.apply": "生成碰撞体",
   "es.tool.collider_generator.apply.tips": "给勾选的对象放上视口里画出的碰撞体。可以一步撤销。",
   "es.tool.collider_generator.history": "生成碰撞体",
@@ -4595,6 +4597,8 @@
   "es.collider.contribute_to_mass.tips": "开了物理、上面有刚体时：它的体积算不算进那个刚体的质量。关掉时它是实心的但没有重量——比如把手、薄板。",
   "es.collider.can_character_step_up_on": "可被迈上",
   "es.collider.can_character_step_up_on.tips": "生物或玩家走着撞上它时，顶面在他们的台阶高度以内的话能不能迈上去。只管迈上去这一步：落到上面以后照样能在上面走。能（默认）：像半砖一样迈上去——除非它所属的实体说不能，角色的身体形状就是不能。不能：挡住他们；他们推得动的刚体就被推开——想让一个矮箱子被推着走，就设成这个。（拥有者决定）：看它所属的实体怎么说。只对它的物理部分起作用：实心的碰撞体，或刚体用它做的形状。",
+  "es.collider.buildable": "可放方块",
+  "es.collider.buildable.tips": "原版把它当成方块的面：准星停在它上面，可以贴着它放方块，火把、梯子、按钮、铁轨、告示牌、旗帜、物品展示框都能挂在上面。仍然挖不动；水桶和船用不上去；生物不会在上面生成。方块放在它前面那一格，和方块网格对齐：可能陷进去或离开它最多半格，模型按网格建就正好贴合。它移动、变化或消失时，挂在上面的东西会掉落；它的实体只是被卸载时不会。只在它对「原版瞄准」是「阻挡」时有效，并且它要在实体上。",
   "es.collider.rotation": "旋转",
   "es.collider.rotation.tips": "形状相对其对象自身的旋转（度）。有轴向的两种形状需要它：胶囊体沿自身局部 Y 轴放置。",
   "es.collider.kind": "形状",
@@ -13849,6 +13853,8 @@
   "es.member.com.lowdragmc.entitystudio.runtime.collision.Body.isOverlappingActor.desc": "这个实体是否与另一个实体重叠。",
   "es.member.com.lowdragmc.entitystudio.runtime.collision.Body.isOverlappingActor.in.other": "要检查的对象",
   "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent": "碰撞体组件",
+  "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.buildable": "可放方块",
+  "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.buildable.desc": "原版是否把它当成方块的面：准星停在它上面，可以贴着它放方块，火把、梯子、铁轨、告示牌、物品展示框都能挂在上面；它移动或消失时，挂在上面的东西会掉落。只在它阻挡「原版瞄准」、并且在实体上时有效。默认关。",
   "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.canCharacterStepUpOn": "可被迈上",
   "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.canCharacterStepUpOn.desc": "实体走着撞上它时能不能迈上去——默认能；之后它所属的实体也要表态（角色的身体形状对整个身体都说不能）。只对它的物理形状起作用：挡实体的实心形状，或刚体用它做的形状。",
   "es.member.com.lowdragmc.entitystudio.runtime.collision.ColliderComponent.getCollisionProfileName": "获取碰撞预设名称",
@@ -18729,5 +18735,9 @@
   "es.configuration.players": "玩家",
   "es.configuration.players.tooltip": "玩家进入这个世界时怎么处理。",
   "es.configuration.wearBuiltInPlayerOnFirstJoin": "首次进入时穿上内置玩家模型",
-  "es.configuration.wearBuiltInPlayerOnFirstJoin.tooltip": "玩家第一次进入这个世界时，在挂载点 body 上给这位玩家挂上 EntityStudio 自带的玩家模型（/es unmount <玩家> body 可以卸下）。每位玩家只挂一次：之后卸下或换掉都不会再挂回去。第一次进入时已经挂着别的东西的玩家保持原样。"
+  "es.configuration.wearBuiltInPlayerOnFirstJoin.tooltip": "玩家第一次进入这个世界时，在挂载点 body 上给这位玩家挂上 EntityStudio 自带的玩家模型（/es unmount <玩家> body 可以卸下）。每位玩家只挂一次：之后卸下或换掉都不会再挂回去。第一次进入时已经挂着别的东西的玩家保持原样。",
+  "es.configuration.colliders": "碰撞体",
+  "es.configuration.colliders.tooltip": "碰撞体怎样对待原版的规则。",
+  "es.configuration.buildableColliders": "可放方块的碰撞体",
+  "es.configuration.buildableColliders.tooltip": "勾了「可放方块」的碰撞体被当成方块的面：可以贴着放方块，火把、梯子、铁轨、告示牌、物品展示框能挂在上面。关掉后它们和别的碰撞体一样被当成所属的实体，挂在上面的东西下次检查时掉落。"
 }
