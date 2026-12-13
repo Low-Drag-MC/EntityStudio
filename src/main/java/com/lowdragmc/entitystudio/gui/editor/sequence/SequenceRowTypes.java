@@ -1792,6 +1792,7 @@ public final class SequenceRowTypes {
 
         final ParameterKind kind;
         private final List<Field> values;
+        private final List<Field> details;
 
         private ParameterChannelRow(ParameterKind kind, boolean customData, String nameKey, String tipsKey) {
             super(
@@ -1804,6 +1805,19 @@ public final class SequenceRowTypes {
             List<Field> all = new ArrayList<>(parameterFields(kind));
             all.add(SHAPE_FIELD);
             this.values = List.copyOf(all);
+            this.details = switch (kind) {
+                case SCALAR -> values;
+                case COLOR ->
+                    List.of(
+                            Field.channelColor("channels")
+                                    .named("es.sequence.field.color", "es.sequence.tip.material.color_key"),
+                            SHAPE_FIELD);
+                case VECTOR2, VECTOR3 ->
+                    List.of(
+                            Field.channelVector("channels", kind.channels())
+                                    .named("es.sequence.field.vector", "es.sequence.tip.material.vector_key"),
+                            SHAPE_FIELD);
+            };
         }
 
         @Override
@@ -1814,6 +1828,11 @@ public final class SequenceRowTypes {
         @Override
         public List<Field> values() {
             return values;
+        }
+
+        @Override
+        public List<Field> details() {
+            return details;
         }
 
         @Override

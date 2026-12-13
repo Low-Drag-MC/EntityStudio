@@ -1729,7 +1729,9 @@ public class SequenceEditorScenario implements UIScenario {
                         return off < 3f;
                     })
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                    .waitUntil("and an undo takes the turn back", ctx -> facingKeyAt(ctx, 1.0f) == null);
+                    .waitUntil("and an undo takes the turn back", ctx -> facingKeyAt(ctx, 1.0f) == null)
+                    // the undo restarts the preview: until the new playback arrives there is none to look along
+                    .waitUntil("the preview playing again", ctx -> shown(ctx) != null);
             // A free-standing object turns any way, roll included: the light, seen along its beam, is turned by the
             // ring about that axis, in local space as set on the Scene's bar.
             g.step("pick the light, and look along the way it shines", ctx -> {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.core.material.RenderState;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
@@ -36,6 +37,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CustomPrimitiveDataTrack;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -100,6 +104,11 @@ public class SequenceMaterialScenario implements UIScenario {
                     MaterialParam.color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f)),
             new RenderState(BlendMode.CUTOUT, false, 0.5f));
 
+    /** A vector the data sphere's material reads from its data and draws nothing with: a row to key a vector on. */
+    private static final String SPARE = "Spare";
+
+    private static final int SPARE_AT = 12;
+
     /** The same, its emission colour the object's own data. */
     private static final ShaderDescription DATA = new ShaderDescription(
             "es_uitest:seq_material_data",
@@ -108,7 +117,9 @@ public class SequenceMaterialScenario implements UIScenario {
                     MaterialParam.color(BuiltinShaders.TINT, 1f, 1f, 1f, 1f),
                     MaterialParam.texture(BuiltinShaders.EMISSION, MaterialParam.UnboundTexture.WHITE),
                     MaterialParam.color(BuiltinShaders.EMISSION_COLOR, 0f, 0f, 0f, 1f)
-                            .withCustomPrimitiveData(GLOW_AT)),
+                            .withCustomPrimitiveData(GLOW_AT),
+                    new MaterialParam(SPARE, MaterialParamType.VEC3, MaterialValue.vec3(0f, 0f, 0f), 0f, 0f, null)
+                            .withCustomPrimitiveData(SPARE_AT)),
             new RenderState(BlendMode.CUTOUT, false, 0.5f));
 
     private static final String BODY = "Body";
@@ -547,6 +558,47 @@ public class SequenceMaterialScenario implements UIScenario {
                 ctx.log("keyed at " + Arrays.toString(key));
                 return Arrays.equals(key, new float[] {0.25f, 0.5f, 0f, 1f});
             });
+            g.step("pick the key, as a click on it does", ctx -> inspectKey(ctx, BuiltinShaders.EMISSION_COLOR, 1f));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ its Details: one colour, picked as a material's is, not four numbers", ctx -> {
+                        List<HDRColorConfigurator> colours = inInspector(ctx, HDRColorConfigurator.class);
+                        boolean red = inInspector(ctx, NumberConfigurator.class).stream()
+                                .anyMatch(row -> says("es.sequence.field.red").equals(labelOf(row)));
+                        float[] shown = colours.size() == 1
+                                ? floats(colours.getFirst().getValue().toVector4f())
+                                : null;
+                        ctx.log(colours.size() + " colour row(s), showing " + Arrays.toString(shown)
+                                + ", a Red number row " + red);
+                        return shown != null && near(shown, new float[] {0.25f, 0.5f, 0f, 1f}) && !red;
+                    })
+                    .step("pick red in it", ctx -> {
+                        HDRColorConfigurator colour =
+                                inInspector(ctx, HDRColorConfigurator.class).getFirst();
+                        colour.show();
+                        colour.colorSelector.setColor(0xFFFF0000, true);
+                        colour.hide();
+                    })
+                    .waitUntil("⭐ the key's four numbers are the colour picked", ctx -> {
+                        float[] key = numbers(
+                                channel(ctx, SequenceRowTypes.MATERIAL_PARAMETERS, 1)
+                                        .points
+                                        .getFirst(),
+                                4);
+                        ctx.log("keyed at " + Arrays.toString(key));
+                        return near(key, new float[] {1f, 0f, 0f, 1f});
+                    })
+                    .step(
+                            "undo the pick",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ one undo takes the pick back", ctx -> {
+                        float[] key = numbers(
+                                channel(ctx, SequenceRowTypes.MATERIAL_PARAMETERS, 1)
+                                        .points
+                                        .getFirst(),
+                                4);
+                        ctx.log("keyed at " + Arrays.toString(key));
+                        return Arrays.equals(key, new float[] {0.25f, 0.5f, 0f, 1f});
+                    });
             g.step("make another edit and take it back", ctx -> {
                 SequenceDocument document = view(ctx).state().document;
                 view(ctx).edit("es.sequence.edit.duration", () -> document.setDuration(document.duration() + 1));
@@ -592,8 +644,12 @@ public class SequenceMaterialScenario implements UIScenario {
                                     return false;
                                 }
                                 ctx.log("channels " + labels(row));
-                                return labels(row).equals(List.of("[" + GLOW_AT + "] " + BuiltinShaders.EMISSION_COLOR))
-                                        && row.children.getFirst().type.id().equals("custom_data_color");
+                                return labels(row)
+                                                .equals(List.of(
+                                                        "[" + GLOW_AT + "] " + BuiltinShaders.EMISSION_COLOR,
+                                                        "[" + SPARE_AT + "] " + SPARE))
+                                        && row.children.get(0).type.id().equals("custom_data_color")
+                                        && row.children.get(1).type.id().equals("custom_data_vector3");
                             });
             g.step("key it", ctx -> keyAt(ctx, "[" + GLOW_AT + "] " + BuiltinShaders.EMISSION_COLOR, 1f));
             g.timeoutMs(10_000).waitUntil("⭐ its first key starts from what the renderer holds there", ctx -> {
@@ -605,9 +661,51 @@ public class SequenceMaterialScenario implements UIScenario {
                 ctx.log("keyed at " + Arrays.toString(key));
                 return Arrays.equals(key, new float[] {0.5f, 0f, 0.25f, 1f});
             });
-            g.step("undo the key and the row", ctx -> {
-                EsUiTest.editor(ctx).historyView.undo();
-                EsUiTest.editor(ctx).historyView.undo();
+            String spare = "[" + SPARE_AT + "] " + SPARE;
+            g.step("key the vector, and pick that key", ctx -> {
+                keyAt(ctx, spare, 1f);
+                inspectKey(ctx, spare, 1f);
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ its Details: one vector of three numbers", ctx -> {
+                        Configurator vector = vectorRow(ctx);
+                        List<NumberConfigurator> numbers =
+                                vector == null ? List.of() : collect(vector, NumberConfigurator.class);
+                        ctx.log("a vector row " + (vector != null) + " of " + numbers.size() + " numbers, showing "
+                                + numbers.stream()
+                                        .map(NumberConfigurator::getValue)
+                                        .toList());
+                        return numbers.size() == 3
+                                && numbers.stream()
+                                        .allMatch(number -> number.getValue().floatValue() == 0f);
+                    })
+                    .step("type 2 for its Y", ctx -> collect(vectorRow(ctx), NumberConfigurator.class)
+                            .get(1)
+                            .textField
+                            .setText("2", true))
+                    .waitUntil("⭐ the key's Y is 2, the rest as they were", ctx -> {
+                        float[] key = numbers(
+                                channel(ctx, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, 1)
+                                        .points
+                                        .getFirst(),
+                                3);
+                        ctx.log("keyed at " + Arrays.toString(key));
+                        return Arrays.equals(key, new float[] {0f, 2f, 0f});
+                    })
+                    .step("undo the Y", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ one undo takes it back", ctx -> {
+                        float[] key = numbers(
+                                channel(ctx, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA, 1)
+                                        .points
+                                        .getFirst(),
+                                3);
+                        ctx.log("keyed at " + Arrays.toString(key));
+                        return Arrays.equals(key, new float[] {0f, 0f, 0f});
+                    });
+            g.step("undo both keys and the row", ctx -> {
+                for (int i = 0; i < 3; i++) {
+                    EsUiTest.editor(ctx).historyView.undo();
+                }
             });
             g.timeoutMs(10_000)
                     .waitUntil("⭐ both taken back", ctx -> row(ctx, SequenceRowTypes.CUSTOM_PRIMITIVE_DATA) == null);
@@ -618,15 +716,73 @@ public class SequenceMaterialScenario implements UIScenario {
     /** What a double click on a channel's lane does, there. */
     private static void keyAt(TestContext ctx, String label, float time) {
         var timeline = view(ctx).timeline();
-        for (ClipTrack row : timeline.rows()) {
+        ClipTrack row = trackOf(ctx, label);
+        ((PointLaneEditor<?>) row.editor()).addAt(timeline, row, timeline.stateOf(row), time);
+    }
+
+    /** What a click on a channel's key does: it alone selected, its Details shown. */
+    private static void inspectKey(TestContext ctx, String label, float time) {
+        var timeline = view(ctx).timeline();
+        ClipTrack row = trackOf(ctx, label);
+        float x = timeline.timeToScreenX(time);
+        timeline.dropSelections();
+        row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+        timeline.inspectSelection();
+    }
+
+    private static ClipTrack trackOf(TestContext ctx, String label) {
+        for (ClipTrack row : view(ctx).timeline().rows()) {
             if (row instanceof SequenceTracks.TrackRow track
-                    && track.row().label.equals(label)
-                    && row.editor() instanceof PointLaneEditor<?> lane) {
-                lane.addAt(timeline, row, timeline.stateOf(row), time);
-                return;
+                    && track.row().label.equals(label)) {
+                return row;
             }
         }
         throw new IllegalStateException("no channel " + label + " in the timeline");
+    }
+
+    /** The sequence view's own Inspector shows what is picked on its timeline. */
+    private static <T> List<T> inInspector(TestContext ctx, Class<T> type) {
+        return collect(view(ctx), type);
+    }
+
+    @Nullable
+    private static Configurator vectorRow(TestContext ctx) {
+        for (Configurator row : inInspector(ctx, Configurator.class)) {
+            if (says("es.sequence.field.vector").equals(labelOf(row))) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static <T> List<T> collect(@Nullable UIElement root, Class<T> type) {
+        List<T> found = new ArrayList<>();
+        if (root != null) {
+            for (UIElement child : root.getChildren()) {
+                if (type.isInstance(child)) {
+                    found.add(type.cast(child));
+                }
+                found.addAll(collect(child, type));
+            }
+        }
+        return found;
+    }
+
+    @Nullable
+    private static String labelOf(Configurator row) {
+        return row.getLabel() == null ? null : row.getLabel().getString();
+    }
+
+    private static float[] floats(Vector4f vector) {
+        return new float[] {vector.x, vector.y, vector.z, vector.w};
+    }
+
+    private static boolean near(float[] actual, float[] expected) {
+        boolean near = actual.length == expected.length;
+        for (int i = 0; near && i < expected.length; i++) {
+            near = Math.abs(actual[i] - expected[i]) < 1e-4f;
+        }
+        return near;
     }
 
     private static float[] numbers(SequenceDocument.Point point, int count) {

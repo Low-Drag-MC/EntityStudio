@@ -55,6 +55,13 @@ public abstract class SequenceRowType {
         MATERIAL_SLOT,
         /** A {@code Vector3f} (offset, rotation, scale), never changed in place. */
         VECTOR,
+        /**
+         * A parameter channel's four numbers ({@code c0} to {@code c3}) edited as one colour, past 1 an intensity. Only
+         * in {@link #details}: each number is still a field of its own, keyed on a curve of its own.
+         */
+        CHANNEL_COLOR,
+        /** The same for its two or three numbers, edited as one vector. */
+        CHANNEL_VECTOR,
         /** A list of {@code FxDrive}s over a point's length, for the effect named by the point's {@code fx} field. */
         FX_DRIVES,
         /** A {@code ShakeValue}: a number, or one of Photon's number functions over the point's length. */
@@ -179,6 +186,15 @@ public abstract class SequenceRowType {
             return of(key, FieldKind.MATERIAL_SLOT, MeshRendererBase.ALL_SLOTS, 0f, 0f, List.of());
         }
 
+        public static Field channelColor(String key) {
+            return of(key, FieldKind.CHANNEL_COLOR, 4, 0f, 0f, List.of());
+        }
+
+        /** @param numbers two or three */
+        public static Field channelVector(String key, int numbers) {
+            return of(key, FieldKind.CHANNEL_VECTOR, numbers, 0f, 0f, List.of());
+        }
+
         public static Field vector(String key, float initial) {
             return of(key, FieldKind.VECTOR, new Vector3f(initial), 0f, 0f, List.of());
         }
@@ -298,6 +314,11 @@ public abstract class SequenceRowType {
     /** Carried by each point besides its time. */
     public List<Field> values() {
         return List.of();
+    }
+
+    /** What a point's Details edit: its {@link #values}, unless some of them are edited together as one. */
+    public List<Field> details() {
+        return values();
     }
 
     /** Whether its points have a length (sections, shots) rather than being keys. */

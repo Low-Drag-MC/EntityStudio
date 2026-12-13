@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import com.lowdragmc.lowdraglib2.configurator.accessors.Vector2fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.Vector3fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -21,6 +22,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.HDRColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -28,8 +30,10 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,7 +46,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * The Details rows for a row's settings or a point's values, one per {@link Field} by its kind, with the field's tips.
@@ -58,6 +64,8 @@ final class SequenceFields {
 
     /** LDLib2's row for three numbers, as an annotated {@code Vector3f} field gets. */
     private static final Vector3fAccessor VECTOR_ROWS = new Vector3fAccessor();
+
+    private static final Vector2fAccessor VECTOR2_ROWS = new Vector2fAccessor();
 
     /**
      * @param slot the object the row is under, whose components a component field lists; null for a row of the
@@ -115,6 +123,8 @@ final class SequenceFields {
                                     true,
                                     null,
                                     null));
+                case CHANNEL_COLOR -> said(group, field, channelColorRow(field, values, document, merged));
+                case CHANNEL_VECTOR -> said(group, field, channelVectorRow(field, values, document, merged));
                 case NUMBER -> {
                     NumberConfigurator row = new NumberConfigurator(
                             field.label(),
@@ -397,6 +407,79 @@ final class SequenceFields {
         row.selector.layout(l -> l.widthPercent(100));
         row.setId("es_sequence_component");
         return row;
+    }
+
+    /** The HDR picker the material editor gives a colour parameter; a drag is one step of History. */
+    private static Configurator channelColorRow(
+            Field field, Map<String, Object> values, SequenceDocument document, BiConsumer<Object, Runnable> merged) {
+        Object source = new Object();
+        return new HDRColorConfigurator(
+                field.label(),
+                () -> {
+                    float[] rgba = channels(values, 4);
+                    return HDRColor.fromPremultiplied(rgba[0], rgba[1], rgba[2], rgba[3]);
+                },
+                value -> {
+                    Vector4f rgba = value.toVector4f();
+                    setChannels(values, new float[] {rgba.x, rgba.y, rgba.z, rgba.w}, document, source, merged);
+                },
+                HDRColor.fromPremultiplied(1f, 1f, 1f, 1f),
+                true,
+                true);
+    }
+
+    private static Configurator channelVectorRow(
+            Field field, Map<String, Object> values, SequenceDocument document, BiConsumer<Object, Runnable> merged) {
+        Object source = new Object();
+        if ((Integer) field.initial() == 2) {
+            return VECTOR2_ROWS.create(
+                    field.label(),
+                    () -> {
+                        float[] xy = channels(values, 2);
+                        return new Vector2f(xy[0], xy[1]);
+                    },
+                    value -> setChannels(values, new float[] {value.x, value.y}, document, source, merged),
+                    true,
+                    null,
+                    null);
+        }
+        return VECTOR_ROWS.create(
+                field.label(),
+                () -> {
+                    float[] xyz = channels(values, 3);
+                    return new Vector3f(xyz[0], xyz[1], xyz[2]);
+                },
+                value -> setChannels(values, new float[] {value.x, value.y, value.z}, document, source, merged),
+                true,
+                null,
+                null);
+    }
+
+    private static float[] channels(Map<String, Object> values, int count) {
+        float[] numbers = new float[count];
+        for (int i = 0; i < count; i++) {
+            numbers[i] = values.get(SequenceRowTypes.parameterChannel(i)) instanceof Number number
+                    ? number.floatValue()
+                    : 0f;
+        }
+        return numbers;
+    }
+
+    private static void setChannels(
+            Map<String, Object> values,
+            float[] numbers,
+            SequenceDocument document,
+            Object source,
+            BiConsumer<Object, Runnable> merged) {
+        if (Arrays.equals(channels(values, numbers.length), numbers)) {
+            return;
+        }
+        merged.accept(source, () -> {
+            for (int i = 0; i < numbers.length; i++) {
+                values.put(SequenceRowTypes.parameterChannel(i), numbers[i]);
+            }
+            document.touch();
+        });
     }
 
     /**

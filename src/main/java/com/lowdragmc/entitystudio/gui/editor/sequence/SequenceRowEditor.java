@@ -275,7 +275,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
         }
         SequenceFields.add(
                 group,
-                row.type.values(),
+                row.type.details(),
                 point.values,
                 document,
                 document.slotOf(row),
