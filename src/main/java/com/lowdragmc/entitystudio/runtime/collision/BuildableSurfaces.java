@@ -18,16 +18,20 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorStandItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.HangingEntityItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -46,8 +50,9 @@ import org.joml.Vector3f;
 
 /**
  * Colliders Minecraft meets as the faces of blocks (doc 83): a collider ticked Buildable that blocks
- * {@code es:vanilla_aim}, on an entity. The crosshair stops on it as on a block, a block goes in against it, and what
- * hangs on a wall or stands on a floor (a torch, a ladder, a rail, a sign, an item frame) holds on it.
+ * {@code es:vanilla_aim}, on an entity. The crosshair stops on it as on a block, a block goes in against it, an arrow
+ * sticks in it, and what hangs on a wall or stands on a floor (a torch, a ladder, a rail, a sign, an item frame) holds
+ * on it.
  *
  * <p>The face is the one of the cell behind it, the cell the surface is nearest the edge of: along the face's axis the
  * nearest whole number, across it the cell the point is in. So a block put on it sits up to half a block into it or
@@ -500,15 +505,107 @@ public final class BuildableSurfaces {
     }
 
     /**
-     * What a surface on vanilla's line of aim makes of it: the crosshair ({@code GameRenderer.pick}) and an item's own
-     * look ({@code Item.getPlayerPOVHitResult}). The first buildable surface along the line, nearer than what vanilla
-     * met, is the face of the cell behind it — as a block, {@code asBlock}; or, for the item's look, where the look
-     * stops, a miss. Vanilla's answer otherwise.
+     * The crosshair's block ({@code GameRenderer.pick}): the first buildable surface along the line, nearer than what
+     * vanilla met, is the face of the cell behind it. Vanilla's answer otherwise.
      *
      * <p>A block goes in the cell in front as against any face, even where another part of the model reaches into
      * that cell (an inside corner off the grid): as a block on the grid half sinks into a surface off it.
      */
-    public static HitResult aim(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla, boolean asBlock) {
+    public static HitResult aim(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla) {
+        Met met = meet(viewer, from, to, vanilla);
+        return met == null
+                ? vanilla
+                : new BlockHitResult(pointOf(met), met.face, cellBehind(met.point, met.face), false);
+    }
+
+    /**
+     * An item's own look ({@code Item.getPlayerPOVHitResult}: a bucket, a boat, a bottle, an ender eye), which is not
+     * the crosshair's: the face as the crosshair meets it, so water is poured in front of it as against a block. Only
+     * where the cell behind holds nothing the item would take for the block's — air, or a fluid for a look that is not
+     * after fluids — else the look stops there, a miss: an empty bucket does not scoop the water inside a model, nor a
+     * full one fill the chest standing behind a thin wall.
+     */
+    public static BlockHitResult look(
+            Player player, Vec3 from, Vec3 to, BlockHitResult vanilla, ClipContext.Fluid fluids) {
+        Met met = meet(player, from, to, vanilla);
+        if (met == null) {
+            return vanilla;
+        }
+        Vec3 at = pointOf(met);
+        BlockPos cell = cellBehind(met.point, met.face);
+        BlockState behind = player.level().getBlockState(cell);
+        boolean empty = behind.isAir() || fluids == ClipContext.Fluid.NONE && behind.getBlock() instanceof LiquidBlock;
+        return empty ? new BlockHitResult(at, met.face, cell, false) : BlockHitResult.miss(at, met.face, cell);
+    }
+
+    /**
+     * What a projectile flying from one point to another meets of a surface — vanilla's own, through
+     * {@code ProjectileUtil.getHitResult} and an arrow's flight: the face, as a block's ({@link Struck}). An arrow sticks
+     * in it, a snowball breaks on it; the entity the surface is on is not hit ({@link #metAsFace}).
+     */
+    public static BlockHitResult struck(Entity projectile, Vec3 from, Vec3 to, BlockHitResult vanilla) {
+        Met met = meet(projectile, from, to, vanilla);
+        return met == null ? vanilla : new Struck(pointOf(met), met.face, cellBehind(met.point, met.face));
+    }
+
+    /**
+     * A projectile's hit on a surface's face. Its cell is the one behind the face, as the crosshair's, but what stands
+     * there — a bell, a target, TNT in the room behind a thin wall — is not what was hit.
+     */
+    public static final class Struck extends BlockHitResult {
+        Struck(Vec3 at, Direction face, BlockPos cell) {
+            super(at, face, cell, false);
+        }
+    }
+
+    /**
+     * Whether {@code hit}, what a projectile's look for entities found ({@code ProjectileUtil.getEntityHitResult}), is a
+     * surface's own collider: met as a face instead, by its look for blocks ({@link #struck}), which stopped there.
+     */
+    public static boolean metAsFace(Entity projectile, @Nullable EntityHitResult hit) {
+        if (hit == null) {
+            return false;
+        }
+        com.lowdragmc.entitystudio.runtime.collision.HitResult met = VanillaHits.aimedHit(projectile, hit.getEntity());
+        return met != null && met.volume() != null && isSurface(met.volume());
+    }
+
+    /** How near an arrow stuck in a surface the surface has to be still: it rests a twentieth of a block off the face. */
+    private static final EsShape ARROW_HOLD = EsShape.sphere(0.1f);
+
+    /** Whether a surface still holds an arrow stuck in one: there is one at its tip. */
+    public static boolean holds(Entity arrow) {
+        Level level = arrow.level();
+        Index index = INDEXES.get(level);
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (index == null
+                || world == null
+                || index.closed
+                || index.surfaces == 0
+                || Thread.currentThread() != index.thread
+                || !index.sections.containsKey(SectionPos.asLong(arrow.blockPosition()))
+                || !enabled()) {
+            return false;
+        }
+        long channel = CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID);
+        long types = CollisionChannels.mask(CollisionChannels.Kind.OBJECT);
+        for (Object owner :
+                world.overlap(ARROW_HOLD, arrow.getX(), arrow.getY(), arrow.getZ(), NO_TURN, channel, types)) {
+            if (owner instanceof ColliderComponent volume
+                    && volume.surfaceEntry() != null
+                    && volume.surfaceEntry().index == index) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The first buildable surface along vanilla's line of aim, nearer than what vanilla met, not one {@code viewer} or
+     * what it rides carries; or null.
+     */
+    @Nullable
+    private static Met meet(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla) {
         Level level = viewer.level();
         Index index = INDEXES.get(level);
         if (index == null
@@ -516,22 +613,44 @@ public final class BuildableSurfaces {
                 || index.surfaces == 0
                 || Thread.currentThread() != index.thread
                 || !enabled()) {
-            return vanilla;
+            return null;
         }
         CollisionWorld world = CollisionWorld.existing(level);
         if (world == null) {
-            return vanilla;
+            return null;
         }
         Vec3 end = vanilla.getType() == HitResult.Type.MISS ? to : vanilla.getLocation();
-        Met met = new Met();
-        Entity ridden = viewer.getRootVehicle();
-        if (!nearest(world, index, from.x, from.y, from.z, end.x, end.y, end.z, met, viewer, ridden)) {
-            return vanilla;
+        if (!mayMeet(index, from, end)) {
+            return null;
         }
-        Vec3 at = new Vec3(met.point.x, met.point.y, met.point.z);
-        Direction face = met.face;
-        BlockPos cell = cellBehind(met.point, face);
-        return asBlock ? new BlockHitResult(at, face, cell, false) : BlockHitResult.miss(at, face, cell);
+        Met met = new Met();
+        return nearest(world, index, from.x, from.y, from.z, end.x, end.y, end.z, met, viewer, viewer.getRootVehicle())
+                ? met
+                : null;
+    }
+
+    /**
+     * Whether a surface can be on the line, by the index alone: every point within {@link #REACH} of a surface's box is
+     * in a section it has, and the two ends and the middle are within a quarter of the line of any point on it — so a
+     * line up to four times that long that meets a surface has one of the three near enough. A longer one is asked
+     * anyway. What keeps a projectile flying nowhere near a model, every tick, off the collision world.
+     */
+    private static boolean mayMeet(Index index, Vec3 from, Vec3 to) {
+        return from.distanceToSqr(to) > 16 * REACH * REACH
+                || indexed(index, from.x, from.y, from.z)
+                || indexed(index, to.x, to.y, to.z)
+                || indexed(index, (from.x + to.x) * 0.5, (from.y + to.y) * 0.5, (from.z + to.z) * 0.5);
+    }
+
+    private static boolean indexed(Index index, double x, double y, double z) {
+        return index.sections.containsKey(SectionPos.asLong(
+                SectionPos.blockToSectionCoord(Mth.floor(x)),
+                SectionPos.blockToSectionCoord(Mth.floor(y)),
+                SectionPos.blockToSectionCoord(Mth.floor(z))));
+    }
+
+    private static Vec3 pointOf(Met met) {
+        return new Vec3(met.point.x, met.point.y, met.point.z);
     }
 
     /**

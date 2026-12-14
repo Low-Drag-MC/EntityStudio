@@ -34,6 +34,10 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -52,6 +56,7 @@ import net.minecraft.world.level.block.WallSignBlock;
 import net.minecraft.world.level.block.WallTorchBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -944,16 +949,19 @@ public final class BuildableSurfaceGameTest {
     }
 
     /**
-     * A bucket's own look stops at a surface: standing on it and looking down at the floor below, it meets nothing; the
-     * surface ticked off, the floor.
+     * A bucket's own look meets a surface as the crosshair does: water poured on the top goes on it, and stays. Not
+     * where the cell behind holds something the item would take for the block's: an empty bucket's look past water
+     * inside the slab, a full one's past a chest. The surface ticked off, the look goes through to the floor.
      */
     @GameTest(template = "empty", batch = BATCH + "_look", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void anItemsOwnLookStopsAtASurface(GameTestHelper helper) {
+    public static void anItemsOwnLookMeetsASurfaceAsABlocksFace(GameTestHelper helper) {
         if (!ready(helper)) {
             return;
         }
         Placed slab = place(helper, SLAB, SLAB_AT);
+        ServerLevel level = helper.getLevel();
+        BlockPos inside = helper.absolutePos(INSIDE);
         ServerPlayer[] player = new ServerPlayer[1];
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
@@ -961,19 +969,145 @@ public final class BuildableSurfaceGameTest {
                     player[0] = helper.makeMockServerPlayerInLevel();
                     Vec3 on = helper.absoluteVec(new Vec3(3.5, 4.0, 3.5));
                     player[0].moveTo(on.x, on.y, on.z, 0f, 90f);
-                    HitResult look = Item.getPlayerPOVHitResult(helper.getLevel(), player[0], ClipContext.Fluid.NONE);
+                    BlockHitResult look = Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.NONE);
                     assertTrue(
-                            helper, "stopped on the surface: " + look.getType(), look.getType() == HitResult.Type.MISS);
+                            helper,
+                            "the top, as a block's: " + look.getType() + " " + look.getBlockPos(),
+                            look.getType() == HitResult.Type.BLOCK
+                                    && look.getDirection() == Direction.UP
+                                    && look.getBlockPos().equals(inside));
+                    level.setBlock(inside, Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "water inside: not for an empty bucket's look",
+                            Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.SOURCE_ONLY)
+                                            .getType()
+                                    == HitResult.Type.MISS);
+                    assertTrue(
+                            helper,
+                            "and still a face for a full one's",
+                            Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.NONE)
+                                            .getType()
+                                    == HitResult.Type.BLOCK);
+                    level.setBlock(inside, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "a chest inside: not for any",
+                            Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.NONE)
+                                            .getType()
+                                    == HitResult.Type.MISS);
+                    level.setBlock(inside, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    ItemStack bucket = new ItemStack(Items.WATER_BUCKET);
+                    player[0].setItemInHand(InteractionHand.MAIN_HAND, bucket);
+                    bucket.use(level, player[0], InteractionHand.MAIN_HAND);
+                    assertTrue(
+                            helper,
+                            "the water went on the top: " + at(helper, ON_TOP),
+                            at(helper, ON_TOP).getFluidState().isSourceOfType(Fluids.WATER)
+                                    && at(helper, INSIDE).isAir());
+                })
+                .thenExecuteAfter(10, () -> {
+                    assertTrue(
+                            helper,
+                            "and stays out of the slab",
+                            at(helper, INSIDE).isAir());
+                    level.setBlock(helper.absolutePos(ON_TOP), Blocks.AIR.defaultBlockState(), Block.UPDATE_ALL);
                     slab.collider().setBuildable(false);
                 })
                 .thenExecuteAfter(1, () -> {
-                    HitResult look = Item.getPlayerPOVHitResult(helper.getLevel(), player[0], ClipContext.Fluid.NONE);
+                    HitResult look = Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.NONE);
                     assertTrue(
                             helper,
                             "unticked, through to the floor: " + look.getType(),
-                            look.getType() == HitResult.Type.BLOCK);
-                    player[0].discard();
+                            look.getType() == HitResult.Type.BLOCK
+                                    && !((BlockHitResult) look).getBlockPos().equals(inside));
+                    leave(helper, player[0]);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * An arrow sticks in a surface as in a block — shot down onto the sheet's top, and up into its underside — rather
+     * than bouncing off the entity and dropping as an item, and falls once the surface is gone. Up into the underside the
+     * cell behind the face is above the sheet: a target standing there is not hit. A snowball, through vanilla's other
+     * way of flying, meets the face too.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_arrow", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void anArrowSticksInASurfaceAndFallsWhenItGoes(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed sheet = place(helper, SHEET, SLAB_AT);
+        ServerLevel level = helper.getLevel();
+        BlockPos above = new BlockPos(4, 4, 4);
+        Arrow[] arrows = new Arrow[2];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(sheet.collider())))
+                .thenExecute(() -> {
+                    level.setBlock(helper.absolutePos(above), Blocks.TARGET.defaultBlockState(), Block.UPDATE_ALL);
+                    arrows[0] = arrow(helper, new Vec3(2.5, 7.0, 2.5), -1.5);
+                    arrows[1] = arrow(helper, new Vec3(4.5, 2.3, 4.5), 1.5);
+                    Snowball snowball = new Snowball(level, 0, 0, 0);
+                    Vec3 from = helper.absoluteVec(new Vec3(3.5, 5.0, 2.5));
+                    snowball.setPos(from.x, from.y, from.z);
+                    snowball.setDeltaMovement(0, -1.5, 0);
+                    HitResult met = ProjectileUtil.getHitResultOnMoveVector(snowball, entity -> true);
+                    assertTrue(
+                            helper,
+                            "a snowball meets the top as a block's: " + met.getType(),
+                            met instanceof BuildableSurfaces.Struck struck && struck.getDirection() == Direction.UP);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "both stuck: " + arrows[0].position() + " " + arrows[1].position(),
+                        stuck(arrows[0]) && stuck(arrows[1])))
+                .thenExecuteAfter(10, () -> {
+                    double top = helper.absoluteVec(new Vec3(0, 4.0, 0)).y;
+                    double bottom = helper.absoluteVec(new Vec3(0, 3.75, 0)).y;
+                    assertTrue(
+                            helper,
+                            "and still there, at the faces: " + arrows[0].getY() + " " + arrows[1].getY(),
+                            !arrows[0].isRemoved()
+                                    && !arrows[1].isRemoved()
+                                    && Math.abs(arrows[0].getY() - top) < 0.1
+                                    && Math.abs(arrows[1].getY() - bottom) < 0.1);
+                    AABB round = new AABB(helper.absolutePos(SLAB_AT)).inflate(4);
+                    assertTrue(
+                            helper,
+                            "not dropped as items",
+                            level.getEntitiesOfClass(ItemEntity.class, round).isEmpty());
+                    assertTrue(
+                            helper,
+                            "the target above the sheet was not hit",
+                            at(helper, above).getValue(BlockStateProperties.POWER) == 0);
+                    sheet.body().discard();
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "with the sheet gone they fall: " + arrows[0].getY(),
+                        arrows[0].getY() < helper.absoluteVec(new Vec3(0, 3.0, 0)).y))
+                .thenExecute(() -> {
+                    arrows[0].discard();
+                    arrows[1].discard();
+                })
+                .thenSucceed();
+    }
+
+    /** An arrow anyone may pick up, at {@code from}, flying straight up or down at {@code speed}. */
+    private static Arrow arrow(GameTestHelper helper, Vec3 from, double speed) {
+        Vec3 at = helper.absoluteVec(from);
+        Arrow arrow = new Arrow(helper.getLevel(), at.x, at.y, at.z, new ItemStack(Items.ARROW), null);
+        arrow.pickup = AbstractArrow.Pickup.ALLOWED;
+        arrow.setDeltaMovement(0, speed, 0);
+        helper.getLevel().addFreshEntity(arrow);
+        return arrow;
+    }
+
+    /** Whether an arrow is stuck, as it saves itself: in the ground, and in no block. */
+    private static boolean stuck(Arrow arrow) {
+        CompoundTag saved = new CompoundTag();
+        arrow.saveWithoutId(saved);
+        return saved.getBoolean("inGround") && !saved.contains("inBlockState");
     }
 }

@@ -56,6 +56,6 @@ public abstract class GameRendererMixin {
         }
         Vec3 eye = viewer.getEyePosition(partialTick);
         return BuildableSurfaces.aim(
-                viewer, eye, eye.add(viewer.getViewVector(partialTick).scale(range)), vanilla, true);
+                viewer, eye, eye.add(viewer.getViewVector(partialTick).scale(range)), vanilla);
     }
 }

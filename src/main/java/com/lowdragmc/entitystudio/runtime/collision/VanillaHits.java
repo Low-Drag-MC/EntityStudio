@@ -98,8 +98,9 @@ public final class VanillaHits {
             query.filter(entity -> entity.canRiderInteract() || entity.getRootVehicle() != ridden);
         }
         for (HitResult hit : query.multi()) {
-            // the crosshair met a buildable collider as a block's face (doc 83), not its entity; a thrown thing still
-            // strikes the entity
+            // the crosshair met a buildable collider as a block's face (doc 83), not its entity. A thrown thing strikes
+            // the entity here: vanilla's own met the face first and leave it (BuildableSurfaces.metAsFace), another
+            // mod's that looks for blocks by itself still has something to hit
             if (!thrown && hit.volume() != null && BuildableSurfaces.isSurface(hit.volume())) {
                 return null;
             }

@@ -2,13 +2,17 @@ package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
@@ -186,5 +190,56 @@ public class ProjectileUtilMixin {
                 .map(startVec::distanceToSqr)
                 // no clip means the segment started inside the box, which vanilla treats as here
                 .orElse(0.0);
+    }
+
+    private static final String ENTITYSTUDIO$GET_HIT_RESULT = "getHitResult(Lnet/minecraft/world/phys/Vec3;"
+            + "Lnet/minecraft/world/entity/Entity;Ljava/util/function/Predicate;Lnet/minecraft/world/phys/Vec3;"
+            + "Lnet/minecraft/world/level/Level;FLnet/minecraft/world/level/ClipContext$Block;)"
+            + "Lnet/minecraft/world/phys/HitResult;";
+
+    /**
+     * A thrown thing's look for blocks — a snowball's, a potion's, a fireball's, a bobber's, a brush's — stops at a
+     * buildable collider's face as at a block's (doc 83 §3.10). The entities are looked for only up to it.
+     */
+    @WrapOperation(
+            method = ENTITYSTUDIO$GET_HIT_RESULT,
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)"
+                                    + "Lnet/minecraft/world/phys/BlockHitResult;"))
+    private static BlockHitResult entitystudio$surfacesAsBlocks(
+            Level level,
+            ClipContext context,
+            Operation<BlockHitResult> original,
+            @Local(argsOnly = true) Entity projectile) {
+        BlockHitResult vanilla = original.call(level, context);
+        return BuildableSurfaces.anywhere()
+                ? BuildableSurfaces.struck(projectile, context.getFrom(), context.getTo(), vanilla)
+                : vanilla;
+    }
+
+    /** And the surface's own collider, met there too, is not the entity it hit. */
+    @WrapOperation(
+            method = ENTITYSTUDIO$GET_HIT_RESULT,
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/world/entity/projectile/ProjectileUtil;getEntityHitResult("
+                                    + "Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;"
+                                    + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;"
+                                    + "Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;F)"
+                                    + "Lnet/minecraft/world/phys/EntityHitResult;"))
+    private static EntityHitResult entitystudio$notTheSurfacesEntity(
+            Level level,
+            Entity projectile,
+            Vec3 from,
+            Vec3 to,
+            AABB box,
+            Predicate<Entity> filter,
+            float margin,
+            Operation<EntityHitResult> original) {
+        EntityHitResult hit = original.call(level, projectile, from, to, box, filter, margin);
+        return BuildableSurfaces.metAsFace(projectile, hit) ? null : hit;
     }
 }
