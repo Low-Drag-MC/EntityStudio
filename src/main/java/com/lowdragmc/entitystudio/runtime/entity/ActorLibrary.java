@@ -215,9 +215,9 @@ public final class ActorLibrary {
     /**
      * Unreal's {@code GetActorForwardVector}: straight ahead of the body as it is turned now, +Z at rest.
      *
-     * <p>The body, not the look, on purpose: a player with no mover of ours faces vanilla's body angle
-     * ({@code yBodyRot}), which trails the look by up to 50° standing (15° blocking), where Unreal's default player pawn
-     * faces its controller.
+     * <p>The body, not the look: for a player with no mover of ours that is vanilla's body angle ({@code yBodyRot}),
+     * which trails the look by up to 50° standing (15° blocking), though its root motion sets off along the look
+     * ({@code VanillaLayeredMoves}). Unreal's default player pawn faces its controller for both.
      */
     private static Vector3f forwardOf(Entity actor) {
         return IESEntity.of(actor).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));

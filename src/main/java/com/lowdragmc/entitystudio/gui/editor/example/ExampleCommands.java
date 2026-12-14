@@ -64,6 +64,7 @@ public final class ExampleCommands {
             event.enqueueWork(() -> {
                 SpiderRigExample.register();
                 RigArmExample.register();
+                DodgeExample.register();
             });
         }
     }
@@ -248,7 +249,7 @@ public final class ExampleCommands {
          */
         WEAPON,
         /**
-         * Dodges worn beside the built-in player, which no mover drives: Shift with a way held, and R for a dash the
+         * Dodges worn beside the built-in player, which no mover drives: sneak with a way held, and B for a dash the
          * view steers — see {@link DodgeExample}. Needs no imported source.
          */
         DODGE,
@@ -841,7 +842,7 @@ public final class ExampleCommands {
 
     /** Builds {@link DodgeExample} and says how to wear it beside the built-in player and what to try. */
     private static void dodge(CommandSourceStack source) {
-        var built = DodgeExample.install("Dodge");
+        var built = DodgeExample.install();
         String mount = DodgeExample.MOUNT;
         say(source, "built {n:" + built.prefab() + "}");
         point(
@@ -855,22 +856,23 @@ public final class ExampleCommands {
         say(source, "then, in third person ({k:F5}):");
         point(
                 source,
-                "hold {k:W}, {k:A}, {k:S} or {k:D} and press {k:Shift}: a dodge that way from where you look. Forward"
-                        + " is a long dash, the others a short step. The body is the built-in player's crouch, slid:"
-                        + " watch which way it goes. One key at a time: with two held, one dodge cuts the other short."
-                        + " {k:Shift} is sneaking too, so while it is held a dodge stops at a ledge");
+                "hold {k:W}, {k:A}, {k:S} or {k:D}, then press sneak ({k:Shift}): a dodge that way from where you"
+                        + " look. Forward is a long dash, the others a short step. The body is the built-in player's"
+                        + " crouch, slid: watch which way it goes. The way first: sneak pressed with it or before it"
+                        + " does nothing, and with two ways held only one goes. Sneak still sneaks, so while it is held"
+                        + " a dodge stops at a ledge");
         point(
                 source,
-                "stand still and turn the view a little past the body: the feet stay, the head turns. {k:Shift}"
-                        + " with {k:W}: the dash goes where you look, and the body turns to it as it sets off");
+                "stand still and turn the view a little past the body: the feet stay, the head turns. {k:B}: the"
+                        + " dash sets off where you look, not where the body was, and the body turns to it");
         point(
                 source,
-                "walk sideways with {k:A} for a moment, the body turned toward the walk, then {k:Shift}: still"
-                        + " straight to the left of where you look");
+                "walk sideways with {k:A} for a moment, the body turned toward the walk, then sneak: still straight"
+                        + " to the left of where you look");
         point(
                 source,
-                "move the mouse during the dash: it keeps the way it set off. {k:R} is the same dash with its play"
-                        + " allowing the turn: the mouse steers it");
+                "move the mouse during a dash: {k:W} and sneak keeps the way it set off; {k:B} is the same dash with"
+                        + " its play allowing the turn, and the mouse steers it");
         point(source, "take it off with {c:/es unmount @s " + mount + "}");
     }
 

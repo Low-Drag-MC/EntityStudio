@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -44,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -606,7 +608,8 @@ public class VanillaRootMotionGameTest {
     public static void aMobSetsOffTheWayItsBodyFaces(GameTestHelper helper) {
         Clip lunge = rootMotionClip("lunge", 4f);
         Montage montage = montageOf("vanilla_lunge_body", lunge);
-        var component = onAPig(helper, new BlockPos(6, 2, 3), montage, root -> {}, lunge);
+        var component = onAPig(helper, montage, lunge);
+        // only the test sets its three angles apart: its own look around would turn the head, and the body after it
         ((Pig) body).setNoAi(true);
         body.setYRot(-40f);
         body.yHeadRot = -90f;
@@ -1120,6 +1123,74 @@ public class VanillaRootMotionGameTest {
         } finally {
             SceneGameTest.leave(helper, rider);
         }
+        helper.succeed();
+    }
+
+    /**
+     * The server takes only a facing from the rider's client: an infinite one, which would end as NaN in the body's
+     * angle on every copy, is dropped, and a turn past a half comes back within one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theServerTakesOnlyAFacingFromTheRidersClient(GameTestHelper helper) {
+        Clip lunge = rootMotionClip("lunge", 4f);
+        Montage montage = montageOf("vanilla_lunge_word", lunge);
+        var component = onAPig(helper, montage, lunge);
+        Pig pig = (Pig) body;
+        pig.equipSaddle(new ItemStack(Items.SADDLE), null);
+        ServerPlayer rider = SceneGameTest.player(helper);
+        try {
+            rider.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CARROT_ON_A_STICK));
+            assertTrue(helper, "it got on", rider.startRiding(pig, true));
+            assertTrue(helper, "the rider's client moves the pig", !VanillaLayeredMoves.drives(pig));
+            int call = component.rpcSchema().indexOf("server_root_motion_yaw");
+            ESRpc.receiveOnServer(ESRpc.encode(component, call, new Object[] {370f}), rider);
+            assertEq(
+                    helper,
+                    "⭐ a turn past a half comes back",
+                    10f,
+                    IESEntity.of(pig).esRootMotionYaw(),
+                    1e-3f);
+            ESRpc.receiveOnServer(ESRpc.encode(component, call, new Object[] {Float.POSITIVE_INFINITY}), rider);
+            assertEq(
+                    helper,
+                    "⭐ an infinite one is dropped",
+                    10f,
+                    IESEntity.of(pig).esRootMotionYaw(),
+                    1e-3f);
+            ESRpc.receiveOnServer(ESRpc.encode(component, call, new Object[] {Float.NaN}), rider);
+            assertTrue(helper, "and NaN lets go", Float.isNaN(IESEntity.of(pig).esRootMotionYaw()));
+        } finally {
+            ESRpc.clearPending(false);
+            SceneGameTest.leave(helper, rider);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Moves cancelled between the travel and the tick's end, as a hit in the body's own tick cancels them, let the
+     * facing go at that end: no travel is left to, and a player's next play would otherwise set off from it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHoldCancelledAfterTheTravelIsLetGoAtTheTicksEnd(GameTestHelper helper) {
+        Clip lunge = rootMotionClip("lunge", 4f);
+        Montage montage = montageOf("vanilla_lunge_cut_mid_tick", lunge);
+        var component = onAPig(helper, montage, lunge);
+        play(component, montage, helper);
+        ticks(2);
+        VanillaLayeredMoves moves = IESEntity.of(body).esLayeredMoves();
+        assertTrue(helper, "the lunge goes", moves != null);
+        // the tick's own order, as LivingEntityMixin runs it, with the cancel after the travel
+        moves.beforeTravel(Vec3.ZERO);
+        moves.afterTravel();
+        assertTrue(
+                helper, "held after the travel", !Float.isNaN(IESEntity.of(body).esRootMotionYaw()));
+        moves.cancelLayeredMoves(MontageRootMotionMove.TYPE);
+        moves.afterTick();
+        assertTrue(helper, "the body is let go", IESEntity.of(body).esLayeredMoves() == null);
+        assertTrue(
+                helper, "⭐ and so is its facing", Float.isNaN(IESEntity.of(body).esRootMotionYaw()));
         helper.succeed();
     }
 

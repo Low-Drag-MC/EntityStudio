@@ -99,6 +99,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -2722,10 +2723,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     private void setReplicatedRootMotionYaw(float yaw) {
         Entity host = hostEntity();
-        if (host instanceof LivingEntity living && VanillaLayeredMoves.drives(living)) {
+        // a client's word: vanilla drops a player whose rotation is not a number, and an infinite one ends as NaN in
+        // every copy's body angle
+        if (Float.isInfinite(yaw) || host instanceof LivingEntity living && VanillaLayeredMoves.drives(living)) {
             return;
         }
-        holdRootMotionYaw(host, yaw);
+        holdRootMotionYaw(host, Float.isNaN(yaw) ? yaw : Mth.wrapDegrees(yaw));
     }
 
     /**
@@ -3228,9 +3231,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // the montages go first, while the graph is still there to hear their windows close —
         // Unreal's UninitializeAnimation stops every montage before the notify states
         montages.terminateAll();
-        // now, and told: a copy that was only told the facing will not be told again
+        // now, and told: a copy that was only told the facing will not be told again, and the copy that moves the body
+        // tells the others while its tree can still reach them
         if (!Float.isNaN(rootMotionYaw)) {
-            holdRootMotionYaw(hostEntity(), Float.NaN);
+            if (hostEntity() instanceof LivingEntity body && VanillaLayeredMoves.drives(body)) {
+                publishRootMotionYaw(body, Float.NaN);
+            } else {
+                holdRootMotionYaw(hostEntity(), Float.NaN);
+            }
         }
         // the same closing: a disabled component's windows will not be ticked again
         EntityAnimator current = animator;

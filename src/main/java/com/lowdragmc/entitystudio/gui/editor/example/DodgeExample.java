@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -58,9 +59,10 @@ import net.minecraft.resources.ResourceLocation;
  * Input Context:
  *
  * <ul>
- *   <li>Shift with W, A, S or D held: a dodge that way from the view, played as plays leave it by default, its facing
- *       held from the start. Forward is a long dash, the others a short step;
- *   <li>R: the same dash, its play allowing the turn ({@link RootMotionTurn#ALLOWED}): the view steers it as it goes.
+ *   <li>the sneak key pressed with W, A, S or D held: a dodge that way from the view, its turn the mover's setting
+ *       ({@link RootMotionTurn#MOVER_SETTING}), which with no mover holds the facing from the start. Forward is a long
+ *       dash, the others a short step;
+ *   <li>B: the same dash, its play allowing the turn ({@link RootMotionTurn#ALLOWED}): the view steers it as it goes.
  * </ul>
  *
  * <p>The built-in player has no dodge among its takes, so each is its crouch ({@value #POSE}) with a travel put on its
@@ -69,10 +71,14 @@ import net.minecraft.resources.ResourceLocation;
  */
 public final class DodgeExample {
 
+    public static final String NAME = "Dodge";
     public static final String MOUNT = "dodge";
     public static final String POSE = "sneak_idle";
-    public static final String SHIFT_KEY = "key.keyboard.left.shift";
-    public static final String STEER_KEY = "key.keyboard.r";
+    /** Vanilla's, so the dodge follows it when it is rebound. */
+    public static final String DODGE_KEY = "key.sneak";
+    /** Not R, which the weapon examples worn beside the same body use. */
+    public static final String STEER_KEY = "key.keyboard.b";
+
     public static final String STEER_ABILITY = "esexample:dodge_steered";
     public static final GameplayTag STEER_INPUT = GameplayTag.of("input.esexample.dodge_steered");
     /** After the travel, how long the montage goes on, blending out. */
@@ -121,7 +127,12 @@ public final class DodgeExample {
 
     private DodgeExample() {}
 
-    /** Plays one montage for as long as it plays, its root motion's turn as {@code turn} says. */
+    /**
+     * Plays one montage for as long as it plays, its root motion's turn as {@code turn} says. To its end, blend-out
+     * included, and told of a cut there: ended at the blend-out instead, the copy that reaches it first would stop the
+     * other's montage, and a dodge made during the recovery would set off from the view or from the facing held
+     * depending on which copy that was.
+     */
     private record Dodges(String montage, RootMotionTurn turn) implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
@@ -133,7 +144,7 @@ public final class DodgeExample {
                     "",
                     true,
                     0f,
-                    false,
+                    true,
                     run.system().owner(),
                     true,
                     0,
@@ -146,59 +157,77 @@ public final class DodgeExample {
         }
     }
 
-    /** @param name the prefab's name; every asset is named after it */
-    public static Built install(String name) {
+    /**
+     * The dodges' abilities, which the prefab grants by id: at client setup, so a library that has the prefab from an
+     * earlier session dodges as well (the montages are looked up when a dodge is made).
+     */
+    public static void register() {
+        for (Way way : Way.values()) {
+            GameplayAbilities.register(
+                    way.ability(),
+                    AbilitySettings.NONE,
+                    () -> new Dodges(montageRef(way), RootMotionTurn.MOVER_SETTING));
+        }
+        GameplayAbilities.register(
+                STEER_ABILITY, AbilitySettings.NONE, () -> new Dodges(montageRef(Way.FORWARD), RootMotionTurn.ALLOWED));
+    }
+
+    /** Where {@link #install} writes the way's montage. */
+    static String montageRef(Way way) {
+        var library = ResourceFolders.library(MontageResource.INSTANCE);
+        if (library == null) {
+            throw new IllegalStateException("no library folder for montages");
+        }
+        return library.createSubPath(NAME + way.label).getPathWithType();
+    }
+
+    public static Built install() {
         Clip pose = PlayerModelAssets.INSTANCE.find(ESAssetKinds.CLIP, PlayerModelAssets.clipRef(POSE));
         if (pose == null) {
             throw new IllegalStateException("the built-in player has no " + POSE + " take");
         }
+        register();
         List<String> montages = new ArrayList<>();
         InputContextDef context = new InputContextDef();
         List<AbilitySetDef.Entry> abilities = new ArrayList<>();
         for (Way way : Way.values()) {
-            String clip = writeAsset(ClipResource.INSTANCE, name + way.label, dodgeClip(pose, way));
-            String montage =
-                    writeAsset(MontageResource.INSTANCE, name + way.label, montage(name + way.label, clip, way));
-            montages.add(montage);
-            GameplayAbilities.register(
-                    way.ability(), AbilitySettings.NONE, () -> new Dodges(montage, RootMotionTurn.MOVER_SETTING));
+            String clip = writeAsset(ClipResource.INSTANCE, NAME + way.label, dodgeClip(pose, way));
+            montages.add(writeAsset(MontageResource.INSTANCE, NAME + way.label, montage(NAME + way.label, clip, way)));
             abilities.add(new AbilitySetDef.Entry(way.ability(), way.input()));
 
-            // the way's key held is an action of its own, which Shift is chorded on
+            // the way's key held is an action of its own, which the dodge key is chorded on
             String held = writeAsset(
                     InputActionResource.INSTANCE,
-                    name + "Hold" + way.label,
+                    NAME + "Hold" + way.label,
                     new InputActionDef().valueType(InputValueType.BOOL));
             context.bind(new InputBinding(KeySpec.vanilla(way.key), new InputMappingDef(held)));
             String dodge = writeAsset(
                     InputActionResource.INSTANCE,
-                    name + way.label,
+                    NAME + way.label,
                     new InputActionDef().valueType(InputValueType.BOOL).inputTags(way.input()));
             ChordTrigger whileHeld = new ChordTrigger();
             whileHeld.chordAction = AssetRef.of(held);
             context.bind(new InputBinding(
-                    KeySpec.raw(SHIFT_KEY),
+                    KeySpec.vanilla(DODGE_KEY),
                     new InputMappingDef(dodge).trigger(new PressedTrigger()).trigger(whileHeld)));
         }
-        String dash = montages.get(Way.FORWARD.ordinal());
-        GameplayAbilities.register(STEER_ABILITY, AbilitySettings.NONE, () -> new Dodges(dash, RootMotionTurn.ALLOWED));
         abilities.add(new AbilitySetDef.Entry(STEER_ABILITY, STEER_INPUT));
         String steer = writeAsset(
                 InputActionResource.INSTANCE,
-                name + "Steered",
+                NAME + "Steered",
                 new InputActionDef().valueType(InputValueType.BOOL).inputTags(STEER_INPUT));
         context.bind(
                 new InputBinding(KeySpec.raw(STEER_KEY), new InputMappingDef(steer).trigger(new PressedTrigger())));
-        String keys = writeAsset(InputContextResource.INSTANCE, name + "Keys", context);
+        String keys = writeAsset(InputContextResource.INSTANCE, NAME + "Keys", context);
 
-        ESObject root = new ESObject(name);
+        ESObject root = new ESObject(NAME);
         root.addComponent(new AbilityGrantComponent()).setAbilityEntries(abilities);
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(keys);
         root.addComponent(controls);
         root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
         root.setPreMountedAs(MOUNT);
-        return new Built(writePrefab(name, root), List.copyOf(montages), keys);
+        return new Built(writePrefab(NAME, root), List.copyOf(montages), keys);
     }
 
     /** The crouch, its root carried {@link Way#blocks} the way's way, fast at first and easing to a stop. */

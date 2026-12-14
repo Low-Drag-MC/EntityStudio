@@ -16,23 +16,33 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import net.minecraft.client.CameraType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * {@code /es example dodge} as a player tries it: the built-in player, which has no mover, with the dodges beside it
- * (doc 80 §11.20). Each dodge goes its way from where the view looks, though vanilla has the body somewhere else:
+ * (doc 80 §11.20). Each dodge sets off its way from where the view looks, though vanilla has the body somewhere else:
  *
  * <ol>
- *   <li>walking sideways with A, the body turned toward the walk, Shift steps straight left of the view;
- *   <li>standing with the view turned past the body, W and Shift dash where the view looks, the body turned to it;
- *   <li>the view turned during that dash leaves it going the way it set off;
- *   <li>the same dash on R, its play allowing the turn, goes where the view is turned to.
+ *   <li>sneak alone, or sneak and then a way, dodges nowhere;
+ *   <li>walking sideways, the body turned toward the walk, a step goes straight left or right of the view; walking
+ *       back, straight back;
+ *   <li>standing with the view turned past the body, W and sneak dash where the view looks, the body turned to it;
+ *   <li>the view turned during that dash leaves it going the way it set off, and a step taking over while the facing
+ *       is held goes from that way too;
+ *   <li>B, its play allowing the turn, sets off along the view and goes where the view is turned to;
+ *   <li>the dodges taken off mid-dash let the body go, and put on again dodge from the view.
  * </ol>
+ *
+ * <p>Timed by ticks seen ({@link #SAMPLES}), not by time: a slow frame runs several ticks.
  */
 @LDLRegisterClient(
         name = "es_dodge_example",
@@ -44,86 +54,160 @@ public class DodgeExampleScenario implements UIScenario {
     private static final String BUILT = "es.dodge_built";
     private static final String VIEW = "es.dodge_view";
     private static final String WATCHING = "es.dodge_watching";
-    private static final String BEHIND = "es.dodge_behind";
+    private static final String MARK = "es.dodge_mark";
     /** How far the view is turned during a dash. */
     private static final float TURN = 60f;
+    /** The dash's ticks of travel; its pose is held four more. */
+    private static final int DASH_TICKS = 12;
+    /** How far around the player the ground has to be clear for every dodge here. */
+    private static final int CLEAR = 24;
 
     private static final List<Sample> SAMPLES = new ArrayList<>();
 
-    /** The body at the end of a client tick: where it is, whether a dodge carries it, and the view. */
-    private record Sample(Vec3 at, boolean carried, float view) {}
+    /** The body at the end of a client tick: where it is, whether a dodge carries it, the view, vanilla's body angle. */
+    private record Sample(Vec3 at, boolean carried, float view, float body) {}
 
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "animation")
                 .guiScale(2)
-                .scenarioTimeoutMs(180_000)
+                .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
 
     @Override
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
-        s.step("build the example", ctx -> ctx.put(BUILT, DodgeExample.install("Dodge")));
-        s.server("stand level, wear the built-in player and the dodges beside it", sc -> {
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.step("build the example", ctx -> ctx.put(BUILT, DodgeExample.install()));
+        s.server("stand level on clear ground, wear the built-in player and the dodges beside it", sc -> {
             var player = sc.player();
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
             player.setDeltaMovement(0, 0, 0);
+            sc.check("nothing stands within " + CLEAR + " blocks, and the floor is whole", clear(sc));
             command(sc, "es mount @s " + ESMount.BODY + " " + PlayerPrefab.ID_STRING);
-            command(
-                    sc,
-                    "es mount @s " + DodgeExample.MOUNT + " "
-                            + sc.<DodgeExample.Built>get(BUILT).prefab() + " additive");
+            mountDodges(sc);
         });
         s.step("third person", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(10_000).waitUntil("the body's ability system has every dodge", ctx -> granted(ctx.mc().player));
 
-        s.step("hold A", ctx -> HeldKeys.left(ctx.mc().player));
-        s.timeoutMs(3_000).waitUntil("vanilla turns the body toward the walk", ctx -> behind(ctx) > 30f);
-        // a tick seen before the dodge, which its going is measured from
-        s.step("watch it", DodgeExampleScenario::watch).settleMs(100).step("press Shift", ctx -> {
-            ctx.log(String.format(Locale.ROOT, "the body %.1f degrees off the view", behind(ctx)));
-            HeldKeys.raw(DodgeExample.SHIFT_KEY);
+        s.step("sneak alone", ctx -> {
+            watch(ctx);
+            HeldKeys.descend(ctx.mc().player);
         });
-        s.timeoutMs(5_000).waitUntil("⭐ the step carries the body", ctx -> carried(ctx.mc().player));
-        s.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
-        s.timeoutMs(5_000).waitUntil("and is over", ctx -> !carried(ctx.mc().player));
-        s.step("stop watching", DodgeExampleScenario::stopWatching)
-                .check("⭐ straight left of the view, not of the walk", ctx -> went(ctx, -90f, DodgeExample.Way.LEFT));
+        s.timeoutMs(3_000).waitUntil("six ticks of it", ctx -> SAMPLES.size() >= 6);
+        s.step("then W as well", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, true));
+        s.timeoutMs(3_000).waitUntil("six more", ctx -> SAMPLES.size() >= 12);
+        s.step("let go", ctx -> HeldKeys.release(ctx.mc().player))
+                .step("stop watching", DodgeExampleScenario::stopWatching)
+                .check("⭐ sneak with no way held, or held before the way, dodged nowhere", ctx -> SAMPLES.stream()
+                        .noneMatch(Sample::carried));
+
+        step(s, "left", 0f, 1f, DodgeExample.Way.LEFT, -90f);
+        step(s, "right", 0f, -1f, DodgeExample.Way.RIGHT, 90f);
+        step(s, "back", -1f, 0f, DodgeExample.Way.BACK, 180f);
 
         s.step("turn the view 70 degrees, standing", ctx -> EsMpClient.turnViewBy(ctx, 70f));
         s.timeoutMs(3_000).waitUntil("vanilla leaves the body behind the view", ctx -> behind(ctx) > 30f);
-        s.step("hold W", ctx -> HeldKeys.forward(ctx.mc().player))
-                .step("watch it", DodgeExampleScenario::watch)
-                // vanilla turns a walking body toward the walk: a moment of W, and it is still behind
-                .settleMs(100)
-                .step("note the body, and press Shift", ctx -> {
-                    ctx.put(BEHIND, behind(ctx));
-                    HeldKeys.raw(DodgeExample.SHIFT_KEY);
-                });
-        s.timeoutMs(5_000).waitUntil("⭐ the dash carries the body", ctx -> carried(ctx.mc().player));
-        s.check("⭐ the body behind the view when Shift went down, and turned to it now", ctx -> {
-            float before = ctx.get(BEHIND);
-            ctx.log(String.format(Locale.ROOT, "behind by %.1f, then by %.2f degrees", before, behind(ctx)));
-            return before > 10f && behind(ctx) < 1f;
+        setOffWithWAndSneak(s, "the dash");
+        s.timeoutMs(5_000).waitUntil("the dash: ⭐ carries the body", ctx -> carried(ctx.mc().player));
+        s.step("the dash: let go", ctx -> HeldKeys.release(ctx.mc().player));
+        overThenStop(s, "the dash");
+        s.check("the dash: the body was still behind the view as it set off", ctx -> {
+            Sample before = before();
+            float off = Math.abs(Mth.wrapDegrees(before.body() - before.view()));
+            ctx.log(String.format(Locale.ROOT, "the body %.1f degrees off the view the tick before", off));
+            return off > 10f;
         });
-        s.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
-        s.timeoutMs(5_000).waitUntil("and is over", ctx -> !carried(ctx.mc().player));
-        s.step("stop watching", DodgeExampleScenario::stopWatching)
-                .check(
-                        "⭐ where the view looks, not where the body was",
-                        ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD));
-
-        dash(s, "W and Shift, the facing held", true);
+        s.check("the dash: ⭐ the body turned to the view as it set off", ctx -> turnedToTheView());
         s.check(
-                "⭐ the view turned during it, it went on the way it set off",
-                ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD)
-                        && went(ctx, carriedFrom(ctx, TURN), 0f, 5f, 0.5f, DodgeExample.Way.FORWARD.blocks));
+                "the dash: ⭐ where the view looks, not where the body was",
+                ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD));
 
-        dash(s, "R, the play allowing the turn", false);
+        setOffWithWAndSneak(s, "the held dash");
+        s.timeoutMs(5_000).waitUntil("the held dash: three ticks into it", ctx -> carriedTicks() >= 3);
+        s.step("the held dash: let go, and turn the view", ctx -> {
+            HeldKeys.release(ctx.mc().player);
+            EsMpClient.turnViewBy(ctx, TURN);
+        });
+        s.timeoutMs(5_000).waitUntil("the held dash: near its travel's end", ctx -> carriedTicks() >= DASH_TICKS - 2);
+        s.step("the held dash: hold D", ctx -> HeldKeys.right(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntil("the held dash: its travel done", ctx -> carriedTicks() >= DASH_TICKS);
+        s.step("the held dash: and sneak while its pose holds", ctx -> {
+            ctx.put(MARK, SAMPLES.size());
+            HeldKeys.hold(ctx.mc().player, 0f, -1f, true);
+        });
+        s.timeoutMs(5_000).waitUntil("the held dash: the step has gone", ctx -> moved(ctx.get(MARK)) > 2.0);
+        s.step("the held dash: let go", ctx -> HeldKeys.release(ctx.mc().player));
+        overThenStop(s, "the held dash");
+        // the dash was cut while blending out: an ability not told of that stays active, and that way never dodges
+        // again
+        s.timeoutMs(3_000).waitUntil("the held dash: ⭐ both dodges ended", ctx -> noDodgeActive(ctx.mc().player));
         s.check(
-                "⭐ the view turned during it, it went where the view was turned to",
-                ctx -> went(ctx, carriedFrom(ctx, TURN), TURN, 10f, 0.5f, DodgeExample.Way.FORWARD.blocks));
+                "the held dash: ⭐ the view turned, it went on the way it set off",
+                ctx -> went(ctx, from(TURN), ctx.get(MARK), 0f, 5f, 0.5f, DodgeExample.Way.FORWARD.blocks));
+        s.check(
+                "the held dash: ⭐ the step took over with nothing let go between",
+                ctx -> SAMPLES.subList(ctx.<Integer>get(MARK), lastCarried() + 1).stream()
+                        .allMatch(Sample::carried));
+        s.check(
+                "the held dash: ⭐ and went right of the way the dash set off, not of the view",
+                ctx -> went(
+                        ctx,
+                        ctx.get(MARK),
+                        lastCarried() + 1,
+                        90f,
+                        5f,
+                        DodgeExample.Way.RIGHT.blocks - 0.3f,
+                        DodgeExample.Way.RIGHT.blocks + 0.3f));
+
+        s.step("the steered dash: turn the view 70 degrees, standing", ctx -> EsMpClient.turnViewBy(ctx, 70f));
+        s.timeoutMs(3_000).waitUntil("the steered dash: vanilla leaves the body behind", ctx -> behind(ctx) > 30f);
+        s.step("the steered dash: watch it", DodgeExampleScenario::watch);
+        s.timeoutMs(3_000).waitUntil("the steered dash: a tick seen first", ctx -> SAMPLES.size() >= 1);
+        s.step("the steered dash: press B", ctx -> HeldKeys.raw(DodgeExample.STEER_KEY));
+        s.timeoutMs(5_000).waitUntil("the steered dash: three ticks into it", ctx -> carriedTicks() >= 3);
+        s.step("the steered dash: let go, and turn the view", ctx -> {
+            HeldKeys.release(ctx.mc().player);
+            EsMpClient.turnViewBy(ctx, TURN);
+        });
+        overThenStop(s, "the steered dash");
+        s.check("the steered dash: the body was behind the view as it set off", ctx -> {
+            Sample before = before();
+            return Math.abs(Mth.wrapDegrees(before.body() - before.view())) > 10f;
+        });
+        s.check(
+                "the steered dash: ⭐ it set off along the view",
+                ctx -> went(ctx, firstCarried(), from(TURN), 0f, 5f, 0.5f, DodgeExample.Way.FORWARD.blocks));
+        s.check(
+                "the steered dash: ⭐ and went where the view was turned to",
+                ctx -> went(ctx, from(TURN), lastCarried() + 1, TURN, 10f, 0.5f, DodgeExample.Way.FORWARD.blocks));
+
+        setOffWithWAndSneak(s, "taken off");
+        s.timeoutMs(5_000).waitUntil("taken off: three ticks into the dash", ctx -> carriedTicks() >= 3);
+        s.step("taken off: let go", ctx -> HeldKeys.release(ctx.mc().player));
+        s.server("taken off: the dodges, mid-dash", sc -> command(sc, "es unmount @s " + DodgeExample.MOUNT));
+        s.timeoutMs(3_000).waitUntil("taken off: ⭐ nothing carries the body", ctx -> !carried(ctx.mc().player));
+        s.step("taken off: note when", ctx -> ctx.put(MARK, SAMPLES.size()));
+        s.timeoutMs(3_000).waitUntil("taken off: five ticks more", ctx -> SAMPLES.size() >= ctx.<Integer>get(MARK) + 5);
+        s.step("taken off: stop watching", DodgeExampleScenario::stopWatching);
+        s.check("taken off: ⭐ cut short of the dash's sixteen ticks", ctx -> {
+            ctx.log(carriedTicks() + " ticks carried");
+            return carriedTicks() < DASH_TICKS + 2;
+        });
+        s.check(
+                "taken off: ⭐ the facing let go",
+                ctx -> Float.isNaN(IESEntity.of(ctx.mc().player).esRootMotionYaw()));
+        s.check("taken off: ⭐ and the body stays where it was let go", ctx -> moved(ctx.get(MARK)) < 0.05);
+        s.server("put on again", DodgeExampleScenario::mountDodges);
+        s.timeoutMs(10_000).waitUntil("put on again: every dodge granted", ctx -> granted(ctx.mc().player));
+        s.step("put on again: turn the view 45 degrees", ctx -> EsMpClient.turnViewBy(ctx, 45f));
+        setOffWithWAndSneak(s, "put on again");
+        s.timeoutMs(5_000).waitUntil("put on again: ⭐ the dash carries the body", ctx -> carried(ctx.mc().player));
+        s.step("put on again: let go", ctx -> HeldKeys.release(ctx.mc().player));
+        overThenStop(s, "put on again");
+        s.check("put on again: ⭐ the body turned to the view as it set off", ctx -> turnedToTheView());
+        s.check("put on again: ⭐ the dash went where the view looks", ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD));
 
         s.teardown("let go of every key and stop watching", ctx -> {
             HeldKeys.release(ctx.mc().player);
@@ -135,23 +219,50 @@ public class DodgeExampleScenario implements UIScenario {
         });
     }
 
-    /** A dash, the view turned {@link #TURN} degrees a few ticks into it: Shift with W held first, or R. */
-    private static void dash(ScenarioBuilder s, String label, boolean shift) {
-        if (shift) {
-            s.step(label + ": hold W", ctx -> HeldKeys.forward(ctx.mc().player));
+    /**
+     * A step walking its way ({@code forward} and {@code strafe} as {@link HeldKeys#hold} has them) and then sneak:
+     * vanilla turns a body walking sideways toward the walk, and the step goes {@code fromView} of the view all the
+     * same, the body turned to it.
+     */
+    private static void step(
+            ScenarioBuilder s, String label, float forward, float strafe, DodgeExample.Way way, float fromView) {
+        s.step(label + ": walk", ctx -> HeldKeys.hold(ctx.mc().player, forward, strafe, false));
+        if (strafe != 0f) {
+            s.timeoutMs(3_000).waitUntil(label + ": vanilla turns the body toward the walk", ctx -> behind(ctx) > 30f);
         }
-        s.step(label + ": watch it", DodgeExampleScenario::watch)
-                .settleMs(100)
-                .step(label + ": press", ctx -> HeldKeys.raw(shift ? DodgeExample.SHIFT_KEY : DodgeExample.STEER_KEY));
-        s.timeoutMs(5_000).waitUntil(label + ": ⭐ the dash carries the body", ctx -> carried(ctx.mc().player));
-        s.step(label + ": let go", ctx -> HeldKeys.release(ctx.mc().player))
-                .settleMs(100)
-                .step(label + ": turn the view", ctx -> EsMpClient.turnViewBy(ctx, TURN));
+        s.step(label + ": watch it", DodgeExampleScenario::watch);
+        s.timeoutMs(3_000).waitUntil(label + ": a tick seen first", ctx -> SAMPLES.size() >= 1);
+        s.step(label + ": and sneak", ctx -> HeldKeys.hold(ctx.mc().player, forward, strafe, true));
+        s.timeoutMs(5_000).waitUntil(label + ": ⭐ the step carries the body", ctx -> carried(ctx.mc().player));
+        s.step(label + ": let go", ctx -> HeldKeys.release(ctx.mc().player));
+        overThenStop(s, label);
+        if (strafe != 0f) {
+            s.check(label + ": the body was turned toward the walk as it set off", ctx -> {
+                Sample before = before();
+                float toward = Mth.wrapDegrees(before.body() - before.view()) * -strafe;
+                ctx.log(String.format(Locale.ROOT, "the body %.1f degrees toward the walk", toward));
+                return toward > 30f;
+            });
+        }
+        s.check(label + ": ⭐ the body turned to the view as it set off", ctx -> turnedToTheView());
+        s.check(label + ": ⭐ straight that way from the view", ctx -> went(ctx, fromView, way));
+    }
+
+    /** W held, a tick seen, then sneak: the dodge key chords on a way held the frame before. */
+    private static void setOffWithWAndSneak(ScenarioBuilder s, String label) {
+        s.step(label + ": hold W, and watch", ctx -> {
+            HeldKeys.forward(ctx.mc().player);
+            watch(ctx);
+        });
+        s.timeoutMs(3_000).waitUntil(label + ": a tick seen first", ctx -> SAMPLES.size() >= 1);
+        s.step(label + ": and sneak", ctx -> HeldKeys.hold(ctx.mc().player, 1f, 0f, true));
+    }
+
+    private static void overThenStop(ScenarioBuilder s, String label) {
         s.timeoutMs(5_000).waitUntil(label + ": and is over", ctx -> !carried(ctx.mc().player));
         s.step(label + ": stop watching", DodgeExampleScenario::stopWatching);
     }
 
-    /** Records the body every tick from now, and the view it has. */
     private static void watch(TestContext ctx) {
         ctx.put(VIEW, ctx.mc().player.getYRot());
         SAMPLES.clear();
@@ -165,43 +276,86 @@ public class DodgeExampleScenario implements UIScenario {
     }
 
     private static Sample sample(TestContext ctx) {
-        Entity me = ctx.mc().player;
-        return me == null ? new Sample(Vec3.ZERO, false, 0f) : new Sample(me.position(), carried(me), me.getYRot());
+        var me = ctx.mc().player;
+        return me == null
+                ? new Sample(Vec3.ZERO, false, 0f, 0f)
+                : new Sample(me.position(), carried(me), me.getYRot(), me.yBodyRot);
     }
 
-    /**
-     * Where the carried ticks took the body, from the first whose view was {@code turned} degrees off the one watched
-     * from: from the tick before it, so the whole of that tick's going is in. Nothing when no tick was seen before it.
-     */
-    private static Vec3 carriedFrom(TestContext ctx, float turned) {
-        float view = ctx.get(VIEW);
-        Sample before = null;
-        Sample first = null;
-        Sample last = null;
-        for (Sample sample : SAMPLES) {
-            if (sample.carried()) {
-                if (first == null && Math.abs(Mth.wrapDegrees(sample.view() - view - turned)) < 1f) {
-                    if (before == null) {
-                        return Vec3.ZERO;
-                    }
-                    first = before;
-                }
-                if (first != null) {
-                    last = sample;
-                }
+    private static int carriedTicks() {
+        return (int) SAMPLES.stream().filter(Sample::carried).count();
+    }
+
+    private static int firstCarried() {
+        for (int i = 0; i < SAMPLES.size(); i++) {
+            if (SAMPLES.get(i).carried()) {
+                return i;
             }
-            before = sample;
         }
-        return first == null ? Vec3.ZERO : last.at().subtract(first.at());
+        return -1;
+    }
+
+    private static int lastCarried() {
+        for (int i = SAMPLES.size() - 1; i >= 0; i--) {
+            if (SAMPLES.get(i).carried()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The first tick whose view is {@code turned} degrees off the one watched from. */
+    private static int from(float turned) {
+        float view = SAMPLES.getFirst().view();
+        for (int i = 0; i < SAMPLES.size(); i++) {
+            if (Math.abs(Mth.wrapDegrees(SAMPLES.get(i).view() - view - turned)) < 1f) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** The tick before the first a dodge carried the body. */
+    private static Sample before() {
+        int first = firstCarried();
+        return SAMPLES.get(Math.max(0, first - 1));
+    }
+
+    /** Whether the body was turned to the view on the first tick a dodge carried it. */
+    private static boolean turnedToTheView() {
+        int first = firstCarried();
+        if (first < 0) {
+            return false;
+        }
+        Sample set = SAMPLES.get(first);
+        return Math.abs(Mth.wrapDegrees(set.body() - set.view())) < 0.5f;
+    }
+
+    /** How far the body went horizontally from the tick before {@code from} to the last tick seen. */
+    private static double moved(int from) {
+        if (from < 1 || SAMPLES.size() <= from) {
+            return 0.0;
+        }
+        return SAMPLES.getLast().at().subtract(SAMPLES.get(from - 1).at()).horizontalDistance();
     }
 
     /** Whether the whole dodge went {@code fromView} degrees off the view watched from, as far as {@code way} goes. */
     private static boolean went(TestContext ctx, float fromView, DodgeExample.Way way) {
-        return went(ctx, carriedFrom(ctx, 0f), fromView, 5f, way.blocks - 0.3f, way.blocks + 0.3f);
+        return went(ctx, firstCarried(), lastCarried() + 1, fromView, 5f, way.blocks - 0.3f, way.blocks + 0.3f);
     }
 
-    /** Whether {@code way} went {@code fromView} degrees off the view watched from, within {@code within}. */
-    private static boolean went(TestContext ctx, Vec3 way, float fromView, float within, float least, float most) {
+    /**
+     * Whether the ticks from {@code from} up to {@code to} went {@code fromView} degrees off the view watched from,
+     * within {@code within}, and between {@code least} and {@code most} blocks: from the tick before {@code from}, so
+     * the whole of its going is in. False when no tick was seen before it.
+     */
+    private static boolean went(
+            TestContext ctx, int from, int to, float fromView, float within, float least, float most) {
+        if (from < 1 || to <= from || to > SAMPLES.size()) {
+            ctx.log("no ticks from " + from + " to " + to + " of " + SAMPLES.size());
+            return false;
+        }
+        Vec3 way = SAMPLES.get(to - 1).at().subtract(SAMPLES.get(from - 1).at());
         float angle = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-way.x, way.z)) - ctx.<Float>get(VIEW));
         double length = way.horizontalDistance();
         ctx.log(String.format(Locale.ROOT, "went %.2f blocks, %.1f degrees from the view", length, angle));
@@ -214,23 +368,58 @@ public class DodgeExampleScenario implements UIScenario {
         return Math.abs(Mth.wrapDegrees(me.getYRot() - me.yBodyRot));
     }
 
-    private static boolean carried(Entity entity) {
+    private static boolean carried(@Nullable Entity entity) {
         return entity != null && IESEntity.of(entity).esLayeredMoves() != null;
     }
 
-    private static boolean granted(Entity body) {
+    private static boolean granted(@Nullable Entity body) {
         AbilitySystemComponent system = body == null ? null : AbilitySystems.of(body);
         if (system == null) {
             return false;
         }
-        int found = 0;
-        for (AbilitySpec spec : system.abilities()) {
-            for (DodgeExample.Way way : DodgeExample.Way.values()) {
-                found += spec.def().id().equals(way.ability()) ? 1 : 0;
-            }
-            found += spec.def().id().equals(DodgeExample.STEER_ABILITY) ? 1 : 0;
+        Set<String> wanted = new HashSet<>();
+        for (DodgeExample.Way way : DodgeExample.Way.values()) {
+            wanted.add(way.ability());
         }
-        return found == DodgeExample.Way.values().length + 1;
+        wanted.add(DodgeExample.STEER_ABILITY);
+        for (AbilitySpec spec : system.abilities()) {
+            wanted.remove(spec.def().id());
+        }
+        return wanted.isEmpty();
+    }
+
+    private static boolean noDodgeActive(@Nullable Entity body) {
+        AbilitySystemComponent system = body == null ? null : AbilitySystems.of(body);
+        return system != null && system.abilities().stream().noneMatch(AbilitySpec::isActive);
+    }
+
+    /** The two layers a body stands in are clear and the floor under them solid, all around the player. */
+    private static boolean clear(ServerContext sc) {
+        var level = sc.level();
+        BlockPos feet = sc.player().blockPosition();
+        for (int dx = -CLEAR; dx <= CLEAR; dx++) {
+            for (int dz = -CLEAR; dz <= CLEAR; dz++) {
+                BlockPos at = feet.offset(dx, 0, dz);
+                if (!level.getBlockState(at).getCollisionShape(level, at).isEmpty()
+                        || !level.getBlockState(at.above())
+                                .getCollisionShape(level, at.above())
+                                .isEmpty()
+                        || level.getBlockState(at.below())
+                                .getCollisionShape(level, at.below())
+                                .isEmpty()) {
+                    sc.log("in the way at " + at);
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static void mountDodges(ServerContext sc) {
+        command(
+                sc,
+                "es mount @s " + DodgeExample.MOUNT + " "
+                        + sc.<DodgeExample.Built>get(BUILT).prefab() + " additive");
     }
 
     private static void command(ServerContext sc, String command) {

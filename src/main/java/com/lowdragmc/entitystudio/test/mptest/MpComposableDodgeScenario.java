@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
@@ -58,7 +59,8 @@ import org.jetbrains.annotations.Nullable;
  *       server.</li>
  *   <li>The server and the watcher have the driver where it went, and the ability is over on both ends.</li>
  *   <li>Dodged again with the view turned past the body, and again walking sideways, it goes the same way from the
- *       view: vanilla's body angle, behind the view or turned toward the walk, does not steer it.</li>
+ *       view: vanilla's body angle, behind the view or turned toward the walk, does not steer it. The server and the
+ *       watcher hold the body at that view while it goes.</li>
  * </ol>
  */
 @LDLRegister(
@@ -214,11 +216,10 @@ public class MpComposableDodgeScenario implements MPScenario {
                 .waitUntil("⭐ the dodge carries its body", ctx -> carried(driver(ctx)))
                 .check(
                         "⭐ turned to the view",
-                        ctx -> Math.abs(Mth.wrapDegrees(driver(ctx).getYRot() - driver(ctx).yBodyRot)) < 1f)
-                .timeoutMs(10_000)
-                .waitUntil("and is over", ctx -> !carried(driver(ctx)))
-                .step("stop watching", MpComposableDodgeScenario::stopWatching)
-                .check("⭐ to the right of the view, not of the body", ctx -> wentRight(ctx)));
+                        ctx -> Math.abs(Mth.wrapDegrees(driver(ctx).getYRot() - driver(ctx).yBodyRot)) < 1f));
+        heldAtTheViewEverywhere(s, "the view turned away");
+        s.client(EsMpStage.DRIVER, "the view turned away: the dodge goes on", b -> over(b).check(
+                        "⭐ to the right of the view, not of the body", ctx -> wentRight(ctx)));
         s.client(EsMpStage.DRIVER, "and once more walking sideways", b -> b.step("hold A", EsMpClient::holdLeft)
                 .timeoutMs(3_000)
                 .waitUntil(
@@ -228,11 +229,10 @@ public class MpComposableDodgeScenario implements MPScenario {
                 .step("press R as well", ctx -> EsMpClient.hold(ctx, DODGE_KEY))
                 .timeoutMs(10_000)
                 .waitUntil("⭐ the dodge carries its body", ctx -> carried(driver(ctx)))
-                .step("let go of both", EsMpClient::release)
-                .timeoutMs(10_000)
-                .waitUntil("and is over", ctx -> !carried(driver(ctx)))
-                .step("stop watching", MpComposableDodgeScenario::stopWatching)
-                .check("⭐ to the right of the view, not of the walk", ctx -> wentRight(ctx)));
+                .step("let go of both", EsMpClient::release));
+        heldAtTheViewEverywhere(s, "walking sideways");
+        s.client(EsMpStage.DRIVER, "walking sideways: the dodge goes on", b -> over(b).check(
+                        "⭐ to the right of the view, not of the walk", ctx -> wentRight(ctx)));
 
         s.teardownClient(
                 EsMpStage.DRIVER,
@@ -247,7 +247,36 @@ public class MpComposableDodgeScenario implements MPScenario {
         });
     }
 
-    /** The kit: the dodge, its key, and the prefab granting both. The same on every process; each registry keeps the first. */
+    /**
+     * While the dodge holds the driver's body, the server and the watcher have it at the view the driver set off with:
+     * the facing the driver publishes, not vanilla's body angle on either of them.
+     */
+    private static void heldAtTheViewEverywhere(MPScenarioBuilder s, String label) {
+        s.serverWaitUntil(label + ": ⭐ the server holds the driver's body at its view", sc -> {
+            Player driver = sc.player(EsMpStage.DRIVER);
+            float held = IESEntity.of(driver).esRootMotionYaw();
+            return !Float.isNaN(held) && Math.abs(Mth.wrapDegrees(held - driver.getYRot())) < 1f;
+        });
+        s.client(EsMpStage.WATCHER, label + ": the watcher", b -> b.timeoutMs(5_000)
+                .waitUntil("⭐ has the driver's body turned to its view", ctx -> {
+                    Player driver = driver(ctx);
+                    return driver != null && Math.abs(Mth.wrapDegrees(driver.yBodyRot - driver.getYRot())) < 2f;
+                }));
+    }
+
+    /** The driver's dodge carried to its end, the samples stopped, and the ability over. */
+    private static ScenarioBuilder over(ScenarioBuilder b) {
+        return b.timeoutMs(10_000)
+                .waitUntil("and is over", ctx -> !carried(driver(ctx)))
+                .step("stop watching", MpComposableDodgeScenario::stopWatching)
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the dodge ended here",
+                        ctx -> dodge(AbilitySystems.of(driver(ctx))) != null
+                                && !dodge(AbilitySystems.of(driver(ctx))).isActive());
+    }
+
+    /** The kit: the dodge, its key, and the prefab granting both. The same on every process. */
     static void install() {
         GameplayAbilities.register(DODGE, AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override
