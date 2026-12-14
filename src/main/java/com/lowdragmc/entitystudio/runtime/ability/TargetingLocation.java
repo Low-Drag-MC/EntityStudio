@@ -82,7 +82,7 @@ public record TargetingLocation(
 
     /**
      * How it is turned now — Unreal's {@code GetTargetingTransform().GetRotation()}. A fresh quaternion; a body's is
-     * its prefab root's (doc 84).
+     * its prefab root's (doc 84), turned as play has it ({@link IESEntity#esActorOrientation}).
      */
     public Quaternionf rotation() {
         return switch (kind) {
@@ -91,7 +91,7 @@ public record TargetingLocation(
                 actor == null
                         ? new Quaternionf()
                         : Orientation.asRotation(
-                                IESEntity.of(actor).esOrientation(1f, new Quaternionf()), new Quaternionf());
+                                IESEntity.of(actor).esActorOrientation(new Quaternionf()), new Quaternionf());
             case OBJECT -> objectRotation(object);
         };
     }

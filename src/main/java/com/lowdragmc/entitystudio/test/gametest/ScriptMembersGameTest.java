@@ -689,6 +689,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.core.movement.instant.SetGravityEffect.class,
             com.lowdragmc.entitystudio.core.movement.instant.SetUpDirectionEffect.class,
             com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect.class,
+            com.lowdragmc.entitystudio.core.movement.instant.SetFacingEffect.class,
             com.lowdragmc.entitystudio.runtime.entity.ESMount.class,
             com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent.class,
             com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary.class,

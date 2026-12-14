@@ -2734,13 +2734,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * A copy that has come to move the body holds only the facing its own moves give it. One it was told by the copy
      * that moved the body before — a rider who has got off, a server that handed the body to its rider — will not be
-     * told again: that copy's letting go is not its to say any more.
+     * told again: that copy's letting go is not its to say any more. A body facing a way of its own publishes its own
+     * hold ({@link BodyFacing}).
      */
     private void letGoOfAToldRootMotionYaw() {
         if (!Float.isNaN(rootMotionYaw)
                 && hostEntity() instanceof LivingEntity body
                 && VanillaLayeredMoves.drives(body)
-                && IESEntity.of(body).esLayeredMoves() == null) {
+                && IESEntity.of(body).esLayeredMoves() == null
+                && IESEntity.of(body).esBodyFacing() == null) {
             publishRootMotionYaw(body, Float.NaN);
         }
     }

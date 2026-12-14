@@ -70,6 +70,19 @@ public final class Orientation {
     }
 
     /**
+     * A body's yaw as the yaw of its rotation in degrees ({@code ESTransform.degrees}' {@code y}): where the rotation's
+     * front points along the ground, 0 north and positive toward west, whatever its pitch and roll.
+     */
+    public static float rotationYawOf(float bodyYaw) {
+        return MovementUtils.wrapDegrees(MontageRootMotion.MODEL_HALF_TURN - bodyYaw);
+    }
+
+    /** The inverse of {@link #rotationYawOf}, which is the same arithmetic: the body yaw a rotation's yaw faces. */
+    public static float bodyYawOf(float rotationYaw) {
+        return MovementUtils.wrapDegrees(MontageRootMotion.MODEL_HALF_TURN - rotationYaw);
+    }
+
+    /**
      * {@link #yawPitchRollOf} for a rotation as {@link #toRotation} makes them.
      *
      * @param dest receives {@code (yaw, pitch, roll)} in degrees

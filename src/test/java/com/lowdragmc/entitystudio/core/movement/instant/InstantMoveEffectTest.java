@@ -120,6 +120,38 @@ class InstantMoveEffectTest {
     }
 
     /**
+     * Set Facing turns the state's facing where the body stands, to where the rotation's front points along the
+     * ground — a rotation's yaw counted from north toward west, the state's from south toward west — whatever its
+     * pitch and roll; one that is not a number turns nothing.
+     */
+    @Test
+    void aSetFacingTurnsTheStateWhereItStands() {
+        MoveState state = new MoveState();
+        state.yaw = 10f;
+        Recording context = new Recording();
+
+        assertTrue(roundTrip(SetFacingEffect.toBodyYaw(90f)).apply(state, context));
+        assertEquals(90f, state.yaw, 1e-4f, "the body yaw asked for");
+        assertFalse(context.teleported, "where it stands");
+
+        SetFacingEffect north = new SetFacingEffect();
+        north.rotation.set(30f, 0f, -20f);
+        roundTrip(north).apply(state, context);
+        assertEquals(-180f, state.yaw, 1e-4f, "a rotation facing north is a body facing north, tipped or not");
+
+        SetFacingEffect west = new SetFacingEffect();
+        west.rotation.set(0f, 90f, 0f);
+        roundTrip(west).apply(state, context);
+        assertEquals(90f, state.yaw, 1e-4f, "and a quarter turn from north is west");
+
+        SetFacingEffect broken = new SetFacingEffect();
+        broken.rotation.set(0f, Float.NaN, 0f);
+        assertFalse(roundTrip(broken).apply(state, context), "not a number: nothing to face");
+        assertEquals(90f, state.yaw, 1e-4f, "and nothing turned");
+        assertEquals(90f, ((SetFacingEffect) west.copy()).rotation.y, 0f, "a copy is the same turn");
+    }
+
+    /**
      * Replaces rather than adds, as Unreal does: a body already falling fast would otherwise get a jump that barely
      * showed, so the same button would do different things depending on when it was pressed.
      */

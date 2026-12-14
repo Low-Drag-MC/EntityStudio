@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -39,7 +40,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>the view turned during that dash leaves it going the way it set off, and a step taking over while the facing
  *       is held goes from that way too;
  *   <li>B, its play allowing the turn, sets off along the view and goes where the view is turned to;
- *   <li>the dodges taken off mid-dash let the body go, and put on again dodge from the view.
+ *   <li>the dodges taken off mid-dash let the body go, and put on again dodge from the view;
+ *   <li>Left Alt with a way held turns the body that way and dashes there, the view held still, and the body comes
+ *       round to the view after.
  * </ol>
  *
  * <p>Timed by ticks seen ({@link #SAMPLES}), not by time: a slow frame runs several ticks.
@@ -64,8 +67,11 @@ public class DodgeExampleScenario implements UIScenario {
 
     private static final List<Sample> SAMPLES = new ArrayList<>();
 
-    /** The body at the end of a client tick: where it is, whether a dodge carries it, the view, vanilla's body angle. */
-    private record Sample(Vec3 at, boolean carried, float view, float body) {}
+    /**
+     * The body at the end of a client tick: where it is, whether a dodge carries it, the view, vanilla's body angle, the
+     * facing it is held at (NaN when nothing holds it) and the way it faces in play.
+     */
+    private record Sample(Vec3 at, boolean carried, float view, float body, float held, float actor) {}
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -209,6 +215,9 @@ public class DodgeExampleScenario implements UIScenario {
         s.check("put on again: ⭐ the body turned to the view as it set off", ctx -> turnedToTheView());
         s.check("put on again: ⭐ the dash went where the view looks", ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD));
 
+        anyWay(s, "any way, A", 0f, 1f, -90f);
+        anyWay(s, "any way, W and D", 1f, -1f, 45f);
+
         s.teardown("let go of every key and stop watching", ctx -> {
             HeldKeys.release(ctx.mc().player);
             stopWatching(ctx);
@@ -248,6 +257,108 @@ public class DodgeExampleScenario implements UIScenario {
         s.check(label + ": ⭐ straight that way from the view", ctx -> went(ctx, fromView, way));
     }
 
+    /**
+     * The forward dash any way ({@link DodgeExample#ANY_WAY_KEY}): a way held ({@code forward} and {@code strafe} as
+     * {@link HeldKeys#hold} has them), then Left Alt. The body is turned {@code fromView} degrees off the view and held
+     * there, in play as well as drawn, and the dash goes that way while the view stays where it looks; over, the body
+     * comes round to the view over a few ticks, not at once.
+     */
+    private static void anyWay(ScenarioBuilder s, String label, float forward, float strafe, float fromView) {
+        s.step(label + ": hold it, and watch", ctx -> {
+            HeldKeys.hold(ctx.mc().player, forward, strafe, false);
+            watch(ctx);
+        });
+        s.timeoutMs(3_000).waitUntil(label + ": two ticks seen first", ctx -> SAMPLES.size() >= 2);
+        s.step(label + ": and press Left Alt", ctx -> HeldKeys.raw(DodgeExample.ANY_WAY_KEY));
+        s.timeoutMs(5_000).waitUntil(label + ": ⭐ the dash carries the body", ctx -> carried(ctx.mc().player));
+        s.step(label + ": let go", ctx -> HeldKeys.release(ctx.mc().player));
+        s.timeoutMs(5_000).waitUntil(label + ": and is over", ctx -> !carried(ctx.mc().player));
+        s.step(label + ": note when", ctx -> ctx.put(MARK, SAMPLES.size()));
+        s.timeoutMs(3_000).waitUntil(label + ": eight ticks more", ctx -> SAMPLES.size() >= ctx.<Integer>get(MARK) + 8);
+        s.step(label + ": stop watching", DodgeExampleScenario::stopWatching);
+        s.check(
+                label + ": ⭐ the body turned " + fromView + " degrees off the view, held there, and faced so in play",
+                ctx -> heldOff(ctx, fromView));
+        s.check(label + ": ⭐ the view stayed where it looked", ctx -> SAMPLES.stream()
+                .allMatch(sample -> Math.abs(Mth.wrapDegrees(sample.view() - ctx.<Float>get(VIEW))) < 0.01f));
+        s.check(label + ": ⭐ the forward dash went that way", ctx -> went(ctx, fromView, DodgeExample.Way.FORWARD));
+        s.check(label + ": ⭐ over, it came round to the view over a few ticks", ctx -> cameRound(ctx, fromView));
+    }
+
+    /**
+     * Whether, from the first tick the dash carried the body to the one before its last, the body was drawn, held and
+     * faced in play {@code fromView} degrees off the view: the last may be its first of coming round.
+     */
+    private static boolean heldOff(TestContext ctx, float fromView) {
+        int first = firstCarried();
+        int last = lastCarried();
+        if (first < 0 || last <= first) {
+            ctx.log("carried from " + first + " to " + last);
+            return false;
+        }
+        for (int i = first; i < last; i++) {
+            Sample sample = SAMPLES.get(i);
+            float body = Mth.wrapDegrees(sample.body() - sample.view() - fromView);
+            float held = Mth.wrapDegrees(sample.held() - sample.view() - fromView);
+            float actor = Mth.wrapDegrees(sample.actor() - sample.view() - fromView);
+            if (!(Math.abs(body) < 0.5f && Math.abs(held) < 0.5f && Math.abs(actor) < 0.5f)) {
+                ctx.log(String.format(
+                        Locale.ROOT, "tick %d: off by body %.2f, held %.2f, in play %.2f", i, body, held, actor));
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Whether, the dash over, the body faced the view in play at once and came round to it drawn within five ticks,
+     * at least one of them part of the way, and was then let go — held at the view a tick more first, so the server
+     * cannot hear the last turn and the letting go in one of its ticks.
+     */
+    private static boolean cameRound(TestContext ctx, float fromView) {
+        int last = lastCarried();
+        StringBuilder offs = new StringBuilder();
+        int round = -1;
+        boolean partWay = false;
+        for (int i = last; i < SAMPLES.size(); i++) {
+            Sample sample = SAMPLES.get(i);
+            float off = Math.abs(Mth.wrapDegrees(sample.body() - sample.view()));
+            offs.append(String.format(Locale.ROOT, " %.1f", off));
+            partWay |= off > 0.1f * Math.abs(fromView) && off < 0.9f * Math.abs(fromView);
+            if (round < 0 && off < 0.5f) {
+                round = i;
+            }
+        }
+        ctx.log("the body off the view from the dash's last tick:" + offs);
+        if (round < 0 || round - last > 5 || !partWay) {
+            return false;
+        }
+        for (int i = last + 1; i < SAMPLES.size(); i++) {
+            Sample sample = SAMPLES.get(i);
+            if (Math.abs(Mth.wrapDegrees(sample.actor() - sample.view())) > 0.01f) {
+                ctx.log("tick " + i + ": not facing the view in play");
+                return false;
+            }
+        }
+        int atView = -1;
+        int letGo = -1;
+        for (int i = last; i < SAMPLES.size() && letGo < 0; i++) {
+            Sample sample = SAMPLES.get(i);
+            if (atView < 0) {
+                if (!Float.isNaN(sample.held()) && Math.abs(Mth.wrapDegrees(sample.held() - sample.view())) < 0.5f) {
+                    atView = i;
+                }
+            } else if (Float.isNaN(sample.held())) {
+                letGo = i;
+            }
+        }
+        if (atView < 0 || letGo - atView < 2) {
+            ctx.log("held at the view from tick " + atView + ", let go on " + letGo);
+            return false;
+        }
+        return Float.isNaN(SAMPLES.getLast().held());
+    }
+
     /** W held, a tick seen, then sneak: the dodge key chords on a way held the frame before. */
     private static void setOffWithWAndSneak(ScenarioBuilder s, String label) {
         s.step(label + ": hold W, and watch", ctx -> {
@@ -278,8 +389,14 @@ public class DodgeExampleScenario implements UIScenario {
     private static Sample sample(TestContext ctx) {
         var me = ctx.mc().player;
         return me == null
-                ? new Sample(Vec3.ZERO, false, 0f, 0f)
-                : new Sample(me.position(), carried(me), me.getYRot(), me.yBodyRot);
+                ? new Sample(Vec3.ZERO, false, 0f, 0f, Float.NaN, 0f)
+                : new Sample(
+                        me.position(),
+                        carried(me),
+                        me.getYRot(),
+                        me.yBodyRot,
+                        IESEntity.of(me).esRootMotionYaw(),
+                        BodyFacing.actorYaw(me));
     }
 
     private static int carriedTicks() {
@@ -382,6 +499,7 @@ public class DodgeExampleScenario implements UIScenario {
             wanted.add(way.ability());
         }
         wanted.add(DodgeExample.STEER_ABILITY);
+        wanted.add(DodgeExample.ANY_WAY_ABILITY);
         for (AbilitySpec spec : system.abilities()) {
             wanted.remove(spec.def().id());
         }

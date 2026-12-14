@@ -116,6 +116,25 @@ class OrientationTest {
                 "asRotation undoes asBody: " + rotation);
     }
 
+    /**
+     * A rotation's yaw in degrees ({@code ESTransform.fromDegrees}: Y, then X, then Z) names where its front points
+     * along the ground, whatever its pitch and roll, and {@link Orientation#bodyYawOf} turns it into the body yaw
+     * that faces there; {@link Orientation#rotationYawOf} goes back, and is a level body's rotation's own yaw.
+     */
+    @ParameterizedTest
+    @DisplayName("a rotation's yaw is where its front points along the ground")
+    @CsvSource({"0, 0, 0", "0, 90, 0", "30, -45, 10", "-60, 135, -80", "10, 180, 0", "0, -170, 45"})
+    void aRotationsYawIsWhereItsFrontPointsAlongTheGround(float pitch, float yaw, float roll) {
+        Quaternionf rotation = new Quaternionf()
+                .rotationYXZ((float) Math.toRadians(yaw), (float) Math.toRadians(pitch), (float) Math.toRadians(roll));
+        Vector3f front = rotation.transform(new Vector3f(0f, 0f, -1f));
+        float body = Orientation.bodyYawOf(yaw);
+        assertAngle(Orientation.yawOf(front.x, front.z), body, "the body yaw facing where the front points");
+        assertAngle(yaw, Orientation.rotationYawOf(body), "and back");
+        Vector3f level = Orientation.toRotation(body, 0f, 0f, new Quaternionf()).getEulerAnglesYXZ(new Vector3f());
+        assertAngle(yaw, (float) Math.toDegrees(level.y), "a level body at that yaw is turned by it");
+    }
+
     @Test
     @DisplayName("the identity rotation faces north, a body at yaw 0 faces south")
     void theIdentityFacesNorth() {

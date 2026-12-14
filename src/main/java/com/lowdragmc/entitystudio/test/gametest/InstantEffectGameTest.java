@@ -9,8 +9,10 @@ import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -30,6 +32,7 @@ import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * The instant effect channel, on a real mover in a real world.
@@ -171,6 +174,32 @@ public final class InstantEffectGameTest {
                 helper,
                 "and the STATE's facing was set, got " + mover.state().yaw,
                 Math.abs(mover.state().yaw - 90f) < 1f);
+        helper.succeed();
+    }
+
+    /**
+     * Set Actor Rotation on a body a mover drives turns it on the mover's next tick, where it stands — the state's
+     * facing, as a teleport's is — and in play it faces there.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyAMoverDrivesIsTurnedOnItsNextTick(GameTestHelper helper) {
+        var entity = body(helper);
+        MovementComponent mover = entity.movement();
+        tick(entity, 4);
+        double wasX = entity.getX();
+        double wasZ = entity.getZ();
+
+        assertTrue(helper, "the mover took the turn", ActorLibrary.setActorRotation(entity, new Vector3f(0f, 90f, 0f)));
+        tick(entity, 1);
+        assertEq(helper, "⭐ the state faces west", 90f, mover.state().yaw, 0.01f);
+        assertEq(helper, "⭐ in play it faces west", 90f, BodyFacing.actorYaw(entity), 0.01f);
+        assertEq(helper, "and reads back as it was set", 90f, ActorLibrary.getActorRotation(entity).y, 0.01f);
+        assertTrue(helper, "where it stood", Math.hypot(entity.getX() - wasX, entity.getZ() - wasZ) < 0.01);
+
+        assertTrue(helper, "turned from Java, a body yaw", BodyFacing.setActorYaw(entity, -45f));
+        tick(entity, 2);
+        assertEq(helper, "⭐ and stays turned", -45f, mover.state().yaw, 0.01f);
         helper.succeed();
     }
 

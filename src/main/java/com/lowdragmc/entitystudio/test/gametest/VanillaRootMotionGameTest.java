@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MontageRootMotionMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
@@ -33,12 +34,15 @@ import com.lowdragmc.entitystudio.core.warp.WarpMath;
 import com.lowdragmc.entitystudio.core.warp.WarpRotationType;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
 import com.lowdragmc.entitystudio.runtime.notify.MotionWarpNotify;
@@ -665,6 +669,155 @@ public class VanillaRootMotionGameTest {
         assertEq(helper, "and no further along −x", 0f, (float) (body.getX() - x6), 0.1f);
         assertEq(helper, "facing that way still", 90f, Mth.wrapDegrees(body.yBodyRot), 0.5f);
         helper.succeed();
+    }
+
+    /**
+     * Set Actor Rotation turns a mob as a whole — its body, its own angle and its head — and in play it faces there;
+     * its lunge sets off that way. Turned again mid-lunge, the play holding it goes on the new way. A mob has no view
+     * for its body to follow.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMobTurnedByItsRotationLungesThatWay(GameTestHelper helper) {
+        Clip lunge = rootMotionClip("lunge", 4f);
+        Montage montage = montageOf("vanilla_lunge_set_rotation", lunge);
+        // the lunge goes along −z: set off where that keeps clear of a neighbouring test's blocks short of z = 2
+        var component = onAPig(helper, new BlockPos(6, 2, 5), montage, root -> {}, lunge);
+        ((Pig) body).setNoAi(true);
+        body.setYRot(-40f);
+        body.yHeadRot = -30f;
+        assertTrue(helper, "a mob has no view to follow", !BodyFacing.followsView(body));
+        assertTrue(helper, "⭐ turned", ActorLibrary.setActorRotation(body, new Vector3f(0f, 90f, 0f)));
+        assertEq(helper, "⭐ a quarter turn from north faces west", 90f, Mth.wrapDegrees(body.yBodyRot), 1e-3f);
+        assertEq(helper, "its own angle turned with it", 50f, Mth.wrapDegrees(body.getYRot()), 1e-3f);
+        assertEq(helper, "and its head", 60f, Mth.wrapDegrees(body.yHeadRot), 1e-3f);
+        assertEq(helper, "⭐ in play it faces west", 90f, BodyFacing.actorYaw(body), 1e-3f);
+        assertEq(helper, "and reads back as it was set", 90f, ActorLibrary.getActorRotation(body).y, 1e-3f);
+
+        double x0 = body.getX();
+        double z0 = body.getZ();
+        play(component, montage, helper);
+        ticks(6);
+        double z6 = body.getZ();
+        assertTrue(helper, "⭐ the lunge set off west's way, along −z: " + (z6 - z0), z6 - z0 < -0.5);
+        assertEq(helper, "and not along x", 0f, (float) (body.getX() - x0), 0.05f);
+        assertTrue(helper, "turned again mid-lunge", BodyFacing.setActorYaw(body, 180f));
+        ticks(1);
+        assertEq(
+                helper,
+                "⭐ the play holds the new facing",
+                180f,
+                Math.abs(Mth.wrapDegrees(IESEntity.of(body).esRootMotionYaw())),
+                0.01f);
+        for (int i = 0; i < 30 && IESEntity.of(body).esLayeredMoves() != null; i++) {
+            ticks(1);
+        }
+        assertTrue(helper, "⭐ and the rest went north's way, along +x", body.getX() - x0 > 1.0);
+        assertEq(helper, "no further along −z", 0f, (float) (body.getZ() - z6), 0.4f);
+        helper.succeed();
+    }
+
+    /**
+     * A server's player: in play it faces its view, unless its client tells of its body held another way. Its body
+     * following the view is a switch the server's copy keeps when its half of an ability sets it; a turn there leaves
+     * the body to its client and faces it so in play to the end of the tick only. Back on, it faces the view in play
+     * while its client brings the body round, and the server's copy is left with nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aServerPlayerFacesItsViewOrWhatItsClientHolds(GameTestHelper helper) {
+        buildFloor(helper);
+        ServerPlayer player = SceneGameTest.player(helper);
+        Pig south = pig(helper, new BlockPos(1, 2, 5));
+        Pig west = pig(helper, new BlockPos(-1, 2, 1));
+        south.setNoAi(true);
+        west.setNoAi(true);
+        south.moveTo(player.getX(), player.getY(), player.getZ() + 4);
+        west.moveTo(player.getX() - 4, player.getY(), player.getZ());
+        try {
+            player.setYRot(90f);
+            player.yHeadRot = 90f;
+            player.yBodyRot = 60f;
+            assertTrue(helper, "a player's body follows its view", BodyFacing.followsView(player));
+            assertEq(helper, "⭐ in play it faces its view, not its body", 90f, BodyFacing.actorYaw(player), 1e-3f);
+            assertEq(helper, "what is in front of it is where it looks", 1f, dot(player, west), 0.01f);
+            assertEq(helper, "and reads back so", 90f, ActorLibrary.getActorRotation(player).y, 1e-3f);
+
+            ActorLibrary.setUseControllerRotationYaw(player, false);
+            assertTrue(
+                    helper,
+                    "⭐ the switch is kept on the server's copy",
+                    !ActorLibrary.getUseControllerRotationYaw(player));
+            assertTrue(
+                    helper,
+                    "⭐ a turn there is taken",
+                    ActorLibrary.setActorRotation(player, new Vector3f(0f, 180f, 0f)));
+            assertEq(
+                    helper,
+                    "⭐ the rest of its half faces where it turned in play",
+                    0f,
+                    BodyFacing.actorYaw(player),
+                    1e-3f);
+            assertEq(helper, "in front of it is south", 1f, dot(player, south), 0.01f);
+            assertEq(helper, "but the body is where its client has it", 60f, player.yBodyRot, 1e-3f);
+            assertTrue(
+                    helper,
+                    "and nothing holds it for the watchers",
+                    Float.isNaN(IESEntity.of(player).esRootMotionYaw()));
+            BodyFacing.afterTick(player);
+            assertEq(
+                    helper,
+                    "⭐ past the tick, its client's word counts: none yet, so the view",
+                    90f,
+                    BodyFacing.actorYaw(player),
+                    1e-3f);
+
+            // what its client tells of its body facing south
+            IESEntity.of(player).esSetRootMotionYaw(0f);
+            assertEq(
+                    helper,
+                    "⭐ held by what its client told, it faces there in play",
+                    0f,
+                    BodyFacing.actorYaw(player),
+                    1e-3f);
+            assertEq(helper, "⭐ in front of it is in front of the held body", 1f, dot(player, south), 0.01f);
+            assertEq(helper, "not where it looks", 0f, dot(player, west), 0.01f);
+            Quaternionf targeting = TargetingLocation.of(player).rotation();
+            assertTrue(
+                    helper,
+                    "⭐ targeting from it turns the same way",
+                    targeting.equals(Orientation.toRotation(0f, 0f, 0f, new Quaternionf()), 1e-4f));
+
+            ActorLibrary.setUseControllerRotationYaw(player, true);
+            assertEq(helper, "⭐ back on, in play it faces its view at once", 1f, dot(player, west), 0.01f);
+            // its client bringing the body round
+            IESEntity.of(player).esSetRootMotionYaw(50f);
+            BodyFacing.afterTick(player);
+            assertEq(
+                    helper,
+                    "⭐ not the hold coming round, as its client has it",
+                    90f,
+                    BodyFacing.actorYaw(player),
+                    1e-3f);
+            IESEntity.of(player).esSetRootMotionYaw(Float.NaN);
+            for (int i = 0; i < 10 && IESEntity.of(player).esBodyFacing() != null; i++) {
+                BodyFacing.afterTick(player);
+            }
+            assertTrue(
+                    helper,
+                    "⭐ come round, the server's copy keeps nothing",
+                    IESEntity.of(player).esBodyFacing() == null);
+            assertEq(helper, "and in play it faces its view", 1f, dot(player, west), 0.01f);
+        } finally {
+            IESEntity.of(player).esSetRootMotionYaw(Float.NaN);
+            IESEntity.of(player).esSetBodyFacing(null);
+            SceneGameTest.leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    private static float dot(Entity actor, Entity other) {
+        return ActorLibrary.getHorizontalDotProductTo(actor, other);
     }
 
     /**

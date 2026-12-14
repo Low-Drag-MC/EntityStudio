@@ -46,7 +46,8 @@ import org.joml.Vector3fc;
  *
  * <p>The moves face the body's angle, where vanilla draws it, but for a player: theirs is kept up to 50 degrees behind
  * the view, or turned toward a walk, so a player's moves face the view, and a held facing sets off from there. While
- * the body is held, a play that takes over goes on from the facing held, as on a mover.
+ * the body is held, a play that takes over goes on from the facing held, as on a mover. A player's body facing a way
+ * of its own ({@link BodyFacing}) is held there, and its moves set off that way and turn it as a mob's do.
  *
  * <p>Only the copy vanilla moves the body on runs the moves ({@link #drives}), every tick ({@link #afterTick}).
  *
@@ -101,6 +102,11 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
     public VanillaLayeredMoves(AnimationBlueprintComponent blueprint, LivingEntity body) {
         this.blueprint = blueprint;
         this.body = body;
+    }
+
+    /** The blueprint the moves publish the body's facing by. */
+    AnimationBlueprintComponent blueprint() {
+        return blueprint;
     }
 
     /**
@@ -192,7 +198,7 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
                 body.yHeadRot += turn;
             }
         }
-        blueprint.publishRootMotionYaw(body, holds ? facing : Float.NaN);
+        publish(holds, facing);
     }
 
     /**
@@ -207,24 +213,36 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
             }
             run();
             state.layered.applyFinishVelocity(proposal, DT);
-            blueprint.publishRootMotionYaw(body, Float.NaN);
+            publish(false, Float.NaN);
         }
         tickTaken = false;
         if (state.layered.isEmpty() && IESEntity.of(body).esLayeredMoves() == this) {
             IESEntity.of(body).esSetLayeredMoves(null);
             // a hold cancelled after the travel: no travel is left to let it go, and a play queued before the
             // blueprint looks again would set off from it
-            blueprint.publishRootMotionYaw(body, Float.NaN);
+            publish(false, Float.NaN);
         }
         // the warp windows' events, raised after the moves ran, as a mover raises its own after the solve
         blueprint.rootMotionWarpEvents().drain();
     }
 
+    /**
+     * Publishes the play's facing while its turn holds the body, else lets the body go — unless its own facing holds
+     * it, which publishes at the end of the tick ({@link BodyFacing#afterTick}), so a tick sends one word.
+     */
+    private void publish(boolean holds, float played) {
+        if (BodyFacing.played(body, holds, played) && !holds) {
+            return;
+        }
+        blueprint.publishRootMotionYaw(body, holds ? played : Float.NaN);
+    }
+
     /** One tick of the moves, into {@link #layered}: whether any contributed. */
     private boolean run() {
-        // held, the body's angle is that facing, or where a sequence's key or the editor put the body since
+        // held, the body's angle is that facing, or where a sequence's key or the editor put the body since; a body
+        // only coming round to the view faces it already
         boolean held = !Float.isNaN(IESEntity.of(body).esRootMotionYaw());
-        facing = body instanceof Player && !held ? body.getYRot() : body.yBodyRot;
+        facing = body instanceof Player && (!held || BodyFacing.fading(body)) ? body.getYRot() : body.yBodyRot;
         env.tags.external(fallsUnderGravity() ? FALLS : GameplayTagContainer.EMPTY);
         env.position.set(body.getX(), body.getY(), body.getZ());
         var owner = blueprint.owner();

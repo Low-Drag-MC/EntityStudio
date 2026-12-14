@@ -223,7 +223,7 @@ public class AoeSelection extends TargetingTask {
         Entity source = context.sourceActor();
         return source == null
                 ? new Quaternionf()
-                : Orientation.asRotation(IESEntity.of(source).esOrientation(1f, new Quaternionf()), new Quaternionf());
+                : Orientation.asRotation(IESEntity.of(source).esActorOrientation(new Quaternionf()), new Quaternionf());
     }
 
     static Quaternionf degrees(Vector3f euler) {

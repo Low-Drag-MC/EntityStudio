@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
@@ -41,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -52,6 +54,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Dodges worn beside the built-in player, which has no mover: vanilla's movement carries the body, and a dodge's
@@ -62,7 +65,10 @@ import net.minecraft.resources.ResourceLocation;
  *   <li>the sneak key pressed with W, A, S or D held: a dodge that way from the view, its turn the mover's setting
  *       ({@link RootMotionTurn#MOVER_SETTING}), which with no mover holds the facing from the start. Forward is a long
  *       dash, the others a short step;
- *   <li>B: the same dash, its play allowing the turn ({@link RootMotionTurn#ALLOWED}): the view steers it as it goes.
+ *   <li>B: the same dash, its play allowing the turn ({@link RootMotionTurn#ALLOWED}): the view steers it as it goes;
+ *   <li>Left Alt: the same dash any way the movement keys are held, W and A together included: the body turned that
+ *       way ({@link BodyFacing}) while the view, the camera and the head keep looking ahead, and back to the view
+ *       after.
  * </ul>
  *
  * <p>The built-in player has no dodge among its takes, so each is its crouch ({@value #POSE}) with a travel put on its
@@ -81,6 +87,11 @@ public final class DodgeExample {
 
     public static final String STEER_ABILITY = "esexample:dodge_steered";
     public static final GameplayTag STEER_INPUT = GameplayTag.of("input.esexample.dodge_steered");
+    /** Left Alt, a key vanilla leaves free. */
+    public static final String ANY_WAY_KEY = "key.keyboard.left.alt";
+
+    public static final String ANY_WAY_ABILITY = "esexample:dodge_any_way";
+    public static final GameplayTag ANY_WAY_INPUT = GameplayTag.of("input.esexample.dodge_any_way");
     /** After the travel, how long the montage goes on, blending out. */
     private static final float RECOVER = 0.2f;
 
@@ -136,25 +147,54 @@ public final class DodgeExample {
     private record Dodges(String montage, RootMotionTurn turn) implements GameplayAbility {
         @Override
         public void onActivate(AbilityActivation run) {
-            PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
-                    run,
-                    "",
-                    montage,
-                    1f,
-                    "",
-                    true,
-                    0f,
-                    true,
-                    run.system().owner(),
-                    true,
-                    0,
-                    MoveMixMode.OVERRIDE_ALL,
-                    turn);
-            task.onCompleted.add(event -> run.end(false));
-            task.onInterrupted.add(event -> run.end(true));
-            task.onCancelled.add(event -> run.end(true));
-            run.beginTask(task);
+            play(run, montage, turn);
         }
+    }
+
+    /**
+     * The forward dash, any way: the body turned to the way the movement keys are held from the view, and let follow
+     * the view again once the dash is over. The view, and so the camera and the head, stay where the player looks.
+     * Turned where the player's own client runs it: the server's half of the prediction turns nothing.
+     */
+    private record TurnsAndDashes(String montage) implements GameplayAbility {
+        @Override
+        public void onActivate(AbilityActivation run) {
+            if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body) {
+                // vanilla's own push from the keys: + forward, + left; none held dashes the way the view looks
+                float way = Orientation.yawOf(body.xxa, body.zza);
+                BodyFacing.setFollowsView(body, false);
+                BodyFacing.setActorYaw(body, body.getYRot() + way);
+            }
+            play(run, montage, RootMotionTurn.MOVER_SETTING);
+        }
+
+        @Override
+        public void onEnd(AbilityActivation run, boolean cancelled) {
+            if (run.getAvatarActorFromActorInfo() != null) {
+                BodyFacing.setFollowsView(run.getAvatarActorFromActorInfo(), true);
+            }
+        }
+    }
+
+    private static void play(AbilityActivation run, String montage, RootMotionTurn turn) {
+        PlayMontageAndWaitTask task = PlayMontageAndWaitTask.playMontageAndWait(
+                run,
+                "",
+                montage,
+                1f,
+                "",
+                true,
+                0f,
+                true,
+                run.system().owner(),
+                true,
+                0,
+                MoveMixMode.OVERRIDE_ALL,
+                turn);
+        task.onCompleted.add(event -> run.end(false));
+        task.onInterrupted.add(event -> run.end(true));
+        task.onCancelled.add(event -> run.end(true));
+        run.beginTask(task);
     }
 
     /**
@@ -170,6 +210,8 @@ public final class DodgeExample {
         }
         GameplayAbilities.register(
                 STEER_ABILITY, AbilitySettings.NONE, () -> new Dodges(montageRef(Way.FORWARD), RootMotionTurn.ALLOWED));
+        GameplayAbilities.register(
+                ANY_WAY_ABILITY, AbilitySettings.NONE, () -> new TurnsAndDashes(montageRef(Way.FORWARD)));
     }
 
     /** Where {@link #install} writes the way's montage. */
@@ -218,6 +260,13 @@ public final class DodgeExample {
                 new InputActionDef().valueType(InputValueType.BOOL).inputTags(STEER_INPUT));
         context.bind(
                 new InputBinding(KeySpec.raw(STEER_KEY), new InputMappingDef(steer).trigger(new PressedTrigger())));
+        abilities.add(new AbilitySetDef.Entry(ANY_WAY_ABILITY, ANY_WAY_INPUT));
+        String anyWay = writeAsset(
+                InputActionResource.INSTANCE,
+                NAME + "AnyWay",
+                new InputActionDef().valueType(InputValueType.BOOL).inputTags(ANY_WAY_INPUT));
+        context.bind(
+                new InputBinding(KeySpec.raw(ANY_WAY_KEY), new InputMappingDef(anyWay).trigger(new PressedTrigger())));
         String keys = writeAsset(InputContextResource.INSTANCE, NAME + "Keys", context);
 
         ESObject root = new ESObject(NAME);

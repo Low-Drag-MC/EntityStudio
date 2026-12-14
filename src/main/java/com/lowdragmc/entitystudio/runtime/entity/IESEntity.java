@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -11,6 +12,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -327,9 +329,10 @@ public interface IESEntity {
 
     /**
      * The facing a layered move's turn holds this body at, as a body yaw; NaN when nothing does — a body no mover of
-     * ours drives, turned by a montage's root motion ({@link VanillaLayeredMoves}). The copy that moves the body
-     * publishes it and every copy holds {@code yBodyRot} to it ({@code LivingEntityMixin}). Kept on the entity, as
-     * {@link #esBodyFrame} is, because it is asked for every living body every tick and is nearly always NaN.
+     * ours drives, turned by a montage's root motion ({@link VanillaLayeredMoves}) or facing a way of its own
+     * ({@link BodyFacing}). The copy that moves the body publishes it and every copy holds {@code yBodyRot} to it
+     * ({@code LivingEntityMixin}). Kept on the entity, as {@link #esBodyFrame} is, because it is asked for every living
+     * body every tick and is nearly always NaN.
      *
      * <p>A default only so that {@code StudioEntity} compiles: {@code EntityMixin} keeps the field on every entity.
      */
@@ -351,6 +354,42 @@ public interface IESEntity {
 
     /** See {@link #esLayeredMoves}. */
     default void esSetLayeredMoves(@Nullable VanillaLayeredMoves moves) {}
+
+    /**
+     * A player's body facing a way of its own, or coming round to the view again, while it does; else null — asked by
+     * the end of every living body's tick ({@code LivingEntityMixin}), so kept here rather than looked up.
+     */
+    @Nullable
+    default BodyFacing esBodyFacing() {
+        return null;
+    }
+
+    /** See {@link #esBodyFacing}. */
+    default void esSetBodyFacing(@Nullable BodyFacing facing) {}
+
+    /**
+     * Which way this body faces in play, a body yaw — {@link BodyFacing#actorYaw}: where a player looks while their
+     * body follows the view, where it is drawn otherwise.
+     */
+    default float esActorYaw() {
+        return BodyFacing.actorYaw(esSelf());
+    }
+
+    /**
+     * {@link #esOrientation} now, as play sees it rather than as it is drawn: a player's yaw is {@link #esActorYaw}. What
+     * "in front of it" means to an ability — Unreal's {@code GetActorRotation}, which for a character turning with its
+     * controller is where it looks.
+     */
+    default Quaternionf esActorOrientation(Quaternionf dest) {
+        MovementView mover = esDrivingMovement();
+        if (mover != null) {
+            return mover.renderOrientation(1f, dest);
+        }
+        if (esSelf() instanceof Player) {
+            return Orientation.toQuaternion(esActorYaw(), 0f, 0f, dest);
+        }
+        return esLocalOrientation(1f, dest);
+    }
 
     /**
      * This body's up when something has turned it off the world's, else null. The first question for vanilla code that

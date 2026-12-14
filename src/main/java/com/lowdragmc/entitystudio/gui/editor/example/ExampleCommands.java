@@ -249,8 +249,8 @@ public final class ExampleCommands {
          */
         WEAPON,
         /**
-         * Dodges worn beside the built-in player, which no mover drives: sneak with a way held, and B for a dash the
-         * view steers — see {@link DodgeExample}. Needs no imported source.
+         * Dodges worn beside the built-in player, which no mover drives: sneak with a way held, B for a dash the view
+         * steers, and Left Alt for the dash any way — see {@link DodgeExample}. Needs no imported source.
          */
         DODGE,
         /**
@@ -873,6 +873,12 @@ public final class ExampleCommands {
                 source,
                 "move the mouse during a dash: {k:W} and sneak keeps the way it set off; {k:B} is the same dash with"
                         + " its play allowing the turn, and the mouse steers it");
+        point(
+                source,
+                "hold any way, {k:W} and {k:A} together too, then press {k:Left Alt}: the body turns that way and"
+                        + " makes the forward dash, while the camera and the head keep looking ahead; after it the body"
+                        + " comes back round to where you look. Nothing held dashes straight ahead. The head turns at"
+                        + " most 75 degrees from the body, so dashing to the side or back it cannot face quite ahead");
         point(source, "take it off with {c:/es unmount @s " + mount + "}");
     }
 

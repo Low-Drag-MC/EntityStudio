@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -19,9 +22,11 @@ import org.joml.Vector3f;
  *
  * <p>Unreal's Z is Minecraft's Y: "horizontal" leaves Y out and "vertical" is Y alone — the world's, whichever way a
  * body's gravity points, as Unreal's are its world Z. Where an actor is is where it stands ({@link Entity#position()}),
- * as Targeting reads an actor's location; which way it faces is its body's ({@link IESEntity#esOrientation}), not
- * where it looks — Unreal's {@code GetActorForwardVector} is the actor's rotation, and a body that glances aside has
- * not turned.
+ * as Targeting reads an actor's location; which way it faces is the actor's rotation ({@link BodyFacing#actorYaw}), as
+ * Unreal's {@code GetActorForwardVector} is: a mob's body, not where it glances; a player's view, levelled, while their
+ * body turns with it.
+ *
+ * <p>And the actor's rotation itself: read, set, and whether a player's body turns with their view.
  */
 @ScriptClass(category = "es_transformation")
 public final class ActorLibrary {
@@ -164,6 +169,93 @@ public final class ActorLibrary {
     }
 
     /**
+     * Which way the actor faces, as an object's rotation: x pitch, y yaw, z roll in degrees, 0 facing north and a
+     * positive yaw turning toward west. A player's is where they look, levelled, while their body turns with their
+     * view, and their body's own facing while it does not; anything else's is its body's, pitch and roll included where
+     * it has them.
+     *
+     * @param actor whose; unwired, this script's own body
+     * @return degrees; none with no actor
+     * @implNote Unreal's {@code GetActorRotation}.
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"facing", "body yaw", "turn"})
+    public static Vector3f getActorRotation(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+        if (actor == null) {
+            nobody("Get Actor Rotation");
+            return new Vector3f();
+        }
+        Quaternionf body = IESEntity.of(actor).esActorOrientation(new Quaternionf());
+        return ESTransform.degrees(Orientation.asRotation(body, body));
+    }
+
+    /**
+     * Turns the actor to face a rotation, given as Get Actor Rotation gives it. Only where its front points along the
+     * ground is taken: a body keeps its own pitch and roll.
+     *
+     * <p>A player's body turns only while it does not turn with their view (Set Use Controller Rotation Yaw); where they
+     * look, the camera and the head stay. Anything else turns as a whole, where it looks with it; a body with a
+     * movement component turns on that component's next tick.
+     *
+     * <p>Turned where the body is moved from: a player's own client, as an ability they predict runs there, else the
+     * server. On the server's half of a player's ability the body stays where their client has it, but the rest of that
+     * half (a target, an area in front) faces the turn until the end of the tick, by when the client's own has come.
+     * Elsewhere it turns nothing.
+     *
+     * @param actor       whom; unwired, this script's own body
+     * @param newRotation x pitch, y yaw, z roll in degrees
+     * @return whether it turned
+     * @implNote Unreal's {@code SetActorRotation}, the yaw of it. A server's turn of a player's body does not reach
+     *     their client there either; the server's copy faces it until the client's next move.
+     */
+    @ScriptCallable(keywords = {"facing", "body yaw", "turn"})
+    public static boolean setActorRotation(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, @Nullable Vector3f newRotation) {
+        if (actor == null) {
+            nobody("Set Actor Rotation");
+            return false;
+        }
+        return BodyFacing.setActorYaw(actor, Orientation.bodyYawOf(newRotation == null ? 0f : newRotation.y));
+    }
+
+    /**
+     * Whether the player's body turns with their view: on unless switched off. Nothing but a player has a view to
+     * turn with.
+     *
+     * @param actor whose; unwired, this script's own body
+     * @return false with no actor, or for anything but a player
+     * @implNote Unreal's {@code bUseControllerRotationYaw}, on for a character by default.
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"follow view", "face camera", "body yaw"})
+    public static boolean getUseControllerRotationYaw(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+        return actor != null && BodyFacing.followsView(actor);
+    }
+
+    /**
+     * Switches whether the player's body turns with their view. Off, it stays facing where it is drawn, turned only by
+     * Set Actor Rotation and its root motion, while they look around; on, it faces where they look again at once,
+     * drawn coming round to it over a moment. On by default; nothing on anything but a player, or on a body a movement
+     * component moves, which turns as that component's settings say.
+     *
+     * @param actor                     whose; unwired, this script's own body
+     * @param useControllerRotationYaw  on to turn the body with the view
+     * @implNote Unreal's {@code bUseControllerRotationYaw}, which snaps back when turned on: the moment of coming round
+     *     is ours.
+     */
+    @ScriptCallable(keywords = {"follow view", "face camera", "body yaw"})
+    public static void setUseControllerRotationYaw(
+            @ScriptPin(defaultToSelf = true) @Nullable Entity actor, boolean useControllerRotationYaw) {
+        if (actor == null) {
+            nobody("Set Use Controller Rotation Yaw");
+            return;
+        }
+        BodyFacing.setFollowsView(actor, useControllerRotationYaw);
+    }
+
+    /**
      * The two dot products, as Unreal's {@code GetDotProductTo} and {@code GetHorizontalDotProductTo} compute them: the
      * way the actor faces (never levelled) dotted with the way to the other, levelled first when {@code horizontal}; a
      * way too short to be a direction gives 0.
@@ -213,13 +305,12 @@ public final class ActorLibrary {
     }
 
     /**
-     * Unreal's {@code GetActorForwardVector}: straight ahead of the body as it is turned now, +Z at rest.
-     *
-     * <p>The body, not the look: for a player with no mover of ours that is vanilla's body angle ({@code yBodyRot}),
-     * which trails the look by up to 50° standing (15° blocking), though its root motion sets off along the look
-     * ({@code VanillaLayeredMoves}). Unreal's default player pawn faces its controller for both.
+     * Unreal's {@code GetActorForwardVector}: straight ahead of the actor as play has it turned now
+     * ({@link IESEntity#esActorOrientation}), +Z at rest. For a player with no mover of ours that is where they look,
+     * levelled, while their body follows the view, as Unreal's player pawn faces its controller — not the angle vanilla
+     * draws the body at, which trails the look by up to 50°.
      */
     private static Vector3f forwardOf(Entity actor) {
-        return IESEntity.of(actor).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+        return IESEntity.of(actor).esActorOrientation(new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
     }
 }

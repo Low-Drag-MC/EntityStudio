@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputContexts;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
@@ -61,6 +62,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Dodged again with the view turned past the body, and again walking sideways, it goes the same way from the
  *       view: vanilla's body angle, behind the view or turned toward the walk, does not steer it. The server and the
  *       watcher hold the body at that view while it goes.</li>
+ *   <li>Dodged with the body turned a quarter left of the view first (doc 80 §11.20 二十二), it goes along the view, the
+ *       view left where it looks: the server and the watcher hold the body there, the server facing it so in play, and
+ *       once over every copy has it back at the view and lets it go.</li>
  * </ol>
  */
 @LDLRegister(
@@ -78,6 +82,11 @@ public class MpComposableDodgeScenario implements MPScenario {
     private static final String ABILITIES = "estest:mp_kit_abilities";
     private static final GameplayTag DODGE_INPUT = GameplayTag.of("input.estest.mp_kit_dodge");
     private static final String DODGE_KEY = "key.keyboard.r";
+    /** The same dodge with the body turned a quarter left of the view first, and let follow the view after. */
+    private static final String TURNED = "estest:mp_kit_turned_dodge";
+
+    private static final GameplayTag TURNED_INPUT = GameplayTag.of("input.estest.mp_kit_turned_dodge");
+    private static final String TURNED_KEY = "key.keyboard.g";
     private static final String START = "es.mp.dodge.start";
     private static final String WATCHING = "es.mp.dodge.watching";
     private static final String VIEW = "es.mp.dodge.view";
@@ -234,6 +243,52 @@ public class MpComposableDodgeScenario implements MPScenario {
         s.client(EsMpStage.DRIVER, "walking sideways: the dodge goes on", b -> over(b).check(
                         "⭐ to the right of the view, not of the walk", ctx -> wentRight(ctx)));
 
+        // The body turned its own way, the view left where it looks: a quarter left of the view, so the lunge to the
+        // body's right goes along the view.
+        s.client(EsMpStage.DRIVER, "the driver dodges with its body turned a quarter left", b -> b.step(
+                        "watch it", MpComposableDodgeScenario::watch)
+                .step("press G", ctx -> EsMpClient.hold(ctx, TURNED_KEY))
+                .step("let go", EsMpClient::release)
+                .timeoutMs(10_000)
+                .waitUntil("⭐ the dodge carries its body", ctx -> carried(driver(ctx)))
+                .check("⭐ the body a quarter left of the view, and the view where it was", ctx -> {
+                    Player driver = driver(ctx);
+                    return Math.abs(Mth.wrapDegrees(driver.yBodyRot - driver.getYRot() + 90f)) < 1f
+                            && Math.abs(Mth.wrapDegrees(driver.getYRot() - ctx.<Float>get(VIEW))) < 0.01f;
+                }));
+        s.serverWaitUntil(
+                "turned: ⭐ the server holds the driver's body a quarter left, and faces it so in play", sc -> {
+                    Player driver = sc.player(EsMpStage.DRIVER);
+                    float held = IESEntity.of(driver).esRootMotionYaw();
+                    return !Float.isNaN(held)
+                            && Math.abs(Mth.wrapDegrees(held - driver.getYRot() + 90f)) < 1f
+                            && Math.abs(Mth.wrapDegrees(BodyFacing.actorYaw(driver) - held)) < 0.01f;
+                });
+        s.client(EsMpStage.WATCHER, "turned: the watcher", b -> b.timeoutMs(5_000)
+                .waitUntil("⭐ has the driver's body a quarter left of its view", ctx -> {
+                    Player driver = driver(ctx);
+                    return driver != null && Math.abs(Mth.wrapDegrees(driver.yBodyRot - driver.getYRot() + 90f)) < 2f;
+                }));
+        s.client(EsMpStage.DRIVER, "turned: the dodge goes on", b -> over(b, TURNED)
+                .check("⭐ to the right of the body: along the view", ctx -> went(ctx, 0f))
+                .timeoutMs(3_000)
+                .waitUntil(
+                        "⭐ over, the body comes round to the view and is let go",
+                        ctx -> Float.isNaN(IESEntity.of(driver(ctx)).esRootMotionYaw())
+                                && Math.abs(Mth.wrapDegrees(driver(ctx).yBodyRot
+                                                - driver(ctx).getYRot()))
+                                        < 0.5f));
+        s.serverWaitUntil("turned: ⭐ the server lets go of the driver's body and faces it at the view in play", sc -> {
+            Player driver = sc.player(EsMpStage.DRIVER);
+            return Float.isNaN(IESEntity.of(driver).esRootMotionYaw())
+                    && Math.abs(Mth.wrapDegrees(BodyFacing.actorYaw(driver) - driver.getYRot())) < 0.01f;
+        });
+        s.client(EsMpStage.WATCHER, "turned, over: the watcher", b -> b.timeoutMs(5_000)
+                .waitUntil("⭐ has the driver's body back at its view", ctx -> {
+                    Player driver = driver(ctx);
+                    return driver != null && Math.abs(Mth.wrapDegrees(driver.yBodyRot - driver.getYRot())) < 2f;
+                }));
+
         s.teardownClient(
                 EsMpStage.DRIVER,
                 "give the keyboard back and stop watching",
@@ -266,50 +321,60 @@ public class MpComposableDodgeScenario implements MPScenario {
 
     /** The driver's dodge carried to its end, the samples stopped, and the ability over. */
     private static ScenarioBuilder over(ScenarioBuilder b) {
+        return over(b, DODGE);
+    }
+
+    private static ScenarioBuilder over(ScenarioBuilder b, String ability) {
         return b.timeoutMs(10_000)
                 .waitUntil("and is over", ctx -> !carried(driver(ctx)))
                 .step("stop watching", MpComposableDodgeScenario::stopWatching)
                 .timeoutMs(5_000)
                 .waitUntil(
                         "the dodge ended here",
-                        ctx -> dodge(AbilitySystems.of(driver(ctx))) != null
-                                && !dodge(AbilitySystems.of(driver(ctx))).isActive());
+                        ctx -> ability(AbilitySystems.of(driver(ctx)), ability) != null
+                                && !ability(AbilitySystems.of(driver(ctx)), ability)
+                                        .isActive());
     }
 
-    /** The kit: the dodge, its key, and the prefab granting both. The same on every process. */
+    /** The kit: the dodges, their keys, and the prefab granting them. The same on every process. */
     static void install() {
-        GameplayAbilities.register(DODGE, AbilitySettings.NONE, () -> new GameplayAbility() {
+        GameplayAbilities.register(DODGE, AbilitySettings.NONE, () -> MpComposableDodgeScenario::lunge);
+        GameplayAbilities.register(TURNED, AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {
-                PlayMontageAndWaitTask montage = PlayMontageAndWaitTask.playMontageAndWait(
-                        run,
-                        "",
-                        EsMpFixtures.attackMontageRef(),
-                        1f,
-                        "",
-                        true,
-                        0f,
-                        false,
-                        run.system().owner(),
-                        true,
-                        0,
-                        MoveMixMode.OVERRIDE_ALL,
-                        RootMotionTurn.MOVER_SETTING);
-                montage.onCompleted.add(event -> run.end(false));
-                montage.onInterrupted.add(event -> run.end(true));
-                montage.onCancelled.add(event -> run.end(true));
-                run.beginTask(montage);
+                Entity body = run.getAvatarActorFromActorInfo();
+                if (body != null) {
+                    // the server's half turns nothing: the driver's client says where its body faces
+                    BodyFacing.setFollowsView(body, false);
+                    BodyFacing.setActorYaw(body, body.getYRot() - 90f);
+                }
+                lunge(run);
+            }
+
+            @Override
+            public void onEnd(AbilityActivation run, boolean cancelled) {
+                if (run.getAvatarActorFromActorInfo() != null) {
+                    BodyFacing.setFollowsView(run.getAvatarActorFromActorInfo(), true);
+                }
             }
         });
         InputActions.register(
                 DODGE, new InputActionDef().valueType(InputValueType.BOOL).inputTags(DODGE_INPUT));
+        InputActions.register(
+                TURNED, new InputActionDef().valueType(InputValueType.BOOL).inputTags(TURNED_INPUT));
         InputContextDef keys = new InputContextDef();
         keys.bind(new InputBinding(KeySpec.raw(DODGE_KEY), new InputMappingDef(DODGE)));
+        keys.bind(new InputBinding(KeySpec.raw(TURNED_KEY), new InputMappingDef(TURNED)));
         InputContexts.register(KEYS, keys);
         AbilitySets.register(
                 ABILITIES,
                 new AbilitySetDef(
-                        ABILITIES, List.of(new AbilitySetDef.Entry(DODGE, DODGE_INPUT)), List.of(), List.of()));
+                        ABILITIES,
+                        List.of(
+                                new AbilitySetDef.Entry(DODGE, DODGE_INPUT),
+                                new AbilitySetDef.Entry(TURNED, TURNED_INPUT)),
+                        List.of(),
+                        List.of()));
         Prefabs.unregister(KIT);
         Prefabs.register(KIT, () -> {
             ESObject root = new ESObject("Kit");
@@ -319,6 +384,28 @@ public class MpComposableDodgeScenario implements MPScenario {
             root.addComponent(controls);
             return root;
         });
+    }
+
+    /** {@code EsMpFixtures}' attack, its root motion carrying the body, the ability over with it. */
+    private static void lunge(AbilityActivation run) {
+        PlayMontageAndWaitTask montage = PlayMontageAndWaitTask.playMontageAndWait(
+                run,
+                "",
+                EsMpFixtures.attackMontageRef(),
+                1f,
+                "",
+                true,
+                0f,
+                false,
+                run.system().owner(),
+                true,
+                0,
+                MoveMixMode.OVERRIDE_ALL,
+                RootMotionTurn.MOVER_SETTING);
+        montage.onCompleted.add(event -> run.end(false));
+        montage.onInterrupted.add(event -> run.end(true));
+        montage.onCancelled.add(event -> run.end(true));
+        run.beginTask(montage);
     }
 
     /** The steps of the ticks the dodge carried the body, signed along the way it went; the last, cut short, aside. */
@@ -362,6 +449,11 @@ public class MpComposableDodgeScenario implements MPScenario {
 
     /** Whether the ticks the dodge carried the body went a quarter turn right of the view watched from. */
     private static boolean wentRight(TestContext ctx) {
+        return went(ctx, 90f);
+    }
+
+    /** Whether the ticks the dodge carried the body went {@code fromView} degrees off the view watched from. */
+    private static boolean went(TestContext ctx, float fromView) {
         Sample first = null;
         Sample last = null;
         for (Sample sample : SAMPLES) {
@@ -374,9 +466,9 @@ public class MpComposableDodgeScenario implements MPScenario {
             return false;
         }
         Vec3 way = last.at().subtract(first.at());
-        float fromView = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-way.x, way.z)) - ctx.<Float>get(VIEW));
-        ctx.log("carried " + String.format(Locale.ROOT, "%.1f", fromView) + " degrees from the view");
-        return Math.abs(fromView - 90f) < 5f;
+        float went = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-way.x, way.z)) - ctx.<Float>get(VIEW));
+        ctx.log("carried " + String.format(Locale.ROOT, "%.1f", went) + " degrees from the view");
+        return Math.abs(Mth.wrapDegrees(went - fromView)) < 5f;
     }
 
     private static void stopWatching(TestContext ctx) {
@@ -391,11 +483,16 @@ public class MpComposableDodgeScenario implements MPScenario {
 
     @Nullable
     private static AbilitySpec dodge(@Nullable AbilitySystemComponent system) {
+        return ability(system, DODGE);
+    }
+
+    @Nullable
+    private static AbilitySpec ability(@Nullable AbilitySystemComponent system, String id) {
         if (system == null) {
             return null;
         }
         for (AbilitySpec spec : system.abilities()) {
-            if (spec.def().id().equals(DODGE)) {
+            if (spec.def().id().equals(id)) {
                 return spec;
             }
         }

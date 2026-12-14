@@ -184,6 +184,22 @@ public abstract class EntityMixin implements IESEntity {
         entitystudio$layeredMoves = moves;
     }
 
+    /** See {@link IESEntity#esBodyFacing}. */
+    @Unique
+    @Nullable
+    private BodyFacing entitystudio$bodyFacing;
+
+    @Override
+    @Nullable
+    public BodyFacing esBodyFacing() {
+        return entitystudio$bodyFacing;
+    }
+
+    @Override
+    public void esSetBodyFacing(@Nullable BodyFacing facing) {
+        entitystudio$bodyFacing = facing;
+    }
+
     /**
      * The body's up as the simulation has it when that is not the world's, else null — the question
      * every hook below asks first, and answers with a field read for every entity nothing turned.
