@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.body.BodyDeaths;
+import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
@@ -155,6 +157,17 @@ public abstract class LivingEntityMixin {
                                         from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, self))
                                 .getType()
                         == HitResult.Type.MISS);
+    }
+
+    /**
+     * Nor through what hides a body from ES's own sight ({@link LineOfSight}): a scene's wall, a crate. Asked once
+     * vanilla's blocks let it through, and around the eyes-to-eyes answer above.
+     */
+    @WrapMethod(method = "hasLineOfSight")
+    private boolean entitystudio$notThroughColliders(Entity other, Operation<Boolean> original) {
+        LivingEntity self = (LivingEntity) (Object) this;
+        return original.call(other)
+                && LineOfSight.nothingBetween(self.level(), self.getEyePosition(), other.getEyePosition(), self, other);
     }
 
     /**

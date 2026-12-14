@@ -619,14 +619,14 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
                 ? body.getEyePosition()
                 : new Vec3(viewPoint.x(), viewPoint.y(), viewPoint.z());
         Vec3 middle = other.getBoundingBox().getCenter();
-        if (LineOfSight.clear(body.level(), eyes, middle)) {
+        if (LineOfSight.clear(body.level(), eyes, middle, body, other, null)) {
             return true;
         }
         if (!(other instanceof LivingEntity) || eyes.distanceToSqr(middle) > FAR_SIGHT * FAR_SIGHT) {
             return false;
         }
         Vec3 head = new Vec3(middle.x, other.getBoundingBox().maxY, middle.z);
-        return LineOfSight.clear(body.level(), eyes, head);
+        return LineOfSight.clear(body.level(), eyes, head, body, other, null);
     }
 
     /** Unreal's {@code FARSIGHTTHRESHOLD}, 8000 cm. */

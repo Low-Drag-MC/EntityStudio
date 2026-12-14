@@ -442,11 +442,11 @@ public final class SightSense extends AISense {
                 return SightTarget.Result.notVisible(0);
             }
         }
-        if (LineOfSight.clear(target.level(), context.observerLocation(), middle)) {
+        if (LineOfSight.clear(target.level(), context.observerLocation(), middle, context.observer(), target, null)) {
             return new SightTarget.Result(true, middle, 1f, 1);
         }
         Vec3 eyes = target.getEyePosition();
-        if (LineOfSight.clear(target.level(), context.observerLocation(), eyes)) {
+        if (LineOfSight.clear(target.level(), context.observerLocation(), eyes, context.observer(), target, null)) {
             return new SightTarget.Result(true, eyes, 1f, 2);
         }
         return SightTarget.Result.notVisible(2);

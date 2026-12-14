@@ -238,7 +238,7 @@ public final class PhysicsBodyHitGameTest {
             assertTrue(
                     helper,
                     "but not itself, looked at through its middle",
-                    LineOfSight.clear(helper.getLevel(), eye, middle, looked));
+                    LineOfSight.clear(helper.getLevel(), eye, middle, null, null, looked));
             List<HitResult> aim = Collision.trace(helper.getLevel(), eye, there)
                     .byChannel(CollisionChannels.VANILLA_AIM_ID)
                     .world(false)

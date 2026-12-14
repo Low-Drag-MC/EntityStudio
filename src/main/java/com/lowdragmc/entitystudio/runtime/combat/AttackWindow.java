@@ -14,7 +14,6 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -946,21 +945,17 @@ public final class AttackWindow {
             return true;
         }
         Vec3 from = sightFrom != null ? sightFrom : attacker.getEyePosition();
-        // a crate struck does not hide itself: a blade starting inside one reports its middle
+        // what was struck does not hide itself: a blade starting inside a crate reports its middle
         PhysicsBody struck = result.physicsBody();
-        if (clear(attacker.level(), from, result.impactPoint(), struck)) {
+        Entity body = result.entity();
+        if (LineOfSight.clear(attacker.level(), from, result.impactPoint(), attacker, body, struck)) {
             return true;
         }
-        Vec3 centre = result.entity() != null
-                ? result.entity().getBoundingBox().getCenter()
+        Vec3 centre = body != null
+                ? body.getBoundingBox().getCenter()
                 : result.volume() != null
                         ? result.volume().worldPositionAbsolute()
                         : struck != null ? struck.position() : null;
-        return centre != null && clear(attacker.level(), from, centre, struck);
-    }
-
-    /** Whether nothing stands between two points — the one rule perception's sight uses too ({@link LineOfSight}). */
-    private static boolean clear(Level level, Vec3 from, Vec3 to, @Nullable PhysicsBody struck) {
-        return LineOfSight.clear(level, from, to, struck);
+        return centre != null && LineOfSight.clear(attacker.level(), from, centre, attacker, body, struck);
     }
 }
