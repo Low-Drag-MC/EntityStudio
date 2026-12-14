@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
-import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.mc.LevelThreads;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
@@ -19,9 +19,9 @@ import org.jetbrains.annotations.Nullable;
  * {@code LivingEntity.hasLineOfSight}, {@code ClipContext.Block.COLLIDER} without fluids, so glass and leaves hide and
  * water does not. Blocks not loaded are air ({@link LoadedBlocks}). Nor anything that blocks {@code es:visibility} on
  * its table: a collider (a scene's wall; a body's own capsule ignores it) or a rigid body of the level's physics (a
- * crate, doc 56 §19.4 #4). What looks and what is looked at hide nothing — their own colliders, a body that is part of
- * them or lets them through — as Unreal's sight trace leaves out the listener and takes a hit on the target for seeing
- * it ({@code UAISense_Sight}, {@code IsTraceConsideredVisible}).
+ * crate, doc 56 §19.4 #4). What looks and what is looked at hide nothing — their own colliders, a crate that is part of
+ * them — as Unreal's sight trace leaves out the listener and takes a hit on the target for seeing it
+ * ({@code UAISense_Sight}, {@code IsTraceConsideredVisible}).
  *
  * <p>One rule for the attack windows' "the attacker could see what it struck" (doc 32 §7), for perception's sight
  * (doc 50 §6) and for vanilla's own ({@code LivingEntityMixin}: a zombie choosing a target, a skeleton aiming), so a
@@ -115,7 +115,7 @@ public final class LineOfSight {
         if (volume.responses().get(CollisionChannels.VISIBILITY_ID) != ChannelResponse.BLOCK) {
             return false;
         }
-        // one with no entity is an editor's preview or a client's own ghost: in nobody's way
+        // one with no entity is a preview, a targeting reticle or a client's own ghost: in nobody's way
         Entity host = volume.host();
         return host != null && host != looker && host != looked && host.isAlive() && Body.enabled(host);
     }
@@ -139,8 +139,13 @@ public final class LineOfSight {
         return known;
     }
 
+    /**
+     * The crate's own entity only ({@code LevelBodies.setIgnoredEntity}): one that just lets a body through — a car's
+     * body a rider climbed into — still hides it, as Unreal's sight takes a hit for seeing only on an actor the target
+     * owns, never on what it may move through (doc 83 §10).
+     */
     private static boolean partOf(PhysicsBody crate, @Nullable Entity entity) {
-        return entity != null && LevelBodies.ignores(crate.body(), entity);
+        return entity != null && crate.body().ignoredTag() == EntityShapes.tagOf(entity);
     }
 
     private static boolean cratesHide() {

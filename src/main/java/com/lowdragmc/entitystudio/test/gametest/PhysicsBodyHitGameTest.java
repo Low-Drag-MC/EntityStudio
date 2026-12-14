@@ -234,11 +234,29 @@ public final class PhysicsBodyHitGameTest {
         Body crate = crate(helper, middle, BodyType.DYNAMIC);
         try {
             assertTrue(helper, "a crate between hides it", !LineOfSight.clear(helper.getLevel(), eye, there));
+            assertTrue(helper, "from Minecraft's line of sight too", !looker.hasLineOfSight(behind));
             PhysicsBody looked = PhysicsBody.of(crate, helper.getLevel());
             assertTrue(
                     helper,
                     "but not itself, looked at through its middle",
                     LineOfSight.clear(helper.getLevel(), eye, middle, null, null, looked));
+            LevelBodies.ignoreEntity(crate, behind, true);
+            assertTrue(
+                    helper,
+                    "one that only lets the pig through, a car's body to a rider, still hides it",
+                    !LineOfSight.clear(helper.getLevel(), eye, there, looker, behind, null));
+            LevelBodies.setIgnoredEntity(crate, behind);
+            assertTrue(
+                    helper,
+                    "one that is part of the pig does not",
+                    LineOfSight.clear(helper.getLevel(), eye, there, looker, behind, null)
+                            && looker.hasLineOfSight(behind));
+            LevelBodies.setIgnoredEntity(crate, looker);
+            assertTrue(
+                    helper,
+                    "nor one that is part of the looker",
+                    LineOfSight.clear(helper.getLevel(), eye, there, looker, behind, null));
+            LevelBodies.setIgnoredEntity(crate, null);
             List<HitResult> aim = Collision.trace(helper.getLevel(), eye, there)
                     .byChannel(CollisionChannels.VANILLA_AIM_ID)
                     .world(false)

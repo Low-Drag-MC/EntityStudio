@@ -931,8 +931,9 @@ public final class AttackWindow {
     }
 
     /**
-     * Whether the attacker could see what it struck ({@link AttackRules#lineOfSight}): a block between the eyes — or a
-     * sweep's own start — and the point struck makes it no hit, unless the body struck is in plain view anyway.
+     * Whether the attacker could see what it struck ({@link AttackRules#lineOfSight}): a block or anything else that
+     * hides from sight ({@link LineOfSight}) between the eyes — or a sweep's own start — and the point struck makes it
+     * no hit, unless the body struck is in plain view anyway.
      * Minecraft's melee has the same rule, and without it a blade reaching past its centre line cuts through walls.
      *
      * <p>The body's centre as well as the point, because the point is not always somewhere an eye could be: a blade

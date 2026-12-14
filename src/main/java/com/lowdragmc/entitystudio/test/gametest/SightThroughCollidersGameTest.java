@@ -10,11 +10,15 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightSense;
 import com.lowdragmc.entitystudio.runtime.ai.perception.senses.SightTarget;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -70,15 +74,8 @@ public final class SightThroughCollidersGameTest {
         Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 4));
         Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(7, 2, 4));
         assertTrue(helper, "seen with nothing between", zombie.hasLineOfSight(pig) && esSees(zombie, pig));
-        ColliderComponent[] wall = new ColliderComponent[1];
-        StudioEntity body = StudioEntities.spawn(
-                level,
-                WALL,
-                helper.absoluteVec(new Vec3(4.0, 2.0, 4.5)),
-                new Quaternionf(),
-                StudioEntities.Options.DEFAULT,
-                tree -> wall[0] = tree.root().getComponentInChildren(ColliderComponent.class));
-        assertTrue(helper, "the wall is in", body != null && wall[0] != null);
+        ColliderComponent wall = wall(helper, new Vec3(4.0, 2.0, 4.5));
+        Entity body = wall.host();
         Vec3 inside = helper.absoluteVec(new Vec3(4.0, 3.5, 4.5));
         helper.startSequence()
                 .thenWaitUntil(
@@ -99,7 +96,7 @@ public final class SightThroughCollidersGameTest {
                             helper,
                             "but by the wall itself",
                             LineOfSight.clear(level, inside, pig.getEyePosition(), body, pig, null));
-                    wall[0].setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
+                    wall.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
                 })
                 .thenWaitUntil(() -> assertTrue(
                         helper,
@@ -107,6 +104,59 @@ public final class SightThroughCollidersGameTest {
                         zombie.hasLineOfSight(pig) && esSees(zombie, pig)))
                 .thenExecute(body::discard)
                 .thenSucceed();
+    }
+
+    /**
+     * The same wall standing by itself, with no body under it — what a targeting reticle or a client's ghost is: in the
+     * world, met by a ray on sight's channel, and still in nobody's way.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aWallWithNoBodyHidesNothing(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        ServerLevel level = helper.getLevel();
+        Zombie zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 4));
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(7, 2, 4));
+        PrefabInstance standing =
+                LocalPrefabs.spawn(level, WALL, helper.absoluteVec(new Vec3(4.0, 2.0, 4.5)), new Quaternionf(), null);
+        assertTrue(helper, "the wall is in", standing != null);
+        ColliderComponent wall = standing.root().getComponentInChildren(ColliderComponent.class);
+        helper.startSequence()
+                .thenWaitUntil(() -> {
+                    HitResult met = Collision.trace(level, zombie.getEyePosition(), pig.getEyePosition())
+                            .byChannel(CollisionChannels.VISIBILITY_ID)
+                            .world(false)
+                            .bodies(false)
+                            .single();
+                    assertTrue(helper, "a ray on sight's channel meets it", met != null && met.volume() == wall);
+                })
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(helper, "a zombie sees past it", zombie.hasLineOfSight(pig));
+                        assertTrue(helper, "and so does ES's sight", esSees(zombie, pig));
+                    } finally {
+                        LocalPrefabs.destroy(standing);
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /** {@link #WALL} on a body of its own, its middle at {@code at}; its collider. */
+    static ColliderComponent wall(GameTestHelper helper, Vec3 at) {
+        ColliderComponent[] wall = new ColliderComponent[1];
+        StudioEntity body = StudioEntities.spawn(
+                helper.getLevel(),
+                WALL,
+                helper.absoluteVec(at),
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT,
+                tree -> wall[0] = tree.root().getComponentInChildren(ColliderComponent.class));
+        assertTrue(helper, "the wall is in", body != null && wall[0] != null);
+        return wall[0];
     }
 
     private static boolean esSees(LivingEntity looker, Entity looked) {

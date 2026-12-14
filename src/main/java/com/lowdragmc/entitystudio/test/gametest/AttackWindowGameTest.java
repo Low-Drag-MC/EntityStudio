@@ -927,6 +927,45 @@ public final class AttackWindowGameTest {
         helper.succeed();
     }
 
+    /**
+     * Nor through a wall of colliders that hides from sight (doc 83 §10). The wall lets blades through, so the sight is
+     * all that can stop this one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBladeDoesNotCutThroughAWallOfColliders(GameTestHelper helper) {
+        swingThroughColliders(helper, ChannelResponse.BLOCK, 0);
+    }
+
+    /** And the same wall letting sight through as well is no wall: the chest is cut. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aWallOfCollidersThatLetsSightThroughIsNoWall(GameTestHelper helper) {
+        swingThroughColliders(helper, ChannelResponse.IGNORE, 1);
+    }
+
+    private static void swingThroughColliders(GameTestHelper helper, ChannelResponse sight, int hits) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        ColliderComponent wall = SightThroughCollidersGameTest.wall(helper, new Vec3(4.5, 2.0, 4.5));
+        wall.setResponse(CollisionChannels.ATTACK_ID, ChannelResponse.IGNORE);
+        wall.setResponse(CollisionChannels.VISIBILITY_ID, sight);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the wall is in the world", wall.isInWorld()))
+                .thenExecute(() -> {
+                    try {
+                        Swing swing = swing(helper, throughAWall(helper, false, notify -> {}), 20);
+                        assertEq(helper, "hits past the wall: " + parts(swing), hits, swing.hits.size());
+                    } finally {
+                        wall.host().discard();
+                    }
+                })
+                .thenSucceed();
+    }
+
     /** A shape on a bone the pose does not have hits nothing — it does not quietly become the body. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
