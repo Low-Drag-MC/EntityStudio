@@ -605,7 +605,7 @@ public final class GltfImporter implements ModelImporter {
                 }
                 return result;
             }
-            AccessorFloatData data = (AccessorFloatData) accessor.getAccessorData();
+            AccessorFloatData data = (AccessorFloatData) dataOf(accessor);
             float[] floats = new float[16];
             for (int i = 0; i < jointCount; i++) { // skin order, aligned with the mesh joint table
                 for (int c = 0; c < 16; c++) {
@@ -685,7 +685,7 @@ public final class GltfImporter implements ModelImporter {
 
             byte[] colors = null;
             if (attributes.containsKey("COLOR_0")) {
-                AccessorData data = attributes.get("COLOR_0").getAccessorData();
+                AccessorData data = dataOf(attributes.get("COLOR_0"));
                 if (data instanceof AccessorFloatData floatData) {
                     int comps = floatData.getNumComponentsPerElement();
                     colors = new byte[vertexCount * 4];
@@ -2075,8 +2075,18 @@ public final class GltfImporter implements ModelImporter {
             r.setFromUnnormalized(matrix);
         }
 
-        float[] readFloats(AccessorModel accessor, int expectedComps) {
+        /**
+         * An accessor's values. jglTF never makes them for a sparse accessor (Blender's shape keys with Try Sparse on):
+         * it only gives it a zeroed or base-filled buffer view that applies the substitution when first read, so the
+         * values are read from that view here.
+         */
+        static AccessorData dataOf(AccessorModel accessor) {
             AccessorData data = accessor.getAccessorData();
+            return data != null ? data : AccessorDatas.create(accessor);
+        }
+
+        float[] readFloats(AccessorModel accessor, int expectedComps) {
+            AccessorData data = dataOf(accessor);
             int elements = data.getNumElements();
             int comps = data.getNumComponentsPerElement();
             float[] out = new float[elements * expectedComps];
@@ -2094,7 +2104,7 @@ public final class GltfImporter implements ModelImporter {
         }
 
         int[] readInts(AccessorModel accessor) {
-            AccessorData data = accessor.getAccessorData();
+            AccessorData data = dataOf(accessor);
             int elements = data.getNumElements();
             int comps = data.getNumComponentsPerElement();
             int[] out = new int[elements * comps];

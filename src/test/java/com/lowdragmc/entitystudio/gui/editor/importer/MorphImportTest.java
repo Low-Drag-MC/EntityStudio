@@ -159,6 +159,84 @@ class MorphImportTest {
         assertEquals(0f, smile.positionDeltas()[1], EPS);
     }
 
+    /**
+     * One triangle and one shape, {@code Raise}, stored as a sparse accessor: vertex 2 set to {@code (0, 0, 1)}. With
+     * {@code base}, it stands on a buffer view that moves vertex 0 by {@code (1, 0, 0)}; without, on zeros — what
+     * Blender writes with Try Sparse on, and what jglTF gives no values for.
+     */
+    private Path writeSparseMorphGltf(boolean base) throws IOException {
+        // positions @0, the base deltas @36, the sparse value @72, its index @84
+        ByteBuffer buffer = ByteBuffer.allocate(88).order(ByteOrder.LITTLE_ENDIAN);
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(1).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        buffer.putFloat(1).putFloat(0).putFloat(0);
+        for (int i = 0; i < 6; i++) {
+            buffer.putFloat(0);
+        }
+        buffer.putFloat(0).putFloat(0).putFloat(1);
+        buffer.put((byte) 2);
+        String b64 = Base64.getEncoder().encodeToString(buffer.array());
+        String json =
+                """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0]}],
+                  "nodes": [{"mesh": 0}],
+                  "meshes": [{
+                    "name": "Triangle",
+                    "primitives": [{"attributes": {"POSITION": 0}, "targets": [{"POSITION": 1}]}],
+                    "extras": {"targetNames": ["Raise"]}
+                  }],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 0, 0], "max": [1, 1, 0]},
+                    {$BASE$"componentType": 5126, "count": 3, "type": "VEC3", "min": [0, 0, 0], "max": [1, 0, 1],
+                     "sparse": {"count": 1, "indices": {"bufferView": 3, "componentType": 5121},
+                                "values": {"bufferView": 2}}}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 72, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 84, "byteLength": 1}
+                  ],
+                  "buffers": [{"byteLength": 88, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """
+                        .replace("$BASE$", base ? "\"bufferView\": 1, " : "")
+                        .replace("$B64$", b64);
+        Path file = tempDir.resolve(base ? "sparse_on_base.gltf" : "sparse.gltf");
+        Files.writeString(file, json);
+        return file;
+    }
+
+    private static MorphTarget onlyShape(Path file) {
+        ImportResult result =
+                new GltfImporter().importModel(file.toFile(), new ImportSettings(1f, false, false, false, 0f));
+        assertTrue(result.success(), "issues: " + result.issues());
+        SubMesh submesh = only(result);
+        assertEquals(1, submesh.morphTargetCount());
+        MorphTarget raise = submesh.morphTarget(0);
+        assertEquals("Raise", raise.name());
+        return raise;
+    }
+
+    @Test
+    void aSparseShapeWithNoBufferViewIsZerosWithItsValuesSetIn() throws IOException {
+        MorphTarget raise = onlyShape(writeSparseMorphGltf(false));
+        assertArrayEquals(new int[] {2}, raise.vertices());
+        assertArrayEquals(new float[] {0f, 0f, 1f}, raise.positionDeltas(), EPS);
+    }
+
+    @Test
+    void aSparseShapeOnABufferViewKeepsItsBaseWithItsValuesSetIn() throws IOException {
+        MorphTarget raise = onlyShape(writeSparseMorphGltf(true));
+        assertArrayEquals(new int[] {0, 2}, raise.vertices());
+        assertArrayEquals(new float[] {1f, 0f, 0f, 0f, 0f, 1f}, raise.positionDeltas(), EPS);
+    }
+
     @Test
     void theShapesSurviveTheAssetTheImporterWrites() throws IOException {
         SubMesh submesh = only(importWith(1f, false));
