@@ -36,7 +36,8 @@ public final class BuildableSurfaceOutline {
         BlockHitResult target = event.getTarget();
         BlockPos cell = target.getBlockPos();
         Level level = event.getCamera().getEntity().level();
-        // a look landing on a cell with no outline is a surface's: vanilla's own only lands on what has one
+        // a look landing on a cell with no outline is a surface's, as vanilla's own only lands on what has one; on one
+        // with an outline, it is when the click would be
         if (!level.getBlockState(cell).getShape(level, cell).isEmpty()
                 && !BuildableSurfaces.clicked(level, cell, target.getDirection(), target.getLocation())) {
             return;

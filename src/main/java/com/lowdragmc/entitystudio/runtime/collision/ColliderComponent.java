@@ -181,7 +181,7 @@ public class ColliderComponent extends ESComponent {
      * where it blocks Vanilla Aim, and only on an entity. Off on a bare collider; the Solid preset and the collider
      * generator put it on. Not sent to the other side, as no collision setting is: a script changing it runs on both.
      *
-     * @implNote Ours, doc 83. Unreal has no blocks to meet. Not replicated for the reason in the class doc (doc 41 §12).
+     * @implNote Ours, doc 83. Unreal has no blocks to meet.
      */
     @Configurable(name = "es.collider.buildable", tips = "es.collider.buildable.tips")
     @ScriptProperty(getter = "isBuildable", setter = "setBuildable")

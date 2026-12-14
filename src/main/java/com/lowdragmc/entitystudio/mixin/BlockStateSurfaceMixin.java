@@ -47,11 +47,11 @@ public abstract class BlockStateSurfaceMixin {
     @WrapMethod(method = "isValidSpawn")
     private boolean entitystudio$noSpawnOnSurfaces(
             BlockGetter getter, BlockPos pos, EntityType<?> type, Operation<Boolean> original) {
-        Object held = BuildableSurfaces.holdSpawning(getter);
+        Object held = BuildableSurfaces.holdVanilla(getter);
         try {
             return original.call(getter, pos, type);
         } finally {
-            BuildableSurfaces.releaseSpawning(held);
+            BuildableSurfaces.releaseVanilla(held);
         }
     }
 }

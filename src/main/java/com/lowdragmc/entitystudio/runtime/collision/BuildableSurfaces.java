@@ -121,8 +121,8 @@ public final class BuildableSurfaces {
         final Long2IntOpenHashMap sections = new Long2IntOpenHashMap();
 
         int surfaces;
-        /** Inside {@code isValidSpawn}: nothing spawns on a surface (see {@link BuildableSurfaces#holdSpawning}). */
-        int spawning;
+        /** Inside a question only blocks answer ({@link BuildableSurfaces#holdVanilla}). */
+        int vanillaOnly;
 
         @Nullable
         SurfaceSupports supports;
@@ -370,14 +370,15 @@ public final class BuildableSurfaces {
     /**
      * Whether {@code face} of {@code cell}, which vanilla found holds nothing, is held by a surface — what
      * {@code BlockState.isFaceSturdy} answers on top of vanilla's. Only for a cell nothing stands in ({@code state}'s
-     * collision shape empty), on the level's own thread, and not for a spawn ({@link #holdSpawning}).
+     * collision shape empty), on the level's own thread, and not inside a question only blocks answer
+     * ({@link #holdVanilla}).
      *
      * <p>On a server, a face held is written down ({@link SurfaceSupports}); one asked again while its surface is away
      * is held as it was.
      */
     public static boolean supports(Level level, BlockPos cell, Direction face, SupportType type, BlockState state) {
         Index index = INDEXES.get(level);
-        if (index == null || index.closed || index.spawning > 0 || Thread.currentThread() != index.thread) {
+        if (index == null || index.closed || index.vanillaOnly > 0 || Thread.currentThread() != index.thread) {
             return false;
         }
         boolean near = index.surfaces > 0 && index.sections.containsKey(SectionPos.asLong(cell));
@@ -455,9 +456,11 @@ public final class BuildableSurfaces {
      * Whether a click on {@code face} of {@code cell}, at {@code at}, was a click on a surface: the crosshair's own test
      * again, a block either side of where it landed. What makes a block put against it go in front of it rather than
      * into the cell clicked ({@code BlockPlaceContext}), a spawn egg put its creature there, and a click leave alone
-     * whatever is in the cell behind the surface — a lever, a chest against the wall's inner face. Not where the block
-     * in the cell reaches the point itself, as a full block flush with the surface does: vanilla's look meets it there
-     * as soon, and the click is on it. Live only: a click is on what is there.
+     * whatever is in the cell behind the surface — a lever, a chest against the wall's inner face. Not where a block
+     * that stands in the cell reaches the point itself, as a full one flush with the surface does: vanilla's look meets
+     * it there as soon, and the click is on it. One nothing stands in — a layer of snow along the wall's foot, a vine on
+     * that face — is behind the surface however near: a block put there goes in front rather than replacing it. Live
+     * only: a click is on what is there.
      *
      * <p>Where it landed, not the cell's middle: near a surface's edge the middle may be off it, and the block would go
      * into the empty cell behind the surface.
@@ -487,10 +490,11 @@ public final class BuildableSurfaces {
     }
 
     private static boolean reaches(Level level, BlockPos cell, Direction face, Vec3 at) {
-        VoxelShape shape = level.getBlockState(cell).getShape(level, cell);
-        if (shape.isEmpty()) {
+        BlockState state = level.getBlockState(cell);
+        if (state.getCollisionShape(level, cell).isEmpty()) {
             return false;
         }
+        VoxelShape shape = state.getShape(level, cell);
         Vec3 step = new Vec3(face.getStepX() * TOUCH, face.getStepY() * TOUCH, face.getStepZ() * TOUCH);
         return shape.clip(at.add(step), at.subtract(step), cell) != null;
     }
@@ -668,15 +672,21 @@ public final class BuildableSurfaces {
         return true;
     }
 
-    // ---- spawning ----
+    // ---- questions only blocks answer ----
 
     /**
-     * Entered around {@code BlockState.isValidSpawn}, whose default is a sturdy top: no creature spawns on a surface.
-     * Vanilla's natural spawning only looks below the height map, which a model standing on the ground is above, so
-     * letting it would spawn creatures in some of a model and not the rest. The index to hand back, or null.
+     * Entered around a question no surface answers, the index to hand back, or null:
+     *
+     * <ul>
+     *   <li>{@code BlockState.isValidSpawn}, whose default is a sturdy top: no creature spawns on a surface. Vanilla's
+     *       natural spawning only looks below the height map, which a model standing on the ground is above, so letting
+     *       it would spawn creatures in some of a model and not the rest.
+     *   <li>whether a vine still hangs from the cell above, which vanilla asks as that cell's top face: a surface there
+     *       is no ceiling of the vine's ({@code VineCeilingMixin} asks the cell's underside instead).
+     * </ul>
      */
     @Nullable
-    public static Object holdSpawning(BlockGetter getter) {
+    public static Object holdVanilla(BlockGetter getter) {
         if (!anywhere() || !(getter instanceof Level level)) {
             return null;
         }
@@ -684,13 +694,13 @@ public final class BuildableSurfaces {
         if (index == null || Thread.currentThread() != index.thread) {
             return null;
         }
-        index.spawning++;
+        index.vanillaOnly++;
         return index;
     }
 
-    public static void releaseSpawning(@Nullable Object held) {
+    public static void releaseVanilla(@Nullable Object held) {
         if (held instanceof Index index) {
-            index.spawning--;
+            index.vanillaOnly--;
         }
     }
 
@@ -738,10 +748,7 @@ public final class BuildableSurfaces {
         }
     }
 
-    /**
-     * Whether an item used on a face leaves the cell clicked alone and puts what it makes in the one in front: a block,
-     * a spawn egg ({@code SpawnEggItemMixin}), an armour stand, a painting or an item frame.
-     */
+    /** Whether an item used on a face leaves the cell clicked alone and puts what it makes in the one in front. */
     private static boolean placesInFront(Item item) {
         return item instanceof BlockItem
                 || item instanceof SpawnEggItem

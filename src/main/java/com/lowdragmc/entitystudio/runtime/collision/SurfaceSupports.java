@@ -23,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
 
@@ -341,6 +342,12 @@ public final class SurfaceSupports extends SavedData {
                 // (a rail, redstone)
                 here.updateNeighbourShapes(level, pos, Block.UPDATE_ALL);
                 level.updateNeighborsAt(pos, here.getBlock());
+                // a fluid's face is written on the fluid's own cell too (stopsFlow): one walled in alone would never
+                // hear it
+                FluidState fluid = here.getFluidState();
+                if (!fluid.isEmpty()) {
+                    level.scheduleTick(pos, fluid.getType(), fluid.getType().getTickDelay(level));
+                }
             }
         }
     }

@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -30,6 +31,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -97,11 +99,19 @@ public final class BuildableSurfaceGameTest {
     /** The slab two blocks high: y 3 to 5. */
     private static final ResourceLocation THICK = ResourceLocation.fromNamespaceAndPath("estest", "buildable_thick");
 
+    /** A quarter of a block thick, its top the slab's: y 3.75 to 4. */
+    private static final ResourceLocation SHEET = ResourceLocation.fromNamespaceAndPath("estest", "buildable_sheet");
+
     static {
         Prefabs.register(SLAB, () -> surface(1.5f, 0.5f, 1.5f, true));
         Prefabs.register(POST, () -> surface(0.25f, 0.5f, 0.25f, true));
         Prefabs.register(PLAIN, () -> surface(1.5f, 0.5f, 1.5f, false));
         Prefabs.register(THICK, () -> surface(1.5f, 1.0f, 1.5f, true));
+        Prefabs.register(SHEET, () -> {
+            ESObject sheet = surface(1.5f, 0.125f, 1.5f, true);
+            sheet.getComponent(ColliderComponent.class).offset().set(0f, 0.875f, 0f);
+            return sheet;
+        });
         Prefabs.register(CRATE, () -> {
             ESObject root = new ESObject("crate");
             root.addComponent(new RigidBodyComponent());
@@ -129,17 +139,31 @@ public final class BuildableSurfaceGameTest {
      * its first tick — from {@code prefab} instead, when given, as if its prefab had been edited meanwhile.
      */
     private static Entity reload(GameTestHelper helper, Entity body, @Nullable ResourceLocation prefab) {
-        ServerLevel level = helper.getLevel();
+        return back(helper, away(helper, body), prefab);
+    }
+
+    /** {@code body} unloaded with its chunk: away, not gone. What it saved, to come {@link #back}. */
+    private static CompoundTag away(GameTestHelper helper, Entity body) {
         CompoundTag saved = new CompoundTag();
         assertTrue(helper, "the body saves", body.save(saved));
         body.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        return saved;
+    }
+
+    private static Entity back(GameTestHelper helper, CompoundTag saved, @Nullable ResourceLocation prefab) {
+        ServerLevel level = helper.getLevel();
         Entity back = EntityType.loadEntityRecursive(saved, level, loaded -> loaded);
-        assertTrue(helper, "and loads, the same", back != null && back.getUUID().equals(body.getUUID()));
+        assertTrue(helper, "and loads, the same", back != null && back.getUUID().equals(saved.getUUID("UUID")));
         level.addFreshEntity(back);
         if (prefab != null && back instanceof StudioEntity studio) {
             studio.setPrefabRef(prefab);
         }
         return back;
+    }
+
+    /** A mock player off the server's list again: discarded alone, it stays there, collecting every packet sent. */
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
     private record Placed(StudioEntity body, ColliderComponent collider) {}
@@ -181,7 +205,7 @@ public final class BuildableSurfaceGameTest {
         player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(item));
         BlockHitResult hit = new BlockHitResult(helper.absoluteVec(where), face, helper.absolutePos(cell), false);
         player.getItemInHand(InteractionHand.MAIN_HAND).useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
-        player.discard();
+        leave(helper, player);
     }
 
     /** A torch put on the slab's top by a click, as a player puts one. */
@@ -436,7 +460,7 @@ public final class BuildableSurfaceGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
                 .thenExecute(() -> {
-                    // no neighbour told: the lever, the chest and the stone stand where the slab is
+                    // not told to its neighbours: nothing holds the lever or the wheat there
                     level.setBlock(
                             inside,
                             Blocks.LEVER.defaultBlockState().setValue(LeverBlock.FACE, AttachFace.FLOOR),
@@ -451,6 +475,13 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "an empty hand does not pull the lever",
                             !at(helper, INSIDE).getValue(LeverBlock.POWERED));
+                    ItemStack stand = new ItemStack(Items.ARMOR_STAND);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stand);
+                    player.gameMode.useItemOn(player, level, stand, InteractionHand.MAIN_HAND, hit);
+                    AABB onIt = new AABB(helper.absolutePos(ON_TOP));
+                    List<ArmorStand> stands = level.getEntitiesOfClass(ArmorStand.class, onIt);
+                    assertTrue(helper, "an armour stand still goes on the top", stands.size() == 1);
+                    stands.forEach(Entity::discard);
                     ItemStack stone = new ItemStack(Items.STONE);
                     player.setItemInHand(InteractionHand.MAIN_HAND, stone);
                     player.gameMode.useItemOn(player, level, stone, InteractionHand.MAIN_HAND, hit);
@@ -460,10 +491,10 @@ public final class BuildableSurfaceGameTest {
                             at(helper, ON_TOP).is(Blocks.STONE));
                     assertTrue(
                             helper,
-                            "and does not pull it either",
+                            "and neither pulls it",
                             at(helper, INSIDE).is(Blocks.LEVER)
                                     && !at(helper, INSIDE).getValue(LeverBlock.POWERED));
-                    player.discard();
+                    leave(helper, player);
                     level.setBlock(inside, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
                     assertTrue(
                             helper,
@@ -483,15 +514,28 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "bone meal on the top does not grow the wheat under it",
                             at(helper, INSIDE).getValue(CropBlock.AGE) == 0 && boneMeal.getCount() == 4);
-                    farmer.discard();
+                    leave(helper, farmer);
                     level.setBlock(inside, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    // a layer of snow along the east face's foot, on ground of its own to outlast the stone's update,
+                    // its outline at the click: still behind the face
+                    BlockPos foot = new BlockPos(4, 3, 3);
+                    level.setBlock(
+                            helper.absolutePos(foot.below()), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    level.setBlock(helper.absolutePos(foot), Blocks.SNOW.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    click(helper, Items.STONE, foot, Direction.EAST, new Vec3(5.0, 3.05, 3.5));
+                    assertTrue(
+                            helper,
+                            "stone against the foot of the face goes in front: " + at(helper, EAST_OF),
+                            at(helper, EAST_OF).is(Blocks.STONE)
+                                    && at(helper, foot).is(Blocks.SNOW));
                 })
                 .thenSucceed();
     }
 
     /**
      * Water on the top, walled in round it, spreads over the top and not into the slab, and between two sources becomes
-     * one as on a block. Ticked off, it is held through the grace, though made to spread again, then pours in.
+     * one as on a block. Its entity away — unloaded with its chunk — the water is kept out past the grace, made to
+     * spread again; back from an edited prefab, no longer buildable, the water pours in.
      */
     @GameTest(template = "empty", batch = BATCH + "_water", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -501,6 +545,8 @@ public final class BuildableSurfaceGameTest {
         }
         Placed slab = place(helper, SLAB, SLAB_AT);
         ServerLevel level = helper.getLevel();
+        CompoundTag[] saved = new CompoundTag[1];
+        Entity[] back = new Entity[1];
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
                 .thenExecute(() -> {
@@ -529,23 +575,30 @@ public final class BuildableSurfaceGameTest {
                                 "and not into the slab at " + cell.toShortString(),
                                 at(helper, cell).getFluidState().isEmpty());
                     }
-                    slab.collider().setBuildable(false);
+                    SurfaceSupports supports = BuildableSurfaces.supportsOf(level);
+                    assertTrue(helper, "what keeps it out written down", supports != null && supports.size() > 0);
+                    saved[0] = away(helper, slab.body());
+                })
+                .thenExecuteAfter(1, () -> {
+                    assertTrue(helper, "away: no surface now", !BuildableSurfaces.isSurface(slab.collider()));
                     // settled water does not tick: one made to, so the record is what keeps it out
                     BlockPos source = helper.absolutePos(ON_TOP);
                     level.scheduleTick(source, level.getFluidState(source).getType(), 1);
                 })
-                .thenExecuteAfter(
-                        (int) SurfaceSupports.GRACE / 2,
-                        () -> assertTrue(
-                                helper,
-                                "held through the grace",
-                                at(helper, INSIDE).getFluidState().isEmpty()))
+                .thenExecuteAfter((int) SurfaceSupports.GRACE + 10, () -> {
+                    assertTrue(
+                            helper,
+                            "held while it is away, past the grace",
+                            at(helper, INSIDE).getFluidState().isEmpty());
+                    back[0] = back(helper, saved[0], PLAIN);
+                })
                 .thenWaitUntil(() -> assertTrue(
                         helper,
-                        "then it pours in",
+                        "back no longer buildable, it pours in",
                         !at(helper, INSIDE).getFluidState().isEmpty()))
                 .thenExecute(() -> {
                     drain(helper);
+                    back[0].discard();
                 })
                 .thenSucceed();
     }
@@ -553,15 +606,18 @@ public final class BuildableSurfaceGameTest {
     /**
      * Water inside the slab — it stood in water, or was poured in while it was off — stays in: out through its bottom
      * and sides is across a surface as in. Not out and back each time the cell outside dries, as it would were only the
-     * outside's side of each face asked.
+     * outside's side of each face asked. One cell of it walled in by stone, nothing beside it to set it going, pours out
+     * once the slab is gone.
      */
-    @GameTest(template = "empty", batch = BATCH + "_water_in", timeoutTicks = 100)
+    @GameTest(template = "empty", batch = BATCH + "_water_in", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void waterInsideASurfaceStaysIn(GameTestHelper helper) {
         if (!ready(helper)) {
             return;
         }
         Placed slab = place(helper, SLAB, SLAB_AT);
+        BlockPos from = new BlockPos(2, 3, 2);
+        BlockPos to = new BlockPos(4, 3, 4);
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
                 .thenExecute(() -> helper.setBlock(INSIDE, Blocks.WATER))
@@ -582,6 +638,29 @@ public final class BuildableSurfaceGameTest {
                                 inside || at(helper, cell).getFluidState().isEmpty());
                     }
                     drain(helper);
+                    for (BlockPos cell : BlockPos.betweenClosed(from, to)) {
+                        if (!cell.equals(INSIDE)) {
+                            helper.setBlock(cell, Blocks.STONE);
+                        }
+                    }
+                    helper.setBlock(INSIDE, Blocks.WATER);
+                })
+                .thenExecuteAfter(15, () -> {
+                    assertTrue(
+                            helper,
+                            "walled in, it stays",
+                            at(helper, UNDER).getFluidState().isEmpty());
+                    slab.body().discard();
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the slab gone, it pours out",
+                        !at(helper, UNDER).getFluidState().isEmpty()))
+                .thenExecute(() -> {
+                    drain(helper);
+                    for (BlockPos cell : BlockPos.betweenClosed(from, to)) {
+                        helper.setBlock(cell, Blocks.AIR);
+                    }
                 })
                 .thenSucceed();
     }
@@ -600,21 +679,29 @@ public final class BuildableSurfaceGameTest {
 
     /**
      * A vine under a surface two blocks thick hangs from its underside, which vanilla asks as the top face of the cell
-     * above the vine — the slab's inside here, no face of it.
+     * above the vine — the slab's inside here, no face of it. Under a sheet whose top is that face, and whose underside
+     * is short of the vine, it does not: it would float.
      */
     @GameTest(template = "empty", batch = BATCH + "_vine", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
-    public static void aVineHangsUnderAThickSurface(GameTestHelper helper) {
+    public static void aVineHangsFromTheUndersideOfASurface(GameTestHelper helper) {
         if (!ready(helper)) {
             return;
         }
-        Placed thick = place(helper, THICK, SLAB_AT);
+        BlockState hanging = Blocks.VINE.defaultBlockState().setValue(VineBlock.UP, true);
+        // the sheet first: the thick one's underside, once held, stays held through the grace
+        Placed sheet = place(helper, SHEET, SLAB_AT);
+        Placed[] thick = new Placed[1];
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(thick.collider())))
-                .thenExecute(() -> assertTrue(
-                        helper,
-                        "a vine under it",
-                        survives(helper, Blocks.VINE.defaultBlockState().setValue(VineBlock.UP, true), UNDER)))
+                .thenWaitUntil(() -> assertTrue(helper, "a sheet", BuildableSurfaces.isSurface(sheet.collider())))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper, "no vine a quarter of a block under the sheet", !survives(helper, hanging, UNDER));
+                    sheet.body().discard();
+                    thick[0] = place(helper, THICK, SLAB_AT);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(thick[0].collider())))
+                .thenExecute(() -> assertTrue(helper, "a vine under it", survives(helper, hanging, UNDER)))
                 .thenSucceed();
     }
 

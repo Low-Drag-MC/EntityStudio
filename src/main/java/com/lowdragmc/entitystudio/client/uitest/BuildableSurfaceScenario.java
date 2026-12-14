@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.mixin.client.MouseHandlerAccessor;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
@@ -46,6 +47,7 @@ import org.joml.Quaternionf;
  * <ul>
  *   <li>the crosshair on its top is a block face, of the cell under the top; the use key then puts a torch on it;
  *   <li>with a lever hidden in that cell, the attack, pick and use keys on the top leave the lever alone;
+ *   <li>breaking a stone, the attack key held on over the top stops breaking it, as over the sky;
  *   <li>on its front, the use key puts stone in front of it, and a torch beside the stone on the wall;
  *   <li>the slab taken away, both torches drop within the grace and the stone stays;
  *   <li>a slab that is not buildable in its place is met as an entity, as before, and the use key puts nothing there.
@@ -93,6 +95,7 @@ public class BuildableSurfaceScenario implements UIScenario {
             sc.level().getEntitiesOfClass(ItemEntity.class, fell).forEach(Entity::discard);
         });
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("let the attack key and the mouse go", BuildableSurfaceScenario::letGo);
         s.teardown("and the prefabs", ctx -> {
             EsFixtures.deletePrefab(ctx, ctx.get(BUILDABLE));
             EsFixtures.deletePrefab(ctx, ctx.get(PLAIN));
@@ -165,6 +168,39 @@ public class BuildableSurfaceScenario implements UIScenario {
                             sc.<BlockPos>get(SITE).offset(-1, 0, -4),
                             Blocks.AIR.defaultBlockState(),
                             Block.UPDATE_CLIENTS));
+        });
+
+        s.group("breaking a stone, the attack key held on over the top", g -> {
+            g.setGameMode(GameType.SURVIVAL);
+            g.server("a stone by the player, and look at it", sc -> {
+                BlockPos stone = sc.<BlockPos>get(SITE).offset(1, 1, -1);
+                sc.level().setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
+                look(sc, Vec3.atCenterOf(stone).add(0, 0.5, 0));
+            });
+            g.timeoutMs(10_000).waitUntil("the crosshair is the stone", ctx -> {
+                BlockPos stone = ctx.<BlockPos>get(SITE).offset(1, 1, -1);
+                return ctx.mc().level.getBlockState(stone).is(Blocks.STONE) && aimedAt(ctx, stone, Direction.UP);
+            });
+            // the game reads a held attack key only with the mouse grabbed, which the harness never does
+            g.step("grab the mouse, as in play, and hold the attack key", ctx -> {
+                ((MouseHandlerAccessor) ctx.mc().mouseHandler).entitystudio$setMouseGrabbed(true);
+                KeyMapping.set(ctx.mc().options.keyAttack.getKey(), true);
+            });
+            g.ticks(3);
+            g.check("the held key breaks it", ctx -> ctx.mc().gameMode.isDestroying());
+            g.server("look at the top past it", sc -> look(sc, top(sc.get(SITE)).add(-1, 0, 0)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the crosshair is the top",
+                            ctx -> aimedAt(ctx, ctx.<BlockPos>get(SITE).offset(-1, 0, -4), Direction.UP));
+            g.ticks(2);
+            g.check(
+                    "held on over the top, it no longer breaks the stone",
+                    ctx -> !ctx.mc().gameMode.isDestroying());
+            g.step("let the key and the mouse go", BuildableSurfaceScenario::letGo);
+            g.server("take the stone out", sc -> sc.level()
+                    .setBlockAndUpdate(sc.<BlockPos>get(SITE).offset(1, 1, -1), Blocks.AIR.defaultBlockState()));
+            g.setGameMode(GameType.CREATIVE);
         });
 
         s.group("on its front", g -> {
@@ -301,6 +337,11 @@ public class BuildableSurfaceScenario implements UIScenario {
      */
     private static void use(ScenarioBuilder s) {
         press(s, "use", ctx -> ctx.mc().options.keyUse);
+    }
+
+    private static void letGo(TestContext ctx) {
+        KeyMapping.set(ctx.mc().options.keyAttack.getKey(), false);
+        ((MouseHandlerAccessor) ctx.mc().mouseHandler).entitystudio$setMouseGrabbed(false);
     }
 
     private static void press(ScenarioBuilder s, String what, Function<TestContext, KeyMapping> key) {

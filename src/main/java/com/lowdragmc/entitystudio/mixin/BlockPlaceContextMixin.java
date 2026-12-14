@@ -10,8 +10,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A block put against a buildable collider goes in front of it (doc 83). The cell clicked is the empty one behind the
- * surface, and vanilla puts a block into a clicked cell it may replace — air is one — instead of beside it.
+ * A block put against a buildable collider goes in front of it (doc 83). The cell clicked is the one behind the
+ * surface, and vanilla puts a block into a clicked cell it may replace — air, grass, a layer of snow, a slab of its own
+ * kind — instead of beside it.
  *
  * <p>Only the context a click makes ({@code BlockItem.useOn}); {@code BlockPlaceContext.at}, which scaffolding and
  * others make for a cell they mean to fill, is left alone.

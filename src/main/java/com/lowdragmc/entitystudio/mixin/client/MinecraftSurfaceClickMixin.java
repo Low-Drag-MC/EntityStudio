@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -33,14 +34,36 @@ public abstract class MinecraftSurfaceClickMixin {
     @Nullable
     public ClientLevel level;
 
+    @Shadow
+    @Nullable
+    public MultiPlayerGameMode gameMode;
+
     @WrapOperation(
-            method = {"startAttack", "continueAttack", "pickBlock"},
+            method = {"startAttack", "pickBlock"},
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;isAir()Z"))
     private boolean entitystudio$behindASurface(BlockState state, Operation<Boolean> original) {
-        return original.call(state)
-                || BuildableSurfaces.anywhere()
-                        && level != null
-                        && hitResult instanceof BlockHitResult hit
-                        && BuildableSurfaces.clicked(level, hit.getBlockPos(), hit.getDirection(), hit.getLocation());
+        return original.call(state) || onASurface();
+    }
+
+    /**
+     * The button held from a block onto a surface stops breaking the block, as vanilla stops when the crosshair leaves
+     * it for the sky; it would otherwise go on cracking on the server and pick up where it was when looked back at.
+     */
+    @WrapOperation(
+            method = "continueAttack",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/block/state/BlockState;isAir()Z"))
+    private boolean entitystudio$heldOntoASurface(BlockState state, Operation<Boolean> original) {
+        boolean surface = onASurface();
+        if (surface && gameMode != null && gameMode.isDestroying()) {
+            gameMode.stopDestroyBlock();
+        }
+        return original.call(state) || surface;
+    }
+
+    private boolean onASurface() {
+        return BuildableSurfaces.anywhere()
+                && level != null
+                && hitResult instanceof BlockHitResult hit
+                && BuildableSurfaces.clicked(level, hit.getBlockPos(), hit.getDirection(), hit.getLocation());
     }
 }

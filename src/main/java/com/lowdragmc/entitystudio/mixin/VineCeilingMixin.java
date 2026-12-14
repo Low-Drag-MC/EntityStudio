@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
-import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -14,13 +14,14 @@ import org.spongepowered.asm.mixin.injection.At;
 
 /**
  * A vine hanging from a buildable collider's underside (doc 83). Whether it still hangs there asks the top face of the
- * block above rather than its underside — the same for a full block, not for a surface, whose underside is the face
- * that holds it ({@code MultifaceAttachMixin} answers the face asked) — so the underside is asked here.
+ * block above rather than its underside — the same for a full block, not for a surface: one on that cell's top is
+ * none of the vine's, and its underside is the face that holds it. So the blocks alone answer vanilla's question, and
+ * the underside is asked after.
  */
 @Mixin(VineBlock.class)
 public abstract class VineCeilingMixin {
 
-    @ModifyExpressionValue(
+    @WrapOperation(
             method = "getUpdatedState",
             at =
                     @At(
@@ -29,11 +30,17 @@ public abstract class VineCeilingMixin {
                                     "Lnet/minecraft/world/level/block/VineBlock;isAcceptableNeighbour(Lnet/minecraft/world/level/BlockGetter;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/Direction;)Z",
                             ordinal = 0))
     private boolean entitystudio$underASurface(
-            boolean hangs, @Local(argsOnly = true) BlockGetter getter, @Local(argsOnly = true) BlockPos pos) {
-        if (hangs || !BuildableSurfaces.anywhere() || !(getter instanceof Level level)) {
-            return hangs;
+            BlockGetter getter, BlockPos above, Direction attached, Operation<Boolean> original) {
+        Object held = BuildableSurfaces.holdVanilla(getter);
+        boolean hangs;
+        try {
+            hangs = original.call(getter, above, attached);
+        } finally {
+            BuildableSurfaces.releaseVanilla(held);
         }
-        BlockPos above = pos.above();
-        return BuildableSurfaces.supports(level, above, Direction.DOWN, SupportType.FULL, level.getBlockState(above));
+        return hangs
+                || held != null
+                        && BuildableSurfaces.supports(
+                                (Level) getter, above, Direction.DOWN, SupportType.FULL, getter.getBlockState(above));
     }
 }
