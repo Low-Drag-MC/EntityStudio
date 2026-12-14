@@ -236,7 +236,14 @@ public final class AresWitherQueenInput {
         context.bind(new InputBinding(KeySpec.raw(BLOCK_KEY), new InputMappingDef(block)));
 
         // both mouse buttons are hers: every vanilla click is taken. Third person only, so F5 gives the world back
-        context.suppressing(VanillaInteraction.values());
+        context.suppressing(
+                VanillaInteraction.BREAK_BLOCK,
+                VanillaInteraction.ATTACK_ENTITY,
+                VanillaInteraction.SWING_AT_NOTHING,
+                VanillaInteraction.USE_BLOCK,
+                VanillaInteraction.INTERACT_ENTITY,
+                VanillaInteraction.USE_ITEM,
+                VanillaInteraction.PICK_BLOCK);
         return context;
     }
 

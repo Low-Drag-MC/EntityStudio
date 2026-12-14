@@ -205,11 +205,19 @@ public final class GameViewInput {
         return true;
     }
 
-    /** What the wheel does with no screen up ({@code MouseHandler.onScroll}): the hotbar, or a spectator's speed. */
+    /**
+     * What the wheel does with no screen up ({@code MouseHandler.onScroll}): the hotbar, or a spectator's speed. Posts
+     * the game's scroll event first, as it would, so whoever cancels it there (a context keeping the hotbar still)
+     * does here too.
+     */
     public static boolean scroll(double delta) {
-        var player = Minecraft.getInstance().player;
+        Minecraft minecraft = Minecraft.getInstance();
+        var player = minecraft.player;
         if (!captured() || player == null || delta == 0) {
             return captured();
+        }
+        if (ClientHooks.onMouseScroll(minecraft.mouseHandler, 0, delta)) {
+            return true;
         }
         if (player.isSpectator()) {
             var spectatorGui = Minecraft.getInstance().gui.getSpectatorGui();

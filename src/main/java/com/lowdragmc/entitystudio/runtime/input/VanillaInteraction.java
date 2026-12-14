@@ -4,9 +4,10 @@ import net.minecraft.world.phys.HitResult;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One thing vanilla does when the player clicks, so a prefab can turn it off — otherwise the left click that swings a
- * sword also breaks the block, because vanilla's click handling runs before anything of ours. Suppressed through the
- * {@linkplain InputContextDef input context} that is live while the prefab is on.
+ * One thing vanilla does when the player clicks (or turns the wheel, {@link #SCROLL_HOTBAR}), so a prefab can turn it
+ * off — otherwise the left click that swings a sword also breaks the block, because vanilla's click handling runs
+ * before anything of ours. Suppressed through the {@linkplain InputContextDef input context} that is live while the
+ * prefab is on.
  *
  * <p>Each value is one (button, what it points at) pair, because that is what the one place a client can still stop
  * a click knows. Vanilla fires {@code InputEvent.InteractionKeyMappingTriggered} before it sends anything; every later
@@ -50,7 +51,14 @@ public enum VanillaInteraction {
     USE_ITEM("es.input.suppress.use_item"),
 
     /** Middle click: the creative "give me that block". */
-    PICK_BLOCK("es.input.suppress.pick_block");
+    PICK_BLOCK("es.input.suppress.pick_block"),
+
+    /**
+     * The wheel turning the hotbar to the next or previous slot. Not a click: stopped at
+     * {@code InputEvent.MouseScrollingEvent}, which vanilla fires before it changes the slot, so the server never
+     * hears of it. A spectator's wheel (its flying speed, its menu) is left alone.
+     */
+    SCROLL_HOTBAR("es.input.suppress.scroll_hotbar");
 
     private final String label;
 

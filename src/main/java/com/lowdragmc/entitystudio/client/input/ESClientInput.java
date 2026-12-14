@@ -29,7 +29,7 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Drives input on the client, from three hooks:
+ * Drives input on the client, from four hooks:
  *
  * <ul>
  *   <li>{@code ClientTickEvent.Pre} ({@link #onClientTick}): measure the view, reconcile the context stack, take or
@@ -38,6 +38,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@code InputEvent.InteractionKeyMappingTriggered} ({@link #onInteractionKey}): stop a vanilla interaction a
  *       live context suppresses — the only point where a click can be stopped on the client without the server
  *       performing it anyway ({@link VanillaInteraction}).
+ *   <li>{@code InputEvent.MouseScrollingEvent} ({@link #onMouseScroll}): the same for the wheel and the hotbar.
  *   <li>{@code RenderFrameEvent.Pre} ({@link #onRenderFrame}): measure the view, then
  *       {@linkplain ESInputRuntime#advance evaluate every active action}. Input is maintained at the display's rate,
  *       as Unreal's is, and that is its only rate: the author's handlers run on the frame too, and what they write is
@@ -181,6 +182,21 @@ public final class ESClientInput {
             return VanillaInteraction.forUse(type);
         }
         return event.isPickBlock() ? VanillaInteraction.PICK_BLOCK : null;
+    }
+
+    /**
+     * The wheel's gate. Vanilla posts this with no screen up, right before it changes the hotbar slot
+     * ({@code MouseHandler.onScroll}), and the slot reaches the server only afterwards, on the next tick's carried-item
+     * packet: cancelled here, neither end moves. Not for a spectator, whose wheel is its flying speed.
+     */
+    @SubscribeEvent
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null
+                && !player.isSpectator()
+                && ESInputRuntime.get().suppresses(VanillaInteraction.SCROLL_HOTBAR)) {
+            event.setCanceled(true);
+        }
     }
 
     /**

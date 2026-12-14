@@ -321,8 +321,8 @@ public final class ESInputRuntime {
     }
 
     /**
-     * Whether a live context has turned this vanilla interaction off. Read by {@code ESClientInput}'s interaction
-     * gate, the one place a click can still be stopped before anything is sent. Decided at rebuild time like
+     * Whether a live context has turned this vanilla interaction off. Read by {@code ESClientInput}'s click and wheel
+     * gates, the one place each can still be stopped before anything is sent. Decided at rebuild time like
      * {@link #consumesMouse()}: the answer only changes when a context is pushed, popped, edited, or falls in or out
      * of the current perspective.
      */

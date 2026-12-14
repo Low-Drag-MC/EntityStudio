@@ -173,6 +173,7 @@ public class SimulationScenario implements UIScenario {
     private static final String STOOD = "es.sim.stood";
     private static final String HEARD = "es.sim.heard";
     private static final String LISTENERS = "es.sim.listeners";
+    private static final String FLYING_SPEED = "es.sim.flying_speed";
     private static final String TAKEN = "es.sim.taken";
     private static final String FOV_EFFECTS = "es.sim.fov_effects";
     private static final String STARTED_AT = "es.sim.started_at";
@@ -1805,7 +1806,7 @@ public class SimulationScenario implements UIScenario {
                     ctx.mc().setWindowActive(true);
                 })
                 .step("listen to what the game hears", ctx -> {
-                    int[] heard = new int[2];
+                    int[] heard = new int[3];
                     ctx.put(HEARD, heard);
                     Consumer<InputEvent.Key> keys = event -> {
                         if (event.getKey() == GLFW.GLFW_KEY_W && event.getAction() == GLFW.GLFW_PRESS) {
@@ -1817,10 +1818,13 @@ public class SimulationScenario implements UIScenario {
                             heard[1]++;
                         }
                     };
+                    Consumer<InputEvent.MouseScrollingEvent> wheel = event -> heard[2]++;
                     NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, InputEvent.Key.class, keys);
                     NeoForge.EVENT_BUS.addListener(
                             EventPriority.NORMAL, false, InputEvent.InteractionKeyMappingTriggered.class, attacks);
-                    ctx.put(LISTENERS, List.of(keys, attacks));
+                    NeoForge.EVENT_BUS.addListener(
+                            EventPriority.NORMAL, false, InputEvent.MouseScrollingEvent.class, wheel);
+                    ctx.put(LISTENERS, List.of(keys, attacks, wheel));
                 })
                 .step("click into the picture", ctx -> press(ctx, "#" + GameView.ID + "_frame"))
                 .waitUntil(
@@ -1850,6 +1854,27 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "it attacks, past the cooldown a screen puts on every tick",
                         ctx -> ctx.<int[]>get(HEARD)[1] > 0)
+                .step("turn the wheel over the picture", ctx -> {
+                    ctx.put(FLYING_SPEED, ctx.mc().player.getAbilities().getFlyingSpeed());
+                    var bounds = ElementBounds.of(ctx.query()
+                            .select("#" + GameView.ID + "_frame")
+                            .list()
+                            .getFirst()
+                            .element());
+                    ctx.input().scroll(bounds.centerX(), bounds.centerY(), 1);
+                })
+                .check(
+                        "the game heard the wheel, as with no screen up, so a context can keep the hotbar still here",
+                        ctx -> ctx.<int[]>get(HEARD)[2] == 1)
+                .check("and the spectator's wheel did its job: faster", ctx -> {
+                    float was = ctx.get(FLYING_SPEED);
+                    float now = ctx.mc().player.getAbilities().getFlyingSpeed();
+                    ctx.log("flying speed " + was + " -> " + now);
+                    return now > was;
+                })
+                .step(
+                        "back to the speed it had",
+                        ctx -> ctx.mc().player.getAbilities().setFlyingSpeed(ctx.get(FLYING_SPEED)))
                 // Not tested: that the mouse turns the view here; no uitest input reaches the grabbed mouse.
                 .screenshot("playing in the Game view")
                 .step("press Esc, W still held", ctx -> {
