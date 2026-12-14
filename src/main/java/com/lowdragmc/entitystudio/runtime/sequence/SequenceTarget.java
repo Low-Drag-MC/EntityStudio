@@ -136,7 +136,7 @@ public final class SequenceTarget {
             ESObject named = object.isEmpty() ? null : local.root().findByPath(object);
             return named != null
                     ? frameOf(named, partialTicks)
-                    : new SequenceOrigin(local.placedPosition(), new Quaternionf(local.placedRotation()));
+                    : SequenceOrigin.ofTree(local.placedPosition(), local.placedRotation());
         }
         Entity body = entity();
         if (body == null) {
@@ -156,7 +156,7 @@ public final class SequenceTarget {
                 body.getPosition(partialTicks), IESEntity.of(body).esOrientation(partialTicks, new Quaternionf()));
     }
 
-    /** An object's front is its −Z (the model's half turn); a frame's is +Z. */
+    /** An object's front is its −Z (doc 84); a frame's is +Z. */
     private static SequenceOrigin frameOf(ESObject object, float partialTicks) {
         return new SequenceOrigin(
                 object.levelPosition(partialTicks),

@@ -109,7 +109,8 @@ public class IrisWorldUIScenario implements UIScenario {
                     WorldUIComponent ui = component(ctx);
                     ui.setFacing(WorldUIFacing.COMPONENT);
                     ui.setPixelsPerBlock(16f);
-                    ui.owner().transform().rotation(new Quaternionf().rotationX((float) (-Math.PI / 2)));
+                    // its front, -z, turned up to the sun
+                    ui.owner().transform().rotation(new Quaternionf().rotationX((float) (Math.PI / 2)));
                 });
         for (boolean material : new boolean[] {false, true}) {
             String how = material ? "drawn with a material" : "drawn the built-in way";

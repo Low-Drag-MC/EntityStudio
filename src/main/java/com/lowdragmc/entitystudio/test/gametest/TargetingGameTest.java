@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
+import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.*;
@@ -52,12 +53,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * Targeting presets (doc 41 §10.6) — Unreal's Targeting System: select, filter, sort; now or over ticks.
@@ -223,6 +226,40 @@ public class TargetingGameTest {
         assertTrue(helper, "⭐ not the one five off", !found.contains(far));
         assertTrue(helper, "⭐ nor the source", !found.contains(source));
         gone(source, near, far);
+        helper.succeed();
+    }
+
+    /**
+     * Relative Offset is measured in the source's own frame, its front −Z (doc 84): three blocks along −Z puts the area
+     * ahead of a body facing east, not behind it; and the source's Targeting Location is turned the same way.
+     */
+    @GameTest(template = "empty", batch = "c5_aoe_relative")
+    @PrefixGameTestTemplate(false)
+    public static void anAreaOffsetRelativeToItsSourceIsAheadOfIt(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig source = pig(helper, new BlockPos(4, 2, 2));
+        Entity ahead = sheep(helper, new BlockPos(7, 2, 2));
+        Entity behind = sheep(helper, new BlockPos(1, 2, 2));
+        frameThenTick(source);
+        // Minecraft's yaw: -90 faces +X
+        source.setYRot(-90f);
+        source.setYBodyRot(-90f);
+        source.yBodyRotO = -90f;
+        AoeSelection area = new AoeSelection();
+        area.shapeType = AoeSelection.Shape.SPHERE;
+        area.radius = 1.5f;
+        area.useRelativeOffset = true;
+        area.defaultSourceOffset.set(0f, 0.5f, -3f);
+        List<Entity> found = Targeting.execute(TargetingPreset.of(area), TargetingSourceContext.of(source))
+                .actors();
+        assertTrue(helper, "⭐ the one three blocks ahead is found: " + found, found.contains(ahead));
+        assertTrue(helper, "⭐ not the one behind", !found.contains(behind));
+        Vector3f front = TargetingLocation.of(source).rotation().transform(new Vector3f(0f, 0f, -1f));
+        assertTrue(
+                helper,
+                "⭐ its Targeting Location's front faces the same way: " + front,
+                front.distance(1f, 0f, 0f) < 1e-3f);
+        gone(source, ahead, behind);
         helper.succeed();
     }
 

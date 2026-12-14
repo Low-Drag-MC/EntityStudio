@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -23,8 +22,8 @@ import org.jetbrains.annotations.Nullable;
  * The client's two passes over the prefabs standing in its level by themselves ({@link LocalPrefabs}): each one's
  * frame, and drawing it where it stands. Making, ticking and taking them down is the level's, on either side.
  *
- * <p>Each is drawn the way a mounted tree is — its place and turn, then the models' half turn
- * ({@link PrefabInstance#MODEL_HALF_TURN}) — so a prefab looks the same standing here as worn by a body.
+ * <p>Each is drawn where it stands and turned as it was turned, which is its root's turn — the same matrix as
+ * {@link PrefabInstance#hostToWorld} gives its placed trees.
  */
 public final class ClientLocalPrefabs {
 
@@ -124,7 +123,6 @@ public final class ClientLocalPrefabs {
             poseStack.pushPose();
             poseStack.translate(at.x - camera.x, at.y - camera.y, at.z - camera.z);
             poseStack.mulPose(instance.placedRotation());
-            poseStack.mulPose(Axis.YP.rotationDegrees(PrefabInstance.MODEL_HALF_TURN));
             int light = LevelRenderer.getLightColor(level, BlockPos.containing(at));
             PrefabRenderWalk.render(
                     instance.root(),

@@ -112,7 +112,8 @@ public class WorldUIGizmo implements IComponentGizmo<WorldUIComponent> {
             }
         }
         return switch (component.facing()) {
-            case COMPONENT -> Shapes.box(minX, minY, minZ - PICK_DEPTH, maxX, maxY, maxZ + PICK_DEPTH);
+            // turned round to face the object's -z (WorldUIDrawer.applyFacing): canvas x and z both change sign
+            case COMPONENT -> Shapes.box(-maxX, minY, -maxZ - PICK_DEPTH, -minX, maxY, -minZ + PICK_DEPTH);
             case BILLBOARD_Y -> Shapes.box(-reachXZ, minY, -reachXZ, reachXZ, maxY, reachXZ);
             case BILLBOARD -> Shapes.box(-reach, -reach, -reach, reach, reach, reach);
         };

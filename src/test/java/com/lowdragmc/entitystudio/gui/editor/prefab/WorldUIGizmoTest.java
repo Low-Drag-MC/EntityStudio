@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIGeometry;
+import net.minecraft.world.phys.AABB;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -54,5 +55,23 @@ class WorldUIGizmoTest {
         WorldUIComponent component = billboard(new WorldUIGeometry.Plane());
         component.setFacing(WorldUIFacing.COMPONENT);
         assertEquals(4 + CROSS + 1, WorldUIGizmo.edges(component).size());
+    }
+
+    /**
+     * A {@code component} panel is turned round to face its object's {@code -z} (doc 84), so the click box is too: a
+     * canvas hanging right of its pivot is drawn on the object's left, and the box has to be there.
+     */
+    @Test
+    void aComponentPanelsPickBoxIsWhereItIsDrawn() {
+        WorldUIComponent component = billboard(new WorldUIGeometry.Plane());
+        component.setFacing(WorldUIFacing.COMPONENT);
+        component.setDrawSize(80, 40);
+        component.setPixelsPerBlock(40f);
+        component.setPivot(0f, 1f);
+        AABB box = new WorldUIGizmo().pickShape(component).bounds();
+        assertEquals(-2.0, box.minX, 1e-4);
+        assertEquals(0.0, box.maxX, 1e-4);
+        assertEquals(0.0, box.minY, 1e-4);
+        assertEquals(1.0, box.maxY, 1e-4);
     }
 }

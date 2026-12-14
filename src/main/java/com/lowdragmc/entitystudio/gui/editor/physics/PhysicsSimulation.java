@@ -837,15 +837,16 @@ public final class PhysicsSimulation {
             case SWAY -> offset.x = SWAY_REACH * (float) Math.sin(2 * Math.PI * SWAY_HERTZ * t);
             case CIRCLE -> {
                 float around = t * WALK / CIRCLE_RADIUS;
-                offset.set(CIRCLE_RADIUS * ((float) Math.cos(around) - 1), 0, CIRCLE_RADIUS * (float) Math.sin(around));
-                // facing the way it walks: +z at the start, round to the left
-                yaw = -around;
+                offset.set(
+                        CIRCLE_RADIUS * ((float) Math.cos(around) - 1), 0, -CIRCLE_RADIUS * (float) Math.sin(around));
+                // facing the way it walks: its front, −z, at the start, round to the left
+                yaw = around;
             }
             case RUN -> {
                 float omega = SPRINT / RUN_HALF;
-                offset.z = RUN_HALF * (float) Math.sin(omega * t);
+                offset.z = -RUN_HALF * (float) Math.sin(omega * t);
                 float along = (float) Math.cos(omega * t);
-                // forward while going forward, turning round through a quarter as it stops at each end
+                // forward (−z, its front) while going forward, turning round through a quarter as it stops at each end
                 yaw = (float) (Math.PI / 2 * (1 - Math.max(-1, Math.min(1, along / 0.2f))));
             }
             case JUMP -> {

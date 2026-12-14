@@ -1806,8 +1806,8 @@ public final class AINodesGameTest {
 
     /**
      * A script places a scene, brings in what it kept, walks to its anchor and releases the record (doc 65 §10.26).
-     * The anchor faces west, so its Rotation is the level's turn facing west: Minecraft's yaw the other way round, as
-     * Get World Rotation gives an entity's. A scene that is not there fires On Failed.
+     * The anchor faces west, so its Rotation is the turn whose front faces west, as Get World Rotation gives the object
+     * on an entity facing there (doc 84). A scene that is not there fires On Failed.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -1896,11 +1896,12 @@ public final class AINodesGameTest {
                             "at the anchor: " + body.entity.position() + ", not " + goal);
                     helper.assertTrue(
                             body.var("anchorRotation") instanceof Vector3f rotation
-                                    && Math.abs(rotation.y() + 90f) < 1e-3f
+                                    && Math.abs(rotation.y() - 90f) < 1e-3f
                                     && Math.abs(rotation.x()) < 1e-3f,
-                            "the anchor's rotation, the level's turn: " + body.var("anchorRotation"));
+                            "the anchor's rotation, the level's turn (doc 84: a quarter turn left of north is west): "
+                                    + body.var("anchorRotation"));
                     Vector3f forward = ESTransform.fromDegrees((Vector3f) body.var("anchorRotation"))
-                            .transform(new Vector3f(0f, 0f, 1f));
+                            .transform(new Vector3f(0f, 0f, -1f));
                     helper.assertTrue(
                             forward.distance(new Vector3f(-1f, 0f, 0f)) < 1e-3f,
                             "turned by it, forward faces west, as the anchor does: " + forward);

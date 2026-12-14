@@ -373,7 +373,8 @@ public final class SpawnPrefabGameTest {
             if (kind == ESAssetKinds.PREFAB && id.toString().equals(ref)) {
                 ESObject root = new ESObject("Plain");
                 ESObject child = new ESObject("Ahead");
-                child.transform().localPosition().set(0f, 1f, 2f);
+                // ahead along its front, -Z (doc 84)
+                child.transform().localPosition().set(0f, 1f, -2f);
                 root.addChild(child);
                 return kind.cast(root);
             }
@@ -497,6 +498,24 @@ public final class SpawnPrefabGameTest {
                     helper,
                     "and is turned the same way, off by " + Math.toDegrees(angle) + "°",
                     Math.abs(Math.toDegrees(angle)) < 0.1 || Math.abs(Math.toDegrees(angle) - 360) < 0.1);
+            // doc 84: the rotation a spawn is told is its root's, read back as it was given — no half turn on either
+            Vector3f offset = turned.transform(new Vector3f(0f, 1f, -2f), new Vector3f());
+            Vec3 placedAhead = at.add(offset.x, offset.y, offset.z);
+            assertTrue(
+                    helper,
+                    "⭐ the placement turns its tree by the rotation and nothing more: " + wanted + " vs " + placedAhead,
+                    wanted.distanceTo(placedAhead) < 1e-3);
+            ESObject[] roots = {ESEntityRuntime.instance(body, ESMount.BODY).root(), placed.root()};
+            for (ESObject root : roots) {
+                float off = (float) Math.toDegrees(root.levelRotation()
+                        .difference(turned, new Quaternionf())
+                        .angle());
+                assertTrue(
+                        helper,
+                        "⭐ its root reads back the rotation it was told, off by " + off + "° ("
+                                + (root == roots[0] ? "the body" : "the placed twin") + ")",
+                        off < 0.1f || Math.abs(off - 360f) < 0.1f);
+            }
         } finally {
             if (body != null) {
                 body.discard();

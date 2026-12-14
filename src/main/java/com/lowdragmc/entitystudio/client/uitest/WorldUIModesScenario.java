@@ -211,7 +211,7 @@ public class WorldUIModesScenario implements UIScenario {
                 });
 
         // ---- twoSided: one-sided means exactly one of the two faces
-        // ⚠️ Asserted as "exactly one", not as "the front". Which way the anchor's +z points depends
+        // ⚠️ Asserted as "exactly one", not as "the front". Which way the anchor's front points depends
         // on the host's body yaw, and pinning it would make this a test of how the villager was
         // spawned. What matters is that one-sided culls a face — and therefore that the winding the
         // drawer emits first is a front face somewhere, rather than a back face everywhere.

@@ -15,7 +15,7 @@ import org.joml.Vector3f;
 
 /**
  * What a wind source looks like in the viewport: a small mark where it is, and the way it blows — a directional wind's
- * arrow down its object's forward (+Z); a point wind's reach, the sphere of its radius, while it is selected.
+ * arrow down its object's front (−Z); a point wind's reach, the sphere of its radius, while it is selected.
  *
  * <p>Drawn line by line straight into the buffer: no list of edges made each frame.
  *
@@ -64,11 +64,12 @@ public class WindSourceGizmo implements IComponentGizmo<WindSourceComponent> {
         line(at, buffer, 0, -m, 0, 0, m, 0, r, g, b);
         line(at, buffer, 0, 0, -m, 0, 0, m, r, g, b);
         if (wind.windType() == WindSourceType.DIRECTIONAL) {
-            line(at, buffer, 0, 0, 0, 0, 0, arrow, r, g, b);
-            line(at, buffer, 0, 0, arrow, head * 0.5f, 0, arrow - head, r, g, b);
-            line(at, buffer, 0, 0, arrow, -head * 0.5f, 0, arrow - head, r, g, b);
-            line(at, buffer, 0, 0, arrow, 0, head * 0.5f, arrow - head, r, g, b);
-            line(at, buffer, 0, 0, arrow, 0, -head * 0.5f, arrow - head, r, g, b);
+            // down its front, −z
+            line(at, buffer, 0, 0, 0, 0, 0, -arrow, r, g, b);
+            line(at, buffer, 0, 0, -arrow, head * 0.5f, 0, head - arrow, r, g, b);
+            line(at, buffer, 0, 0, -arrow, -head * 0.5f, 0, head - arrow, r, g, b);
+            line(at, buffer, 0, 0, -arrow, 0, head * 0.5f, head - arrow, r, g, b);
+            line(at, buffer, 0, 0, -arrow, 0, -head * 0.5f, head - arrow, r, g, b);
         } else if (context.selected()) {
             float radius = wind.radius() * unit;
             for (int i = 0; i < SEGMENTS; i++) {

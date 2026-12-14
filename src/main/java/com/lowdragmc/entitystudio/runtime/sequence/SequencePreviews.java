@@ -1005,7 +1005,7 @@ public final class SequencePreviews {
                     session.level,
                     prefab,
                     session.origin.toLevel(at.x(), at.y(), at.z()),
-                    facing(session, at),
+                    Orientation.asRotation(facing(session, at), new Quaternionf()),
                     StudioEntities.Options.DEFAULT,
                     null);
             if (body != null) {
@@ -1015,7 +1015,7 @@ public final class SequencePreviews {
         }
     }
 
-    /** Which way a stand-in standing {@code at} faces in the level. */
+    /** Which way a stand-in standing {@code at} faces in the level, as a body is turned. */
     private static Quaternionf facing(Session session, SequenceBinding.StandIn at) {
         return session.origin.toLevel(Orientation.toQuaternion(at.yaw(), 0f, 0f, new Quaternionf()), new Quaternionf());
     }

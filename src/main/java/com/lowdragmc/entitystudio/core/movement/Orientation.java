@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3f;
 
 /**
@@ -35,6 +37,8 @@ public final class Orientation {
 
     private static final float DEG_TO_RAD = (float) StrictMath.PI / 180f;
 
+    private static final float HALF_TURN = MontageRootMotion.MODEL_HALF_TURN * DEG_TO_RAD;
+
     private Orientation() {}
 
     /**
@@ -44,6 +48,34 @@ public final class Orientation {
      */
     public static Quaternionf toQuaternion(float yaw, float pitch, float roll, Quaternionf dest) {
         return dest.rotationY(-yaw * DEG_TO_RAD).rotateX(pitch * DEG_TO_RAD).rotateZ(roll * DEG_TO_RAD);
+    }
+
+    /**
+     * A body at these angles as its prefab root is turned: front −Z, so the rotation's front looks where the body does.
+     * Every rotation a script, an API or an asset holds is of this kind, the identity facing north (doc 84);
+     * {@link #toQuaternion} is the body's own, for the mover and renderer.
+     */
+    public static Quaternionf toRotation(float yaw, float pitch, float roll, Quaternionf dest) {
+        return asRotation(toQuaternion(yaw, pitch, roll, dest), dest);
+    }
+
+    /** A body's own rotation as its prefab root is turned: the model's half turn on top. */
+    public static Quaternionf asRotation(Quaternionfc body, Quaternionf dest) {
+        return dest.set(body).rotateY(HALF_TURN);
+    }
+
+    /** The inverse of {@link #asRotation}. */
+    public static Quaternionf asBody(Quaternionfc rotation, Quaternionf dest) {
+        return dest.set(rotation).rotateY(-HALF_TURN);
+    }
+
+    /**
+     * {@link #yawPitchRollOf} for a rotation as {@link #toRotation} makes them.
+     *
+     * @param dest receives {@code (yaw, pitch, roll)} in degrees
+     */
+    public static Vector3f yawPitchRollOfRotation(Quaternionfc rotation, Vector3f dest) {
+        return yawPitchRollOf(asBody(rotation, new Quaternionf()), dest);
     }
 
     /**

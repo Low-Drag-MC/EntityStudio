@@ -89,4 +89,41 @@ class OrientationTest {
         Vector3f forward = Orientation.forward(back.x, back.y, new Vector3f());
         assertEquals(-1f, forward.y, 1e-3f, "still pointing straight up");
     }
+
+    /**
+     * A rotation as ES hands them out (doc 84) has its front, −Z, where the body looks, and its right, +X, on the
+     * body's right; the identity faces north. Its angles come back through {@link Orientation#yawPitchRollOfRotation}.
+     */
+    @ParameterizedTest
+    @DisplayName("a rotation's front is where the body at those angles looks")
+    @CsvSource({"0, 0, 0", "90, 0, 0", "-90, 30, 0", "180, -45, 0", "37, 12, 25", "-120, 80, -60"})
+    void aRotationsFrontIsWhereTheBodyLooks(float yaw, float pitch, float roll) {
+        Quaternionf rotation = Orientation.toRotation(yaw, pitch, roll, new Quaternionf());
+        Vector3f front = rotation.transform(new Vector3f(0f, 0f, -1f));
+        Vector3f looks = Orientation.forward(yaw, pitch, new Vector3f());
+        assertTrue(front.distance(looks) < 1e-4f, "front " + front + ", looks " + looks);
+        Vector3f bodyLeft =
+                Orientation.toQuaternion(yaw, pitch, roll, new Quaternionf()).transform(new Vector3f(1f, 0f, 0f));
+        Vector3f right = rotation.transform(new Vector3f(1f, 0f, 0f));
+        assertTrue(right.distance(bodyLeft.negate()) < 1e-4f, "right " + right + ", the body's left " + bodyLeft);
+        Vector3f back = Orientation.yawPitchRollOfRotation(rotation, new Vector3f());
+        assertAngle(yaw, back.x, "yaw");
+        assertAngle(pitch, back.y, "pitch");
+        assertAngle(roll, back.z, "roll");
+        Quaternionf body = Orientation.asBody(rotation, new Quaternionf());
+        assertTrue(
+                Orientation.asRotation(body, new Quaternionf()).equals(rotation, 1e-6f),
+                "asRotation undoes asBody: " + rotation);
+    }
+
+    @Test
+    @DisplayName("the identity rotation faces north, a body at yaw 0 faces south")
+    void theIdentityFacesNorth() {
+        Vector3f front = new Quaternionf().transform(new Vector3f(0f, 0f, -1f));
+        assertEquals(-1f, front.z, 1e-6f);
+        Vector3f angles = Orientation.yawPitchRollOfRotation(new Quaternionf(), new Vector3f());
+        assertAngle(180f, angles.x, "a body facing north is at Minecraft's yaw 180");
+        Vector3f south = Orientation.toRotation(0f, 0f, 0f, new Quaternionf()).transform(new Vector3f(0f, 0f, -1f));
+        assertEquals(1f, south.z, 1e-6f);
+    }
 }

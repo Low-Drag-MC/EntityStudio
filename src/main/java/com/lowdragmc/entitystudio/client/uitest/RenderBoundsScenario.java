@@ -314,13 +314,14 @@ public class RenderBoundsScenario implements UIScenario {
                 ctx -> drew(VanillaDrawing.recordedDraws(), "iron_block") && PIG_DRAWN.get() > 0);
 
         // a tree standing in the level by itself, no entity under it: culled as the prop is (doc 79 §6.7). Laid out as
-        // the prop was, three blocks ahead with no turn of its own, so the blocks fall where the prop's did
+        // the prop was, three blocks ahead and facing south, so the blocks fall where the prop's did
         s.step(
                 "this client's own tree three blocks north: an emerald block and a lapis block, as the prop's two",
                 ctx -> {
                     var player = ctx.mc().player;
                     Vec3 at = new Vec3(Math.floor(player.getX()), player.getY(), Math.floor(player.getZ()) - 3);
-                    ctx.put(PLACED, LocalPrefabs.spawn(ctx.mc().level, placedPair(), at, new Quaternionf(), null));
+                    Quaternionf south = new Quaternionf().rotationY((float) Math.PI);
+                    ctx.put(PLACED, LocalPrefabs.spawn(ctx.mc().level, placedPair(), at, south, null));
                     aim(ctx, placed(ctx, PLACED, PLACED_EMERALD));
                 });
         drawnOver(s, "looking at the placed tree's emerald block", "emerald_block");

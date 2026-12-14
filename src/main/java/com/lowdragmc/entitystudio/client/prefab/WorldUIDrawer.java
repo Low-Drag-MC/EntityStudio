@@ -250,7 +250,8 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
     /**
      * Turns the quad to face wherever {@link WorldUIComponent#facing()} says, and leaves the basis in canvas
-     * orientation: {@code +x} right, {@code +y} down, the coordinates the interface laid itself out in.
+     * orientation: {@code +x} right, {@code +y} down, the coordinates the interface laid itself out in. A
+     * {@code component} panel faces its object's front, {@code -z}.
      *
      * <p>Only {@code y} is negated. Vanilla's name tag runs {@code poseStack.mulPose(cameraOrientation());
      * poseStack.scale(0.025F, -0.025F, 0.025F)} ({@code EntityRenderer.renderNameTag}), positive on x: a camera's
@@ -275,7 +276,10 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      */
     static void applyFacing(
             WorldUIFacing facing, PoseStack poseStack, Quaternionf camera, @Nullable Matrix4f shadowView) {
-        if (facing != WorldUIFacing.COMPONENT) {
+        if (facing == WorldUIFacing.COMPONENT) {
+            // the canvas faces its +z, an object its -z (doc 84): turned round, it reads from the object's front
+            poseStack.mulPose(new Quaternionf().rotationY((float) Math.PI));
+        } else {
             PoseStack.Pose last = poseStack.last();
             if (shadowView != null) {
                 last.pose().set(new Matrix4f(shadowView).invert().mul(last.pose()));

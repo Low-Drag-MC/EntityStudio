@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
@@ -47,8 +48,9 @@ public final class StudioEntities {
     }
 
     /**
-     * Spawns {@code prefab} at {@code position}, turned by {@code rotation} (level space, as a tree put in the level
-     * by itself is turned), and runs {@code beforeBeginPlay} on its tree before anything of it has ticked.
+     * Spawns {@code prefab} at {@code position}, its root turned by {@code rotation} in the level as a tree put there by
+     * itself is (zero faces north, doc 84), and runs {@code beforeBeginPlay} on its tree before anything of it has
+     * ticked.
      *
      * @return the body, or null for a prefab this server has not got — nothing is left standing then
      */
@@ -64,11 +66,12 @@ public final class StudioEntities {
         if (body == null) {
             return null;
         }
-        float heading = heading(rotation);
+        Quaternionf own = Orientation.asBody(rotation, new Quaternionf());
+        float heading = heading(own);
         // Orientation.toQuaternion: a body's yaw is a turn of −yaw about up; what the rotation has beyond that is
         // its tilt, which the body holds for itself (StudioEntity.esLocalOrientation)
         body.moveTo(position.x, position.y, position.z, (float) -Math.toDegrees(heading), 0f);
-        body.setTilt(new Quaternionf().rotationY(-heading).mul(rotation));
+        body.setTilt(new Quaternionf().rotationY(-heading).mul(own));
         body.setServerOnly(options.serverOnly());
         body.setSaved(options.saved());
         return finish(level, body, prefab, beforeBeginPlay) ? body : null;
@@ -93,7 +96,7 @@ public final class StudioEntities {
         if (body == null) {
             return null;
         }
-        float yaw = (float) -Math.toDegrees(heading(rotation));
+        float yaw = (float) -Math.toDegrees(heading(Orientation.asBody(rotation, new Quaternionf())));
         body.moveTo(position.x, position.y, position.z, yaw, 0f);
         // its body and head that way too, as vanilla's own spawning does (EntityType.create)
         body.setYBodyRot(yaw);
@@ -130,8 +133,8 @@ public final class StudioEntities {
     }
 
     /**
-     * The turn about up that {@code rotation} faces along — measured off where it sends the forward axis, or, for
-     * a rotation that points that axis straight up or down, where it sends the right one.
+     * The turn about up that a body's own rotation (+Z ahead) faces along — measured off where it sends the forward
+     * axis, or, for a rotation that points that axis straight up or down, where it sends the right one.
      */
     static float heading(Quaternionf rotation) {
         Vector3f ahead = rotation.transform(new Vector3f(0f, 0f, 1f));

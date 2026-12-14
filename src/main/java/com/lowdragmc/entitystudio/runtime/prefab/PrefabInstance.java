@@ -188,7 +188,8 @@ public final class PrefabInstance {
 
     /**
      * A tree standing in {@code level} on its own, with no entity under it — Unreal's actor spawned into the
-     * world. The side's library, as a mounted tree's.
+     * world. The side's library, as a mounted tree's. {@code rotation} is its root's (doc 84): zero stands it as
+     * authored, facing north.
      */
     public static Builder placedIn(Level level, Vec3 position, Quaternionf rotation) {
         Builder builder = new Builder(ESAssets.installed(level.isClientSide()));
@@ -435,8 +436,8 @@ public final class PrefabInstance {
     /**
      * The matrix from this tree's space to the level's, as the frame being drawn sees the host: the entity's position,
      * its body orientation ({@link IESEntity#esOrientation}), the half turn of {@link #toHostSpace} and the host scale.
-     * A placed tree uses the place and turn it was put at, then the half turn. Identity for a tree in no level: a
-     * preview's tree space is its scene's world.
+     * A placed tree uses the place and turn it was put at, no half turn: its rotation is already its root's (doc 84).
+     * Identity for a tree in no level: a preview's tree space is its scene's world.
      *
      * <p>After the position, these are exactly what {@code ESMountRenderer.drawMounts} pushes onto the pose stack
      * before it draws, in this order. One transcription for every reader — a bone locator, an effect anchor, a camera —
@@ -483,11 +484,9 @@ public final class PrefabInstance {
             if (placedLevel == null) {
                 return dest.identity();
             }
-            // a placed tree is where it was put, turned as it was turned — then the half turn, as a mount
             dest.translation((float) (placedPosition.x - originX), (float) (placedPosition.y - originY), (float)
                     (placedPosition.z - originZ));
-            dest.rotate(placedRotation);
-            return dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
+            return dest.rotate(placedRotation);
         }
         // Entity.getPosition's interpolation, without its Vec3
         double x = Mth.lerp(partialTicks, host.xo, host.getX());
@@ -506,7 +505,8 @@ public final class PrefabInstance {
     /**
      * The turn between a prefab's own space and the host's, in degrees. Minecraft's models face −Z, so a body facing
      * yaw is drawn at 180 − yaw and a prefab has to be turned to match, as {@code LivingEntityRenderer.setupRotations}
-     * does.
+     * does. Only between a body and its model: a rotation ES hands out already has it ({@code Orientation.asRotation},
+     * doc 84).
      *
      * <p>One constant for its callers on purpose: {@code ESMountRenderer} wants a pose operation and
      * {@link #toHostSpace} a rotation, so the expressions cannot be shared, but the number must be. Written twice, one

@@ -145,7 +145,7 @@ public final class ClothWindScriptGameTest {
             ESObject windTree = new ESObject("level wind");
             windTree.addComponent(new WindSourceComponent()).setSpeed(8);
             Vec3 at = feelingPig.position();
-            // its forward, +Z, turned a quarter about the vertical: level, across chains hanging down
+            // its forward, -Z, turned a quarter about the vertical: level, across chains hanging down
             placed = LocalPrefabs.spawn(level, windTree, at, new Quaternionf().rotationY((float) (Math.PI / 2)), null);
             assertEq(helper, "the source stands in the level", had + 1, WindSources.count(level));
             WindSample sample = new WindSample();

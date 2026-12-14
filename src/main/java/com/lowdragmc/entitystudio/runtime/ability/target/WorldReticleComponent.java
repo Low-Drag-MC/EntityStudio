@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.target;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
@@ -10,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
@@ -251,9 +251,10 @@ public class WorldReticleComponent extends ESComponent {
             return; // Unreal's zero vector: keep the way it faces
         }
         toward = toward.normalize();
-        float yaw = (float) (Mth.atan2(-toward.x, toward.z) * Mth.RAD_TO_DEG);
-        float pitch = faceIn2D ? 0f : (float) (-Math.asin(Mth.clamp(toward.y, -1, 1)) * Mth.RAD_TO_DEG);
-        tree.place(here, new Quaternionf().rotationYXZ(-yaw * Mth.DEG_TO_RAD, pitch * Mth.DEG_TO_RAD, 0f));
+        float yaw = Orientation.yawOf((float) toward.x, (float) toward.z);
+        float pitch = faceIn2D ? 0f : Orientation.pitchOf((float) toward.y);
+        // its front, -Z, towards the caster (doc 84)
+        tree.place(here, Orientation.toRotation(yaw, pitch, 0f, new Quaternionf()));
     }
 
     @Nullable

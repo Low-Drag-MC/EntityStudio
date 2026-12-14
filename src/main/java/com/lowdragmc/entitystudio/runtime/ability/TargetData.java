@@ -315,7 +315,7 @@ public interface TargetData {
     }
 
     /**
-     * The turn that points along {@code direction} — Unreal's {@code FVector::Rotation()}: yaw and pitch,
+     * The turn that points a front, −Z, along {@code direction} — Unreal's {@code FVector::Rotation()}: yaw and pitch,
      * no roll; a zero direction is no turn.
      */
     static Quaternionf facing(Vec3 direction, Quaternionf dest) {
@@ -326,7 +326,7 @@ public interface TargetData {
         float yaw = horizontal < 1.0e-9 ? 0f : Orientation.yawOf((float) direction.x, (float) direction.z);
         // Minecraft's pitch looks down when positive
         float pitch = (float) -Math.toDegrees(Math.atan2(direction.y, horizontal));
-        return Orientation.toQuaternion(yaw, pitch, 0f, dest);
+        return Orientation.toRotation(yaw, pitch, 0f, dest);
     }
 
     private static List<Entity> withoutNulls(List<Entity> bodies) {

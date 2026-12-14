@@ -134,7 +134,7 @@ public record LookAtTrack(UUID target, String object, float height) implements S
                 if (facing != null) {
                     local.place(
                             local.placedPosition(),
-                            Orientation.toQuaternion(facing[0], facing[1], 0f, new Quaternionf()));
+                            Orientation.toRotation(facing[0], facing[1], 0f, new Quaternionf()));
                 }
                 return;
             }

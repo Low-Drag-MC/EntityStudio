@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.collision.OverlapQuery;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
@@ -43,7 +45,8 @@ import org.joml.Vector3f;
  * hit; Unreal's {@code PhysicsBody} has no counterpart); an empty profile means "not a profile", where
  * Unreal's default {@code None} takes the profile branch, fails and falls back to WorldStatic; sizes are
  * plain numbers, not Unreal's level-scaled {@code FScalableFloat}; there is no {@code bTraceComplex}, having no
- * complex collision; and the offset's frame is ours — +Z forward, +Y up, as a model faces. A new one finds something:
+ * complex collision; and the offset's frame is ours — -Z forward, +X right, +Y up, as every ES rotation (doc 84). A new
+ * one finds something:
  * a sphere of three blocks that leaves its source out, where Unreal's starts as a box of nothing.
  */
 public class AoeSelection extends TargetingTask {
@@ -206,24 +209,24 @@ public class AoeSelection extends TargetingTask {
         Vec3 at = context.location();
         Entity source = context.sourceActor();
         if (useRelativeOffset && source != null) {
-            Vector3f local = IESEntity.of(source)
-                    .esOrientation(1f, new Quaternionf())
-                    .transform(new Vector3f(defaultSourceOffset));
+            Vector3f local = sourceRotation(context).transform(new Vector3f(defaultSourceOffset));
             return at.add(local.x, local.y, local.z);
         }
         return at.add(defaultSourceOffset.x, defaultSourceOffset.y, defaultSourceOffset.z);
     }
 
-    /** Unreal's {@code GetSourceRotation}: the source actor's turn, or none. */
+    /**
+     * Unreal's {@code GetSourceRotation}: the source actor's turn, or none. As every rotation ES hands out (doc 84):
+     * its front is {@code -Z}, so an offset of {@code (0, 0, -2)} is two blocks ahead of it.
+     */
     protected Quaternionf sourceRotation(TargetingSourceContext context) {
         Entity source = context.sourceActor();
-        return source == null ? new Quaternionf() : IESEntity.of(source).esOrientation(1f, new Quaternionf());
+        return source == null
+                ? new Quaternionf()
+                : Orientation.asRotation(IESEntity.of(source).esOrientation(1f, new Quaternionf()), new Quaternionf());
     }
 
     static Quaternionf degrees(Vector3f euler) {
-        return new Quaternionf()
-                .rotateY((float) Math.toRadians(euler.y))
-                .rotateX((float) Math.toRadians(euler.x))
-                .rotateZ((float) Math.toRadians(euler.z));
+        return ESTransform.fromDegrees(euler);
     }
 }

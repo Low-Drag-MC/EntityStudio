@@ -389,8 +389,7 @@ public final class YunlingKeys {
         NodeModel facing = addFunction(model, ESTransform.class, "getForwardVector", new Vector2f(x, y));
         NodeModel ahead = addNode(model, VectorNodes.Scale.class, new Vector2f(x + 240, y));
         wire(model, facing, MemberNodes.RESULT, ahead, "in");
-        // her model faces −Z, as the snow sword's file does: her object's forward (+Z) is her back
-        setInputConstant(ahead, "scale", -along);
+        setInputConstant(ahead, "scale", along);
         NodeModel lift = addNode(model, VectorNodes.Make.class, new Vector2f(x + 240, y + 160));
         setInputConstant(lift, "y", up);
         NodeModel sum = addNode(model, VectorNodes.Add.class, new Vector2f(x + 480, y));

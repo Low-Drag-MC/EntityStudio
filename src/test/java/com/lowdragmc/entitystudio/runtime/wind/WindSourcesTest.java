@@ -43,10 +43,30 @@ class WindSourcesTest {
         assertEquals(0, wind.sources());
     }
 
-    /** Its object turned a quarter about +Y: its forward, +Z, is the level's +X there. */
+    /** A quarter turn right of north (doc 84). */
+    private static Quaternionf east() {
+        return new Quaternionf().rotateY((float) (-Math.PI / 2));
+    }
+
+    /** Unturned, an object's front, −Z, is north (doc 84). */
+    @Test
+    void anUnturnedSourceBlowsNorth() {
+        WindSourceComponent breeze = source(0, 0, 0, new Quaternionf());
+        breeze.setSpeed(4);
+        WindSources winds = new WindSources(null);
+        winds.add(breeze);
+        WindSample wind = new WindSample();
+        winds.windAt(0, 0, 0, wind);
+        Vector3f velocity = wind.velocity(new Vector3f());
+        assertEquals(0, velocity.x, EPS);
+        assertEquals(0, velocity.y, EPS);
+        assertEquals(-4, velocity.z, EPS);
+    }
+
+    /** Its object turned a quarter right: its forward, −Z, is the level's +X there. */
     @Test
     void aDirectionalSourceBlowsAlongItsObjectsForward() {
-        WindSourceComponent breeze = source(7, 2, -3, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        WindSourceComponent breeze = source(7, 2, -3, east());
         breeze.setSpeed(4);
         WindSources winds = new WindSources(null);
         winds.add(breeze);
@@ -84,10 +104,10 @@ class WindSourcesTest {
      */
     @Test
     void sourcesAverageByStrengthAndOneSwitchedOffBlowsNothing() {
-        WindSourceComponent east = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        WindSourceComponent east = source(0, 0, 0, east());
         east.setStrength(1);
         east.setSpeed(4);
-        WindSourceComponent south = source(0, 0, 0, new Quaternionf());
+        WindSourceComponent south = source(0, 0, 0, new Quaternionf().rotateY((float) Math.PI));
         south.setStrength(3);
         south.setSpeed(8);
         WindSources winds = new WindSources(null);
@@ -111,7 +131,7 @@ class WindSourcesTest {
     /** An object scaled to nothing (an animation hiding a part) still faces somewhere: no NaN in the wind. */
     @Test
     void aSourceScaledToNothingStillBlowsItsWay() {
-        WindSourceComponent breeze = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        WindSourceComponent breeze = source(0, 0, 0, east());
         breeze.owner().transform().localScale(0, 0, 0);
         breeze.setSpeed(3);
         WindSources winds = new WindSources(null);
@@ -163,7 +183,7 @@ class WindSourcesTest {
      */
     @Test
     void oneSourceToldNoNumberLeavesTheOthersWind() {
-        WindSourceComponent good = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        WindSourceComponent good = source(0, 0, 0, east());
         good.setSpeed(4);
         good.setStrength(1);
         WindSourceComponent bad = source(1, 0, 0, new Quaternionf());

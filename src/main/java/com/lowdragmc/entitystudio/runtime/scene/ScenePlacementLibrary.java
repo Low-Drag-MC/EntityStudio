@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -7,6 +8,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -277,9 +280,9 @@ public final class ScenePlacementLibrary {
                 anchor.name(),
                 anchor.tags(),
                 new Vector3f((float) anchor.pos().x, (float) anchor.pos().y, (float) anchor.pos().z),
-                // the level's turn about Y is Minecraft's yaw the other way round, as an entity's is (Get World
-                // Rotation): fed to Set World Rotation or a spawn, it faces as the anchor does
-                new Vector3f(anchor.pitch(), -anchor.yaw(), 0f));
+                // the anchor keeps Minecraft's yaw and pitch; a script gets a rotation (doc 84), so that fed to Set
+                // World Rotation or a spawn, a thing's front faces as the anchor does
+                ESTransform.degrees(Orientation.toRotation(anchor.yaw(), anchor.pitch(), 0f, new Quaternionf())));
     }
 
     private static boolean blank(@Nullable String text) {

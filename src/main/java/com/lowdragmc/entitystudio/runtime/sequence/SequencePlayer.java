@@ -887,7 +887,7 @@ public final class SequencePlayer {
         // is there yet to be put anywhere), a stop for the tree to be done beginning before it is taken down
         directing = true;
         try {
-            LocalPrefabs.spawn(level, root, origin.position(), new Quaternionf(origin.rotation()), tree -> {
+            LocalPrefabs.spawn(level, root, origin.position(), origin.treeRotation(), tree -> {
                 director = tree;
                 DIRECTING.put(tree, this);
             });
@@ -930,7 +930,7 @@ public final class SequencePlayer {
             // the caller handed in a body in place of the spawn
             return null;
         }
-        Quaternionf rotation = new Quaternionf(origin.rotation());
+        Quaternionf rotation = origin.treeRotation();
         PrefabInstance local = null;
         if (binding.kind().isBuiltIn()) {
             ESObject tree = binding.kind() == SequenceBinding.Kind.LIGHT

@@ -321,8 +321,7 @@ public final class SequenceEye {
         Vec3 at = tree.root().levelPosition(partialTicks);
         dest.position.set(at.x, at.y, at.z);
         dest.pivot.set(dest.position);
-        // not turned: an object's level rotation already carries the model's half turn, so its −Z is the way it faces,
-        // as a lens's is
+        // not turned: an object's front is its −Z (doc 84), the way a lens looks
         dest.rotation.set(tree.root().levelRotation(partialTicks));
         dest.fov = 0f;
         dest.aspect = 0f;

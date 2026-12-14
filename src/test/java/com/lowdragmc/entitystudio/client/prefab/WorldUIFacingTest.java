@@ -7,6 +7,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,5 +45,22 @@ class WorldUIFacingTest {
                     normal.equals(shadow.last().normal(), 1e-4f),
                     facing + " normal: " + shadow.last().normal() + " not " + normal);
         }
+    }
+
+    /**
+     * A {@code component} panel reads from the side its object faces, {@code -z} (doc 84), and the right way round:
+     * whoever stands there looking at it along {@code +z} has the object's {@code -x} on their right.
+     */
+    @Test
+    void aComponentPanelFacesItsObjectsFront() {
+        PoseStack stack = new PoseStack();
+        WorldUIDrawer.applyFacing(WorldUIFacing.COMPONENT, stack, new Quaternionf(), null);
+        Matrix4f pose = stack.last().pose();
+        Vector3f front = pose.transformDirection(new Vector3f(0f, 0f, 1f));
+        Vector3f right = pose.transformDirection(new Vector3f(1f, 0f, 0f));
+        Vector3f down = pose.transformDirection(new Vector3f(0f, 1f, 0f));
+        assertTrue(front.equals(new Vector3f(0f, 0f, -1f), 1e-5f), "front " + front);
+        assertTrue(right.equals(new Vector3f(-1f, 0f, 0f), 1e-5f), "canvas right " + right);
+        assertTrue(down.equals(new Vector3f(0f, -1f, 0f), 1e-5f), "canvas down " + down);
     }
 }

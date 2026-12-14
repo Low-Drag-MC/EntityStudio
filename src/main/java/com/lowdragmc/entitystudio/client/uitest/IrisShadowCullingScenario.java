@@ -86,6 +86,9 @@ public class IrisShadowCullingScenario implements UIScenario {
     private static final float SLAB_UP = 8f;
     private static final float SLAB_SIDE = 30f;
 
+    /** How the layout is stood: its front, −z, half a turn round from north (doc 84), the way the camera looks. */
+    private static final Quaternionf SOUTH = new Quaternionf().rotationY((float) Math.PI);
+
     /** A slab's shadow over the floor in view is hundreds of thousands of pixels; this is against nothing at all. */
     private static final int SHADOW_PIXELS = 20_000;
 
@@ -178,7 +181,7 @@ public class IrisShadowCullingScenario implements UIScenario {
                     sc.level(),
                     ResourceLocation.parse(sc.get(LAYOUT)),
                     new Vec3(floor[0] + 0.5, ground, floor[2] + 0.5),
-                    new Quaternionf(),
+                    SOUTH,
                     StudioEntities.Options.DEFAULT,
                     null);
             StudioEntities.spawn(
@@ -212,7 +215,7 @@ public class IrisShadowCullingScenario implements UIScenario {
                             ctx.mc().level,
                             layout(Blocks.LAPIS_BLOCK, Blocks.REDSTONE_BLOCK, Blocks.WHITE_CONCRETE),
                             new Vec3(floor[0] + 0.5, floor[1] + 1, floor[2] + 0.5),
-                            new Quaternionf(),
+                            SOUTH,
                             null));
         });
         culledInTheShadowMap(
@@ -300,9 +303,8 @@ public class IrisShadowCullingScenario implements UIScenario {
     }
 
     /**
-     * A block before the camera, one behind it, and a slab {@link #SLAB_SIDE} blocks across over the one before. Laid
-     * out to stand under the camera facing south, as a tree with no turn of its own stands: its half turn puts a local
-     * −z at the world's +z.
+     * A block before the camera, one behind it, and a slab {@link #SLAB_SIDE} blocks across over the one before, ahead
+     * along the tree's front, its −z: stood up {@link #SOUTH}, as the camera looks.
      */
     private static ESObject layout(Block ahead, Block behind, Block slab) {
         ESObject root = new ESObject("IrisShadowCulling");

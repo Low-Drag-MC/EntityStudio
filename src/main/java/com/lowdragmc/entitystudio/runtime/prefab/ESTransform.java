@@ -288,10 +288,13 @@ public final class ESTransform implements ITransform, IConfigurable {
         return levelMatrix().getScale(new Vector3f());
     }
 
-    /** Where this object's own +Z points in the level, after every parent: a unit vector. */
+    /**
+     * Which way this object's front points in the level, after every parent and the entity: a unit vector. An object's
+     * front is its own −Z, the side the editor's Front view looks at.
+     */
     @ScriptCallable(name = "getForwardVector", pure = true)
     public Vector3f levelForward() {
-        return direction(levelMatrix(), 0f, 0f, 1f);
+        return direction(levelMatrix(), 0f, 0f, -1f);
     }
 
     /** Where this object's own +Y points in the level: a unit vector. */
@@ -300,11 +303,11 @@ public final class ESTransform implements ITransform, IConfigurable {
         return direction(levelMatrix(), 0f, 1f, 0f);
     }
 
-    /** Forward × up — the side a body turns towards as its yaw grows: a unit vector. */
+    /** Which way this object's right points in the level — its own +X, forward × up: a unit vector. */
     @ScriptCallable(name = "getRightVector", pure = true)
     public Vector3f levelRight() {
         Matrix4f level = levelMatrix();
-        return direction(level, 0f, 0f, 1f).cross(direction(level, 0f, 1f, 0f)).normalize();
+        return direction(level, 0f, 0f, -1f).cross(direction(level, 0f, 1f, 0f)).normalize();
     }
 
     /**

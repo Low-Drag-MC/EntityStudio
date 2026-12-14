@@ -14,6 +14,9 @@ import org.joml.Vector3f;
  *
  * <p>Fixed when the playback starts: the body it was taken from is usually one the sequence itself moves.
  *
+ * <p>Its rotation is turned as a body is, front +Z, which is what the keys are measured in; a tree put down at it is
+ * turned by {@link #treeRotation} (doc 84).
+ *
  * @implNote Unreal's {@code UDefaultLevelSequenceInstanceData::TransformOrigin}.
  */
 public record SequenceOrigin(Vec3 position, Quaternionfc rotation) {
@@ -29,6 +32,16 @@ public record SequenceOrigin(Vec3 position, Quaternionfc rotation) {
     /** Where {@code entity} stands, facing as its body faces: a mover's facing, not its controller's look. */
     public static SequenceOrigin of(Entity entity) {
         return at(entity.position(), Simulations.yawOf(entity));
+    }
+
+    /** Where a tree stands in the level, facing as it is turned: {@code rotation} is its root's. */
+    public static SequenceOrigin ofTree(Vec3 position, Quaternionfc rotation) {
+        return new SequenceOrigin(position, Orientation.asBody(rotation, new Quaternionf()));
+    }
+
+    /** How a tree put down here is turned: the rotation its root gets. */
+    public Quaternionf treeRotation() {
+        return Orientation.asRotation(rotation, new Quaternionf());
     }
 
     public Vec3 toLevel(float x, float y, float z) {

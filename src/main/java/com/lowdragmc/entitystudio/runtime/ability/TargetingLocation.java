@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -79,12 +80,18 @@ public record TargetingLocation(
         };
     }
 
-    /** How it is turned now — Unreal's {@code GetTargetingTransform().GetRotation()}. A fresh quaternion. */
+    /**
+     * How it is turned now — Unreal's {@code GetTargetingTransform().GetRotation()}. A fresh quaternion; a body's is
+     * its prefab root's (doc 84).
+     */
     public Quaternionf rotation() {
         return switch (kind) {
             case LITERAL -> new Quaternionf(literalRotation);
             case ACTOR ->
-                actor == null ? new Quaternionf() : IESEntity.of(actor).esOrientation(1f, new Quaternionf());
+                actor == null
+                        ? new Quaternionf()
+                        : Orientation.asRotation(
+                                IESEntity.of(actor).esOrientation(1f, new Quaternionf()), new Quaternionf());
             case OBJECT -> objectRotation(object);
         };
     }

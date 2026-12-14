@@ -213,7 +213,7 @@ public class SequenceScenario implements UIScenario {
                 })
                 .check("⭐ looking the way its tree is turned, not the other way", ctx -> {
                     PrefabInstance tree = cameraTree(ctx);
-                    Vector3f turned = Orientation.yawPitchRollOf(tree.placedRotation(), new Vector3f());
+                    Vector3f turned = Orientation.yawPitchRollOfRotation(tree.placedRotation(), new Vector3f());
                     Camera camera = ctx.mc().gameRenderer.getMainCamera();
                     ctx.log("camera yaw " + camera.getYRot() + " pitch " + camera.getXRot() + ", tree " + turned);
                     return Math.abs(Mth.wrapDegrees(camera.getYRot() - turned.x)) < 0.5f

@@ -74,6 +74,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * The ability tasks doc 33 §37.5 adds: Unreal 5.8's Start Ability State with the ability's End Ability State, Spawn
@@ -627,9 +628,10 @@ public final class AbilityStateTasksGameTest {
         AbilityActivation run = running(helper, system);
         List<Entity> spawned = new ArrayList<>();
 
+        // a quarter turn left of north (doc 84): west, which a body faces at yaw 90
         TargetDataHandle turned = TargetDataHandle.fromLocations(
                 TargetingLocation.of(pig),
-                TargetingLocation.literal(pig.position().add(2, 0, 3), new Quaternionf().rotationY(-Mth.HALF_PI)));
+                TargetingLocation.literal(pig.position().add(2, 0, 3), new Quaternionf().rotationY(Mth.HALF_PI)));
         float yaw = spawn(helper, run, turned, PrefabClass.of(MoverPrefabs.REF), spawned)
                 .tree()
                 .host()
@@ -776,6 +778,8 @@ public final class AbilityStateTasksGameTest {
         AbilitySystemComponent system = mob(helper, pig);
         AbilityActivation run = running(helper, system);
         List<String> heard = new ArrayList<>();
+        // Minecraft's yaw: -90 faces +X
+        pig.setYRot(-90f);
         VisualizeTargetingTask show = VisualizeTargetingTask.visualizeTargeting(
                 run, new PrefabClass<>(TargetActorClasses.GROUND_TRACE, Map.of()), "show", 0.1f);
         show.timeElapsed.add(nothing -> heard.add("time elapsed"));
@@ -787,6 +791,11 @@ public final class AbilityStateTasksGameTest {
                 actor != null
                         && actor.owningAbility() == run
                         && system.spawnedTargetActors().contains(actor));
+        Vector3f front = actor.owner().transform().levelForward();
+        assertTrue(
+                helper,
+                "⭐ stood facing the way its avatar faces (doc 84): " + front,
+                front.distance(1f, 0f, 0f) < 1e-3f);
         assertEq(helper, "its instance name", "show", show.instanceName());
         for (int i = 0; i < 6 && run.hasTask(show); i++) {
             frameThenTick(pig);

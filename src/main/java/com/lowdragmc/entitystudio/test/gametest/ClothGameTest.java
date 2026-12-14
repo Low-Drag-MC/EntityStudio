@@ -658,9 +658,9 @@ public final class ClothGameTest {
             Vec3 at = new Vec3(own.pig().getX(), own.pig().getY(), own.pig().getZ());
             PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
             try {
-                // the level's: along where the placed tree's +Z ends up in the level, at 4
+                // the level's: along where the placed tree's front, -Z, ends up in the level, at 4
                 Vector3f level = placed.hostToWorld(new Matrix4f(), 1f)
-                        .transformDirection(new Vector3f(0, 0, 1))
+                        .transformDirection(new Vector3f(0, 0, -1))
                         .normalize()
                         .mul(4);
                 own.renderer().clothInteractor().setAerodynamics(0.07f, 0.035f, new Vector3f(1, 0, 0));
@@ -1147,9 +1147,9 @@ public final class ClothGameTest {
      * off it blows nothing and is out of the level's sources, switched on the sheet streams back as hard as its speed,
      * and once the body carrying it is gone the source is gone with it.
      *
-     * <p>The carrier faces west (yaw 90): its tree's forward, +Z, is the body's back, so the wind blows east, along the
-     * level's +X — written out here rather than worked out the way the wind is, so a turn the wind got wrong would show.
-     * The sheet's body faces west too, so the wind meets the sheet face on.
+     * <p>The carrier faces east (yaw −90): its tree's front, −Z, is the way the body faces (doc 84), so the wind blows
+     * east, along the level's +X — written out here rather than worked out the way the wind is, so a turn the wind got
+     * wrong would show. The sheet's body faces west, so the wind meets the sheet face on.
      */
     @GameTest(template = "empty", batch = "es_cloth_directional_wind")
     @PrefixGameTestTemplate(false)
@@ -1157,7 +1157,7 @@ public final class ClothGameTest {
         try (LogWatch log = new LogWatch()) {
             buildFloor(helper);
             Pig carrier = pig(helper, new BlockPos(4, 2, 4));
-            face(carrier, 90f);
+            face(carrier, -90f);
             int levelHad = WindSources.count(helper.getLevel());
             // First: giving a body installs the side's library, and the sheet's is the one that must stand after. The
             // prefab is served and instantiated from what it is saved as: its speed comes with it.
@@ -1204,7 +1204,7 @@ public final class ClothGameTest {
 
                 breeze[0].setEnabled(true);
                 body.frames(90);
-                // a body facing west has its back to the east: the carrier's forward, at 8 blocks a second
+                // the carrier faces east: its forward, at 8 blocks a second
                 Vector3f expected = new Vector3f(8, 0, 0);
                 assertEq(
                         helper,

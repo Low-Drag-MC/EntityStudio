@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
@@ -15,7 +16,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnBody;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -108,7 +108,7 @@ public final class SpawnActorTask implements AbilityTask {
                 WarnOnce.warn("spawn-actor-task-no-class", "Spawn Actor has no class picked, so it spawned nothing");
             } else {
                 Vec3 where = body.position();
-                Quaternionf facing = new Quaternionf().rotationY(-body.getYRot() * Mth.DEG_TO_RAD);
+                Quaternionf facing = Orientation.toRotation(body.getYRot(), 0f, 0f, new Quaternionf());
                 // Unreal's FinishSpawningActor: the first entry only ("Hardcode to use data 0")
                 if (targetData.size() > 0 && targetData.hasHitResult(0)) {
                     where = targetData.hitResult(0).location();

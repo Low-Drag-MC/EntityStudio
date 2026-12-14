@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
@@ -25,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -247,7 +247,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         if (avatar == null) {
             return;
         }
-        Quaternionf facing = new Quaternionf().rotationY(-avatar.getYRot() * Mth.DEG_TO_RAD);
+        Quaternionf facing = Orientation.toRotation(avatar.getYRot(), 0f, 0f, new Quaternionf());
         LocalPrefabs.spawn(avatar.level(), prefabClass.prefab(), avatar.position(), facing, tree -> {
             SpawnParameters.apply(tree, prefabClass.parameters());
             GameplayAbilityTargetActor actor = tree.root().getComponent(GameplayAbilityTargetActor.class);

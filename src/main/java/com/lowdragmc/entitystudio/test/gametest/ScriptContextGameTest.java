@@ -1630,8 +1630,8 @@ public final class ScriptContextGameTest {
      * World Rotation" mixed two spaces — invisible on an unturned body, where they agree. Hence: turn the host and watch
      * the rotation follow, which only the level-space answer does.
      *
-     * <p>The axes are asserted against the rotation, not fixed numbers: a prefab's space is the host's turned by
-     * {@code MODEL_HALF_TURN}, and a hardcoded direction would assert that constant instead.
+     * <p>The axes are asserted against the rotation and the body's facing, not fixed numbers (doc 84: an object's
+     * front is its -Z, and a worn prefab's front is its body's).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1653,13 +1653,29 @@ public final class ScriptContextGameTest {
         assertEq(helper, "and right is square to both", 0f, right.dot(forward) + right.dot(up), 1e-3f);
 
         // the rotation and the axes are two readings of one matrix: rebuilding the rotation the way
-        // Set World Rotation would and turning +Z by it has to give back the forward axis
+        // Set World Rotation would and turning the front, -Z, and the right, +X, by it has to give back the axes
+        // (doc 84)
         Vector3f angles = (Vector3f) runner.variable("worldRot");
-        Vector3f rebuilt = new Quaternionf()
+        Quaternionf rotation = new Quaternionf()
                 .rotationYXZ((float) Math.toRadians(angles.y), (float) Math.toRadians(angles.x), (float)
-                        Math.toRadians(angles.z))
-                .transform(new Vector3f(0f, 0f, 1f));
+                        Math.toRadians(angles.z));
+        Vector3f rebuilt = rotation.transform(new Vector3f(0f, 0f, -1f));
         assertEq(helper, "World Rotation and Forward describe the same facing", 0f, rebuilt.distance(forward), 1e-3f);
+        assertEq(
+                helper,
+                "World Rotation and Right describe the same side",
+                0f,
+                rotation.transform(new Vector3f(1f, 0f, 0f)).distance(right),
+                1e-3f);
+        // the object's front is its body's: the prefab is worn facing the way the body faces (a body's own +Z)
+        Vector3f facing =
+                IESEntity.of(entity).esOrientation(1f, new Quaternionf()).transform(new Vector3f(0f, 0f, 1f));
+        assertEq(
+                helper,
+                "Forward " + forward + " is the way the body faces " + facing,
+                0f,
+                forward.distance(facing),
+                1e-3f);
 
         assertTrue(helper, "the world write was accepted", Boolean.TRUE.equals(runner.variable("moveOk")));
         // the tolerance is a float's resolution at this distance, not a fixed epsilon: GameTest structures can live

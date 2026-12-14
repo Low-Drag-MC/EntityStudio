@@ -15,7 +15,9 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -56,6 +58,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * Sequences played on a server (doc 69): the server-side tracks, playback time and control, and save / read-back.
@@ -928,6 +931,32 @@ public final class SequenceGameTest {
             keptAgain.discard();
             helper.succeed();
         });
+    }
+
+    /**
+     * What a sequence spawns faces the way its origin does, its prefab's front (−Z) ahead (doc 84): a body at yaw 90
+     * whose root's forward is west, not one turned round.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatASequenceSpawnsFacesTheWayItsOriginDoes(GameTestHelper helper) {
+        Prefabs.register(PROP, () -> new ESObject("Prop"));
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
+        Sequence sequence = Sequence.builder()
+                .duration(0.2f)
+                .spawn("prop", PROP.toString(), tracks -> {})
+                .build();
+        SequencePlayer playing =
+                Sequences.play(helper.getLevel(), sequence).origin(at, 90f).start();
+        Entity prop = playing.entity("prop");
+        assertTrue(helper, "spawned", prop != null);
+        assertEq(
+                helper, "⭐ facing as the origin, Minecraft's yaw 90", 0f, Mth.wrapDegrees(prop.getYRot() - 90f), 0.01f);
+        Vector3f forward =
+                ESEntityRuntime.instance(prop, ESMount.BODY).root().transform().levelForward();
+        assertTrue(helper, "⭐ its prefab's front, west: " + forward, forward.distance(-1f, 0f, 0f) < 1e-3f);
+        playing.stop();
+        helper.succeed();
     }
 
     /**

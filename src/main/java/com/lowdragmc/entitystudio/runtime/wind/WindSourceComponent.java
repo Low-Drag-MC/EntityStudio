@@ -26,7 +26,7 @@ import org.joml.Vector3f;
 
 /**
  * Wind where its object is (doc 72 §4.8): the air every cloth and every Anim Dynamics chain in the level is blown by. A
- * directional wind blows the same way everywhere, along its object's forward (+Z); a point wind blows out from its
+ * directional wind blows the same way everywhere, along its object's front (−Z); a point wind blows out from its
  * object every way, weakening to nothing at its radius. Where several reach the same place the wind there is their
  * average, each counting as much as it is strong there — strength is a share, not a gain: one source blows at its own
  * speed however strong it is.
@@ -36,7 +36,7 @@ import org.joml.Vector3f;
  *
  * @implNote Unreal's {@code UWindDirectionalSourceComponent} ({@code WindDirectionalSourceComponent.h},
  *     {@code WindDirectionalSource.cpp}): its fields, defaults and setters, Unreal's metres per second being blocks per
- *     second here. Unreal's forward is its object's +X, ours +Z. Registered with its level while switched on
+ *     second here. Unreal's forward is its object's +X, ours −Z (doc 84). Registered with its level while switched on
  *     ({@link WindSources}), as Unreal's adds itself to its scene on activation. Three deviations: the radius starts at
  *     5 blocks rather than Unreal's 0 (a point wind fresh from the menu reached nothing there); a strength below 0 is
  *     taken as 0 (it is a weight in an average, where a negative one means nothing); and where Unreal's setters take
@@ -57,7 +57,7 @@ public class WindSourceComponent extends ESComponent {
 
     /**
      * Directional is the world's environment wind, one per world, placed in the scene: the same way everywhere along its
-     * object's forward. Point is for local effects: it blows out from its object.
+     * object's front (−Z). Point is for local effects: it blows out from its object.
      */
     @Configurable(name = "es.wind_source.type", tips = "es.wind_source.type.tips")
     @ScriptProperty(
@@ -306,7 +306,7 @@ public class WindSourceComponent extends ESComponent {
             } else {
                 turn.identity();
             }
-            turn.transform(0, 0, 1, along);
+            turn.transform(0, 0, -1, along);
             out.addDirectional(along.x, along.y, along.z, strength, speed, minGustAmount, maxGustAmount);
         }
     }

@@ -287,7 +287,7 @@ public record TransformTrack(
             }
             Quaternionf rotation = local.placedRotation();
             if (track.hasRotation() || frame.turned()) {
-                Quaternionf turned = Orientation.toQuaternion(
+                Quaternionf turned = Orientation.toRotation(
                         track.yaw.eval(time, 0f),
                         track.pitch.eval(time, 0f),
                         track.roll.eval(time, 0f),
