@@ -512,7 +512,7 @@ public class MotionWarpingGameTest {
         helper.succeed();
     }
 
-    /** A distance condition that pauses root motion within a block stops the body there. */
+    /** A distance condition that pauses root motion short of the target stops the body there. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aDistanceConditionPausesTheLungeNearTheTarget(GameTestHelper helper) {
@@ -522,21 +522,25 @@ public class MotionWarpingGameTest {
         MotionWarpingComponent warping = MotionWarpings.of(body);
         double x0 = body.getX();
         warping.addOrUpdateWarpTargetFromLocation(TARGET, x0 - 6, body.getY(), body.getZ());
+        // 1.6, not 1.5: the warped lunge's 0.3 a tick lands exactly 1.5 short, and a body stopped on the threshold
+        // is let go by the slightest push outward, after the montage has ended with nothing to bring it back
         warping.addSwitchOffCondition(
                 TARGET,
                 new DistanceCondition(
                         SwitchOffEffect.PAUSE_ROOT_MOTION,
                         DistanceCondition.Op.LESS_THAN,
                         DistanceCondition.Axes.IGNORE_VERTICAL,
-                        1.5f));
+                        1.6f));
 
         play(component, montage, helper);
         runTheLunge();
-        float travelled = (float) (x0 - body.getX());
-        assertTrue(
+        // the unwarped lunge goes four blocks: a window that never warped stops near here too
+        assertEq(
                 helper,
-                "stopped a block and a half short of the target, not on it: " + travelled,
-                travelled > 3.9f && travelled < 4.9f);
+                "stopped the first tick within the distance, a block and a half short of the target",
+                4.5f,
+                (float) (x0 - body.getX()),
+                0.05f);
         assertTrue(
                 helper,
                 "the target says root motion is paused",
