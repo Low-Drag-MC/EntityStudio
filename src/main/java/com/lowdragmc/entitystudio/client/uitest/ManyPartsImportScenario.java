@@ -74,7 +74,7 @@ public class ManyPartsImportScenario implements UIScenario {
             File dir = SourceCache.sourcesDir();
             try {
                 Files.createDirectories(dir.toPath());
-                Files.writeString(new File(dir, FILE).toPath(), gltf());
+                Files.writeString(new File(dir, FILE).toPath(), gltf(PARTS));
             } catch (IOException e) {
                 throw new IllegalStateException("could not write the scene into " + dir, e);
             }
@@ -196,8 +196,8 @@ public class ManyPartsImportScenario implements UIScenario {
                 && materials.iterator().next().contains(source.uuid());
     }
 
-    /** {@link #PARTS} nodes in a row, each with a mesh of its own, every mesh the same triangle on one material. */
-    private static String gltf() {
+    /** {@code parts} nodes in a row, each with a mesh of its own, every mesh the same triangle on one material. */
+    static String gltf(int parts) {
         ByteBuffer buffer = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         buffer.putFloat(0).putFloat(0).putFloat(0);
         buffer.putFloat(1).putFloat(0).putFloat(0);
@@ -206,7 +206,7 @@ public class ManyPartsImportScenario implements UIScenario {
         StringBuilder roots = new StringBuilder();
         StringBuilder nodes = new StringBuilder();
         StringBuilder meshes = new StringBuilder();
-        for (int i = 0; i < PARTS; i++) {
+        for (int i = 0; i < parts; i++) {
             String name = String.format(Locale.ROOT, "Part_%02d", i);
             String comma = i == 0 ? "" : ",";
             roots.append(comma).append(i);

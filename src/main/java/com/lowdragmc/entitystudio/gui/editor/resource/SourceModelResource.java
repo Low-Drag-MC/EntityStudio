@@ -40,10 +40,12 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -198,6 +200,16 @@ public class SourceModelResource extends Resource<SourceModel> {
     /** One parsed cache file, ready to be shown as a drawer tile and decoded into a drag payload. */
     private record SubResourceEntry(ImportedKind kind, File file, String name) {}
 
+    /**
+     * An open drawer: what it put into the panel's grid (its tiles, or one {@link LargeDrawer}), and what it shows.
+     */
+    private record Drawer(List<UIElement> items, List<SubResourceEntry> entries) {}
+
+    /** The id of a source's drawer when it is a {@link LargeDrawer}, as its arrow's is made from the same name. */
+    private static String drawerId(IResourcePath source) {
+        return "es_drawer_" + source.getResourceName().replaceAll("[^A-Za-z0-9_]", "_");
+    }
+
     /** Scans {@code cache/<uuid>/} for parsed sub-resources, in fixed kind order, names sorted. */
     private static List<SubResourceEntry> listSubResources(SourceModel source) {
         List<SubResourceEntry> entries = new ArrayList<>();
@@ -336,8 +348,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                 }
             }
 
-            /** The sub-tiles currently inserted into the grid, by the source they belong to. */
-            private final Map<IResourcePath, List<UIElement>> openDrawers = new HashMap<>();
+            /** The open drawers, by the source they belong to. */
+            private final Map<IResourcePath, Drawer> openDrawers = new HashMap<>();
 
             /** Each cell's expand arrow, by its source, for {@link #editResource}. */
             private final Map<IResourcePath, Runnable> toggles = new HashMap<>();
@@ -388,7 +400,8 @@ public class SourceModelResource extends Resource<SourceModel> {
              * Inserts one sub-tile per sub-resource straight after the parent cell, each an ordinary grid item.
              * Individually rather than wrapped in one element: a single element is one grid item, moved to a fresh
              * row whole whenever the rest of the current row could not hold it, instead of filling that row and
-             * continuing below.
+             * continuing below. A drawer of more than {@link LargeDrawer#INLINE} is one such element, a row wide,
+             * building only the tiles in view.
              */
             private void expandDrawer(IResourcePath key, UIElement cell, List<SubResourceEntry> subResources) {
                 var instance = provider.getResourceInstance();
@@ -396,24 +409,30 @@ public class SourceModelResource extends Resource<SourceModel> {
                 int uiWidth = instance.getUiWidth();
                 int index = scrollerView.viewContainer.getChildren().indexOf(cell);
                 if (index < 0) return;
-                List<UIElement> tiles = new ArrayList<>(subResources.size());
-                for (int i = 0; i < subResources.size(); i++) {
-                    var tile = createSubResourceTile(
-                            subResources.get(i), isList, uiWidth, subSelection, this::openSubResource);
-                    scrollerView.addScrollViewChildAt(tile, index + 1 + i);
-                    tiles.add(tile);
+                Function<SubResourceEntry, UIElement> tile =
+                        entry -> createSubResourceTile(entry, isList, uiWidth, subSelection, this::openSubResource);
+                List<UIElement> items;
+                if (subResources.size() > LargeDrawer.INLINE) {
+                    var drawer = new LargeDrawer<>(subResources, scrollerView.viewPort, isList, uiWidth, tile);
+                    drawer.setId(drawerId(key));
+                    items = List.of(drawer);
+                } else {
+                    items = subResources.stream().map(tile).toList();
                 }
-                openDrawers.put(key, tiles);
+                for (int i = 0; i < items.size(); i++) {
+                    scrollerView.addScrollViewChildAt(items.get(i), index + 1 + i);
+                }
+                openDrawers.put(key, new Drawer(items, subResources));
             }
 
             private void collapseDrawer(IResourcePath key) {
-                List<UIElement> tiles = openDrawers.remove(key);
-                if (tiles == null) return;
-                for (UIElement tile : tiles) {
-                    if (subSelection.holds(tile)) {
-                        subSelection.clearTile();
-                    }
-                    scrollerView.removeScrollViewChild(tile);
+                Drawer drawer = openDrawers.remove(key);
+                if (drawer == null) return;
+                if (subSelection.holdsAnyOf(drawer.entries())) {
+                    subSelection.clearTile();
+                }
+                for (UIElement item : drawer.items()) {
+                    scrollerView.removeScrollViewChild(item);
                 }
             }
 
@@ -496,23 +515,27 @@ public class SourceModelResource extends Resource<SourceModel> {
      * a selected tile, none of them clearing the panel's own selected cell.
      */
     private static final class SubSelection {
+        /** What is picked, by entry: a large drawer builds a tile again each time it scrolls back into view. */
+        @Nullable
+        private SubResourceEntry entry;
+        /** The tile showing it, while there is one. */
         @Nullable
         private UIElement tile;
         /** Clears the container's own resource selection; set once the container exists. */
         @Nullable
         private Runnable clearPanelSelection;
 
-        boolean holds(UIElement candidate) {
-            return tile == candidate;
+        boolean holdsAnyOf(Collection<SubResourceEntry> entries) {
+            return entry != null && entries.contains(entry);
         }
 
         /** True while {@link #select} is dropping the panel's own selection. */
         boolean selecting;
 
-        void select(UIElement newTile) {
+        void select(SubResourceEntry entry, UIElement newTile) {
             clearTile();
-            tile = newTile;
-            newTile.style(style -> style.overlayTexture(ColorPattern.T_GREEN.rectTexture()));
+            this.entry = entry;
+            light(newTile);
             if (clearPanelSelection != null) {
                 selecting = true;
                 try {
@@ -523,12 +546,28 @@ public class SourceModelResource extends Resource<SourceModel> {
             }
         }
 
+        /** A tile just built for {@code entry}: lit if that is what is picked. */
+        void built(SubResourceEntry entry, UIElement newTile) {
+            if (entry.equals(this.entry)) {
+                light(newTile);
+            }
+        }
+
+        private void light(UIElement newTile) {
+            if (tile != null) {
+                tile.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+            }
+            tile = newTile;
+            newTile.style(style -> style.overlayTexture(ColorPattern.T_GREEN.rectTexture()));
+        }
+
         /** Called when the panel selects a real resource cell: the drawers must let go. */
         void clearTile() {
             if (tile != null) {
                 tile.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
                 tile = null;
             }
+            entry = null;
         }
     }
 
@@ -600,7 +639,7 @@ public class SourceModelResource extends Resource<SourceModel> {
             if (e.button != 0) return;
             e.stopPropagation(); // the host cell's select/drag/rename machinery must not fire
             pressed[0] = true;
-            selection.select(tile);
+            selection.select(entry, tile);
         });
         tile.addEventListener(UIEvents.MOUSE_UP, e -> pressed[0] = false);
         tile.addEventListener(UIEvents.DOUBLE_CLICK, e -> {
@@ -624,6 +663,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                     pressed[0] = false;
                 },
                 true);
+        selection.built(entry, tile);
         return tile;
     }
 
