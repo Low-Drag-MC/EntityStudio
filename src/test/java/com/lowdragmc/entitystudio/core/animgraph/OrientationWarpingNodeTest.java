@@ -457,6 +457,58 @@ class OrientationWarpingNodeTest {
         assertEquals(applied[0], applied[1], 0.05f, "without and with the counter-compensation");
     }
 
+    /**
+     * A root whose travel swings to its right while it keeps its heading: the target follows the swing, and the
+     * counter-compensation hands the swing to the applied angle at once rather than leaving a slow interpolator to
+     * chase it. Handed through the wrong way, or not at all, the applied angle falls further behind.
+     */
+    @Test
+    void aSwingInTheTravelIsHandedThroughTheWayTheTargetMoves() {
+        float[] behind = new float[2];
+        for (int run = 0; run < 2; run++) {
+            Graph g = new Graph();
+            g.clip = arcingRight();
+            g.warp(Map.of(
+                    "mode",
+                    "Graph",
+                    "distributedBoneOrientationAlpha",
+                    1f,
+                    "targetTime",
+                    0f,
+                    "rotationInterpSpeed",
+                    2f,
+                    "counterCompensateInterpolationByRootMotion",
+                    run == 1));
+            for (int i = 0; i < 20; i++) {
+                g.pose();
+            }
+            var bound = g.node().bound(g.instance);
+            behind[run] = Math.abs(bound.targetAngleDegrees() - bound.appliedAngleDegrees());
+        }
+        assertTrue(behind[0] > 5f, "the interpolator alone falls behind: " + behind[0]);
+        assertTrue(behind[1] < behind[0] * 0.5f, "behind without " + behind[0] + ", with " + behind[1]);
+    }
+
+    /** A quarter circle of radius 3 in a second, the travel swinging from −Z to +X while the root does not turn. */
+    private static Clip arcingRight() {
+        int keys = 11;
+        float[] times = new float[keys];
+        float[] positions = new float[keys * 3];
+        for (int i = 0; i < keys; i++) {
+            float t = i / (keys - 1f);
+            double theta = t * Math.PI / 2;
+            times[i] = t;
+            positions[i * 3] = (float) (3 - 3 * Math.cos(theta));
+            positions[i * 3 + 2] = (float) (-3 * Math.sin(theta));
+        }
+        Track travel = new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, times, positions);
+        Track still = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {
+            0, 0, 0, 1, 0, 0, 0, 1
+        });
+        return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, still, 1f))
+                .withRootMotionEnabled(true);
+    }
+
     /** Three units a second along the clip's −Z, the root turning 30° a second about +Y. */
     private static Clip turningAsItGoesStraightOn() {
         Track travel = new Track(

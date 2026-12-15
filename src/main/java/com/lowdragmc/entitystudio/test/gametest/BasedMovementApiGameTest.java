@@ -48,6 +48,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.Minecart;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -509,11 +510,57 @@ public final class BasedMovementApiGameTest {
                 1e-6f);
         near(
                 helper,
+                "a block ahead of it is a block along its front",
+                new Vector3d(boat.getX() - 0.5, boat.getY(), boat.getZ() + 0.8660254),
+                BasedMovementLibrary.transformBasedLocationToWorld(base, new Vector3d(0, 0, -1))
+                        .location(),
+                1e-6);
+        near(
+                helper,
+                "and its numbers say the same as the base does",
+                BasedMovementLibrary.transformBasedLocationToWorld(base, new Vector3d(0.25, 1, -1))
+                        .location(),
+                BasedMovementLibrary.transformLocationToWorld(
+                        transform.location(), transform.rotation(), new Vector3d(0.25, 1, -1)),
+                1e-6);
+        near(
+                helper,
                 "and facing its front is an object's yaw for that way, not the boat's own number",
                 new Vector3f(0, 150, 0),
                 BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f())
                         .rotation(),
                 1e-3f);
+        near(
+                helper,
+                "looking straight down, against it, keeps the heading, where yaw and roll are one turn",
+                new Vector3f(-90, -150, 0),
+                BasedMovementLibrary.transformWorldRotatorToBased(base, new Vector3f(-90, 0, 0))
+                        .rotation(),
+                0.05f);
+        helper.succeed();
+    }
+
+    /**
+     * A minecart's yaw is measured along its track ({@code atan2(z, x)}), a quarter turn from a body's; as a base it
+     * faces along the track, as the prefab on it is drawn.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aMinecartBaseFacesAlongItsTrack(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Minecart cart = helper.spawn(EntityType.MINECART, new BlockPos(3, 2, 2));
+        cart.setYRot(0f);
+        cart.yRotO = 0f;
+        MovementBase base = MovementBaseKinds.resolve(
+                helper.getLevel(), MovementBaseKinds.indexOf(EntityBaseKind.INSTANCE), cart.getId(), BaseRef.NO_PART);
+        assertTrue(helper, "the cart is a base", base != null);
+        near(
+                helper,
+                "on a track along x, its front is east",
+                new Vector3f(1f, 0f, 0f),
+                BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, -1))
+                        .direction(),
+                1e-5f);
         helper.succeed();
     }
 

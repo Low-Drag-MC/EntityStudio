@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.entitystudio.runtime.movement.base.BasedMovementLibrary;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DBodyKind;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -202,15 +203,8 @@ public final class RigidBaseGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTiltedDeckCarriesTheBody(GameTestHelper helper) {
         area(helper, 12, 5);
-        Body deck = deck(
-                helper,
-                3.5,
-                3.0,
-                2.5,
-                1.5f,
-                0.25f,
-                1.5f,
-                new Quaternionf().rotationAxis((float) Math.toRadians(10), 1, 0, 0));
+        Quaternionf tilt = new Quaternionf().rotationAxis((float) Math.toRadians(10), 1, 0, 0);
+        Body deck = deck(helper, 3.5, 3.0, 2.5, 1.5f, 0.25f, 1.5f, tilt);
         StudioEntity rider = rider(helper, 3.5, 3.6, 2.5);
         CharacterMovementComponent mover = rider.movement();
         Vec3[] start = new Vec3[1];
@@ -219,6 +213,11 @@ public final class RigidBaseGameTest {
                         () -> helper.assertTrue(onDeck(helper, rider, mover), "the body stands on the tilted deck"))
                 .thenIdle(10)
                 .thenExecute(() -> {
+                    Quaternionf told = BasedMovementLibrary.getMovementBaseTransform(mover.getMovementBase())
+                            .rotation();
+                    helper.assertTrue(
+                            Math.abs(told.dot(tilt)) > 0.99999f,
+                            "a rigid body is told as it is turned, without an entity's half turn: " + told);
                     start[0] = offset(rider, deck);
                     deck.setLinearVelocity(2, 0, 0);
                 })

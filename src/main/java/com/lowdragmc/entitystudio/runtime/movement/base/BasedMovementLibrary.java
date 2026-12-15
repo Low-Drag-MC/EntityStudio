@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -401,17 +403,19 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * The base's pose as scripts see it. An entity base poses as a body, front +Z; turned here as the prefab on such an
-     * entity is (doc 84), so its rotation and its frame are the same kind as every other a script holds. The mover
-     * keeps using the base's own pose, which is never shown.
+     * The base's pose as scripts see it. An entity base is turned as the prefab on it is drawn (doc 84): front
+     * {@code -Z}, a minecart along its track rather than by its own yaw. The mover carries by the base's own pose,
+     * which no script sees.
      */
     private static boolean pose(@Nullable MovementBase base, Vector3d position, Quaterniond rotation) {
         if (!live(base)) {
             return false;
         }
         base.pose(position, rotation);
-        if (MovementBaseKinds.byIndex(base.kind()) == EntityBaseKind.INSTANCE) {
-            rotation.rotateY(Math.PI);
+        if (EntityBaseKind.INSTANCE.entityOf(base) instanceof Entity entity) {
+            Quaternionf drawn = Orientation.asRotation(
+                    IESEntity.of(entity).esOrientation(1f, new Quaternionf()), new Quaternionf());
+            rotation.set(drawn.x, drawn.y, drawn.z, drawn.w);
         }
         return true;
     }

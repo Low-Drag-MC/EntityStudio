@@ -60,6 +60,23 @@ class TransformNodeAnglesTest {
         closes(-40f, 170f, -100f);
         closes(89f, 15f, 15f); // just short of gimbal lock, where YXZ is worst behaved
         closes(-89f, -15f, 200f);
+        closes(90f, 30f, 0f);
+        closes(-90f, -150f, 0f);
+        closes(90f, 30f, 40f);
+        closes(-90f, 10f, -70f);
+    }
+
+    /** Straight up or down the heading is all in the yaw, and the roll is none. */
+    @Test
+    void straightUpOrDownTheHeadingIsTheYaw() {
+        Vector3f down = read(written(-90f, -150f, 0f));
+        assertEquals(-90f, down.x, EPS, "pitch");
+        assertEquals(-150f, down.y, 1e-3f, "yaw");
+        assertEquals(0f, down.z, EPS, "roll");
+        Vector3f up = read(written(90f, 30f, 40f));
+        assertEquals(90f, up.x, EPS, "pitch");
+        assertEquals(-10f, up.y, 1e-3f, "yaw: straight up, a roll turns the other way about the same axis");
+        assertEquals(0f, up.z, EPS, "roll");
     }
 
     /** And the common case reads back as the very numbers that were written. */

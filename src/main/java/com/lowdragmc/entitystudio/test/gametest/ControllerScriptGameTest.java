@@ -233,7 +233,7 @@ public final class ControllerScriptGameTest {
         assertTrue(helper, "the body rides the pig", rider.startRiding(pig, true) && rider.isPassenger());
         CompoundTag script = beginPlay((model, begin) -> {
             NodeModel aim = controller(model, "setControlRotation", 300, 0);
-            GraphAuthoring.setInputConstant(aim, "newRotation", new Vector3f(20f, 90f, 0f));
+            GraphAuthoring.setInputConstant(aim, "newRotation", new Vector3f(20f, 30f, 0f));
             then(model, begin, aim);
             NodeModel read = controller(model, "getControlRotation", 500, 200);
             NodeModel keep = setFrom(model, "aim", read, MemberNodes.RESULT, 600, 0);
@@ -244,8 +244,10 @@ public final class ControllerScriptGameTest {
             return lock;
         });
         EsScriptRunner runner = run(rider, script, null);
+        assertEq(helper, "the rider's own yaw was turned", 150f, rider.getYRot(), 1e-3f);
+        assertEq(helper, "and pitch", -20f, rider.getXRot(), 1e-3f);
         assertEq(
-                helper, "the rider's view was aimed and read back", new Vector3f(20f, 90f, 0f), runner.variable("aim"));
+                helper, "the rider's view was aimed and read back", new Vector3f(20f, 30f, 0f), runner.variable("aim"));
         assertTrue(
                 helper,
                 "and locked, on the rider's own controller",

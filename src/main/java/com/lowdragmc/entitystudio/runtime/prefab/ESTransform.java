@@ -386,9 +386,20 @@ public final class ESTransform implements ITransform, IConfigurable {
      * <p>YXZ, matching {@link #fromDegrees} exactly: that builds with {@code rotationYXZ}, so only that order's own
      * decomposition round trips. Any other gives three numbers that rebuild a different rotation, and "read it, add
      * five degrees, write it back" drifts a little every time it runs.
+     *
+     * <p>Straight up or down, yaw and roll turn about the same axis, and JOML reads each from an {@code atan2} of two
+     * near-zero numbers, which loses their sum: the heading. There it all goes in the yaw, read from where {@code +X}
+     * ends up.
      */
     public static Vector3f degrees(Quaternionfc rotation) {
-        Vector3f radians = new Quaternionf(rotation).normalize().getEulerAnglesYXZ(new Vector3f());
+        Quaternionf q = new Quaternionf(rotation).normalize();
+        Vector3f radians = q.getEulerAnglesYXZ(new Vector3f());
+        Vector3f back = q.transform(new Vector3f(0f, 0f, 1f));
+        if (back.x * back.x + back.z * back.z < 1e-10f) {
+            Vector3f right = q.transform(new Vector3f(1f, 0f, 0f));
+            radians.y = (float) Math.atan2(-right.z, right.x);
+            radians.z = 0f;
+        }
         return new Vector3f((float) Math.toDegrees(radians.x), (float) Math.toDegrees(radians.y), (float)
                 Math.toDegrees(radians.z));
     }

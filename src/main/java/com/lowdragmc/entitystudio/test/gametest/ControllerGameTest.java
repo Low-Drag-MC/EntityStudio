@@ -13,11 +13,14 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * <b>The controller, on a real body.</b> Unreal's {@code AController}: where the view is aimed, and
@@ -139,6 +142,36 @@ public final class ControllerGameTest {
         // cut that left them behind is drawn as a one-frame pan across the whole angle.
         assertEq(helper, "the renderer will not pan there", 90f, entity.yRotO, 1e-3f);
         assertEq(helper, "in pitch either", 20f, entity.xRotO, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The view as a rotation is an object's</b>: its front, {@code -Z}, looks where the entity's own angles look, so
+     * Get Control Rotation can go to Set World Rotation as it is. Past straight up is held there; a view has no roll.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theViewAsARotationLooksWhereTheEntityLooks(GameTestHelper helper) {
+        StudioEntity entity = spawn(helper);
+        ControllerComponent controller = MoverPrefabs.controller(entity);
+
+        controller.setControlRotation(new Vector3f(20f, 30f, 0f));
+        Vector3f front =
+                ESTransform.fromDegrees(controller.getControlRotation()).transform(new Vector3f(0, 0, -1));
+        Vec3 look = Vec3.directionFromRotation(entity.getXRot(), entity.getYRot());
+        assertTrue(
+                helper,
+                "the rotation's front is the entity's look: " + front + " and " + look,
+                // Mth's sine table is good to about 1e-4
+                front.distance((float) look.x, (float) look.y, (float) look.z) < 1e-3f);
+        assertTrue(helper, "up, west of north: " + look, look.y > 0 && look.x < 0 && look.z < 0);
+
+        controller.setControlRotation(new Vector3f(120f, 540f, 30f));
+        assertEq(helper, "past straight up is held there", -90f, entity.getXRot(), 1e-3f);
+        assertEq(helper, "yaw 540 faces south, the entity's 0", 0f, entity.getYRot(), 1e-3f);
+        Vector3f read = controller.getControlRotation();
+        assertEq(helper, "and reads back straight up", 90f, read.x, 1e-3f);
+        assertEq(helper, "with no roll", 0f, read.z, 0f);
         helper.succeed();
     }
 
