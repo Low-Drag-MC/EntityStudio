@@ -54,6 +54,9 @@ public class WorldRagdollScenario implements UIScenario {
     private static final String ROOT_BEFORE = "es.world_ragdoll.root_before";
     private static final String PULL = "es.world_ragdoll.pull";
     private static final String HAND_REST = "es.world_ragdoll.hand_rest";
+    private static final String FURTHEST = "es.world_ragdoll.furthest";
+    private static final String BACK_SINCE = "es.world_ragdoll.back_since";
+    private static final String HEAD_LIES = "es.world_ragdoll.head_lies";
     private static final String SOURCE = "es.world_ragdoll.source";
     private static final String PROBE = "es.world_ragdoll.probe";
     private static final String BODIES_OFF = "es.world_ragdoll.bodies_off";
@@ -155,7 +158,21 @@ public class WorldRagdollScenario implements UIScenario {
             });
             g.screenshot("world_ragdoll_01_fallen");
             // what getting up would blend out of (UE's SavePoseSnapshot + Pose Snapshot node)
-            g.step("keep how she lies", ctx -> blueprint(ctx).savePoseSnapshot("Ragdoll"));
+            // ⚠️ How she is drawn read in the frame it is kept, not the next: still settling, her head had moved past
+            // the millimetre by then (12-16)
+            g.step("keep how she lies", ctx -> {
+                AnimationBlueprintComponent blueprint = blueprint(ctx);
+                Skeleton skeleton = blueprint.poseSkeleton();
+                int head = skeleton.indexOf("Head");
+                ModelPose drawn = blueprint.modelPose();
+                ctx.put(
+                        HEAD_LIES,
+                        new Matrix4f(drawn.matrix(skeleton.joint(head).parent()))
+                                .invertAffine()
+                                .mul(drawn.matrix(head))
+                                .getTranslation(new Vector3f()));
+                blueprint.savePoseSnapshot("Ragdoll");
+            });
             g.check("kept as she is drawn lying", ctx -> {
                 AnimationBlueprintComponent blueprint = blueprint(ctx);
                 var kept = blueprint.instance() == null
@@ -167,12 +184,15 @@ public class WorldRagdollScenario implements UIScenario {
                 Skeleton skeleton = blueprint.poseSkeleton();
                 int head = skeleton.indexOf("Head");
                 ModelPose drawn = blueprint.modelPose();
-                Vector3f lies = new Matrix4f(drawn.matrix(skeleton.joint(head).parent()))
+                Vector3f liesNow = new Matrix4f(
+                                drawn.matrix(skeleton.joint(head).parent()))
                         .invertAffine()
                         .mul(drawn.matrix(head))
                         .getTranslation(new Vector3f());
-                return kept.boneCount() == skeleton.jointCount()
-                        && lies.distance(kept.localTransforms().getTranslation(head, new Vector3f())) < 1e-3;
+                Vector3f lies = ctx.get(HEAD_LIES);
+                float off = lies.distance(kept.localTransforms().getTranslation(head, new Vector3f()));
+                ctx.log("kept " + off + " off how she was drawn, " + lies.distance(liesNow) + " moved since");
+                return kept.boneCount() == skeleton.jointCount() && off < 1e-3;
             });
         });
 
@@ -307,12 +327,35 @@ public class WorldRagdollScenario implements UIScenario {
                     ctx -> blueprint(ctx).isSimulatingPhysics("Xiaobi_L")
                             && !blueprint(ctx).isSimulatingPhysics("Head"));
             g.step("a blow on the forearm", ctx -> blueprint(ctx).addImpulse(new Vector3f(0, 4, 10), "Xiaobi_L", true));
-            g.timeoutMs(3_000).waitUntil("flung", ctx -> hand(ctx).distance(ctx.<Vector3f>get(HAND_REST)) > 0.2);
+            g.timeoutMs(3_000).waitUntil("flung", ctx -> {
+                double off = hand(ctx).distance(ctx.<Vector3f>get(HAND_REST));
+                ctx.put(FURTHEST, off);
+                return off > 0.2;
+            });
             g.screenshot("world_ragdoll_04_arm_flung");
-            g.timeoutMs(6_000)
-                    .waitUntil(
-                            "pulled back to where it rests",
-                            ctx -> hand(ctx).distance(ctx.<Vector3f>get(HAND_REST)) < 0.05);
+            // ⚠️ Not back to the very place: under the soft pull her hand comes to rest against her body, and where
+            // differs by up to ~8 cm (0.05 and 0.13 off the animation in two runs); a blow has left it 7–8 cm and over
+            // 10 cm from where it was. Back is within half the way it was flung, and never 15 cm, and staying there:
+            // with no pull it stays 20 cm off.
+            g.timeoutMs(6_000).waitUntil("pulled back, and staying back", ctx -> {
+                double off = hand(ctx).distance(ctx.<Vector3f>get(HAND_REST));
+                double furthest = Math.max(ctx.<Double>get(FURTHEST), off);
+                ctx.put(FURTHEST, furthest);
+                if (off >= Math.min(furthest / 2, 0.15)) {
+                    ctx.state().remove(BACK_SINCE);
+                    return false;
+                }
+                long now = System.currentTimeMillis();
+                Long since = ctx.get(BACK_SINCE);
+                if (since == null) {
+                    since = ctx.put(BACK_SINCE, now);
+                }
+                if (now - since < 500) {
+                    return false;
+                }
+                ctx.log("flung " + furthest + " from where it rested, back to " + off);
+                return true;
+            });
             g.screenshot("world_ragdoll_05_arm_back");
             g.step("the component stopped, the arm the animation's", ctx -> {
                 ctx.<PhysicalAnimationComponent>get(PULL).setEnabled(false);

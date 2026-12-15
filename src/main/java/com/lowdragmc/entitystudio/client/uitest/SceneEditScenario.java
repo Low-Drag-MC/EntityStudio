@@ -33,9 +33,12 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -50,6 +53,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -67,6 +73,8 @@ public class SceneEditScenario implements UIScenario {
     private static final String LEVEL = "es.scene_edit.level";
     private static final String PLACED_AT = "es.scene_edit.placed_at";
     private static final String HOME = "es.scene_edit.home";
+    private static final String WENT_IN = "es.scene_edit.went_in";
+    private static final String WATCHING_LEVELS = "es.scene_edit.watching_levels";
     private static final String FIRST_EDITOR = "es.scene_edit.first_editor";
     private static final String SECOND_EDITOR = "es.scene_edit.second_editor";
     private static final String FINISHED = "es.scene_edit.finished";
@@ -606,15 +614,27 @@ public class SceneEditScenario implements UIScenario {
                                 && Minecraft.getInstance().level.dimension().equals(ctx.get(HOME))
                                 && ESEditor.current() == firstEditor(ctx)));
 
+        s.teardown("stop watching the levels loaded", SceneEditScenario::stopWatchingLevels);
         s.group("closed on its way in: straight back out", g -> g.step("open a new scene and close it at once", ctx -> {
+                    // ⚠️ Watched as it loads, not looked at once a frame: in and straight out is over in 30–230 ms,
+                    // less than one frame under load, and a red here was the frame that missed it (12-15)
+                    AtomicBoolean wentIn = new AtomicBoolean();
+                    Consumer<LevelEvent.Load> listener = event -> {
+                        if (event.getLevel() instanceof ClientLevel level
+                                && Sandboxes.is(level.dimension(), SandboxPurpose.SCENE_EDIT)) {
+                            wentIn.set(true);
+                        }
+                    };
+                    NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LevelEvent.Load.class, listener);
+                    ctx.put(WENT_IN, wentIn);
+                    ctx.put(WATCHING_LEVELS, (Runnable) () -> NeoForge.EVENT_BUS.unregister(listener));
                     // held in a local: put away for the trip as soon as it opens, it is no longer the one on screen
                     ESEditor editor = EsUiTest.editor(ctx);
                     editor.loadProject(new ESSceneProject(), null);
                     editor.closeCurrentProject(false, null);
                 })
-                .waitUntil(
-                        "it went in",
-                        ctx -> Sandboxes.is(Minecraft.getInstance().level.dimension(), SandboxPurpose.SCENE_EDIT))
+                .waitUntil("it went in", ctx -> ctx.<AtomicBoolean>get(WENT_IN).get())
+                .step("stop watching", SceneEditScenario::stopWatchingLevels)
                 .waitUntil(
                         "and straight out: home, the editor back",
                         ctx -> !SceneEditState.editing()
@@ -998,6 +1018,12 @@ public class SceneEditScenario implements UIScenario {
         return new File(
                 SceneLoader.folderFor(SceneLoader.DEFAULT_NAMESPACE).getParentFile(),
                 "uitest_not_a_scene" + SceneFile.EXTENSION);
+    }
+
+    private static void stopWatchingLevels(TestContext ctx) {
+        if (ctx.state().remove(WATCHING_LEVELS) instanceof Runnable watching) {
+            watching.run();
+        }
     }
 
     private static ESEditor firstEditor(TestContext ctx) {

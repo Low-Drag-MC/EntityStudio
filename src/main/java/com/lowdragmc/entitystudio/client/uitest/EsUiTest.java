@@ -64,10 +64,13 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -821,6 +824,8 @@ public final class EsUiTest {
 
     private static final String PLAYER_HOME = "es.uitest.player_home";
 
+    private record PlayerHome(Vec3 at, GameType gameMode, boolean flying) {}
+
     /**
      * Records where the player is standing now, and puts them back there when the scenario ends —
      * however it ends.
@@ -840,31 +845,58 @@ public final class EsUiTest {
      * clients fighting over one GPU, and it is not: it reproduced at {@code -PldTestJobs=1} with
      * nothing else running.
      *
+     * <p>⚠️⚠️ The game mode and flying with it. Where the scenario found them is often in the air, where the one
+     * before left a creative player flying; put back there in the survival this one switched to, they fell and
+     * died, and the death screen closed the next scenario's editor under it (es_turnstile_view into
+     * es_viewport_navigation, 12-15).
+     *
      * <p>⚠️ Call it from {@code define}, before the scenario moves anybody. The recording is a server
      * step, so it is ordered against the other server steps rather than racing them.
      */
     public static ScenarioBuilder restorePlayerOnTeardown(ScenarioBuilder s) {
-        s.server(
-                "remember where the player was standing",
-                sc -> sc.put(PLAYER_HOME, sc.player().position()));
+        s.server("remember where the player was standing", sc -> {
+            ServerPlayer player = sc.player();
+            sc.put(
+                    PLAYER_HOME,
+                    new PlayerHome(
+                            player.position(), player.gameMode.getGameModeForPlayer(), player.getAbilities().flying));
+        });
         return s.teardownServer("put the player back where this scenario found them", sc -> {
-            Vec3 home = sc.get(PLAYER_HOME);
+            PlayerHome home = sc.get(PLAYER_HOME);
             if (home == null) {
                 return;
             }
-            sc.player()
-                    .connection
-                    .teleport(
-                            home.x,
-                            home.y,
-                            home.z,
-                            sc.player().getYRot(),
-                            sc.player().getXRot());
-            sc.player().setDeltaMovement(0, 0, 0);
+            ServerPlayer player = sc.player();
+            player.setGameMode(home.gameMode());
+            if (player.getAbilities().mayfly) {
+                player.getAbilities().flying = home.flying();
+                player.onUpdateAbilities();
+            }
+            player.connection.teleport(home.at().x, home.at().y, home.at().z, player.getYRot(), player.getXRot());
+            player.setDeltaMovement(0, 0, 0);
+            player.resetFallDistance();
             // ⚠️ `state().remove`, never `put(key, null)` — the scratch map is a ConcurrentHashMap
             // and throws on a null value, which would make this teardown the thing that failed to
             // tear down. That exact mistake cost a run here.
             sc.state().remove(PLAYER_HOME);
+        });
+    }
+
+    /**
+     * Waits until where the player stands, and {@code ahead} blocks along where they look, tick entities.
+     *
+     * <p>⚠️⚠️ Between a long teleport and a spawn. An entity added to a chunk that does not tick entities yet sits in
+     * a hidden section, which {@code @e} and every other lookup skip: the spawn's own {@code execute as @e} turned
+     * nothing, and the scenario waited out its timeout for a prop facing the wrong way (es_rigid_lid_crate,
+     * es_render_bounds).
+     */
+    public static ScenarioBuilder untilEntitiesTick(ScenarioBuilder s, int ahead) {
+        return s.timeoutMs(10_000).waitUntilServer("the ground here and ahead ticking entities", sc -> {
+            var player = sc.player();
+            Vec3 there = player.position()
+                    .add(Vec3.directionFromRotation(0, player.getYRot()).scale(ahead));
+            return sc.level().isPositionEntityTicking(player.blockPosition())
+                    && sc.level().isPositionEntityTicking(BlockPos.containing(there));
         });
     }
 

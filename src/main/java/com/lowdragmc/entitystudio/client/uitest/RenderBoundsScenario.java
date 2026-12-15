@@ -119,21 +119,20 @@ public class RenderBoundsScenario implements UIScenario {
             ctx.mc().setScreen(null);
         });
 
-        s.setGameMode(GameType.CREATIVE)
-                .server("out to open ground", sc -> {
-                    var player = sc.player();
-                    double x = player.getX() + 300, z = player.getZ() - 150;
-                    int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
-                    sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
-                    player.connection.teleport(x, y, z, 0f, 0f);
-                    player.setDeltaMovement(0, 0, 0);
-                })
-                .server("the prop, three blocks ahead, turned south", sc -> {
-                    command(sc, "es spawn " + sc.get(PAIR));
-                    // /es spawn turns a prop to face its caller; every place below is worked out for one facing south
-                    command(sc, "execute as @e[type=es:studio_entity,sort=nearest,limit=1] at @s run tp @s ~ ~ ~ 0 0");
-                });
+        s.setGameMode(GameType.CREATIVE).server("out to open ground", sc -> {
+            var player = sc.player();
+            double x = player.getX() + 300, z = player.getZ() - 150;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(x, y, z, 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        EsUiTest.untilEntitiesTick(s, 3).server("the prop, three blocks ahead, turned south", sc -> {
+            command(sc, "es spawn " + sc.get(PAIR));
+            // /es spawn turns a prop to face its caller; every place below is worked out for one facing south
+            command(sc, "execute as @e[type=es:studio_entity,sort=nearest,limit=1] at @s run tp @s ~ ~ ~ 0 0");
+        });
         s.step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.timeoutMs(10_000)
                 .waitUntil(

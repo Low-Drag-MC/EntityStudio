@@ -26,6 +26,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -38,6 +39,7 @@ import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -176,7 +178,7 @@ public class SceneImportScenario implements UIScenario {
                 .step("close it", ctx -> fileDialog(ctx).close())
                 .waitUntil("closed", ctx -> fileDialog(ctx) == null)
                 .step("close the scene", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
-                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME)) && placed()));
 
         s.group("a scene from the current world: a copy of it, the bounds round where the player stands", g -> g.step(
                         "remember where",
@@ -186,7 +188,8 @@ public class SceneImportScenario implements UIScenario {
                     editor.loadProject(ESSceneProject.fromWorld(), null);
                 })
                 .waitUntil(
-                        "in a copy of the world", ctx -> inLevel() && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT))
+                        "in a copy of the world",
+                        ctx -> inLevel() && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT) && placed())
                 .check(
                         "where they stood",
                         ctx -> Minecraft.getInstance().player.blockPosition().equals(ctx.get(AT)))
@@ -209,7 +212,7 @@ public class SceneImportScenario implements UIScenario {
                 .settleMs(300)
                 .screenshot("04_from_the_world")
                 .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
-                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME)) && placed()));
 
         s.group(
                 "from the current world in place of a scene being edited: from where they came from, by itself",
@@ -234,7 +237,8 @@ public class SceneImportScenario implements UIScenario {
                                 "in a copy of the world, nothing pressed",
                                 ctx -> inLevel()
                                         && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT)
-                                        && statusIs(ctx, "es.scene.status.world_copy"))
+                                        && statusIs(ctx, "es.scene.status.world_copy")
+                                        && placed())
                         .check(
                                 "standing where they came from, the bounds round it",
                                 ctx -> Minecraft.getInstance()
@@ -243,7 +247,8 @@ public class SceneImportScenario implements UIScenario {
                                                 .equals(ctx.get(AT))
                                         && session().project.settings().bounds().isInside(ctx.get(AT)))
                         .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
-                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                        .waitUntil(
+                                "home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME)) && placed()));
 
         s.group(
                 "from the current world in a new editor: waits for the one being edited, then goes by itself",
@@ -285,7 +290,8 @@ public class SceneImportScenario implements UIScenario {
                             return waited != null
                                     && waited.inLevel()
                                     && SceneEditState.editing()
-                                    && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT);
+                                    && Sandboxes.is(level(), SandboxPurpose.SCENE_EDIT)
+                                    && placed();
                         })
                         .waitUntil(
                                 "the second editor still there, on screen, showing it",
@@ -307,7 +313,8 @@ public class SceneImportScenario implements UIScenario {
                             second.getWindow().showEditor(second);
                             second.closeCurrentProject(false, null);
                         })
-                        .waitUntil("home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME))));
+                        .waitUntil(
+                                "home", ctx -> !SceneEditState.editing() && level().equals(ctx.get(HOME)) && placed()));
     }
 
     private static boolean statusIs(TestContext ctx, String key) {
@@ -442,6 +449,26 @@ public class SceneImportScenario implements UIScenario {
 
     private static ResourceKey<Level> level() {
         return Minecraft.getInstance().level.dimension();
+    }
+
+    /**
+     * The player stands where the server has them. A player arriving in a level stands at the origin until the server's
+     * word of where comes, which can be a tick or more after the level itself.
+     */
+    private static boolean placed() {
+        var player = Minecraft.getInstance().player;
+        MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
+        if (player == null || server == null) {
+            return false;
+        }
+        UUID self = player.getUUID();
+        BlockPos there = ServerSide.read(
+                () -> {
+                    ServerPlayer onServer = server.getPlayerList().getPlayer(self);
+                    return onServer == null ? null : onServer.blockPosition();
+                },
+                1_000);
+        return player.blockPosition().equals(there);
     }
 
     private static boolean inLevel() {

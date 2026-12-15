@@ -94,6 +94,7 @@ public class WatcherScenario implements UIScenario {
             player.connection.teleport(bx + 0.5, y, bz + 0.5, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
+        EsUiTest.untilEntitiesTick(s, 0);
         EsUiTest.clearSubjects(s);
         // ⚠️ nothing living round about but the player: its senses take in neutral bodies, so a cow in its cone is
         // perceived too and the card would not say "perceives 1 now"

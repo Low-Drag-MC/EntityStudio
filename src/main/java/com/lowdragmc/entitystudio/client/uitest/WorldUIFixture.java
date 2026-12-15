@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.WorldUIComponent;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import net.minecraft.client.CloudStatus;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
@@ -39,6 +40,8 @@ final class WorldUIFixture {
 
     private static final String HOME = "es.world_ui.home";
 
+    private static final String CLOUDS = "es.world_ui.clouds";
+
     private WorldUIFixture() {}
 
     /**
@@ -56,6 +59,12 @@ final class WorldUIFixture {
 
     /** {@link #spawnSubject(ScenarioBuilder)} with another prefab mounted in the bar's place. */
     static ScenarioBuilder spawnSubject(ScenarioBuilder s, String prefab) {
+        // ⚠️ The bar is drawn additive, so a cloud drifting behind it changes its red pixels: the "same over N
+        // frames" baseline then caught a passing moment, and the frozen bar read a different count from it.
+        s.step("no clouds behind the bar", ctx -> {
+            ctx.put(CLOUDS, ctx.mc().options.cloudStatus().get());
+            ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+        });
         // Remembered before anything changes it — including the game mode, which the very next step
         // sets and which is therefore gone by the time anything after it could read it.
         return s.server("remember how the player stood", sc -> {
@@ -114,6 +123,12 @@ final class WorldUIFixture {
      * the player somewhere strange.
      */
     static ScenarioBuilder cleanUp(ScenarioBuilder s) {
+        s.teardown("the clouds as they were", ctx -> {
+            CloudStatus clouds = ctx.get(CLOUDS);
+            if (clouds != null) {
+                ctx.mc().options.cloudStatus().set(clouds);
+            }
+        });
         return s.teardownServer("take the subject away and put the player back as it was", sc -> {
             run(sc, "kill @e[type=minecraft:villager]");
             Home home = sc.get(HOME);

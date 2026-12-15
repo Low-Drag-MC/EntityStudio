@@ -52,6 +52,9 @@ public class WallWalkScenario implements UIScenario {
     private static final String CAMERA = "es.wallwalk.camera";
     private static final String CAMERA_AFTER = "es.wallwalk.camera_after";
     private static final String STILL_FRAMES = "es.wallwalk.still_frames";
+    private static final String VIEW_EFFECTS = "es.wallwalk.view_effects";
+
+    private record ViewEffects(double fovEffectScale, boolean bobView) {}
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -172,9 +175,19 @@ public class WallWalkScenario implements UIScenario {
             // moves every texel edge on the screen — measured, four million pixels changed between
             // two frames 200 ms apart with nothing touched, round a shadow of twenty thousand. And in
             // the middle only, on stone only, where the shadow is.
+            // ⚠️ And with the view's own effects off: the field of view still easing back from the walk zooms the
+            // whole picture between the two frames from an unchanged camera (measured, 140 740 pixels darker and
+            // 160 699 lighter, under load), and bobbing moves it the same way.
             g.step("look down at the wall under the feet", ctx -> {
                 ctx.mc().player.setXRot(90f);
                 ctx.mc().options.entityShadows().set(true);
+                ctx.put(
+                        VIEW_EFFECTS,
+                        new ViewEffects(
+                                ctx.mc().options.fovEffectScale().get(),
+                                ctx.mc().options.bobView().get()));
+                ctx.mc().options.fovEffectScale().set(0.0);
+                ctx.mc().options.bobView().set(false);
             });
             g.timeoutMs(15_000).waitUntil("the camera has come to rest", ctx -> cameraAtRest(ctx, 30));
             g.step("remember the frame with the shadow", ctx -> {
@@ -188,6 +201,7 @@ public class WallWalkScenario implements UIScenario {
                 ctx.put(CAMERA_AFTER, cameraPose(ctx));
                 ctx.mc().options.entityShadows().set(true);
                 ctx.mc().player.setXRot(0f);
+                restoreViewEffects(ctx);
             });
             g.check("from the same place", ctx -> {
                 ctx.log("camera " + ctx.get(CAMERA) + " then " + ctx.get(CAMERA_AFTER));
@@ -234,6 +248,7 @@ public class WallWalkScenario implements UIScenario {
                 HeldKeys.release(player);
             }
             ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+            restoreViewEffects(ctx);
         });
         s.teardownServer("the mount off, the wall gone", sc -> {
             MovementComponent mover = ESEntityRuntime.drivingMover(sc.player());
@@ -275,6 +290,15 @@ public class WallWalkScenario implements UIScenario {
      * that has just stopped settles for a while by ten-thousandths of a block, which is nothing to
      * look at and everything to a comparison of two frames.
      */
+    private static void restoreViewEffects(TestContext ctx) {
+        ViewEffects was = ctx.get(VIEW_EFFECTS);
+        if (was != null) {
+            ctx.mc().options.fovEffectScale().set(was.fovEffectScale());
+            ctx.mc().options.bobView().set(was.bobView());
+            ctx.state().remove(VIEW_EFFECTS);
+        }
+    }
+
     private static boolean cameraAtRest(TestContext ctx, int frames) {
         String now = cameraPose(ctx);
         String before = ctx.get(CAMERA);

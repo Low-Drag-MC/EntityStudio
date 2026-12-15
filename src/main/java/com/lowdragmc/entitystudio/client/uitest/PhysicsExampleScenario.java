@@ -68,6 +68,9 @@ public class PhysicsExampleScenario implements UIScenario {
     private static final String STARTED = "physics_example_started";
     private static final String FLUNG = "physics_example_flung_";
     private static final String PEAK = "physics_example_peak_";
+    private static final String SPINNING = "physics_example_spinning_";
+    private static final float SPIN_LIMIT = 200;
+    private static final long SPUN_FOR_MS = 100;
     private static final String SHOWN = "physics_example_shown";
     private static final String PREFS = "physics_example_prefs";
     private static final String MC_MAN = "physics_example_mc_man";
@@ -627,14 +630,31 @@ public class PhysicsExampleScenario implements UIScenario {
         }
     }
 
+    /**
+     * Only the simulated bodies: the ones following the animation are pushed where it has them, a frame that stalled
+     * catching them up faster than anything here moves. Spinning is spinning off only when it lasts — the light end of
+     * a ribbon whips past {@link #SPIN_LIMIT} for a frame or three at a landing or after a stalled frame.
+     */
     private static void flung(TestContext ctx, String phase, PhysicsAssetInstance running) {
+        float[] peak = ctx.get(PEAK + phase) == null ? ctx.put(PEAK + phase, new float[2]) : ctx.get(PEAK + phase);
+        long[] spinningSince = ctx.get(SPINNING + phase);
+        if (spinningSince == null || spinningSince.length != running.bodyCount()) {
+            spinningSince = ctx.put(SPINNING + phase, new long[running.bodyCount()]);
+        }
+        long now = System.currentTimeMillis();
         for (int i = 0; i < running.bodyCount(); i++) {
+            if (!running.isSimulating(i)) {
+                continue;
+            }
             float speed = running.body(i).linearVelocity(new Vector3f()).length();
             float spin = running.body(i).angularVelocity(new Vector3f()).length();
-            float[] peak = ctx.get(PEAK + phase) == null ? ctx.put(PEAK + phase, new float[2]) : ctx.get(PEAK + phase);
             peak[0] = Math.max(peak[0], speed);
             peak[1] = Math.max(peak[1], spin);
-            if (!Float.isFinite(speed) || speed > 40 || !Float.isFinite(spin) || spin > 200) {
+            spinningSince[i] = spin <= SPIN_LIMIT ? 0 : spinningSince[i] == 0 ? now : spinningSince[i];
+            if (!Float.isFinite(speed)
+                    || speed > 40
+                    || !Float.isFinite(spin)
+                    || spinningSince[i] != 0 && now - spinningSince[i] >= SPUN_FOR_MS) {
                 ctx.put(FLUNG + phase, running.bodySource(i).bone);
                 ctx.log("first flung: " + running.bodySource(i).bone + " at " + speed + " blocks/s, spinning " + spin
                         + " rad/s, " + running.body(i).mass() + " kg");

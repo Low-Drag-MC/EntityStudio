@@ -71,16 +71,16 @@ public class RigidLidCrateScenario implements UIScenario {
                 ctx -> ctx.log("built " + ctx.put(CRATE, PhysicsAssetExample.installLidCrate("ExampleLidCrate"))));
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
-        s.setGameMode(GameType.CREATIVE)
-                .server("out to open ground, looking ahead and down", sc -> {
-                    var player = sc.player();
-                    double x = player.getX() + 260, z = player.getZ() + 140;
-                    int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
-                    sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
-                    player.connection.teleport(x, y, z, 0f, 30f);
-                    player.setDeltaMovement(0, 0, 0);
-                })
+        s.setGameMode(GameType.CREATIVE).server("out to open ground, looking ahead and down", sc -> {
+            var player = sc.player();
+            double x = player.getX() + 260, z = player.getZ() + 140;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            player.connection.teleport(x, y, z, 0f, 30f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        EsUiTest.untilEntitiesTick(s, 3)
                 // as one sent with its chunk before the server first ticks it: the copy of its body comes some
                 // ticks after this client has the tree — here held back until switched on below
                 .server("the barrel, three blocks ahead, its body not made on the server yet", sc -> {

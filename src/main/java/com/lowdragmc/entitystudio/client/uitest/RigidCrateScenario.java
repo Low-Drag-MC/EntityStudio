@@ -56,34 +56,32 @@ public class RigidCrateScenario implements UIScenario {
                 ctx -> ctx.log("built " + ctx.put(CRATE, PhysicsAssetExample.installCrate("ExampleCrate"))));
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.clearSubjects(s);
-        s.setGameMode(GameType.CREATIVE)
-                .server("out to open ground, looking ahead and a little down", sc -> {
-                    var player = sc.player();
-                    double x = player.getX() + 220, z = player.getZ() + 180;
-                    int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
-                    sc.level().getChunk(bx >> 4, bz >> 4);
-                    int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
-                    sc.put(GROUND, (double) y);
-                    player.connection.teleport(x, y, z, 0f, 20f);
-                    player.setDeltaMovement(0, 0, 0);
-                })
-                .server("the barrel, three blocks ahead and two up", sc -> {
-                    sc.server()
-                            .getCommands()
-                            .performPrefixedCommand(
-                                    sc.player()
-                                            .createCommandSourceStack()
-                                            .withPermission(4)
-                                            .withSuppressedOutput(),
-                                    "es spawn " + sc.get(CRATE));
-                    for (var entity : sc.level()
-                            .getEntities(
-                                    sc.player(), sc.player().getBoundingBox().inflate(6))) {
-                        if (entity instanceof StudioEntity studio) {
-                            studio.setPos(studio.getX(), studio.getY() + 2, studio.getZ());
-                        }
-                    }
-                });
+        s.setGameMode(GameType.CREATIVE).server("out to open ground, looking ahead and a little down", sc -> {
+            var player = sc.player();
+            double x = player.getX() + 220, z = player.getZ() + 180;
+            int bx = (int) Math.floor(x), bz = (int) Math.floor(z);
+            sc.level().getChunk(bx >> 4, bz >> 4);
+            int y = sc.level().getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz);
+            sc.put(GROUND, (double) y);
+            player.connection.teleport(x, y, z, 0f, 20f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        EsUiTest.untilEntitiesTick(s, 3).server("the barrel, three blocks ahead and two up", sc -> {
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(
+                            sc.player()
+                                    .createCommandSourceStack()
+                                    .withPermission(4)
+                                    .withSuppressedOutput(),
+                            "es spawn " + sc.get(CRATE));
+            for (var entity : sc.level()
+                    .getEntities(sc.player(), sc.player().getBoundingBox().inflate(6))) {
+                if (entity instanceof StudioEntity studio) {
+                    studio.setPos(studio.getX(), studio.getY() + 2, studio.getZ());
+                }
+            }
+        });
         s.timeoutMs(20_000)
                 .waitUntil("on this client: a barrel drawn, following MineBox3D's copy of the server's body", ctx -> {
                     RigidBodyComponent body = body(ctx);

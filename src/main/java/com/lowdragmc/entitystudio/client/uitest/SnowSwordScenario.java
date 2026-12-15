@@ -106,6 +106,7 @@ public class SnowSwordScenario implements UIScenario {
     private static final String PRESSED_AT = "es.snow.pressed_at";
     private static final String PRESSED_FRAMES = "es.snow.pressed_frames";
     private static final String GROUND = "es.snow.ground";
+    private static final String LANDING = "es.snow.landing";
     private static final String APEX = "es.snow.apex";
     private static final String HIPS = "es.snow.hips";
     private static final String HIP_READINGS = "es.snow.hip_readings";
@@ -1988,6 +1989,7 @@ public class SnowSwordScenario implements UIScenario {
         s.group("a guard raised in the air comes down with the body", g -> {
             g.step("note the ground and jump", ctx -> {
                 ctx.put(GROUND, ctx.mc().player.getY());
+                ctx.state().remove(LANDING);
                 HeldKeys.jump(ctx.mc().player);
             });
             g.timeoutMs(5_000).waitUntil("it takes off", ctx -> !ctx.mc().player.onGround());
@@ -1997,9 +1999,22 @@ public class SnowSwordScenario implements UIScenario {
             });
             watch(g, "the guard comes up in the air", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
             g.check("still in the air as it does", ctx -> !ctx.mc().player.onGround());
+            // ⚠️ Red once in a loaded sweep (12-15): the screenshot had her standing on the flat ground with the guard
+            // up, so not landed means onGround never came, or she hangs a hair above the ground — what this group is
+            // here to catch. Raised anywhere from 0 to 440 ms into the jump she always came down in 0.2–0.6 s, so the
+            // fall is said as it changes, for the run where she does not.
             g.timeoutMs(3_000).waitUntil("and the body lands under it", ctx -> {
                 LocalPlayer player = ctx.mc().player;
-                return player.onGround() && player.getY() - ctx.<Double>get(GROUND) < 0.01;
+                double dy = player.getY() - ctx.<Double>get(GROUND);
+                MovementComponent mover = ESEntityRuntime.drivingMover(player);
+                String now =
+                        (mover == null ? null : mover.state().modeId) + (player.onGround() ? " on the ground" : "");
+                if (!now.equals(ctx.get(LANDING))) {
+                    ctx.put(LANDING, now);
+                    ctx.log(now + ", " + String.format("%.3f", dy) + " above where she jumped, falling "
+                            + String.format("%.3f", player.getDeltaMovement().y));
+                }
+                return player.onGround() && dy < 0.01;
             });
             g.check("with the guard still up", ctx -> position(ctx, SnowSwordExample.BLOCK) > 0f);
             g.step("let go", ctx -> ClientKeys.hold(BLOCK, 0f));

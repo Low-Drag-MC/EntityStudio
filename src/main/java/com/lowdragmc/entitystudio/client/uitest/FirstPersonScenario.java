@@ -29,7 +29,10 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.tutorial.TutorialSteps;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -92,10 +95,16 @@ public class FirstPersonScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.SURVIVAL)
-                .server("stand the player on the ground, level, and wear the character", sc -> {
+                // the hands empty and nothing lying about: what the frames are compared on is the body and the hands
+                .server("stand the player on the ground, level, empty-handed, and wear the character", sc -> {
                     var player = sc.player();
                     player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
                     player.setDeltaMovement(0, 0, 0);
+                    player.getInventory().clearContent();
+                    sc.level()
+                            .getEntitiesOfClass(
+                                    ItemEntity.class, player.getBoundingBox().inflate(64))
+                            .forEach(Entity::discard);
                     ResourceLocation prefab = sc.get(PREFAB);
                     sc.server()
                             .getCommands()
@@ -110,7 +119,11 @@ public class FirstPersonScenario implements UIScenario {
                 .step("look out of it", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON))
                 // The harness hides the GUI, and with it Minecraft draws no hands — nor the first-person layer, which
                 // is drawn where the hands are and follows their rule (F1 takes both away)
-                .step("show the GUI, as a player has it", ctx -> ctx.mc().options.hideGui = false)
+                .step("show the GUI, as a player has it, with no toast sliding over it", ctx -> {
+                    ctx.mc().options.hideGui = false;
+                    ctx.mc().getTutorial().setStep(TutorialSteps.NONE);
+                    ctx.mc().getToasts().clear();
+                })
                 .settleMs(800);
         s.teardown("hide it again for everybody else", ctx -> ctx.mc().options.hideGui = true);
 

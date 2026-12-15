@@ -125,9 +125,14 @@ public class SequencePlayerSceneScenario implements UIScenario {
                 .waitUntil(
                         "this client has the three, the director's tree built",
                         ctx -> component(ctx) != null && entity(ctx.get(PIG)) != null && entity(ctx.get(SPOT)) != null)
-                .step("the director selected in Runtime", ctx -> EsUiTest.editor(ctx)
-                        .runtime
-                        .select(DebugHierarchyNode.of(component(ctx).owner(), DebugHierarchyNode.Listing.EVERYTHING)))
+                // as a pick does: the Runtime pane only keeps a selection going while it is shown
+                .step("the director selected in Runtime", ctx -> {
+                    EsUiTest.editor(ctx)
+                            .runtime
+                            .select(DebugHierarchyNode.of(
+                                    component(ctx).owner(), DebugHierarchyNode.Listing.EVERYTHING));
+                    ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView);
+                })
                 .waitUntil(
                         "the Inspector on it, the sequence player folded",
                         ctx -> running(ctx) != null && running(ctx).groupOf(component(ctx)) != null)
