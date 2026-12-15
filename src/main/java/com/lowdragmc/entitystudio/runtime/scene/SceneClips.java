@@ -1,13 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.mojang.datafixers.DSL;
 import com.mojang.datafixers.DataFixer;
 import com.mojang.serialization.Dynamic;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -253,17 +252,9 @@ public final class SceneClips {
                 level, new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ()), size, true, Blocks.STRUCTURE_VOID);
         CompoundTag structure = template.save(new CompoundTag());
         CompoundTag out = lower.endsWith(NBT) ? structure : SchematicFormats.toSponge(structure, currentVersion());
-        Path temporary = file.resolveSibling(name + ".tmp");
         try {
-            Files.createDirectories(file.toAbsolutePath().getParent());
-            NbtIo.writeCompressed(out, temporary);
-            Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
+            NbtFiles.writeReplacing(out, file, true);
         } catch (IOException e) {
-            try {
-                Files.deleteIfExists(temporary);
-            } catch (IOException ignored) {
-                // nothing else to do: what failed is said below
-            }
             throw new Refused(Component.translatable("es.scene.export.failed", name));
         }
     }

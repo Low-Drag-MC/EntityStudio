@@ -1,17 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import java.io.File;
-import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -84,17 +79,7 @@ public record PrefabFile(File file) {
             return false;
         }
         try {
-            File parent = file.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                throw new IOException("cannot create " + parent);
-            }
-            Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
-            NbtIo.write(tag, temp);
-            try {
-                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
+            NbtFiles.writeReplacing(tag, file.toPath(), false);
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);

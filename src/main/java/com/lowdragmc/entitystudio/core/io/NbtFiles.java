@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.core.io;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
@@ -12,7 +15,7 @@ import net.minecraft.util.FastBufferedInputStream;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Reading an uncompressed NBT file, buffered.
+ * Reading an uncompressed NBT file, buffered; writing one so that no reader sees half of it.
  *
  * <p>Vanilla's {@code NbtIo.read(Path)} reads straight off the file stream, so each {@code int} of an int array is four
  * one-byte reads, each a call into the OS — and a clip or a mesh is mostly int arrays: decoding one clip took ~41 ms,
@@ -45,6 +48,62 @@ public final class NbtFiles {
             return NbtIo.read(in, NbtAccounter.unlimitedHeap());
         } catch (RuntimeException e) {
             throw new IOException("not a whole NBT file: " + source, e);
+        }
+    }
+
+    private static final int REPLACE_ATTEMPTS = 10;
+
+    /**
+     * Writes the compound beside {@code file} and moves it over it, so a crash or a reader at the same moment never
+     * sees half a file. Nothing is left beside it when this fails.
+     *
+     * <p>⚠️ Windows refuses to replace a file anything has open ({@code AccessDeniedException}), so the move is tried
+     * again for up to about half a second: an asset another write finished two seconds before was briefly held, and
+     * the install writing it failed (multi-client run, 12-15).
+     */
+    public static void writeReplacing(CompoundTag tag, Path file, boolean compressed) throws IOException {
+        Path parent = file.toAbsolutePath().getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+        try {
+            if (compressed) {
+                NbtIo.writeCompressed(tag, temp);
+            } else {
+                NbtIo.write(tag, temp);
+            }
+            replace(temp, file);
+        } catch (IOException | RuntimeException e) {
+            try {
+                Files.deleteIfExists(temp);
+            } catch (IOException suppressed) {
+                e.addSuppressed(suppressed);
+            }
+            throw e;
+        }
+    }
+
+    private static void replace(Path from, Path to) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                try {
+                    Files.move(from, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return;
+            } catch (AccessDeniedException e) {
+                if (attempt == REPLACE_ATTEMPTS) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(attempt * 10L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
         }
     }
 }

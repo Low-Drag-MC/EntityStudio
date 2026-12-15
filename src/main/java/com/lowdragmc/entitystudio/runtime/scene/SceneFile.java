@@ -1,15 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
-import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -92,26 +88,11 @@ public final class SceneFile {
         if (AssetFile.refusesWrite(file)) {
             return false;
         }
-        Path temp = file.toPath().resolveSibling(file.getName() + ".tmp");
         try {
-            File parent = file.getParentFile();
-            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
-                throw new IOException("cannot create " + parent);
-            }
-            NbtIo.writeCompressed(tag, temp);
-            try {
-                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            }
+            NbtFiles.writeReplacing(tag, file.toPath(), true);
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("[es] could not write scene {}", file, e);
-            try {
-                Files.deleteIfExists(temp);
-            } catch (IOException ignored) {
-                // the half-written copy is left; the scene itself is untouched
-            }
             return false;
         }
     }
