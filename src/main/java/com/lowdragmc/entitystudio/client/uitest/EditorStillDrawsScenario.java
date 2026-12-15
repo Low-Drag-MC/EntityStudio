@@ -246,6 +246,22 @@ public class EditorStillDrawsScenario implements UIScenario {
         s.step("B shown again", ctx -> object(ctx, B).setVisible(true));
         s.timeoutMs(5_000)
                 .waitUntil("the statistics count them again", ctx -> readoutCounted(ctx) == (int) ctx.get(TRIS_BEFORE));
+        // the eye is not part of what a still tree is found as: the readout has to hear of it on its own. Still as the
+        // same number before and after, a still tree's count is held but for the eye's own (no quarter-second recount)
+        s.timeoutMs(5_000).waitUntil("found still before the eye", ctx -> stillAs != 0);
+        s.step("B's eye off", ctx -> {
+            ctx.put(STILL_AS, stillAs);
+            EditorVisibility.setHidden(object(ctx, B), true);
+        });
+        s.timeoutMs(5_000).waitUntil("the statistics count without them", ctx -> {
+            int tris = readoutCounted(ctx);
+            return tris > 0 && tris < (int) ctx.get(TRIS_BEFORE);
+        });
+        s.check("still as the same number: held but for the eye", ctx -> stillAs == (long) ctx.get(STILL_AS));
+        s.step("B's eye on", ctx -> EditorVisibility.setHidden(object(ctx, B), false));
+        s.timeoutMs(5_000)
+                .waitUntil("the statistics count them again", ctx -> readoutCounted(ctx) == (int) ctx.get(TRIS_BEFORE));
+        s.check("still as the same number again", ctx -> stillAs == (long) ctx.get(STILL_AS));
 
         // two views in a frame: the first finds whether the tree is still, the second draws from what the first wrote
         s.step("the camera selected, its preview up", ctx -> {
@@ -448,7 +464,8 @@ public class EditorStillDrawsScenario implements UIScenario {
         ctx.require("the viewport has its statistics", !overlays.isEmpty());
         String line = overlays.getFirst().lines().get(1);
         int shown = Integer.parseInt(line.substring(0, line.indexOf(' ')));
-        int fresh = PreviewStats.of(EsUiTest.editor(ctx).prefabRoot()).triangles();
+        int fresh = PreviewStats.of(EsUiTest.editor(ctx).prefabRoot(), EditorVisibility.NOW)
+                .triangles();
         ctx.log("statistics: " + shown + " triangles, a fresh count " + fresh);
         return shown == fresh ? shown : -1;
     }

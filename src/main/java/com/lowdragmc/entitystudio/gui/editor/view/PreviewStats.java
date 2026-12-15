@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
+import com.lowdragmc.entitystudio.client.prefab.EditorHidden;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -56,11 +57,13 @@ public final class PreviewStats {
     /**
      * Everything drawn under {@code root}, itself included, and in the trees drawn beside its tree (a prefab previewed
      * with its Pre-mounts). Null, or a tree with nothing in it, is zero.
+     *
+     * @param hidden what the editor hides for the session, as the view drawing it is told; null for nothing
      */
-    public static Counts of(@Nullable ESObject root) {
+    public static Counts of(@Nullable ESObject root, @Nullable EditorHidden hidden) {
         Counts counts = Counts.NONE;
         for (ESObject each : drawn(root)) {
-            counts = count(each, counts);
+            counts = count(each, counts, hidden);
         }
         return counts;
     }
@@ -84,10 +87,11 @@ public final class PreviewStats {
         return roots;
     }
 
-    private static Counts count(ESObject object, Counts counts) {
-        // hidden is not drawn, and covers the subtree. Switched off is the component's gate: isActive() is "switched
-        // on, and so is everything above me", so a switched-off object takes its subtree out without a check here
-        if (!object.isVisible()) {
+    private static Counts count(ESObject object, Counts counts, @Nullable EditorHidden hidden) {
+        // hidden, by the object's own flag or the editor's eye, is not drawn, and covers the subtree. Switched off is
+        // the component's gate: isActive() is "switched on, and so is everything above me", so a switched-off object
+        // takes its subtree out without a check here
+        if (!object.isVisible() || hidden != null && hidden.test(object)) {
             return counts;
         }
         for (var component : object.components()) {
@@ -96,7 +100,7 @@ public final class PreviewStats {
             }
         }
         for (ESObject child : object.childObjects()) {
-            counts = count(child, counts);
+            counts = count(child, counts, hidden);
         }
         return counts;
     }
@@ -120,9 +124,9 @@ public final class PreviewStats {
      * triangles every frame was a tenth of the editor's render thread (doc 79 §6.15), and every quarter second a frame
      * of eleven thousand stood out. A tree is counted again when it is another or its shape changed
      * ({@link ESObject#structureEpoch}); never while a view finds it still under the number it was counted at
-     * ({@code RenderBounds#stillInEditorAs}), which reads all a count does but the shape; and otherwise every
-     * {@link #RECOUNT_NANOS}, which is what catches the changes that leave the shape alone: an object or renderer
-     * switched off, a mesh resolved.
+     * ({@code RenderBounds#stillInEditorAs}), which reads all a count does but the shape and the editor's eye; and
+     * otherwise every {@link #RECOUNT_NANOS}, which is what catches the changes that leave the shape alone: an object
+     * or renderer switched off, a mesh resolved. The eye is told by its own count ({@link EditorHidden#version}).
      */
     public static final class Kept {
         /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */
@@ -134,13 +138,17 @@ public final class PreviewStats {
         /** Weakly: a viewport whose readout is switched off is not asked again, and would hold a closed tree. */
         private final Map<ESObject, Held> held = new WeakHashMap<>();
 
-        /** The counts for {@code root} at {@code nanoTime}; {@code still} numbers a tree found still, see above. */
-        public Counts get(@Nullable ESObject root, long nanoTime, ToLongFunction<ESObject> still) {
+        /**
+         * The counts for {@code root} at {@code nanoTime}; {@code still} numbers a tree found still, see above, and
+         * {@code hidden} is as {@link #of} takes it.
+         */
+        public Counts get(
+                @Nullable ESObject root, long nanoTime, ToLongFunction<ESObject> still, @Nullable EditorHidden hidden) {
             List<ESObject> roots = drawn(root);
             Counts counts = Counts.NONE;
             for (ESObject each : roots) {
                 Held tree = held.computeIfAbsent(each, unused -> new Held());
-                counts = counts.and(tree.get(each, nanoTime, still.applyAsLong(each)));
+                counts = counts.and(tree.get(each, nanoTime, still.applyAsLong(each), hidden));
             }
             if (held.size() > roots.size()) {
                 held.keySet().retainAll(roots);
@@ -153,18 +161,22 @@ public final class PreviewStats {
         private boolean counted;
         private int structure;
         private long still;
+        private int hiddenVersion;
         private long countedAt;
         private Counts counts = Counts.NONE;
 
-        Counts get(ESObject root, long nanoTime, long still) {
+        Counts get(ESObject root, long nanoTime, long still, @Nullable EditorHidden hidden) {
             int structure = root.structureEpoch();
+            int hiddenVersion = hidden == null ? 0 : hidden.version();
             boolean held = counted
                     && structure == this.structure
+                    && hiddenVersion == this.hiddenVersion
                     && (still != Kept.NOT_STILL && still == this.still || nanoTime - countedAt < Kept.RECOUNT_NANOS);
             if (!held) {
-                counts = count(root, Counts.NONE);
+                counts = count(root, Counts.NONE, hidden);
                 this.structure = structure;
                 this.still = still;
+                this.hiddenVersion = hiddenVersion;
                 countedAt = nanoTime;
                 counted = true;
             }

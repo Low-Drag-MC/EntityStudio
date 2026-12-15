@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
@@ -143,7 +144,7 @@ public final class PreviewStatsOverlay extends UIElement {
 
             @Override
             public PreviewStats.Counts counts() {
-                return kept.get(root.get(), System.nanoTime(), RenderBounds::stillInEditorAs)
+                return kept.get(root.get(), System.nanoTime(), RenderBounds::stillInEditorAs, EditorVisibility.NOW)
                         .withBones(bones.getAsInt());
             }
 

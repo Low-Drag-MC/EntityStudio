@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.lowdragmc.entitystudio.client.prefab.EditorHidden;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -14,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.ToLongFunction;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -92,14 +95,14 @@ class PreviewStatsTest {
 
     @Test
     void nothingOpenIsAllZeroes() {
-        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(null));
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(null, null));
     }
 
     @Test
     void aBodyWithNoRendererCostsNothing() {
         ESObject root = tree("Root");
         child(root, "Hips");
-        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root));
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root, null));
     }
 
     @Test
@@ -107,7 +110,7 @@ class PreviewStatsTest {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(mesh(submesh(0, 4, 2), submesh(1, 6, 3))));
         child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
-        PreviewStats.Counts counts = PreviewStats.of(root);
+        PreviewStats.Counts counts = PreviewStats.of(root, null);
         assertEquals(6, counts.triangles(), "2 + 3 + 1");
         assertEquals(13, counts.vertices(), "4 + 6 + 3");
         assertEquals(2, counts.meshes(), "two renderers, three submeshes");
@@ -123,7 +126,7 @@ class PreviewStatsTest {
         ESObject root = tree("Root");
         child(root, "Left").addComponent(new Renderer(shared));
         child(root, "Right").addComponent(new Renderer(shared));
-        PreviewStats.Counts counts = PreviewStats.of(root);
+        PreviewStats.Counts counts = PreviewStats.of(root, null);
         assertEquals(4, counts.triangles());
         assertEquals(8, counts.vertices());
         assertEquals(2, counts.meshes());
@@ -136,9 +139,9 @@ class PreviewStatsTest {
         ESObject cloak = child(root, "Cloak");
         cloak.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
         child(cloak, "Hood").addComponent(new Renderer(mesh(submesh(0, 4, 2))));
-        assertEquals(4, PreviewStats.of(root).triangles(), "both of them while it is shown");
+        assertEquals(4, PreviewStats.of(root, null).triangles(), "both of them while it is shown");
         cloak.setEnabled(false);
-        PreviewStats.Counts counts = PreviewStats.of(root);
+        PreviewStats.Counts counts = PreviewStats.of(root, null);
         assertEquals(0, counts.triangles(), "the hood went with the cloak");
         assertEquals(0, counts.meshes());
     }
@@ -148,9 +151,9 @@ class PreviewStatsTest {
         ESObject root = tree("Root");
         Renderer renderer = new Renderer(mesh(submesh(0, 4, 2)));
         root.addComponent(renderer);
-        assertEquals(2, PreviewStats.of(root).triangles());
+        assertEquals(2, PreviewStats.of(root, null).triangles());
         renderer.setEnabled(false);
-        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root));
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root, null));
     }
 
     /**
@@ -161,7 +164,7 @@ class PreviewStatsTest {
     void aRendererWhoseMeshHasNotResolvedIsNotCounted() {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(null));
-        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root));
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root, null));
     }
 
     /** An object set hidden is not drawn, and neither is anything under it, though both still run. */
@@ -173,9 +176,57 @@ class PreviewStatsTest {
         cloak.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
         child(cloak, "Hood").addComponent(new Renderer(mesh(submesh(0, 4, 2))));
         cloak.setVisible(false);
-        PreviewStats.Counts counts = PreviewStats.of(root);
+        PreviewStats.Counts counts = PreviewStats.of(root, null);
         assertEquals(2, counts.triangles(), "the root's only");
         assertEquals(1, counts.meshes());
+    }
+
+    /** What the editor's eye hides for the session, likewise, with a count that moves as it changes. */
+    private static final class Eye implements EditorHidden {
+        private final Set<ESObject> hidden = new HashSet<>();
+        private int version;
+
+        void hide(ESObject object, boolean hide) {
+            if (hide ? hidden.add(object) : hidden.remove(object)) {
+                version++;
+            }
+        }
+
+        @Override
+        public boolean test(ESObject object) {
+            return hidden.contains(object);
+        }
+
+        @Override
+        public int version() {
+            return version;
+        }
+    }
+
+    /**
+     * An object the editor's eye hides is not drawn either, with what is under it; and changing what the eye hides is
+     * counted at once, though the tree stands still: the eye is not part of what a still tree is found as.
+     */
+    @Test
+    void anObjectTheEyeHidesTakesItsChildrenWithIt() {
+        ESObject root = tree("Root");
+        root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        ESObject cloak = child(root, "Cloak");
+        cloak.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        child(cloak, "Hood").addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        Eye eye = new Eye();
+        eye.hide(cloak, true);
+        assertEquals(2, PreviewStats.of(root, eye).triangles(), "the root's only");
+
+        PreviewStats.Kept kept = new PreviewStats.Kept();
+        ToLongFunction<ESObject> still = each -> 7;
+        long t = 1_000_000_000L;
+        assertEquals(2, kept.get(root, t, still, eye).triangles());
+        eye.hide(cloak, false);
+        assertEquals(6, kept.get(root, t + 1, still, eye).triangles(), "shown again: counted at once");
+        root.components().getFirst().setEnabled(false);
+        assertEquals(
+                6, kept.get(root, t + 2, still, eye).triangles(), "and held after: a renderer switched off unseen");
     }
 
     private static final ToLongFunction<ESObject> MOVING = each -> PreviewStats.Kept.NOT_STILL;
@@ -192,26 +243,28 @@ class PreviewStatsTest {
         long t = 1_000_000_000L;
         long quarter = PreviewStats.Kept.RECOUNT_NANOS;
 
-        assertEquals(2, kept.get(root, t, MOVING).triangles());
+        assertEquals(2, kept.get(root, t, MOVING, null).triangles());
         child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
-        assertEquals(3, kept.get(root, t + 1_000_000L, MOVING).triangles(), "an object added counts at once");
+        assertEquals(3, kept.get(root, t + 1_000_000L, MOVING, null).triangles(), "an object added counts at once");
 
         root.components().getFirst().setEnabled(false);
         assertEquals(
                 3,
-                kept.get(root, t + 2_000_000L, MOVING).triangles(),
+                kept.get(root, t + 2_000_000L, MOVING, null).triangles(),
                 "a switch leaves the shape alone: held until the quarter second is up");
-        assertEquals(1, kept.get(root, t + 1_000_000L + quarter, MOVING).triangles(), "and counted again then");
+        assertEquals(1, kept.get(root, t + 1_000_000L + quarter, MOVING, null).triangles(), "and counted again then");
 
         ESObject other = tree("Other");
         assertEquals(
                 PreviewStats.Counts.NONE,
-                kept.get(other, t + 1_000_001L + quarter, MOVING),
+                kept.get(other, t + 1_000_001L + quarter, MOVING, null),
                 "another tree is counted at once");
-        assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, MOVING), "and so is none");
+        assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, MOVING, null), "and so is none");
         root.components().getFirst().setEnabled(true);
         assertEquals(
-                3, kept.get(root, t + 1_000_002L + quarter, MOVING).triangles(), "a tree after another is counted");
+                3,
+                kept.get(root, t + 1_000_002L + quarter, MOVING, null).triangles(),
+                "a tree after another is counted");
     }
 
     /**
@@ -229,21 +282,24 @@ class PreviewStatsTest {
         long t = 1_000_000_000L;
         long quarter = PreviewStats.Kept.RECOUNT_NANOS;
 
-        assertEquals(2, kept.get(root, t, still).triangles());
+        assertEquals(2, kept.get(root, t, still, null).triangles());
         // a view would have found the tree otherwise; this is to see that nothing counted it
         renderer.setEnabled(false);
-        assertEquals(2, kept.get(root, t + 10 * quarter, still).triangles(), "held however long");
+        assertEquals(2, kept.get(root, t + 10 * quarter, still, null).triangles(), "held however long");
 
         found[0] = 8;
-        assertEquals(0, kept.get(root, t + 10 * quarter, still).triangles(), "another number: counted");
+        assertEquals(0, kept.get(root, t + 10 * quarter, still, null).triangles(), "another number: counted");
         renderer.setEnabled(true);
         found[0] = 9;
         assertEquals(
-                0, kept.get(root, t + 10 * quarter + 1_000_000L, still).triangles(), "within the quarter second: held");
-        assertEquals(2, kept.get(root, t + 11 * quarter, still).triangles(), "and counted again after it");
+                0,
+                kept.get(root, t + 10 * quarter + 1_000_000L, still, null).triangles(),
+                "within the quarter second: held");
+        assertEquals(2, kept.get(root, t + 11 * quarter, still, null).triangles(), "and counted again after it");
 
         child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
-        assertEquals(3, kept.get(root, t + 11 * quarter + 1, still).triangles(), "a shape changed is counted at once");
+        assertEquals(
+                3, kept.get(root, t + 11 * quarter + 1, still, null).triangles(), "a shape changed is counted at once");
     }
 
     /** Each tree of a group is held on its own: one found still is not counted again for another that moved. */
@@ -262,14 +318,14 @@ class PreviewStatsTest {
         long t = 1_000_000_000L;
         long quarter = PreviewStats.Kept.RECOUNT_NANOS;
 
-        assertEquals(3, kept.get(body, t, bodyStill).triangles(), "both trees");
+        assertEquals(3, kept.get(body, t, bodyStill, null).triangles(), "both trees");
         body.components().getFirst().setEnabled(false);
         worn.setEnabled(false);
         assertEquals(
                 2,
-                kept.get(body, t + quarter, bodyStill).triangles(),
+                kept.get(body, t + quarter, bodyStill, null).triangles(),
                 "the moving tree counted again, the still one held");
-        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(body), "where a fresh count of both is nothing");
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(body, null), "where a fresh count of both is nothing");
     }
 
     /** A rig whose skeleton is decided here rather than resolved from a library. */
@@ -329,7 +385,7 @@ class PreviewStatsTest {
     void bonesAreAddedByWhoeverKnowsTheRig() {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
-        PreviewStats.Counts counts = PreviewStats.of(root).withBones(41);
+        PreviewStats.Counts counts = PreviewStats.of(root, null).withBones(41);
         assertEquals(41, counts.bones());
         assertEquals(2, counts.triangles(), "and nothing else moved");
         assertEquals(4, counts.vertices());
