@@ -12,7 +12,10 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OrientationWarpingNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
@@ -425,6 +428,48 @@ class OrientationWarpingNodeTest {
                 "and it does arrive, given the frames to do it in");
     }
 
+    /**
+     * A root turning while it travels straight on. Each step's travel is read in the heading the root had at its start,
+     * so it swings back by the turn before it; with that turn taken back off the two steps agree, and there is nothing
+     * to counter (Unreal's {@code PreviousRootMotionDeltaRotation.UnrotateVector}). Taken off the wrong way, the turn
+     * is counted twice and drags the warp along with it.
+     */
+    @Test
+    void aRootTurningAsItTravelsStraightOnIsNotCounteredByItsOwnTurn() {
+        float[] applied = new float[2];
+        for (int run = 0; run < 2; run++) {
+            Graph g = new Graph();
+            g.clip = turningAsItGoesStraightOn();
+            g.warp(Map.of(
+                    "mode",
+                    "Graph",
+                    "distributedBoneOrientationAlpha",
+                    1f,
+                    "targetTime",
+                    0f,
+                    "counterCompensateInterpolationByRootMotion",
+                    run == 1));
+            for (int i = 0; i < 20; i++) {
+                g.pose();
+            }
+            applied[run] = g.node().bound(g.instance).appliedAngleDegrees();
+        }
+        assertEquals(applied[0], applied[1], 0.05f, "without and with the counter-compensation");
+    }
+
+    /** Three units a second along the clip's −Z, the root turning 30° a second about +Y. */
+    private static Clip turningAsItGoesStraightOn() {
+        Track travel = new Track(
+                "root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {0, 0, 0, 0, 0, -3
+                });
+        float half = (float) Math.toRadians(15);
+        Track turn = new Track("root", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0, 1}, new float[] {
+            0, 0, 0, 1, 0, (float) Math.sin(half), 0, (float) Math.cos(half)
+        });
+        return new Clip("a", 1f, true, new Track[0], Clip.NO_NOTIFIES, new RootMotionTrack(travel, turn, 1f))
+                .withRootMotionEnabled(true);
+    }
+
     @Test
     void theInterpolationStepIsCappedByMaxCorrection() {
         Graph g = new Graph();
@@ -567,6 +612,9 @@ class OrientationWarpingNodeTest {
         IRNode last;
         IRNode warpNode;
         AnimGraphInstance instance;
+        /** What clip "a" is; the bind pose held still when unset. */
+        Clip clip;
+
         private final LocalPose local;
         private final ModelPose model;
 
@@ -664,7 +712,7 @@ class OrientationWarpingNodeTest {
                 assertTrue(
                         result.success(),
                         () -> "compile failed: " + result.report().messages());
-                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(bindClip()))
+                instance = AnimGraphBinding.bind(result.graph(), skeleton, resolver(clip != null ? clip : bindClip()))
                         .newInstance();
             }
             instance.setRigToWorld(rigToWorld);

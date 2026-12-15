@@ -522,8 +522,9 @@ public final class OrientationWarpingNode extends SkeletalControlNode<Orientatio
             return target;
         }
         // the previous direction is relative to the previous rotation delta, so it is unrotated by it before the two
-        // are compared (Unreal's PreviousRootMotionDeltaRotation.UnrotateVector)
-        s.q0.identity().rotateAxis(-previousYaw, s.axis.x, s.axis.y, s.axis.z);
+        // are compared (Unreal's PreviousRootMotionDeltaRotation.UnrotateVector). The root's yaw is about +Y
+        // (RootMotionTrack.yawOf), not about the negated axis every other angle here uses.
+        s.q0.rotationY(-previousYaw);
         s.q0.transform(s.v1.set(s.v0));
         float rootTurn = signedAngle(s.rootMotionDirection, s.v1, s.axis);
         float maxCompensate = (float) Math.toRadians(settings.maxRootMotionDeltaToCompensateDegrees);

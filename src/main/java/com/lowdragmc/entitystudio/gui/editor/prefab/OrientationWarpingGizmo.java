@@ -76,9 +76,7 @@ public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBluepri
             }
 
             Vector3f from = measured ? animation : travel;
-            Vector3f turned = new Vector3f(from)
-                    .rotateAxis((float) Math.toRadians(bound.appliedAngleDegrees()), axis.x, axis.y, axis.z);
-            arrow(warped, at, turned, STACK * 2f, axis);
+            arrow(warped, at, turned(from, bound.appliedAngleDegrees(), axis), STACK * 2f, axis);
         }
         if (locomotion.isEmpty()) {
             return;
@@ -89,6 +87,14 @@ public class OrientationWarpingGizmo implements IComponentGizmo<AnimationBluepri
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, rootMotion, ROOT_MOTION);
         RenderBufferUtils.drawEdges(context.poseStack(), buffer, warped, WARPED);
         context.poseStack().popPose();
+    }
+
+    /**
+     * {@code from} turned the way the node turned the lower body: about the negated axis, as every angle in
+     * {@code OrientationWarpingNode} is, so a positive angle carries forward to the body's right.
+     */
+    static Vector3f turned(Vector3f from, float appliedDegrees, Vector3f axis) {
+        return new Vector3f(from).rotateAxis((float) -Math.toRadians(appliedDegrees), axis.x, axis.y, axis.z);
     }
 
     /** A line out along {@code direction} with a ring at its tip, raised by {@code lift}. */
