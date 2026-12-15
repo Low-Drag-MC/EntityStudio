@@ -170,6 +170,8 @@ public final class DeformScheduler {
             }
         } finally {
             StorageBindings.restore(bindings);
+            // a mesh whose last subject is gone must not stay held until some other mesh is deformed
+            releaseGroups();
         }
         // one barrier for the whole batch, not one per group
         ComputeProgram.barrierBeforeDrawing();
@@ -185,10 +187,7 @@ public final class DeformScheduler {
      * @return how many groups the front of the two lists holds
      */
     private static int group() {
-        GROUP_MESHES.clear();
-        for (List<Queued> subjects : GROUP_SUBJECTS) {
-            subjects.clear();
-        }
+        releaseGroups();
         for (Queued queued : QUEUE) {
             int index = -1;
             for (int g = 0; g < GROUP_MESHES.size(); g++) {
@@ -210,6 +209,13 @@ public final class DeformScheduler {
             groupBases = new int[GROUP_MESHES.size()];
         }
         return GROUP_MESHES.size();
+    }
+
+    private static void releaseGroups() {
+        GROUP_MESHES.clear();
+        for (List<Queued> subjects : GROUP_SUBJECTS) {
+            subjects.clear();
+        }
     }
 
     /** The buffer every deformed draw reads. */
