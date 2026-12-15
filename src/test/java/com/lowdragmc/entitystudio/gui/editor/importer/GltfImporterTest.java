@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -26,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.function.UnaryOperator;
@@ -698,24 +701,7 @@ class GltfImporterTest {
      */
     @Test
     void combiningStaticMeshesMergesThePartsNothingMovesAndLeavesTheRidingOne() throws IOException {
-        Path file = writeTestGltf(json -> {
-            String edited = mustReplace(json, SKIN, "");
-            edited = mustReplace(
-                    edited,
-                    "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
-                    "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"children\": [3]},");
-            edited = mustReplace(
-                    edited,
-                    SKINNED_NODE,
-                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
-                            + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1},\n"
-                            + "{\"name\": \"Shelf\", \"translation\": [0, 0, 2], \"mesh\": 1}");
-            edited = mustReplace(edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 4]}]");
-            return mustReplace(
-                    edited,
-                    "}]}],\n  \"animations\"",
-                    "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
-        });
+        Path file = writeGroundPartShelf();
         ImportSettings settings = new ImportSettings(1f, false, true, false, 0f);
         ImportResult apart = new GltfImporter().importModel(file.toFile(), settings);
         ImportResult combined = new GltfImporter().importModel(file.toFile(), settings.withStaticMeshesCombined(true));
@@ -749,6 +735,131 @@ class GltfImporterTest {
         assertTrue(
                 combined.issues().stream().anyMatch(issue -> issue.code().equals("static_meshes_combined")),
                 "and the report says so: " + combined.issues());
+    }
+
+    /** Ground and Shelf, which nothing moves, and Part riding on the animated Child. */
+    private Path writeGroundPartShelf() throws IOException {
+        return writeTestGltf(json -> {
+            String edited = mustReplace(json, SKIN, "");
+            edited = mustReplace(
+                    edited,
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"children\": [3]},");
+            edited = mustReplace(
+                    edited,
+                    SKINNED_NODE,
+                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
+                            + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1},\n"
+                            + "{\"name\": \"Shelf\", \"translation\": [0, 0, 2], \"mesh\": 1}");
+            edited = mustReplace(edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 4]}]");
+            return mustReplace(
+                    edited,
+                    "}]}],\n  \"animations\"",
+                    "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
+        });
+    }
+
+    /**
+     * Switching Combine Static Meshes in the import dialog combines what the file converted to, rather than converting
+     * it again, and comes out as converting with it on does; so does picking parts while it is on.
+     */
+    @Test
+    void switchingCombiningCombinesWhatWasConverted() throws IOException {
+        File file = writeGroundPartShelf().toFile();
+        ImportSettings off = new ImportSettings(1f, false, true, false, 0f);
+        ImportSettings on = off.withStaticMeshesCombined(true);
+        ModelImport.Scan apart = ModelImport.scan(file, off);
+        ModelImport.Scan combined = ModelImport.rescan(apart, on);
+
+        assertSame(apart.converted(), combined.converted(), "not converted again");
+        assertSameAs(asTheCacheMakesIt(file, on), combined.result());
+        assertEquals(
+                meshNames(apart.result()),
+                meshNames(ModelImport.rescan(combined, off).result()),
+                "and back apart");
+
+        ImportSettings withoutGround = on.withSelection(
+                ImportSelection.ALL.withItem(ImportedKind.MESH, "Ground", false, meshNames(apart.result())));
+        ModelImport.Scan picked = ModelImport.rescan(combined, withoutGround);
+        assertSame(apart.converted(), picked.converted());
+        assertEquals(List.of("Ground", "Part", "Shelf"), meshNames(picked.result()), "one static part left to combine");
+        assertSameAs(asTheCacheMakesIt(file, withoutGround), picked.result());
+
+        ImportSettings apartWithoutGround = withoutGround.withStaticMeshesCombined(false);
+        assertSame(
+                apart.result(),
+                ModelImport.rescan(apart, apartWithoutGround).result(),
+                "picking parts that are not combined changes nothing converted");
+    }
+
+    /** With a height to fit, switching combining converts again: the height is measured on what is combined. */
+    @Test
+    void switchingCombiningWithAHeightToFitConvertsAgain() throws IOException {
+        File file = writeGroundPartShelf().toFile();
+        ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
+        ModelImport.Scan apart = ModelImport.scan(file, fitted);
+        ModelImport.Scan combined = ModelImport.rescan(apart, fitted.withStaticMeshesCombined(true));
+
+        assertNotSame(apart.converted(), combined.converted());
+        assertSameAs(asTheCacheMakesIt(file, fitted.withStaticMeshesCombined(true)), combined.result());
+    }
+
+    /**
+     * Importing separate assets writes what the rows listed: unticking the combined row leaves its parts out, rather
+     * than combining the ones after the first into a mesh no row showed.
+     */
+    @Test
+    void untickingTheCombinedRowWritesNoneOfItsParts() throws IOException {
+        File file = writeGroundPartShelf().toFile();
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+        ModelImport.Scan listed = ModelImport.scan(file, on);
+        assertEquals(List.of("Ground", "Part"), meshNames(listed.result()), "Ground and Shelf listed as one row");
+
+        ImportSettings unticked = on.withSelection(
+                on.selection().withItem(ImportedKind.MESH, "Ground", false, meshNames(listed.result())));
+        ModelImport.Scan written = ModelImport.asListed(listed, unticked);
+        assertSame(listed.result(), written.result(), "nothing to combine again");
+
+        List<ImportIssue> issues = new ArrayList<>();
+        List<String> meshes = ModelImport.writeAssets(
+                        written,
+                        unticked.selection(),
+                        Files.createDirectory(tempDir.resolve("assets")).toFile(),
+                        ModelImport.OnConflict.KEEP_BOTH,
+                        File::getAbsolutePath,
+                        issues)
+                .stream()
+                .filter(one -> one.kind() == ImportedKind.MESH)
+                .map(ModelImport.Written::name)
+                .toList();
+        assertEquals(List.of("Part"), meshes, "issues: " + issues);
+    }
+
+    /** What a source's cache is written from ({@code SourceCache.parse}): the importer's own conversion, whole. */
+    private static ImportResult asTheCacheMakesIt(File file, ImportSettings settings) {
+        return ImportPhysics.withPhysics(new GltfImporter().importModel(file, settings), settings);
+    }
+
+    private static List<String> meshNames(ImportResult result) {
+        return result.meshes().stream().map(Mesh::name).toList();
+    }
+
+    /** The same meshes, where the same vertices are, the same materials, and the same said about them. */
+    private static void assertSameAs(ImportResult expected, ImportResult actual) {
+        assertEquals(meshNames(expected), meshNames(actual));
+        for (int i = 0; i < expected.meshes().size(); i++) {
+            Mesh want = expected.meshes().get(i);
+            Mesh got = actual.meshes().get(i);
+            assertEquals(want.submeshCount(), got.submeshCount());
+            for (int s = 0; s < want.submeshCount(); s++) {
+                assertArrayEquals(want.submesh(s).positions(), got.submesh(s).positions());
+                assertArrayEquals(want.submesh(s).indices(), got.submesh(s).indices());
+            }
+        }
+        assertEquals(expected.meshMaterials(), actual.meshMaterials());
+        assertEquals(
+                expected.issues().stream().map(ImportIssue::message).toList(),
+                actual.issues().stream().map(ImportIssue::message).toList());
     }
 
     /** Fit Height measures what will be built: combined, the whole scene is fitted, not its tallest part. */

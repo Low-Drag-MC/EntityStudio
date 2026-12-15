@@ -17,6 +17,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import com.lowdragmc.lowdraglib2.utils.FileUtility;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -28,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
@@ -223,7 +223,7 @@ public final class SourceCache {
             return false;
         }
         try {
-            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source), "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(cacheDir(source), MANIFEST).toPath());
             return manifest != null
                     && manifest.contains("fileLength")
                     && manifest.getLong("fileLength") == file.length()
@@ -241,6 +241,8 @@ public final class SourceCache {
      * 48), the only one {@code MaterialCodec} reads, 4 = a physics asset when asked for.
      */
     private static final int LAYOUT = 5;
+
+    private static final String MANIFEST = "manifest.nbt";
 
     /**
      * What a cache is stamped with besides its file: the settings. The importer's number and the layout are fixed and
@@ -307,11 +309,41 @@ public final class SourceCache {
         AssetLookup.invalidate();
     }
 
+    /**
+     * A file of a source's cache would not decode. The cache is not waited on to reach the disk, so a crash just after
+     * an import can leave a file cut short behind a manifest that reads whole: the manifest's stamp is taken off, and
+     * the next check ({@link #checkAll}, the source's Check Again) parses the source again. What its manifest says the
+     * source holds stays for the Inspector until then.
+     */
+    static synchronized void unreadable(File file) {
+        File kindDir = file.getParentFile();
+        File dir = kindDir == null ? null : kindDir.getParentFile();
+        if (dir == null || !isCacheRoot(dir.getParentFile())) {
+            return;
+        }
+        File manifestFile = new File(dir, MANIFEST);
+        if (AssetFiles.isReadOnly(manifestFile)) {
+            return;
+        }
+        try {
+            CompoundTag manifest = NbtFiles.read(manifestFile.toPath());
+            if (manifest == null || !manifest.contains("sourceHash")) {
+                return;
+            }
+            manifest.remove("sourceHash");
+            manifest.remove("fileLength");
+            NbtFiles.writeUnsynced(manifest, manifestFile.toPath());
+            EntityStudio.LOGGER.warn("[es] {} would not decode: its source is imported again at the next check", file);
+        } catch (IOException e) {
+            EntityStudio.LOGGER.warn("[es] cannot mark the cache of {} to be imported again", file, e);
+        }
+    }
+
     // ------------------------------------------------------------------
 
     private static boolean isValid(File dir, String sourceHash, int settingsHash) {
         try {
-            CompoundTag manifest = NbtFiles.read(new File(dir, "manifest.nbt").toPath());
+            CompoundTag manifest = NbtFiles.read(new File(dir, MANIFEST).toPath());
             return manifest != null
                     && manifest.getString("sourceHash").equals(sourceHash)
                     && manifest.getInt("settingsHash") == settingsHash;
@@ -354,7 +386,7 @@ public final class SourceCache {
                         value = clip.withSkeletonRef(skeletonRef);
                     }
                     Object written = value;
-                    writes.add(new CacheFileWork.Write(outFile, () -> kind.write(outFile, written)));
+                    writes.add(new CacheFileWork.Write(outFile, () -> kind.writeCached(outFile, written)));
                     if (kind == ImportedKind.SKELETON && skeletonRef.isEmpty()) {
                         skeletonRef = new FilePath(outFile).getPathWithType();
                     }
@@ -382,7 +414,7 @@ public final class SourceCache {
             }
             manifest.put("meshMaterials", bindings);
             manifest.put("contents", contentsTag(converted, base));
-            NbtIo.write(manifest, new File(dir, "manifest.nbt").toPath());
+            NbtFiles.writeUnsynced(manifest, new File(dir, MANIFEST).toPath());
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write cache for {}", source.fileName(), e);
             return List.of(ImportIssue.error("cache_write_failed", "Cannot write cache: " + e.getMessage()));
@@ -411,7 +443,7 @@ public final class SourceCache {
     public static Map<ImportedKind, List<String>> contentsOf(SourceModel source) {
         Map<ImportedKind, List<String>> contents = new EnumMap<>(ImportedKind.class);
         try {
-            CompoundTag manifest = AssetFile.readNbt(new File(cacheDir(source), "manifest.nbt"));
+            CompoundTag manifest = AssetFile.readNbt(new File(cacheDir(source), MANIFEST));
             if (manifest == null || !manifest.contains("contents", Tag.TAG_COMPOUND)) {
                 return contents;
             }

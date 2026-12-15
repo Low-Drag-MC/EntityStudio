@@ -133,21 +133,21 @@ public final class ModelImportDialog {
             start = start.withPhysicsAssetCreated(true);
         }
         this.settings = request.preselect() != null ? start.withSelection(request.preselect()) : start;
-        rescan();
+        list(ModelImport.scan(file, settings));
     }
 
-    private void rescan() {
-        scan = ModelImport.scan(file, settings);
+    private void list(ModelImport.Scan scan) {
+        this.scan = scan;
         Map<ImportedKind, List<String>> all = scan.contents();
         contents = request.only() == null ? all : Map.of(request.only(), all.getOrDefault(request.only(), List.of()));
     }
 
-    /** A setting that changes which assets there are converts the file again. */
+    /** A setting that changes which assets there are lists them again ({@link ModelImport#rescan}). */
     private void changeSettings(ImportSettings value) {
-        boolean reconvert = value.makesOtherAssetsThan(settings);
+        boolean relist = value.makesOtherAssetsThan(settings);
         settings = value;
-        if (reconvert) {
-            rescan();
+        if (relist) {
+            list(ModelImport.rescan(scan, settings));
             rebuild = true;
         }
     }
@@ -599,11 +599,7 @@ public final class ModelImportDialog {
     }
 
     private void importAssets(@Nullable ModularUI ui) {
-        // the scan's conversion is reused unless a setting that changes it was edited since
-        ModelImport.Scan converted = settings.withSelection(ImportSelection.ALL)
-                        .equals(scan.settings().withSelection(ImportSelection.ALL))
-                ? scan
-                : ModelImport.scan(file, settings);
+        ModelImport.Scan converted = ModelImport.asListed(scan, settings);
         List<ImportIssue> issues = new ArrayList<>(converted.result().issues());
         List<ModelImport.Written> written = converted.failed()
                 ? List.of()

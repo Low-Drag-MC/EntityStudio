@@ -11,7 +11,9 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.Supplier;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.ToLongFunction;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -39,6 +41,11 @@ public final class PreviewStats {
             return new Counts(this.triangles + triangles, this.vertices + vertices, meshes + 1, bones);
         }
 
+        Counts and(Counts other) {
+            return new Counts(
+                    triangles + other.triangles, vertices + other.vertices, meshes + other.meshes, bones + other.bones);
+        }
+
         public Counts withBones(int bones) {
             return new Counts(triangles, vertices, meshes, bones);
         }
@@ -51,27 +58,38 @@ public final class PreviewStats {
      * with its Pre-mounts). Null, or a tree with nothing in it, is zero.
      */
     public static Counts of(@Nullable ESObject root) {
-        if (root == null) {
-            return Counts.NONE;
-        }
-        PrefabInstance tree = root.tree();
-        PrefabGroup group = tree == null || tree.root() != root ? null : tree.group();
-        if (group == null) {
-            return count(root, Counts.NONE);
-        }
         Counts counts = Counts.NONE;
-        for (PrefabInstance each : group.trees()) {
-            if (!each.isDestroyed()) {
-                counts = count(each.root(), counts);
-            }
+        for (ESObject each : drawn(root)) {
+            counts = count(each, counts);
         }
         return counts;
     }
 
+    /** {@code root}, or the root of every tree of its group. */
+    private static List<ESObject> drawn(@Nullable ESObject root) {
+        if (root == null) {
+            return List.of();
+        }
+        PrefabInstance tree = root.tree();
+        PrefabGroup group = tree == null || tree.root() != root ? null : tree.group();
+        if (group == null) {
+            return List.of(root);
+        }
+        List<ESObject> roots = new ArrayList<>();
+        for (PrefabInstance each : group.trees()) {
+            if (!each.isDestroyed()) {
+                roots.add(each.root());
+            }
+        }
+        return roots;
+    }
+
     private static Counts count(ESObject object, Counts counts) {
-        // one gate, the component's: isActive() is "switched on, and so is everything above me", so a switched-off
-        // object takes its subtree out of the count. A second check on the object here would be redundant (deleting
-        // it changes nothing, so nothing tests it) and could drift from the gate that does the work
+        // hidden is not drawn, and covers the subtree. Switched off is the component's gate: isActive() is "switched
+        // on, and so is everything above me", so a switched-off object takes its subtree out without a check here
+        if (!object.isVisible()) {
+            return counts;
+        }
         for (var component : object.components()) {
             if (component instanceof MeshRendererBase renderer && renderer.isActive()) {
                 counts = add(counts, renderer.mesh());
@@ -81,24 +99,6 @@ public final class PreviewStats {
             counts = count(child, counts);
         }
         return counts;
-    }
-
-    /** Joints of every active rig under {@code root} — a prefab can carry several, each evaluated on its own. */
-    public static int bones(@Nullable ESObject root) {
-        if (root == null) {
-            return 0;
-        }
-        int bones = 0;
-        for (var component : root.components()) {
-            if (component instanceof AnimationComponent animation && animation.isActive()) {
-                Skeleton skeleton = animation.poseSkeleton();
-                bones += skeleton == null ? 0 : skeleton.jointCount();
-            }
-        }
-        for (ESObject child : root.childObjects()) {
-            bones += bones(child);
-        }
-        return bones;
     }
 
     private static Counts add(Counts counts, @Nullable Mesh mesh) {
@@ -116,37 +116,103 @@ public final class PreviewStats {
     }
 
     /**
-     * Counts held between frames. Walking a scene of two thousand objects for its triangles, and again for its bones,
-     * every frame was a tenth of the editor's render thread (doc 79 §6.15). Counted again when the tree is another one
-     * or its shape changed ({@link ESObject#structureEpoch}), and otherwise every {@link #RECOUNT_NANOS}, which is
-     * what catches the changes that leave the shape alone: an object or renderer switched off, a mesh resolved.
+     * Counts held between frames, each tree of a group on its own. Walking a scene of two thousand objects for its
+     * triangles every frame was a tenth of the editor's render thread (doc 79 §6.15), and every quarter second a frame
+     * of eleven thousand stood out. A tree is counted again when it is another or its shape changed
+     * ({@link ESObject#structureEpoch}); never while a view finds it still under the number it was counted at
+     * ({@code RenderBounds#stillInEditorAs}), which reads all a count does but the shape; and otherwise every
+     * {@link #RECOUNT_NANOS}, which is what catches the changes that leave the shape alone: an object or renderer
+     * switched off, a mesh resolved.
      */
     public static final class Kept {
         /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */
         static final long RECOUNT_NANOS = 250_000_000L;
 
-        /** Weakly: a viewport whose readout is switched off is not asked again, and would hold a closed tree. */
-        private WeakReference<ESObject> root = new WeakReference<>(null);
+        /** What {@code still} answers for a tree no view found still this frame, as {@code RenderBounds} does. */
+        public static final long NOT_STILL = 0;
 
-        private boolean rooted;
+        /** Weakly: a viewport whose readout is switched off is not asked again, and would hold a closed tree. */
+        private final Map<ESObject, Held> held = new WeakHashMap<>();
+
+        /** The counts for {@code root} at {@code nanoTime}; {@code still} numbers a tree found still, see above. */
+        public Counts get(@Nullable ESObject root, long nanoTime, ToLongFunction<ESObject> still) {
+            List<ESObject> roots = drawn(root);
+            Counts counts = Counts.NONE;
+            for (ESObject each : roots) {
+                Held tree = held.computeIfAbsent(each, unused -> new Held());
+                counts = counts.and(tree.get(each, nanoTime, still.applyAsLong(each)));
+            }
+            if (held.size() > roots.size()) {
+                held.keySet().retainAll(roots);
+            }
+            return counts;
+        }
+    }
+
+    private static final class Held {
+        private boolean counted;
         private int structure;
+        private long still;
         private long countedAt;
         private Counts counts = Counts.NONE;
-        private boolean counted;
 
-        /** The counts for {@code root} at {@code nanoTime}, from {@code count} when the ones held may be stale. */
-        public Counts get(@Nullable ESObject root, long nanoTime, Supplier<Counts> count) {
-            int structure = root == null ? 0 : root.structureEpoch();
-            boolean same = rooted ? root != null && this.root.get() == root : root == null;
-            if (!counted || !same || structure != this.structure || nanoTime - countedAt >= RECOUNT_NANOS) {
-                counts = count.get();
-                this.root = new WeakReference<>(root);
-                rooted = root != null;
+        Counts get(ESObject root, long nanoTime, long still) {
+            int structure = root.structureEpoch();
+            boolean held = counted
+                    && structure == this.structure
+                    && (still != Kept.NOT_STILL && still == this.still || nanoTime - countedAt < Kept.RECOUNT_NANOS);
+            if (!held) {
+                counts = count(root, Counts.NONE);
                 this.structure = structure;
+                this.still = still;
                 countedAt = nanoTime;
                 counted = true;
             }
             return counts;
+        }
+    }
+
+    /**
+     * The joints of every active rig under a root, a prefab can carry several, each evaluated on its own: asked every
+     * frame, with the rigs found again only when the root is another or its shape changed.
+     */
+    public static final class Rigs {
+        private WeakReference<ESObject> root = new WeakReference<>(null);
+        private int structure;
+        /** Weakly, as {@link Kept}: a closed tree's rigs are not held by a readout no longer asked. */
+        private List<WeakReference<AnimationComponent>> rigs = List.of();
+
+        public int bones(@Nullable ESObject root) {
+            if (root == null) {
+                return 0;
+            }
+            if (this.root.get() != root || structure != root.structureEpoch()) {
+                List<WeakReference<AnimationComponent>> found = new ArrayList<>();
+                collect(root, found);
+                rigs = found;
+                this.root = new WeakReference<>(root);
+                structure = root.structureEpoch();
+            }
+            int bones = 0;
+            for (WeakReference<AnimationComponent> held : rigs) {
+                AnimationComponent rig = held.get();
+                if (rig != null && rig.isActive()) {
+                    Skeleton skeleton = rig.poseSkeleton();
+                    bones += skeleton == null ? 0 : skeleton.jointCount();
+                }
+            }
+            return bones;
+        }
+
+        private static void collect(ESObject object, List<WeakReference<AnimationComponent>> into) {
+            for (var component : object.components()) {
+                if (component instanceof AnimationComponent rig) {
+                    into.add(new WeakReference<>(rig));
+                }
+            }
+            for (ESObject child : object.childObjects()) {
+                collect(child, into);
+            }
         }
     }
 

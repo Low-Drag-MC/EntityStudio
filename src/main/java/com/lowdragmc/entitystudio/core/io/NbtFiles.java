@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.io;
 
+import java.io.BufferedOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.AccessDeniedException;
@@ -15,7 +17,8 @@ import net.minecraft.util.FastBufferedInputStream;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Reading an uncompressed NBT file, buffered; writing one so that no reader sees half of it.
+ * Reading an uncompressed NBT file, buffered; writing one so that no reader sees half of it, or, one that can be made
+ * again, without waiting on the disk.
  *
  * <p>Vanilla's {@code NbtIo.read(Path)} reads straight off the file stream, so each {@code int} of an int array is four
  * one-byte reads, each a call into the OS — and a clip or a mesh is mostly int arrays: decoding one clip took ~41 ms,
@@ -40,6 +43,17 @@ public final class NbtFiles {
             return null;
         }
         return read(Files.newInputStream(path), path);
+    }
+
+    /**
+     * {@code NbtIo.write(CompoundTag, Path)} without its {@code SYNC}: the file is handed to the system and not waited on
+     * to reach the disk, two thirds of what writing a small file cost (doc 45 §10.1). Only for what can be made again:
+     * a crash just after may leave it cut short.
+     */
+    public static void writeUnsynced(CompoundTag tag, Path path) throws IOException {
+        try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(path)))) {
+            NbtIo.write(tag, out);
+        }
     }
 
     /** {@link #read(Path)} off a stream, which is closed after: a file a pack hands out. {@code source} names it. */

@@ -706,13 +706,16 @@ public final class RenderBounds {
         /** The frame the tree was last found as written down (or written down, still), and not touched since. */
         int stillInFrame = Integer.MIN_VALUE;
 
-        /** Bumped when the tape is written down different from before; writing a still tree again leaves it. */
-        int tapeVersion;
+        /**
+         * Moved when the tape is written down different from before; writing a still tree again leaves it. Numbered
+         * across every tree, so a number seen of one tree is never another's, nor a tree's let go of and kept again.
+         */
+        long tapeVersion;
 
         @Nullable
         Object draws;
 
-        int drawsFor = -1;
+        long drawsFor = -1;
 
         boolean walkingOnly(int now) {
             return now - walkOnlyUntil < 0;
@@ -755,7 +758,7 @@ public final class RenderBounds {
         boolean write(ESObject root, int now) {
             holds = tape.record(root);
             if (tape.changed) {
-                tapeVersion++;
+                tapeVersion = ++tapeVersions;
             }
             if (tape.changed || !holds) {
                 // it holds the components and meshes it was written from: a tree that never stands still again would
@@ -1112,6 +1115,21 @@ public final class RenderBounds {
             Arrays.fill(into, at, at + 6, Float.NaN);
         }
     }
+
+    /**
+     * A number for {@code root}'s tree that stays the same while nothing a view draws of it changes, when an editor's
+     * view found it still this frame ({@link #stillInEditor}); 0, which no tree is numbered, otherwise. Each tree
+     * written down differently takes a number never used before. What is worked out of the tree may be kept under the
+     * number: a viewport's statistics, counted again only when it moves.
+     */
+    public static long stillInEditorAs(ESObject root) {
+        PrefabInstance tree = root.tree();
+        StillTree still = tree == null || tree.root() != root ? null : EDITOR_KEPT.get(tree);
+        return still != null && still.stillIn(ESFrameDriver.drawnFrame()) ? still.tapeVersion : 0;
+    }
+
+    /** What the last tape written down differently was numbered, from 1; see {@link StillTree#tapeVersion}. */
+    private static long tapeVersions;
 
     private static final RenderBox KEPT_BOX = new RenderBox();
     private static final Matrix4f EDITOR_SCRATCH = new Matrix4f();

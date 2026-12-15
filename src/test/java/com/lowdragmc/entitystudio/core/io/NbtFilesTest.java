@@ -20,7 +20,10 @@ import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** {@link NbtFiles#read}: vanilla's {@code NbtIo.read(Path)}, buffered; and {@link NbtFiles#writeReplacing}. */
+/**
+ * {@link NbtFiles}: vanilla's {@code NbtIo.read(Path)}, buffered; {@link NbtFiles#writeReplacing}; and the write
+ * without {@code SYNC}.
+ */
 class NbtFilesTest {
 
     @Test
@@ -44,6 +47,23 @@ class NbtFilesTest {
         assertEquals(written, read);
         assertArrayEquals(samples, read.getIntArray("samples"));
         assertEquals(NbtIo.read(file), read, "what vanilla's own read gives");
+    }
+
+    /** Byte for byte what vanilla writes, and over a longer file, only what was written this time. */
+    @Test
+    void writesWhatVanillaWritesWithoutWaitingOnTheDisk(@TempDir Path dir) throws Exception {
+        CompoundTag longer = new CompoundTag();
+        longer.putIntArray("samples", new int[1000]);
+        CompoundTag written = new CompoundTag();
+        written.putString("name", "walk");
+        Path vanilla = dir.resolve("vanilla.nbt");
+        Path file = dir.resolve("cached.nbt");
+        NbtIo.write(written, vanilla);
+        NbtFiles.writeUnsynced(longer, file);
+        NbtFiles.writeUnsynced(written, file);
+
+        assertArrayEquals(Files.readAllBytes(vanilla), Files.readAllBytes(file));
+        assertEquals(written, NbtFiles.read(file));
     }
 
     /** Cut short inside a tag, vanilla throws an unchecked crash report; here it is the checked unreadable file. */

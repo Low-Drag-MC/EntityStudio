@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -141,6 +142,15 @@ public enum ImportedKind {
      * every reader in the library takes without knowing who wrote it.
      */
     public void write(File file, Object asset) throws IOException {
+        NbtIo.write(wrapped(file, asset), file.toPath());
+    }
+
+    /** {@link #write} into a source's cache, which is made again from its file: not waited on to reach the disk. */
+    void writeCached(File file, Object asset) throws IOException {
+        NbtFiles.writeUnsynced(wrapped(file, asset), file.toPath());
+    }
+
+    private CompoundTag wrapped(File file, Object asset) throws IOException {
         if (AssetFile.refusesWrite(file)) {
             throw new IOException("read-only: " + file);
         }
@@ -152,6 +162,6 @@ public enum ImportedKind {
         CompoundTag wrapper = new CompoundTag();
         wrapper.putString("type", resource().getName());
         wrapper.put("data", encode(asset));
-        NbtIo.write(wrapper, file.toPath());
+        return wrapper;
     }
 }

@@ -47,7 +47,7 @@ class ModelImportTest {
                 List.of(clip("Walk"), clip("Run")),
                 Map.of("Body", List.of("Painted")),
                 List.of());
-        return new ModelImport.Scan(new File("model.glb"), ImportSettings.DEFAULT, result, "model");
+        return new ModelImport.Scan(new File("model.glb"), ImportSettings.DEFAULT, result, "model", result);
     }
 
     /**

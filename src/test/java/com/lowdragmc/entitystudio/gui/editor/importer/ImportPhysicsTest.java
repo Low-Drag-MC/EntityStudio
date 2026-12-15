@@ -83,7 +83,7 @@ class ImportPhysicsTest {
     void writtenAsAFileItReadsBackTheSame() throws Exception {
         ImportResult made = ImportPhysics.withPhysics(humanoid(), ASKED);
         ModelImport.Scan scan =
-                new ModelImport.Scan(new File("humanoid.glb"), ImportSettings.DEFAULT, made, "humanoid");
+                new ModelImport.Scan(new File("humanoid.glb"), ImportSettings.DEFAULT, made, "humanoid", made);
         List<ImportIssue> issues = new ArrayList<>();
         List<ModelImport.Written> written = ModelImport.writeAssets(
                 scan,

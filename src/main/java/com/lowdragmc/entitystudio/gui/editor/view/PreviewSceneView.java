@@ -93,9 +93,10 @@ public class PreviewSceneView extends View {
         }
         // before the overlays, so a component's frame — a camera's picture — is drawn over them
         ViewportNavigation.install(sceneEditor, () -> focus.get());
+        PreviewStats.Rigs rigs = new PreviewStats.Rigs();
         PreviewStatsOverlay.attachTo(
                 sceneEditor,
-                PreviewStatsOverlay.of(adapter, this::root, () -> PreviewStats.bones(root()), () -> effects),
+                PreviewStatsOverlay.of(adapter, this::root, () -> rigs.bones(root()), () -> effects),
                 PreviewStatsOverlay::isShown);
         overlays = ViewportOverlays.attachTo(sceneEditor, adapter);
         addChild(sceneEditor);

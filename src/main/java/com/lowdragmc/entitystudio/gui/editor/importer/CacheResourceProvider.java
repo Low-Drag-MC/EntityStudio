@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceProviderType;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -125,7 +126,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     /**
      * The asset at {@code path}, decoded the first time it is asked for. A file that fails to decode is dropped from
      * the listing rather than retried, or a corrupt clip would be re-read and re-logged by every frame that resolves
-     * it. The next scan picks it up again if it changes on disk.
+     * it. The next scan picks it up again if it changes on disk, and if the file was cut short its source is parsed
+     * again at the next check ({@link SourceCache#unreadable}).
      */
     @Override
     public @Nullable T getResource(IResourcePath path) {
@@ -146,7 +148,21 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             return null;
         }
         Long stamp = resourcesLastModified.get(file);
-        T read = readResourceFromFile(file);
+        long length = file.length();
+        long modified = file.lastModified();
+        T read;
+        try {
+            read = readResourceFromFile(file);
+        } catch (IOException e) {
+            EntityStudio.LOGGER.error("Failed to load cached {} resource from {}", kind, file, e);
+            forget(path, file);
+            // Cut short as it lies, not rewritten or deleted by a re-import while it was read. Only a file that is not
+            // whole: one that is whole and will not decode would be made the same way again, at every check
+            if (file.isFile() && file.length() == length && file.lastModified() == modified) {
+                SourceCache.unreadable(file);
+            }
+            return null;
+        }
         if (read == null) {
             forget(path, file);
             return null;
@@ -393,11 +409,15 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         }
     }
 
-    /** Same wrapper handling as {@link FileResourceProvider}: {@code {type,data}} with type checked. */
+    /**
+     * Same wrapper handling as {@link FileResourceProvider}: {@code {type,data}} with type checked.
+     *
+     * @throws IOException only for a file that is not whole NBT; what is whole but will not decode is null
+     */
     @Nullable
-    private T readResourceFromFile(File file) {
+    private T readResourceFromFile(File file) throws IOException {
+        var nbt = AssetFile.readNbt(file);
         try {
-            var nbt = AssetFile.readNbt(file);
             if (nbt != null && nbt.getString("type").equals(resourceInstance.resource.getName())) {
                 var resource =
                         resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());

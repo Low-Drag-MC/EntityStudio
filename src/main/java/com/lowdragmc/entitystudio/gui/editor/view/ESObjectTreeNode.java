@@ -42,6 +42,12 @@ public class ESObjectTreeNode implements ITreeNode<ESObject, Void> {
         return null;
     }
 
+    /** Asked for every row's arrow each frame: the default would build a node for each child to count them. */
+    @Override
+    public boolean isLeaf() {
+        return key.childObjects().isEmpty();
+    }
+
     @Override
     @Nonnull
     public List<ESObjectTreeNode> getChildren() {

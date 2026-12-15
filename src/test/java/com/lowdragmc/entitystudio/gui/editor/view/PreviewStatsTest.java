@@ -4,13 +4,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabGroup;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
-import java.util.function.Function;
-import java.util.function.Supplier;
+import java.util.function.ToLongFunction;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.BeforeAll;
@@ -160,54 +164,164 @@ class PreviewStatsTest {
         assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(root));
     }
 
+    /** An object set hidden is not drawn, and neither is anything under it, though both still run. */
+    @Test
+    void aHiddenObjectTakesItsChildrenWithIt() {
+        ESObject root = tree("Root");
+        root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        ESObject cloak = child(root, "Cloak");
+        cloak.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        child(cloak, "Hood").addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        cloak.setVisible(false);
+        PreviewStats.Counts counts = PreviewStats.of(root);
+        assertEquals(2, counts.triangles(), "the root's only");
+        assertEquals(1, counts.meshes());
+    }
+
+    private static final ToLongFunction<ESObject> MOVING = each -> PreviewStats.Kept.NOT_STILL;
+
     /**
-     * The readout is not counted every frame: held while the tree is the same one in the same shape, counted again
-     * when it is another, when its shape changes, and a quarter of a second on for what changes without the shape.
+     * Not counted every frame: held while the tree is the same one in the same shape, counted again when it is
+     * another, when its shape changes, and a quarter of a second on for what changes without the shape.
      */
     @Test
     void heldCountsAreCountedAgainWhenTheyMayBeStale() {
         ESObject root = tree("Root");
         root.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
         PreviewStats.Kept kept = new PreviewStats.Kept();
-        int[] counted = {0};
-        Function<ESObject, Supplier<PreviewStats.Counts>> count = of -> () -> {
-            counted[0]++;
-            return PreviewStats.of(of);
-        };
         long t = 1_000_000_000L;
+        long quarter = PreviewStats.Kept.RECOUNT_NANOS;
 
-        assertEquals(2, kept.get(root, t, count.apply(root)).triangles());
-        assertEquals(1, counted[0], "the first asking counts");
-        assertEquals(2, kept.get(root, t + 1_000_000L, count.apply(root)).triangles());
-        assertEquals(1, counted[0], "the same tree in the same shape a frame later is not counted again");
-
+        assertEquals(2, kept.get(root, t, MOVING).triangles());
         child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
-        assertEquals(3, kept.get(root, t + 2_000_000L, count.apply(root)).triangles(), "an object added counts");
-        assertEquals(2, counted[0]);
+        assertEquals(3, kept.get(root, t + 1_000_000L, MOVING).triangles(), "an object added counts at once");
 
         root.components().getFirst().setEnabled(false);
         assertEquals(
                 3,
-                kept.get(root, t + 3_000_000L, count.apply(root)).triangles(),
+                kept.get(root, t + 2_000_000L, MOVING).triangles(),
                 "a switch leaves the shape alone: held until the quarter second is up");
-        assertEquals(
-                1,
-                kept.get(root, t + 2_000_000L + PreviewStats.Kept.RECOUNT_NANOS, count.apply(root))
-                        .triangles(),
-                "and counted again then");
-        assertEquals(3, counted[0]);
+        assertEquals(1, kept.get(root, t + 1_000_000L + quarter, MOVING).triangles(), "and counted again then");
 
         ESObject other = tree("Other");
         assertEquals(
                 PreviewStats.Counts.NONE,
-                kept.get(other, t + 2_000_001L + PreviewStats.Kept.RECOUNT_NANOS, count.apply(other)),
+                kept.get(other, t + 1_000_001L + quarter, MOVING),
                 "another tree is counted at once");
-        assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, count.apply(null)), "and so is none");
-        assertEquals(5, counted[0]);
-        kept.get(null, t + 1_000_000L, count.apply(null));
-        assertEquals(5, counted[0], "none again is held");
-        assertEquals(1, kept.get(root, t + 2_000_000L, count.apply(root)).triangles(), "a tree after none is counted");
-        assertEquals(6, counted[0]);
+        assertEquals(PreviewStats.Counts.NONE, kept.get(null, t, MOVING), "and so is none");
+        root.components().getFirst().setEnabled(true);
+        assertEquals(
+                3, kept.get(root, t + 1_000_002L + quarter, MOVING).triangles(), "a tree after another is counted");
+    }
+
+    /**
+     * Found still by a view under the number it was counted at, a tree is held for as long as it stays so; found
+     * under another, it is counted again as one that moved is.
+     */
+    @Test
+    void aTreeFoundStillIsHeldForAsLongAsItIs() {
+        ESObject root = tree("Root");
+        Renderer renderer = new Renderer(mesh(submesh(0, 4, 2)));
+        root.addComponent(renderer);
+        PreviewStats.Kept kept = new PreviewStats.Kept();
+        long[] found = {7};
+        ToLongFunction<ESObject> still = each -> found[0];
+        long t = 1_000_000_000L;
+        long quarter = PreviewStats.Kept.RECOUNT_NANOS;
+
+        assertEquals(2, kept.get(root, t, still).triangles());
+        // a view would have found the tree otherwise; this is to see that nothing counted it
+        renderer.setEnabled(false);
+        assertEquals(2, kept.get(root, t + 10 * quarter, still).triangles(), "held however long");
+
+        found[0] = 8;
+        assertEquals(0, kept.get(root, t + 10 * quarter, still).triangles(), "another number: counted");
+        renderer.setEnabled(true);
+        found[0] = 9;
+        assertEquals(
+                0, kept.get(root, t + 10 * quarter + 1_000_000L, still).triangles(), "within the quarter second: held");
+        assertEquals(2, kept.get(root, t + 11 * quarter, still).triangles(), "and counted again after it");
+
+        child(root, "Hat").addComponent(new Renderer(mesh(submesh(0, 3, 1))));
+        assertEquals(3, kept.get(root, t + 11 * quarter + 1, still).triangles(), "a shape changed is counted at once");
+    }
+
+    /** Each tree of a group is held on its own: one found still is not counted again for another that moved. */
+    @Test
+    void eachTreeOfAGroupIsHeldOnItsOwn() {
+        ESObject body = tree("Body");
+        body.addComponent(new Renderer(mesh(submesh(0, 4, 2))));
+        ESObject hat = tree("Hat");
+        Renderer worn = new Renderer(mesh(submesh(0, 3, 1)));
+        hat.addComponent(worn);
+        PrefabGroup group = new PrefabGroup();
+        group.join("main", body.tree(), true);
+        group.join("hat", hat.tree(), false);
+        PreviewStats.Kept kept = new PreviewStats.Kept();
+        ToLongFunction<ESObject> bodyStill = each -> each == body ? 5 : PreviewStats.Kept.NOT_STILL;
+        long t = 1_000_000_000L;
+        long quarter = PreviewStats.Kept.RECOUNT_NANOS;
+
+        assertEquals(3, kept.get(body, t, bodyStill).triangles(), "both trees");
+        body.components().getFirst().setEnabled(false);
+        worn.setEnabled(false);
+        assertEquals(
+                2,
+                kept.get(body, t + quarter, bodyStill).triangles(),
+                "the moving tree counted again, the still one held");
+        assertEquals(PreviewStats.Counts.NONE, PreviewStats.of(body), "where a fresh count of both is nothing");
+    }
+
+    /** A rig whose skeleton is decided here rather than resolved from a library. */
+    static final class Rig extends AnimationComponent {
+        @Nullable
+        Skeleton skeleton;
+
+        Rig(int joints) {
+            skeleton = skeleton(joints);
+        }
+
+        @Override
+        @Nullable
+        public Skeleton poseSkeleton() {
+            return skeleton;
+        }
+    }
+
+    private static Skeleton skeleton(int count) {
+        Joint[] joints = new Joint[count];
+        for (int i = 0; i < count; i++) {
+            joints[i] = new Joint("j" + i, i - 1);
+        }
+        LocalPose bind = new LocalPose(count);
+        bind.identity();
+        return new Skeleton(joints, bind);
+    }
+
+    /**
+     * Bones are asked every frame and read off the rigs as they are now; the rigs are found again only when the tree
+     * is another or its shape changed.
+     */
+    @Test
+    void bonesAreReadOffTheRigsAsTheyAreNow() {
+        ESObject root = tree("Root");
+        PreviewStats.Rigs rigs = new PreviewStats.Rigs();
+        assertEquals(0, rigs.bones(null));
+        assertEquals(0, rigs.bones(root));
+
+        Rig body = child(root, "Armature").addComponent(new Rig(4));
+        assertEquals(4, rigs.bones(root), "a rig added is found");
+        child(root, "Tail").addComponent(new Rig(3));
+        assertEquals(7, rigs.bones(root), "each rig evaluated on its own");
+
+        body.skeleton = skeleton(6);
+        assertEquals(9, rigs.bones(root), "a skeleton resolved again is read as it is now");
+        body.setEnabled(false);
+        assertEquals(3, rigs.bones(root), "a switched-off rig poses nothing");
+
+        ESObject other = tree("Other");
+        other.addComponent(new Rig(2));
+        assertEquals(2, rigs.bones(other), "another tree's rigs");
     }
 
     /** Bones come from the rig the pose is evaluated for, which is not a fact about the tree. */

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.StillDraws;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -11,6 +12,8 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewStats;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewStatsOverlay;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -38,6 +41,8 @@ import org.joml.Vector3f;
  * frame, that frame's last flush summed up ({@link InstanceBatcher#lastFlushSum}), then the same state drawn by walking
  * the tree (the bounds cache off) and summed up the same way: the two equal. An object hidden by its eye and shown
  * again, one moved, a renderer switched off: written down again on that frame; the frame after, drawn from the list. The
+ * viewport's statistics: the tree found still under one number frame after frame, counted again when an object is set
+ * hidden, under another. The
  * camera's preview up, two views in a frame, the sum the preview's, drawn second: a change written down by the viewport,
  * the preview drawing from what it wrote; the camera dragged by the gizmo, whose drag lands between the two, walked in
  * both while it drags. The viewport's camera on the far cube with the rest behind it: from the list, culled as the walk
@@ -58,6 +63,8 @@ public class EditorStillDrawsScenario implements UIScenario {
     private static final String TOOL_WAS = "es.editor_still_draws.tool_was";
     private static final String CAM_AT = "es.editor_still_draws.cam_at";
     private static final String GIZMO_SCALE = "es.editor_still_draws.gizmo_scale";
+    private static final String STILL_AS = "es.editor_still_draws.still_as";
+    private static final String TRIS_BEFORE = "es.editor_still_draws.tris_before";
 
     private static final String CUBE_MESH = "EditorStillDrawsCube";
     private static final String RED_NAME = "EditorStillDrawsRed";
@@ -95,6 +102,12 @@ public class EditorStillDrawsScenario implements UIScenario {
     private static boolean draggingAtStart;
     private static int dragFrames, dragLists;
 
+    /** The root whose number an editor's view found it still as ({@link RenderBounds#stillInEditorAs}) is kept. */
+    @Nullable
+    private static ESObject watched;
+
+    private static long stillAs;
+
     private static final Consumer<RenderFrameEvent.Pre> FRAME_START = event -> {
         TransformGizmo gizmo = dragged;
         draggingAtStart = gizmo != null && gizmo.isDragging();
@@ -109,6 +122,8 @@ public class EditorStillDrawsScenario implements UIScenario {
 
     private static final Consumer<RenderFrameEvent.Post> FRAME_END = event -> {
         replayedLastFrame = StillDraws.replayedThisFrame();
+        ESObject root = watched;
+        stillAs = root == null ? 0 : RenderBounds.stillInEditorAs(root);
         TransformGizmo gizmo = dragged;
         if (gizmo != null && draggingAtStart && gizmo.isDragging()) {
             dragFrames++;
@@ -149,6 +164,7 @@ public class EditorStillDrawsScenario implements UIScenario {
             }
             steady = 1;
             dragged = null;
+            watched = null;
             NeoForge.EVENT_BUS.unregister(FRAME_START);
             NeoForge.EVENT_BUS.unregister(FRAME_END);
             startArmed = endArmed = endRunning = null;
@@ -206,6 +222,30 @@ public class EditorStillDrawsScenario implements UIScenario {
                 .getComponent(MeshRendererComponent.class)
                 .setEnabled(false));
         sameAsWalking(s, "and drawn from the list again", true, ctx -> {});
+
+        // the viewport's statistics are held under the number the tree is found still as, and counted when it moves
+        s.step(
+                "the prop's number watched",
+                ctx -> watched = EsUiTest.editor(ctx).prefabRoot());
+        s.timeoutMs(5_000).waitUntil("the statistics count what a fresh count does", ctx -> readoutCounted(ctx) > 0);
+        s.step("the number it is found still as", ctx -> ctx.put(STILL_AS, stillAs));
+        s.settleMs(400).check("the same number, frames and a quarter second on", ctx -> {
+            long before = ctx.get(STILL_AS);
+            ctx.log("found still as " + before + ", then " + stillAs);
+            return before != 0 && stillAs == before;
+        });
+        s.step("B set hidden, the one below it with it", ctx -> {
+            ctx.put(TRIS_BEFORE, readoutCounted(ctx));
+            object(ctx, B).setVisible(false);
+        });
+        s.timeoutMs(5_000).waitUntil("the statistics count without them", ctx -> {
+            int tris = readoutCounted(ctx);
+            return tris > 0 && tris < (int) ctx.get(TRIS_BEFORE);
+        });
+        s.check("found still again, as another number", ctx -> stillAs != 0 && stillAs != (long) ctx.get(STILL_AS));
+        s.step("B shown again", ctx -> object(ctx, B).setVisible(true));
+        s.timeoutMs(5_000)
+                .waitUntil("the statistics count them again", ctx -> readoutCounted(ctx) == (int) ctx.get(TRIS_BEFORE));
 
         // two views in a frame: the first finds whether the tree is still, the second draws from what the first wrote
         s.step("the camera selected, its preview up", ctx -> {
@@ -399,6 +439,18 @@ public class EditorStillDrawsScenario implements UIScenario {
         ESObject found = object(ctx, name);
         ctx.require(name + " is in the editor", found != null);
         return found.transform().localToWorld().getTranslation(new Vector3f());
+    }
+
+    /** The viewport's statistics' triangles, when a fresh count of the prop agrees with them; -1 otherwise. */
+    private static int readoutCounted(TestContext ctx) {
+        List<PreviewStatsOverlay> overlays =
+                EsUiTest.descendantsOfType(EsUiTest.prefab(ctx).sceneView, PreviewStatsOverlay.class);
+        ctx.require("the viewport has its statistics", !overlays.isEmpty());
+        String line = overlays.getFirst().lines().get(1);
+        int shown = Integer.parseInt(line.substring(0, line.indexOf(' ')));
+        int fresh = PreviewStats.of(EsUiTest.editor(ctx).prefabRoot()).triangles();
+        ctx.log("statistics: " + shown + " triangles, a fresh count " + fresh);
+        return shown == fresh ? shown : -1;
     }
 
     private static TransformGizmo gizmo(TestContext ctx) {

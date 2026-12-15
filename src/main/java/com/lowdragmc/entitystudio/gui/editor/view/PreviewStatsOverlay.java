@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
@@ -126,7 +127,7 @@ public final class PreviewStatsOverlay extends UIElement {
                 effects);
     }
 
-    /** As above, for a viewport with no single previewed rig: its bones counted however it likes. */
+    /** As above, for a viewport with no single previewed rig: its bones, asked every frame ({@link PreviewStats.Rigs}). */
     public static PreviewStats.Source of(
             @Nullable PrefabSceneAdapter adapter,
             Supplier<@Nullable ESObject> root,
@@ -142,9 +143,8 @@ public final class PreviewStatsOverlay extends UIElement {
 
             @Override
             public PreviewStats.Counts counts() {
-                ESObject now = root.get();
-                return kept.get(
-                        now, System.nanoTime(), () -> PreviewStats.of(now).withBones(bones.getAsInt()));
+                return kept.get(root.get(), System.nanoTime(), RenderBounds::stillInEditorAs)
+                        .withBones(bones.getAsInt());
             }
 
             @Override

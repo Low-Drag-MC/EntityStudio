@@ -35,8 +35,8 @@ import net.minecraft.nbt.CompoundTag;
  * §10): forty parts sharing one material, converted into the cache a file a part and every file read back; built into
  * a part each, every mesh found and every part on the one material of this scene's cache; combined into one mesh and
  * apart again, what the other wrote deleted each time; one part's file broken on disk, built all the same, that part
- * alone missing its mesh. That the meshes are read several at a time and the material looked up once is not what this
- * looks at: the same parts come out either way.
+ * alone missing its mesh, and the source imported again at the next check. That the meshes are read several at a time
+ * and the material looked up once is not what this looks at: the same parts come out either way.
  */
 @LDLRegisterClient(
         name = "es_many_parts_import",
@@ -109,6 +109,23 @@ public class ManyPartsImportScenario implements UIScenario {
         s.check(
                 "built all the same: that part alone without its mesh, read ahead with the rest",
                 ctx -> built(ctx, PARTS, PARTS - 1));
+        // without its stamp the library's check on opening the editor takes the source for changed too
+        s.check("the broken file took the manifest's stamp off", ctx -> !stamped(ctx));
+        s.step("the source checked again, as its Check Again does", ctx -> parse(ctx, source(ctx)));
+        s.check(
+                "imported again: every file reads back, the stamp is on again",
+                ctx -> meshesReadBack(ctx) == PARTS && stamped(ctx));
+        s.check("built with every mesh again", ctx -> built(ctx, PARTS, PARTS));
+    }
+
+    private static boolean stamped(TestContext ctx) {
+        try {
+            CompoundTag manifest = NbtFiles.read(new File(SourceCache.cacheDir(source(ctx)), "manifest.nbt").toPath());
+            return manifest != null && manifest.contains("sourceHash") && manifest.contains("fileLength");
+        } catch (IOException e) {
+            ctx.log("no manifest: " + e);
+            return false;
+        }
     }
 
     private static SourceModel source(TestContext ctx) {

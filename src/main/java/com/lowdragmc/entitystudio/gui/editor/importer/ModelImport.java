@@ -58,9 +58,12 @@ public final class ModelImport {
     /**
      * A converted file: everything it holds, converted with {@code settings}.
      *
-     * @param baseName the file's name without its extension: what the skeleton is written under
+     * @param baseName  the file's name without its extension: what the skeleton is written under
+     * @param converted what the file converted into, before what is done on that: combining static meshes (unless a
+     *                  height to fit made it part of converting) and adding physics, see {@link #rescan}
      */
-    public record Scan(File file, ImportSettings settings, ImportResult result, String baseName) {
+    public record Scan(
+            File file, ImportSettings settings, ImportResult result, String baseName, ImportResult converted) {
 
         public boolean failed() {
             return !result.success();
@@ -84,11 +87,62 @@ public final class ModelImport {
     /** Converts {@code file} with {@code settings}. Never throws; a file nothing reads is a failed scan. */
     public static Scan scan(File file, ImportSettings settings) {
         ModelImporter importer = ModelImporter.forFile(file);
-        ImportResult result = importer == null
+        ImportResult converted = importer == null
                 ? ImportResult.failure(
                         List.of(ImportIssue.error("source_format", "Nothing can import " + file.getName() + ".")))
-                : ImportPhysics.withPhysics(importer.importModel(file, settings), settings);
-        return new Scan(file, settings, result, ModelImporter.baseName(file.getName()));
+                : importer.importModel(file, convertedWith(settings));
+        return finish(file, settings, converted);
+    }
+
+    /**
+     * {@code scan} as {@code settings} convert it, converting the file again only when they change the conversion:
+     * combining static meshes is the last step of one, done again on what it made rather than on the file, which took
+     * as long again as opening the dialog on a scene of eleven thousand parts.
+     */
+    public static Scan rescan(Scan scan, ImportSettings settings) {
+        if (!convertedWith(settings).equals(convertedWith(scan.settings()))) {
+            return scan(scan.file(), settings);
+        }
+        if (finishedWith(settings).equals(finishedWith(scan.settings()))) {
+            return new Scan(scan.file(), settings, scan.result(), scan.baseName(), scan.converted());
+        }
+        return finish(scan.file(), settings, scan.converted());
+    }
+
+    /**
+     * {@link #rescan} combining by what was ticked when {@code scan} was listed, not by what {@code settings} tick now:
+     * unticking a combined row would otherwise combine its other parts into a mesh no row showed.
+     */
+    static Scan asListed(Scan scan, ImportSettings settings) {
+        return rescan(scan, settings.withSelection(scan.settings().selection()));
+    }
+
+    /**
+     * The settings the file is converted with, before combining. Not with a height to fit and combining on: the height
+     * is measured on what is combined of what is picked, so both reach the conversion.
+     */
+    private static ImportSettings convertedWith(ImportSettings settings) {
+        return settings.fitHeight() > 0f && settings.combineStaticMeshes()
+                ? settings
+                : settings.withStaticMeshesCombined(false).withSelection(ImportSelection.ALL);
+    }
+
+    /** The settings finishing a conversion reads: what is picked only when that is combined after it. */
+    private static ImportSettings finishedWith(ImportSettings settings) {
+        return combinesAfter(settings) ? settings : settings.withSelection(ImportSelection.ALL);
+    }
+
+    private static boolean combinesAfter(ImportSettings settings) {
+        return settings.combineStaticMeshes() && !convertedWith(settings).combineStaticMeshes();
+    }
+
+    private static Scan finish(File file, ImportSettings settings, ImportResult converted) {
+        ImportResult result = converted;
+        if (converted.success() && combinesAfter(settings)) {
+            result = StaticMeshCombine.combine(converted, settings.selection());
+        }
+        result = ImportPhysics.withPhysics(result, settings);
+        return new Scan(file, settings, result, ModelImporter.baseName(file.getName()), converted);
     }
 
     // ------------------------------------------------------------------ separate assets
