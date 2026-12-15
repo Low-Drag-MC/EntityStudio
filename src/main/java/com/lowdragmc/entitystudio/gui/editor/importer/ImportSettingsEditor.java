@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.VirtualItemHeightMode;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.VirtualScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.Collections;
 import java.util.EnumSet;
@@ -13,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
@@ -162,18 +166,21 @@ public final class ImportSettingsEditor {
             }
             ConfiguratorGroup kindGroup = new ConfiguratorGroup();
             kindGroup.setId("es_import_group_" + kind.folder);
-            // "Animations (3/104)", kept current as rows are ticked
-            Supplier<Component> title = () -> Component.translatable(kind.titleKey())
+            // "Animations (3/104)", kept current as rows are ticked: counted again only when the selection is another
+            // (it is a record, replaced by every change), not every tick over every asset
+            Function<ImportSelection, Component> title = now -> Component.translatable(kind.titleKey())
                     .append(" ("
                             + names.stream()
-                                    .filter(name -> selection.get().includes(kind, name))
+                                    .filter(name -> now.includes(kind, name))
                                     .count()
                             + "/" + names.size() + ")");
-            kindGroup.setLabel(title.get());
+            ImportSelection[] titled = {selection.get()};
+            kindGroup.setLabel(title.apply(titled[0]));
             kindGroup.addEventListener(UIEvents.TICK, e -> {
-                Component now = title.get();
-                if (!now.getString().equals(kindGroup.getLabel().getString())) {
-                    kindGroup.setLabel(now);
+                ImportSelection now = selection.get();
+                if (now != titled[0]) {
+                    titled[0] = now;
+                    kindGroup.setLabel(title.apply(now));
                 }
             });
             kindGroup.setCollapse(kind == ImportedKind.ANIMATION && names.size() > 12);
@@ -186,19 +193,52 @@ public final class ImportSettingsEditor {
             all.setTips("es.import.all.tips");
             all.setId("es_import_kind_" + kind.folder);
             kindGroup.addConfigurator(all);
-            for (String name : names) {
-                var row = new BooleanConfigurator(
+            Function<String, BooleanConfigurator> row = name -> {
+                var made = new BooleanConfigurator(
                         "",
                         () -> selection.get().includes(kind, name),
                         on -> onChange.accept(selection.get().withItem(kind, name, on, names)),
                         true,
                         true);
-                row.setLabel(label.apply(kind, name));
-                row.setId(itemId(kind, name));
-                kindGroup.addConfigurator(row);
+                made.setLabel(label.apply(kind, name));
+                made.setId(itemId(kind, name));
+                return made;
+            };
+            if (names.size() <= LISTED_ROWS) {
+                for (String name : names) {
+                    kindGroup.addConfigurator(row.apply(name));
+                }
+            } else {
+                kindGroup.addConfigurator(scrolledRows(names, row));
             }
             group.addConfigurator(kindGroup);
         }
+    }
+
+    /** The most asset rows a kind lists in the panel itself; more scroll in a list of their own. */
+    static final int LISTED_ROWS = 16;
+
+    /** How tall an asset row is drawn, for the list's first guess at where each row lies before it has measured it. */
+    private static final float ROW_HEIGHT = 15f;
+
+    /**
+     * A kind with more assets than {@link #LISTED_ROWS}: their rows in a list that tall, each built as it scrolls into
+     * view. A scene exported a part at a time holds eleven thousand meshes, and a row each built, laid out and asked
+     * for its value every tick held the editor for a second on every selection of the source.
+     */
+    private static Configurator scrolledRows(List<String> names, Function<String, BooleanConfigurator> row) {
+        float height = LISTED_ROWS * ROW_HEIGHT;
+        var list = new VirtualScrollerView<String>();
+        list.virtualScrollerViewStyle(
+                style -> style.itemHeightMode(VirtualItemHeightMode.VARIABLE).estimatedItemHeight(ROW_HEIGHT));
+        list.layout(layout -> layout.height(height));
+        list.setItemUIProvider(row::apply);
+        list.setItems(names);
+        list.refreshVisibleItems(0, height);
+        var holder = new Configurator();
+        holder.lineContainer.setDisplay(false);
+        holder.addChild(list);
+        return holder;
     }
 
     /** The id an asset's row carries, so a scenario can find the row of a named asset. */

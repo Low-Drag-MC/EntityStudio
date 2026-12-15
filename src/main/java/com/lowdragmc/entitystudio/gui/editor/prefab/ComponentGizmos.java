@@ -117,6 +117,16 @@ public final class ComponentGizmos {
         return shown(kindKey) && (selected || showAll(kindKey));
     }
 
+    /** Whether any kind is drawn for objects that are not selected: when none is, they draw no gizmo at all. */
+    public static boolean anyDrawnUnselected() {
+        for (String kind : KINDS) {
+            if (draws(kind, false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static String prefKey(String kindKey) {
         return "gizmo." + kindKey;
     }

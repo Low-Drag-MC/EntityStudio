@@ -20,9 +20,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -80,6 +86,9 @@ public final class PrefabBuilder {
         // model of eleven thousand meshes rescan its cache folder, a file stamp each, several times over while it
         // was built
         AssetLookup.refresh(MeshResource.INSTANCE);
+        readAhead(MeshResource.INSTANCE, meshFiles);
+        // a scene's parts mostly share a material or two: its file is looked for once, not once a part
+        Map<String, String> materialRefs = new HashMap<>();
         float height = 0f;
         for (File meshFile : meshFiles) {
             String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
@@ -109,7 +118,7 @@ public final class PrefabBuilder {
                 // a material the source leaves out leaves its slot empty, not a name, which would find some
                 // other model's material that happens to share it
                 materials[slot] = source.settings().selection().includes(ImportedKind.MATERIAL, material)
-                        ? materialRef(dir, material)
+                        ? materialRefs.computeIfAbsent(material, name -> materialRef(dir, name))
                         : "";
             }
             renderer.setMaterials(materials);
@@ -402,6 +411,27 @@ public final class PrefabBuilder {
      */
     private static String refOf(File assetFile) {
         return new FilePath(assetFile).getPathWithType();
+    }
+
+    /**
+     * Reads the assets in {@code files} into the library several at once ({@link CacheFileWork}), for a loop about to
+     * ask for each in turn: a file each, read one at a time, was most of dropping a scene of eleven thousand parts. One
+     * that fails is read again, and reported, where it is asked for.
+     */
+    private static void readAhead(Resource<?> resource, File[] files) {
+        var library = resource.getResourceInstance();
+        List<CacheFileWork.Task> reads = new ArrayList<>(files.length);
+        for (File file : files) {
+            IResourcePath path = IResourcePath.parse(refOf(file));
+            if (path != null) {
+                reads.add(() -> library.getResource(path));
+            }
+        }
+        try {
+            CacheFileWork.runAll(reads);
+        } catch (IOException | RuntimeException e) {
+            EntityStudio.LOGGER.debug("[es] reading ahead of {} failed; read where asked for", resource.getName(), e);
+        }
     }
 
     /**

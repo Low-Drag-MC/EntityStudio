@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.prefab.EditorHidden;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -36,10 +37,8 @@ public final class EditorVisibility {
     }
 
     public static void setHidden(ESObject object, boolean hidden) {
-        if (hidden) {
-            HIDDEN.add(object);
-        } else {
-            HIDDEN.remove(object);
+        if (hidden ? HIDDEN.add(object) : HIDDEN.remove(object)) {
+            version++;
         }
     }
 
@@ -74,9 +73,26 @@ public final class EditorVisibility {
         if (root == null || HIDDEN.isEmpty()) {
             return;
         }
-        HIDDEN.remove(root);
+        if (HIDDEN.remove(root)) {
+            version++;
+        }
         for (ESObject child : root.childObjects()) {
             forget(child);
         }
     }
+
+    private static int version;
+
+    /** What the render walk is told is hidden, with a count of the changes to it ({@link EditorHidden}). */
+    public static final EditorHidden NOW = new EditorHidden() {
+        @Override
+        public boolean test(ESObject object) {
+            return isHidden(object);
+        }
+
+        @Override
+        public int version() {
+            return version;
+        }
+    };
 }

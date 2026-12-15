@@ -78,6 +78,7 @@ public final class RenderBounds {
         endFrame();
         frame = Integer.MIN_VALUE;
         KEPT.clear();
+        EDITOR_KEPT.clear();
     }
 
     /**
@@ -100,6 +101,15 @@ public final class RenderBounds {
             KEPT.entrySet()
                     .removeIf(kept ->
                             kept.getKey().isDestroyed() || now - kept.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
+        }
+        // by the frames drawn: an editor stays open with no level, where the level's count stands still
+        int drawn = ESFrameDriver.drawnFrame();
+        if (drawn - editorSweptInFrame >= KEPT_UNUSED_FRAMES) {
+            editorSweptInFrame = drawn;
+            EDITOR_KEPT
+                    .entrySet()
+                    .removeIf(kept ->
+                            kept.getKey().isDestroyed() || drawn - kept.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
         }
     }
 
@@ -971,6 +981,140 @@ public final class RenderBounds {
         Kept kept = KEPT.get(instance);
         if (kept != null) {
             kept.stillInFrame = Integer.MIN_VALUE;
+        }
+    }
+
+    // ---- what is kept of a still tree an editor shows
+
+    /**
+     * Whether a tree an editor shows reads as it did when it was last written down, asked at most once a frame however
+     * many of its views draw it: what lets them draw it from what it was found to draw ({@code StillDraws}), as a
+     * level's still tree is. A scene of eleven thousand separate parts was walked, boxed and drawn the long way every
+     * frame. The same {@link Tape} a level's tree is checked against; a view culls by its own frustum, so no boxes are
+     * kept here. Off with {@link ESClientConfig#staticBoundsCache}, as the level's.
+     */
+    static boolean stillInEditor(PrefabInstance instance) {
+        if (!ESClientConfig.staticBoundsCache()) {
+            return false;
+        }
+        int now = ESFrameDriver.drawnFrame();
+        EditorKept kept = EDITOR_KEPT.computeIfAbsent(instance, unused -> new EditorKept());
+        kept.usedInFrame = now;
+        if (kept.checkedInFrame != now) {
+            kept.checkedInFrame = now;
+            kept.still = kept.check(instance.root(), now);
+        }
+        return kept.still;
+    }
+
+    /** What {@link #keepEditorDraws} kept for a tree, while what it was written down as is unchanged since. */
+    @Nullable
+    static Object editorDraws(PrefabInstance instance) {
+        EditorKept kept = EDITOR_KEPT.get(instance);
+        return kept != null && kept.drawsFor == kept.tapeVersion ? kept.draws : null;
+    }
+
+    static void keepEditorDraws(PrefabInstance instance, Object draws) {
+        EditorKept kept = EDITOR_KEPT.get(instance);
+        if (kept != null) {
+            kept.draws = draws;
+            kept.drawsFor = kept.tapeVersion;
+        }
+    }
+
+    /** The frustum of the editor view about to draw under {@code pose}, in the tree's space. */
+    static void editorFrustum(Matrix4fc pose, FrustumIntersection into) {
+        into.set(RenderSystem.getProjectionMatrix()
+                .mul(RenderSystem.getModelViewMatrix(), EDITOR_SCRATCH)
+                .mul(pose));
+    }
+
+    /**
+     * {@link #drawnInEditor} for a renderer of a still tree, by the box {@link #keepBox} kept of it and the view's
+     * {@link #editorFrustum}. One culled by distance too is worked out the long way.
+     */
+    static boolean drawnInEditor(
+            ESComponent component, PoseStack poseStack, FrustumIntersection view, float[] boxes, int at) {
+        BoundsSettings settings = component instanceof BoundedRenderer bounded ? bounded.boundsSettings() : null;
+        if (settings != null && settings.cullsByDistance()) {
+            return drawnInEditor(component, poseStack);
+        }
+        return settings != null && settings.neverCulled
+                || Float.isNaN(boxes[at])
+                || view.testAab(
+                        boxes[at] - SEEN_MARGIN,
+                        boxes[at + 1] - SEEN_MARGIN,
+                        boxes[at + 2] - SEEN_MARGIN,
+                        boxes[at + 3] + SEEN_MARGIN,
+                        boxes[at + 4] + SEEN_MARGIN,
+                        boxes[at + 5] + SEEN_MARGIN);
+    }
+
+    /** A renderer's {@link #boxOf} written into {@code into} at {@code at}, six floats; NaN when it has none. */
+    static void keepBox(ESComponent component, float[] into, int at) {
+        if (boxOf(component, KEPT_BOX) && !KEPT_BOX.isEmpty()) {
+            into[at] = KEPT_BOX.minX;
+            into[at + 1] = KEPT_BOX.minY;
+            into[at + 2] = KEPT_BOX.minZ;
+            into[at + 3] = KEPT_BOX.maxX;
+            into[at + 4] = KEPT_BOX.maxY;
+            into[at + 5] = KEPT_BOX.maxZ;
+        } else {
+            Arrays.fill(into, at, at + 6, Float.NaN);
+        }
+    }
+
+    private static final RenderBox KEPT_BOX = new RenderBox();
+    private static final Matrix4f EDITOR_SCRATCH = new Matrix4f();
+    private static final Map<PrefabInstance, EditorKept> EDITOR_KEPT = new IdentityHashMap<>();
+    private static int editorSweptInFrame;
+
+    /** Whether a tree an editor shows still reads as written down, and what its views draw it from. */
+    private static final class EditorKept {
+        private final Tape tape = new Tape();
+
+        @Nullable
+        private ESObject root;
+
+        private int structure, tapeVersion, changes, walkOnlyUntil, usedInFrame;
+        private int checkedInFrame = Integer.MIN_VALUE;
+        private int drawsFor = -1;
+        private boolean holds, still;
+
+        @Nullable
+        private Object draws;
+
+        /** As {@link #walkTree} decides it for a level's tree: still, written down again, or moving. */
+        private boolean check(ESObject root, int now) {
+            if (now - walkOnlyUntil < 0) {
+                return false;
+            }
+            if (holds && this.root == root && structure == root.structureEpoch() && tape.matches(root)) {
+                changes = 0;
+                return true;
+            }
+            if (holds && ++changes >= 2) {
+                // moving (a drag, a playing preview): written down only to be thrown away the next frame
+                changes = 0;
+                holds = false;
+                draws = null;
+                walkOnlyUntil = now + WALK_ONLY_FRAMES;
+                return false;
+            }
+            holds = tape.record(root);
+            if (tape.changed) {
+                tapeVersion++;
+            }
+            if (tape.changed || !holds) {
+                draws = null;
+            }
+            if (!holds) {
+                walkOnlyUntil = now + WALK_ONLY_FRAMES;
+                return false;
+            }
+            this.root = root;
+            structure = root.structureEpoch();
+            return true;
         }
     }
 

@@ -24,7 +24,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -341,6 +343,9 @@ public final class SourceCache {
                 textureRefs.put(texture.name(), new FilePath(textureFile).getPathWithType());
             }
             String skeletonRef = "";
+            // the writes of one file in turn, as before: two names may land on one file (a case apart, on a file
+            // system that ignores it), and two writers at once would mix their bytes
+            Map<String, CacheFileWork.Task> writes = new LinkedHashMap<>();
             for (ImportedKind kind : ImportedKind.values()) {
                 for (var asset : kind.assets(result, base)) {
                     File outFile = new File(new File(dir, kind.folder), asset.getKey() + kind.extension());
@@ -352,12 +357,20 @@ public final class SourceCache {
                             && clip.skeletonRef().isEmpty()) {
                         value = clip.withSkeletonRef(skeletonRef);
                     }
-                    kind.write(outFile, value);
+                    Object written = value;
+                    writes.merge(
+                            outFile.getPath().toLowerCase(Locale.ROOT),
+                            () -> kind.write(outFile, written),
+                            (before, after) -> () -> {
+                                before.run();
+                                after.run();
+                            });
                     if (kind == ImportedKind.SKELETON && skeletonRef.isEmpty()) {
                         skeletonRef = new FilePath(outFile).getPathWithType();
                     }
                 }
             }
+            CacheFileWork.runAll(new ArrayList<>(writes.values()));
             CompoundTag manifest = new CompoundTag();
             manifest.putString("sourceHash", sourceHash);
             manifest.putInt("settingsHash", settingsHash);
@@ -441,14 +454,6 @@ public final class SourceCache {
     }
 
     private static void deleteRecursively(File dir) {
-        File[] children = dir.listFiles();
-        if (children != null) {
-            for (File child : children) {
-                deleteRecursively(child);
-            }
-        }
-        if (dir.exists() && !dir.delete()) {
-            EntityStudio.LOGGER.warn("Could not delete {}", dir);
-        }
+        CacheFileWork.deleteRecursively(dir);
     }
 }

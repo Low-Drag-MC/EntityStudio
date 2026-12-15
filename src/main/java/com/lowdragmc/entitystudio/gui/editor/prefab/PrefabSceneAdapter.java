@@ -648,7 +648,7 @@ public class PrefabSceneAdapter {
         }
         // batched as the level is (doc 79 §4.3): a scene prefab is thousands of sections, not one subject
         PrefabRenderContext context = new PrefabRenderContext(
-                poseStack, buffers, LightTexture.FULL_BRIGHT, true, EditorVisibility::isHidden, null, pass);
+                poseStack, buffers, LightTexture.FULL_BRIGHT, true, EditorVisibility.NOW, null, pass);
         PrefabGroup group = tree.group();
         if (group == null) {
             PrefabRenderWalk.render(tree.root(), context);
@@ -717,17 +717,58 @@ public class PrefabSceneAdapter {
             return;
         }
         if (!(buffers instanceof MultiBufferSource.BufferSource source)) {
-            gizmos(root, poseStack, buffers, partialTicks);
+            allGizmos(root, poseStack, buffers, partialTicks);
             return;
         }
         source.endBatch();
         RenderSystem.disableDepthTest();
         try {
-            gizmos(root, poseStack, buffers, partialTicks);
+            allGizmos(root, poseStack, buffers, partialTicks);
             source.endBatch();
         } finally {
             RenderSystem.enableDepthTest();
         }
+    }
+
+    /**
+     * The tree's gizmos: the selected objects' alone when nothing else draws one ({@link
+     * ComponentGizmos#anyDrawnUnselected}), not a walk of every object asking each, which in a scene of eleven thousand
+     * parts was a seventh of the frame.
+     */
+    private void allGizmos(ESObject root, PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
+        if (!selectionDriven || ComponentGizmos.anyDrawnUnselected()) {
+            gizmos(root, poseStack, buffers, partialTicks);
+            return;
+        }
+        for (ESObject object : selection) {
+            if (reachedByWalk(object, root)) {
+                ComponentGizmos.draw(object, gizmoContext(object, poseStack, buffers, partialTicks));
+            }
+        }
+    }
+
+    /** Whether {@link #gizmos} from {@code root} gets to {@code object}: under it, with nothing on the way hidden. */
+    private static boolean reachedByWalk(ESObject object, ESObject root) {
+        for (ESObject at = object; at != null; at = at.parent()) {
+            if (EditorVisibility.isHidden(at)) {
+                return false;
+            }
+            if (at == root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private GizmoContext gizmoContext(
+            ESObject object, PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
+        return new GizmoContext(
+                poseStack,
+                buffers,
+                partialTicks,
+                asSelected(object),
+                chainFocus == null ? null : chainFocus.get(),
+                inspectorFocus);
     }
 
     /** Prunes on the eye, subtree and all: the same point {@code PrefabRenderWalk} prunes at. */
@@ -736,15 +777,7 @@ public class PrefabSceneAdapter {
             return;
         }
         // the object's transform is pushed inside ComponentGizmos, around each gizmo
-        ComponentGizmos.draw(
-                object,
-                new GizmoContext(
-                        poseStack,
-                        buffers,
-                        partialTicks,
-                        asSelected(object),
-                        chainFocus == null ? null : chainFocus.get(),
-                        inspectorFocus));
+        ComponentGizmos.draw(object, gizmoContext(object, poseStack, buffers, partialTicks));
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
             gizmos(children.get(i), poseStack, buffers, partialTicks);

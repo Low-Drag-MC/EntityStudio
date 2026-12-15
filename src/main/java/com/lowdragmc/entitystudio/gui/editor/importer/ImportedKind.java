@@ -145,7 +145,8 @@ public enum ImportedKind {
             throw new IOException("read-only: " + file);
         }
         File parent = file.getParentFile();
-        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+        // asked again after mkdirs: a write beside this one may have made it in between
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) {
             throw new IOException("cannot create " + parent);
         }
         CompoundTag wrapper = new CompoundTag();
