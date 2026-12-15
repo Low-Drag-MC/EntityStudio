@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -13,9 +16,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A cache's files written, read or deleted several at a time. A scene exported a part at a time is eleven thousand
- * files, and one at a time each cost about a millisecond of the file system's own (Windows creating, truncating and
- * closing it), not of ours: twelve seconds the editor stood still. The work waits for the file system, so a few
- * threads overlap the waits; the caller still waits for all of it, as it did.
+ * files, and one at a time each cost about a millisecond of the file system's own, not of ours: a third creating it,
+ * the rest writing it through to the disk ({@code NbtIo.write} opens it {@code SYNC}). Twelve seconds the editor stood
+ * still. The work waits for the file system, so a few threads overlap the waits; the caller still waits for all of it,
+ * as it did.
  */
 final class CacheFileWork {
 
@@ -29,17 +33,51 @@ final class CacheFileWork {
 
     private CacheFileWork() {}
 
-    /** One file's work. */
     @FunctionalInterface
     interface Task {
         void run() throws IOException;
     }
 
-    /** Runs every task, several at once when there are many, and throws the first failure once all have run. */
+    record Write(File file, Task task) {}
+
+    /**
+     * {@link #runAll} over writes, those of one file in turn and in their order: two names may land on one file (a case
+     * apart, on a file system that ignores it), and two writers at once would mix its bytes. Upper-cased, as NTFS
+     * compares names; two kept apart there and put in turn here only lose the overlap.
+     */
+    static void writeAll(List<Write> writes) throws IOException {
+        Map<String, List<Task>> byFile = new LinkedHashMap<>();
+        for (Write write : writes) {
+            byFile.computeIfAbsent(write.file().getPath().toUpperCase(Locale.ROOT), unused -> new ArrayList<>())
+                    .add(write.task());
+        }
+        List<Task> tasks = new ArrayList<>(byFile.size());
+        for (List<Task> inTurn : byFile.values()) {
+            tasks.add(
+                    inTurn.size() == 1
+                            ? inTurn.get(0)
+                            : () -> {
+                                for (Task task : inTurn) {
+                                    task.run();
+                                }
+                            });
+        }
+        runAll(tasks);
+    }
+
+    /**
+     * Runs every task, several at once when there are many, and throws the first failure in the list's order, as an
+     * {@link IOException} unless it is an {@link Error}, once all have run. A few run in turn and stop at the first
+     * failure.
+     */
     static void runAll(List<Task> tasks) throws IOException {
         if (tasks.size() < ALONE) {
             for (Task task : tasks) {
-                task.run();
+                try {
+                    task.run();
+                } catch (RuntimeException e) {
+                    throw new IOException(e);
+                }
             }
             return;
         }
@@ -56,21 +94,24 @@ final class CacheFileWork {
                     return null;
                 }));
             }
-            IOException failed = null;
+            Throwable failed = null;
             for (Future<?> each : running) {
                 try {
                     each.get();
                 } catch (ExecutionException e) {
                     if (failed == null) {
-                        failed = e.getCause() instanceof IOException io ? io : new IOException(e.getCause());
+                        failed = e.getCause();
                     }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     throw new IOException("interrupted", e);
                 }
             }
+            if (failed instanceof Error error) {
+                throw error;
+            }
             if (failed != null) {
-                throw failed;
+                throw failed instanceof IOException io ? io : new IOException(failed);
             }
         } finally {
             pool.shutdownNow();

@@ -416,7 +416,8 @@ public final class PrefabBuilder {
     /**
      * Reads the assets in {@code files} into the library several at once ({@link CacheFileWork}), for a loop about to
      * ask for each in turn: a file each, read one at a time, was most of dropping a scene of eleven thousand parts. One
-     * that fails is read again, and reported, where it is asked for.
+     * that fails to decode is logged here and dropped from the library, as reading it in the loop would: its part is
+     * built without its mesh.
      */
     private static void readAhead(Resource<?> resource, File[] files) {
         var library = resource.getResourceInstance();
@@ -429,7 +430,7 @@ public final class PrefabBuilder {
         }
         try {
             CacheFileWork.runAll(reads);
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             EntityStudio.LOGGER.debug("[es] reading ahead of {} failed; read where asked for", resource.getName(), e);
         }
     }

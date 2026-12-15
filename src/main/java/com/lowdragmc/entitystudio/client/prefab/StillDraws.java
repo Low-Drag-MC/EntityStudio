@@ -18,7 +18,7 @@ import org.joml.FrustumIntersection;
  * enters the scene and when its render state is marked dirty ({@code FPrimitiveSceneInfo::CacheMeshDrawCommands}).
  *
  * <p>Ours are not told when anything changes, so the list holds only while the tree's boxes do: drawn from it in a
- * frame whose culling found the tree as it was written down ({@link RenderBounds#stillDraws}), which covers which
+ * frame whose culling found the tree as it was written down ({@link RenderBounds#stillThisFrame}), which covers which
  * objects and components are switched on and where everything stands. Which of them is drawn is still decided per
  * frame, as the walk decides it (switched on, in the pass, not culled), and where each draws is its object's matrix
  * now. A renderer that no longer holds to what was written of it is drawn the usual way, and written down again.
@@ -56,16 +56,16 @@ public final class StillDraws {
     private final int[] retryIn;
 
     /**
-     * An editor's list: each renderer's box in the tree, six floats ({@link RenderBounds#keepBox}), and the count of
-     * what the editor hid it was written against. Null and unused in a level's.
+     * An editor's list: each renderer's box in the tree, six floats ({@link RenderBounds#keepBox}), and the frustum of
+     * the view it is being drawn in, its own as a drawer may draw another tree. Null in a level's.
      */
-    private final float @Nullable [] boxes;
+    @Nullable
+    private final InView inView;
 
+    /** {@link EditorHidden#version} the list was written against; 0 in a level's. */
     private final int hidden;
 
-    /** The frustum of the view an editor's list is being drawn in; its own, as a drawer may draw another tree. */
-    @Nullable
-    private final FrustumIntersection view;
+    private record InView(float[] boxes, FrustumIntersection frustum) {}
 
     private StillDraws(ESObject root, List<ESComponent> components, @Nullable EditorHidden hidden) {
         this.root = root;
@@ -76,77 +76,54 @@ public final class StillDraws {
         this.retryIn = new int[this.components.length];
         this.hidden = hidden == null ? 0 : hidden.version();
         if (hidden == null) {
-            this.boxes = null;
-            this.view = null;
+            this.inView = null;
         } else {
-            this.view = new FrustumIntersection();
-            this.boxes = new float[this.components.length * 6];
+            float[] boxes = new float[this.components.length * 6];
             for (int i = 0; i < this.components.length; i++) {
                 RenderBounds.keepBox(this.components[i], boxes, i * 6);
             }
+            this.inView = new InView(boxes, new FrustumIntersection());
         }
     }
 
     /**
      * Draws a tree's root from its list, or walks it and writes the list down when it is still this frame and its
      * list is missing or stale. False when the walk is to draw it as ever: not a root, not in a level's pass or an
-     * editor's view, or not still.
+     * editor's view, or not still. In an editor's view what it hides is left off the list.
      */
     static boolean draw(ESObject root, PrefabRenderContext context) {
-        if (context.cull() == null && context.hiddenInEditor() instanceof EditorHidden hidden) {
-            return drawInEditor(root, context, hidden);
-        }
         PrefabInstance tree = root.tree();
-        if (context.cull() == null
-                || context.hiddenInEditor() != null
-                || root.parent() != null
-                || tree == null
-                || tree.root() != root
-                || !RenderBounds.stillThisFrame(tree)) {
+        if (root.parent() != null || tree == null || tree.root() != root) {
             return false;
         }
-        StillDraws list = RenderBounds.stillDraws(tree) instanceof StillDraws held
-                        && held.root == root
-                        && held.structure == root.structureEpoch()
-                        && held.order == root.orderEpoch()
-                ? held
-                : null;
-        if (list == null) {
-            PrefabRenderWalk.walk(root, context, null);
-            list = write(root, context, null);
-            RenderBounds.keepDraws(tree, list);
-            return true;
+        EditorHidden hidden = null;
+        RenderBounds.StillTree still;
+        if (context.cull() == null && context.hiddenInEditor() instanceof EditorHidden inEditor) {
+            hidden = inEditor;
+            still = inEditor.test(root) ? null : RenderBounds.stillInEditor(tree);
+        } else if (context.cull() != null && context.hiddenInEditor() == null) {
+            still = RenderBounds.stillThisFrame(tree);
+        } else {
+            return false;
         }
-        list.replay(context);
-        countReplayed();
+        if (still == null) {
+            return false;
+        }
+        if (still.draws() instanceof StillDraws list && list.holdsFor(root, hidden)) {
+            list.replay(context);
+            countReplayed();
+        } else {
+            PrefabRenderWalk.walk(root, context, null);
+            still.keepDraws(write(root, context, hidden));
+        }
         return true;
     }
 
-    /** {@link #draw} in an editor's view: what it hides is left off the list, and each renderer culled by its box. */
-    private static boolean drawInEditor(ESObject root, PrefabRenderContext context, EditorHidden hidden) {
-        PrefabInstance tree = root.tree();
-        if (root.parent() != null
-                || tree == null
-                || tree.root() != root
-                || context.isHiddenInEditor(root)
-                || !RenderBounds.stillInEditor(tree)) {
-            return false;
-        }
-        StillDraws list = RenderBounds.editorDraws(tree) instanceof StillDraws held
-                        && held.root == root
-                        && held.structure == root.structureEpoch()
-                        && held.order == root.orderEpoch()
-                        && held.hidden == hidden.version()
-                ? held
-                : null;
-        if (list == null) {
-            PrefabRenderWalk.walk(root, context, null);
-            RenderBounds.keepEditorDraws(tree, write(root, context, hidden));
-            return true;
-        }
-        list.replay(context);
-        countReplayed();
-        return true;
+    private boolean holdsFor(ESObject root, @Nullable EditorHidden hidden) {
+        return this.root == root
+                && structure == root.structureEpoch()
+                && order == root.orderEpoch()
+                && this.hidden == (hidden == null ? 0 : hidden.version());
     }
 
     private static void countReplayed() {
@@ -196,22 +173,13 @@ public final class StillDraws {
 
     private void replay(PrefabRenderContext context) {
         boolean keptHold = MeshDrawing.keptDrawsHold(context);
-        float[] boxes = this.boxes;
-        // an editor's by the frames drawn, which go on with no level
-        int frame = boxes == null ? ESFrameDriver.frame() : ESFrameDriver.drawnFrame();
-        FrustumIntersection view = this.view;
-        if (boxes != null && view != null) {
-            RenderBounds.editorFrustum(context.poseStack().last().pose(), view);
+        int frame = ESFrameDriver.drawnFrame();
+        if (inView != null) {
+            RenderBounds.editorFrustum(context.poseStack().last().pose(), inView.frustum);
         }
-        PerspectivePass pass = context.pass();
         for (int i = 0; i < components.length; i++) {
             ESComponent component = components[i];
-            // as the walk decides it, component by component
-            if (boxes == null || view == null
-                    ? !PrefabRenderWalk.drawsNow(component, context)
-                    : !component.isEnabled()
-                            || pass != null && !pass.draws(component)
-                            || !RenderBounds.drawnInEditor(component, context.poseStack(), view, boxes, i * 6)) {
+            if (!drawnNow(i, context)) {
                 continue;
             }
             MeshDrawing.KeptDraw draw = kept[i];
@@ -227,5 +195,17 @@ public final class StillDraws {
                 }
             }
         }
+    }
+
+    /** As the walk decides it, component by component; in an editor's view, by the box written down of it. */
+    private boolean drawnNow(int i, PrefabRenderContext context) {
+        ESComponent component = components[i];
+        if (inView == null) {
+            return PrefabRenderWalk.drawsNow(component, context);
+        }
+        PerspectivePass pass = context.pass();
+        return component.isEnabled()
+                && (pass == null || pass.draws(component))
+                && RenderBounds.drawnInEditor(component, context.poseStack(), inView.frustum, inView.boxes, i * 6);
     }
 }

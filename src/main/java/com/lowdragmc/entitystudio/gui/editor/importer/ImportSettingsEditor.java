@@ -216,7 +216,7 @@ public final class ImportSettingsEditor {
     }
 
     /** The most asset rows a kind lists in the panel itself; more scroll in a list of their own. */
-    static final int LISTED_ROWS = 16;
+    private static final int LISTED_ROWS = 16;
 
     /** How tall an asset row is drawn, for the list's first guess at where each row lies before it has measured it. */
     private static final float ROW_HEIGHT = 15f;

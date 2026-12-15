@@ -539,7 +539,7 @@ public final class MeshDrawing {
      * shader pack or its shadow pass, nothing recorded for a scenario, not into a screen, and instancing on hand.
      */
     static boolean keptDrawsHold(PrefabRenderContext context) {
-        int frame = ESFrameDriver.frame();
+        int frame = ESFrameDriver.drawnFrame();
         if (frame != keptDrawFrame) {
             keptDrawnLastFrame = keptDrawFrame == frame - 1 ? keptDrawnThisFrame : 0;
             keptDrawnThisFrame = 0;
@@ -558,13 +558,13 @@ public final class MeshDrawing {
 
     /** Renderers drawn from what a still tree kept of them ({@link KeptDraw}), the frame before this one. */
     public static int keptDrawnLastFrame() {
-        int frame = ESFrameDriver.frame();
+        int frame = ESFrameDriver.drawnFrame();
         return keptDrawFrame == frame ? keptDrawnLastFrame : keptDrawFrame == frame - 1 ? keptDrawnThisFrame : 0;
     }
 
     /** The same, so far this frame: what a scenario reads at a frame's end. */
     public static int keptDrawnThisFrame() {
-        return keptDrawFrame == ESFrameDriver.frame() ? keptDrawnThisFrame : 0;
+        return keptDrawFrame == ESFrameDriver.drawnFrame() ? keptDrawnThisFrame : 0;
     }
 
     /**

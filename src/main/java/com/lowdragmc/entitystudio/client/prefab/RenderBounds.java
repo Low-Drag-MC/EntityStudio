@@ -95,22 +95,18 @@ public final class RenderBounds {
         forget();
         shadowFrustum = null;
         shadowFrustumFrame = Integer.MIN_VALUE;
-        int now = ESFrameDriver.frame();
+        int now = ESFrameDriver.drawnFrame();
         if (now - keptSweptInFrame >= KEPT_UNUSED_FRAMES) {
             keptSweptInFrame = now;
-            KEPT.entrySet()
-                    .removeIf(kept ->
-                            kept.getKey().isDestroyed() || now - kept.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
+            letGoOfUnused(KEPT, now);
+            letGoOfUnused(EDITOR_KEPT, now);
         }
-        // by the frames drawn: an editor stays open with no level, where the level's count stands still
-        int drawn = ESFrameDriver.drawnFrame();
-        if (drawn - editorSweptInFrame >= KEPT_UNUSED_FRAMES) {
-            editorSweptInFrame = drawn;
-            EDITOR_KEPT
-                    .entrySet()
-                    .removeIf(kept ->
-                            kept.getKey().isDestroyed() || drawn - kept.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
-        }
+    }
+
+    private static void letGoOfUnused(Map<PrefabInstance, ? extends StillTree> kept, int now) {
+        kept.entrySet()
+                .removeIf(entry ->
+                        entry.getKey().isDestroyed() || now - entry.getValue().usedInFrame > KEPT_UNUSED_FRAMES);
     }
 
     /**
@@ -610,46 +606,35 @@ public final class RenderBounds {
             walkedThisFrame++;
             return walk(root, ox, oy, oz, started);
         }
-        int now = frame;
-        Kept kept = KEPT.get(instance);
-        if (kept == null) {
-            kept = new Kept();
-            KEPT.put(instance, kept);
-        }
+        int now = ESFrameDriver.drawnFrame();
+        Kept kept = KEPT.computeIfAbsent(instance, unused -> new Kept(now));
         kept.usedInFrame = now;
-        if (now - kept.walkOnlyUntil < 0) {
-            walkedThisFrame++;
-            return walk(root, ox, oy, oz, started);
-        }
-        boolean due = now - kept.walkAgainIn >= 0;
-        if (kept.holds && !due) {
-            if (kept.root == root
-                    && kept.structure == root.structureEpoch()
-                    && kept.sameHost(ox, oy, oz)
-                    && kept.tape.matches(root)) {
-                if (now != kept.keptInFrame) {
-                    kept.changes = 0;
-                }
+        if (!kept.walkingOnly(now)) {
+            boolean due = now - kept.walkAgainIn >= 0;
+            if (!due && kept.sameHost(ox, oy, oz) && kept.readsAsWritten(root)) {
                 keptThisFrame++;
-                kept.stillInFrame = ESFrameDriver.frame();
+                kept.found(now);
                 return kept.replay(started);
             }
-            kept.holds = false;
-            if (++kept.changes >= 2) {
-                // moving: written down only to be thrown away the next frame
-                kept.changes = 0;
-                kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
+            if (due || kept.writeAgain(now)) {
                 walkedThisFrame++;
-                return walk(root, ox, oy, oz, started);
+                return keep(kept, instance, root, ox, oy, oz, started, now);
             }
         }
         walkedThisFrame++;
-        return keep(kept, instance, root, ox, oy, oz, started);
+        return walk(root, ox, oy, oz, started);
     }
 
     /** {@link #walk}, with what this tree alone adds written down in {@code kept}, and what it read when it may hold. */
     private static boolean keep(
-            Kept kept, PrefabInstance instance, ESObject root, double ox, double oy, double oz, boolean started) {
+            Kept kept,
+            PrefabInstance instance,
+            ESObject root,
+            double ox,
+            double oy,
+            double oz,
+            boolean started,
+            int now) {
         double minX = GROWN[0], minY = GROWN[1], minZ = GROWN[2], maxX = GROWN[3], maxY = GROWN[4], maxZ = GROWN[5];
         boolean knownBefore = known, neverCulledBefore = neverCulled, neverDistanceCullBefore = neverDistanceCull;
         known = true;
@@ -681,44 +666,135 @@ public final class RenderBounds {
             GROWN[4] = Math.max(GROWN[4], maxY);
             GROWN[5] = Math.max(GROWN[5], maxZ);
         }
-        int now = frame;
-        kept.holds = kept.tape.record(root);
-        if (kept.tape.changed) {
-            kept.tapeVersion++;
+        if (kept.write(root, now)) {
+            kept.host.set(TO_WORLD);
+            kept.ox = ox;
+            kept.oy = oy;
+            kept.oz = oz;
+            // spread over the frames, so the trees kept in one frame are not all walked again in the same one
+            kept.walkAgainIn =
+                    now + WALK_AGAIN_FRAMES + Math.floorMod(System.identityHashCode(instance), WALK_AGAIN_FRAMES);
         }
-        if (kept.tape.changed || !kept.holds) {
-            // no longer answered, and it holds the components and meshes it was written from: a tree that never
-            // stands still again would keep a removed one's buffers for as long as it lives
-            kept.draws = null;
-        }
-        if (!kept.holds) {
-            kept.walkOnlyUntil = now + WALK_ONLY_FRAMES;
-            return grew;
-        }
-        kept.stillInFrame = ESFrameDriver.frame();
-        kept.root = root;
-        kept.structure = root.structureEpoch();
-        kept.host.set(TO_WORLD);
-        kept.ox = ox;
-        kept.oy = oy;
-        kept.oz = oz;
-        kept.keptInFrame = now;
-        // spread over the frames, so the trees kept in one frame are not all walked again in the same one
-        kept.walkAgainIn =
-                now + WALK_AGAIN_FRAMES + Math.floorMod(System.identityHashCode(instance), WALK_AGAIN_FRAMES);
         return grew;
     }
 
-    /** What {@link #walk} answered for one tree, and what it read to answer it. */
-    private static final class Kept {
-        private final Tape tape = new Tape();
-        private final Matrix4f host = new Matrix4f();
-        private double ox, oy, oz;
+    /**
+     * Whether a tree reads as it was last written down ({@link Tape}), and what it was found to draw then
+     * ({@code StillDraws}): a level's tree ({@link Kept}) and one an editor shows ({@link #stillInEditor}) alike. In
+     * the frames drawn, which go on with no level, where an editor may stay open.
+     */
+    static class StillTree {
+        final Tape tape = new Tape();
 
         @Nullable
-        private ESObject root;
+        ESObject root;
 
-        private int structure;
+        int structure;
+
+        /** Whether what is written here may be answered again. */
+        boolean holds;
+
+        int changes, walkOnlyUntil;
+        int usedInFrame = Integer.MIN_VALUE;
+        int writtenInFrame = Integer.MIN_VALUE;
+
+        StillTree(int now) {
+            // not walked only: past it from the start, whichever way the frame count has wrapped
+            walkOnlyUntil = now;
+        }
+
+        /** The frame the tree was last found as written down (or written down, still), and not touched since. */
+        int stillInFrame = Integer.MIN_VALUE;
+
+        /** Bumped when the tape is written down different from before; writing a still tree again leaves it. */
+        int tapeVersion;
+
+        @Nullable
+        Object draws;
+
+        int drawsFor = -1;
+
+        boolean walkingOnly(int now) {
+            return now - walkOnlyUntil < 0;
+        }
+
+        boolean readsAsWritten(ESObject root) {
+            return holds && this.root == root && structure == root.structureEpoch() && tape.matches(root);
+        }
+
+        boolean stillIn(int now) {
+            return holds && stillInFrame == now;
+        }
+
+        void found(int now) {
+            // twice in the frame it was written in is not a frame found unchanged
+            if (now != writtenInFrame) {
+                changes = 0;
+            }
+            stillInFrame = now;
+        }
+
+        /**
+         * Found otherwise than written: whether to write it down again now. Not when it changed the frame before too:
+         * moving, it would be written down only to be thrown away the next frame, and is walked for a while instead.
+         */
+        boolean writeAgain(int now) {
+            if (!holds) {
+                return true;
+            }
+            holds = false;
+            if (++changes < 2) {
+                return true;
+            }
+            changes = 0;
+            walkOnlyUntil = now + WALK_ONLY_FRAMES;
+            return false;
+        }
+
+        /** Writes the tree down; whether it may be answered from now on. */
+        boolean write(ESObject root, int now) {
+            holds = tape.record(root);
+            if (tape.changed) {
+                tapeVersion++;
+            }
+            if (tape.changed || !holds) {
+                // it holds the components and meshes it was written from: a tree that never stands still again would
+                // keep a removed one's buffers for as long as it lives
+                draws = null;
+            }
+            if (!holds) {
+                walkOnlyUntil = now + WALK_ONLY_FRAMES;
+                return false;
+            }
+            this.root = root;
+            structure = root.structureEpoch();
+            writtenInFrame = now;
+            stillInFrame = now;
+            return true;
+        }
+
+        /** What {@link #keepDraws} kept, while what the tree was written down as is unchanged since. */
+        @Nullable
+        Object draws() {
+            return drawsFor == tapeVersion ? draws : null;
+        }
+
+        void keepDraws(Object draws) {
+            this.draws = draws;
+            drawsFor = tapeVersion;
+        }
+    }
+
+    /** A level's tree, with what {@link #walk} answered for it and the place it was walked at. */
+    private static final class Kept extends StillTree {
+        private final Matrix4f host = new Matrix4f();
+        private double ox, oy, oz;
+        private int walkAgainIn;
+
+        private Kept(int now) {
+            super(now);
+            walkAgainIn = now;
+        }
 
         private ESComponent[] seenFor = new ESComponent[8];
         private Seen[] seen = new Seen[8];
@@ -728,22 +804,6 @@ public final class RenderBounds {
         private int placedCount;
         private final double[] box = new double[6];
         private boolean grew, known, neverCulled, neverDistanceCull;
-
-        /** Whether what is written here may be answered again. */
-        private boolean holds;
-
-        private int keptInFrame, walkAgainIn, walkOnlyUntil, changes, usedInFrame;
-
-        /** The frame the tree was last found as written down (or written down, still), and not touched since. */
-        private int stillInFrame = Integer.MIN_VALUE;
-
-        /** What the tree draws ({@code StillDraws}), as written down against {@link #tapeVersion} {@link #drawsFor}. */
-        @Nullable
-        private Object draws;
-
-        private int drawsFor = -1;
-        /** Bumped when the tape is written down different from before; walking a still tree again leaves it. */
-        private int tapeVersion;
 
         private boolean sameHost(double x, double y, double z) {
             return ox == x && oy == y && oz == z && host.equals(TO_WORLD);
@@ -945,32 +1005,17 @@ public final class RenderBounds {
      */
     public static boolean keeps(PrefabInstance instance) {
         Kept kept = KEPT.get(instance);
-        return kept != null && kept.holds && frame - kept.walkOnlyUntil >= 0;
+        return kept != null && kept.holds && !kept.walkingOnly(ESFrameDriver.drawnFrame());
     }
 
     /**
-     * Whether a tree was found as it was written down this frame, or written down still, and nothing has run on it
-     * since ({@link #unsettle}): what lets it be drawn from what it was found to draw ({@code StillDraws}).
+     * A level's tree found as it was written down this frame, or written down still, and nothing run on it since
+     * ({@link #unsettle}): what lets it be drawn from what it was found to draw ({@code StillDraws}). Null otherwise.
      */
-    static boolean stillThisFrame(PrefabInstance instance) {
-        Kept kept = KEPT.get(instance);
-        return kept != null && kept.holds && kept.stillInFrame == ESFrameDriver.frame();
-    }
-
-    /** What {@link #keepDraws} kept for a tree, while what its tree was written down as is unchanged since. */
     @Nullable
-    static Object stillDraws(PrefabInstance instance) {
+    static StillTree stillThisFrame(PrefabInstance instance) {
         Kept kept = KEPT.get(instance);
-        return kept != null && kept.drawsFor == kept.tapeVersion ? kept.draws : null;
-    }
-
-    /** Keeps what a still tree draws, with the tree's boxes, for as long as what they were written down from holds. */
-    static void keepDraws(PrefabInstance instance, Object draws) {
-        Kept kept = KEPT.get(instance);
-        if (kept != null) {
-            kept.draws = draws;
-            kept.drawsFor = kept.tapeVersion;
-        }
+        return kept != null && kept.stillIn(ESFrameDriver.drawnFrame()) ? kept : null;
     }
 
     /**
@@ -987,39 +1032,43 @@ public final class RenderBounds {
     // ---- what is kept of a still tree an editor shows
 
     /**
-     * Whether a tree an editor shows reads as it did when it was last written down, asked at most once a frame however
-     * many of its views draw it: what lets them draw it from what it was found to draw ({@code StillDraws}), as a
-     * level's still tree is. A scene of eleven thousand separate parts was walked, boxed and drawn the long way every
-     * frame. The same {@link Tape} a level's tree is checked against; a view culls by its own frustum, so no boxes are
-     * kept here. Off with {@link ESClientConfig#staticBoundsCache}, as the level's.
+     * A tree an editor shows, when it reads as it did when it was last written down; null otherwise. Asked at most once
+     * a frame however many of its views draw it: what lets them draw it from what it was found to draw ({@code
+     * StillDraws}), as a level's still tree is. A scene of eleven thousand separate parts was walked, boxed and drawn
+     * the long way every frame. Decided as {@link #walkTree} decides it, with no boxes kept: a view culls by its own
+     * frustum. Off with {@link ESClientConfig#staticBoundsCache}, as the level's.
      */
-    static boolean stillInEditor(PrefabInstance instance) {
+    @Nullable
+    static StillTree stillInEditor(PrefabInstance instance) {
         if (!ESClientConfig.staticBoundsCache()) {
-            return false;
+            return null;
         }
         int now = ESFrameDriver.drawnFrame();
-        EditorKept kept = EDITOR_KEPT.computeIfAbsent(instance, unused -> new EditorKept());
-        kept.usedInFrame = now;
-        if (kept.checkedInFrame != now) {
-            kept.checkedInFrame = now;
-            kept.still = kept.check(instance.root(), now);
+        StillTree still = EDITOR_KEPT.computeIfAbsent(instance, unused -> new StillTree(now));
+        if (still.usedInFrame != now) {
+            still.usedInFrame = now;
+            ESObject root = instance.root();
+            if (!still.walkingOnly(now)) {
+                if (still.readsAsWritten(root)) {
+                    still.found(now);
+                } else if (still.writeAgain(now)) {
+                    still.write(root, now);
+                }
+            }
         }
-        return kept.still;
+        return still.stillIn(now) ? still : null;
     }
 
-    /** What {@link #keepEditorDraws} kept for a tree, while what it was written down as is unchanged since. */
-    @Nullable
-    static Object editorDraws(PrefabInstance instance) {
-        EditorKept kept = EDITOR_KEPT.get(instance);
-        return kept != null && kept.drawsFor == kept.tapeVersion ? kept.draws : null;
-    }
-
-    static void keepEditorDraws(PrefabInstance instance, Object draws) {
-        EditorKept kept = EDITOR_KEPT.get(instance);
-        if (kept != null) {
-            kept.draws = draws;
-            kept.drawsFor = kept.tapeVersion;
-        }
+    /**
+     * A tree an editor shows moved by hand while its views draw it: a gizmo's drag is applied after the viewport has
+     * drawn and before any other view does (a camera's preview), which would draw what the viewport found still. Each of
+     * them walks it this frame.
+     */
+    public static void unsettleInEditor(PrefabInstance instance) {
+        int now = ESFrameDriver.drawnFrame();
+        StillTree still = EDITOR_KEPT.computeIfAbsent(instance, unused -> new StillTree(now));
+        still.usedInFrame = now;
+        still.stillInFrame = Integer.MIN_VALUE;
     }
 
     /** The frustum of the editor view about to draw under {@code pose}, in the tree's space. */
@@ -1066,57 +1115,7 @@ public final class RenderBounds {
 
     private static final RenderBox KEPT_BOX = new RenderBox();
     private static final Matrix4f EDITOR_SCRATCH = new Matrix4f();
-    private static final Map<PrefabInstance, EditorKept> EDITOR_KEPT = new IdentityHashMap<>();
-    private static int editorSweptInFrame;
-
-    /** Whether a tree an editor shows still reads as written down, and what its views draw it from. */
-    private static final class EditorKept {
-        private final Tape tape = new Tape();
-
-        @Nullable
-        private ESObject root;
-
-        private int structure, tapeVersion, changes, walkOnlyUntil, usedInFrame;
-        private int checkedInFrame = Integer.MIN_VALUE;
-        private int drawsFor = -1;
-        private boolean holds, still;
-
-        @Nullable
-        private Object draws;
-
-        /** As {@link #walkTree} decides it for a level's tree: still, written down again, or moving. */
-        private boolean check(ESObject root, int now) {
-            if (now - walkOnlyUntil < 0) {
-                return false;
-            }
-            if (holds && this.root == root && structure == root.structureEpoch() && tape.matches(root)) {
-                changes = 0;
-                return true;
-            }
-            if (holds && ++changes >= 2) {
-                // moving (a drag, a playing preview): written down only to be thrown away the next frame
-                changes = 0;
-                holds = false;
-                draws = null;
-                walkOnlyUntil = now + WALK_ONLY_FRAMES;
-                return false;
-            }
-            holds = tape.record(root);
-            if (tape.changed) {
-                tapeVersion++;
-            }
-            if (tape.changed || !holds) {
-                draws = null;
-            }
-            if (!holds) {
-                walkOnlyUntil = now + WALK_ONLY_FRAMES;
-                return false;
-            }
-            this.root = root;
-            structure = root.structureEpoch();
-            return true;
-        }
-    }
+    private static final Map<PrefabInstance, StillTree> EDITOR_KEPT = new IdentityHashMap<>();
 
     /** Trees whose boxes were answered from what was kept, the frame before this one. */
     public static int keptLastFrame() {

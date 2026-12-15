@@ -24,9 +24,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -279,7 +277,7 @@ public final class SourceCache {
         }
         int settingsHash = settingsHash(source, importer);
         if (!isValid(dir, sourceHash, settingsHash)) {
-            deleteRecursively(dir);
+            CacheFileWork.deleteRecursively(dir);
             issues.addAll(parse(importer, source, file, dir, sourceHash, settingsHash));
             // derived data changed: every render cache is keyed on the identity of a mesh or texture that has just been
             // rebuilt, so all of them are stale, not only the textures
@@ -299,7 +297,7 @@ public final class SourceCache {
         if (isReadOnly(source)) {
             return;
         }
-        deleteRecursively(cacheDir(source));
+        CacheFileWork.deleteRecursively(cacheDir(source));
         File file = sourceFile(source);
         if (file.isFile() && !file.delete()) {
             EntityStudio.LOGGER.warn("Could not delete managed source file {}", file);
@@ -343,9 +341,7 @@ public final class SourceCache {
                 textureRefs.put(texture.name(), new FilePath(textureFile).getPathWithType());
             }
             String skeletonRef = "";
-            // the writes of one file in turn, as before: two names may land on one file (a case apart, on a file
-            // system that ignores it), and two writers at once would mix their bytes
-            Map<String, CacheFileWork.Task> writes = new LinkedHashMap<>();
+            List<CacheFileWork.Write> writes = new ArrayList<>();
             for (ImportedKind kind : ImportedKind.values()) {
                 for (var asset : kind.assets(result, base)) {
                     File outFile = new File(new File(dir, kind.folder), asset.getKey() + kind.extension());
@@ -358,19 +354,13 @@ public final class SourceCache {
                         value = clip.withSkeletonRef(skeletonRef);
                     }
                     Object written = value;
-                    writes.merge(
-                            outFile.getPath().toLowerCase(Locale.ROOT),
-                            () -> kind.write(outFile, written),
-                            (before, after) -> () -> {
-                                before.run();
-                                after.run();
-                            });
+                    writes.add(new CacheFileWork.Write(outFile, () -> kind.write(outFile, written)));
                     if (kind == ImportedKind.SKELETON && skeletonRef.isEmpty()) {
                         skeletonRef = new FilePath(outFile).getPathWithType();
                     }
                 }
             }
-            CacheFileWork.runAll(new ArrayList<>(writes.values()));
+            CacheFileWork.writeAll(writes);
             CompoundTag manifest = new CompoundTag();
             manifest.putString("sourceHash", sourceHash);
             manifest.putInt("settingsHash", settingsHash);
@@ -451,9 +441,5 @@ public final class SourceCache {
         } catch (Exception e) {
             return "unhashable-" + file.length() + "-" + file.lastModified();
         }
-    }
-
-    private static void deleteRecursively(File dir) {
-        CacheFileWork.deleteRecursively(dir);
     }
 }

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIDrawer;
 import com.lowdragmc.entitystudio.client.render.InstanceBatcher;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
@@ -645,6 +646,9 @@ public class PrefabSceneAdapter {
         PrefabInstance tree = this.tree;
         if (tree == null) {
             return;
+        }
+        if (sceneEditor.getTransformGizmo().isDragging()) {
+            RenderBounds.unsettleInEditor(tree);
         }
         // batched as the level is (doc 79 §4.3): a scene prefab is thousands of sections, not one subject
         PrefabRenderContext context = new PrefabRenderContext(
