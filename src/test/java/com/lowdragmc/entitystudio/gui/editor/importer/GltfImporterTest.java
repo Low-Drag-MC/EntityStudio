@@ -761,7 +761,7 @@ class GltfImporterTest {
 
     /**
      * Switching Combine Static Meshes in the import dialog combines what the file converted to, rather than converting
-     * it again, and comes out as converting with it on does; so does picking parts while it is on.
+     * it again, and comes out as converting with it on does; picking parts, on or off, changes nothing listed.
      */
     @Test
     void switchingCombiningCombinesWhatWasConverted() throws IOException {
@@ -778,35 +778,45 @@ class GltfImporterTest {
                 meshNames(ModelImport.rescan(combined, off).result()),
                 "and back apart");
 
-        ImportSettings withoutGround = on.withSelection(
-                ImportSelection.ALL.withItem(ImportedKind.MESH, "Ground", false, meshNames(apart.result())));
-        ModelImport.Scan picked = ModelImport.rescan(combined, withoutGround);
-        assertSame(apart.converted(), picked.converted());
-        assertEquals(List.of("Ground", "Part", "Shelf"), meshNames(picked.result()), "one static part left to combine");
-        assertSameAs(asTheCacheMakesIt(file, withoutGround), picked.result());
+        ImportSettings withoutShelf = on.withSelection(
+                ImportSelection.ALL.withItem(ImportedKind.MESH, "Shelf", false, meshNames(apart.result())));
+        assertSame(
+                combined.result(),
+                ModelImport.rescan(combined, withoutShelf).result(),
+                "a part unticked before combining is in the combined row");
+        assertSameAs(asTheCacheMakesIt(file, withoutShelf), combined.result());
 
-        ImportSettings apartWithoutGround = withoutGround.withStaticMeshesCombined(false);
+        ImportSettings apartWithoutShelf = withoutShelf.withStaticMeshesCombined(false);
         assertSame(
                 apart.result(),
-                ModelImport.rescan(apart, apartWithoutGround).result(),
+                ModelImport.rescan(apart, apartWithoutShelf).result(),
                 "picking parts that are not combined changes nothing converted");
     }
 
-    /** With a height to fit, switching combining converts again: the height is measured on what is combined. */
+    /**
+     * With a height to fit, switching combining converts again: the height is measured on what is combined. Picking
+     * parts does not: the combined mesh is the same whatever is ticked.
+     */
     @Test
     void switchingCombiningWithAHeightToFitConvertsAgain() throws IOException {
         File file = writeGroundPartShelf().toFile();
         ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
         ModelImport.Scan apart = ModelImport.scan(file, fitted);
-        ModelImport.Scan combined = ModelImport.rescan(apart, fitted.withStaticMeshesCombined(true));
+        ImportSettings on = fitted.withStaticMeshesCombined(true);
+        ModelImport.Scan combined = ModelImport.rescan(apart, on);
 
         assertNotSame(apart.converted(), combined.converted());
-        assertSameAs(asTheCacheMakesIt(file, fitted.withStaticMeshesCombined(true)), combined.result());
+        assertSameAs(asTheCacheMakesIt(file, on), combined.result());
+
+        ImportSettings withoutGround = on.withSelection(
+                on.selection().withItem(ImportedKind.MESH, "Ground", false, meshNames(combined.result())));
+        assertSame(
+                combined.result(), ModelImport.rescan(combined, withoutGround).result());
     }
 
     /**
-     * Importing separate assets writes what the rows listed: unticking the combined row leaves its parts out, rather
-     * than combining the ones after the first into a mesh no row showed.
+     * Unticking the combined row leaves out every part in it, rather than combining the ones after the first into a
+     * mesh no row showed: as separate assets, and in what a source's cache is made of.
      */
     @Test
     void untickingTheCombinedRowWritesNoneOfItsParts() throws IOException {
@@ -817,14 +827,61 @@ class GltfImporterTest {
 
         ImportSettings unticked = on.withSelection(
                 on.selection().withItem(ImportedKind.MESH, "Ground", false, meshNames(listed.result())));
-        ModelImport.Scan written = ModelImport.asListed(listed, unticked);
-        assertSame(listed.result(), written.result(), "nothing to combine again");
+        ModelImport.Scan written = ModelImport.rescan(listed, unticked);
+        assertEquals(List.of("Ground", "Part"), meshNames(written.result()), "still one row, under the same name");
+        assertEquals(
+                List.of("Part"),
+                meshNames(unticked.selection().apply(asTheCacheMakesIt(file, unticked), "model")),
+                "a source's cache: nothing of the row");
+        assertEquals(List.of("Part"), writtenMeshes(written, unticked.selection()), "as separate assets");
+    }
 
+    /**
+     * A tick after the rows were listed writes what the rows showed: the rows are not listed again on a tick, so which
+     * parts are combined cannot follow the ticks. Listed with every mesh unticked, then the combined row ticked: the
+     * whole of it, not the first part alone. Listed after a part was unticked with combining off: that part is in the
+     * combined row, and goes with it.
+     */
+    @Test
+    void ticksAfterListingWriteWhatTheRowsShowed() throws IOException {
+        File file = writeGroundPartShelf().toFile();
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+
+        ImportSettings noMeshes = on.withSelection(on.selection().withKind(ImportedKind.MESH, false));
+        ModelImport.Scan listed = ModelImport.scan(file, noMeshes);
+        assertEquals(List.of("Ground", "Part"), meshNames(listed.result()), "combined, though nothing is ticked");
+        ImportSettings groundTicked = noMeshes.withSelection(
+                noMeshes.selection().withItem(ImportedKind.MESH, "Ground", true, meshNames(listed.result())));
+        ModelImport.Scan ticked = ModelImport.rescan(listed, groundTicked);
+        assertSame(listed.result(), ticked.result());
+        assertEquals(List.of("Ground"), writtenMeshes(ticked, groundTicked.selection()));
+        List<Mesh> cached = groundTicked
+                .selection()
+                .apply(asTheCacheMakesIt(file, groundTicked), "model")
+                .meshes();
+        assertEquals(List.of("Ground"), cached.stream().map(Mesh::name).toList());
+        assertEquals(6, cached.getFirst().submesh(0).vertexCount(), "Ground and Shelf");
+
+        ImportSettings off = on.withStaticMeshesCombined(false);
+        ModelImport.Scan apart = ModelImport.scan(file, off);
+        ImportSettings withoutShelf = off.withSelection(
+                off.selection().withItem(ImportedKind.MESH, "Shelf", false, meshNames(apart.result())));
+        ModelImport.Scan relisted = ModelImport.rescan(
+                ModelImport.rescan(apart, withoutShelf), withoutShelf.withStaticMeshesCombined(true));
+        assertEquals(List.of("Ground", "Part"), meshNames(relisted.result()), "no Shelf row: it is in Ground's");
+        assertEquals(
+                List.of("Ground", "Part"),
+                writtenMeshes(relisted, relisted.settings().selection()));
+        assertEquals(6, relisted.result().meshes().getFirst().submesh(0).vertexCount());
+    }
+
+    /** The meshes {@code scan} writes as separate assets with {@code selection}, into a fresh folder. */
+    private List<String> writtenMeshes(ModelImport.Scan scan, ImportSelection selection) throws IOException {
         List<ImportIssue> issues = new ArrayList<>();
         List<String> meshes = ModelImport.writeAssets(
-                        written,
-                        unticked.selection(),
-                        Files.createDirectory(tempDir.resolve("assets")).toFile(),
+                        scan,
+                        selection,
+                        Files.createTempDirectory(tempDir, "assets").toFile(),
                         ModelImport.OnConflict.KEEP_BOTH,
                         File::getAbsolutePath,
                         issues)
@@ -832,7 +889,10 @@ class GltfImporterTest {
                 .filter(one -> one.kind() == ImportedKind.MESH)
                 .map(ModelImport.Written::name)
                 .toList();
-        assertEquals(List.of("Part"), meshes, "issues: " + issues);
+        assertTrue(
+                issues.stream().noneMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR),
+                "issues: " + issues);
+        return meshes;
     }
 
     /** What a source's cache is written from ({@code SourceCache.parse}): the importer's own conversion, whole. */

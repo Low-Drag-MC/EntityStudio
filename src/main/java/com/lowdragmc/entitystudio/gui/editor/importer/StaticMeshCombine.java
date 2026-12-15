@@ -25,20 +25,23 @@ import org.joml.Matrix4f;
  * dialog (converting the picked file) and the cache (converting the library's renamed copy) agree on it, as they would
  * not on one made from the file's name.
  *
- * <p>Two kinds of mesh stay apart. One with shapes: shapes are driven by name, so two meshes' {@code Smile} merged would
- * become one control moving both, and a shapeless part merged with them would carry their deltas for nothing. And one
- * the selection leaves out: merged, it would be written inside the mesh it was left out of; apart, the selection drops
- * it as before, and its row still reads unticked.
+ * <p>A mesh with shapes stays apart: shapes are driven by name, so two meshes' {@code Smile} merged would become one
+ * control moving both, and a shapeless part merged with them would carry their deltas for nothing.
+ *
+ * <p>What is picked ({@link ImportSelection}) plays no part: the merged mesh is one row of what the file holds, picked
+ * or left out whole. Were a part left out kept apart, which parts merge would follow the ticks, while the rows are
+ * listed once: a part ticked back after listing would be written inside a mesh, an unticked one maybe, and the merged
+ * mesh's name would change with what is ticked, breaking what refers to it.
  */
 final class StaticMeshCombine {
     private StaticMeshCombine() {}
 
     /** {@code result} with its static meshes merged into one, or as it was with fewer than two. */
-    static ImportResult combine(ImportResult result, ImportSelection selection) {
+    static ImportResult combine(ImportResult result) {
         Set<Mesh> merged = Collections.newSetFromMap(new IdentityHashMap<>());
         Mesh first = null;
         for (Mesh mesh : result.meshes()) {
-            if (combinable(mesh) && selection.includes(ImportedKind.MESH, mesh.name())) {
+            if (combinable(mesh)) {
                 merged.add(mesh);
                 first = first == null ? mesh : first;
             }

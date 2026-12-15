@@ -599,7 +599,7 @@ public final class ModelImportDialog {
     }
 
     private void importAssets(@Nullable ModularUI ui) {
-        ModelImport.Scan converted = ModelImport.asListed(scan, settings);
+        ModelImport.Scan converted = ModelImport.rescan(scan, settings);
         List<ImportIssue> issues = new ArrayList<>(converted.result().issues());
         List<ModelImport.Written> written = converted.failed()
                 ? List.of()

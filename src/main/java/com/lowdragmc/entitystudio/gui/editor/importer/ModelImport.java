@@ -110,26 +110,20 @@ public final class ModelImport {
     }
 
     /**
-     * {@link #rescan} combining by what was ticked when {@code scan} was listed, not by what {@code settings} tick now:
-     * unticking a combined row would otherwise combine its other parts into a mesh no row showed.
-     */
-    static Scan asListed(Scan scan, ImportSettings settings) {
-        return rescan(scan, settings.withSelection(scan.settings().selection()));
-    }
-
-    /**
      * The settings the file is converted with, before combining. Not with a height to fit and combining on: the height
-     * is measured on what is combined of what is picked, so both reach the conversion.
+     * is measured on the combined mesh, so combining is part of the conversion. Never what is picked, which only
+     * chooses among what is made.
      */
     private static ImportSettings convertedWith(ImportSettings settings) {
+        ImportSettings converted = settings.withSelection(ImportSelection.ALL);
         return settings.fitHeight() > 0f && settings.combineStaticMeshes()
-                ? settings
-                : settings.withStaticMeshesCombined(false).withSelection(ImportSelection.ALL);
+                ? converted
+                : converted.withStaticMeshesCombined(false);
     }
 
-    /** The settings finishing a conversion reads: what is picked only when that is combined after it. */
+    /** The settings finishing a conversion reads: as converting, never what is picked. */
     private static ImportSettings finishedWith(ImportSettings settings) {
-        return combinesAfter(settings) ? settings : settings.withSelection(ImportSelection.ALL);
+        return settings.withSelection(ImportSelection.ALL);
     }
 
     private static boolean combinesAfter(ImportSettings settings) {
@@ -139,7 +133,7 @@ public final class ModelImport {
     private static Scan finish(File file, ImportSettings settings, ImportResult converted) {
         ImportResult result = converted;
         if (converted.success() && combinesAfter(settings)) {
-            result = StaticMeshCombine.combine(converted, settings.selection());
+            result = StaticMeshCombine.combine(converted);
         }
         result = ImportPhysics.withPhysics(result, settings);
         return new Scan(file, settings, result, ModelImporter.baseName(file.getName()), converted);

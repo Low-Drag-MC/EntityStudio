@@ -51,8 +51,7 @@ class StaticMeshCombineTest {
         Mesh table = fixed("table", triangle(0, 0, null));
         Mesh chair = fixed("chair", triangle(0, 2, RED_VERTICES), triangle(1, 4, null));
         ImportResult combined = StaticMeshCombine.combine(
-                result(List.of(table, chair), Map.of("table", List.of("wood"), "chair", List.of("cloth", "wood"))),
-                ImportSelection.ALL);
+                result(List.of(table, chair), Map.of("table", List.of("wood"), "chair", List.of("cloth", "wood"))));
 
         assertEquals(1, combined.meshes().size());
         Mesh room = combined.meshes().getFirst();
@@ -76,8 +75,7 @@ class StaticMeshCombineTest {
         Mesh plain = fixed("plain", triangle(0, 0, null));
         Mesh painted = fixed("painted", triangle(0, 2, RED_VERTICES));
         ImportResult combined = StaticMeshCombine.combine(
-                result(List.of(plain, painted), Map.of("plain", List.of("m"), "painted", List.of("m"))),
-                ImportSelection.ALL);
+                result(List.of(plain, painted), Map.of("plain", List.of("m"), "painted", List.of("m"))));
 
         byte[] colors = combined.meshes().getFirst().submesh(0).colors();
         for (int i = 0; i < 12; i++) {
@@ -113,15 +111,13 @@ class StaticMeshCombineTest {
                         new MorphTarget[] {new MorphTarget("Smile", new int[] {0}, new float[] {0, 1, 0}, null)}));
         Mesh floor = fixed("floor", triangle(0, 0, null));
         Mesh wall = fixed("wall", triangle(0, 2, null));
-        ImportResult combined = StaticMeshCombine.combine(
-                result(
-                        List.of(body, floor, face, wall),
-                        Map.of(
-                                "body", List.of("skin"),
-                                "floor", List.of("stone"),
-                                "face", List.of("skin"),
-                                "wall", List.of("stone"))),
-                ImportSelection.ALL);
+        ImportResult combined = StaticMeshCombine.combine(result(
+                List.of(body, floor, face, wall),
+                Map.of(
+                        "body", List.of("skin"),
+                        "floor", List.of("stone"),
+                        "face", List.of("skin"),
+                        "wall", List.of("stone"))));
 
         assertEquals(
                 List.of("body", "floor", "face"),
@@ -137,25 +133,31 @@ class StaticMeshCombineTest {
     @Test
     void oneStaticMeshIsLeftAsItWas() {
         ImportResult one = result(List.of(fixed("prop", triangle(0, 0, null))), Map.of("prop", List.of("m")));
-        assertSame(one, StaticMeshCombine.combine(one, ImportSelection.ALL));
+        assertSame(one, StaticMeshCombine.combine(one));
     }
 
+    /**
+     * The merged mesh is one row, picked whole: unticking it, as the first part's row was named, leaves out every part
+     * in it; ticking a part merged into it, by name, is ticking nothing listed.
+     */
     @Test
-    void aPartTheSelectionLeavesOutStaysApart() {
+    void theMergedMeshIsPickedWhole() {
         Mesh a = fixed("a", triangle(0, 0, null));
         Mesh b = fixed("b", triangle(0, 2, null));
         Mesh c = fixed("c", triangle(0, 4, null));
-        ImportResult all = result(List.of(a, b, c), Map.of("a", List.of("m"), "b", List.of("m"), "c", List.of("m")));
-        ImportSelection withoutA = ImportSelection.ALL.withItem(ImportedKind.MESH, "a", false, List.of("a", "b", "c"));
+        ImportResult combined = StaticMeshCombine.combine(
+                result(List.of(a, b, c), Map.of("a", List.of("m"), "b", List.of("m"), "c", List.of("m"))));
+        assertEquals(List.of("a"), combined.meshes().stream().map(Mesh::name).toList());
+        assertEquals(9, combined.meshes().getFirst().submesh(0).vertexCount(), "all three");
 
-        ImportResult combined = StaticMeshCombine.combine(all, withoutA);
+        List<String> rows = List.of("a");
+        ImportSelection withoutA = ImportSelection.ALL.withItem(ImportedKind.MESH, "a", false, rows);
+        assertEquals(List.of(), withoutA.apply(combined, "model").meshes(), "dropped whole");
+        ImportSelection withoutB = ImportSelection.ALL.withItem(ImportedKind.MESH, "b", false, List.of("a", "b", "c"));
         assertEquals(
-                List.of("a", "b"), combined.meshes().stream().map(Mesh::name).toList());
-        assertSame(a, combined.meshes().get(0), "left for the selection to drop, its row still unticked");
-        assertEquals(6, combined.meshes().get(1).submesh(0).vertexCount(), "b and c");
-
-        ImportSelection onlyC = withoutA.withItem(ImportedKind.MESH, "b", false, List.of("a", "b", "c"));
-        assertSame(all, StaticMeshCombine.combine(all, onlyC), "one part left in, nothing to merge it with");
+                9,
+                withoutB.apply(combined, "model").meshes().getFirst().submesh(0).vertexCount(),
+                "a part left out before combining was switched on is in the row, which is ticked");
     }
 
     // ---- the setting ----

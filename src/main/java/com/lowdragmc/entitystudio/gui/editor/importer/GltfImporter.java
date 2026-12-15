@@ -93,7 +93,7 @@ public final class GltfImporter implements ModelImporter {
             ImportResult result = settings.fitHeight() <= 0f
                     ? new Conversion(model, settings, issues, true).run()
                     : new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true).run();
-            return settings.combineStaticMeshes() ? StaticMeshCombine.combine(result, settings.selection()) : result;
+            return settings.combineStaticMeshes() ? StaticMeshCombine.combine(result) : result;
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
             return ImportResult.failure(issues);
@@ -122,7 +122,7 @@ public final class GltfImporter implements ModelImporter {
         if (settings.combineStaticMeshes()) {
             // measured as it will be built: the tallest part of a scene is not the scene, and the prefab's unit height
             // is the merged mesh's
-            probe = StaticMeshCombine.combine(probe, settings.selection());
+            probe = StaticMeshCombine.combine(probe);
         }
         float tallest = 0f;
         for (var mesh : probe.meshes()) {
