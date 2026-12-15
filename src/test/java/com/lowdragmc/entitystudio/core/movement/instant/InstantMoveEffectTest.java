@@ -144,10 +144,15 @@ class InstantMoveEffectTest {
         roundTrip(west).apply(state, context);
         assertEquals(90f, state.yaw, 1e-4f, "and a quarter turn from north is west");
 
+        SetFacingEffect over = new SetFacingEffect();
+        over.rotation.set(150f, 0f, 0f);
+        roundTrip(over).apply(state, context);
+        assertEquals(0f, state.yaw, 1e-4f, "pitched over, its front points south");
+
         SetFacingEffect broken = new SetFacingEffect();
         broken.rotation.set(0f, Float.NaN, 0f);
         assertFalse(roundTrip(broken).apply(state, context), "not a number: nothing to face");
-        assertEquals(90f, state.yaw, 1e-4f, "and nothing turned");
+        assertEquals(0f, state.yaw, 1e-4f, "and nothing turned");
         assertEquals(90f, ((SetFacingEffect) west.copy()).rotation.y, 0f, "a copy is the same turn");
     }
 

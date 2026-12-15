@@ -216,7 +216,7 @@ public final class ActorLibrary {
             nobody("Set Actor Rotation");
             return false;
         }
-        return BodyFacing.setActorYaw(actor, Orientation.bodyYawOf(newRotation == null ? 0f : newRotation.y));
+        return BodyFacing.setActorYaw(actor, Orientation.bodyYawOf(newRotation == null ? new Vector3f() : newRotation));
     }
 
     /**

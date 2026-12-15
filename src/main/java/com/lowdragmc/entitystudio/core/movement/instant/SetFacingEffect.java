@@ -51,7 +51,7 @@ public final class SetFacingEffect extends InstantMoveEffect {
             return false;
         }
         // the state's facing, as TeleportEffect's: what the solver reads next tick and what replicates
-        state.yaw = Orientation.bodyYawOf(rotation.y);
+        state.yaw = Orientation.bodyYawOf(rotation);
         return true;
     }
 

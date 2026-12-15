@@ -130,9 +130,23 @@ class OrientationTest {
         Vector3f front = rotation.transform(new Vector3f(0f, 0f, -1f));
         float body = Orientation.bodyYawOf(yaw);
         assertAngle(Orientation.yawOf(front.x, front.z), body, "the body yaw facing where the front points");
+        assertAngle(body, Orientation.bodyYawOf(new Vector3f(pitch, yaw, roll)), "the rotation as a whole faces so");
         assertAngle(yaw, Orientation.rotationYawOf(body), "and back");
         Vector3f level = Orientation.toRotation(body, 0f, 0f, new Quaternionf()).getEulerAnglesYXZ(new Vector3f());
         assertAngle(yaw, (float) Math.toDegrees(level.y), "a level body at that yaw is turned by it");
+    }
+
+    /** Pitched past straight up or down, a rotation's front has turned over: it points half round from its yaw. */
+    @ParameterizedTest
+    @DisplayName("a rotation pitched over faces half round from its yaw")
+    @CsvSource({"120, 30, 0", "-150, -45, 20", "100, 180, -60", "180, 0, 0", "-91, 90, 0"})
+    void aRotationPitchedOverFacesHalfRoundFromItsYaw(float pitch, float yaw, float roll) {
+        Quaternionf rotation = new Quaternionf()
+                .rotationYXZ((float) Math.toRadians(yaw), (float) Math.toRadians(pitch), (float) Math.toRadians(roll));
+        Vector3f front = rotation.transform(new Vector3f(0f, 0f, -1f));
+        float body = Orientation.bodyYawOf(new Vector3f(pitch, yaw, roll));
+        assertAngle(Orientation.yawOf(front.x, front.z), body, "the body yaw facing where the front points");
+        assertAngle(Orientation.bodyYawOf(yaw + 180f), body, "half round from its yaw's");
     }
 
     @Test

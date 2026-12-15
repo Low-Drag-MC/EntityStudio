@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The one place that says what "which way is this body pointing" means: three angles and the order they compose in.
@@ -80,6 +81,17 @@ public final class Orientation {
     /** The inverse of {@link #rotationYawOf}, which is the same arithmetic: the body yaw a rotation's yaw faces. */
     public static float bodyYawOf(float rotationYaw) {
         return MovementUtils.wrapDegrees(MontageRootMotion.MODEL_HALF_TURN - rotationYaw);
+    }
+
+    /**
+     * The body yaw facing where a rotation in degrees ({@code ESTransform}'s: x pitch, y yaw, z roll, turned Y, then
+     * X, then Z) points its front along the ground. That is its yaw's, unless a pitch past straight up or down has
+     * turned the front over, half round from it; the roll does not move the front. A front straight up or down points
+     * nowhere along the ground, and its yaw is taken.
+     */
+    public static float bodyYawOf(Vector3fc rotation) {
+        float yaw = rotation.y();
+        return bodyYawOf(Math.cos(rotation.x() * DEG_TO_RAD) < -1e-6 ? yaw + 180f : yaw);
     }
 
     /**
