@@ -105,7 +105,7 @@ public final class SequencePlayback {
      * Lays the sequence out from a place in the world: every place the sequence keys is measured from there.
      *
      * @param position the place
-     * @param yaw      the way forward is, in degrees as an entity's facing
+     * @param yaw      the way forward is, as an entity's yaw in degrees: 0 south, 90 west
      * @return the same playback
      * @implNote Unreal's {@code TransformOrigin}.
      */
@@ -148,7 +148,7 @@ public final class SequencePlayback {
      *
      * @param role     the role's name, as the sequence's editor shows it
      * @param position the place
-     * @param yaw      the way forward is, in degrees as an entity's facing
+     * @param yaw      the way forward is, as an entity's yaw in degrees: 0 south, 90 west
      * @return the same playback
      */
     @ScriptCallable(

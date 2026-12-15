@@ -261,7 +261,10 @@ public record WarpTarget(
         return new Vector3f((float) x, (float) y, (float) z);
     }
 
-    /** Which way a body warped to this target ends up facing, as a body yaw in degrees — after its offsets. */
+    /**
+     * Which way a body warped to this target ends up facing, as an entity's yaw in degrees (0 south, 90 west) — after
+     * its offsets.
+     */
     @Override
     @ScriptCallable(name = "getWarpTargetYaw", pure = true)
     public float yaw() {

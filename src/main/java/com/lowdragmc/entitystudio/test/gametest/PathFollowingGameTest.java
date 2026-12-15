@@ -1016,8 +1016,8 @@ public final class PathFollowingGameTest {
                     double across = Math.hypot(its.x - eyes.x, its.z - eyes.z);
                     float toward = (float) Math.toDegrees(Math.atan2(-(its.x - eyes.x), its.z - eyes.z));
                     float up = (float) -Math.toDegrees(Math.atan2(its.y - eyes.y, across));
-                    float yaw = walker.ai.getControlRotation().y;
-                    float pitch = walker.ai.getControlRotation().x;
+                    float yaw = walker.ai.controlYaw();
+                    float pitch = walker.ai.controlPitch();
                     helper.assertTrue(
                             Math.abs(Mth.wrapDegrees(yaw - toward)) < 3f,
                             "looking at it: yaw " + yaw + " for " + toward);

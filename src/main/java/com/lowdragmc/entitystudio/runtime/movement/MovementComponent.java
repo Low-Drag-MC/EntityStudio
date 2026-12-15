@@ -1173,7 +1173,8 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Which way the body faces, degrees, Minecraft's yaw.
+     * Which way the body faces, degrees, an entity's yaw: 0 south, 90 west. An object's rotation counts its yaw from
+     * north.
      *
      * @implNote Unreal's {@code GetActorRotation().Yaw}.
      */
@@ -1237,8 +1238,8 @@ public abstract class MovementComponent extends ESComponent
     private final Vector3f drawnAngularVelocityFrom = new Vector3f();
 
     /**
-     * Where the body is being told to look, yaw, degrees — the facing itself until anything steers it, so an aim
-     * offset worked out from the two is zero on a body nobody aims.
+     * Where the body is being told to look, as an entity's yaw in degrees (0 south, 90 west) — the facing itself until
+     * anything steers it, so an aim offset worked out from the two is zero on a body nobody aims.
      *
      * @implNote Unreal's {@code GetBaseAimRotation().Yaw}, which is the controller's rotation when there is one and
      * the actor's otherwise.

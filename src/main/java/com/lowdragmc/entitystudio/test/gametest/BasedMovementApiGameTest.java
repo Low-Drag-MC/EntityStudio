@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.BaseRef;
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -50,7 +51,6 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
@@ -325,8 +325,8 @@ public final class BasedMovementApiGameTest {
 
     /**
      * Places, directions and rotations go onto a base and back — Unreal's {@code Transform*} functions, by
-     * the base and by its numbers, against a base that is turned and tipped. A turn of yaw 90 faces west, as a body's
-     * does, and the rotations are the body's three angles.
+     * the base and by its numbers, against a base that is turned and tipped. The rotations are an object's (doc 84):
+     * a base at yaw 90 faces west, its front {@code -Z}.
      */
     @GameTest(template = "empty", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -334,13 +334,13 @@ public final class BasedMovementApiGameTest {
         StudioEntity body = TestPlatforms.standingBody(helper);
         try {
             Platform platform = PLATFORMS.standOn(body, 10.0, 64.0, 10.0, 0.0);
-            MovementUtils.yawRotation(90f, platform.rotation);
+            platform.rotation.rotationY(Math.toRadians(90));
             MovementBase base = PLATFORMS.resolve(helper.getLevel(), platform.key, BaseRef.NO_PART);
 
             var transform = BasedMovementLibrary.getMovementBaseTransform(base);
             assertTrue(helper, "it is there", transform.valid());
             near(helper, "where it is", new Vector3d(10, 64, 10), transform.location(), 1e-12);
-            var world = BasedMovementLibrary.transformBasedLocationToWorld(base, new Vector3d(0, 0, 1));
+            var world = BasedMovementLibrary.transformBasedLocationToWorld(base, new Vector3d(0, 0, -1));
             assertTrue(helper, "a place on it is somewhere", world.valid());
             near(
                     helper,
@@ -352,27 +352,27 @@ public final class BasedMovementApiGameTest {
                     helper,
                     "and so is the direction",
                     new Vector3f(-1, 0, 0),
-                    BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1))
+                    BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, -1))
                             .direction(),
                     1e-6f);
             near(
                     helper,
-                    "facing its bow is facing west",
+                    "facing its front is facing west",
                     new Vector3f(0, 90, 0),
                     BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f())
                             .rotation(),
                     1e-3f);
             near(
                     helper,
-                    "and thirty degrees right of it, 120",
+                    "and thirty degrees further round, 120",
                     new Vector3f(0, 120, 0),
                     BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(0, 30, 0))
                             .rotation(),
                     1e-3f);
-            // the base's turn first, then the rotation on it: the other way round, a nose-down tilt would roll instead
+            // the base's turn first, then the rotation on it: the other way round, a nose-up tilt would roll instead
             near(
                     helper,
-                    "nose down on it is nose down facing west",
+                    "nose up on it is nose up facing west",
                     new Vector3f(30, 90, 0),
                     BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f(30, 0, 0))
                             .rotation(),
@@ -498,15 +498,22 @@ public final class BasedMovementApiGameTest {
                 new Vector3d(boat.getX(), boat.getY(), boat.getZ()),
                 transform.location(),
                 1e-12);
-        Quaternionf facing = new Quaternionf(MovementUtils.yawRotation(30f, new Quaterniond()));
-        assertTrue(helper, "turned as it faces", transform.rotation().equals(facing, 1e-6f));
+        Quaternionf facing = Orientation.toRotation(30f, 0f, 0f, new Quaternionf());
+        assertTrue(helper, "turned as a prefab on it is", transform.rotation().equals(facing, 1e-6f));
         near(
                 helper,
-                "its bow, thirty degrees right of south",
+                "its front, -Z, thirty degrees west of south",
                 new Vector3f(-0.5f, 0f, 0.8660254f),
-                BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, 1))
+                BasedMovementLibrary.transformBasedDirectionToWorld(base, new Vector3f(0, 0, -1))
                         .direction(),
                 1e-6f);
+        near(
+                helper,
+                "and facing its front is an object's yaw for that way, not the boat's own number",
+                new Vector3f(0, 150, 0),
+                BasedMovementLibrary.transformBasedRotatorToWorld(base, new Vector3f())
+                        .rotation(),
+                1e-3f);
         helper.succeed();
     }
 

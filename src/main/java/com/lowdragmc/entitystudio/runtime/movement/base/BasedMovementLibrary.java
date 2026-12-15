@@ -1,12 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.movement.base;
 
 import com.lowdragmc.entitystudio.core.movement.MovementBase;
-import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
@@ -22,9 +22,9 @@ import org.joml.Vector3fc;
  * onto it and back. A base is what Get Movement Base hands out; its part (Unreal's bone) comes with it, so nothing here
  * takes a bone name.
  *
- * <p>A rotation here is the body's three angles: {@code x} pitch, {@code y} yaw, {@code z} roll, in Minecraft's
- * convention, the way Get Actor Yaw reads them. Set World Rotation uses a different convention, and its yaw turns the
- * other way.
+ * <p>A rotation here is an object's: {@code x} pitch, {@code y} yaw, {@code z} roll, in degrees, the way Set World
+ * Rotation takes them, yaw 0 facing north (doc 84). An entity base is turned as the prefab on such an entity is, so its
+ * frame's front is {@code -Z}.
  *
  * <p>Locations are doubles, as Unreal's are: ten million blocks out, a float can only hold whole blocks.
  */
@@ -109,8 +109,8 @@ public final class BasedMovementLibrary {
     }
 
     /**
-     * Where a base is and how it is turned, now. For an entity, that is where it stands, turned by its yaw. For a
-     * rigid body, it is the body's origin.
+     * Where a base is and how it is turned, now. For an entity, that is where it stands, turned as a prefab on it is:
+     * front {@code -Z}, facing where the entity faces. For a rigid body, it is the body's origin.
      *
      * @param movementBase the base
      * @implNote Unreal's {@code GetMovementBaseTransform}.
@@ -272,7 +272,7 @@ public final class BasedMovementLibrary {
      * A rotation on a base, in the world: facing the base's bow on a boat that has turned is facing where the bow
      * points now.
      *
-     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the degrees an object's rotation is in, as Set World Rotation takes them.
      *
      * @param movementBase the base
      * @param localRotator x pitch, y yaw, z roll, degrees, against the base
@@ -292,7 +292,7 @@ public final class BasedMovementLibrary {
     /**
      * A world rotation, against a base.
      *
-     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the degrees an object's rotation is in, as Set World Rotation takes them.
      *
      * @param movementBase      the base
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world
@@ -368,7 +368,7 @@ public final class BasedMovementLibrary {
     /**
      * A rotation in a frame, in the world: the frame's rotation, then this one.
      *
-     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the degrees an object's rotation is in, as Set World Rotation takes them.
      *
      * @param baseQuat     the frame's rotation
      * @param localRotator x pitch, y yaw, z roll, degrees, in the frame
@@ -376,13 +376,13 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"local to world", "facing"})
     public static Vector3f transformRotatorToWorld(Quaternionfc baseQuat, Vector3fc localRotator) {
-        return rotator(new Quaternionf(baseQuat).mul(quaternion(localRotator)));
+        return ESTransform.degrees(new Quaternionf(baseQuat).mul(ESTransform.fromDegrees(localRotator)));
     }
 
     /**
      * A world rotation, in a frame.
      *
-     * <p>In the body's angles, as Get Actor Yaw reads them. Set World Rotation's yaw turns the other way.
+     * <p>In the degrees an object's rotation is in, as Set World Rotation takes them.
      *
      * @param baseQuat          the frame's rotation
      * @param worldSpaceRotator x pitch, y yaw, z roll, degrees, in the world
@@ -390,7 +390,8 @@ public final class BasedMovementLibrary {
      */
     @ScriptCallable(keywords = {"world to local", "facing"})
     public static Vector3f transformRotatorToLocal(Quaternionfc baseQuat, Vector3fc worldSpaceRotator) {
-        return rotator(new Quaternionf(baseQuat).conjugate().mul(quaternion(worldSpaceRotator)));
+        return ESTransform.degrees(
+                new Quaternionf(baseQuat).conjugate().mul(ESTransform.fromDegrees(worldSpaceRotator)));
     }
 
     // ----
@@ -399,11 +400,19 @@ public final class BasedMovementLibrary {
         return base != null && base.isValidBase();
     }
 
+    /**
+     * The base's pose as scripts see it. An entity base poses as a body, front +Z; turned here as the prefab on such an
+     * entity is (doc 84), so its rotation and its frame are the same kind as every other a script holds. The mover
+     * keeps using the base's own pose, which is never shown.
+     */
     private static boolean pose(@Nullable MovementBase base, Vector3d position, Quaterniond rotation) {
         if (!live(base)) {
             return false;
         }
         base.pose(position, rotation);
+        if (MovementBaseKinds.byIndex(base.kind()) == EntityBaseKind.INSTANCE) {
+            rotation.rotateY(Math.PI);
+        }
         return true;
     }
 
@@ -414,15 +423,5 @@ public final class BasedMovementLibrary {
             velocity.zero();
         }
         return new BaseVelocity(new Vector3f((float) velocity.x, (float) velocity.y, (float) velocity.z), true);
-    }
-
-    /** {@code (x pitch, y yaw, z roll)} as the body's rotation ({@link Orientation}). */
-    private static Quaternionf quaternion(Vector3fc rotator) {
-        return Orientation.toQuaternion(rotator.y(), rotator.x(), rotator.z(), new Quaternionf());
-    }
-
-    private static Vector3f rotator(Quaternionf rotation) {
-        Vector3f yawPitchRoll = Orientation.yawPitchRollOf(rotation.normalize(), new Vector3f());
-        return yawPitchRoll.set(yawPitchRoll.y, yawPitchRoll.x, yawPitchRoll.z);
     }
 }

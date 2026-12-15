@@ -115,7 +115,7 @@ public class MotionWarpingComponent extends ESComponent {
      *
      * @param name     the warp target's name, as a warp notify names it
      * @param location where, in the level
-     * @param yaw      the body yaw, in degrees, the body ends up facing there
+     * @param yaw      the yaw the body ends up facing there, an entity's in degrees: 0 south, 90 west
      * @return false when refused: an empty name, or the body carries as many targets as it can
      * @implNote Unreal's {@code AddOrUpdateWarpTargetFromLocationAndRotation}. A yaw where Unreal takes a whole
      * rotation: a warp here turns the body about the vertical only.

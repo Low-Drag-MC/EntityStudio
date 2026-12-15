@@ -22,7 +22,7 @@ public final class AnimationLibrary {
      *
      * @param velocity world-space velocity, or any world direction the body travels — what it was asked to do, say.
      *                 The part along Up is ignored.
-     * @param facing   the body's yaw, degrees — Minecraft's, what Get Actor Yaw answers
+     * @param facing   the body's yaw, degrees — an entity's (0 south, 90 west), what Get Actor Yaw answers
      * @param deadZone the speed below which the body counts as still, blocks per second: a velocity of a few
      *                 millimetres is a direction to the arithmetic and nothing to the eye, and would flick a standing
      *                 body between strafes as the last of its momentum drains

@@ -92,7 +92,8 @@ public final class ControllerScriptGameTest {
 
     /**
      * <b>A graph aims the view and reads it back</b> — Set and Get Control Rotation, the absolute pair a cutscene or
-     * a lock-on needs, on the body the script runs on. In Minecraft's angles, pitch first as Unreal's rotator is.
+     * a lock-on needs, on the body the script runs on. In an object rotation's degrees (doc 84), pitch first as
+     * Unreal's rotator is: yaw 0 north, pitch positive up.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -101,7 +102,7 @@ public final class ControllerScriptGameTest {
         StudioEntity entity = body(helper, new BlockPos(1, 2, 1));
         CompoundTag script = beginPlay((model, begin) -> {
             NodeModel aim = controller(model, "setControlRotation", 300, 0);
-            GraphAuthoring.setInputConstant(aim, "newRotation", new Vector3f(20f, 90f, 0f));
+            GraphAuthoring.setInputConstant(aim, "newRotation", new Vector3f(20f, 30f, 0f));
             then(model, begin, aim);
             NodeModel read = controller(model, "getControlRotation", 500, 200);
             NodeModel keep = setFrom(model, "aim", read, MemberNodes.RESULT, 600, 0);
@@ -109,12 +110,12 @@ public final class ControllerScriptGameTest {
             return keep;
         });
         EsScriptRunner runner = run(entity, script, null);
-        assertEq(helper, "the body turned to the yaw", 90f, entity.getYRot(), 1e-3f);
-        assertEq(helper, "and the pitch", 20f, entity.getXRot(), 1e-3f);
+        assertEq(helper, "yaw 30 is thirty degrees west of north, the entity's 150", 150f, entity.getYRot(), 1e-3f);
+        assertEq(helper, "and pitch 20 looks up, the entity's -20", -20f, entity.getXRot(), 1e-3f);
         assertEq(
                 helper,
                 "and the graph read back what it set, pitch first",
-                new Vector3f(20f, 90f, 0f),
+                new Vector3f(20f, 30f, 0f),
                 runner.variable("aim"));
         assertTrue(helper, "the script never gave up", !runner.hasFailed());
         helper.succeed();

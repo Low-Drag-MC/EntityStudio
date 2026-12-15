@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -92,8 +93,9 @@ public class ControllerComponent extends ESComponent {
     }
 
     /**
-     * Where the body is aimed — its view — in Minecraft's degrees: yaw 0 looks along +Z and 90 along −X, pitch is
-     * negative looking up, and a view has no roll.
+     * Where the body is aimed — its view — as a rotation, in the degrees an object's rotation is in: yaw 0 looks north
+     * and 90 west, pitch is positive looking up, and a view has no roll. So it can be given to Set World Rotation as
+     * it is; the single numbers Get Control Yaw and Get Control Pitch give are an entity's angles instead.
      *
      * <p>Not the way the body faces, which is its mover's: the two differ the whole time somebody strafes or backs
      * away, and that difference is what an aim offset is made of.
@@ -103,7 +105,7 @@ public class ControllerComponent extends ESComponent {
      */
     @ScriptCallable(pure = true)
     public Vector3f getControlRotation() {
-        return new Vector3f(controlPitch(), controlYaw(), 0f);
+        return new Vector3f(-controlPitch(), Orientation.rotationYawOf(controlYaw()), 0f);
     }
 
     /**
@@ -114,12 +116,13 @@ public class ControllerComponent extends ESComponent {
      * itself. It takes effect where it runs — it turns the body's own angles, which for a player are their camera — so
      * on the server it aims a mob, and on a player's machine their view.
      *
-     * @param newRotation x pitch, held within ±90; y yaw; z roll, which a view does not have and is not used
+     * @param newRotation in the degrees an object's rotation is in ({@link #getControlRotation}): x pitch, held within
+     *                    ±90; y yaw; z roll, which a view does not have and is not used
      * @implNote Unreal's {@code SetControlRotation}, which the look lock does not stop either.
      */
     @ScriptCallable(name = "setControlRotation")
     public void setControlRotation(Vector3f newRotation) {
-        setControlRotation(newRotation.y, newRotation.x);
+        setControlRotation(Orientation.bodyYawOf(newRotation.y), -newRotation.x);
     }
 
     /**
