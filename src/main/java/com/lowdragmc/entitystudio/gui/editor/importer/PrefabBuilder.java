@@ -76,6 +76,10 @@ public final class PrefabBuilder {
         if (meshFiles.length == 0) {
             return null;
         }
+        // the library looked at once for the whole model: asked per mesh, its half-second rescan throttle let a
+        // model of eleven thousand meshes rescan its cache folder, a file stamp each, several times over while it
+        // was built
+        AssetLookup.refresh(MeshResource.INSTANCE);
         float height = 0f;
         for (File meshFile : meshFiles) {
             String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
@@ -84,7 +88,7 @@ public final class PrefabBuilder {
             // Which renderer follows from whether the mesh carries joint influences: a static model given a
             // skinned renderer binds no bones, logs it once and draws its bind pose for ever, which for a model
             // with no bones is indistinguishable from working.
-            Mesh imported = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
+            Mesh imported = AssetLookup.findKnown(MeshResource.INSTANCE, meshRef);
             MeshRendererBase renderer;
             if (imported == null || imported.isSkinned()) {
                 var skinnedRenderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
@@ -92,7 +96,7 @@ public final class PrefabBuilder {
                 skinnedRenderer.setMeshName(meshRef);
                 // this holds both halves (the bones it just made and the mesh's joint name table), so it writes
                 // the array down instead of leaving the renderer to work it out at draw time
-                height = Math.max(height, bindRenderer(skinnedRenderer, meshRef, skeleton, bones));
+                height = Math.max(height, bindRenderer(skinnedRenderer, imported, skeleton, bones));
             } else {
                 renderer = meshObject.addComponent(new MeshRendererComponent());
                 renderer.setMeshName(meshRef);
@@ -172,7 +176,7 @@ public final class PrefabBuilder {
             renderer.setMeshName(meshRef);
             renderer.setMaterials(manifestMaterials(meshRef, mesh.name()));
             modelRoot.addChild(meshObject);
-            modelRoot.setUnitHeight(bindRenderer(renderer, meshRef, skeleton, bones));
+            modelRoot.setUnitHeight(bindRenderer(renderer, mesh, skeleton, bones));
         }
 
         var animation = modelRoot.addComponent(new AnimationComponent());
@@ -280,9 +284,8 @@ public final class PrefabBuilder {
      * @return how tall this model is as drawn, for {@code ESObject.setUnitHeight}
      */
     private static float bindRenderer(
-            SkinnedMeshRendererComponent renderer, String meshRef, @Nullable Skeleton skeleton, ESObject[] bones) {
+            SkinnedMeshRendererComponent renderer, @Nullable Mesh mesh, @Nullable Skeleton skeleton, ESObject[] bones) {
         renderer.setRootBone(rootBoneOf(bones, skeleton));
-        Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, meshRef);
         if (mesh != null && skeleton != null) {
             ESObject[] meshBones = new ESObject[mesh.skinJointCount()];
             for (int i = 0; i < meshBones.length; i++) {

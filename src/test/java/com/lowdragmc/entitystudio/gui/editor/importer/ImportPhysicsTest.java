@@ -117,6 +117,6 @@ class ImportPhysicsTest {
         SourceModel back = SourceModelResource.INSTANCE.deserializeResource(tag, null);
         assertEquals(source, back);
         assertTrue(back.settings().createPhysicsAsset());
-        assertTrue(ASKED.hashCode() != ImportSettings.DEFAULT.hashCode(), "a cache stamped unticked is made again");
+        assertTrue(ASKED.stamp() != ImportSettings.DEFAULT.stamp(), "a cache stamped unticked is made again");
     }
 }

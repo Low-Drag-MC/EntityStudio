@@ -142,11 +142,11 @@ public final class ModelImportDialog {
         contents = request.only() == null ? all : Map.of(request.only(), all.getOrDefault(request.only(), List.of()));
     }
 
-    /** Create Physics Asset is the one setting that changes which assets there are: the file is converted again. */
+    /** A setting that changes which assets there are converts the file again. */
     private void changeSettings(ImportSettings value) {
-        boolean physics = value.createPhysicsAsset() != settings.createPhysicsAsset();
+        boolean reconvert = value.makesOtherAssetsThan(settings);
         settings = value;
-        if (physics) {
+        if (reconvert) {
             rescan();
             rebuild = true;
         }

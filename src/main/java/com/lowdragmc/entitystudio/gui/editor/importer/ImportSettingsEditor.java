@@ -97,6 +97,13 @@ public final class ImportSettingsEditor {
                     () -> settings.get().rotateY180(),
                     value -> onChange.accept(settings.get().withRotateY180(value))));
         }
+        if (kinds.contains(ImportedKind.MESH)) {
+            group.addConfigurator(bool(
+                    "es.import.combine_static_meshes",
+                    "es.import.combine_static_meshes.tips",
+                    () -> settings.get().combineStaticMeshes(),
+                    value -> onChange.accept(settings.get().withStaticMeshesCombined(value))));
+        }
         if (kinds.contains(ImportedKind.PHYSICS)) {
             group.addConfigurator(bool(
                     "es.import.create_physics_asset",

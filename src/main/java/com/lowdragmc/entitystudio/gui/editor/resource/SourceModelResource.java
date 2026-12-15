@@ -97,6 +97,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.put("selection", source.settings().selection().toTag());
         settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
         settings.putBoolean("createPhysicsAsset", source.settings().createPhysicsAsset());
+        settings.putBoolean("combineStaticMeshes", source.settings().combineStaticMeshes());
         tag.put("settings", settings);
         return tag;
     }
@@ -130,7 +131,9 @@ public class SourceModelResource extends Resource<SourceModel> {
                             ImportSelection.fromTag(settings.getCompound("selection")),
                             // absent reads as false, which is the default: nothing baked
                             settings.getBoolean("bakeHelperJoints"),
-                            settings.getBoolean("createPhysicsAsset")),
+                            settings.getBoolean("createPhysicsAsset"),
+                            // absent: a source saved before the option, whose meshes were never combined
+                            settings.getBoolean("combineStaticMeshes")),
                     compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE);
         }
         return SourceModel.create("missing.glb");
@@ -149,6 +152,8 @@ public class SourceModelResource extends Resource<SourceModel> {
      * object whose rows the sub-tile was about to be dragged onto.
      *
      * @param shown what this panel last put in the Inspector, or null
+     * @param relist asks for these rows again after a change of which assets the file makes: they list the cache as it
+     *               was, and with meshes combined that is eleven thousand rows of parts that are gone
      * @return what it shows now, or null
      */
     @Nullable
@@ -156,7 +161,8 @@ public class SourceModelResource extends Resource<SourceModel> {
             ResourceProviderContainer<SourceModel> container,
             IResourceProvider<SourceModel> provider,
             @Nullable IResourcePath path,
-            @Nullable IConfigurable shown) {
+            @Nullable IConfigurable shown,
+            Runnable relist) {
         var editor = container.getEditor();
         if (editor == null) {
             return null; // headless (uitest fixtures build the library without a panel)
@@ -174,9 +180,13 @@ public class SourceModelResource extends Resource<SourceModel> {
         IConfigurable settings = ImportSettingsEditor.of(
                 () -> current[0].settings(),
                 changed -> {
+                    boolean otherAssets = changed.makesOtherAssetsThan(current[0].settings());
                     current[0] = current[0].withSettings(changed);
                     provider.addResource(path, current[0]);
                     ImportSettingsEditor.apply(current[0]);
+                    if (otherAssets) {
+                        relist.run();
+                    }
                 },
                 SourceCache.contentsOf(selected));
         editor.inspectorView.clear();
@@ -220,6 +230,12 @@ public class SourceModelResource extends Resource<SourceModel> {
             /** The import settings this panel put in the Inspector, see {@link #inspectImportSettings}. */
             @Nullable
             private IConfigurable shownSettings;
+            /**
+             * The source whose rows are to be built again, on the next tick: not inside the change of one of the rows
+             * being thrown away.
+             */
+            @Nullable
+            private IResourcePath relisting;
             /** Each kind's own container over the cache, see {@link #openSubResource}. */
             private final Map<ImportedKind, ResourceProviderContainer<?>> openers = new HashMap<>();
 
@@ -227,6 +243,18 @@ public class SourceModelResource extends Resource<SourceModel> {
                 // picking a sub-tile drops the panel's own selected cell, so the two halves of the
                 // library behave like one selection rather than two that can both be lit at once
                 subSelection.clearPanelSelection = () -> selectResource(null, false);
+                addEventListener(UIEvents.TICK, e -> {
+                    IResourcePath path = relisting;
+                    relisting = null;
+                    var editor = getEditor();
+                    if (path != null
+                            && editor != null
+                            && shownSettings != null
+                            && editor.inspectorView.inspector.getInspectedConfigurable() == shownSettings) {
+                        shownSettings =
+                                inspectImportSettings(this, provider, path, shownSettings, () -> relisting = path);
+                    }
+                });
             }
 
             /** Picking a real resource cell drops whatever sub-tile was lit, in any drawer. */
@@ -239,7 +267,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                     subSelection.clearTile();
                 }
                 super.selectResource(resourcePath, notify);
-                shownSettings = inspectImportSettings(this, provider, resourcePath, shownSettings);
+                shownSettings = inspectImportSettings(
+                        this, provider, resourcePath, shownSettings, () -> relisting = resourcePath);
             }
 
             /**

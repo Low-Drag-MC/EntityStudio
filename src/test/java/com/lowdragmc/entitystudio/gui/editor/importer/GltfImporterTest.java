@@ -692,6 +692,91 @@ class GltfImporterTest {
                 "nothing is dropped as scenery: " + result.issues());
     }
 
+    /**
+     * Combine Static Meshes takes the parts nothing moves into one mesh named after the file, each where the file puts
+     * it, and leaves the part riding on a joint as it was.
+     */
+    @Test
+    void combiningStaticMeshesMergesThePartsNothingMovesAndLeavesTheRidingOne() throws IOException {
+        Path file = writeTestGltf(json -> {
+            String edited = mustReplace(json, SKIN, "");
+            edited = mustReplace(
+                    edited,
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"children\": [3]},");
+            edited = mustReplace(
+                    edited,
+                    SKINNED_NODE,
+                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
+                            + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1},\n"
+                            + "{\"name\": \"Shelf\", \"translation\": [0, 0, 2], \"mesh\": 1}");
+            edited = mustReplace(edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 4]}]");
+            return mustReplace(
+                    edited,
+                    "}]}],\n  \"animations\"",
+                    "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
+        });
+        ImportSettings settings = new ImportSettings(1f, false, true, false, 0f);
+        ImportResult apart = new GltfImporter().importModel(file.toFile(), settings);
+        ImportResult combined = new GltfImporter().importModel(file.toFile(), settings.withStaticMeshesCombined(true));
+
+        assertTrue(combined.success(), "issues: " + combined.issues());
+        assertEquals(
+                List.of("Ground", "Part", "Shelf"),
+                apart.meshes().stream().map(Mesh::name).toList(),
+                "off, every node's mesh is its own");
+        assertEquals(
+                List.of("Ground", "Part"),
+                combined.meshes().stream().map(Mesh::name).toList(),
+                "named after its first part, whichever file it is read from");
+
+        Mesh scene = combined.meshes().get(0);
+        assertFalse(scene.isSkinned());
+        assertEquals(1, scene.submeshCount(), "one material, one slot");
+        assertEquals(
+                apart.meshMaterials().get("Ground"), combined.meshMaterials().get("Ground"));
+        SubMesh merged = scene.submesh(0);
+        assertEquals(6, merged.vertexCount());
+        // the shelf's corner two blocks along z, where its node puts it, after the ground's three
+        assertEquals(0f, merged.positions()[9], EPS);
+        assertEquals(2f, merged.positions()[11], EPS);
+        assertArrayEquals(new int[] {0, 1, 2, 3, 4, 5}, merged.indices());
+
+        Mesh part = combined.meshes().get(1);
+        assertTrue(part.isSkinned(), "the part under the animated node still rides on it");
+        assertEquals("Child", part.skinJointName(0));
+        assertEquals(apart.meshMaterials().get("Part"), combined.meshMaterials().get("Part"));
+        assertTrue(
+                combined.issues().stream().anyMatch(issue -> issue.code().equals("static_meshes_combined")),
+                "and the report says so: " + combined.issues());
+    }
+
+    /** Fit Height measures what will be built: combined, the whole scene is fitted, not its tallest part. */
+    @Test
+    void fitHeightWithCombiningFitsTheWholeScene() throws IOException {
+        Path file = writeTestGltf(json -> {
+            String edited = mustReplace(json, SKIN, "");
+            edited = mustReplace(
+                    edited,
+                    SKINNED_NODE,
+                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
+                            + "{\"name\": \"Roof\", \"translation\": [0, 2, 0], \"mesh\": 1}");
+            edited = mustReplace(edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 3]}]");
+            return mustReplace(
+                    edited,
+                    "}]}],\n  \"animations\"",
+                    "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
+        });
+        ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
+        ImportResult apart = new GltfImporter().importModel(file.toFile(), fitted);
+        ImportResult combined = new GltfImporter().importModel(file.toFile(), fitted.withStaticMeshesCombined(true));
+
+        assertTrue(combined.success(), "issues: " + combined.issues());
+        assertEquals(1.5f, PrefabBuilder.measureHeight(apart.meshes().getFirst()), EPS, "apart, each part");
+        assertEquals(1, combined.meshes().size());
+        assertEquals(1.5f, PrefabBuilder.measureHeight(combined.meshes().getFirst()), EPS, "combined, the scene");
+    }
+
     /** No skin and nothing animated is still what it always was: a static model with no skeleton. */
     @Test
     void aFileWithNoSkinAndNothingAnimatedIsStatic() throws IOException {

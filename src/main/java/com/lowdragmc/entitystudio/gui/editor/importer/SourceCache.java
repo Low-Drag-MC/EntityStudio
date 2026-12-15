@@ -247,7 +247,7 @@ public final class SourceCache {
      * stay in only so that the caches stamped when they still changed match.
      */
     private static int settingsHash(SourceModel source, ModelImporter importer) {
-        return (source.settings().hashCode() * 31 + importer.formatVersion()) * 31 + LAYOUT;
+        return (source.settings().stamp() * 31 + importer.formatVersion()) * 31 + LAYOUT;
     }
 
     /**

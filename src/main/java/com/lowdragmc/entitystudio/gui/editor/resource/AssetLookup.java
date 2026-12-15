@@ -255,7 +255,11 @@ public final class AssetLookup {
         LAST_REFRESH.clear();
     }
 
-    private static synchronized <T> void refresh(Resource<T> resource) {
+    /**
+     * What {@link #findByRef} does before it looks: rescans {@code resource}'s folders, unless they were looked at in
+     * the last half second. For a caller about to ask {@link #findKnown} many times in a row.
+     */
+    public static synchronized <T> void refresh(Resource<T> resource) {
         // a preload reads what the library knows; a rescan from its worker would race the scans the panel runs
         if (ESPreload.isPreloadThread()) {
             return;
