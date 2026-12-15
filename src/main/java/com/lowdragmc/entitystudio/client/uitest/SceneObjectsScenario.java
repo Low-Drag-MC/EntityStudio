@@ -61,6 +61,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -72,6 +73,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -103,6 +105,7 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String BODY = "es.scene_objects.body";
     private static final String PIG = "es.scene_objects.pig";
     private static final String PIG_X = "es.scene_objects.pig_x";
+    private static final String SENT_AGAIN = "es.scene_objects.sent_again";
     private static final String ENTRIES = "es.scene_objects.entries";
     private static final String INSPECTOR = "es.scene_objects.inspector";
     private static final String UNFOLDED = "es.scene_objects.unfolded";
@@ -532,6 +535,103 @@ public class SceneObjectsScenario implements UIScenario {
                 .check("the name row says Babe still", ctx -> nameRowSays(ctx, "Babe"))
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("the server's pig whole again", ctx -> serverHealth() == 10f));
+
+        // An Apply has the server send the body again, out and back in (EntityData#sendAgain): two packets, which a
+        // busy client takes in two frames. A frame drawn between them lists the bodies without it, and the next tick's
+        // Runtime rows must not be that list once it is back: its row dropped, the selection with it, and the Inspector
+        // emptied for good
+        s.group("the pig sent again over two frames, one drawn between: its row and the Inspector kept", g -> g.step(
+                        "the pig selected in Runtime",
+                        ctx -> EsUiTest.editor(ctx).runtime.select(pig()))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the Inspector on it, its name row drawn",
+                        ctx -> inspected(ctx) != null
+                                && inspected(ctx).entity() == pig()
+                                && laidOut(ctx, "#es_runtime_entity_scene_name_field"))
+                .step(
+                        "out on the server and taken in here, the rows listed as a frame does, in again and taken in",
+                        ctx -> {
+                            Pig there = serverPig();
+                            ctx.require("the server's pig", there != null);
+                            int id = there.getId();
+                            ServerLevel level = (ServerLevel) there.level();
+                            ServerSide.read(
+                                    () -> {
+                                        level.getChunkSource().removeEntity(there);
+                                        return true;
+                                    },
+                                    2_000);
+                            ctx.require(
+                                    "gone here",
+                                    takeIn(() -> Minecraft.getInstance().level.getEntity(id) == null));
+                            // every row's expand arrow asks for its children as it is drawn
+                            EsUiTest.editor(ctx)
+                                    .runtime
+                                    .hierarchyForTests()
+                                    .getRoot()
+                                    .getChildren();
+                            ServerSide.read(
+                                    () -> {
+                                        level.getChunkSource().addEntity(there);
+                                        return true;
+                                    },
+                                    2_000);
+                            ctx.require(
+                                    "back here",
+                                    takeIn(() -> Minecraft.getInstance().level.getEntity(id) != null));
+                        })
+                .waitMs(300)
+                .check(
+                        "the Inspector still on it, its name row there",
+                        ctx -> inspected(ctx) != null
+                                && inspected(ctx).entity() == pig()
+                                && shown(ctx, "#es_runtime_entity_scene_name_field"))
+                .check("its row still selected", ctx -> {
+                    DebugHierarchyNode row = EsUiTest.editor(ctx).runtime.selectedRow();
+                    return row != null && row.entityId() == pig().getId();
+                })
+                // gone for ticks of its own, the rows re-listed without it: the Inspector stays on the body that went,
+                // and the row is taken back when the body is
+                .step("out on the server and taken in here", ctx -> {
+                    Pig there = serverPig();
+                    ctx.require("the server's pig", there != null);
+                    ctx.put(SENT_AGAIN, there);
+                    int id = there.getId();
+                    ServerSide.read(
+                            () -> {
+                                ((ServerLevel) there.level()).getChunkSource().removeEntity(there);
+                                return true;
+                            },
+                            2_000);
+                    ctx.require(
+                            "gone here",
+                            takeIn(() -> Minecraft.getInstance().level.getEntity(id) == null));
+                })
+                .waitMs(300)
+                .check(
+                        "ticks without it: the Inspector still on the pig that went",
+                        ctx -> inspected(ctx) != null
+                                && inspected(ctx).entity().getId()
+                                        == ctx.<Pig>get(SENT_AGAIN).getId())
+                .step("in again on the server", ctx -> {
+                    Pig there = ctx.get(SENT_AGAIN);
+                    ServerSide.read(
+                            () -> {
+                                ((ServerLevel) there.level()).getChunkSource().addEntity(there);
+                                return true;
+                            },
+                            2_000);
+                })
+                .waitUntil("its row selected again, the Inspector on the pig back", ctx -> {
+                    Pig back = pig();
+                    DebugHierarchyNode row = EsUiTest.editor(ctx).runtime.selectedRow();
+                    return back != null
+                            && row != null
+                            && row.entityId() == back.getId()
+                            && inspected(ctx) != null
+                            && inspected(ctx).entity() == back;
+                }));
 
         s.group("a body's row double-clicked in Runtime: the Game view's camera onto it, its fold left", g -> g.step(
                         "Edit Mode off, the Runtime pane forward", ctx -> {
@@ -1958,6 +2058,21 @@ public class SceneObjectsScenario implements UIScenario {
         DebugHierarchyNode node =
                 component == null ? null : DebugHierarchyNode.of(component, DebugHierarchyNode.Listing.EVERYTHING);
         return node == null ? null : EsUiTest.editor(ctx).runtime.rowForTests(node);
+    }
+
+    /** This client's queued work run — the packets in — till {@code done}, for up to two seconds, within one step. */
+    private static boolean takeIn(BooleanSupplier done) {
+        Minecraft mc = Minecraft.getInstance();
+        long until = System.nanoTime() + 2_000_000_000L;
+        while (!done.getAsBoolean()) {
+            if (System.nanoTime() > until) {
+                return false;
+            }
+            if (!mc.pollTask()) {
+                Thread.onSpinWait();
+            }
+        }
+        return true;
     }
 
     private static boolean shown(TestContext ctx, String selector) {

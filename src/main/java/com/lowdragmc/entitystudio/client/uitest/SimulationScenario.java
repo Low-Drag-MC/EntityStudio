@@ -1123,7 +1123,7 @@ public class SimulationScenario implements UIScenario {
                         ctx -> {
                             ctx.put(BUILT, running(ctx).object());
                             ESLevelRuntime.reloadPrefabs(ctx.mc().level);
-                            DebugHierarchyNode.nextPeriodForTests();
+                            DebugHierarchyNode.nextTickForTests();
                         })
                 .timeoutMs(10_000)
                 .waitUntil("the Inspector on the root built anew, its mover's row selected again", ctx -> {

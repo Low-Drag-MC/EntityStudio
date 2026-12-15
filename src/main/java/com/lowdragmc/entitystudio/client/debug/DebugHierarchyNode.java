@@ -232,20 +232,20 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
     }
 
     /**
-     * Children, worked out once a twentieth of a second. Not just for the re-diff: every visible row's expand arrow
-     * asks {@link #isLeaf} each frame, and the answer is a walk of the body's trees (a skeleton's worth of objects,
-     * per row, per frame, without this). Wall clock rather than game time, so a paused game still sees a mount
-     * appear.
+     * Children, worked out once a client tick. Not just for the re-diff: every visible row's expand arrow asks
+     * {@link #isLeaf} each frame, and the answer is a walk of the body's trees (a skeleton's worth of objects, per
+     * row, per frame, without this).
+     *
+     * <p>Let go as each tick starts, after the packets in and before the re-diff, not by the wall clock: a body sent
+     * again (out, then in, over two frames) was listed without it by a frame drawn in between, and that list was still
+     * the re-diff's after it was back, which dropped its row and the selection on it. A paused game still ticks, so it
+     * still sees a mount appear.
      */
     private static final Map<DebugHierarchyNode, List<DebugHierarchyNode>> CHILDREN = new HashMap<>();
 
-    private static long childrenTick = Long.MIN_VALUE;
-    private static final long CHILDREN_PERIOD_NANOS = 50_000_000L;
-
-    /** Lets the memo go — the last debugger window closed, and nothing will ask it until one opens. */
+    /** Lets the memo go: as each tick starts, and when the last debugger window closes. */
     static void forgetAll() {
         CHILDREN.clear();
-        childrenTick = Long.MIN_VALUE;
     }
 
     /** How many rows' children the memo holds — for a test that everything is let go of. */
@@ -253,20 +253,15 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         return CHILDREN.size();
     }
 
-    /** Ends the memo's period now, so the next question is answered afresh — what a twentieth of a second does. */
-    public static void nextPeriodForTests() {
-        childrenTick = Long.MIN_VALUE;
+    /** Lets the memo go now, as the next tick would, so the next question is answered afresh. */
+    public static void nextTickForTests() {
+        forgetAll();
     }
 
     @Override
     public List<DebugHierarchyNode> getChildren() {
         if (Minecraft.getInstance().level == null) {
             return List.of();
-        }
-        long tick = System.nanoTime() / CHILDREN_PERIOD_NANOS;
-        if (tick != childrenTick) {
-            CHILDREN.clear();
-            childrenTick = tick;
         }
         List<DebugHierarchyNode> cached = CHILDREN.get(this);
         if (cached == null) {

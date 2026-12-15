@@ -29,6 +29,12 @@ public final class DebugClient {
 
     private DebugClient() {}
 
+    /** Before the screens tick, so the Runtime rows' re-diff reads the bodies as this tick's packets left them. */
+    @SubscribeEvent
+    public static void onClientTickStart(ClientTickEvent.Pre event) {
+        DebugHierarchyNode.forgetAll();
+    }
+
     /**
      * Drains what the surfaces asked for, once a tick. Not per frame, though the surfaces declare what they want while
      * they draw: the set is a subscription, not a reading, and need not be fresher than the readings it asks for, while

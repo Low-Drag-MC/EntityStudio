@@ -665,7 +665,7 @@ public class DebuggerScenario implements UIScenario {
                     ctx.require("the trees are down", clientSystem(ctx, BODY) == null);
                     // the window's own tick, a fresh read of the Hierarchy, and the titles rewritten — all inside the
                     // gap
-                    DebugHierarchyNode.nextPeriodForTests();
+                    DebugHierarchyNode.nextTickForTests();
                     window().getModularUI().tick();
                     window().relabelForTests();
                     ctx.log("tabs " + window().tabsForTests());
@@ -720,7 +720,7 @@ public class DebuggerScenario implements UIScenario {
         s.check("it folded", ctx -> !window().hierarchyForTests().isNodeExpanded(ctx.get(WINGS_ROW)));
         s.step("reload this client's prefabs again, and tick the window before they are built", ctx -> {
             ESLevelRuntime.reloadPrefabs(ctx.mc().level);
-            DebugHierarchyNode.nextPeriodForTests();
+            DebugHierarchyNode.nextTickForTests();
             window().getModularUI().tick();
             ctx.require(
                     "both rows went away meanwhile",
@@ -949,7 +949,7 @@ public class DebuggerScenario implements UIScenario {
                     ctx.put(CONTEXT_ROW, row);
                     context.owner().removeComponent(context);
                     // the model answers afresh: the context is gone from it, its row not yet from the tree
-                    DebugHierarchyNode.nextPeriodForTests();
+                    DebugHierarchyNode.nextTickForTests();
                     ctx.require("the root still has children to fold", !root.isLeaf());
                     // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's
                     // next frame, whose tick re-diffs the root first — and the fold has to land before that
