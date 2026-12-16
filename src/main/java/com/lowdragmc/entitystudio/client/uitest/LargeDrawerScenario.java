@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.mesh.MeshViewerView;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -28,9 +31,10 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A source of hundreds of assets opens into a drawer that builds only the tiles in view</b> (doc 79 §6.18.4): six
- * hundred parts, one drawer a row wide in the source panel, only the tiles near the view built; scrolled to its
- * bottom, the last tile built and the first let go; the last one picked, let go when scrolled away and lit again when
- * built again; folded back, nothing of it left, and opened again, nothing picked.
+ * hundred parts, one drawer a row wide in the source panel, only the tiles near the view built; a tile of it opened
+ * by a double-click; scrolled to its bottom, the last tile built and the first let go; the last one picked, let go when
+ * scrolled away and lit again when built again; folded back, nothing of it left, and opened again, nothing picked; the
+ * same drawer in a panel shown as a list, a row each.
  */
 @LDLRegisterClient(
         name = "es_large_drawer",
@@ -43,6 +47,7 @@ public class LargeDrawerScenario implements UIScenario {
     private static final String NAME = "es_large_drawer";
     private static final String SOURCE = "es.large_drawer.source";
     private static final String ENTRIES = "es.large_drawer.entries";
+    private static final String MODE = "es.large_drawer.mode";
 
     /** Past {@code LargeDrawer.INLINE}, and some screens' worth of rows in the panel. */
     private static final int PARTS = 600;
@@ -65,6 +70,12 @@ public class LargeDrawerScenario implements UIScenario {
                 listed.provider().removeResource(listed.path());
             }
             SourceCache.remove(source);
+        });
+        s.teardown("the panel shown as it was", ctx -> {
+            Resource.DisplayMode mode = ctx.get(MODE);
+            if (mode != null) {
+                SourceModelResource.INSTANCE.getResourceInstance().setDisplayMode(mode);
+            }
         });
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.openEditorWithProject(s);
@@ -95,15 +106,28 @@ public class LargeDrawerScenario implements UIScenario {
                         ctx.requireUI().ui.rootElement, "es_expand_" + NAME)
                 .isEmpty());
         s.step("opened out", LargeDrawerScenario::toggle);
-        s.timeoutMs(5_000).waitUntil("one drawer, its first tiles built", ctx -> drawers(ctx) == 1 && built(ctx) > 0);
+        s.timeoutMs(5_000).waitUntil("one drawer", ctx -> drawers(ctx) == 1);
+        s.step("scrolled to its top", ctx -> scroll(ctx, false));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its first tiles built",
+                        ctx -> tile(ctx, ctx.<List<String>>get(ENTRIES).getFirst()) != null);
         s.check("only the tiles near the view built: the first, not the last", ctx -> {
             List<String> entries = ctx.get(ENTRIES);
             ctx.log(built(ctx) + " of " + entries.size() + " tiles built");
-            return built(ctx) < entries.size()
-                    && onlyNearTheView(ctx)
-                    && tile(ctx, entries.getFirst()) != null
-                    && tile(ctx, entries.getLast()) == null;
+            return built(ctx) < entries.size() && onlyNearTheView(ctx) && tile(ctx, entries.getLast()) == null;
         });
+        EsUiTest.doubleClick(s, "the first tile double-clicked", ctx -> {
+            var bounds =
+                    ElementBounds.of(tile(ctx, ctx.<List<String>>get(ENTRIES).getFirst()));
+            return new float[] {bounds.centerX(), bounds.centerY()};
+        });
+        s.timeoutMs(5_000).waitUntil("its mesh open in a viewer", ctx -> MeshViewerView.opened(firstMesh(ctx)) != null);
+        EsUiTest.clickPoint(
+                s,
+                "the viewer closed with the × on its tab",
+                ctx -> EsUiTest.closeOnTab(ctx, MeshViewerView.opened(firstMesh(ctx))));
+        s.timeoutMs(5_000).waitUntil("closed", ctx -> MeshViewerView.opened(firstMesh(ctx)) == null);
 
         s.step("scrolled to its bottom", ctx -> scroll(ctx, true));
         s.timeoutMs(5_000).waitUntil("the last tile built in view, the first let go", ctx -> {
@@ -146,6 +170,47 @@ public class LargeDrawerScenario implements UIScenario {
         });
         s.step("folded back again", LargeDrawerScenario::toggle);
         s.timeoutMs(5_000).waitUntil("nothing of it left", ctx -> drawers(ctx) == 0 && built(ctx) == 0);
+
+        s.step("the panel shown as a list", ctx -> {
+            ctx.put(MODE, panel(ctx).resourceProvider.getResourceInstance().getDisplayMode());
+            panel(ctx).setDisplayMode(Resource.DisplayMode.LIST);
+        });
+        s.timeoutMs(5_000).waitUntil("its cell built again, with its arrow", ctx -> !EsUiTest.descendantsWithIdPrefix(
+                        ctx.requireUI().ui.rootElement, "es_expand_" + NAME)
+                .isEmpty());
+        s.step("opened out as a list", LargeDrawerScenario::toggle);
+        s.timeoutMs(5_000).waitUntil("one drawer", ctx -> drawers(ctx) == 1);
+        s.step("scrolled to its top", ctx -> scroll(ctx, false));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its first rows built",
+                        ctx -> tile(ctx, ctx.<List<String>>get(ENTRIES).getFirst()) != null);
+        s.check("a row each, the drawer's width, only near the view", ctx -> {
+            UIElement drawer = drawer(ctx);
+            for (UIElement tile : EsUiTest.descendantsWithIdPrefix(drawer, "es_sub_")) {
+                if (Math.abs(tile.getPositionX() - drawer.getPositionX()) > 0.5f
+                        || Math.abs(tile.getSizeWidth() - drawer.getContentWidth()) > 0.5f) {
+                    ctx.log(tile.getId() + " at " + tile.getPositionX() + ", " + tile.getSizeWidth() + " wide");
+                    return false;
+                }
+            }
+            return onlyNearTheView(ctx)
+                    && tile(ctx, ctx.<List<String>>get(ENTRIES).getLast()) == null;
+        });
+        s.step("scrolled to its bottom", ctx -> scroll(ctx, true));
+        s.timeoutMs(5_000).waitUntil("the last row built in view, the first let go", ctx -> {
+            List<String> entries = ctx.get(ENTRIES);
+            UIElement last = tile(ctx, entries.getLast());
+            return last != null && inView(ctx, last) && tile(ctx, entries.getFirst()) == null && onlyNearTheView(ctx);
+        });
+        s.step("folded back", LargeDrawerScenario::toggle);
+        s.timeoutMs(5_000).waitUntil("nothing of it left", ctx -> drawers(ctx) == 0 && built(ctx) == 0);
+    }
+
+    /** The first tile's mesh in the cache, as its double-click opens it. */
+    private static IResourcePath firstMesh(TestContext ctx) {
+        SourceModel source = ctx.get(SOURCE);
+        return new FilePath(SourceCache.cached(SourceCache.cacheDir(source), ImportedKind.MESH.folder, ".nbt")[0]);
     }
 
     /** The scene's entry in the library. */

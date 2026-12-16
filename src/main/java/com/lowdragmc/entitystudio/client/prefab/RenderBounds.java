@@ -707,8 +707,8 @@ public final class RenderBounds {
         int stillInFrame = Integer.MIN_VALUE;
 
         /**
-         * Moved when the tape is written down different from before; writing a still tree again leaves it. Numbered
-         * across every tree, so a number seen of one tree is never another's, nor a tree's let go of and kept again.
+         * Moved when the tape is written down different from before. Numbered across every tree, so a number seen of
+         * one tree is never another's, nor a tree's let go of and kept again.
          */
         long tapeVersion;
 
@@ -1117,10 +1117,10 @@ public final class RenderBounds {
     }
 
     /**
-     * A number for {@code root}'s tree that stays the same while nothing a view draws of it changes, when an editor's
-     * view found it still this frame ({@link #stillInEditor}); 0, which no tree is numbered, otherwise. Each tree
-     * written down differently takes a number never used before. What is worked out of the tree may be kept under the
-     * number: a viewport's statistics, counted again only when it moves.
+     * A number for {@code root}'s tree that stays the same while nothing its tape reads changes, when an editor's view
+     * found it still this frame ({@link #stillInEditor}); 0, which no tree is numbered, otherwise. A tree written down
+     * differently takes a number never used before. It does not cover the tree's shape or the editor's eye: what is kept
+     * under it checks those itself.
      */
     public static long stillInEditorAs(ESObject root) {
         PrefabInstance tree = root.tree();

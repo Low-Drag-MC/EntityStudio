@@ -128,7 +128,7 @@ public final class PreviewStatsOverlay extends UIElement {
                 effects);
     }
 
-    /** As above, for a viewport with no single previewed rig: its bones, asked every frame ({@link PreviewStats.Rigs}). */
+    /** As above, for a viewport with no single previewed rig: its bones asked every frame. */
     public static PreviewStats.Source of(
             @Nullable PrefabSceneAdapter adapter,
             Supplier<@Nullable ESObject> root,

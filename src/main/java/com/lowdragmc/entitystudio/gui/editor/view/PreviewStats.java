@@ -21,8 +21,8 @@ import org.jetbrains.annotations.Nullable;
  * What is in a preview viewport, counted, and the lines that say so — Persona's Mesh Info: the triangles and vertices
  * of everything being drawn, the bones driving them, and the frame cost beside them.
  *
- * <p>Pure arithmetic and formatting, with no UI and no client in it, so it can be tested headless;
- * {@link PreviewStatsOverlay}, a {@code UIElement} no headless test can load, only draws the result.
+ * <p>No UI in it, so it can be tested headless; {@link PreviewStatsOverlay}, a {@code UIElement} no headless test can
+ * load, only draws the result.
  *
  * <p>Drawn triangles, not unique ones: two objects sharing a mesh count twice, because the GPU draws it twice. The
  * question is "what is this frame costing", not "how big is the asset". Unreal's own stat counts the same way.
@@ -120,13 +120,10 @@ public final class PreviewStats {
     }
 
     /**
-     * Counts held between frames, each tree of a group on its own. Walking a scene of two thousand objects for its
-     * triangles every frame was a tenth of the editor's render thread (doc 79 §6.15), and every quarter second a frame
-     * of eleven thousand stood out. A tree is counted again when it is another or its shape changed
-     * ({@link ESObject#structureEpoch}); never while a view finds it still under the number it was counted at
-     * ({@code RenderBounds#stillInEditorAs}), which reads all a count does but the shape and the editor's eye; and
-     * otherwise every {@link #RECOUNT_NANOS}, which is what catches the changes that leave the shape alone: an object
-     * or renderer switched off, a mesh resolved. The eye is told by its own count ({@link EditorHidden#version}).
+     * Counts held between frames, each tree of a group on its own (doc 79 §6.15, §6.18.2). A tree is counted again
+     * when its shape ({@link ESObject#structureEpoch}) or the editor's eye ({@link EditorHidden#version}) changed;
+     * never while a view finds it still under the number it was counted at ({@code RenderBounds#stillInEditorAs}),
+     * which covers everything else a count reads; and otherwise every {@link #RECOUNT_NANOS}.
      */
     public static final class Kept {
         /** A quarter of a second: as fresh as a reading has to be for an author to watch it move. */

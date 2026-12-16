@@ -42,7 +42,7 @@ import org.joml.Vector3f;
  * the tree (the bounds cache off) and summed up the same way: the two equal. An object hidden by its eye and shown
  * again, one moved, a renderer switched off: written down again on that frame; the frame after, drawn from the list. The
  * viewport's statistics: the tree found still under one number frame after frame, counted again when an object is set
- * hidden, under another. The
+ * hidden, under another, and when the eye hides one, under the same. The
  * camera's preview up, two views in a frame, the sum the preview's, drawn second: a change written down by the viewport,
  * the preview drawing from what it wrote; the camera dragged by the gizmo, whose drag lands between the two, walked in
  * both while it drags. The viewport's camera on the far cube with the rest behind it: from the list, culled as the walk

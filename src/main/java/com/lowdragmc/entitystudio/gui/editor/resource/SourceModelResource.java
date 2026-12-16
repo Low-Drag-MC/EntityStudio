@@ -224,7 +224,7 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     /**
      * Unity-style expandable tile: a source with parsed sub-resources carries a ▶ arrow on its thumbnail, and
-     * expanding inserts its sub-tiles into the panel's own grid as siblings of the cell, not inside it (see
+     * expanding inserts its sub-tiles into the panel's own grid after the cell, not inside it (see
      * {@code createExpandToggle}).
      *
      * <p>No background behind them: one that follows the wrapping has to be painted per row after layout, and the
@@ -292,7 +292,13 @@ public class SourceModelResource extends Resource<SourceModel> {
             private void openSubResource(SubResourceEntry entry) {
                 var opener = openers.computeIfAbsent(entry.kind(), kind -> openerFor(kind.resource()));
                 if (opener != null) {
-                    opener.editResource(new FilePath(entry.file()));
+                    var path = new FilePath(entry.file());
+                    // a source imported a moment ago: its kind's cache lists it at its next scan, which only a panel
+                    // showing that kind asks for
+                    if (!opener.resourceProvider.hasResource(path)) {
+                        opener.resourceProvider.checkAndUpdateResourceProvider();
+                    }
+                    opener.editResource(path);
                 }
             }
 
@@ -355,11 +361,9 @@ public class SourceModelResource extends Resource<SourceModel> {
             private final Map<IResourcePath, Runnable> toggles = new HashMap<>();
 
             /**
-             * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted into the panel's
-             * own wrap grid as siblings right after the parent cell. Inside the cell, the cell (one grid item) grew
-             * past the right edge of a panel that has no horizontal scrollbar, and growing taller shoved every
-             * following row around. As siblings they are ordinary grid items: the grid wraps them, and everything
-             * after flows on, as Unity does with sub-assets.
+             * The expand arrow: the sub-tiles go into the panel's own wrap grid right after the parent cell
+             * ({@link #expandDrawer}). Inside the cell, the cell (one grid item) grew past the right edge of a panel
+             * that has no horizontal scrollbar, and growing taller shoved every following row around.
              */
             private UIElement createExpandToggle(IResourcePath key, UIElement cell, SourceModel source) {
                 var toggle = new UIElement()
@@ -413,7 +417,7 @@ public class SourceModelResource extends Resource<SourceModel> {
                         entry -> createSubResourceTile(entry, isList, uiWidth, subSelection, this::openSubResource);
                 List<UIElement> items;
                 if (subResources.size() > LargeDrawer.INLINE) {
-                    var drawer = new LargeDrawer<>(subResources, scrollerView.viewPort, isList, uiWidth, tile);
+                    var drawer = new LargeDrawer<>(subResources, scrollerView, isList, uiWidth, tile);
                     drawer.setId(drawerId(key));
                     items = List.of(drawer);
                 } else {
@@ -518,7 +522,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         /** What is picked, by entry: a large drawer builds a tile again each time it scrolls back into view. */
         @Nullable
         private SubResourceEntry entry;
-        /** The tile showing it, while there is one. */
+        /** The tile last lit for it; one scrolled away is not told, and let go of at the next one lit. */
         @Nullable
         private UIElement tile;
         /** Clears the container's own resource selection; set once the container exists. */

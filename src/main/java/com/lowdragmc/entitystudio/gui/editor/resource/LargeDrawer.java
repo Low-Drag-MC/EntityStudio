@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.HashMap;
@@ -13,29 +15,28 @@ import java.util.function.LongConsumer;
 
 /**
  * A drawer of more tiles than a panel lays out one by one ({@link #INLINE}): one item of the panel's grid, a row wide
- * and as tall as its tiles' rows, with tiles built only for the rows the panel's view shows and a few either side. A
- * scene of eleven thousand parts opened into a tile each took 0.3 s to open and a 0.8 s frame to lay out, as long
- * again to close, and a fifth of a second a frame while it was scrolled (doc 79 §6.18.4).
+ * and as tall as its tiles' rows, with tiles built only for the rows in view and a few either side (doc 79 §6.18.4).
  *
  * <p>A row wide, rather than flowing on from its source's cell as a short drawer does: where each tile goes is then
- * arithmetic on this element's own width, not the grid's wrapping around whatever cells come before it.
+ * arithmetic on this element's own width, not on the grid's wrapping.
  *
- * <p>Placed once a frame, before the frame's layout ({@link ModularUI#addFrameCallback}), so tiles scrolled into view
- * are laid out and drawn in the frame that shows them, from where the view was as the last frame left it.
+ * <p>Placed when it or the scrolled container is laid out anew, inside the frame's layout, so tiles scrolled or
+ * opened into view are laid out in the frame that shows them; and once a frame before layout, for what moves neither
+ * (the view made taller), a frame late.
  */
 final class LargeDrawer<E> extends UIElement {
     /** The most tiles a drawer lays out one by one, as grid items after its source's cell. */
     static final int INLINE = 256;
 
-    /** Rows built past either edge of the view: a scroll moves the view before the next placing catches up. */
     private static final int OVERSCAN_ROWS = 2;
 
-    /** How tall a tile is in list mode, where it is a row wide. */
     private static final float LIST_ROW = 10;
 
     private final List<E> entries;
-    /** The panel's scrolled view: what of this drawer shows. */
+    /** What of the panel shows. */
     private final UIElement view;
+    /** What the panel scrolls: this drawer's parent. */
+    private final UIElement scrolled;
 
     private final Function<E, UIElement> tile;
     private final boolean list;
@@ -43,6 +44,7 @@ final class LargeDrawer<E> extends UIElement {
     private final float tileHeight;
     private final Map<Integer, UIElement> built = new HashMap<>();
     private final LongConsumer onFrame = nanos -> place();
+    private final UIEventListener onLaidOut = event -> place();
     private int columns;
     private int first = 0;
     private int last = -1;
@@ -51,27 +53,31 @@ final class LargeDrawer<E> extends UIElement {
      * @param uiWidth the panel's tile size, which a grid tile is as wide as
      * @param tile    builds the tile for an entry, laid out as a grid or list tile of the panel; placed here
      */
-    LargeDrawer(List<E> entries, UIElement view, boolean list, int uiWidth, Function<E, UIElement> tile) {
+    LargeDrawer(List<E> entries, ScrollerView panel, boolean list, int uiWidth, Function<E, UIElement> tile) {
         this.entries = List.copyOf(entries);
-        this.view = view;
+        this.view = panel.viewPort;
+        this.scrolled = panel.viewContainer;
         this.tile = tile;
         this.list = list;
-        // a grid tile is its icon box, the 2 between and its 14 tall name (SourceModelResource.createSubResourceTile)
         this.tileWidth = uiWidth;
+        // a grid tile is its icon box, the 2 between and its 14 tall name (SourceModelResource.createSubResourceTile)
         this.tileHeight = list ? LIST_ROW : uiWidth + 16;
         layout(layout -> {
             layout.widthPercent(100);
             layout.height(0);
         });
+        addEventListener(UIEvents.LAYOUT_CHANGED, onLaidOut);
         addEventListener(UIEvents.MUI_CHANGED, e -> {
             if (e.customData instanceof ModularUI previous) {
                 previous.removeFrameCallback(onFrame);
             }
+            scrolled.removeEventListener(UIEvents.LAYOUT_CHANGED, onLaidOut);
             ModularUI now = getModularUI();
             if (now != null) {
                 // told of every move, to the same UI too: one registration whatever the count
                 now.removeFrameCallback(onFrame);
                 now.addFrameCallback(onFrame);
+                scrolled.addEventListener(UIEvents.LAYOUT_CHANGED, onLaidOut);
             }
         });
     }
@@ -86,7 +92,6 @@ final class LargeDrawer<E> extends UIElement {
         if (columns != this.columns) {
             this.columns = columns;
             layout(layout -> layout.height(rows * tileHeight));
-            // every tile is somewhere else now
             for (UIElement made : built.values()) {
                 removeChild(made);
             }
