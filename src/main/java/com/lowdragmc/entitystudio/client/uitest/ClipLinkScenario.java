@@ -149,6 +149,8 @@ public class ClipLinkScenario implements UIScenario {
             }
             AssetLookup.invalidate();
         });
+        // mc_man in the library, not left there by a scenario run before this one
+        EsUiTest.reimportSources(s);
         EsUiTest.openEditorWithProject(s);
         s.step("a copy of mc_man's walk the editor can change", ctx -> {
             SourceModel source = null;
