@@ -769,7 +769,8 @@ public final class ScenePlacingGameTest {
         AABB around = AABB.of(clearedBox).inflate(4);
         Pig standing = stillPig(helper, 8.5, 10, 8.5);
         Vec3 goldAt = helper.absoluteVec(new Vec3(9.5, 10.2, 8.5));
-        ItemEntity gold = new ItemEntity(level, goldAt.x, goldAt.y, goldAt.z, new ItemStack(Items.GOLD_INGOT));
+        // not tossed as the short constructor tosses it: half a block from the box's edge, it could roll out of it
+        ItemEntity gold = new ItemEntity(level, goldAt.x, goldAt.y, goldAt.z, new ItemStack(Items.GOLD_INGOT), 0, 0, 0);
         gold.setNeverPickUp();
         level.addFreshEntity(gold);
         MinecartChest cart = helper.spawn(EntityType.CHEST_MINECART, new Vec3(11.5, 10, 8.5));

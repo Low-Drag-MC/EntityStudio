@@ -125,6 +125,25 @@ public final class SurfaceSupports extends SavedData {
         return stale.size();
     }
 
+    /**
+     * How many of {@code owner}'s are waiting to be looked at again, for the tests that share a level: another test's
+     * may wait behind a chunk no longer ticking for as long as the level runs.
+     */
+    public int staleCountOf(UUID owner) {
+        LongOpenHashSet cells = byOwner.get(owner);
+        if (cells == null) {
+            return 0;
+        }
+        int count = 0;
+        for (long cell : cells) {
+            Mark mark = byCell.get(cell);
+            if (mark != null && mark.staleSince != FRESH) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     /** The bits {@code type} needs of {@code face}. */
     static int bits(Direction face, SupportType type) {
         int middle = 1 << (face.get3DDataValue() * 2);

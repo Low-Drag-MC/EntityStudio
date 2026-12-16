@@ -827,7 +827,11 @@ public final class BuildableSurfaceGameTest {
                 .thenExecuteAfter((int) SurfaceSupports.GRACE + 5, () -> {
                     SurfaceSupports supports = BuildableSurfaces.supportsOf(level);
                     assertTrue(helper, "and after the grace", at(helper, ON_TOP).is(Blocks.TORCH));
-                    assertTrue(helper, "nothing is due", supports != null && supports.staleCount() == 0);
+                    assertTrue(
+                            helper,
+                            "nothing of its is due",
+                            supports != null
+                                    && supports.staleCountOf(slab.body().getUUID()) == 0);
                     slab.body().discard();
                 })
                 .thenSucceed();
@@ -917,7 +921,8 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "back as it was, the torch stays",
                             at(helper, ON_TOP).is(Blocks.TORCH));
-                    assertTrue(helper, "and nothing is due: " + supports.staleCount(), supports.staleCount() == 0);
+                    int due = supports.staleCountOf(back[0].getUUID());
+                    assertTrue(helper, "and nothing of its is due: " + due, due == 0);
                     back[0] = reload(helper, back[0], PLAIN);
                 })
                 .thenWaitUntil(() -> assertTrue(
