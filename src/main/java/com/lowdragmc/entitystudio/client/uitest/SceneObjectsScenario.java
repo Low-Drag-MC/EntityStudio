@@ -592,34 +592,49 @@ public class SceneObjectsScenario implements UIScenario {
                     return row != null && row.entityId() == pig().getId();
                 })
                 // gone for ticks of its own, the rows re-listed without it: the Inspector stays on the body that went,
-                // and the row is taken back when the body is. The editor's grace is counted in client ticks, so the
-                // server is not waited on here: a client thread held up runs the ticks it missed all at once after,
-                // and they counted against the grace as well (red now and then under load)
-                .step("out on the server", ctx -> {
+                // and the row is taken back when the body is. The grace is in client ticks, and a step that holds the
+                // client thread up has the ticks it missed run all at once after: the server is waited on only while
+                // the pig is here
+                .step("the server's pig", ctx -> {
                     Pig there = serverPig();
                     ctx.require("the server's pig", there != null);
                     ctx.put(SENT_AGAIN, there);
+                })
+                .step("out on the server", ctx -> {
+                    Pig there = ctx.get(SENT_AGAIN);
                     there.getServer().execute(() -> ((ServerLevel) there.level())
                             .getChunkSource()
                             .removeEntity(there));
                 })
                 .waitUntil(
-                        "gone here",
+                        "gone here, its row listed away",
                         ctx -> Minecraft.getInstance()
-                                        .level
-                                        .getEntity(ctx.<Pig>get(SENT_AGAIN).getId())
-                                == null)
-                .ticks(2)
+                                                .level
+                                                .getEntity(
+                                                        ctx.<Pig>get(SENT_AGAIN).getId())
+                                        == null
+                                && EsUiTest.editor(ctx).runtime.selectedRow() == null)
                 .check(
                         "ticks without it: the Inspector still on the pig that went",
-                        ctx -> inspected(ctx) != null
+                        ctx -> Minecraft.getInstance()
+                                                .level
+                                                .getEntity(
+                                                        ctx.<Pig>get(SENT_AGAIN).getId())
+                                        == null
+                                && inspected(ctx) != null
                                 && inspected(ctx).entity().getId()
                                         == ctx.<Pig>get(SENT_AGAIN).getId())
-                .step("in again on the server", ctx -> {
+                .step("in again on the server and taken in here", ctx -> {
                     Pig there = ctx.get(SENT_AGAIN);
-                    there.getServer().execute(() -> ((ServerLevel) there.level())
-                            .getChunkSource()
-                            .addEntity(there));
+                    ServerSide.read(
+                            () -> {
+                                ((ServerLevel) there.level()).getChunkSource().addEntity(there);
+                                return true;
+                            },
+                            2_000);
+                    ctx.require(
+                            "back here",
+                            takeIn(() -> Minecraft.getInstance().level.getEntity(there.getId()) != null));
                 })
                 .waitUntil("its row selected again, the Inspector on the pig back", ctx -> {
                     Pig back = pig();
