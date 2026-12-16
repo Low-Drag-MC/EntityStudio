@@ -233,8 +233,9 @@ public final class MeshDrawing {
         boolean instanced = !morphed && renderer.allowsInstancing() && context.allowInstancing();
         float[] customData = renderer.customPrimitiveDataForDraw();
         int light = lightFor(context, renderer, mesh, pose.pose());
+        boolean batchedAway = renderer.staticBatchedSections() != 0 && StaticBatches.appliesTo(context);
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            if (s == simulatedOnly) {
+            if (s == simulatedOnly || batchedAway && renderer.isSectionStaticBatched(s)) {
                 continue;
             }
             SubMesh submesh = mesh.submesh(s);
@@ -486,9 +487,10 @@ public final class MeshDrawing {
                     || renderer.getOverlayMaterialMaxDrawDistance() != overlayReach) {
                 return false;
             }
+            boolean batchedAway = renderer.staticBatchedSections() != 0 && StaticBatches.appliesTo(context);
             int drawn = 0;
             for (int s = 0; s < slots.length; s++) {
-                if (!renderer.isSectionShown(s)) {
+                if (!renderer.isSectionShown(s) || batchedAway && renderer.isSectionStaticBatched(s)) {
                     continue;
                 }
                 int slot = slots[s];
@@ -508,7 +510,7 @@ public final class MeshDrawing {
             float[] customData = readsCustomData ? renderer.customPrimitiveDataForDraw() : null;
             StudioProfiler.beginSubmit();
             for (int s = 0; s < slots.length; s++) {
-                if (!renderer.isSectionShown(s)) {
+                if (!renderer.isSectionShown(s) || batchedAway && renderer.isSectionStaticBatched(s)) {
                     continue;
                 }
                 @SuppressWarnings("unchecked")
@@ -1035,7 +1037,7 @@ public final class MeshDrawing {
      * Whether this draw is a body drawn into a screen: vanilla turns the entity dispatcher's shadows off around a doll's
      * draw ({@code InventoryScreen.renderEntityInInventory}), as {@code FirstPersonBody} also reads it.
      */
-    private static boolean intoScreen() {
+    static boolean intoScreen() {
         return !((EntityRenderDispatcherAccessor) Minecraft.getInstance().getEntityRenderDispatcher())
                 .entitystudio$shouldRenderShadow();
     }
@@ -1107,6 +1109,37 @@ public final class MeshDrawing {
         } finally {
             passesDepth--;
         }
+    }
+
+    /**
+     * Whether a section with these materials draws the same on every renderer and body and in any order, so a static
+     * batch may draw it merged with others (doc 86): of the kinds and texture sources the pass cache keeps, with
+     * passes that neither blend, read the scene behind them, nor read the object's own space (merged, the object is
+     * the tree's root).
+     */
+    static boolean mergeable(MeshRendererBase renderer, @Nullable Material slot, List<Material> overlays) {
+        if (slot == null || !MaterialPassProviders.fixed(slot)) {
+            return false;
+        }
+        for (int i = 0; i < overlays.size(); i++) {
+            if (!MaterialPassProviders.fixed(overlays.get(i))) {
+                return false;
+            }
+        }
+        List<DrawMaterial> passes = passes(slot, overlays, UnaryOperator.identity(), materialContextOf(renderer), true);
+        if (passes.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < passes.size(); i++) {
+            DrawMaterial pass = passes.get(i);
+            if (!pass.fixed()
+                    || pass.blends()
+                    || pass.samplesScene()
+                    || pass.program().readsObjectSpace()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static final MaterialData CLOTH_PREVIEW_FALLBACK = MaterialData.defaultMaterial("cloth_preview");

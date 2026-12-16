@@ -225,6 +225,58 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         drawCache = cache;
     }
 
+    /** The static batch drawing this renderer in its stead (doc 86), told of every change to how it is drawn. */
+    @Nullable
+    private transient DrawStateListener drawStateListener;
+
+    /**
+     * The sections a static batch draws in this renderer's stead in the level (doc 86), one bit per submesh, and
+     * whether that is all of them. Client, render thread.
+     */
+    private transient long staticBatchedSections;
+
+    private transient boolean staticBatchedWhole;
+
+    public void setDrawStateListener(@Nullable DrawStateListener listener) {
+        drawStateListener = listener;
+    }
+
+    @Nullable
+    public DrawStateListener drawStateListener() {
+        return drawStateListener;
+    }
+
+    public long staticBatchedSections() {
+        return staticBatchedSections;
+    }
+
+    public boolean isStaticBatchedWhole() {
+        return staticBatchedWhole;
+    }
+
+    public void setStaticBatchedSections(long sections, boolean whole) {
+        staticBatchedSections = sections;
+        staticBatchedWhole = whole;
+    }
+
+    /** Whether this section is drawn by a static batch in the level rather than by this renderer. */
+    public boolean isSectionStaticBatched(int submesh) {
+        return submesh >= 0 && submesh < Long.SIZE && (staticBatchedSections & (1L << submesh)) != 0;
+    }
+
+    /** Something deciding how this renderer is drawn changed. */
+    protected final void drawStateChanged() {
+        DrawStateListener listener = drawStateListener;
+        if (listener != null) {
+            listener.drawStateChanged(this);
+        }
+    }
+
+    @Override
+    public void boundsSettingsChanged() {
+        drawStateChanged();
+    }
+
     /**
      * The mesh this renderer draws, as an asset reference: a serialized {@code IResourcePath} ({@code file(...)}), or a
      * bare display name in a tree written before that was the case.
@@ -417,6 +469,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return;
         }
         hiddenSections = show ? hiddenSections & ~(1L << submesh) : hiddenSections | (1L << submesh);
+        drawStateChanged();
     }
 
     public boolean isSectionShown(int submesh) {
@@ -778,6 +831,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return materialParameterVersion;
     }
 
+    /** Whether any value is set on this renderer's materials, so it draws materials of its own. */
+    public boolean hasMaterialParameterValues() {
+        return !materialParameters.isEmpty();
+    }
+
     /**
      * Whether {@link #withParameterValues} answers this frame what it answers for every frame until a value changes:
      * no value is moving between two ticks now.
@@ -951,6 +1009,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                 slotMaterials = null;
             }
             materialParameterVersion++;
+            drawStateChanged();
         }
     }
 
@@ -994,6 +1053,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
                 slotParameterCount++;
             }
             materialParameterVersion++;
+            drawStateChanged();
             return;
         }
         if (tick == FrameTime.NO_TICK) {
@@ -1008,6 +1068,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             set.values = values;
             set.texture = texture;
             materialParameterVersion++;
+            drawStateChanged();
         }
         set.tick = tick;
         set.moving = set.continued && !Arrays.equals(set.from, set.values);
@@ -1100,6 +1161,11 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return data;
     }
 
+    private CustomPrimitiveData customPrimitiveDataToWrite() {
+        drawStateChanged();
+        return runtimeCustomPrimitiveData();
+    }
+
     /**
      * What a draw of this renderer this frame gives the parameters that read custom primitive data, or null for none
      * set, which they read as 0. Render thread; not to be kept past the frame, nor written.
@@ -1130,7 +1196,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataFloat(int dataIndex, float value) {
-        runtimeCustomPrimitiveData().set(dataIndex, value, smoothParameters);
+        customPrimitiveDataToWrite().set(dataIndex, value, smoothParameters);
     }
 
     /**
@@ -1143,7 +1209,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataVector2(int dataIndex, Vector2f value) {
         if (value != null) {
-            runtimeCustomPrimitiveData().set(dataIndex, new float[] {value.x, value.y}, smoothParameters);
+            customPrimitiveDataToWrite().set(dataIndex, new float[] {value.x, value.y}, smoothParameters);
         }
     }
 
@@ -1157,7 +1223,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataVector3(int dataIndex, Vector3f value) {
         if (value != null) {
-            runtimeCustomPrimitiveData().set(dataIndex, new float[] {value.x, value.y, value.z}, smoothParameters);
+            customPrimitiveDataToWrite().set(dataIndex, new float[] {value.x, value.y, value.z}, smoothParameters);
         }
     }
 
@@ -1172,7 +1238,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataVector4(int dataIndex, Vector4f value) {
         if (value != null) {
-            runtimeCustomPrimitiveData()
+            customPrimitiveDataToWrite()
                     .set(dataIndex, new float[] {value.x, value.y, value.z, value.w}, smoothParameters);
         }
     }
@@ -1186,7 +1252,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      */
     @ScriptCallable(each = true, category = "es_material")
     public void setCustomPrimitiveDataFloatArray(int dataIndex, List<Float> values) {
-        runtimeCustomPrimitiveData().set(dataIndex, floats(values), smoothParameters);
+        customPrimitiveDataToWrite().set(dataIndex, floats(values), smoothParameters);
     }
 
     /**
@@ -1201,7 +1267,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     public void setScalarParameterForCustomPrimitiveData(String parameterName, float value) {
         MaterialParam param = customPrimitiveDataParameter(parameterName, true);
         if (param != null && param.usesCustomPrimitiveData()) {
-            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), value, smoothParameters);
+            customPrimitiveDataToWrite().set(param.primitiveDataIndex(), value, smoothParameters);
         }
     }
 
@@ -1220,7 +1286,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     public void setVectorParameterForCustomPrimitiveData(String parameterName, Vector4f value) {
         MaterialParam param = customPrimitiveDataParameter(parameterName, false);
         if (value != null && param != null && param.usesCustomPrimitiveData()) {
-            runtimeCustomPrimitiveData().set(param.primitiveDataIndex(), declared(param, value), smoothParameters);
+            customPrimitiveDataToWrite().set(param.primitiveDataIndex(), declared(param, value), smoothParameters);
         }
     }
 
@@ -1263,6 +1329,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         if (customPrimitiveData != null) {
             customPrimitiveData.reset(customPrimitiveDataDefaults);
         }
+        drawStateChanged();
     }
 
     /**
@@ -1589,6 +1656,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     @ScriptCallable(each = true, category = "es_material")
     public void setOverlayMaterialMaxDrawDistance(float maxDrawDistance) {
         overlayMaxDrawDistance = Math.max(0f, maxDrawDistance);
+        drawStateChanged();
     }
 
     public boolean castsShadow() {
@@ -1600,8 +1668,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /** Sets where this mesh takes the level's light from. A change on this renderer only: not sent to the other side. */
+    @ConfigSetter(field = "lightSampling")
     public void setLightSampling(LightSampling sampling) {
         lightSampling = sampling == null ? LightSampling.AUTO : sampling;
+        drawStateChanged();
     }
 
     /**
@@ -1611,8 +1681,10 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
      * @implNote Unreal's {@code SetCastShadow}, which is not replicated either.
      */
     @ScriptCallable(each = true, category = "es_rendering")
+    @ConfigSetter(field = "castShadow")
     public void setCastShadow(boolean newCastShadow) {
         castShadow = newCastShadow;
+        drawStateChanged();
     }
 
     public boolean smoothsParameters() {
@@ -1669,6 +1741,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         resolvedFor = null;
         materialsResolved = false;
         retry.reset();
+        drawStateChanged();
     }
 
     /** Every material it names: its slots', the overlays on all of them and each slot's own. */

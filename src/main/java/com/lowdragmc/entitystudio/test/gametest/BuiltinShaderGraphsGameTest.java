@@ -243,6 +243,34 @@ public final class BuiltinShaderGraphsGameTest {
         return (ESShaderGraph) read;
     }
 
+    /**
+     * The ones that read their object's own space say so, and are drawn on their own rather than merged into a static
+     * batch, where the object is the tree's root (doc 86): the two that push their surface out along the object's
+     * normals, and the sweep, which runs along the object's position. A rim of light reads the world's.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theOnesReadingTheirObjectsSpaceSaySo(GameTestHelper helper) {
+        for (String id : BuiltinShaderGraphs.all().keySet()) {
+            boolean reads = GraphShader.compile(
+                            id,
+                            readBack(
+                                    helper,
+                                    id,
+                                    BuiltinShaderGraphs.all().get(id).get()))
+                    .readsObjectSpace();
+            EntityStudio.LOGGER.info("[test] {} reads its object's space: {}", id, reads);
+            if (id.equals(BuiltinShaderGraphs.OUTLINE)
+                    || id.equals(BuiltinShaderGraphs.ENERGY_SHIELD)
+                    || id.equals(BuiltinShaderGraphs.SWEEP)) {
+                assertTrue(helper, id + " reads its object's space", reads);
+            } else if (id.equals(BuiltinShaderGraphs.RIM_LIGHT)) {
+                assertTrue(helper, id + " reads none of its object's", !reads);
+            }
+        }
+        helper.succeed();
+    }
+
     private static CompiledShaderGraph compiled(GameTestHelper helper, String id) {
         GraphShader shader = GraphShader.compile(
                 id, readBack(helper, id, BuiltinShaderGraphs.all().get(id).get()));

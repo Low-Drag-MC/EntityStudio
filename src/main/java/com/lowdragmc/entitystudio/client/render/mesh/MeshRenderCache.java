@@ -37,6 +37,12 @@ public final class MeshRenderCache {
         return MESHES.computeIfAbsent(mesh, MeshRenderData::new);
     }
 
+    /** The buffers this mesh has, when it has been uploaded; never uploads it. */
+    @Nullable
+    public static MeshRenderData peek(Mesh mesh) {
+        return MESHES.get(mesh);
+    }
+
     /**
      * Releases every mesh, through {@code ESRenderCaches} (logging out, re-import). Individual entities must not
      * release these: they do not own them.

@@ -26,6 +26,7 @@ public interface BoundedRenderer {
         // an infinite box makes the frustum test NaN (0 × ∞) and culls it whenever the view is level
         if (newBoundsScale >= 0f && Float.isFinite(newBoundsScale)) {
             boundsSettings().boundsScale = newBoundsScale;
+            boundsSettingsChanged();
         }
     }
 
@@ -39,8 +40,12 @@ public interface BoundedRenderer {
     default void setCullDistance(float newCullDistance) {
         if (newCullDistance >= 0f) {
             boundsSettings().maxDrawDistance = newCullDistance;
+            boundsSettingsChanged();
         }
     }
+
+    /** After one of the setters here changed its {@link #boundsSettings()}: for a renderer drawn otherwise then. */
+    default void boundsSettingsChanged() {}
 
     /**
      * Blocks from the camera past which it is not drawn, 0 for none: what Set Max Draw Distance sets.

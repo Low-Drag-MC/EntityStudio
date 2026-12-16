@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import java.util.List;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
@@ -42,9 +43,13 @@ public final class PrefabRenderWalk {
      * editor's picking tells one object's pixels from the next one's.
      */
     public static void render(ESObject object, PrefabRenderContext context, @Nullable Consumer<ESObject> eachObject) {
-        // a still tree in the level is drawn from what it was found to draw (doc 79 §6.12)
-        if (eachObject == null && StillDraws.draw(object, context)) {
-            return;
+        if (eachObject == null) {
+            // its static parts merged (doc 86), which the rest of the draw passes by
+            StaticBatches.draw(object, context);
+            // a still tree in the level is drawn from what it was found to draw (doc 79 §6.12)
+            if (StillDraws.draw(object, context)) {
+                return;
+            }
         }
         walk(object, context, eachObject);
     }
@@ -97,6 +102,9 @@ public final class PrefabRenderWalk {
     static boolean drawsNow(ESComponent component, PrefabRenderContext context) {
         PerspectivePass pass = context.pass();
         return component.isEnabled()
+                && !(component instanceof MeshRendererBase renderer
+                        && renderer.isStaticBatchedWhole()
+                        && StaticBatches.appliesTo(context))
                 && (pass == null || pass.draws(component))
                 && (context.cull() != null
                         ? RenderBounds.drawn(component, context.cull())

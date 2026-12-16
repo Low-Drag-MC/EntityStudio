@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.StaticBatches;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -299,6 +300,8 @@ public final class ESFrameDriver {
         // a body gone would otherwise stay held, and all it holds with it (an unloaded prefab's meshes among them),
         // until something else is drawn; only what is kept of still trees outlives the frame, and that ages out
         RenderBounds.endFrame();
+        // a block's mesh replaced this frame is deleted once nothing of the frame can draw it (doc 86)
+        StaticBatches.endFrame();
         MoverVisualOffset.forget();
     }
 

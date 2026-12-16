@@ -899,8 +899,32 @@ public class HierarchyView extends View {
                 }
             });
         }
+        addStaticBatchingMenu(menu, object);
         addPrefabMenu(menu, object);
         return menu;
+    }
+
+    /**
+     * Static Batching on or off for every mesh renderer of the selection and under it, each offered when it changes
+     * some; of {@code object} alone when it is not selected (the root's menu, opened on empty space).
+     */
+    private void addStaticBatchingMenu(TreeBuilder.Menu menu, ESObject object) {
+        List<ESObject> targets = session.selection().contains(object)
+                ? PrefabSession.roots(new ArrayList<>(session.selection()), root)
+                : List.of(object);
+        boolean anyOff = NestedPrefabEditing.anyStaticBatching(targets, false);
+        boolean anyOn = NestedPrefabEditing.anyStaticBatching(targets, true);
+        if (!anyOff && !anyOn) {
+            return;
+        }
+        List<ESObject> chosen = targets;
+        menu.crossLine();
+        if (anyOff) {
+            menu.leaf("es.hierarchy.static_batching_on", () -> session.prefabs.setStaticBatching(chosen, true));
+        }
+        if (anyOn) {
+            menu.leaf("es.hierarchy.static_batching_off", () -> session.prefabs.setStaticBatching(chosen, false));
+        }
     }
 
     /** Unity's Prefab submenu for an occurrence top, a source object, an added object or a plain object. */

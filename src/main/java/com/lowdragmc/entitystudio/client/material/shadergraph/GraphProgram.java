@@ -167,6 +167,11 @@ final class GraphProgram implements ShaderProgram.Generated {
         return shader.samplesScene();
     }
 
+    @Override
+    public boolean readsObjectSpace() {
+        return shader.readsObjectSpace();
+    }
+
     /**
      * The graph's clock and camera, and its samplers' filtering and wrapping: KilaGraph's sampler objects, bound
      * around the coming draw by its own {@code ShaderInstance} hooks, so they never outlive it.

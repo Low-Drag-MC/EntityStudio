@@ -48,6 +48,8 @@ public final class GraphShader {
     /** Parameter name to the uniform or sampler the generated GLSL reads it through. */
     private final Map<String, String> uniforms;
 
+    private final boolean readsObjectSpace;
+
     private GraphShader(
             ShaderDescription description,
             @Nullable CompiledShaderGraph compiled,
@@ -57,6 +59,7 @@ public final class GraphShader {
         this.compiled = compiled;
         this.error = error;
         this.uniforms = Map.copyOf(uniforms);
+        this.readsObjectSpace = compiled != null && ESShaderCompiler.readsObjectSpace(compiled);
     }
 
     /**
@@ -267,5 +270,10 @@ public final class GraphShader {
     /** Whether it reads what is behind it: Scene Color or Scene Depth. */
     public boolean samplesScene() {
         return compiled != null && (compiled.usesSceneColor() || compiled.usesSceneDepth());
+    }
+
+    /** Whether it reads the drawn object's position, normal or transform: Object space, or a Position block. */
+    public boolean readsObjectSpace() {
+        return readsObjectSpace;
     }
 }

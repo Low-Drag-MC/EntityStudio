@@ -47,6 +47,16 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     }
 
     /**
+     * Whether what it compiled reads the drawn object's own space (its position, normal or transform), which a static
+     * batch would change: there the object is the tree's root.
+     */
+    static boolean readsObjectSpace(CompiledShaderGraph compiled) {
+        String field = VERTEX_DATA + ".Object";
+        return compiled.vertexSource().contains(field)
+                || compiled.fragmentSource().contains(field);
+    }
+
+    /**
      * A variable read from the drawn object's custom primitive data: its floats from where it says, and 0 for any past
      * the last, as Unreal reads one (doc 77 §9). The previews keep it a material field, so its value on the blackboard
      * is what they show.

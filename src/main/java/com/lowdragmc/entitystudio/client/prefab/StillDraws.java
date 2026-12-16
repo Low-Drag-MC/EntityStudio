@@ -65,12 +65,27 @@ public final class StillDraws {
     /** {@link EditorHidden#version} the list was written against; 0 in a level's. */
     private final int hidden;
 
+    /**
+     * {@link StaticBatches#maskVersion} the list was written against, and whether it left out a renderer a static
+     * batch draws whole: drawn in a pass that does not merge, the tree is walked instead.
+     */
+    private final int batchVersion;
+
+    private final boolean leftBatchedOut;
+
     private record InView(float[] boxes, FrustumIntersection frustum) {}
 
-    private StillDraws(ESObject root, List<ESComponent> components, @Nullable EditorHidden hidden) {
+    private StillDraws(
+            ESObject root,
+            List<ESComponent> components,
+            @Nullable EditorHidden hidden,
+            int batchVersion,
+            boolean leftBatchedOut) {
         this.root = root;
         this.structure = root.structureEpoch();
         this.order = root.orderEpoch();
+        this.batchVersion = batchVersion;
+        this.leftBatchedOut = leftBatchedOut;
         this.components = components.toArray(new ESComponent[0]);
         this.kept = new MeshDrawing.KeptDraw[this.components.length];
         this.retryIn = new int[this.components.length];
@@ -109,7 +124,7 @@ public final class StillDraws {
         if (still == null) {
             return false;
         }
-        if (still.draws() instanceof StillDraws list && list.holdsFor(root, hidden)) {
+        if (still.draws() instanceof StillDraws list && list.holdsFor(root, hidden, context)) {
             list.replay(context);
             countReplayed();
         } else {
@@ -119,11 +134,13 @@ public final class StillDraws {
         return true;
     }
 
-    private boolean holdsFor(ESObject root, @Nullable EditorHidden hidden) {
+    private boolean holdsFor(ESObject root, @Nullable EditorHidden hidden, PrefabRenderContext context) {
         return this.root == root
                 && structure == root.structureEpoch()
                 && order == root.orderEpoch()
-                && this.hidden == (hidden == null ? 0 : hidden.version());
+                && this.hidden == (hidden == null ? 0 : hidden.version())
+                && batchVersion == StaticBatches.maskVersion()
+                && (!leftBatchedOut || StaticBatches.appliesTo(context));
     }
 
     private static void countReplayed() {
@@ -138,8 +155,9 @@ public final class StillDraws {
     /** The list for the tree as it stands, each rigid renderer written down if it can be. */
     private static StillDraws write(ESObject root, PrefabRenderContext context, @Nullable EditorHidden hidden) {
         List<ESComponent> found = new ArrayList<>();
-        collect(root, context, found);
-        StillDraws list = new StillDraws(root, found, hidden);
+        boolean merging = StaticBatches.appliesTo(context);
+        boolean leftOut = collect(root, context, merging, found);
+        StillDraws list = new StillDraws(root, found, hidden, StaticBatches.maskVersion(), leftOut);
         if (MeshDrawing.keptDrawsHold(context)) {
             for (int i = 0; i < list.components.length; i++) {
                 list.kept[i] = MeshDrawer.drawsKept(list.components[i])
@@ -150,25 +168,34 @@ public final class StillDraws {
         return list;
     }
 
-    /** What {@link PrefabRenderWalk#walk} would reach and draw, in its order, whichever are switched on now. */
-    private static void collect(ESObject object, PrefabRenderContext context, List<ESComponent> out) {
+    /**
+     * What {@link PrefabRenderWalk#walk} would reach and draw, in its order, whichever are switched on now; when
+     * {@code merging}, not a renderer a static batch draws whole. Whether one was left out so.
+     */
+    private static boolean collect(
+            ESObject object, PrefabRenderContext context, boolean merging, List<ESComponent> out) {
         if (!object.isEnabled()
                 || !object.isVisible()
                 || !object.hasComponentsInSubtree()
                 || context.isHiddenInEditor(object)) {
-            return;
+            return false;
         }
+        boolean leftOut = false;
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            // one with no drawer is handed to none by the walk either
-            if (ComponentDrawers.drawerOf(components.get(i)) != null) {
-                out.add(components.get(i));
+            ESComponent component = components.get(i);
+            if (merging && component instanceof MeshRendererBase renderer && renderer.isStaticBatchedWhole()) {
+                leftOut = true;
+            } else if (ComponentDrawers.drawerOf(component) != null) {
+                // one with no drawer is handed to none by the walk either
+                out.add(component);
             }
         }
         List<ESObject> children = object.childObjects();
         for (int i = 0; i < children.size(); i++) {
-            collect(children.get(i), context, out);
+            leftOut |= collect(children.get(i), context, merging, out);
         }
+        return leftOut;
     }
 
     private void replay(PrefabRenderContext context) {

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
@@ -22,6 +23,16 @@ public class MeshRendererComponent extends MeshRendererBase {
     /** Whether this mesh's own triangles are depth-sorted before drawing — see {@link MeshSortMode}. */
     @Configurable(name = "es.renderer.sort_mode", tips = "es.renderer.sort_mode.tips")
     private MeshSortMode sortMode = MeshSortMode.NONE;
+
+    /**
+     * The author's word that this mesh does not move within its prefab: in the level it is drawn merged with the others
+     * that say so and are drawn alike, a few draws for thousands of parts (doc 86). One that moves, or is given another
+     * mesh or material, is drawn on its own again.
+     *
+     * @implNote Unity's Batching Static, on the renderer rather than the object: only a mesh renderer is merged.
+     */
+    @Configurable(name = "es.renderer.static_batching", tips = "es.renderer.static_batching.tips")
+    private boolean staticBatching;
 
     @Override
     public String type() {
@@ -49,5 +60,16 @@ public class MeshRendererComponent extends MeshRendererBase {
 
     public void setSortMode(MeshSortMode mode) {
         this.sortMode = mode == null ? MeshSortMode.NONE : mode;
+        drawStateChanged();
+    }
+
+    public boolean isStaticBatching() {
+        return staticBatching;
+    }
+
+    @ConfigSetter(field = "staticBatching")
+    public void setStaticBatching(boolean staticBatching) {
+        this.staticBatching = staticBatching;
+        drawStateChanged();
     }
 }

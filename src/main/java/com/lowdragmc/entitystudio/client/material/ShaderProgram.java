@@ -126,6 +126,14 @@ public final class ShaderProgram {
         return generated != null && generated.samplesScene();
     }
 
+    /**
+     * Whether it reads the drawn object's own position, normal or transform, which a static batch, drawing its parts
+     * from the tree's root, would change (doc 86). Only a generated program can: the built-in ones read none.
+     */
+    public boolean readsObjectSpace() {
+        return generated != null && generated.readsObjectSpace();
+    }
+
     /** Per draw, after the parameter values: what a generated program reads besides them. */
     public void bind(ShaderInstance program) {
         if (generated != null) {
@@ -243,6 +251,9 @@ public final class ShaderProgram {
 
         /** See {@link ShaderProgram#samplesScene()}. */
         boolean samplesScene();
+
+        /** See {@link ShaderProgram#readsObjectSpace()}. */
+        boolean readsObjectSpace();
     }
 
     public static final class Builder {

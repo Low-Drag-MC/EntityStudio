@@ -164,6 +164,55 @@ public final class ComponentSerializationGameTest {
         helper.succeed();
     }
 
+    /** Static Batching is saved with the renderer; one saved before it existed reads off (doc 86). */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void meshRendererCarriesItsStaticBatchingFlag(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Prop");
+        MeshRendererComponent renderer = root.addComponent(new MeshRendererComponent());
+        assertTrue(helper, "off by default", !renderer.isStaticBatching());
+
+        renderer.setStaticBatching(true);
+        CompoundTag tag = renderer.serialize();
+        assertTrue(helper, "the flag is written", tag.getBoolean("staticBatching"));
+        MeshRendererComponent reloaded = (MeshRendererComponent) roundTrip(helper, renderer);
+        assertTrue(helper, "and came back", reloaded.isStaticBatching());
+
+        tag.remove("staticBatching");
+        MeshRendererComponent older = new MeshRendererComponent();
+        older.deserialize(tag);
+        assertTrue(helper, "a prefab saved without it reads off", !older.isStaticBatching());
+        helper.succeed();
+    }
+
+    /**
+     * A renderer says when something deciding how it is drawn changes, by the setters a script reaches (the
+     * Inspector's rows are the editor scenario's): a static batch keeps up by it (doc 86).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void meshRendererSaysWhenHowItIsDrawnChanges(GameTestHelper helper) {
+        registerTypes();
+        ESObject root = new ESObject("Prop");
+        MeshRendererComponent renderer = root.addComponent(new MeshRendererComponent());
+        int[] told = new int[1];
+        renderer.setDrawStateListener(changed -> told[0]++);
+
+        renderer.setCastShadow(false);
+        assertEq(helper, "cast shadow", 1, told[0]);
+        renderer.setLightSampling(LightSampling.POINT);
+        assertEq(helper, "light sampling", 2, told[0]);
+        renderer.setCullDistance(64f);
+        assertEq(helper, "a max draw distance", 3, told[0]);
+        renderer.setBoundsScale(2f);
+        assertEq(helper, "a bounds scale", 4, told[0]);
+        renderer.setCullDistance(-1f);
+        renderer.setBoundsScale(Float.POSITIVE_INFINITY);
+        assertEq(helper, "not for a value that changes nothing", 4, told[0]);
+        helper.succeed();
+    }
+
     /**
      * The deformation-cache setting survives a round trip, <b>and is written by name</b>.
      *

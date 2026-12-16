@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.prefab.MaterialPassCache;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
+import com.lowdragmc.entitystudio.client.prefab.StaticBatches;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIPanel;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
@@ -90,6 +91,8 @@ public final class ESRenderCaches {
         IrisVertexLight.releaseAll();
         SkinPalettePool.clear();
         ESTextureCache.clear();
+        // the merged static parts, which hold their renderers marked and their meshes' buffers (doc 86)
+        StaticBatches.clear();
         RenderBounds.clear();
         BodyLines.releaseAll();
         ColliderOutlines.releaseAll();

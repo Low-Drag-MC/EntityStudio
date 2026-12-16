@@ -304,6 +304,37 @@ public final class RenderBounds {
     }
 
     /**
+     * {@link #drawn} for a box its drawer measured in the level itself, six doubles at {@code at}: a static batch's
+     * block (doc 86), by its parts' settings.
+     */
+    static boolean drawnBox(BoundsSettings settings, Cull cull, double[] boxes, int at) {
+        if (cull.beyondReach() && !settings.neverDistanceCull) {
+            return false;
+        }
+        double minX = boxes[at], minY = boxes[at + 1], minZ = boxes[at + 2];
+        double maxX = boxes[at + 3], maxY = boxes[at + 4], maxZ = boxes[at + 5];
+        if (settings.cullsByDistance()) {
+            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+            double distance = Math.sqrt(eye.distanceToSqr((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2));
+            double xs = maxX - minX, ys = maxY - minY, zs = maxZ - minZ;
+            double radius = Math.sqrt(xs * xs + ys * ys + zs * zs) / 2;
+            if (!settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale())) {
+                return false;
+            }
+        }
+        Frustum frustum = cull.frustum();
+        return frustum == null
+                || settings.neverCulled
+                || frustum.isVisible(new AABB(
+                        minX - SEEN_MARGIN,
+                        minY - SEEN_MARGIN,
+                        minZ - SEEN_MARGIN,
+                        maxX + SEEN_MARGIN,
+                        maxY + SEEN_MARGIN,
+                        maxZ + SEEN_MARGIN));
+    }
+
+    /**
      * The box a renderer was last culled by, in the level and grown a little: where it draws, a skinned mesh's moved
      * bones and its cloth included. Null when it has none.
      */
@@ -602,6 +633,7 @@ public final class RenderBounds {
      */
     private static boolean walkTree(PrefabInstance instance, double ox, double oy, double oz, boolean started) {
         ESObject root = instance.root();
+        StaticBatches.placed(instance, TO_WORLD, ox, oy, oz);
         if (!ESClientConfig.staticBoundsCache()) {
             walkedThisFrame++;
             return walk(root, ox, oy, oz, started);

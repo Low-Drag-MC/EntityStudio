@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.ConversionResult;
@@ -160,12 +161,76 @@ public final class NestedPrefabEditing {
             tell("es.prefab.nesting", Component.translatable("es.hierarchy.source_empty", source.fileName()));
             return null;
         }
+        // a model's rigid parts stand still within it: the import made every part that moves with a joint skinned
+        // (doc 86 §4.1)
+        List<MeshRendererComponent> parts = new ArrayList<>();
+        plainRenderers(built, parts);
+        for (MeshRendererComponent part : parts) {
+            part.setStaticBatching(true);
+        }
         int index = built.siblingIndex();
         push(
                 "es.hierarchy.history.instantiate_source",
                 EditAction.of(() -> attach(built, parent, index), () -> detach(built)));
         select(built);
         return built;
+    }
+
+    /**
+     * The Hierarchy's Static Batching On / Off: every plain mesh renderer on the objects and under them, as one step.
+     * Nothing under a nested prefab not placed yet.
+     */
+    public void setStaticBatching(List<ESObject> objects, boolean on) {
+        List<MeshRendererComponent> found = new ArrayList<>();
+        for (ESObject object : objects) {
+            if (inDocument(object)) {
+                plainRenderers(object, found);
+            }
+        }
+        found.removeIf(renderer -> renderer.isStaticBatching() == on);
+        if (found.isEmpty()) {
+            return;
+        }
+        push("es.hierarchy.history.static_batching", EditAction.of(() -> markStatic(found, on), () -> {
+            markStatic(found, !on);
+        }));
+    }
+
+    /** Whether any of the objects, or anything under them, has a plain mesh renderer marked {@code on}. */
+    public static boolean anyStaticBatching(List<ESObject> objects, boolean on) {
+        List<MeshRendererComponent> found = new ArrayList<>();
+        for (ESObject object : objects) {
+            plainRenderers(object, found);
+        }
+        for (MeshRendererComponent renderer : found) {
+            if (renderer.isStaticBatching() == on) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void markStatic(List<MeshRendererComponent> renderers, boolean on) {
+        for (MeshRendererComponent renderer : renderers) {
+            renderer.setStaticBatching(on);
+        }
+        InspectorRefresh.request();
+    }
+
+    /** The plain mesh renderers (not skinned) on {@code object} and under it, stopping at a stand-in. */
+    private static void plainRenderers(ESObject object, List<MeshRendererComponent> out) {
+        var link = object.prefabLink();
+        if (link != null && !link.instance().isPlaced()) {
+            return;
+        }
+        for (ESComponent component : object.components()) {
+            if (component.getClass() == MeshRendererComponent.class) {
+                out.add((MeshRendererComponent) component);
+            }
+        }
+        for (ESObject child : object.childObjects()) {
+            plainRenderers(child, out);
+        }
     }
 
     /** A skeleton dropped on the Hierarchy: its joints as plain objects under a root called {@code name}. */

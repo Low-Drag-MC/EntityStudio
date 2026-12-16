@@ -20,6 +20,7 @@ public final class ESClientConfig {
     private static final ModConfigSpec.IntValue DEFORM_POOL_BUDGET_MIB;
     private static final ModConfigSpec.BooleanValue MATERIAL_CACHE;
     private static final ModConfigSpec.BooleanValue STATIC_BOUNDS_CACHE;
+    private static final ModConfigSpec.BooleanValue STATIC_BATCHING;
     private static final ModConfigSpec.DoubleValue SHADER_PACK_FACE_SIZE;
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
@@ -72,6 +73,13 @@ public final class ESClientConfig {
                         "Off, every model is measured every frame, as it always used to be: the switch to turn if",
                         "something is ever seen culled where it should be drawn. Takes effect at once.")
                 .define("staticBoundsCache", true);
+        STATIC_BATCHING = builder.comment(
+                        "Whether the parts of a model marked Static Batching are drawn merged, a few draws for many",
+                        "parts. The merged copies take as much video memory again as the parts they are made of.",
+                        "",
+                        "Off, every part is drawn on its own, as it always used to be: the switch to turn if a part",
+                        "marked so is ever seen drawn wrong. Takes effect at once.")
+                .define("staticBatching", true);
         SHADER_PACK_FACE_SIZE = builder.comment(
                         "Under a shader pack with shadows, the longest edge, in blocks, a model's faces are drawn with.",
                         "",
@@ -144,6 +152,19 @@ public final class ESClientConfig {
         return read;
     }
 
+    /** Whether parts marked Static Batching are drawn merged (doc 86). */
+    public static boolean staticBatching() {
+        Boolean read = staticBatchingRead;
+        if (read == null) {
+            try {
+                staticBatchingRead = read = STATIC_BATCHING.get();
+            } catch (IllegalStateException | NullPointerException ignored) {
+                return true; // not loaded yet
+            }
+        }
+        return read;
+    }
+
     /**
      * The longest edge, in blocks, a model's faces are drawn with under a shader pack that has a shadow pass; 0 for
      * faces as they are (doc 37 §9).
@@ -173,7 +194,7 @@ public final class ESClientConfig {
      * when a scenario sets one, so either still takes effect at once.
      */
     @Nullable
-    private static volatile Boolean materialCacheRead, staticBoundsCacheRead;
+    private static volatile Boolean materialCacheRead, staticBoundsCacheRead, staticBatchingRead;
 
     @Nullable
     private static volatile Float shaderPackFaceSizeRead;
@@ -188,6 +209,12 @@ public final class ESClientConfig {
     public static void setStaticBoundsCache(boolean on) {
         STATIC_BOUNDS_CACHE.set(on);
         staticBoundsCacheRead = null;
+    }
+
+    /** Sets {@link #staticBatching} for this session, as editing the file would: a scenario's switch. */
+    public static void setStaticBatching(boolean on) {
+        STATIC_BATCHING.set(on);
+        staticBatchingRead = null;
     }
 
     @EventBusSubscriber(modid = EntityStudio.MODID, bus = EventBusSubscriber.Bus.MOD)
@@ -209,6 +236,7 @@ public final class ESClientConfig {
             if (event.getConfig().getSpec() == SPEC) {
                 materialCacheRead = null;
                 staticBoundsCacheRead = null;
+                staticBatchingRead = null;
                 shaderPackFaceSizeRead = null;
             }
         }
