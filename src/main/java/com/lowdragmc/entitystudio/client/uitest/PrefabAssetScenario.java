@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectProxy;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -206,7 +207,7 @@ public class PrefabAssetScenario implements UIScenario {
                 }));
 
         // the scene holds the tree as one object, its root's (doc 79 §6.18.5): an object added while the document is
-        // open is in the viewport at once, its gizmo on it when it is selected, with nothing mirrored to catch up
+        // open takes the gizmo when selected, and one taken out while selected lets go of the gizmo and the Inspector
         s.group("the viewport following edits", g -> g.step("add an object and select it", ctx -> {
                     ESObject added = new ESObject("Added");
                     root(ctx).addChild(added);
@@ -215,23 +216,16 @@ public class PrefabAssetScenario implements UIScenario {
                 })
                 .timeoutMs(2_000)
                 .waitUntil(
-                        "the gizmo moves it",
-                        ctx -> gizmoTarget(ctx) == ctx.<ESObject>get(ADDED).transform())
-                .check(
-                        "in the viewport",
-                        ctx -> EsUiTest.prefab(ctx).sceneView.adapter.shows(ctx.get(ADDED)))
+                        "the gizmo moves it, the Inspector shows it",
+                        ctx -> gizmoTarget(ctx) == ctx.<ESObject>get(ADDED).transform()
+                                && inspects(ctx, ctx.get(ADDED)))
                 .check("the scene holds the tree as one object", ctx -> onlyTheRootInTheScene(ctx))
-                .step("take it away, the root selected", ctx -> {
-                    ctx.<ESObject>get(ADDED).setParent(null, false);
-                    EsUiTest.prefab(ctx).hierarchyView.select(root(ctx));
-                })
+                .step("take it out while it is selected", ctx -> ctx.<ESObject>get(ADDED)
+                        .setParent(null, false))
                 .timeoutMs(2_000)
                 .waitUntil(
-                        "the gizmo on the root",
-                        ctx -> gizmoTarget(ctx) == root(ctx).transform())
-                .check(
-                        "no longer in the viewport",
-                        ctx -> !EsUiTest.prefab(ctx).sceneView.adapter.shows(ctx.get(ADDED)))
+                        "the gizmo and the Inspector let go of it",
+                        ctx -> gizmoTarget(ctx) == null && !inspects(ctx, ctx.get(ADDED)))
                 .check("still the tree as one object", ctx -> onlyTheRootInTheScene(ctx)));
 
         // ---- the Hierarchy's eye is this session's, and the object's switches are the asset's ----
@@ -359,13 +353,17 @@ public class PrefabAssetScenario implements UIScenario {
         }
     }
 
-    /** What the viewport's transform gizmo moves. */
     @Nullable
     private static ITransform gizmoTarget(TestContext ctx) {
         return EsUiTest.prefab(ctx).sceneView.sceneEditor.getTransformGizmo().getTargetTransform();
     }
 
-    /** The viewport's scene holds the open tree as one object, its root's proxy, and nothing for the rest. */
+    private static boolean inspects(TestContext ctx, ESObject object) {
+        return EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable()
+                        instanceof ESObjectInspector shown
+                && shown.object() == object;
+    }
+
     private static boolean onlyTheRootInTheScene(TestContext ctx) {
         var held = EsUiTest.prefab(ctx).sceneView.sceneEditor.getAllSceneObjects();
         ctx.log(held.size() + " scene objects");

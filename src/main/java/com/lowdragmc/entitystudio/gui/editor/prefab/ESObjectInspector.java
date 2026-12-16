@@ -89,15 +89,12 @@ public class ESObjectInspector implements IConfigurable {
 
     private final ESObject object;
 
-    /** Whether the object is in the viewport's document, where its transform is edited. */
-    private final boolean inViewport;
     /** The open prefab the object is in, where structural edits are recorded. Null outside an editor: no undo. */
     @Nullable
     private final PrefabSession session;
 
-    public ESObjectInspector(ESObject object, boolean inViewport, @Nullable PrefabSession session) {
+    public ESObjectInspector(ESObject object, @Nullable PrefabSession session) {
         this.object = object;
-        this.inViewport = inViewport;
         this.session = session;
     }
 
@@ -175,17 +172,15 @@ public class ESObjectInspector implements IConfigurable {
             father.addConfigurators(preMountsRow);
             ownRows.put(preMountsRow, List.of(PreMount.KEY));
         }
-        if (inViewport) {
-            int before = father.getConfigurators().size();
-            object.transform().buildConfigurator(father); // the object's own local TRS
-            // keyed by the own-property key each transform field is saved (and overridden) under
-            for (Configurator row : List.copyOf(father.getConfigurators()
-                    .subList(before, father.getConfigurators().size()))) {
-                String key = transformKeyOf(row);
-                if (key != null) {
-                    ownRows.put(row, List.of(key));
-                    nameStepsAfter(row, row.getLabel());
-                }
+        int before = father.getConfigurators().size();
+        object.transform().buildConfigurator(father);
+        // keyed by the own-property key each transform field is saved (and overridden) under
+        for (Configurator row : List.copyOf(father.getConfigurators()
+                .subList(before, father.getConfigurators().size()))) {
+            String key = transformKeyOf(row);
+            if (key != null) {
+                ownRows.put(row, List.of(key));
+                nameStepsAfter(row, row.getLabel());
             }
         }
         father.addMenuContributor(this::ownPropertyMenu);

@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.List;
 import java.util.Set;
 import net.minecraft.world.level.block.Blocks;
 import org.jetbrains.annotations.Nullable;
@@ -49,6 +50,7 @@ public class ViewportSelectionScenario implements UIScenario {
     private static final String CAMERA = "es.viewport_selection.camera";
     private static final String FRAMES = "es.viewport_selection.frames";
     private static final String TRIGGER = "es.viewport_selection.trigger";
+    private static final String FOLDER_TRIGGER = "es.viewport_selection.folder_trigger";
     private static final String CLICKED_AT = "es.viewport_selection.clicked_at";
 
     /** {@code ViewportSelection}'s colour, Unreal's selection orange. */
@@ -262,10 +264,41 @@ public class ViewportSelectionScenario implements UIScenario {
         s.timeoutMs(3_000)
                 .waitUntil("nothing selected", ctx -> EsUiTest.prefab(ctx).selected() == null);
 
-        s.teardown("the stone shown again", ctx -> {
-            ESObject stone = ctx.get(STONE);
-            if (stone != null) {
-                EditorVisibility.setHidden(stone, false);
+        // a gizmo under a hidden object is not there to click either
+        s.step("colliders drawn for every object; a trigger in the folder, round where the stone was", ctx -> {
+            ComponentGizmos.setShowAll(ColliderGizmo.KIND, true);
+            ESObject trigger = new ESObject("PickFolderTrigger");
+            trigger.addComponent(ColliderComponent.trigger(EsShape.sphere(1.5f)));
+            trigger.transform().localPosition().set(middleOf(ctx, STONE));
+            ctx.<ESObject>get(FOLDER).addChild(trigger);
+            ctx.put(FOLDER_TRIGGER, trigger);
+            ctx.put(FRAMES, 0);
+        });
+        s.timeoutMs(5_000).waitUntil("a few frames drawn", ctx -> frames(ctx) >= 5);
+        EsUiTest.clickPoint(s, "click where the stone was", ctx -> at(ctx, STONE));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "the folder's trigger selected",
+                        ctx -> EsUiTest.prefab(ctx).selected() == ctx.get(FOLDER_TRIGGER));
+        s.step("the folder hidden, the diamond selected", ctx -> {
+            EditorVisibility.setHidden(ctx.get(FOLDER), true);
+            EsUiTest.prefab(ctx).hierarchyView.select(ctx.<ESObject>get(DIAMOND));
+            ctx.put(FRAMES, 0);
+        });
+        s.timeoutMs(5_000).waitUntil("a few frames drawn", ctx -> frames(ctx) >= 5);
+        s.check("the diamond selected", ctx -> EsUiTest.prefab(ctx).selected() == ctx.get(DIAMOND));
+        EsUiTest.clickPoint(s, "click where the stone was", ctx -> at(ctx, STONE));
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "the click taken: nothing selected, not the hidden trigger",
+                        ctx -> EsUiTest.prefab(ctx).selected() == null);
+
+        s.teardown("the stone and the folder shown again", ctx -> {
+            for (String key : List.of(STONE, FOLDER)) {
+                ESObject object = ctx.get(key);
+                if (object != null) {
+                    EditorVisibility.setHidden(object, false);
+                }
             }
         });
         s.teardown("the camera and the tool as they were", ctx -> {

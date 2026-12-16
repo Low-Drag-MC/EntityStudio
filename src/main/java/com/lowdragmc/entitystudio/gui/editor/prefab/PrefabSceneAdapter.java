@@ -39,13 +39,10 @@ import org.joml.Vector3f;
 
 /**
  * Puts a prefab tree into an LDLib2 scene editor (doc 17 §3'.4): one scene object for the whole tree, its root's
- * {@link ESObjectProxy}, which drives it and draws it; the gizmo, picking and the Inspector are answered here from
- * the tree itself.
+ * {@link ESObjectProxy}, which drives it and draws it; gizmos and picking are answered here from the tree itself.
  *
- * <p>One, not one per object: every object the scene holds is walked every frame and every tick, and the others had
- * nothing to do there, as the root draws the whole tree and moves it (a twentieth of the editor's render thread in a
- * scene of eleven thousand parts, doc 79 §6.18.5). Transforms are not mirrored either: {@code ESTransform} is LDLib2's
- * {@code ITransform}, so the gizmo and the Inspector write the object's own.
+ * <p>One, not one per object: the scene walks every object it holds every frame and every tick, and only the root has
+ * anything to do (doc 79 §6.18.5).
  */
 public class PrefabSceneAdapter {
 
@@ -90,6 +87,7 @@ public class PrefabSceneAdapter {
     public void show(@Nullable PrefabInstance newTree) {
         ESObject newRoot = newTree == null ? null : newTree.root();
         this.tree = newTree;
+        setSelection(List.of());
         pendingPick = null;
         pendingFallback = null;
         picked = false;
@@ -318,7 +316,6 @@ public class PrefabSceneAdapter {
         return nearest.object;
     }
 
-    /** The nearest gizmo {@link #gizmoUnder} has found so far. */
     private static final class GizmoHit {
         @Nullable
         ESObject object;
@@ -353,7 +350,7 @@ public class PrefabSceneAdapter {
      * <p>Moved and uniformly scaled, never rotated, deliberately: a pick box that sheared with a rotated object would
      * stop agreeing with the handle drawn at its centre.
      */
-    static VoxelShape gizmoShape(ESObject object, boolean selected) {
+    private static VoxelShape gizmoShape(ESObject object, boolean selected) {
         VoxelShape local = ComponentGizmos.pickShape(object, selected);
         if (local.isEmpty()) {
             return local;
@@ -600,7 +597,7 @@ public class PrefabSceneAdapter {
         if (group == null) {
             PrefabRenderWalk.render(tree.root(), context);
         } else {
-            // the others are drawn and run, not mirrored: nothing of them is picked, moved or shown a gizmo of
+            // the others are only drawn: nothing of them is picked, moved or shown a gizmo of
             for (PrefabInstance each : group.trees()) {
                 if (!each.isDestroyed()) {
                     PrefabRenderWalk.render(each.root(), context);
@@ -648,10 +645,8 @@ public class PrefabSceneAdapter {
     /**
      * Every gizmo in the tree, after the meshes, with the depth test off.
      *
-     * <p>One pass rather than one per proxy, because of the depth test. A collider outline says where a volume is
-     * inside the body it wraps, so it has to be drawn over the mesh, and "over" is a matter of when the batch is
-     * flushed, not of the render type alone. Left to each proxy, a gizmo went into the shared line batch and was
-     * depth-tested against a mesh already drawn, so the outlines that mattered vanished. Same rule as
+     * <p>A pass of their own, flushed after the meshes: a collider outline says where a volume is inside the body it
+     * wraps, and in the shared line batch it was depth-tested against the mesh and vanished. Same rule as
      * {@link #drawOverlay}.
      *
      * <p>The transform is pushed and popped around each object, not nested down the walk:

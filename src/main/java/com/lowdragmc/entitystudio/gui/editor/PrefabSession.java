@@ -316,7 +316,7 @@ public final class PrefabSession {
             }
         } else if (inspect) {
             editor.documentHasTheInspector();
-            editor.inspectorView.inspect(new ESObjectInspector(active, sceneView.adapter.shows(active), this));
+            editor.inspectorView.inspect(new ESObjectInspector(active, this));
         }
     }
 
@@ -328,7 +328,7 @@ public final class PrefabSession {
     private void aimGizmo() {
         ESObject active = selected();
         ITransform aim;
-        if (active == null || !sceneView.adapter.shows(active)) {
+        if (active == null || !inDocument(active)) {
             aim = null;
         } else if (selection.size() == 1) {
             aim = active.transform();
