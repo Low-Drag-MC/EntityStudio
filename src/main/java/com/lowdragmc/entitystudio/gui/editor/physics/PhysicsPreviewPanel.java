@@ -132,6 +132,9 @@ public class PhysicsPreviewPanel extends UIElement {
     /** With Ctrl held while simulating: the body the hand would take, and the pin a Ctrl + Shift click would let go of */
     @Nullable
     private String handTarget, handPin;
+    /** The grab the hand took with the right button, which lets go of it; one taken from code is let go of from code */
+    @Nullable
+    private PhysicsHandle handGrab;
     /** The gizmo's mode the author last chose — it is dropped every time the gizmo loses its target */
     private TransformGizmo.Mode gizmoMode = TransformGizmo.Mode.TRANSLATE;
     /** Opens and closes a drag's undo step — the view's; nothing until it is set */
@@ -444,7 +447,7 @@ public class PhysicsPreviewPanel extends UIElement {
         sceneEditor.addEventListener(
                 UIEvents.MOUSE_UP,
                 e -> {
-                    if (e.button == 1 && simulation.isGrabbing()) {
+                    if (e.button == 1 && handHolds()) {
                         simulation.releaseGrab();
                         e.stopImmediatePropagation();
                     }
@@ -453,7 +456,7 @@ public class PhysicsPreviewPanel extends UIElement {
         sceneEditor.addEventListener(
                 UIEvents.MOUSE_WHEEL,
                 e -> {
-                    Ray ray = simulation.isGrabbing() && e.deltaY != 0
+                    Ray ray = handHolds() && e.deltaY != 0
                             ? sceneEditor.getMouseRay().orElse(null)
                             : null;
                     if (ray != null) {
@@ -489,11 +492,16 @@ public class PhysicsPreviewPanel extends UIElement {
         Vector3d at = new Vector3d(direction).mul(hit.t()).add(start.x, start.y, start.z);
         if (button == 1) {
             simulation.grab(bone, at, direction, Math.max(0, fromEye(ray, direction, hit.t())));
+            handGrab = simulation.grabHandle();
         } else if (shift) {
             simulation.togglePin(bone);
         } else {
             simulation.poke(bone, at, direction);
         }
+    }
+
+    private boolean handHolds() {
+        return simulation.isGrabbing() && simulation.grabHandle() == handGrab;
     }
 
     /**
@@ -1193,7 +1201,7 @@ public class PhysicsPreviewPanel extends UIElement {
             }
         }
         // the grab too, and let go of with the button wherever that was
-        if (simulation.isGrabbing()) {
+        if (handHolds()) {
             Ray ray = isMouseDown(1) ? sceneEditor.getMouseRay().orElse(null) : null;
             if (ray == null) {
                 simulation.releaseGrab();

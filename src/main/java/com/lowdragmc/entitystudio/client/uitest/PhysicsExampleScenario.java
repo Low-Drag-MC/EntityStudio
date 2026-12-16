@@ -311,6 +311,10 @@ public class PhysicsExampleScenario implements UIScenario {
                                     .add(from));
                 })
                 .waitUntil("lifted", ctx -> handAt(ctx).y - ctx.<Vector3d>get(HAND_AT).y > 0.12)
+                // the right button is the hand's: up, it lets go of the hand's grab only
+                .check(
+                        "still held, taken from code",
+                        ctx -> view(ctx).preview().simulation().isGrabbing())
                 .step("no gravity; let go", ctx -> {
                     var simulation = view(ctx).preview().simulation();
                     simulation.setGravity(false);
