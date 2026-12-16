@@ -29,9 +29,7 @@ import org.joml.Matrix4f;
  * control moving both, and a shapeless part merged with them would carry their deltas for nothing.
  *
  * <p>What is picked ({@link ImportSelection}) plays no part: the merged mesh is one row of what the file holds, picked
- * or left out whole. Were a part left out kept apart, which parts merge would follow the ticks, while the rows are
- * listed once: a part ticked back after listing would be written inside a mesh, an unticked one maybe, and the merged
- * mesh's name would change with what is ticked, breaking what refers to it.
+ * or left out whole, so which parts it holds and its name do not change with the ticks.
  */
 final class StaticMeshCombine {
     private StaticMeshCombine() {}

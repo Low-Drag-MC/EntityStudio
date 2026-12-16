@@ -20,6 +20,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,6 +28,8 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -280,7 +283,7 @@ public final class SourceCache {
         int settingsHash = settingsHash(source, importer);
         if (!isValid(dir, sourceHash, settingsHash)) {
             CacheFileWork.deleteRecursively(dir);
-            issues.addAll(parse(importer, source, file, dir, sourceHash, settingsHash));
+            issues.addAll(parse(source, file, dir, sourceHash, settingsHash));
             // derived data changed: every render cache is keyed on the identity of a mesh or texture that has just been
             // rebuilt, so all of them are stale, not only the textures
             ESRenderCaches.releaseAll();
@@ -310,15 +313,15 @@ public final class SourceCache {
     }
 
     /**
-     * A file of a source's cache would not decode. The cache is not waited on to reach the disk, so a crash just after
-     * an import can leave a file cut short behind a manifest that reads whole: the manifest's stamp is taken off, and
-     * the next check ({@link #checkAll}, the source's Check Again) parses the source again. What its manifest says the
-     * source holds stays for the Inspector until then.
+     * A file of a source's cache is not whole. The cache is not waited on to reach the disk, so a crash just after an
+     * import can leave a file cut short or zero-filled behind a manifest that reads whole: the manifest's stamp is
+     * taken off, and the next check ({@link #checkAll}, the source's Check Again) parses the source again. What its
+     * manifest says the source holds stays for the Inspector until then.
      */
     static synchronized void unreadable(File file) {
         File kindDir = file.getParentFile();
         File dir = kindDir == null ? null : kindDir.getParentFile();
-        if (dir == null || !isCacheRoot(dir.getParentFile())) {
+        if (dir == null || !isCacheRoot(dir.getParentFile()) || !MARKED.add(dir.getName())) {
             return;
         }
         File manifestFile = new File(dir, MANIFEST);
@@ -332,12 +335,16 @@ public final class SourceCache {
             }
             manifest.remove("sourceHash");
             manifest.remove("fileLength");
-            NbtFiles.writeUnsynced(manifest, manifestFile.toPath());
-            EntityStudio.LOGGER.warn("[es] {} would not decode: its source is imported again at the next check", file);
+            NbtFiles.writeReplacing(manifest, manifestFile.toPath(), false);
+            EntityStudio.LOGGER.warn("[es] {} is not whole: its source is imported again at the next check", file);
         } catch (IOException e) {
+            MARKED.remove(dir.getName());
             EntityStudio.LOGGER.warn("[es] cannot mark the cache of {} to be imported again", file, e);
         }
     }
+
+    /** The caches, by their source's uuid, {@link #unreadable} has marked since each was last written. */
+    private static final Set<String> MARKED = ConcurrentHashMap.newKeySet();
 
     // ------------------------------------------------------------------
 
@@ -352,10 +359,10 @@ public final class SourceCache {
         }
     }
 
+    /** Converted as the import dialog converts it ({@link ModelImport#scan}), so the two cannot make different things. */
     private static List<ImportIssue> parse(
-            ModelImporter importer, SourceModel source, File file, File dir, String sourceHash, int settingsHash) {
-        ImportResult converted =
-                ImportPhysics.withPhysics(importer.importModel(file, source.settings()), source.settings());
+            SourceModel source, File file, File dir, String sourceHash, int settingsHash) {
+        ImportResult converted = ModelImport.scan(file, source.settings()).result();
         if (!converted.success()) {
             return converted.issues();
         }
@@ -369,7 +376,14 @@ public final class SourceCache {
             for (var texture : result.textures()) {
                 if (!texturesDir.isDirectory() && !texturesDir.mkdirs()) continue;
                 File textureFile = new File(texturesDir, texture.fileName());
-                Files.write(textureFile.toPath(), texture.data());
+                // waited on, unlike the files after: nothing finds a picture cut short and has its source parsed again
+                Files.write(
+                        textureFile.toPath(),
+                        texture.data(),
+                        StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING,
+                        StandardOpenOption.WRITE,
+                        StandardOpenOption.SYNC);
                 textureRefs.put(texture.name(), new FilePath(textureFile).getPathWithType());
             }
             String skeletonRef = "";
@@ -414,7 +428,10 @@ public final class SourceCache {
             }
             manifest.put("meshMaterials", bindings);
             manifest.put("contents", contentsTag(converted, base));
+            // nothing written before it when nothing is picked
+            Files.createDirectories(dir.toPath());
             NbtFiles.writeUnsynced(manifest, new File(dir, MANIFEST).toPath());
+            MARKED.remove(dir.getName());
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write cache for {}", source.fileName(), e);
             return List.of(ImportIssue.error("cache_write_failed", "Cannot write cache: " + e.getMessage()));

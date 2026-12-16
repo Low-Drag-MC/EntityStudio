@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.io;
 
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -48,7 +49,7 @@ public final class NbtFiles {
     /**
      * {@code NbtIo.write(CompoundTag, Path)} without its {@code SYNC}: the file is handed to the system and not waited on
      * to reach the disk, two thirds of what writing a small file cost (doc 45 §10.1). Only for what can be made again:
-     * a crash just after may leave it cut short.
+     * a crash just after may leave it cut short or zero-filled.
      */
     public static void writeUnsynced(CompoundTag tag, Path path) throws IOException {
         try (var out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(path)))) {
@@ -61,7 +62,41 @@ public final class NbtFiles {
         try (var in = new DataInputStream(new FastBufferedInputStream(stream))) {
             return NbtIo.read(in, NbtAccounter.unlimitedHeap());
         } catch (RuntimeException e) {
-            throw new IOException("not a whole NBT file: " + source, e);
+            throw new NotWhole(source, e);
+        }
+    }
+
+    /**
+     * {@link #read(Path)}, the bytes taken off the disk first: what fails after is the bytes, {@link NotWhole}, and
+     * what fails before is the disk. Bytes left after the compound are {@link NotWhole} too: a file whose end a crash
+     * left zero-filled reads as a compound that ends early.
+     */
+    @Nullable
+    public static CompoundTag readWhole(Path path) throws IOException {
+        if (!Files.exists(path)) {
+            return null;
+        }
+        var bytes = new ByteArrayInputStream(Files.readAllBytes(path));
+        CompoundTag tag;
+        try {
+            tag = NbtIo.read(new DataInputStream(bytes), NbtAccounter.unlimitedHeap());
+        } catch (IOException | RuntimeException e) {
+            throw new NotWhole(path, e);
+        }
+        if (bytes.available() > 0) {
+            throw new NotWhole(path + ": " + bytes.available() + " bytes after its end");
+        }
+        return tag;
+    }
+
+    /** The bytes are not one whole NBT compound: cut short, zero-filled, or not NBT at all. */
+    public static final class NotWhole extends IOException {
+        public NotWhole(String message) {
+            super("not a whole NBT file: " + message);
+        }
+
+        NotWhole(Object source, Throwable cause) {
+            super("not a whole NBT file: " + source, cause);
         }
     }
 

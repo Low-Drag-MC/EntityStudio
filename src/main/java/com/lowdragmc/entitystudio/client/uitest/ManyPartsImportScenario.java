@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -23,20 +24,24 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>A scene of many parts goes through the whole import, its files written and read several at a time</b> (doc 45
  * §10): forty parts sharing one material, converted into the cache a file a part and every file read back; built into
  * a part each, every mesh found and every part on the one material of this scene's cache; combined into one mesh and
- * apart again, what the other wrote deleted each time; one part's file broken on disk, built all the same, that part
- * alone missing its mesh, and the source imported again at the next check. That the meshes are read several at a time
- * and the material looked up once is not what this looks at: the same parts come out either way.
+ * apart again, what the other wrote deleted each time; a part's file whole with no mesh in it, left out with the
+ * source's stamp kept; one part's file broken on disk and another's end zero-filled, built all the same, those parts
+ * alone missing their mesh, and the source imported again by the library's next check.
+ * That the meshes are read several at a time and the material looked up once is not what this looks at: the same parts
+ * come out either way.
  */
 @LDLRegisterClient(
         name = "es_many_parts_import",
@@ -52,6 +57,9 @@ public class ManyPartsImportScenario implements UIScenario {
     private static final int PARTS = 40;
 
     private static final int BROKEN = 7;
+    private static final int ZEROED = 23;
+    private static final int UNDECODABLE = 31;
+    private static final String NAME = "es_many_parts";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -62,11 +70,17 @@ public class ManyPartsImportScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         s.teardown("the scene and its cache out of the library", ctx -> {
             SourceModel source = ctx.get(SOURCE);
-            if (source != null) {
-                SourceCache.remove(source);
-            } else {
+            if (source == null) {
                 new File(SourceCache.sourcesDir(), FILE).delete();
+                return;
             }
+            for (var listed : SourceModelResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+                SourceModel held = listed.provider().getResource(listed.path());
+                if (held != null && held.uuid().equals(source.uuid())) {
+                    listed.provider().removeResource(listed.path());
+                }
+            }
+            SourceCache.remove(source);
         });
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         EsUiTest.openEditorWithProject(s);
@@ -94,24 +108,52 @@ public class ManyPartsImportScenario implements UIScenario {
         s.step("and off again", ctx -> parse(ctx, combined(ctx, false)));
         s.check("a mesh file a part again, the combined one deleted", ctx -> meshesReadBack(ctx) == PARTS);
 
-        s.step("one part's mesh file broken on disk", ctx -> {
-            File broken = meshFiles(ctx)[BROKEN];
+        s.step("one part's mesh file whole, but with no mesh in it", ctx -> {
+            File whole = meshFiles(ctx)[UNDECODABLE];
+            CompoundTag wrapper = new CompoundTag();
+            wrapper.putString("type", ImportedKind.MESH.resource().getName());
+            wrapper.put("data", new CompoundTag());
+            try {
+                NbtFiles.writeUnsynced(wrapper, whole.toPath());
+            } catch (IOException e) {
+                throw new IllegalStateException("could not write " + whole, e);
+            }
+            whole.setLastModified(System.currentTimeMillis() + 5_000);
+            AssetLookup.invalidate();
+        });
+        s.check("that part alone without its mesh", ctx -> built(ctx, PARTS, PARTS - 1));
+        s.check("the stamp kept: imported again, it would not decode either", ManyPartsImportScenario::stamped);
+        s.step("one part's mesh file broken on disk, another's end zero-filled as a crash can leave it", ctx -> {
+            File[] meshes = meshFiles(ctx);
+            File broken = meshes[BROKEN];
+            File zeroed = meshes[ZEROED];
             try {
                 Files.write(broken.toPath(), new byte[] {1, 2, 3, 4});
+                byte[] bytes = Files.readAllBytes(zeroed.toPath());
+                Arrays.fill(bytes, bytes.length / 2, bytes.length, (byte) 0);
+                Files.write(zeroed.toPath(), bytes);
             } catch (IOException e) {
-                throw new IllegalStateException("could not break " + broken, e);
+                throw new IllegalStateException("could not break " + broken + " and " + zeroed, e);
             }
-            // a scan in the same millisecond as the import would take it for the file it already read
+            // a scan in the same millisecond as the import would take them for the files it already read
             broken.setLastModified(System.currentTimeMillis() + 5_000);
+            zeroed.setLastModified(System.currentTimeMillis() + 5_000);
             AssetLookup.invalidate();
-            ctx.log("broken: " + broken.getName());
+            ctx.log("broken: " + broken.getName() + ", zero-filled: " + zeroed.getName());
         });
         s.check(
-                "built all the same: that part alone without its mesh, read ahead with the rest",
-                ctx -> built(ctx, PARTS, PARTS - 1));
+                "built all the same: those three parts alone without their mesh, read ahead with the rest",
+                ctx -> built(ctx, PARTS, PARTS - 3));
         // without its stamp the library's check on opening the editor takes the source for changed too
-        s.check("the broken file took the manifest's stamp off", ctx -> !stamped(ctx));
-        s.step("the source checked again, as its Check Again does", ctx -> parse(ctx, source(ctx)));
+        s.check("the manifest's stamp taken off: the source's hash and its file's length", ctx -> {
+            CompoundTag manifest = manifest(ctx);
+            return manifest != null && !manifest.contains("sourceHash") && !manifest.contains("fileLength");
+        });
+        s.step("in the library, and the library checked as opening the editor does", ctx -> {
+            SourceModelResource.addToLibrary(source(ctx), NAME);
+            AssetLookup.invalidate();
+            ctx.log(SourceCache.checkAll() + " source(s) checked");
+        });
         s.check(
                 "imported again: every file reads back, the stamp is on again",
                 ctx -> meshesReadBack(ctx) == PARTS && stamped(ctx));
@@ -119,12 +161,17 @@ public class ManyPartsImportScenario implements UIScenario {
     }
 
     private static boolean stamped(TestContext ctx) {
+        CompoundTag manifest = manifest(ctx);
+        return manifest != null && manifest.contains("sourceHash") && manifest.contains("fileLength");
+    }
+
+    @Nullable
+    private static CompoundTag manifest(TestContext ctx) {
         try {
-            CompoundTag manifest = NbtFiles.read(new File(SourceCache.cacheDir(source(ctx)), "manifest.nbt").toPath());
-            return manifest != null && manifest.contains("sourceHash") && manifest.contains("fileLength");
+            return NbtFiles.read(new File(SourceCache.cacheDir(source(ctx)), "manifest.nbt").toPath());
         } catch (IOException e) {
             ctx.log("no manifest: " + e);
-            return false;
+            return null;
         }
     }
 
@@ -160,7 +207,7 @@ public class ManyPartsImportScenario implements UIScenario {
         int read = 0;
         for (File file : files) {
             try {
-                CompoundTag wrapper = NbtFiles.read(file.toPath());
+                CompoundTag wrapper = NbtFiles.readWhole(file.toPath());
                 if (wrapper != null && ImportedKind.MESH.decode(wrapper.getCompound("data")) instanceof Mesh) {
                     read++;
                 }

@@ -21,8 +21,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * {@link NbtFiles}: vanilla's {@code NbtIo.read(Path)}, buffered; {@link NbtFiles#writeReplacing}; and the write
- * without {@code SYNC}.
+ * {@link NbtFiles}: vanilla's {@code NbtIo.read(Path)}, buffered, and read whole; {@link NbtFiles#writeReplacing}; and
+ * the write without {@code SYNC}.
  */
 class NbtFilesTest {
 
@@ -51,7 +51,7 @@ class NbtFilesTest {
 
     /** Byte for byte what vanilla writes, and over a longer file, only what was written this time. */
     @Test
-    void writesWhatVanillaWritesWithoutWaitingOnTheDisk(@TempDir Path dir) throws Exception {
+    void theUnsyncedWriteIsWhatVanillaWrites(@TempDir Path dir) throws Exception {
         CompoundTag longer = new CompoundTag();
         longer.putIntArray("samples", new int[1000]);
         CompoundTag written = new CompoundTag();
@@ -78,7 +78,53 @@ class NbtFilesTest {
 
         // ReportedNbtException in a launched game; here building its crash report fails first, unchecked too
         assertThrows(RuntimeException.class, () -> NbtIo.read(file), "vanilla's own read: unchecked");
-        assertThrows(IOException.class, () -> NbtFiles.read(file));
+        assertThrows(NbtFiles.NotWhole.class, () -> NbtFiles.read(file));
+        assertThrows(NbtFiles.NotWhole.class, () -> NbtFiles.readWhole(file));
+    }
+
+    /**
+     * A crash can leave a file its length with zeros from some point on: read as it streams, a zero is the end of
+     * whatever compound it falls in, and the file reads as a shorter compound. Read whole, the zeros left after it
+     * give it away.
+     */
+    @Test
+    void aZeroFilledEndIsNotWhole(@TempDir Path dir) throws Exception {
+        CompoundTag written = new CompoundTag();
+        CompoundTag data = new CompoundTag();
+        data.putIntArray("samples", new int[1000]);
+        data.putString("name", "walk");
+        written.put("data", data);
+        written.putString("type", "clip");
+        Path file = dir.resolve("zeroed.nbt");
+        NbtIo.write(written, file);
+        byte[] bytes = Files.readAllBytes(file);
+        Arrays.fill(bytes, bytes.length / 2, bytes.length, (byte) 0);
+        Files.write(file, bytes);
+
+        CompoundTag streamed = NbtFiles.read(file);
+        assertFalse(written.equals(streamed), "streamed: a shorter compound, and no error");
+        assertThrows(NbtFiles.NotWhole.class, () -> NbtFiles.readWhole(file));
+
+        Files.write(file, new byte[bytes.length]);
+        assertThrows(NbtFiles.NotWhole.class, () -> NbtFiles.readWhole(file), "zeros alone");
+        Files.write(file, new byte[0]);
+        assertThrows(NbtFiles.NotWhole.class, () -> NbtFiles.readWhole(file), "nothing in it");
+    }
+
+    @Test
+    void readsWholeWhatIsWhole(@TempDir Path dir) throws Exception {
+        assertNull(NbtFiles.readWhole(dir.resolve("missing.nbt")));
+        Path file = dir.resolve("a.nbt");
+        NbtFiles.writeUnsynced(named("walk"), file);
+        assertEquals(named("walk"), NbtFiles.readWhole(file));
+    }
+
+    /** What the disk would not hand over is not the bytes: not {@link NbtFiles.NotWhole}. */
+    @Test
+    void aFileThatWillNotOpenIsNotNotWhole(@TempDir Path dir) throws Exception {
+        Path folder = Files.createDirectory(dir.resolve("a.nbt"));
+        IOException thrown = assertThrows(IOException.class, () -> NbtFiles.readWhole(folder));
+        assertFalse(thrown instanceof NbtFiles.NotWhole, thrown.toString());
     }
 
     @Test

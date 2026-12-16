@@ -15,11 +15,8 @@ import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A cache's files written, read or deleted several at a time. A scene exported a part at a time is eleven thousand
- * files, and one at a time each cost about a millisecond of the file system's own, not of ours: a third creating it,
- * the rest writing it through to the disk, which a cache no longer waits for ({@code ImportedKind#writeCached}). Twelve
- * seconds the editor stood still. The work waits for the file system, so a few threads overlap the waits; the caller
- * still waits for all of it, as it did.
+ * A cache's files written, read or deleted several at a time: the time goes to waiting on the file system, so a few
+ * threads overlap the waits (doc 45 §10.1). The caller still waits for all of it.
  */
 final class CacheFileWork {
 

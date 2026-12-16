@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -57,6 +58,8 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
 
     /** Concurrent as {@link #contents} is: a read on a worker (a preload) checks it while the scan writes it. */
     private final Map<File, Long> resourcesLastModified = new ConcurrentHashMap<>();
+    /** Files left out of the listing until they change, see {@link #forget}. */
+    private final Map<File, Unreadable> unreadable = new ConcurrentHashMap<>();
     /**
      * Every file of this kind, in scan order: what exists, as opposed to what has been decoded. An immutable snapshot
      * replaced by the scan, so a reader on another thread never walks a map the scan is writing to.
@@ -124,10 +127,10 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     }
 
     /**
-     * The asset at {@code path}, decoded the first time it is asked for. A file that fails to decode is dropped from
-     * the listing rather than retried, or a corrupt clip would be re-read and re-logged by every frame that resolves
-     * it. The next scan picks it up again if it changes on disk, and if the file was cut short its source is parsed
-     * again at the next check ({@link SourceCache#unreadable}).
+     * The asset at {@code path}, decoded the first time it is asked for. A file that will not decode is dropped from
+     * the listing until it changes on disk, or a corrupt clip would be re-read and re-logged by every frame that
+     * resolves it; one that is not whole has its source parsed again at the next check ({@link SourceCache#unreadable}).
+     * One the disk would not hand over is listed again by the next scan.
      */
     @Override
     public @Nullable T getResource(IResourcePath path) {
@@ -148,23 +151,26 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             return null;
         }
         Long stamp = resourcesLastModified.get(file);
-        long length = file.length();
-        long modified = file.lastModified();
+        var version = new Unreadable(AssetFiles.lastModified(file), AssetFiles.length(file));
         T read;
         try {
             read = readResourceFromFile(file);
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             EntityStudio.LOGGER.error("Failed to load cached {} resource from {}", kind, file, e);
-            forget(path, file);
-            // Cut short as it lies, not rewritten or deleted by a re-import while it was read. Only a file that is not
-            // whole: one that is whole and will not decode would be made the same way again, at every check
-            if (file.isFile() && file.length() == length && file.lastModified() == modified) {
+            if (!(e instanceof NbtFiles.NotWhole)) {
+                forget(path, file, null);
+                return null;
+            }
+            read = null;
+            // not whole as it lies, rather than rewritten or deleted by a re-import while it was read. Only then: what
+            // is whole and will not decode would be made the same way again, at every check
+            if (file.isFile()
+                    && version.equals(new Unreadable(AssetFiles.lastModified(file), AssetFiles.length(file)))) {
                 SourceCache.unreadable(file);
             }
-            return null;
         }
         if (read == null) {
-            forget(path, file);
+            forget(path, file, version);
             return null;
         }
         T raced = contents.putIfAbsent(path, read);
@@ -343,6 +349,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
             // built fresh and published at the end, so a reader on another thread only sees a complete list
             var paths = new HashMap<IResourcePath, File>();
             var ordered = new ArrayList<IResourcePath>();
+            var stillUnreadable = new HashSet<File>();
             // asked every scan: a mod mounted while the game runs is picked up by the next
             for (var cacheRoot : SourceCache.cacheRoots()) {
                 var uuidDirs = new ArrayList<File>();
@@ -353,6 +360,15 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                 for (var uuidDir : uuidDirs) {
                     var files = SourceCache.cached(uuidDir, kind, resourceSuffix);
                     for (var file : files) {
+                        long stamp = AssetFiles.lastModified(file);
+                        var failed = unreadable.get(file);
+                        if (failed != null) {
+                            if (failed.equals(new Unreadable(stamp, AssetFiles.length(file)))) {
+                                stillUnreadable.add(file);
+                                continue;
+                            }
+                            unreadable.remove(file);
+                        }
                         var path = new FilePath(file);
                         var plain = plainName(file);
                         // colliding plain names all coexist (unique paths); the first keeps the
@@ -372,7 +388,6 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                         paths.put(path, file);
                         ordered.add(path);
                         var seen = resourcesLastModified.get(file);
-                        long stamp = AssetFiles.lastModified(file);
                         if (seen != null && seen == stamp) {
                             continue;
                         }
@@ -396,6 +411,7 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
                 }
                 changed = true;
             }
+            unreadable.keySet().retainAll(stillUnreadable);
             // published together and only after the walk, so `known.get(path)` and the listing always agree
             known = Map.copyOf(paths);
             order = List.copyOf(ordered);
@@ -412,17 +428,22 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
     /**
      * Same wrapper handling as {@link FileResourceProvider}: {@code {type,data}} with type checked.
      *
-     * @throws IOException only for a file that is not whole NBT; what is whole but will not decode is null
+     * @return null for a file that is whole and will not decode
+     * @throws NbtFiles.NotWhole also for a compound without its type or data, which the cache always writes: a file
+     *     zero-filled from inside one of them reads as a shorter compound
      */
     @Nullable
     private T readResourceFromFile(File file) throws IOException {
-        var nbt = AssetFile.readNbt(file);
+        CompoundTag nbt = file.isFile() ? NbtFiles.readWhole(file.toPath()) : AssetFile.readNbt(file);
+        if (nbt == null) {
+            return null;
+        }
+        if (!nbt.contains("data") || !nbt.getString("type").equals(resourceInstance.resource.getName())) {
+            throw new NbtFiles.NotWhole(file + " has no " + resourceInstance.resource.getName() + " in it");
+        }
         try {
-            if (nbt != null && nbt.getString("type").equals(resourceInstance.resource.getName())) {
-                var resource =
-                        resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());
-                if (resource != null) return resource;
-            }
+            var resource = resourceInstance.resource.deserializeResource(nbt.get("data"), Platform.getFrozenRegistry());
+            if (resource != null) return resource;
             EntityStudio.LOGGER.error("Failed to load cached {} resource from {}", kind, file);
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to load cached {} resource from {}", kind, file, e);
@@ -430,11 +451,17 @@ public final class CacheResourceProvider<T> implements IResourceProvider<T> {
         return null;
     }
 
+    /** A version of a file that would not decode: its timestamp and length. */
+    private record Unreadable(long modified, long length) {}
+
     /**
-     * Drops a file that would not decode, so nothing lists or re-reads it (see {@link #getResource}). The next scan
-     * re-adds it if it changes on disk.
+     * Drops a file that would not decode, so nothing lists or re-reads it (see {@link #getResource}). The scans leave it
+     * out until it changes from {@code version}; with none, the next scan lists it again.
      */
-    private synchronized void forget(IResourcePath path, File file) {
+    private synchronized void forget(IResourcePath path, File file, @Nullable Unreadable version) {
+        if (version != null) {
+            unreadable.put(file, version);
+        }
         var paths = new LinkedHashMap<IResourcePath, File>(known);
         if (paths.remove(path) == null) {
             return;

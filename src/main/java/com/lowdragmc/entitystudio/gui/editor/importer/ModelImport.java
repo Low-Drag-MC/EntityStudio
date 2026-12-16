@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.importer;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.ESRenderCaches;
+import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -17,12 +18,14 @@ import com.lowdragmc.lowdraglib2.utils.AssetFiles;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.channels.FileChannel;
+import java.nio.file.CopyOption;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.*;
 import java.util.function.Function;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtIo;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -96,8 +99,7 @@ public final class ModelImport {
 
     /**
      * {@code scan} as {@code settings} convert it, converting the file again only when they change the conversion:
-     * combining static meshes is the last step of one, done again on what it made rather than on the file, which took
-     * as long again as opening the dialog on a scene of eleven thousand parts.
+     * combining static meshes is done again on what the conversion made, not on the file.
      */
     public static Scan rescan(Scan scan, ImportSettings settings) {
         if (!convertedWith(settings).equals(convertedWith(scan.settings()))) {
@@ -228,7 +230,14 @@ public final class ModelImport {
                     file = free(folder, name.substring(0, dot), name.substring(dot), onConflict);
                     boolean existed = file.isFile();
                     Files.createDirectories(folder.toPath());
-                    Files.write(file.toPath(), texture.data());
+                    // waited on to reach the disk, as the assets written after it are
+                    Files.write(
+                            file.toPath(),
+                            texture.data(),
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING,
+                            StandardOpenOption.WRITE,
+                            StandardOpenOption.SYNC);
                     written.add(new Written(null, texture.name(), file, existed));
                 }
                 textureRefs.put(texture.name(), textureRef.apply(file));
@@ -375,7 +384,7 @@ public final class ModelImport {
             }
             File target = new File(dir, old.fileName());
             if (!target.exists() || !Files.isSameFile(picked.toPath(), target.toPath())) {
-                Files.copy(picked.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                copyToDisk(picked, target, StandardCopyOption.REPLACE_EXISTING);
             }
             SourceModel source = old.withSettings(settings);
             writeEntry((FilePath) existing.getKey(), source);
@@ -391,7 +400,7 @@ public final class ModelImport {
         for (int counter = 2; target.exists(); counter++) {
             target = new File(dir, stem + "_" + counter + extension);
         }
-        Files.copy(picked.toPath(), target.toPath());
+        copyToDisk(picked, target);
         SourceModel source = new SourceModel(target.getName(), UUID.randomUUID().toString(), settings, namespace);
         List<ImportIssue> issues = SourceCache.ensureParsed(source);
         SourceImport outcome = new SourceImport(source, ModelImporter.baseName(target.getName()), null, issues);
@@ -410,8 +419,16 @@ public final class ModelImport {
         if (data != null) {
             wrapper.put("data", data);
         }
-        NbtIo.write(wrapper, path.file.toPath());
+        NbtFiles.writeReplacing(wrapper, path.file.toPath(), false);
         resource.getResourceInstance().clearCache();
         AssetLookup.invalidate();
+    }
+
+    /** The managed copy is the project's own source from then on: waited on to reach the disk. */
+    private static void copyToDisk(File picked, File target, CopyOption... options) throws IOException {
+        Files.copy(picked.toPath(), target.toPath(), options);
+        try (FileChannel channel = FileChannel.open(target.toPath(), StandardOpenOption.WRITE)) {
+            channel.force(true);
+        }
     }
 }

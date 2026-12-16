@@ -773,10 +773,13 @@ class GltfImporterTest {
 
         assertSame(apart.converted(), combined.converted(), "not converted again");
         assertSameAs(asTheCacheMakesIt(file, on), combined.result());
-        assertEquals(
-                meshNames(apart.result()),
-                meshNames(ModelImport.rescan(combined, off).result()),
-                "and back apart");
+        assertSameAs(
+                ImportPhysics.withPhysics(new GltfImporter().importModel(file, on), on),
+                combined.result(),
+                "as the importer combines on its own, with a height to fit");
+        ModelImport.Scan backApart = ModelImport.rescan(combined, off);
+        assertSame(apart.converted(), backApart.converted(), "and back apart, not converted again");
+        assertEquals(meshNames(apart.result()), meshNames(backApart.result()));
 
         ImportSettings withoutShelf = on.withSelection(
                 ImportSelection.ALL.withItem(ImportedKind.MESH, "Shelf", false, meshNames(apart.result())));
@@ -895,9 +898,32 @@ class GltfImporterTest {
         return meshes;
     }
 
-    /** What a source's cache is written from ({@code SourceCache.parse}): the importer's own conversion, whole. */
+    /** The scale and the facing are part of converting: switching either in the dialog converts the file again. */
+    @Test
+    void switchingScaleOrFacingConvertsAgain() throws IOException {
+        File file = writeGroundPartShelf().toFile();
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+        ModelImport.Scan listed = ModelImport.scan(file, on);
+
+        ImportSettings doubled = on.withScale(2f);
+        ModelImport.Scan scaled = ModelImport.rescan(listed, doubled);
+        assertNotSame(listed.converted(), scaled.converted());
+        assertSameAs(asTheCacheMakesIt(file, doubled), scaled.result());
+        float[] before = listed.result().meshes().getFirst().submesh(0).positions();
+        float[] after = scaled.result().meshes().getFirst().submesh(0).positions();
+        for (int i = 0; i < before.length; i++) {
+            assertEquals(before[i] * 2f, after[i], 1e-5f, "position " + i);
+        }
+
+        ImportSettings turned = on.withRotateY180(!on.rotateY180());
+        ModelImport.Scan facing = ModelImport.rescan(listed, turned);
+        assertNotSame(listed.converted(), facing.converted());
+        assertSameAs(asTheCacheMakesIt(file, turned), facing.result());
+    }
+
+    /** What a source's cache is written from: {@code SourceCache.parse} converts as the dialog does. */
     private static ImportResult asTheCacheMakesIt(File file, ImportSettings settings) {
-        return ImportPhysics.withPhysics(new GltfImporter().importModel(file, settings), settings);
+        return ModelImport.scan(file, settings).result();
     }
 
     private static List<String> meshNames(ImportResult result) {
@@ -906,17 +932,21 @@ class GltfImporterTest {
 
     /** The same meshes, where the same vertices are, the same materials, and the same said about them. */
     private static void assertSameAs(ImportResult expected, ImportResult actual) {
-        assertEquals(meshNames(expected), meshNames(actual));
+        assertSameAs(expected, actual, "");
+    }
+
+    private static void assertSameAs(ImportResult expected, ImportResult actual, String what) {
+        assertEquals(meshNames(expected), meshNames(actual), what);
         for (int i = 0; i < expected.meshes().size(); i++) {
             Mesh want = expected.meshes().get(i);
             Mesh got = actual.meshes().get(i);
-            assertEquals(want.submeshCount(), got.submeshCount());
+            assertEquals(want.submeshCount(), got.submeshCount(), what);
             for (int s = 0; s < want.submeshCount(); s++) {
-                assertArrayEquals(want.submesh(s).positions(), got.submesh(s).positions());
-                assertArrayEquals(want.submesh(s).indices(), got.submesh(s).indices());
+                assertArrayEquals(want.submesh(s).positions(), got.submesh(s).positions(), what);
+                assertArrayEquals(want.submesh(s).indices(), got.submesh(s).indices(), what);
             }
         }
-        assertEquals(expected.meshMaterials(), actual.meshMaterials());
+        assertEquals(expected.meshMaterials(), actual.meshMaterials(), what);
         assertEquals(
                 expected.issues().stream().map(ImportIssue::message).toList(),
                 actual.issues().stream().map(ImportIssue::message).toList());
