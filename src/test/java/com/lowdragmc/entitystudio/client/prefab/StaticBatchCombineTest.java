@@ -81,16 +81,25 @@ class StaticBatchCombineTest {
         assertArrayEquals(new int[] {1, 3}, blocks.get(1).parts());
     }
 
-    @Test
-    void aCellPastTheVertexLimitIsCutInThePartsOrder() {
-        int vertices = 30_000;
-        float[] positions = new float[vertices * 3];
+    private static SubMesh sized(int vertices) {
         int[] indices = new int[(vertices / 3) * 3];
         for (int i = 0; i < indices.length; i++) {
             indices[i] = i;
         }
-        SubMesh big =
-                new SubMesh(0, positions, new float[vertices * 3], new float[vertices * 2], null, null, null, indices);
+        return new SubMesh(
+                0,
+                new float[vertices * 3],
+                new float[vertices * 3],
+                new float[vertices * 2],
+                null,
+                null,
+                null,
+                indices);
+    }
+
+    @Test
+    void aCellPastTheVertexLimitIsCutInSeveral() {
+        SubMesh big = sized(30_000);
         List<StaticBatchCombine.Block> blocks = StaticBatchCombine.combine(
                 List.of(at(big, 0, 0, 0, 0), at(big, 0, 0, 0, 0), at(big, 0, 0, 0, 0), at(big, 0, 0, 0, 0)));
         assertEquals(2, blocks.size());
@@ -99,6 +108,30 @@ class StaticBatchCombineTest {
         for (StaticBatchCombine.Block block : blocks) {
             assertTrue(block.mesh().submesh(0).vertexCount() <= StaticBatchCombine.MAX_VERTICES);
         }
+    }
+
+    @Test
+    void aBlockHoldsTheVertexLimitAndNotOneMore() {
+        int half = StaticBatchCombine.MAX_VERTICES / 2;
+        List<StaticBatchCombine.Block> full =
+                StaticBatchCombine.combine(List.of(at(sized(half), 0, 0, 0, 0), at(sized(half), 0, 0, 0, 0)));
+        assertEquals(1, full.size());
+        assertEquals(
+                StaticBatchCombine.MAX_VERTICES, full.get(0).mesh().submesh(0).vertexCount());
+        assertTrue(
+                StaticBatchCombine.combine(List.of(at(sized(half), 0, 0, 0, 0), at(sized(half + 1), 0, 0, 0, 0)))
+                        .isEmpty(),
+                "one past the limit: two parts each alone");
+    }
+
+    @Test
+    void aSmallPartIsNotLeftAloneByABigOneAfterIt() {
+        List<StaticBatchCombine.Block> blocks = StaticBatchCombine.combine(List.of(
+                at(triangle(), 0, 0, 0, 0),
+                at(sized(StaticBatchCombine.MAX_VERTICES - 1), 0, 0, 0, 0),
+                at(triangle(), 1, 0, 0, 0)));
+        assertEquals(1, blocks.size());
+        assertArrayEquals(new int[] {0, 2}, blocks.get(0).parts());
     }
 
     @Test

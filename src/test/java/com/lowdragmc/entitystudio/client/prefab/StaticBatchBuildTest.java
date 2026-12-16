@@ -48,7 +48,7 @@ class StaticBatchBuildTest {
      * A root, an object a block up and five along z, and under it two parts' objects, one turned a quarter about y: one
      * cell holds both.
      */
-    private static StaticBatchBuild.Recipe recipe(Mesh mesh, Material material, float secondX, float hostScale) {
+    private static StaticBatchBuild.Recipe recipe(Mesh mesh, Material material, float secondX, boolean perVertex) {
         float[] trs = new float[4 * 10];
         put(trs, 1, new Vector3f(0, 1, 5), new Quaternionf(), new Vector3f(1));
         put(trs, 2, new Vector3f(0, 0, 0), new Quaternionf(), new Vector3f(1));
@@ -61,7 +61,7 @@ class StaticBatchBuildTest {
                 new int[] {2, 3},
                 new int[] {0, 0},
                 new StaticBatchKey[] {key, key},
-                hostScale);
+                new boolean[] {perVertex, perVertex});
     }
 
     private static void put(float[] trs, int object, Vector3f p, Quaternionf r, Vector3f s) {
@@ -73,14 +73,14 @@ class StaticBatchBuildTest {
     @Test
     void recipesAreEqualByValueWithMeshesAndMaterialsByIdentity() {
         Mesh mesh = triangleMesh();
-        StaticBatchBuild.Recipe one = recipe(mesh, RED, 2f, 1f);
-        StaticBatchBuild.Recipe same = recipe(mesh, RED, 2f, 1f);
+        StaticBatchBuild.Recipe one = recipe(mesh, RED, 2f, false);
+        StaticBatchBuild.Recipe same = recipe(mesh, RED, 2f, false);
         assertEquals(one, same);
         assertEquals(one.hashCode(), same.hashCode());
-        assertNotEquals(one, recipe(triangleMesh(), RED, 2f, 1f), "an equal mesh that is another object");
-        assertNotEquals(one, recipe(mesh, RED_AGAIN, 2f, 1f), "an equal material that is another object");
-        assertNotEquals(one, recipe(mesh, RED, Math.nextUp(2f), 1f), "a part standing a hair elsewhere");
-        assertNotEquals(one, recipe(mesh, RED, 2f, 2f), "drawn at another scale");
+        assertNotEquals(one, recipe(triangleMesh(), RED, 2f, false), "an equal mesh that is another object");
+        assertNotEquals(one, recipe(mesh, RED_AGAIN, 2f, false), "an equal material that is another object");
+        assertNotEquals(one, recipe(mesh, RED, Math.nextUp(2f), false), "a part standing a hair elsewhere");
+        assertNotEquals(one, recipe(mesh, RED, 2f, true), "its parts lit otherwise where it is drawn");
     }
 
     @Test
@@ -107,24 +107,32 @@ class StaticBatchBuildTest {
         assertEquals(a.hashCode(), b.hashCode());
         assertNotEquals(a, a.withSampling(LightSampling.PER_VERTEX));
         assertNotEquals(a, key(RED_AGAIN, LightSampling.POINT));
-        BoundsSettings far = new BoundsSettings();
-        far.maxDrawDistance = 32f;
-        assertNotEquals(
-                key(RED, LightSampling.POINT),
-                StaticBatchKey.of(
-                        RED,
-                        List.of(),
-                        true,
-                        LightSampling.POINT,
-                        null,
-                        ThirdPersonRender.DRAW,
-                        FirstPersonRender.HIDE,
-                        far));
+        BoundsSettings always = new BoundsSettings();
+        always.neverCulled = true;
+        assertNotEquals(key(RED, LightSampling.POINT), keyBounded(always));
+        BoundsSettings unreachedFar = new BoundsSettings();
+        unreachedFar.neverDistanceCull = true;
+        unreachedFar.maxDrawDistance = 32f;
+        BoundsSettings unreached = new BoundsSettings();
+        unreached.neverDistanceCull = true;
+        assertEquals(keyBounded(unreached), keyBounded(unreachedFar), "a far limit never reached splits nothing");
+    }
+
+    private static StaticBatchKey keyBounded(BoundsSettings bounds) {
+        return StaticBatchKey.of(
+                RED,
+                List.of(),
+                true,
+                LightSampling.POINT,
+                null,
+                ThirdPersonRender.DRAW,
+                FirstPersonRender.HIDE,
+                bounds);
     }
 
     @Test
     void eachPartIsCarriedIntoTheRootSpaceThroughEveryObjectAboveIt() {
-        StaticBatchBuild.Result made = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, 1f));
+        StaticBatchBuild.Result made = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, false));
         assertEquals(1, made.blocks().size());
         float[] p = made.blocks().get(0).mesh().submesh(0).positions();
         // the first part where its parent is: its +x vertex at (1, 1, 5)
@@ -138,23 +146,73 @@ class StaticBatchBuildTest {
     }
 
     @Test
-    void autoLightingIsWorkedOutForEachPartAtItsOwnSizeWhereItIsDrawn() {
-        StaticBatchBuild.Result small = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, 1f));
-        assertEquals(LightSampling.POINT, small.keys()[0].sampling());
-        // a one-block part drawn eight times its size is lit where each vertex is, as drawn alone
-        StaticBatchBuild.Result large = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, LightSampling.AUTO_SIZE));
-        assertEquals(LightSampling.PER_VERTEX, large.keys()[0].sampling());
+    void autoLightingIsMergedAsTheRecipeDecidedIt() {
+        StaticBatchBuild.Result point = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, false));
+        assertEquals(LightSampling.POINT, point.keys()[0].sampling());
+        StaticBatchBuild.Result perVertex = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, true));
+        assertEquals(LightSampling.PER_VERTEX, perVertex.keys()[0].sampling());
+    }
+
+    /**
+     * A part is decided as {@code MeshDrawing.lightFor} decides it drawn alone, under any host: scaled unevenly, turned,
+     * and with the part turned under a parent scaled unevenly (sheared).
+     */
+    @Test
+    void autoLightingIsDecidedForEachPartAsItIsDrawnAlone() {
+        // a root, a parent scaled unevenly, and under it a part turned within it
+        int[] parents = {-1, 0, 1};
+        float[] trs = new float[3 * 10];
+        put(trs, 1, new Vector3f(2, 0, 0), new Quaternionf().rotateX(0.3f), new Vector3f(1.5f, 0.5f, 1f));
+        put(trs, 2, new Vector3f(0, 1, 0), new Quaternionf().rotateZ(0.7f), new Vector3f(1f, 2f, 1f));
+        float[] linear = StaticBatchBuild.linearToRoot(parents, trs);
+        Matrix4f toRoot = new Matrix4f()
+                .translationRotateScale(2, 0, 0, 0, 0, 0, 1, 1, 1, 1)
+                .rotateX(0.3f)
+                .scale(1.5f, 0.5f, 1f)
+                .translate(0, 1, 0)
+                .rotateZ(0.7f)
+                .scale(1f, 2f, 1f);
+        Vector3f size = new Vector3f(3f, 1f, 0.5f);
+        float[] columns = new float[9];
+        for (int j = 0; j < 3; j++) {
+            for (int k = 0; k < 3; k++) {
+                columns[j * 3 + k] = linear[2 * 9 + j * 3 + k] * size.get(j);
+            }
+        }
+        float[] gram = new float[6];
+        Vector3f scale = new Vector3f();
+        int perVertex = 0, point = 0;
+        for (float s = 0.5f; s <= 6f; s += 0.05f) {
+            Matrix4f host =
+                    new Matrix4f().rotateY(1.1f).scale(s, s * 0.35f, s * 1.2f).rotateZ(-0.4f);
+            StaticBatchBuild.gram(host, gram);
+            new Matrix4f(host).mul(toRoot).getScale(scale);
+            float alone = Math.max(size.x * scale.x, Math.max(size.y * scale.y, size.z * scale.z));
+            if (Math.abs(alone - LightSampling.AUTO_SIZE) < 1e-3f) {
+                continue;
+            }
+            boolean expected = LightSampling.AUTO.perVertex(alone);
+            assertEquals(expected, StaticBatchBuild.perVertexUnder(columns, 0, gram), "host scale " + s);
+            if (expected) {
+                perVertex++;
+            } else {
+                point++;
+            }
+        }
+        assertTrue(perVertex > 0 && point > 0, "the scales tried cross the Auto size");
     }
 
     @Test
-    void aTreeScaledAcrossTheAutoSizeIsMergedAgain() {
-        StaticBatchBuild.Result small = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, 1f));
-        assertTrue(small.lightsAlikeAt(1f));
-        assertTrue(small.lightsAlikeAt(LightSampling.AUTO_SIZE * 0.9f));
-        assertFalse(small.lightsAlikeAt(LightSampling.AUTO_SIZE));
-        StaticBatchBuild.Result large = StaticBatchBuild.make(recipe(triangleMesh(), RED, 2f, LightSampling.AUTO_SIZE));
-        assertTrue(large.lightsAlikeAt(LightSampling.AUTO_SIZE));
-        assertTrue(large.lightsAlikeAt(LightSampling.AUTO_SIZE * 4f));
-        assertFalse(large.lightsAlikeAt(1f));
+    void theHostIsMeasuredTheSameHoweverItTurns() {
+        float[] still = new float[6], turned = new float[6];
+        StaticBatchBuild.gram(new Matrix4f().scale(1f, 4f, 0.5f), still);
+        StaticBatchBuild.gram(new Matrix4f().rotateXYZ(0.4f, 1.2f, -2f).scale(1f, 4f, 0.5f), turned);
+        for (int i = 0; i < still.length; i++) {
+            assertEquals(still[i], turned[i], 1e-5f);
+        }
+        // the root scaled (1, 4, 1) and a part three long along x: four at most, so lit at one place alone
+        float[] columns = {3, 0, 0, 0, 1, 0, 0, 0, 1};
+        StaticBatchBuild.gram(new Matrix4f().scale(1f, 4f, 1f), still);
+        assertFalse(StaticBatchBuild.perVertexUnder(columns, 0, still));
     }
 }

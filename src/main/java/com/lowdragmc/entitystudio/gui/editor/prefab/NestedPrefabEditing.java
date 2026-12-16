@@ -191,9 +191,9 @@ public final class NestedPrefabEditing {
         if (found.isEmpty()) {
             return;
         }
-        push("es.hierarchy.history.static_batching", EditAction.of(() -> markStatic(found, on), () -> {
-            markStatic(found, !on);
-        }));
+        push(
+                "es.hierarchy.history.static_batching",
+                EditAction.of(() -> markStatic(found, on), () -> markStatic(found, !on)));
     }
 
     /** Whether any of the objects, or anything under them, has a plain mesh renderer marked {@code on}. */

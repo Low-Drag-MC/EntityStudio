@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.Util;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4fc;
 
@@ -25,14 +26,15 @@ import org.joml.Matrix4fc;
  * or a body drawn into a screen ({@link #appliesTo}). Off with {@link ESClientConfig#staticBatching}, which draws every
  * part on its own again at once.
  *
- * <p>A tree not drawn for {@link #UNUSED_FRAMES} frames, or destroyed, is let go of, and a merge no tree has used for
- * {@link #KEEP_FRAMES} frames is deleted: a tree reloaded, or one more copy placed, finds it still there. Leaving the
- * world lets go of all of it ({@link #clear}). Render thread.
+ * <p>A tree destroyed, or not drawn for {@link #UNUSED_MILLIS}, is let go of: one only turned away from keeps its
+ * batch, which costs nothing undrawn. A merge no tree has used for {@link #KEEP_MILLIS} is deleted: a tree reloaded,
+ * or one more copy placed, finds it still there. Leaving the world lets go of all of it ({@link #clear}). Render
+ * thread.
  */
 public final class StaticBatches {
 
-    static final int UNUSED_FRAMES = 600;
-    static final int KEEP_FRAMES = 600;
+    static final long UNUSED_MILLIS = 60_000;
+    static final long KEEP_MILLIS = 30_000;
     private static final int SWEEP_FRAMES = 60;
 
     private static final Map<PrefabInstance, StaticBatchSet> SETS = new IdentityHashMap<>();
@@ -83,8 +85,9 @@ public final class StaticBatches {
 
     /** Where the culling found a tree this frame ({@code RenderBounds}): what its blocks are culled by. */
     static void placed(PrefabInstance tree, Matrix4fc toWorld, double ox, double oy, double oz) {
+        // in any state: a batch put live later this frame culls its blocks by it from the first
         StaticBatchSet set = SETS.get(tree);
-        if (set != null && set.state == StaticBatchSet.State.LIVE) {
+        if (set != null) {
             set.placed(toWorld, ox, oy, oz, ESFrameDriver.drawnFrame());
         }
     }
@@ -134,22 +137,27 @@ public final class StaticBatches {
         int now = ESFrameDriver.drawnFrame();
         if (!ESClientConfig.staticBatching() && !SETS.isEmpty()) {
             for (StaticBatchSet set : SETS.values()) {
-                set.release(now);
+                set.release();
             }
             SETS.clear();
         }
         if (now - sweptInFrame >= SWEEP_FRAMES) {
+            int since = sweptInFrame;
             sweptInFrame = now;
+            long millis = Util.getMillis();
             SETS.entrySet().removeIf(entry -> {
                 StaticBatchSet set = entry.getValue();
-                if (entry.getKey().isDestroyed() || now - set.usedInFrame > UNUSED_FRAMES) {
-                    set.release(now);
+                if (set.usedInFrame - since > 0) {
+                    set.seenAt = millis;
+                }
+                if (entry.getKey().isDestroyed() || millis - set.seenAt > UNUSED_MILLIS) {
+                    set.release();
                     return true;
                 }
                 return false;
             });
             BUILDS.values().removeIf(build -> {
-                if (build.users <= 0 && now - build.unusedSince > KEEP_FRAMES) {
+                if (build.users <= 0 && millis - build.unusedSince > KEEP_MILLIS) {
                     build.dispose();
                     return true;
                 }
@@ -160,9 +168,8 @@ public final class StaticBatches {
 
     /** Lets go of every batch and merge: leaving the world, or a re-import ({@code ESRenderCaches}). */
     public static void clear() {
-        int now = ESFrameDriver.drawnFrame();
         for (StaticBatchSet set : SETS.values()) {
-            set.release(now);
+            set.release();
         }
         SETS.clear();
         for (StaticBatchBuild build : BUILDS.values()) {
@@ -190,12 +197,7 @@ public final class StaticBatches {
         return bytes;
     }
 
-    /** Blocks drawn so far this frame, every pass counted. */
-    public static int drawnThisFrame() {
-        return countedFrame == ESFrameDriver.drawnFrame() ? drawnThisFrame : 0;
-    }
-
-    /** Blocks drawn the frame before this one. */
+    /** Blocks drawn the frame before this one, every pass counted. */
     public static int drawnLastFrame() {
         int frame = ESFrameDriver.drawnFrame();
         return countedFrame == frame ? drawnLastFrame : countedFrame == frame - 1 ? drawnThisFrame : 0;

@@ -11,7 +11,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything a static part is drawn with besides its geometry (doc 86): parts of one key draw alike and may be merged.
- * Materials by identity, as what a renderer resolved them to; the rest by value.
+ * Materials by identity, as what a renderer resolved them to; the rest by value. No draw distances: a part culled by
+ * one is never merged.
  *
  * @param customData its custom primitive data as drawn, or null for none
  */
@@ -24,9 +25,7 @@ record StaticBatchKey(
         ThirdPersonRender thirdPerson,
         FirstPersonRender firstPerson,
         boolean neverCulled,
-        boolean neverDistanceCull,
-        float maxDrawDistance,
-        float minDrawDistance) {
+        boolean neverDistanceCull) {
 
     StaticBatchKey {
         overlays = List.copyOf(overlays);
@@ -51,9 +50,7 @@ record StaticBatchKey(
                 thirdPerson,
                 firstPerson,
                 bounds.neverCulled,
-                bounds.neverDistanceCull,
-                bounds.maxDrawDistance,
-                bounds.minDrawDistance);
+                bounds.neverDistanceCull);
     }
 
     StaticBatchKey withSampling(LightSampling sampling) {
@@ -66,15 +63,12 @@ record StaticBatchKey(
                 thirdPerson,
                 firstPerson,
                 neverCulled,
-                neverDistanceCull,
-                maxDrawDistance,
-                minDrawDistance);
+                neverDistanceCull);
     }
 
     /** The culling a block of this key is drawn by, as its parts were. */
     BoundsSettings bounds() {
-        BoundsSettings settings = new BoundsSettings(maxDrawDistance);
-        settings.minDrawDistance = minDrawDistance;
+        BoundsSettings settings = new BoundsSettings();
         settings.neverCulled = neverCulled;
         settings.neverDistanceCull = neverDistanceCull;
         return settings;
@@ -100,9 +94,7 @@ record StaticBatchKey(
                 && thirdPerson == that.thirdPerson
                 && firstPerson == that.firstPerson
                 && neverCulled == that.neverCulled
-                && neverDistanceCull == that.neverDistanceCull
-                && Float.compare(maxDrawDistance, that.maxDrawDistance) == 0
-                && Float.compare(minDrawDistance, that.minDrawDistance) == 0;
+                && neverDistanceCull == that.neverDistanceCull;
     }
 
     @Override
@@ -116,8 +108,6 @@ record StaticBatchKey(
         hash = hash * 31 + Arrays.hashCode(customData);
         hash = hash * 31 + thirdPerson.hashCode();
         hash = hash * 31 + firstPerson.hashCode();
-        hash = hash * 31 + (neverCulled ? 1 : 0) + (neverDistanceCull ? 2 : 0);
-        hash = hash * 31 + Float.hashCode(maxDrawDistance);
-        return hash * 31 + Float.hashCode(minDrawDistance);
+        return hash * 31 + (neverCulled ? 1 : 0) + (neverDistanceCull ? 2 : 0);
     }
 }

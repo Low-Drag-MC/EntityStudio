@@ -917,13 +917,12 @@ public class HierarchyView extends View {
         if (!anyOff && !anyOn) {
             return;
         }
-        List<ESObject> chosen = targets;
         menu.crossLine();
         if (anyOff) {
-            menu.leaf("es.hierarchy.static_batching_on", () -> session.prefabs.setStaticBatching(chosen, true));
+            menu.leaf("es.hierarchy.static_batching_on", () -> session.prefabs.setStaticBatching(targets, true));
         }
         if (anyOn) {
-            menu.leaf("es.hierarchy.static_batching_off", () -> session.prefabs.setStaticBatching(chosen, false));
+            menu.leaf("es.hierarchy.static_batching_off", () -> session.prefabs.setStaticBatching(targets, false));
         }
     }
 

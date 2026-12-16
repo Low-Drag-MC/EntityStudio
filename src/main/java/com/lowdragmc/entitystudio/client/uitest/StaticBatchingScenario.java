@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.entitystudio.runtime.prefab.LightSampling;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -31,8 +32,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import net.minecraft.Util;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LightBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -44,16 +52,19 @@ import org.joml.Vector3f;
 
 /**
  * <b>Static batching draws what drawing every part on its own draws, from the very frame anything changes</b> (doc 86):
- * a prop of fifteen mesh renderers marked static, in four blocks (two walls big enough to take light at each vertex, a
- * grid of red and blue cubes with a two-section mesh and a cube hung from an object among them, two cubes that cast no
- * shadow) and one cube not marked, held up in the sky before the camera.
+ * a prop of seventeen mesh renderers marked static, in four blocks (two walls big enough to take light at each vertex, a
+ * grid of red and blue cubes with a two-section mesh, a cube hung from an object and two pyramids squashed, sheared and
+ * mirrored among them, two cubes that cast no shadow) and one cube not marked, held up in the sky before the camera.
  *
  * <p>Each change is made and the very next frame read back, the batch on; then the same state drawn with the batch
  * off: the two pictures are the same to within a few pixels along edges. A part hidden, a section hidden, a renderer
  * switched off and the root moved stay merged; a part moved within the prop, its material swapped, custom data set,
  * its flag taken off, or hidden and shown again and again is drawn by its renderer from then on. That the renderers of
  * the parts merged are not drawn at all is read off their meshes' buffers: deleted, and not made again while merged.
- * Two copies share one merge; every merge is deleted once no copy is left.
+ * Two copies share one merge; every merge is deleted once no copy is left. Turned away for hundreds of frames, the prop
+ * keeps its batch; a cube of it moved into another tree meanwhile is drawn there from the first frame. At night, a
+ * light by one wall makes its light differ across it, so the pictures tell a wall lit at each vertex from one lit at
+ * one place.
  */
 @LDLRegisterClient(
         name = "es_static_batching",
@@ -70,10 +81,18 @@ public class StaticBatchingScenario implements UIScenario {
     private static final String BLOCK_MESHES = "es.static_batching.block_meshes";
     private static final String MERGED_AT_SCALE = "es.static_batching.merged_at_scale";
     private static final String REFS = "es.static_batching.refs";
+    private static final String AWAY_BLOCKS = "es.static_batching.away_blocks";
+    private static final String AWAY_SINCE = "es.static_batching.away_since";
+    private static final String OTHER = "es.static_batching.other";
+    private static final String MOVED = "es.static_batching.moved";
+    private static final String LIGHT_AT = "es.static_batching.light_at";
+    private static final String LIGHT_WAS = "es.static_batching.light_was";
+    private static final String DAYLIGHT_WAS = "es.static_batching.daylight_was";
 
     private static final String CUBE_MESH = "StaticBatchingCube";
     private static final String TWO_MESH = "StaticBatchingTwo";
     private static final String LOOSE_MESH = "StaticBatchingLoose";
+    private static final String PYRAMID_MESH = "StaticBatchingPyramid";
     private static final String GREY = "StaticBatchingGrey";
     private static final String RED = "StaticBatchingRed";
     private static final String BLUE = "StaticBatchingBlue";
@@ -83,8 +102,8 @@ public class StaticBatchingScenario implements UIScenario {
     private static final String SWING = "Swing";
     private static final String LOOSE = "Loose";
 
-    private static final int STATIC_RENDERERS = 15;
-    static final int PARTS = 16;
+    private static final int STATIC_RENDERERS = 17;
+    static final int PARTS = 18;
     static final int BLOCKS = 4;
     /** Per channel, on a picture drawn twice the same way. */
     private static final int TOLERANCE = 4;
@@ -104,6 +123,9 @@ public class StaticBatchingScenario implements UIScenario {
 
     private static long bytesAfterClear;
     private static boolean markedAfterClear;
+
+    /** The cube moved into another tree, read at the end of the frame after: still marked, drawn. */
+    private static boolean movedMarked, movedDrawn;
 
     private static final Consumer<RenderFrameEvent.Pre> FRAME_START = event -> {
         running = armed;
@@ -147,6 +169,7 @@ public class StaticBatchingScenario implements UIScenario {
             STATS.clear();
             LocalPrefabs.destroy(ctx.get(PLACED));
             LocalPrefabs.destroy(ctx.get(SECOND));
+            LocalPrefabs.destroy(ctx.get(OTHER));
             Boolean batching = ctx.get(BATCHING_WAS);
             ESClientConfig.setStaticBatching(batching == null || batching);
             CloudStatus clouds = ctx.get(CLOUDS_WAS);
@@ -155,6 +178,17 @@ public class StaticBatchingScenario implements UIScenario {
             }
         });
         s.teardown("the prop's assets out of the library", StaticBatchingScenario::removeAssets);
+        s.teardownServer("the light's place and the day's cycle as they were", sc -> {
+            BlockPos at = sc.get(LIGHT_AT);
+            BlockState was = sc.get(LIGHT_WAS);
+            if (at != null && was != null) {
+                sc.level().setBlockAndUpdate(at, was);
+            }
+            Boolean daylight = sc.get(DAYLIGHT_WAS);
+            if (daylight != null) {
+                sc.level().getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(daylight, sc.server());
+            }
+        });
         EsUiTest.clearSubjects(s);
 
         upIntoTheSky(s);
@@ -240,6 +274,65 @@ public class StaticBatchingScenario implements UIScenario {
             ctx.log("buffers made since: cube " + cube + ", two " + two + ", loose " + loose);
             return !cube && !two && loose;
         });
+        // turned away for hundreds of frames: the batch kept, and drawn again as it was
+        s.step("the prop moved behind the camera", ctx -> {
+            PrefabInstance tree = tree(ctx, PLACED);
+            ctx.put(AWAY_BLOCKS, StaticBatches.blockMeshes(tree));
+            ctx.put(AWAY_SINCE, Util.getMillis());
+            ctx.put(FRAME, ESFrameDriver.drawnFrame());
+            tree.root().transform().localPosition(0f, 0f, -200f);
+        });
+        s.timeoutMs(60_000)
+                .waitUntil(
+                        "not drawn for 700 frames and three seconds",
+                        ctx -> ESFrameDriver.drawnFrame() - ctx.<Integer>get(FRAME) >= 700
+                                && Util.getMillis() - ctx.<Long>get(AWAY_SINCE) >= 3000);
+        s.check("none of it drawn, its batch kept", ctx -> {
+            StaticBatches.Stats stats = StaticBatches.stats(tree(ctx, PLACED));
+            ctx.log("stats " + stats + ", blocks drawn last frame " + StaticBatches.drawnLastFrame());
+            return StaticBatches.drawnLastFrame() == 0 && merged(stats, 0);
+        });
+        change(
+                s,
+                "the prop back before the camera",
+                ctx -> tree(ctx, PLACED).root().transform().localPosition(0f, 0f, 0f),
+                stats -> merged(stats, 0));
+        s.check("drawn by the blocks it had, not merged again", ctx -> StaticBatches.blockMeshes(tree(ctx, PLACED))
+                .equals(ctx.get(AWAY_BLOCKS)));
+
+        // a renderer it merged taken into another tree while it is not drawn: what it marked on the renderer is not
+        // read there, where it is drawn by itself from the first frame
+        String moved = "the prop behind the camera again, a cube of it put into another tree before the camera";
+        s.step(moved, ctx -> {
+            PrefabInstance tree = tree(ctx, PLACED);
+            tree.root().transform().localPosition(0f, 0f, -200f);
+            ESObject cube = object(ctx, "Cube_1_2");
+            MeshRendererComponent renderer = cube.getComponent(MeshRendererComponent.class);
+            ESObject other = new ESObject("StaticBatchingOther");
+            other.addChild(cube);
+            ctx.put(MOVED, cube);
+            MeshRenderCache.release(renderer.mesh());
+            afterNextFrame(() -> {
+                movedMarked = renderer.staticBatchedSections() != 0 || renderer.isStaticBatchedWhole();
+                movedDrawn = MeshRenderCache.peek(renderer.mesh()) != null;
+            });
+            ctx.put(
+                    OTHER,
+                    LocalPrefabs.spawn(ctx.mc().level, other, tree.placedPosition(), tree.placedRotation(), null));
+        });
+        s.timeoutMs(5_000).waitUntil(moved + ": the next frame drawn", ctx -> caught);
+        s.check("the very next frame: drawn by its renderer, marked by no batch", ctx -> {
+            ctx.log("marked " + movedMarked + ", drawn " + movedDrawn);
+            return !movedMarked && movedDrawn;
+        });
+        s.step("the cube back in the prop, the other tree gone, the prop before the camera", ctx -> {
+            PrefabInstance tree = tree(ctx, PLACED);
+            tree.root().addChild(ctx.get(MOVED));
+            LocalPrefabs.destroy(ctx.get(OTHER));
+            tree.root().transform().localPosition(0f, 0f, 0f);
+        });
+        waitLive(s, "read again, the cube merged with the rest", PLACED, PARTS, 1);
+
         shoot(s, "merged", ctx -> {});
         sameAsOff(
                 s,
@@ -282,6 +375,16 @@ public class StaticBatchingScenario implements UIScenario {
                 },
                 stats -> merged(stats, 0));
         sameAsOff(s, "the root moved and turned", null);
+        // longest axis as the 1.05 below: every part still lit as it was merged
+        change(
+                s,
+                "the root squashed",
+                ctx -> tree(ctx, PLACED).root().transform().localScale(1.05f, 0.9f, 1f),
+                stats -> merged(stats, 0));
+        sameAsOff(
+                s,
+                "the root squashed",
+                ctx -> tree(ctx, PLACED).root().transform().localScale(1f, 1f, 1f));
 
         // what is drawn by its renderer from then on
         change(
@@ -322,6 +425,40 @@ public class StaticBatchingScenario implements UIScenario {
         sameAsOff(s, "a cube put on a joint", ctx -> object(ctx, "Cube_2_1")
                 .transform()
                 .bindToJoint(null, -1));
+        // at night with a light by the left wall's lower corner, the walls lit at each vertex look otherwise than lit
+        // at one place: the pictures below tell which way a merge lit them
+        s.step("night falls, a light by the left wall: where", ctx -> ctx.put(LIGHT_AT, besideTheLeftWall(ctx)));
+        s.server("night falls, the day's cycle stopped, the light set", sc -> {
+            BlockPos at = sc.get(LIGHT_AT);
+            sc.put(LIGHT_WAS, sc.level().getBlockState(at));
+            sc.put(DAYLIGHT_WAS, sc.level().getGameRules().getBoolean(GameRules.RULE_DAYLIGHT));
+            sc.level().getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, sc.server());
+            PackScenes.command(sc, "time set 18000");
+            sc.level().setBlockAndUpdate(at, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15));
+        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the night and the light on the client",
+                        ctx -> ctx.mc().level.getDayTime() % 24000 > 13000
+                                && ctx.mc().level.getBrightness(LightLayer.BLOCK, ctx.get(LIGHT_AT)) == 15);
+        frames(s, "lit a while", 20);
+        String eachVertex = "night: the walls lit at each vertex, the batch off";
+        String onePlace = "night: the walls lit at one place";
+        shoot(s, eachVertex, ctx -> ESClientConfig.setStaticBatching(false));
+        shoot(s, onePlace, ctx -> walls(ctx, LightSampling.POINT));
+        s.check("the walls lit at one place look otherwise", ctx -> {
+            int differ = differing(eachVertex, onePlace);
+            ctx.log(differ + " pixel(s) differ");
+            return differ > 2_000;
+        });
+        s.step("the walls lit as their size says again, the batch on", ctx -> {
+            walls(ctx, LightSampling.AUTO);
+            ESClientConfig.setStaticBatching(true);
+        });
+        waitLive(s, "merged at night", PLACED, PARTS, 1);
+        shoot(s, "merged at night", ctx -> {});
+        sameAsOff(s, "merged at night", null);
+
         s.step(
                 "the blocks as merged at the prop's scale",
                 ctx -> ctx.put(MERGED_AT_SCALE, StaticBatches.blockMeshes(tree(ctx, PLACED))));
@@ -344,6 +481,18 @@ public class StaticBatchingScenario implements UIScenario {
         });
         shoot(s, scaled, ctx -> {});
         sameAsOff(s, scaled, ctx -> tree(ctx, PLACED).root().transform().localScale(1f, 1f, 1f));
+        s.server("noon again, the light taken away", sc -> {
+            sc.level().setBlockAndUpdate(sc.get(LIGHT_AT), sc.get(LIGHT_WAS));
+            sc.state().remove(LIGHT_WAS);
+            sc.level().getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(sc.<Boolean>get(DAYLIGHT_WAS), sc.server());
+            PackScenes.command(sc, "time set 6000");
+        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "noon and no light on the client",
+                        ctx -> ctx.mc().level.getDayTime() % 24000 < 12000
+                                && ctx.mc().level.getBrightness(LightLayer.BLOCK, ctx.get(LIGHT_AT)) < 15);
+        frames(s, "lit by day a while", 20);
         change(
                 s,
                 "a cube's flag taken off",
@@ -503,6 +652,20 @@ public class StaticBatchingScenario implements UIScenario {
         return EsUiTest.pixelsDiffering(one, two, TOLERANCE);
     }
 
+    private static void walls(TestContext ctx, LightSampling sampling) {
+        renderer(ctx, PLACED, "WallL").setLightSampling(sampling);
+        renderer(ctx, PLACED, "WallR").setLightSampling(sampling);
+    }
+
+    /** In the level, just before the left wall's lower outer corner. */
+    private static BlockPos besideTheLeftWall(TestContext ctx) {
+        PrefabInstance tree = tree(ctx, PLACED);
+        Vector3f at = tree.root().transform().localToWorld().transformPosition(new Vector3f(0.5f, 0.5f, 14f));
+        tree.placedRotation().transform(at);
+        Vec3 placed = tree.placedPosition();
+        return BlockPos.containing(placed.x + at.x, placed.y + at.y, placed.z + at.z);
+    }
+
     private static boolean noneMarked(PrefabInstance tree) {
         for (MeshRendererComponent renderer : renderers(tree)) {
             if (renderer.staticBatchedSections() != 0 || renderer.isStaticBatchedWhole()) {
@@ -534,7 +697,8 @@ public class StaticBatchingScenario implements UIScenario {
             CharacterExample.writeAsset(MeshResource.INSTANCE, LOOSE_MESH, EsFixtures.propCube()),
             CharacterExample.writeAsset(MaterialResource.INSTANCE, GREY, tinted(GREY, 0.6f, 0.6f, 0.6f)),
             CharacterExample.writeAsset(MaterialResource.INSTANCE, RED, tinted(RED, 1f, 0f, 0f)),
-            CharacterExample.writeAsset(MaterialResource.INSTANCE, BLUE, tinted(BLUE, 0f, 0f, 1f))
+            CharacterExample.writeAsset(MaterialResource.INSTANCE, BLUE, tinted(BLUE, 0f, 0f, 1f)),
+            CharacterExample.writeAsset(MeshResource.INSTANCE, PYRAMID_MESH, EsFixtures.propPyramid())
         });
     }
 
@@ -545,6 +709,7 @@ public class StaticBatchingScenario implements UIScenario {
         EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, GREY);
         EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, RED);
         EsFixtures.removeAsset(ctx, MaterialResource.INSTANCE, BLUE);
+        EsFixtures.removeAsset(ctx, MeshResource.INSTANCE, PYRAMID_MESH);
     }
 
     static void waitResolved(ScenarioBuilder s, String key) {
@@ -595,6 +760,17 @@ public class StaticBatchingScenario implements UIScenario {
         shadeless = part("ShadelessB", cube, 0.5f, 8.6f, 13f, 0.6f, 0.6f, 0.6f, true, red);
         shadeless.getComponent(MeshRendererComponent.class).setCastShadow(false);
         root.addChild(shadeless);
+        // slanted faces under a non-uniform scale, sheared by a turn beneath it, and mirrored: lit by the inverse
+        // transpose whether merged or drawn alone
+        String pyramid = ref(ctx, 6);
+        ESObject squashed = new ESObject("Squashed");
+        squashed.transform().localPosition(3f, 3f, 12.8f);
+        squashed.transform().localScale(1.8f, 0.6f, 1f);
+        ESObject tilted = part("Tilted", pyramid, 0f, 0f, 0f, 0.8f, 1.6f, 0.8f, true, red);
+        tilted.transform().localRotation(new Quaternionf().rotationZ((float) Math.toRadians(35)));
+        squashed.addChild(tilted);
+        root.addChild(squashed);
+        root.addChild(part("Mirrored", pyramid, 6f, 6f, 12.8f, -1.2f, 1.6f, 0.8f, true, blue));
 
         Quaternionf view = new Quaternionf().rotationX((float) Math.toRadians(-40));
         Vec3 eye = ctx.mc().player.getEyePosition();
@@ -639,7 +815,7 @@ public class StaticBatchingScenario implements UIScenario {
         return MaterialData.defaultMaterial(name).withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, 1f));
     }
 
-    /** The assets written for the prop: cube, two, loose, grey, red, blue. */
+    /** The assets written for the prop: cube, two, loose, grey, red, blue, pyramid. */
     private static String ref(TestContext ctx, int which) {
         String[] refs = ctx.get(REFS);
         return refs[which];

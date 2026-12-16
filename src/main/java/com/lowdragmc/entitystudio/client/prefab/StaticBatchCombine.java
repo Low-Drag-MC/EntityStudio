@@ -20,10 +20,13 @@ import org.joml.Vector3f;
  */
 final class StaticBatchCombine {
 
-    /** A block's side in the root space, blocks: blocks stay small enough to be culled and re-indexed cheaply. */
+    /**
+     * The side of the cells of the root's space parts are grouped by, by their middles, in blocks: small enough to be
+     * culled and re-indexed cheaply. A block's box reaches past its cell by its parts' size.
+     */
     static final float CELL = 16f;
 
-    /** The most vertices one block holds; a cell with more is cut, in the parts' order. */
+    /** The most vertices one block holds; a cell with more is cut in several. */
     static final int MAX_VERTICES = 65536;
 
     private StaticBatchCombine() {}
@@ -59,20 +62,28 @@ final class StaticBatchCombine {
             cells.computeIfAbsent(cell, c -> new ArrayList<>()).add(i);
         }
         List<Block> blocks = new ArrayList<>();
+        List<List<Integer>> runs = new ArrayList<>();
+        List<Integer> sizes = new ArrayList<>();
         for (Map.Entry<Cell, List<Integer>> cell : cells.entrySet()) {
-            List<Integer> run = new ArrayList<>();
-            int vertices = 0;
+            runs.clear();
+            sizes.clear();
+            // each part into the first run it fits in: one too big for the run before it does not leave that alone
             for (int i : cell.getValue()) {
                 int count = parts.get(i).submesh().vertexCount();
-                if (!run.isEmpty() && vertices + count > MAX_VERTICES) {
-                    addBlock(blocks, cell.getKey().key(), parts, run);
-                    run = new ArrayList<>();
-                    vertices = 0;
+                int r = 0;
+                while (r < runs.size() && sizes.get(r) + count > MAX_VERTICES) {
+                    r++;
                 }
-                run.add(i);
-                vertices += count;
+                if (r == runs.size()) {
+                    runs.add(new ArrayList<>());
+                    sizes.add(0);
+                }
+                runs.get(r).add(i);
+                sizes.set(r, sizes.get(r) + count);
             }
-            addBlock(blocks, cell.getKey().key(), parts, run);
+            for (List<Integer> run : runs) {
+                addBlock(blocks, cell.getKey().key(), parts, run);
+            }
         }
         return blocks;
     }

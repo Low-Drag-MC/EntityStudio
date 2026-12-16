@@ -19,6 +19,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import net.minecraft.gametest.framework.GameTest;
@@ -246,11 +248,13 @@ public final class BuiltinShaderGraphsGameTest {
     /**
      * The ones that read their object's own space say so, and are drawn on their own rather than merged into a static
      * batch, where the object is the tree's root (doc 86): the two that push their surface out along the object's
-     * normals, and the sweep, which runs along the object's position. A rim of light reads the world's.
+     * normals, and the sweep, which runs along the object's position; none of the rest, a rim of light reading the
+     * world's among them, is kept from a merge.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void theOnesReadingTheirObjectsSpaceSaySo(GameTestHelper helper) {
+        Set<String> reading = new TreeSet<>();
         for (String id : BuiltinShaderGraphs.all().keySet()) {
             boolean reads = GraphShader.compile(
                             id,
@@ -259,15 +263,19 @@ public final class BuiltinShaderGraphsGameTest {
                                     id,
                                     BuiltinShaderGraphs.all().get(id).get()))
                     .readsObjectSpace();
-            EntityStudio.LOGGER.info("[test] {} reads its object's space: {}", id, reads);
-            if (id.equals(BuiltinShaderGraphs.OUTLINE)
-                    || id.equals(BuiltinShaderGraphs.ENERGY_SHIELD)
-                    || id.equals(BuiltinShaderGraphs.SWEEP)) {
-                assertTrue(helper, id + " reads its object's space", reads);
-            } else if (id.equals(BuiltinShaderGraphs.RIM_LIGHT)) {
-                assertTrue(helper, id + " reads none of its object's", !reads);
+            if (reads) {
+                reading.add(id);
             }
         }
+        assertTrue(
+                helper,
+                "the rim of light is among the graphs checked",
+                BuiltinShaderGraphs.all().containsKey(BuiltinShaderGraphs.RIM_LIGHT));
+        assertEq(
+                helper,
+                "the built-in graphs reading their object's space",
+                Set.of(BuiltinShaderGraphs.OUTLINE, BuiltinShaderGraphs.ENERGY_SHIELD, BuiltinShaderGraphs.SWEEP),
+                reading);
         helper.succeed();
     }
 

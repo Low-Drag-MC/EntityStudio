@@ -305,33 +305,22 @@ public final class RenderBounds {
 
     /**
      * {@link #drawn} for a box its drawer measured in the level itself, six doubles at {@code at}: a static batch's
-     * block (doc 86), by its parts' settings.
+     * block (doc 86), by its parts' settings, which cull by no draw distance.
      */
     static boolean drawnBox(BoundsSettings settings, Cull cull, double[] boxes, int at) {
         if (cull.beyondReach() && !settings.neverDistanceCull) {
             return false;
         }
-        double minX = boxes[at], minY = boxes[at + 1], minZ = boxes[at + 2];
-        double maxX = boxes[at + 3], maxY = boxes[at + 4], maxZ = boxes[at + 5];
-        if (settings.cullsByDistance()) {
-            Vec3 eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
-            double distance = Math.sqrt(eye.distanceToSqr((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2));
-            double xs = maxX - minX, ys = maxY - minY, zs = maxZ - minZ;
-            double radius = Math.sqrt(xs * xs + ys * ys + zs * zs) / 2;
-            if (!settings.drawnAt(Math.max(0, distance - radius), distance + radius, Entity.getViewScale())) {
-                return false;
-            }
-        }
         Frustum frustum = cull.frustum();
         return frustum == null
                 || settings.neverCulled
                 || frustum.isVisible(new AABB(
-                        minX - SEEN_MARGIN,
-                        minY - SEEN_MARGIN,
-                        minZ - SEEN_MARGIN,
-                        maxX + SEEN_MARGIN,
-                        maxY + SEEN_MARGIN,
-                        maxZ + SEEN_MARGIN));
+                        boxes[at] - SEEN_MARGIN,
+                        boxes[at + 1] - SEEN_MARGIN,
+                        boxes[at + 2] - SEEN_MARGIN,
+                        boxes[at + 3] + SEEN_MARGIN,
+                        boxes[at + 4] + SEEN_MARGIN,
+                        boxes[at + 5] + SEEN_MARGIN));
     }
 
     /**

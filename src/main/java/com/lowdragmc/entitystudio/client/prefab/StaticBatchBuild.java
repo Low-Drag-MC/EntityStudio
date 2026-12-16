@@ -12,8 +12,10 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.Util;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
 
 /**
  * One merge of a tree's static parts (doc 86), shared by every tree whose parts are the same and stand the same way in
@@ -39,8 +41,11 @@ final class StaticBatchBuild {
         final int[] sections;
         /** Per part, how it is drawn, its light sampling as its renderer has it. */
         final StaticBatchKey[] keys;
-        /** The tree's scale where it is drawn, what a part lit by {@link LightSampling#AUTO} is measured at. */
-        final float hostScale;
+        /**
+         * Per part {@link LightSampling#AUTO} lights, whether it is lit per vertex where the tree is drawn: copies
+         * scaled otherwise share a merge as long as each part is lit alike.
+         */
+        final boolean[] perVertex;
 
         private final int hash;
 
@@ -51,14 +56,14 @@ final class StaticBatchBuild {
                 int[] objects,
                 int[] sections,
                 StaticBatchKey[] keys,
-                float hostScale) {
+                boolean[] perVertex) {
             this.parents = parents;
             this.trs = trs;
             this.meshes = meshes;
             this.objects = objects;
             this.sections = sections;
             this.keys = keys;
-            this.hostScale = hostScale;
+            this.perVertex = perVertex;
             int h = Arrays.hashCode(parents);
             h = h * 31 + Arrays.hashCode(trs);
             for (Mesh mesh : meshes) {
@@ -67,7 +72,7 @@ final class StaticBatchBuild {
             h = h * 31 + Arrays.hashCode(objects);
             h = h * 31 + Arrays.hashCode(sections);
             h = h * 31 + Arrays.hashCode(keys);
-            this.hash = h * 31 + Float.hashCode(hostScale);
+            this.hash = h * 31 + Arrays.hashCode(perVertex);
         }
 
         @Override
@@ -75,10 +80,7 @@ final class StaticBatchBuild {
             if (this == other) {
                 return true;
             }
-            if (!(other instanceof Recipe that)
-                    || hash != that.hash
-                    || Float.compare(hostScale, that.hostScale) != 0
-                    || meshes.length != that.meshes.length) {
+            if (!(other instanceof Recipe that) || hash != that.hash || meshes.length != that.meshes.length) {
                 return false;
             }
             for (int i = 0; i < meshes.length; i++) {
@@ -90,7 +92,8 @@ final class StaticBatchBuild {
                     && Arrays.equals(trs, that.trs)
                     && Arrays.equals(objects, that.objects)
                     && Arrays.equals(sections, that.sections)
-                    && Arrays.equals(keys, that.keys);
+                    && Arrays.equals(keys, that.keys)
+                    && Arrays.equals(perVertex, that.perVertex);
         }
 
         @Override
@@ -99,23 +102,8 @@ final class StaticBatchBuild {
         }
     }
 
-    /**
-     * The blocks, and each block's key by {@link StaticBatchCombine.Block#key}, its light sampling worked out.
-     *
-     * @param perVertexShortest of the parts {@link LightSampling#AUTO} lights per vertex, the shortest longest side at
-     *                          a host scale of 1; infinite for none
-     * @param pointLongest      of those it lights at one place, the longest; 0 for none
-     */
-    record Result(
-            List<StaticBatchCombine.Block> blocks, StaticBatchKey[] keys, float perVertexShortest, float pointLongest) {
-
-        /** Whether at {@code hostScale} every part is lit the way it is here: no merge again for a tree scaled so. */
-        boolean lightsAlikeAt(float hostScale) {
-            return (perVertexShortest == Float.POSITIVE_INFINITY
-                            || LightSampling.AUTO.perVertex(perVertexShortest * hostScale))
-                    && !LightSampling.AUTO.perVertex(pointLongest * hostScale);
-        }
-    }
+    /** The blocks, and each block's key by {@link StaticBatchCombine.Block#key}, its light sampling worked out. */
+    record Result(List<StaticBatchCombine.Block> blocks, StaticBatchKey[] keys) {}
 
     final Recipe recipe;
     final CompletableFuture<Result> result;
@@ -123,15 +111,14 @@ final class StaticBatchBuild {
     /** The trees drawing it now. */
     int users;
 
-    /** The frame the last of them let go of it. */
-    int unusedSince;
+    /** When the last of them let go of it, in {@code Util.getMillis()}. */
+    long unusedSince;
 
     StaticBatchBuild(Recipe recipe) {
         this.recipe = recipe;
         this.result = CompletableFuture.supplyAsync(() -> make(recipe), Util.backgroundExecutor());
     }
 
-    /** What it made, when it has and did not fail. */
     @Nullable
     Result made() {
         return result.isDone() && !result.isCompletedExceptionally() ? result.join() : null;
@@ -180,36 +167,85 @@ final class StaticBatchBuild {
         }
         Map<StaticBatchKey, Integer> keyIndex = new LinkedHashMap<>();
         List<StaticBatchCombine.Part> parts = new ArrayList<>(recipe.meshes.length);
-        Vector3f scale = new Vector3f();
-        float perVertexShortest = Float.POSITIVE_INFINITY, pointLongest = 0f;
         for (int p = 0; p < recipe.meshes.length; p++) {
-            Mesh mesh = recipe.meshes[p];
-            Matrix4f matrix = toRoot[recipe.objects[p]];
             StaticBatchKey key = recipe.keys[p];
             if (key.sampling() == LightSampling.AUTO) {
-                // as MeshDrawing.lightFor decides it for the part drawn alone: its own box at its scale where it is
-                // drawn
-                float[] box = mesh.bounds();
-                matrix.getScale(scale);
-                float longest = Math.max(
-                        (box[3] - box[0]) * scale.x,
-                        Math.max((box[4] - box[1]) * scale.y, (box[5] - box[2]) * scale.z));
-                // decided as Result.lightsAlikeAt asks again, so the scale it was made at always agrees
-                boolean perVertex = LightSampling.AUTO.perVertex(longest * recipe.hostScale);
-                if (perVertex) {
-                    perVertexShortest = Math.min(perVertexShortest, longest);
-                } else {
-                    pointLongest = Math.max(pointLongest, longest);
-                }
-                key = key.withSampling(perVertex ? LightSampling.PER_VERTEX : LightSampling.POINT);
+                key = key.withSampling(recipe.perVertex[p] ? LightSampling.PER_VERTEX : LightSampling.POINT);
             }
             int k = keyIndex.computeIfAbsent(key, unused -> keyIndex.size());
-            parts.add(new StaticBatchCombine.Part(mesh.submesh(recipe.sections[p]), matrix, k));
+            parts.add(new StaticBatchCombine.Part(
+                    recipe.meshes[p].submesh(recipe.sections[p]), toRoot[recipe.objects[p]], k));
         }
-        return new Result(
-                StaticBatchCombine.combine(parts),
-                keyIndex.keySet().toArray(new StaticBatchKey[0]),
-                perVertexShortest,
-                pointLongest);
+        return new Result(StaticBatchCombine.combine(parts), keyIndex.keySet().toArray(new StaticBatchKey[0]));
+    }
+
+    // ---- how a part AUTO lights is lit: as MeshDrawing.lightFor decides it drawn alone
+
+    /** Per object, the linear part of its matrix into the root's space, column-major, nine floats; {@link Recipe}'s. */
+    static float[] linearToRoot(int[] parents, float[] trs) {
+        float[] out = new float[parents.length * 9];
+        Matrix3f local = new Matrix3f(), composed = new Matrix3f();
+        Quaternionf rotation = new Quaternionf();
+        for (int i = 0; i < parents.length; i++) {
+            int parent = parents[i], to = i * 9;
+            if (parent < 0) {
+                out[to] = out[to + 4] = out[to + 8] = 1f;
+                continue;
+            }
+            int at = i * 10, from = parent * 9;
+            rotation.set(trs[at + 3], trs[at + 4], trs[at + 5], trs[at + 6]);
+            local.rotation(rotation).scale(trs[at + 7], trs[at + 8], trs[at + 9]);
+            composed.set(
+                            out[from],
+                            out[from + 1],
+                            out[from + 2],
+                            out[from + 3],
+                            out[from + 4],
+                            out[from + 5],
+                            out[from + 6],
+                            out[from + 7],
+                            out[from + 8])
+                    .mul(local);
+            out[to] = composed.m00;
+            out[to + 1] = composed.m01;
+            out[to + 2] = composed.m02;
+            out[to + 3] = composed.m10;
+            out[to + 4] = composed.m11;
+            out[to + 5] = composed.m12;
+            out[to + 6] = composed.m20;
+            out[to + 7] = composed.m21;
+            out[to + 8] = composed.m22;
+        }
+        return out;
+    }
+
+    /** {@code Hᵀ H} of the linear part of {@code host}: g00, g01, g02, g11, g12, g22. */
+    static void gram(Matrix4fc host, float[] out) {
+        float ax = host.m00(), ay = host.m01(), az = host.m02();
+        float bx = host.m10(), by = host.m11(), bz = host.m12();
+        float cx = host.m20(), cy = host.m21(), cz = host.m22();
+        out[0] = ax * ax + ay * ay + az * az;
+        out[1] = ax * bx + ay * by + az * bz;
+        out[2] = ax * cx + ay * cy + az * cz;
+        out[3] = bx * bx + by * by + bz * bz;
+        out[4] = bx * cx + by * cy + bz * cz;
+        out[5] = cx * cx + cy * cy + cz * cz;
+    }
+
+    /**
+     * Whether a part AUTO lights is lit per vertex drawn under a host whose {@link #gram} is {@code g}: its longest
+     * side, three axes from {@code at} in {@code columns}, each its object's axis in the root's space times its mesh's
+     * size along it.
+     */
+    static boolean perVertexUnder(float[] columns, int at, float[] g) {
+        float longest = 0f;
+        for (int j = 0; j < 3; j++) {
+            float x = columns[at + j * 3], y = columns[at + j * 3 + 1], z = columns[at + j * 3 + 2];
+            float length = x * (g[0] * x + g[1] * y + g[2] * z)
+                    + y * (g[1] * x + g[3] * y + g[4] * z)
+                    + z * (g[2] * x + g[4] * y + g[5] * z);
+            longest = Math.max(longest, length);
+        }
+        return LightSampling.AUTO.perVertex((float) Math.sqrt(longest));
     }
 }

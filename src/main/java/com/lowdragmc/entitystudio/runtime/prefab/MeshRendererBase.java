@@ -230,12 +230,16 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     private transient DrawStateListener drawStateListener;
 
     /**
-     * The sections a static batch draws in this renderer's stead in the level (doc 86), one bit per submesh, and
-     * whether that is all of them. Client, render thread.
+     * The sections a static batch draws in this renderer's stead in the level (doc 86), one bit per submesh, whether
+     * that is all of them, and the tree whose batch it is. Moved into another tree, it draws them itself from then on,
+     * whenever the batch it left is next looked at. Client, render thread.
      */
     private transient long staticBatchedSections;
 
     private transient boolean staticBatchedWhole;
+
+    @Nullable
+    private transient PrefabInstance staticBatchedIn;
 
     public void setDrawStateListener(@Nullable DrawStateListener listener) {
         drawStateListener = listener;
@@ -247,24 +251,29 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     public long staticBatchedSections() {
-        return staticBatchedSections;
+        return staticBatchedSections != 0 && inBatchedTree() ? staticBatchedSections : 0;
     }
 
     public boolean isStaticBatchedWhole() {
-        return staticBatchedWhole;
+        return staticBatchedWhole && inBatchedTree();
     }
 
-    public void setStaticBatchedSections(long sections, boolean whole) {
+    public void setStaticBatchedSections(long sections, boolean whole, @Nullable PrefabInstance tree) {
         staticBatchedSections = sections;
         staticBatchedWhole = whole;
+        staticBatchedIn = sections == 0 ? null : tree;
     }
 
     /** Whether this section is drawn by a static batch in the level rather than by this renderer. */
     public boolean isSectionStaticBatched(int submesh) {
-        return submesh >= 0 && submesh < Long.SIZE && (staticBatchedSections & (1L << submesh)) != 0;
+        return submesh >= 0 && submesh < Long.SIZE && (staticBatchedSections() & (1L << submesh)) != 0;
     }
 
-    /** Something deciding how this renderer is drawn changed. */
+    private boolean inBatchedTree() {
+        ESObject owner = owner();
+        return owner != null && owner.tree() == staticBatchedIn;
+    }
+
     protected final void drawStateChanged() {
         DrawStateListener listener = drawStateListener;
         if (listener != null) {

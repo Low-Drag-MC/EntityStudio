@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
 import com.lowdragmc.entitystudio.runtime.prefab.IChildSpace;
+import com.lowdragmc.entitystudio.runtime.prefab.LightSampling;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.Util;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -65,6 +68,18 @@ final class StaticBatchSet implements DrawStateListener {
 
     private static final long NOT_CHECKED = Long.MIN_VALUE;
 
+    private static final ESObject[] NO_OBJECTS = new ESObject[0];
+    private static final MeshRendererComponent[] NO_RENDERERS = new MeshRendererComponent[0];
+    private static final Mesh[] NO_MESHES = new Mesh[0];
+    private static final StaticBatchKey[] NO_KEYS = new StaticBatchKey[0];
+    private static final StaticBatchCombine.Block[] NO_BLOCKS = new StaticBatchCombine.Block[0];
+    private static final StaticBatchRenderer[] NO_PROXIES = new StaticBatchRenderer[0];
+    private static final int[] NO_INTS = new int[0];
+    private static final float[] NO_FLOATS = new float[0];
+    private static final long[] NO_LONGS = new long[0];
+    private static final byte[] NO_BYTES = new byte[0];
+    private static final boolean[] NO_BOOLEANS = new boolean[0];
+
     enum State {
         /** Waiting for the tree's shape to hold. */
         SETTLING,
@@ -96,11 +111,15 @@ final class StaticBatchSet implements DrawStateListener {
     State state = State.SETTLING;
     int usedInFrame;
 
+    /** When it was last drawn, as {@link StaticBatches} sweeps, in {@code Util.getMillis()}. */
+    long seenAt = Util.getMillis();
+
     private int structure;
     private long materialRevision;
+    private int shaderEpoch = ShaderPrograms.epoch();
     private int settledFrom;
     private int preparedFrame = Integer.MIN_VALUE;
-    private volatile boolean rebuildWanted;
+    private boolean rebuildWanted;
 
     /** Renderers that said something changed, by any thread; handled on the render thread. */
     private final Set<MeshRendererBase> changed = ConcurrentHashMap.newKeySet();
@@ -108,7 +127,7 @@ final class StaticBatchSet implements DrawStateListener {
     // ---- what was read of the tree
 
     /** Every plain mesh renderer it was read with, each told to say when how it draws changes. */
-    private MeshRendererComponent[] watched = new MeshRendererComponent[0];
+    private MeshRendererComponent[] watched = NO_RENDERERS;
     /** Those of them marked static then; one marked later reads the tree again. */
     private Set<MeshRendererBase> markedWhenRead = Collections.emptySet();
     /** Marked static, with no mesh or a material missing: looked at again now and then. */
@@ -116,16 +135,18 @@ final class StaticBatchSet implements DrawStateListener {
 
     private int retryAt;
 
-    private ESObject[] objects = new ESObject[0];
-    private int[] parents = new int[0];
-    private float[] trs = new float[0];
+    // the rest only while it has at least two parts to merge
+
+    private ESObject[] objects = NO_OBJECTS;
+    private int[] parents = NO_INTS;
+    private float[] trs = NO_FLOATS;
 
     private int partCount;
-    private MeshRendererComponent[] renderers = new MeshRendererComponent[0];
-    private Mesh[] meshes = new Mesh[0];
-    private int[] objectOf = new int[0];
-    private int[] sectionOf = new int[0];
-    private StaticBatchKey[] keys = new StaticBatchKey[0];
+    private MeshRendererComponent[] renderers = NO_RENDERERS;
+    private Mesh[] meshes = NO_MESHES;
+    private int[] objectOf = NO_INTS;
+    private int[] sectionOf = NO_INTS;
+    private StaticBatchKey[] keys = NO_KEYS;
     private Map<MeshRendererBase, int[]> partsOf = Map.of();
 
     @Nullable
@@ -133,21 +154,21 @@ final class StaticBatchSet implements DrawStateListener {
 
     // ---- drawing
 
-    private StaticBatchCombine.Block[] blocks = new StaticBatchCombine.Block[0];
-    private StaticBatchRenderer[] proxies = new StaticBatchRenderer[0];
+    private StaticBatchCombine.Block[] blocks = NO_BLOCKS;
+    private StaticBatchRenderer[] proxies = NO_PROXIES;
     /** Per block, the mesh it is drawn with now: its own, one without the parts hidden, or null for none to draw. */
-    private Mesh[] shown = new Mesh[0];
+    private Mesh[] shown = NO_MESHES;
 
-    private boolean[] blockDirty = new boolean[0];
+    private boolean[] blockDirty = NO_BOOLEANS;
     private boolean anyBlockDirty;
 
-    private int[] blockOf = new int[0];
-    private boolean[] dropped = new boolean[0];
-    private boolean[] included = new boolean[0];
-    private long[] toggleWindow = new long[0];
-    private byte[] toggles = new byte[0];
-    private boolean[] objectShown = new boolean[0];
-    private boolean[] objectMoved = new boolean[0];
+    private int[] blockOf = NO_INTS;
+    private boolean[] dropped = NO_BOOLEANS;
+    private boolean[] included = NO_BOOLEANS;
+    private long[] toggleWindow = NO_LONGS;
+    private byte[] toggles = NO_BYTES;
+    private boolean[] objectShown = NO_BOOLEANS;
+    private boolean[] objectMoved = NO_BOOLEANS;
     private boolean masked;
 
     private long checkedTape = NOT_CHECKED;
@@ -165,8 +186,16 @@ final class StaticBatchSet implements DrawStateListener {
     private final Matrix4f hostMatrix = new Matrix4f();
     private final Vector3f corner = new Vector3f();
 
-    /** The tree's scale where it was drawn when read, which lights the parts {@code AUTO} lights. */
-    private float hostScale;
+    // ---- the parts AUTO lights, lit per vertex or at one place by their size as drawn alone
+
+    /** Those parts. */
+    private int[] autoParts = NO_INTS;
+    /** Per one of them, its object's axes in the root's space, each times its mesh's size along it: nine floats. */
+    private float[] autoColumns = NO_FLOATS;
+    /** HᵀH of the host's matrix H they were last decided under: how long an axis is drawn, whichever way it turns. */
+    private final float[] gram = new float[6];
+
+    private final float[] gramNow = new float[6];
 
     // ---- what the log is told after a frame's checks
 
@@ -198,12 +227,15 @@ final class StaticBatchSet implements DrawStateListener {
             return state == State.LIVE;
         }
         preparedFrame = now;
+        // a program built again may read what a merge cannot (a graph saved, the resources reloaded)
         if (root.structureEpoch() != structure
                 || materialRevision != MeshRendererBase.materialRevision()
+                || shaderEpoch != ShaderPrograms.epoch()
                 || rebuildWanted) {
-            release(now);
+            release();
             structure = root.structureEpoch();
             materialRevision = MeshRendererBase.materialRevision();
+            shaderEpoch = ShaderPrograms.epoch();
             rebuildWanted = false;
             settledFrom = now;
             state = State.SETTLING;
@@ -219,17 +251,14 @@ final class StaticBatchSet implements DrawStateListener {
                 lookAgainAtUnresolved(now);
             }
             case BUILDING -> {
+                takeChanged();
                 if (build != null && build.result.isDone()) {
-                    install(now);
-                } else {
-                    takeChanged();
+                    install();
                 }
             }
             case LIVE -> {
                 keepUp(now);
-                if (state == State.LIVE) {
-                    keepScale(context);
-                }
+                keepScale(context);
             }
         }
         return state == State.LIVE;
@@ -237,11 +266,15 @@ final class StaticBatchSet implements DrawStateListener {
 
     /** A tree scaled so that a part lit by {@code AUTO} would be lit otherwise alone is merged again. */
     private void keepScale(PrefabRenderContext context) {
-        float now = hostScale(context);
-        if (now != hostScale && build != null) {
-            StaticBatchBuild.Result made = build.made();
-            if (made != null && !made.lightsAlikeAt(now)) {
+        if (autoParts.length == 0 || !hostGram(context, gramNow) || build == null) {
+            return;
+        }
+        System.arraycopy(gramNow, 0, gram, 0, gram.length);
+        boolean[] decided = build.recipe.perVertex;
+        for (int i = 0; i < autoParts.length; i++) {
+            if (StaticBatchBuild.perVertexUnder(autoColumns, i * 9, gram) != decided[autoParts[i]]) {
                 rebuildWanted = true;
+                return;
             }
         }
     }
@@ -324,16 +357,17 @@ final class StaticBatchSet implements DrawStateListener {
         visit(root, -1, objectList, parentList, watchedList, unresolvedList, marked, parts);
         watched = watchedList.toArray(new MeshRendererComponent[0]);
         for (MeshRendererComponent renderer : watched) {
-            if (renderer.drawStateListener() != null && renderer.drawStateListener() != this) {
-                // moved here from another tree, whose batch has not let go of it yet: what that one marked is not ours
-                renderer.setStaticBatchedSections(0, false);
-                StaticBatches.masksChanged();
-            }
             renderer.setDrawStateListener(this);
         }
         markedWhenRead = marked;
         unresolved = unresolvedList;
         retryAt = now + UNRESOLVED_RETRY_FRAMES;
+        changed.clear();
+        if (parts.size() < 2) {
+            forgetParts();
+            state = State.EMPTY;
+            return;
+        }
         objects = objectList.toArray(new ESObject[0]);
         parents = new int[objects.length];
         trs = new float[objects.length * 10];
@@ -376,20 +410,48 @@ final class StaticBatchSet implements DrawStateListener {
             byRenderer.put(renderers[p], after);
         }
         partsOf = byRenderer;
-        changed.clear();
-        if (partCount < 2) {
-            state = State.EMPTY;
-            return;
-        }
-        hostScale = hostScale(context);
         StaticBatchBuild.Recipe recipe =
-                new StaticBatchBuild.Recipe(parents, trs, meshes, objectOf, sectionOf, keys, hostScale);
+                new StaticBatchBuild.Recipe(parents, trs, meshes, objectOf, sectionOf, keys, decideAutoLight(context));
         build = StaticBatches.buildFor(recipe);
         build.users++;
         state = State.BUILDING;
         if (build.result.isDone()) {
-            install(now);
+            install();
         }
+    }
+
+    /** Per part, whether {@code AUTO} lights it per vertex where the tree is drawn now, as drawn alone. */
+    private boolean[] decideAutoLight(PrefabRenderContext context) {
+        boolean[] perVertex = new boolean[partCount];
+        int count = 0;
+        for (StaticBatchKey key : keys) {
+            if (key.sampling() == LightSampling.AUTO) {
+                count++;
+            }
+        }
+        autoParts = new int[count];
+        autoColumns = new float[count * 9];
+        if (count == 0) {
+            return perVertex;
+        }
+        hostGram(context, gram);
+        float[] linear = StaticBatchBuild.linearToRoot(parents, trs);
+        for (int p = 0, a = 0; p < partCount; p++) {
+            if (keys[p].sampling() != LightSampling.AUTO) {
+                continue;
+            }
+            float[] box = meshes[p].bounds();
+            int from = objectOf[p] * 9, to = a * 9;
+            for (int j = 0; j < 3; j++) {
+                float size = box[j + 3] - box[j];
+                for (int k = 0; k < 3; k++) {
+                    autoColumns[to + j * 3 + k] = linear[from + j * 3 + k] * size;
+                }
+            }
+            perVertex[p] = StaticBatchBuild.perVertexUnder(autoColumns, to, gram);
+            autoParts[a++] = p;
+        }
+        return perVertex;
     }
 
     /**
@@ -419,7 +481,8 @@ final class StaticBatchSet implements DrawStateListener {
         parentList.add(parent);
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
-            if (components.get(i).getClass() != MeshRendererComponent.class) {
+            // a plain mesh renderer drawn as ours draws it: not one a mod gave a drawer of its own
+            if (!MeshDrawer.drawsKept(components.get(i))) {
                 continue;
             }
             MeshRendererComponent renderer = (MeshRendererComponent) components.get(i);
@@ -458,11 +521,19 @@ final class StaticBatchSet implements DrawStateListener {
         }
     }
 
-    /** The tree's scale where it is drawn, rounded so copies turned differently share a merge. */
-    private float hostScale(PrefabRenderContext context) {
+    /**
+     * Into {@code out}, {@link StaticBatchBuild#gram} of the matrix the root is drawn with here; whether that is not
+     * what the parts were decided under, beyond float noise. Turned any way, it stays the same.
+     */
+    private boolean hostGram(PrefabRenderContext context, float[] out) {
         hostMatrix.set(context.poseStack().last().pose()).mul(root.transform().localToWorld());
-        Vector3f scale = hostMatrix.getScale(corner);
-        return Math.round(Math.max(scale.x, Math.max(scale.y, scale.z)) * 1000f) / 1000f;
+        StaticBatchBuild.gram(hostMatrix, out);
+        for (int i = 0; i < out.length; i++) {
+            if (Math.abs(out[i] - gram[i]) > 1e-4f * Math.max(1f, Math.abs(gram[i]))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private record ReadPart(MeshRendererComponent renderer, Mesh mesh, int object, int section, StaticBatchKey key) {}
@@ -527,7 +598,7 @@ final class StaticBatchSet implements DrawStateListener {
 
     // ---- taking the merge on
 
-    private void install(int now) {
+    private void install() {
         StaticBatchBuild.Result made = build == null ? null : build.made();
         if (made == null) {
             if (build != null && build.result.isCompletedExceptionally()) {
@@ -536,12 +607,14 @@ final class StaticBatchSet implements DrawStateListener {
                         tree,
                         build.result.exceptionNow());
             }
-            letGoOfBuild(now);
+            letGoOfBuild();
+            forgetParts();
             state = State.FAILED;
             return;
         }
         if (made.blocks().isEmpty()) {
-            letGoOfBuild(now);
+            letGoOfBuild();
+            forgetParts();
             state = State.EMPTY;
             return;
         }
@@ -566,7 +639,6 @@ final class StaticBatchSet implements DrawStateListener {
         }
         anyBlockDirty = true;
         // whatever changed while it was being merged
-        changed.clear();
         for (int p = 0; p < partCount; p++) {
             if (blockOf[p] >= 0 && !drawsAsRead(p)) {
                 drop(p, renderers[p].isStaticBatching() ? Reason.CHANGED : Reason.UNMARKED);
@@ -580,7 +652,6 @@ final class StaticBatchSet implements DrawStateListener {
         tellLog();
     }
 
-    /** Marks on each renderer the sections the blocks draw. */
     private void mask() {
         for (Map.Entry<MeshRendererBase, int[]> entry : partsOf.entrySet()) {
             MeshRendererBase renderer = entry.getKey();
@@ -596,7 +667,7 @@ final class StaticBatchSet implements DrawStateListener {
             Mesh mesh = renderer.mesh();
             int count = mesh == null ? 0 : mesh.submeshCount();
             long all = count >= Long.SIZE ? -1L : (1L << count) - 1;
-            renderer.setStaticBatchedSections(sections, sections != 0 && sections == all);
+            renderer.setStaticBatchedSections(sections, sections != 0 && sections == all, tree);
         }
         masked = true;
         StaticBatches.masksChanged();
@@ -611,9 +682,6 @@ final class StaticBatchSet implements DrawStateListener {
 
     private void keepUp(int now) {
         takeChanged();
-        if (state != State.LIVE) {
-            return;
-        }
         RenderBounds.StillTree still = RenderBounds.stillThisFrame(tree);
         if (still == null || still.tapeVersion != checkedTape) {
             checkPaths();
@@ -735,10 +803,7 @@ final class StaticBatchSet implements DrawStateListener {
             return false;
         }
         BoundsSettings bounds = renderer.boundsSettings();
-        return bounds.neverCulled == key.neverCulled()
-                && bounds.neverDistanceCull == key.neverDistanceCull()
-                && Float.compare(bounds.maxDrawDistance, key.maxDrawDistance()) == 0
-                && Float.compare(bounds.minDrawDistance, key.minDrawDistance()) == 0;
+        return bounds.neverCulled == key.neverCulled() && bounds.neverDistanceCull == key.neverDistanceCull();
     }
 
     private static boolean sameOverlays(List<Material> now, List<Material> read) {
@@ -787,7 +852,7 @@ final class StaticBatchSet implements DrawStateListener {
         }
         MeshRendererComponent renderer = renderers[p];
         if (masked && ours(renderer)) {
-            renderer.setStaticBatchedSections(renderer.staticBatchedSections() & ~(1L << sectionOf[p]), false);
+            renderer.setStaticBatchedSections(renderer.staticBatchedSections() & ~(1L << sectionOf[p]), false, tree);
             StaticBatches.masksChanged();
         }
         if (reason == Reason.UNMARKED) {
@@ -877,11 +942,11 @@ final class StaticBatchSet implements DrawStateListener {
     // ---- letting go
 
     /** Draws every part by its renderer again and lets go of the merge: the batch is read afresh, or let go of. */
-    void release(int now) {
+    void release() {
         if (masked) {
             for (MeshRendererBase renderer : partsOf.keySet()) {
                 if (ours(renderer)) {
-                    renderer.setStaticBatchedSections(0, false);
+                    renderer.setStaticBatchedSections(0, false, null);
                 }
             }
             masked = false;
@@ -895,17 +960,11 @@ final class StaticBatchSet implements DrawStateListener {
         for (int b = 0; b < shown.length; b++) {
             retire(shown[b], blocks[b]);
         }
-        letGoOfBuild(now);
-        watched = new MeshRendererComponent[0];
+        letGoOfBuild();
+        forgetParts();
+        watched = NO_RENDERERS;
         markedWhenRead = Collections.emptySet();
         unresolved = List.of();
-        partsOf = Map.of();
-        partCount = 0;
-        blocks = new StaticBatchCombine.Block[0];
-        proxies = new StaticBatchRenderer[0];
-        shown = new Mesh[0];
-        blockDirty = new boolean[0];
-        anyBlockDirty = false;
         changed.clear();
         Arrays.fill(droppedNow, 0);
         Arrays.fill(told, false);
@@ -914,10 +973,38 @@ final class StaticBatchSet implements DrawStateListener {
         state = State.SETTLING;
     }
 
-    private void letGoOfBuild(int now) {
+    /** Lets go of what was read of the tree's parts and their blocks: none to draw. */
+    private void forgetParts() {
+        objects = NO_OBJECTS;
+        parents = NO_INTS;
+        trs = NO_FLOATS;
+        partCount = 0;
+        renderers = NO_RENDERERS;
+        meshes = NO_MESHES;
+        objectOf = NO_INTS;
+        sectionOf = NO_INTS;
+        keys = NO_KEYS;
+        partsOf = Map.of();
+        autoParts = NO_INTS;
+        autoColumns = NO_FLOATS;
+        blocks = NO_BLOCKS;
+        proxies = NO_PROXIES;
+        shown = NO_MESHES;
+        blockDirty = NO_BOOLEANS;
+        anyBlockDirty = false;
+        blockOf = NO_INTS;
+        dropped = NO_BOOLEANS;
+        included = NO_BOOLEANS;
+        toggleWindow = NO_LONGS;
+        toggles = NO_BYTES;
+        objectShown = NO_BOOLEANS;
+        objectMoved = NO_BOOLEANS;
+    }
+
+    private void letGoOfBuild() {
         if (build != null) {
             if (--build.users == 0) {
-                build.unusedSince = now;
+                build.unusedSince = Util.getMillis();
             }
             build = null;
         }

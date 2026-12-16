@@ -4,10 +4,13 @@ import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -20,13 +23,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 
 /**
  * <b>Static Batching is set where an author expects it</b> (doc 86 §4.1): the Hierarchy's right-click sets it for an
- * object and everything under it, offering on, off or both as the objects have it, one History step each; the
- * renderer's own row in the Inspector; and a model dropped on the Hierarchy comes in with every plain mesh renderer of
- * it marked.
+ * object and everything under it, offering on, off or both as the objects have it, one History step each, and on
+ * empty space for the whole document whatever is selected; the renderer's own row in the Inspector; and a model dropped
+ * on the Hierarchy comes in with every plain mesh renderer of it marked, a single mesh dropped with none.
  */
 @LDLRegisterClient(
         name = "es_static_batching_editor",
@@ -44,6 +48,7 @@ public class StaticBatchingEditorScenario implements UIScenario {
     private static final String BUILT = "es.static_batching_editor.built";
     private static final String STEPS = "es.static_batching_editor.steps";
     private static final String DOCUMENT = "es.static_batching_editor.document";
+    private static final String DROPPED = "es.static_batching_editor.dropped";
 
     private static final String STATIC_BATCHING = "staticBatching";
     private static final String CAST_SHADOW = "castShadow";
@@ -139,6 +144,43 @@ public class StaticBatchingEditorScenario implements UIScenario {
         s.step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo());
         s.check("the one apart off again, the other on", ctx -> marked(ctx, false, APART) && marked(ctx, true, MESH_A));
 
+        // on empty space the menu is the root's: the whole document, whatever is selected
+        s.step("the first mesh alone selected", ctx -> EsUiTest.prefab(ctx).setSelection(List.of(object(ctx, MESH_A))));
+        openMenu(s, "right-click below the rows", StaticBatchingEditorScenario::belowTheRows);
+        s.check("both offered: three on, one off", ctx -> offered(ctx, true) && offered(ctx, false));
+        pick(s, "pick Off", false);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "every mesh of the document off, not the selected one alone",
+                        ctx -> marked(ctx, false, MESH_A, MESH_B, INNER, APART))
+                .check(
+                        "the selection as it was",
+                        ctx -> EsUiTest.prefab(ctx).selection().equals(List.of(object(ctx, MESH_A))))
+                .check("as one History step", ctx -> steps(ctx) == ctx.<Integer>get(STEPS) + 1);
+        s.step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.check(
+                "the three on again, the one apart off",
+                ctx -> marked(ctx, true, MESH_A, MESH_B, INNER) && marked(ctx, false, APART));
+
+        // a mesh dropped on its own: nothing says it stands still, unlike a model's parts
+        s.step("the cube mesh dropped on the root", ctx -> {
+            ctx.put(STEPS, steps(ctx));
+            IResourcePath path = ResourceFolders.library(MeshResource.INSTANCE).createSubPath(CUBE_MESH);
+            ctx.put(
+                    DROPPED,
+                    EsUiTest.prefab(ctx)
+                            .prefabs
+                            .instantiate(EsUiTest.editor(ctx).prefabRoot(), EsFixtures.propCube(), path));
+        });
+        s.check("its renderer not marked static", ctx -> {
+            ESObject dropped = ctx.get(DROPPED);
+            ctx.require("the mesh came in", dropped != null);
+            return !dropped.getComponent(MeshRendererComponent.class).isStaticBatching()
+                    && steps(ctx) == ctx.<Integer>get(STEPS) + 1;
+        });
+        s.step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.check("the mesh gone again", ctx -> ctx.<ESObject>get(DROPPED).parent() == null);
+
         // the renderer's own row
         s.step("select the first mesh", ctx -> {
             EsUiTest.prefab(ctx).select(object(ctx, MESH_A));
@@ -229,12 +271,29 @@ public class StaticBatchingEditorScenario implements UIScenario {
     }
 
     private static void rightClick(ScenarioBuilder s, String name) {
+        openMenu(s, "right-click " + name + "'s row", EsUiTest.at("#es_hier_" + name));
+    }
+
+    private static void openMenu(ScenarioBuilder s, String label, Function<TestContext, float[]> point) {
         s.step("note the History", ctx -> ctx.put(STEPS, steps(ctx)));
-        EsUiTest.rightClickPoint(s, "right-click " + name + "'s row", EsUiTest.at("#es_hier_" + name));
+        EsUiTest.rightClickPoint(s, label, point);
         s.timeoutMs(3_000)
                 .waitUntil(
                         "a menu opens",
                         ctx -> !ctx.query().select(".__menu_leaf-node__").list().isEmpty());
+    }
+
+    private static float[] belowTheRows(TestContext ctx) {
+        var hierarchy = EsUiTest.prefab(ctx).hierarchyView;
+        var pane = ElementBounds.of(hierarchy.scroller);
+        float last = pane.y();
+        for (UIElement row : hierarchy.treeList.getNodeUIs().values()) {
+            if (row.isDisplayed()) {
+                last = Math.max(last, ElementBounds.of(row).bottom());
+            }
+        }
+        ctx.require("room below the rows", last + 12 < pane.bottom());
+        return new float[] {pane.centerX(), (last + pane.bottom()) / 2};
     }
 
     private static void pick(ScenarioBuilder s, String label, boolean on) {
