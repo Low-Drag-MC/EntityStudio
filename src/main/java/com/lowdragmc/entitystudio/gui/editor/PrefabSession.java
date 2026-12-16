@@ -128,8 +128,8 @@ public final class PrefabSession {
             l.marginTop(-PlayButton.SIZE / 2f);
         });
         sceneView.sceneEditor.topBar.addChild(play);
-        // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
-        // because a proxy belongs to one document and the preview panels build adapters of their own.
+        // A click in the viewport selects in THIS editor — through this document's adapter, because the
+        // preview panels build adapters of their own.
         sceneView.adapter.setOnPick(this::picked);
         sceneView.setFocus(() -> PreviewCamera.framing(selection.isEmpty() ? List.of(tree.root()) : selectionRoots()));
         sceneView.adapter.setInspectorFocus(component ->
@@ -316,7 +316,7 @@ public final class PrefabSession {
             }
         } else if (inspect) {
             editor.documentHasTheInspector();
-            editor.inspectorView.inspect(new ESObjectInspector(active, sceneView.adapter.proxyFor(active), this));
+            editor.inspectorView.inspect(new ESObjectInspector(active, sceneView.adapter.shows(active), this));
         }
     }
 
@@ -328,7 +328,7 @@ public final class PrefabSession {
     private void aimGizmo() {
         ESObject active = selected();
         ITransform aim;
-        if (active == null || sceneView.adapter.proxyFor(active) == null) {
+        if (active == null || !sceneView.adapter.shows(active)) {
             aim = null;
         } else if (selection.size() == 1) {
             aim = active.transform();

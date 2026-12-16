@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
@@ -24,8 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * dressed as every other preview viewport here is: the {@link PreviewGrid} floor, {@link ViewAxes}
  * bottom-left ({@link ViewportNavigation}) and {@link PreviewStatsOverlay} top-left.
  *
- * <p>The tree itself is plain data (design doc 17 §3'.4), so a {@link PrefabSceneAdapter} mirrors it
- * into the scene graph for the gizmo and for uuid lookup, and drives its per-frame updates.
+ * <p>The tree itself is plain data (design doc 17 §3'.4), so a {@link PrefabSceneAdapter} puts one scene object in
+ * the scene graph for it, the root's, and answers picks and the gizmo from the tree itself.
  */
 public class PreviewSceneView extends View {
     /** The View menu's button, for a test. */
@@ -100,9 +99,6 @@ public class PreviewSceneView extends View {
                 PreviewStatsOverlay::isShown);
         overlays = ViewportOverlays.attachTo(sceneEditor, adapter);
         addChild(sceneEditor);
-        // structure changes register scene objects, and the scene registers into the very map it
-        // iterates while rendering — so the mirror is reconciled on the UI tick, never mid-frame
-        addEventListener(UIEvents.TICK, e -> adapter.syncStructure());
     }
 
     private void drawGrid() {

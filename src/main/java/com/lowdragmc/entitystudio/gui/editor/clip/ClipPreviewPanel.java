@@ -56,8 +56,8 @@ import org.joml.Vector3f;
  *
  * <p>A {@link SceneEditor}, not a bare {@link com.lowdragmc.lowdraglib2.gui.ui.elements.Scene} as the blueprint's
  * preview is, because of the transform gizmo: a clip editor poses bones in the viewport and keys them, and the gizmo
- * needs the scene-object mirror ({@link PrefabSceneAdapter}) only the scene editor has. The mirror also brings
- * rendering and per-frame advancement, so this class has no draw hook of its own for the tree.
+ * needs the scene editor the tree is put into ({@link PrefabSceneAdapter}). That also brings rendering and per-frame
+ * advancement, so this class has no draw hook of its own for the tree.
  */
 public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview {
 
@@ -429,11 +429,6 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         if (!rig.equals(builtFrom)) {
             builtFrom = rig;
             rebuild(state.previewSubject(), state.previewSkeletonRef());
-        }
-        if (adapter != null) {
-            // structure changes register scene objects into the very map the scene iterates while
-            // rendering, so the mirror is reconciled on the UI tick and never mid-frame
-            adapter.syncStructure();
         }
         frameCameraWhenReady();
     }

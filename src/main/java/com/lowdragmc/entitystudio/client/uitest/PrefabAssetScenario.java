@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectProxy;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -11,7 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.DevAssets;
-import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneObject;
+import com.lowdragmc.lowdraglib2.math.ITransform;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -50,7 +51,7 @@ public class PrefabAssetScenario implements UIScenario {
     /** Where the scenario stashes the id it wrote. */
     private static final String PREFAB = "es.prefab_asset_id";
 
-    private static final String REORDERED = "es.prefab_reordered";
+    private static final String ADDED = "es.prefab_added";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -195,12 +196,7 @@ public class PrefabAssetScenario implements UIScenario {
                     root(ctx).addChild(new ESObject("Marker"));
                     ctx.check("saving wrote the file", EsUiTest.editor(ctx).saveDocument());
                 })
-                // doc 17 §3'.4: ESObject is not a scene object, so an added object only shows up in
-                // the viewport if the adapter is actually reconciling the mirror
-                .check(
-                        "the added object reached the scene graph",
-                        ctx -> mirrored(ctx, root(ctx).findByName("Marker")) != null)
-                .check("and the edit is in the file, not just in memory", ctx -> {
+                .check("the edit is in the file, not just in memory", ctx -> {
                     var id = ctx.<ResourceLocation>get(PREFAB);
                     ESObject reread = new PrefabFile(PrefabLoader.fileFor(id)).readTree();
                     ctx.log("re-read prefab children = "
@@ -209,25 +205,34 @@ public class PrefabAssetScenario implements UIScenario {
                             && reread.childObjects().stream().anyMatch(child -> "Marker".equals(child.name()));
                 }));
 
-        // the mirror is matched again only when the tree's shape or sibling order changed (doc 79 §6.15): each kind of
-        // change reaches the viewport by itself, nothing asking the adapter for a proxy
-        s.group("the viewport following edits", g -> g.step("add an object", ctx -> {
-                    ESObject added = new ESObject("Reordered");
+        // the scene holds the tree as one object, its root's (doc 79 §6.18.5): an object added while the document is
+        // open is in the viewport at once, its gizmo on it when it is selected, with nothing mirrored to catch up
+        s.group("the viewport following edits", g -> g.step("add an object and select it", ctx -> {
+                    ESObject added = new ESObject("Added");
                     root(ctx).addChild(added);
-                    ctx.put(REORDERED, added);
+                    ctx.put(ADDED, added);
+                    EsUiTest.prefab(ctx).hierarchyView.select(added);
                 })
                 .timeoutMs(2_000)
-                .waitUntil("its proxy is in the scene", ctx -> mirrored(ctx, ctx.get(REORDERED)) != null)
-                .step("put it first, nothing added or taken away", ctx -> ctx.<ESObject>get(REORDERED)
-                        .setSiblingIndex(0))
-                .timeoutMs(2_000)
-                .waitUntil("its proxy is first too", ctx -> {
-                    ISceneObject proxy = mirrored(ctx, ctx.get(REORDERED));
-                    return proxy != null && proxy.transform().getSiblingIndex() == 0;
+                .waitUntil(
+                        "the gizmo moves it",
+                        ctx -> gizmoTarget(ctx) == ctx.<ESObject>get(ADDED).transform())
+                .check(
+                        "in the viewport",
+                        ctx -> EsUiTest.prefab(ctx).sceneView.adapter.shows(ctx.get(ADDED)))
+                .check("the scene holds the tree as one object", ctx -> onlyTheRootInTheScene(ctx))
+                .step("take it away, the root selected", ctx -> {
+                    ctx.<ESObject>get(ADDED).setParent(null, false);
+                    EsUiTest.prefab(ctx).hierarchyView.select(root(ctx));
                 })
-                .step("take it away", ctx -> ctx.<ESObject>get(REORDERED).setParent(null, false))
                 .timeoutMs(2_000)
-                .waitUntil("its proxy left the scene", ctx -> mirrored(ctx, ctx.get(REORDERED)) == null));
+                .waitUntil(
+                        "the gizmo on the root",
+                        ctx -> gizmoTarget(ctx) == root(ctx).transform())
+                .check(
+                        "no longer in the viewport",
+                        ctx -> !EsUiTest.prefab(ctx).sceneView.adapter.shows(ctx.get(ADDED)))
+                .check("still the tree as one object", ctx -> onlyTheRootInTheScene(ctx)));
 
         // ---- the Hierarchy's eye is this session's, and the object's switches are the asset's ----
         //
@@ -354,12 +359,17 @@ public class PrefabAssetScenario implements UIScenario {
         }
     }
 
-    /** The object's proxy as the viewport has it, without asking the adapter to match the tree first. */
+    /** What the viewport's transform gizmo moves. */
     @Nullable
-    private static ISceneObject mirrored(TestContext ctx, @Nullable ESObject object) {
-        return object == null
-                ? null
-                : EsUiTest.prefab(ctx).sceneView.sceneEditor.getSceneObject(object.uuid());
+    private static ITransform gizmoTarget(TestContext ctx) {
+        return EsUiTest.prefab(ctx).sceneView.sceneEditor.getTransformGizmo().getTargetTransform();
+    }
+
+    /** The viewport's scene holds the open tree as one object, its root's proxy, and nothing for the rest. */
+    private static boolean onlyTheRootInTheScene(TestContext ctx) {
+        var held = EsUiTest.prefab(ctx).sceneView.sceneEditor.getAllSceneObjects();
+        ctx.log(held.size() + " scene objects");
+        return held.size() == 1 && held.iterator().next() instanceof ESObjectProxy proxy && proxy.data() == root(ctx);
     }
 
     private static ESObject root(TestContext ctx) {

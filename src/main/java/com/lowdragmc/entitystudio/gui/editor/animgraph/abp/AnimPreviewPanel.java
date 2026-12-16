@@ -353,11 +353,6 @@ public class AnimPreviewPanel extends UIElement {
             applyRootMotionProcess(current);
             watchLoop(current);
         }
-        if (adapter != null) {
-            // structure changes register scene objects into the map the scene iterates while rendering,
-            // so the mirror is reconciled on the UI tick, never mid-frame
-            adapter.syncStructure();
-        }
         ESObject root = previewRoot();
         if (root != null) {
             // The tree is advanced per frame by the adapter, from the scene's render pass, not here: this is

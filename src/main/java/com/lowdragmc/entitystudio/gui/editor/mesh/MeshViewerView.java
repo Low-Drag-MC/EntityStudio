@@ -156,7 +156,6 @@ public class MeshViewerView extends View {
                 e.stopPropagation();
             }
         });
-        // the tree's objects are the viewport's to mirror, on the UI tick (PreviewSceneView)
         setDynamicName(() -> Component.literal(AssetLookup.displayName(path)));
         inspector.inspect(IConfigurable.create(father -> {
             father.addConfigurator(infoGroup());

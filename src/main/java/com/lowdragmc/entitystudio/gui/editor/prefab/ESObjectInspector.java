@@ -67,7 +67,7 @@ import org.joml.Vector2f;
 /**
  * The Inspector's view of one {@link ESObject}: name, transform, one collapsible group per component, and Unity's
  * trailing "Add Component" row. Here rather than on {@code ESObject} because entity data has no business carrying
- * dialogs and buttons (doc 17 §3'.4); it sits next to the scene proxy it shares a lifetime with.
+ * dialogs and buttons (doc 17 §3'.4).
  *
  * <p>A component's group is its header bar, as Unity draws one: the switch at the start and a {@code ...} menu at the
  * end (move up, move down, remove), rather than an "Enabled" row and a remove button inside the fold. Both sit on
@@ -89,15 +89,15 @@ public class ESObjectInspector implements IConfigurable {
 
     private final ESObject object;
 
-    @Nullable
-    private final ESObjectProxy proxy;
+    /** Whether the object is in the viewport's document, where its transform is edited. */
+    private final boolean inViewport;
     /** The open prefab the object is in, where structural edits are recorded. Null outside an editor: no undo. */
     @Nullable
     private final PrefabSession session;
 
-    public ESObjectInspector(ESObject object, @Nullable ESObjectProxy proxy, @Nullable PrefabSession session) {
+    public ESObjectInspector(ESObject object, boolean inViewport, @Nullable PrefabSession session) {
         this.object = object;
-        this.proxy = proxy;
+        this.inViewport = inViewport;
         this.session = session;
     }
 
@@ -175,9 +175,9 @@ public class ESObjectInspector implements IConfigurable {
             father.addConfigurators(preMountsRow);
             ownRows.put(preMountsRow, List.of(PreMount.KEY));
         }
-        if (proxy != null) {
+        if (inViewport) {
             int before = father.getConfigurators().size();
-            proxy.data().transform().buildConfigurator(father); // the object's own local TRS
+            object.transform().buildConfigurator(father); // the object's own local TRS
             // keyed by the own-property key each transform field is saved (and overridden) under
             for (Configurator row : List.copyOf(father.getConfigurators()
                     .subList(before, father.getConfigurators().size()))) {

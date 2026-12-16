@@ -3,22 +3,18 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
-import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneRendering;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.world.phys.shapes.Shapes;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 
 /**
- * One LDLib2 scene object standing in for one {@link ESObject}: the editor side of doc 17 §3'.4. {@code ESObject} is
- * not itself a scene object, because entity data must not depend on an editor's scene graph; what is here is what a
- * scene object is for: an identity the scene can look up, a parent/child graph it can walk, per-frame callbacks, and
- * the draw.
+ * The LDLib2 scene object standing in for a document's tree, its root's: the editor side of doc 17 §3'.4.
+ * {@code ESObject} is not itself a scene object, because entity data must not depend on an editor's scene graph; what
+ * is here is what the scene needs of the tree: per-frame and per-tick callbacks, and the draw. The objects under the
+ * root have none of their own (see {@link PrefabSceneAdapter}).
  *
  * <p>It carries no copy of the transform, and LDLib2 was changed for that rather than adapted to:
  * {@code ESTransform} implements LDLib2's {@code ITransform}, so the gizmo and the Inspector drive the object's own
@@ -27,9 +23,9 @@ import org.joml.Matrix4f;
  * drags), and had to fold a pose-driven bone's world matrix back into a local TRS by hand, because a scene graph
  * cannot say "my world matrix comes from an array"; {@code ESTransform.localToWorld()} can.
  *
- * <p>Only the root proxy draws. A renderer component decides for itself which matrix it belongs at (a skinned mesh
- * at its skeleton's, a mounted one at a joint's), so the tree is drawn once by the shared {@link PrefabRenderWalk}
- * from the root's pose stack, the walk the world uses. Each proxy drawing its own object would apply the transform
+ * <p>The whole tree is drawn from here. A renderer component decides for itself which matrix it belongs at (a skinned
+ * mesh at its skeleton's, a mounted one at a joint's), so the tree is drawn once by the shared {@link PrefabRenderWalk}
+ * from the root's pose stack, the walk the world uses. A proxy per object drawing its own would apply the transform
  * twice for every component that is not a plain rigid mesh.
  *
  * <p>Not one of LDLib2's interactables: a click is answered from what is drawn, by the adapter
@@ -39,18 +35,15 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
 
     private final ESObject data;
     /**
-     * The adapter that owns the mirror. Every proxy has it (picking and selection ask it which object is selected),
-     * but only the root drives the tree through it: the scene calls {@link #updateFrame} / {@link #updateTick} on
-     * every object of the tree ({@code ISceneObject.executeAll} recurses), so a pump from each proxy would advance one
-     * document's animation once per mirrored object per frame.
+     * The adapter that put it in the scene: it drives and draws the tree through it, while it is the adapter's root
+     * (a document closed or replaced takes its proxy out of the scene).
      */
     @Nullable
     private PrefabSceneAdapter adapter;
 
     public ESObjectProxy(ESObject data) {
         this.data = data;
-        // the scene indexes objects by transform uuid; keeping the data object's own identity is
-        // what lets a saved reference still resolve after a reload
+        // the scene indexes objects by transform uuid: the root's own rather than a fresh one each time it is shown
         transform()._setInternalID(data.uuid());
     }
 
@@ -115,38 +108,4 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
 
     @Override
     public void drawInternal(PoseStack poseStack, MultiBufferSource bufferSource, float partialTicks) {}
-
-    /**
-     * What this object's gizmos can be clicked on, in scene space ({@link ComponentGizmos#pickShape} moved there).
-     *
-     * <p>Moved and uniformly scaled, never rotated, deliberately: a pick box that sheared with a rotated object would
-     * stop agreeing with the handle drawn at its centre.
-     */
-    VoxelShape gizmoShape(boolean selected) {
-        VoxelShape local = ComponentGizmos.pickShape(data, selected);
-        if (local.isEmpty()) {
-            return local;
-        }
-        Matrix4f world = data.transform().localToWorld();
-        // Scaled by the object's own scale, because that is what is drawn: a gizmo is pushed through the whole
-        // transform, and a collider's volume is built at that scale too. A box at the authored size would not match
-        // the outline around it.
-        float scale = ColliderComponent.uniformScale(world);
-        // Box by box, not their bounds: two gizmos on one object (a spring arm's pivot and its camera's lens) are
-        // two targets a few blocks apart, and one box round both was a bar that stole the clicks meant for what lay
-        // between them
-        VoxelShape picked = Shapes.empty();
-        for (var box : local.toAabbs()) {
-            picked = Shapes.or(
-                    picked,
-                    Shapes.create(
-                            box.minX * scale,
-                            box.minY * scale,
-                            box.minZ * scale,
-                            box.maxX * scale,
-                            box.maxY * scale,
-                            box.maxZ * scale));
-        }
-        return picked.move(world.m30(), world.m31(), world.m32());
-    }
 }

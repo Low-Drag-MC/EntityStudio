@@ -300,9 +300,6 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                 listeningTo = instance;
             }
         }
-        if (adapter != null) {
-            adapter.syncStructure();
-        }
         frameCameraWhenReady();
     }
 

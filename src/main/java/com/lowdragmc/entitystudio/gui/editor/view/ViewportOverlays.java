@@ -33,7 +33,7 @@ import org.joml.Vector2f;
  * and the next camera selected should come up where the author put the last one. The pin is not remembered: it is
  * about the object being watched now.
  *
- * <p>Reconciled on the UI tick, like the scene mirror: the selection, the object's components, their switches and the
+ * <p>Reconciled on the UI tick: the selection, the object's components, their switches and the
  * menu's all change under it, and asking every tick follows all of them without each announcing itself.
  */
 public final class ViewportOverlays {

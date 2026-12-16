@@ -85,9 +85,9 @@ public class SpringArmGizmo implements IComponentGizmo<SpringArmComponent> {
     }
 
     /**
-     * A box {@code half} each way round {@code at} (in the prefab's space), in the terms {@code ESObjectProxy} reads
-     * a pick shape in: relative to {@code owner}'s origin and divided by its scale, which the proxy puts back, so the
-     * box is the size it is drawn at whatever the object is scaled to.
+     * A box {@code half} each way round {@code at} (in the prefab's space), in the terms
+     * {@code PrefabSceneAdapter.gizmoShape} reads a pick shape in: relative to {@code owner}'s origin and divided by
+     * its scale, which that puts back, so the box is the size it is drawn at whatever the object is scaled to.
      */
     static VoxelShape pickBox(ESObject owner, Vector3dc at, float half) {
         Matrix4f object = owner.transform().localToWorld();
