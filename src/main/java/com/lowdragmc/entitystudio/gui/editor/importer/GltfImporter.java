@@ -93,7 +93,7 @@ public final class GltfImporter implements ModelImporter {
             ImportResult result = settings.fitHeight() <= 0f
                     ? new Conversion(model, settings, issues, true).run()
                     : new Conversion(model, settings.withScale(fittedScale(model, settings)), issues, true).run();
-            return settings.combineStaticMeshes() ? StaticMeshCombine.combine(result) : result;
+            return StaticMeshCombine.combine(result, settings.combineMeshes());
         } catch (Exception e) {
             issues.add(ImportIssue.error("conversion_failed", "Import failed: " + e));
             return ImportResult.failure(issues);
@@ -119,14 +119,15 @@ public final class GltfImporter implements ModelImporter {
         if (!probe.success()) {
             return settings.scale();
         }
-        if (settings.combineStaticMeshes()) {
-            // measured as it will be built: the tallest part of a scene is not the scene, and the prefab's unit height
-            // is the merged mesh's
-            probe = StaticMeshCombine.combine(probe);
-        }
         float tallest = 0f;
-        for (var mesh : probe.meshes()) {
-            tallest = Math.max(tallest, PrefabBuilder.measureHeight(mesh));
+        if (settings.combineMeshes() != CombineMeshes.NONE) {
+            // the tallest part of a scene is not the scene: combined, it is measured whole, as the prefab built from it
+            // is (PrefabBuilder)
+            tallest = PrefabBuilder.measureHeightTogether(probe.meshes());
+        } else {
+            for (var mesh : probe.meshes()) {
+                tallest = Math.max(tallest, PrefabBuilder.measureHeight(mesh));
+            }
         }
         if (tallest <= 1e-4f) {
             return settings.scale();
@@ -188,6 +189,12 @@ public final class GltfImporter implements ModelImporter {
         final Map<String, List<String>> meshMaterials = new LinkedHashMap<>();
         /** A skinned primitive's joints as the file numbers them, kept where its skin has more than a byte names. */
         final Map<SubMesh, int[]> rawJointsOf = new IdentityHashMap<>();
+        /** Per mesh, the node it sits under; see {@link ImportResult#meshGroups}. */
+        final Map<String, MeshGroup> meshGroups = new LinkedHashMap<>();
+        /** By node, that node as the group of the meshes under it, made on first use. */
+        final Map<NodeModel, MeshGroup> groupUnder = new IdentityHashMap<>();
+
+        final Map<NodeModel, Integer> nodeIndex = new IdentityHashMap<>();
 
         final List<MaterialData> materials = new ArrayList<>();
         final Map<MaterialModel, Integer> materialSlots = new IdentityHashMap<>();
@@ -210,6 +217,7 @@ public final class GltfImporter implements ModelImporter {
             this.bakeScale = settings.scale();
             this.hasBake = settings.rotateY180() || settings.scale() != 1f;
             for (NodeModel node : model.getNodeModels()) {
+                nodeIndex.put(node, nodeIndex.size());
                 for (NodeModel child : node.getChildren()) {
                     parentOf.put(child, node);
                 }
@@ -235,7 +243,8 @@ public final class GltfImporter implements ModelImporter {
             if (issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR)) {
                 return ImportResult.failure(issues);
             }
-            return new ImportResult(skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics);
+            return new ImportResult(
+                    skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups);
         }
 
         /** The file's own physics; a broken one loses only itself, not the model. */
@@ -523,6 +532,7 @@ public final class GltfImporter implements ModelImporter {
                     if (submeshes.isEmpty()) continue;
                     String name = uniqueName(nameOf(meshModel, nameOf(node, "mesh_" + meshes.size())));
                     meshMaterials.put(name, List.copyOf(slotMaterials));
+                    int before = meshes.size();
                     if (skinned) {
                         // the mesh's local joint table is the skin's joints in skin order: JOINTS_0 bytes index it raw,
                         // invBind aligns with it (glTF layout)
@@ -570,8 +580,28 @@ public final class GltfImporter implements ModelImporter {
                     } else {
                         meshes.add(new Mesh(name, new String[0], new Matrix4f[0], submeshes.toArray(SubMesh[]::new)));
                     }
+                    MeshGroup group = groupOf(node);
+                    for (Mesh added : meshes.subList(before, meshes.size())) {
+                        meshGroups.put(added.name(), group);
+                    }
                 }
             }
+        }
+
+        /** The group of what sits directly under {@code node}'s parent: that parent, or {@link MeshGroup#ROOT}. */
+        MeshGroup groupOf(NodeModel node) {
+            NodeModel parent = parentOf.get(node);
+            return parent == null ? MeshGroup.ROOT : asGroup(parent);
+        }
+
+        private MeshGroup asGroup(NodeModel node) {
+            MeshGroup known = groupUnder.get(node);
+            if (known == null) {
+                int index = nodeIndex.get(node);
+                known = MeshGroup.of(index, nameOf(node, "node_" + index), groupOf(node));
+                groupUnder.put(node, known);
+            }
+            return known;
         }
 
         /**

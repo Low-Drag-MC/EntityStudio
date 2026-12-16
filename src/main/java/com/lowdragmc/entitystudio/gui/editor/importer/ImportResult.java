@@ -19,6 +19,8 @@ import org.jetbrains.annotations.Nullable;
  *                      a file whose second mesh uses the file's third material gives that mesh one slot, not three
  * @param physics       the physics asset made for the skeleton (the file's own as the importer reads it, or the one
  *                      {@link ImportPhysics} fits), or null
+ * @param meshGroups    per mesh (by its name), the node it sits under; a mesh not in it is under none (a format with
+ *                      no hierarchy, OBJ, says nothing)
  */
 public record ImportResult(
         @Nullable Skeleton skeleton,
@@ -28,7 +30,8 @@ public record ImportResult(
         List<Clip> clips,
         Map<String, List<String>> meshMaterials,
         List<ImportIssue> issues,
-        @Nullable PhysicsAsset physics) {
+        @Nullable PhysicsAsset physics,
+        Map<String, MeshGroup> meshGroups) {
     /** What a file holds, before a physics asset is made for it. */
     public ImportResult(
             @Nullable Skeleton skeleton,
@@ -38,7 +41,7 @@ public record ImportResult(
             List<Clip> clips,
             Map<String, List<String>> meshMaterials,
             List<ImportIssue> issues) {
-        this(skeleton, meshes, materials, textures, clips, meshMaterials, issues, null);
+        this(skeleton, meshes, materials, textures, clips, meshMaterials, issues, null, Map.of());
     }
 
     /** An import with any ERROR issue produces no usable assets. */
@@ -46,8 +49,14 @@ public record ImportResult(
         return issues.stream().noneMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
     }
 
+    /** The node the mesh called {@code name} sits under. */
+    public MeshGroup groupOf(String name) {
+        return meshGroups.getOrDefault(name, MeshGroup.ROOT);
+    }
+
     public ImportResult withPhysics(@Nullable PhysicsAsset physics) {
-        return new ImportResult(skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics);
+        return new ImportResult(
+                skeleton, meshes, materials, textures, clips, meshMaterials, issues, physics, meshGroups);
     }
 
     public static ImportResult failure(List<ImportIssue> issues) {

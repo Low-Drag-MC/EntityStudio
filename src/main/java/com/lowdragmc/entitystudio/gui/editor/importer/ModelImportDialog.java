@@ -386,6 +386,7 @@ public final class ModelImportDialog {
                 () -> settings.selection(),
                 selection -> settings = settings.withSelection(selection),
                 contents,
+                scan.meshGroupPaths(),
                 this::rowLabel);
         if (ImportSettingsEditor.hasSettingsFor(kinds())) {
             ConfiguratorGroup settingsGroup = new ConfiguratorGroup("es.import.settings");

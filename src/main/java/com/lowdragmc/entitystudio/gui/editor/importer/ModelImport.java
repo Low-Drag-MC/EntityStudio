@@ -80,6 +80,22 @@ public final class ModelImport {
             }
             return contents;
         }
+
+        /** Per mesh under a node, that node's {@link MeshGroup#path}. */
+        public Map<String, String> meshGroupPaths() {
+            return groupPaths(result);
+        }
+    }
+
+    /** Per mesh of {@code result} under a node, that node's {@link MeshGroup#path}. */
+    static Map<String, String> groupPaths(ImportResult result) {
+        Map<String, String> paths = new HashMap<>();
+        result.meshGroups().forEach((mesh, group) -> {
+            if (group.node() != MeshGroup.TOP) {
+                paths.put(mesh, group.path());
+            }
+        });
+        return paths;
     }
 
     /** Whether anything can import {@code file}. */
@@ -112,15 +128,15 @@ public final class ModelImport {
     }
 
     /**
-     * The settings the file is converted with, before combining. Not with a height to fit and combining on: the height
-     * is measured on the combined mesh, so combining is part of the conversion. Never what is picked, which only
-     * chooses among what is made.
+     * The settings the file is converted with, before combining. Not with a height to fit and combining on: combined,
+     * the height is measured over the whole scene, so combining is part of the conversion. Never what is picked, which
+     * only chooses among what is made.
      */
     private static ImportSettings convertedWith(ImportSettings settings) {
         ImportSettings converted = settings.withSelection(ImportSelection.ALL);
-        return settings.fitHeight() > 0f && settings.combineStaticMeshes()
+        return settings.fitHeight() > 0f && settings.combineMeshes() != CombineMeshes.NONE
                 ? converted
-                : converted.withStaticMeshesCombined(false);
+                : converted.withMeshesCombined(CombineMeshes.NONE);
     }
 
     /** The settings finishing a conversion reads: as converting, never what is picked. */
@@ -129,13 +145,13 @@ public final class ModelImport {
     }
 
     private static boolean combinesAfter(ImportSettings settings) {
-        return settings.combineStaticMeshes() && !convertedWith(settings).combineStaticMeshes();
+        return convertedWith(settings).combineMeshes() == CombineMeshes.NONE;
     }
 
     private static Scan finish(File file, ImportSettings settings, ImportResult converted) {
         ImportResult result = converted;
         if (converted.success() && combinesAfter(settings)) {
-            result = StaticMeshCombine.combine(converted);
+            result = StaticMeshCombine.combine(converted, settings.combineMeshes());
         }
         result = ImportPhysics.withPhysics(result, settings);
         return new Scan(file, settings, result, ModelImporter.baseName(file.getName()), converted);

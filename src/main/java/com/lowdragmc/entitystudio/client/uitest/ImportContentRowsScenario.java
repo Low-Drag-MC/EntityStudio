@@ -8,6 +8,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.VirtualScrollerView;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -16,6 +19,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
@@ -27,6 +31,12 @@ import org.jetbrains.annotations.Nullable;
  * The materials are rows of the panel; of the meshes only the rows in view are built. A row ticked off is counted in
  * the kind's title, and built again off when it is scrolled away and back; the last row is built ticked at the end of
  * the list; the kind's switch reaches the rows in view.
+ *
+ * <p>A row names the group its mesh is in. The filter over the meshes narrows the list by a group's name, ignoring
+ * case, and Select All, Invert and Select None work on what it shows, switching the kind on and off as ticking rows does,
+ * and handing nothing on when nothing changes;
+ * as a regular expression it lists ten, and one that does not compile is drawn red with the list left as it was;
+ * cleared, the whole list is built again down its full height.
  */
 @LDLRegisterClient(
         name = "es_import_content_rows",
@@ -42,6 +52,11 @@ public class ImportContentRowsScenario implements UIScenario {
     @Nullable
     private static ImportSelection selection;
 
+    /** How many selections the rows have handed on: in the Inspector, each one imports the model again. */
+    private static int changes;
+
+    private static final String CHANGES_BEFORE = "es.import_content_rows.changes";
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "editor", "import").scenarioTimeoutMs(60_000);
@@ -53,6 +68,7 @@ public class ImportContentRowsScenario implements UIScenario {
         s.teardown("closed, nothing held", ctx -> {
             ctx.mc().setScreen(null);
             selection = null;
+            changes = 0;
         });
         s.step("everything picked", ctx -> selection = ImportSelection.ALL);
         s.openModularUI("a model's contents, as the Inspector lists them", ctx -> new ModularUI(UI.of(contents())))
@@ -108,12 +124,76 @@ public class ImportContentRowsScenario implements UIScenario {
                         ctx -> title(ctx).endsWith("(0/300)")
                                 && row(ctx, "Part_001") != null
                                 && !row(ctx, "Part_001").toggle.isOn());
+        s.check(
+                "a mesh's row names the group it is in",
+                ctx -> row(ctx, FIRST).getLabel().getString().equals(FIRST + "  Roof"));
+
+        s.step("filtered by a group's name, in another case", ctx -> filter(ctx).setText("walls", true));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "only that group's meshes listed, the count beside the buttons",
+                        ctx -> list(ctx).getItemCount() == 150
+                                && row(ctx, "Part_150") != null
+                                && row(ctx, FIRST) == null
+                                && matched(ctx).contains("150"));
+        s.click("#es_import_filter_select_all_" + ImportedKind.MESH.folder);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "Select All: every one of them in, the meshes switched on with only those",
+                        ctx -> title(ctx).endsWith("(150/300)")
+                                && selection.includes(ImportedKind.MESH, "Part_299")
+                                && !selection.includes(ImportedKind.MESH, FIRST));
+        s.click("#es_import_filter_invert_" + ImportedKind.MESH.folder);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "Invert: all of them out again, and with nothing left the meshes are switched off",
+                        ctx -> title(ctx).endsWith("(0/300)") && !selection.includesKind(ImportedKind.MESH));
+
+        s.step("a regular expression, for the first ten", ctx -> {
+            regex(ctx).setOn(true, true);
+            filter(ctx).setText("part_00\\d$", true);
+        });
+        s.timeoutMs(5_000).waitUntil("ten listed", ctx -> list(ctx).getItemCount() == 10 && row(ctx, FIRST) != null);
+        s.click("#es_import_filter_invert_" + ImportedKind.MESH.folder);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "Invert: those ten in, the rest still out",
+                        ctx -> title(ctx).endsWith("(10/300)")
+                                && selection.includes(ImportedKind.MESH, "Part_009")
+                                && !selection.includes(ImportedKind.MESH, "Part_010"));
+        s.click("#es_import_filter_select_none_" + ImportedKind.MESH.folder);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "Select None: out again",
+                        ctx -> title(ctx).endsWith("(0/300)") && !selection.includesKind(ImportedKind.MESH));
+        s.step("counted what has been handed on", ctx -> ctx.put(CHANGES_BEFORE, changes));
+        s.click("#es_import_filter_select_none_" + ImportedKind.MESH.folder);
+        s.check(
+                "Select None again: nothing to change, so nothing handed on",
+                ctx -> changes == ctx.<Integer>get(CHANGES_BEFORE));
+        s.step("one that does not compile", ctx -> filter(ctx).setText("part_(", true));
+        s.check(
+                "drawn red, the list left as the last that did",
+                ctx -> filter(ctx).getTextFieldStyle().textColor()
+                                == filter(ctx).getTextFieldStyle().errorColor()
+                        && list(ctx).getItemCount() == 10);
+        s.step("cleared", ctx -> filter(ctx).setText("", true));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "every mesh listed again, rows built down the whole list, the text no longer red",
+                        ctx -> list(ctx).getItemCount() == MESHES
+                                && list(ctx).getMountedItemCount() > 10
+                                && filter(ctx).getTextFieldStyle().textColor()
+                                        != filter(ctx).getTextFieldStyle().errorColor());
     }
 
     private static UIElement contents() {
         List<String> meshes = new ArrayList<>();
+        Map<String, String> groups = new HashMap<>();
         for (int i = 0; i < MESHES; i++) {
-            meshes.add(String.format("Part_%03d", i));
+            String name = String.format("Part_%03d", i);
+            meshes.add(name);
+            groups.put(name, i < 150 ? "Roof" : "Walls / Door");
         }
         ConfiguratorGroup group = new ConfiguratorGroup();
         // open, as the Inspector's is: a folded group's kinds are not shown, and not ticked
@@ -121,16 +201,43 @@ public class ImportContentRowsScenario implements UIScenario {
         ImportSettingsEditor.addContentRows(
                 group,
                 () -> selection,
-                now -> selection = now,
+                now -> {
+                    selection = now;
+                    changes++;
+                },
                 Map.of(
                         ImportedKind.MESH,
                         meshes,
                         ImportedKind.MATERIAL,
                         List.of("Wood", "Stone", "Iron", "Glass", "Cloth")),
+                groups,
                 (kind, name) -> Component.literal(name));
         UIElement root = new UIElement().layout(layout -> layout.width(280).height(480));
         root.addChild(group);
         return root;
+    }
+
+    private static TextField filter(TestContext ctx) {
+        return (TextField) only(ctx, "es_import_filter_" + ImportedKind.MESH.folder, TextField.class);
+    }
+
+    private static Toggle regex(TestContext ctx) {
+        return (Toggle) only(ctx, "es_import_filter_regex_" + ImportedKind.MESH.folder, Toggle.class);
+    }
+
+    private static String matched(TestContext ctx) {
+        Label label = (Label) only(ctx, "es_import_filter_matched_" + ImportedKind.MESH.folder, Label.class);
+        return label.getValue().getString();
+    }
+
+    private static UIElement only(TestContext ctx, String id, Class<?> type) {
+        for (UIElement found : EsUiTest.descendantsWithIdPrefix(ctx.requireUI().ui.rootElement, id)) {
+            if (id.equals(found.getId()) && type.isInstance(found)) {
+                return found;
+            }
+        }
+        ctx.require(id, false);
+        throw new IllegalStateException(id);
     }
 
     private static List<BooleanConfigurator> rows(TestContext ctx, ImportedKind kind) {

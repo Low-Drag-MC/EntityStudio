@@ -91,7 +91,8 @@ public final class ImportPhysics {
                     result.clips(),
                     result.meshMaterials(),
                     issues,
-                    asset);
+                    asset,
+                    result.meshGroups());
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.error("Making a physics asset for an import failed", e);
             List<ImportIssue> issues = new ArrayList<>(result.issues());
@@ -103,7 +104,9 @@ public final class ImportPhysics {
                     result.textures(),
                     result.clips(),
                     result.meshMaterials(),
-                    issues);
+                    issues,
+                    null,
+                    result.meshGroups());
         }
     }
 }

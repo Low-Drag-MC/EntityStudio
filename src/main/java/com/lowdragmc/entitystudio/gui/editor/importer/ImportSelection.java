@@ -15,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -90,11 +91,25 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
      * @param all every asset of the kind the file has
      */
     public ImportSelection withItem(ImportedKind kind, String name, boolean on, Collection<String> all) {
+        return withItems(kind, List.of(name), item -> on, all);
+    }
+
+    /**
+     * Several assets in or out at once, each as {@link #withItem} would put it: the import list's select all, none and
+     * invert over the rows a filter shows.
+     *
+     * @param on    per asset, whether it is to be written; asked of each of {@code names} once, against this selection
+     * @param all   every asset of the kind the file has
+     */
+    public ImportSelection withItems(
+            ImportedKind kind, Collection<String> names, Predicate<String> on, Collection<String> all) {
         Set<String> out = new HashSet<>(includesKind(kind) ? excluded.getOrDefault(kind, Set.of()) : all);
-        if (on) {
-            out.remove(name);
-        } else {
-            out.add(name);
+        for (String name : names) {
+            if (on.test(name)) {
+                out.remove(name);
+            } else {
+                out.add(name);
+            }
         }
         if (out.containsAll(all)) {
             return withKind(kind, false);
@@ -138,7 +153,14 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
                 .toList();
         Set<String> used = texturesUsedBy(materials);
         Map<String, List<String>> slots = new LinkedHashMap<>();
-        meshes.forEach(mesh -> slots.put(mesh.name(), result.meshMaterials().getOrDefault(mesh.name(), List.of())));
+        Map<String, MeshGroup> groups = new LinkedHashMap<>();
+        for (Mesh mesh : meshes) {
+            slots.put(mesh.name(), result.meshMaterials().getOrDefault(mesh.name(), List.of()));
+            MeshGroup group = result.meshGroups().get(mesh.name());
+            if (group != null) {
+                groups.put(mesh.name(), group);
+            }
+        }
         boolean physics = result.physics() != null && includes(ImportedKind.PHYSICS, baseName);
         return new ImportResult(
                 skeleton ? result.skeleton() : null,
@@ -150,7 +172,8 @@ public record ImportSelection(Set<ImportedKind> skipped, Map<ImportedKind, Set<S
                 clips,
                 slots,
                 result.issues(),
-                physics ? result.physics() : null);
+                physics ? result.physics() : null,
+                groups);
     }
 
     /** The texture names {@code materials} bind: files, not the sources the game supplies. */

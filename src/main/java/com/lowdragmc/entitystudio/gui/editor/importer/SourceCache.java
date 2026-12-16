@@ -428,6 +428,7 @@ public final class SourceCache {
             }
             manifest.put("meshMaterials", bindings);
             manifest.put("contents", contentsTag(converted, base));
+            putMeshGroups(manifest, converted, base);
             // nothing written before it when nothing is picked
             Files.createDirectories(dir.toPath());
             NbtFiles.writeUnsynced(manifest, new File(dir, MANIFEST).toPath());
@@ -476,6 +477,58 @@ public final class SourceCache {
             EntityStudio.LOGGER.debug("no manifest for source {}", source.fileName(), e);
         }
         return contents;
+    }
+
+    /**
+     * The node each listed mesh sits under, as the paths there are ({@code groupPaths}, each once) and per mesh of
+     * {@code contents} an index into them ({@code meshGroups}, -1 for none): a scene's parts mostly share their groups,
+     * and a path per mesh would put the same string into the manifest thousands of times, read whenever the source is.
+     */
+    private static void putMeshGroups(CompoundTag manifest, ImportResult converted, String baseName) {
+        Map<String, String> pathOf = ModelImport.groupPaths(converted);
+        List<String> meshes = ImportedKind.MESH.names(converted, baseName);
+        Map<String, Integer> indexOf = new HashMap<>();
+        ListTag paths = new ListTag();
+        int[] groups = new int[meshes.size()];
+        for (int i = 0; i < groups.length; i++) {
+            String path = pathOf.get(meshes.get(i));
+            groups[i] = path == null
+                    ? -1
+                    : indexOf.computeIfAbsent(path, p -> {
+                        paths.add(StringTag.valueOf(p));
+                        return paths.size() - 1;
+                    });
+        }
+        manifest.put("groupPaths", paths);
+        manifest.putIntArray("meshGroups", groups);
+    }
+
+    /**
+     * Per mesh under a node in the source's file, that node's {@link MeshGroup#path}, as the last import found it.
+     * Empty for a cache written before the groups were recorded: its rows show names only until it is next imported.
+     */
+    public static Map<String, String> meshGroupsOf(SourceModel source) {
+        Map<String, String> groups = new HashMap<>();
+        try {
+            CompoundTag manifest = AssetFile.readNbt(new File(cacheDir(source), MANIFEST));
+            if (manifest == null) {
+                return groups;
+            }
+            ListTag meshes = manifest.getCompound("contents").getList(ImportedKind.MESH.folder, Tag.TAG_STRING);
+            ListTag paths = manifest.getList("groupPaths", Tag.TAG_STRING);
+            int[] indices = manifest.getIntArray("meshGroups");
+            if (indices.length != meshes.size()) {
+                return groups;
+            }
+            for (int i = 0; i < indices.length; i++) {
+                if (indices[i] >= 0 && indices[i] < paths.size()) {
+                    groups.put(meshes.getString(i), paths.getString(indices[i]));
+                }
+            }
+        } catch (Exception e) {
+            EntityStudio.LOGGER.debug("no manifest for source {}", source.fileName(), e);
+        }
+        return groups;
     }
 
     private static String hash(File file) {

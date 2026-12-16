@@ -70,11 +70,11 @@ import java.util.Objects;
  *                    following the legs' hips). The joints baked are listed in the import report
  * @param createPhysicsAsset make a physics asset for the skeleton (Unreal's Create Physics Asset): the file's own when
  *                    it carries one, else fitted to the meshes skinned to it; see {@link ImportPhysics}
- * @param combineStaticMeshes merge every mesh no joint moves into one, named after its first part, with a material slot
- *                    per material (Unreal's Combine Static Meshes); see {@link StaticMeshCombine}. A scene made of many
- *                    separate parts (a Blockbench model is a node per cube) is otherwise a file, a row and an object
- *                    per part: eleven thousand cubes took twelve seconds to write and a frame budget to draw. Off by
- *                    default, as in Unreal: separate parts stay separately movable
+ * @param combineMeshes which meshes merge, each merged mesh with a material slot per material; see
+ *                    {@link CombineMeshes} and {@link StaticMeshCombine}. A scene made of many separate parts (a
+ *                    Blockbench model is a node per cube) is otherwise a file, a row and an object per part: eleven
+ *                    thousand cubes took twelve seconds to write and a frame budget to draw. None by default, as in
+ *                    Unreal: separate parts stay separately movable
  */
 public record ImportSettings(
         float scale,
@@ -87,9 +87,13 @@ public record ImportSettings(
         ImportSelection selection,
         boolean bakeHelperJoints,
         boolean createPhysicsAsset,
-        boolean combineStaticMeshes) {
-    public static final ImportSettings DEFAULT =
-            new ImportSettings(1f, true, true, true, 0f, true, true, ImportSelection.ALL, false, false, false);
+        CombineMeshes combineMeshes) {
+    public static final ImportSettings DEFAULT = new ImportSettings(
+            1f, true, true, true, 0f, true, true, ImportSelection.ALL, false, false, CombineMeshes.NONE);
+
+    public ImportSettings {
+        Objects.requireNonNull(combineMeshes);
+    }
 
     /** Everything written, with {@link #DEFAULT}'s vertical root motion, turn and helper joints. */
     public ImportSettings(
@@ -105,7 +109,7 @@ public record ImportSettings(
                 ImportSelection.ALL,
                 false,
                 false,
-                false);
+                CombineMeshes.NONE);
     }
 
     /** The same, for a model authored the other way round; see {@link #rotateY180}. */
@@ -126,7 +130,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with a different {@link #scale}: what {@link #fitHeight} resolves to. */
@@ -142,7 +146,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** No fitting: {@link #scale} is used exactly as given, which is Unity's and Unreal's default. */
@@ -163,7 +167,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with {@link #extractRootMotion} set to {@code on}. */
@@ -179,7 +183,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with {@link #extractVerticalRootMotion} set to {@code on}. */
@@ -195,7 +199,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with {@link #extractRootMotionTurn} set to {@code on}. */
@@ -211,7 +215,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with {@link #bakeHelperJoints} set to {@code on}. */
@@ -227,7 +231,7 @@ public record ImportSettings(
                 selection,
                 on,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same with {@link #createPhysicsAsset} set to {@code on}. */
@@ -243,11 +247,11 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 on,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
-    /** The same with {@link #combineStaticMeshes} set to {@code on}. */
-    public ImportSettings withStaticMeshesCombined(boolean on) {
+    /** The same with {@link #combineMeshes} set to {@code mode}. */
+    public ImportSettings withMeshesCombined(CombineMeshes mode) {
         return new ImportSettings(
                 scale,
                 rotateY180,
@@ -259,7 +263,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                on);
+                mode);
     }
 
     /**
@@ -267,13 +271,13 @@ public record ImportSettings(
      * a physics asset made or not, meshes merged or apart. Whatever lists the contents lists them again.
      */
     public boolean makesOtherAssetsThan(ImportSettings before) {
-        return createPhysicsAsset != before.createPhysicsAsset || combineStaticMeshes != before.combineStaticMeshes;
+        return createPhysicsAsset != before.createPhysicsAsset || combineMeshes != before.combineMeshes;
     }
 
     /**
      * What a source's cache is stamped with for these settings ({@code SourceCache}): the fold Java's record hash made
-     * of the ten components there were before {@link #combineStaticMeshes}, which every cache written until then
-     * carries. A setting added since moves the number only when it is on, so adding one does not re-import every
+     * of the ten components there were before {@link #combineMeshes}, which every cache written until then carries. A
+     * setting added since moves the number only when it is not its default, so adding one does not re-import every
      * source in a library (an update never changes what was imported).
      */
     public int stamp() {
@@ -287,8 +291,8 @@ public record ImportSettings(
         hash = hash * 31 + Objects.hashCode(selection);
         hash = hash * 31 + Boolean.hashCode(bakeHelperJoints);
         hash = hash * 31 + Boolean.hashCode(createPhysicsAsset);
-        if (combineStaticMeshes) {
-            hash = hash * 31 + Boolean.hashCode(true);
+        if (combineMeshes != CombineMeshes.NONE) {
+            hash = hash * 31 + combineMeshes.stamp;
         }
         return hash;
     }
@@ -306,7 +310,7 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 
     /** The same brought to a different height: the inspector's Fit Height row, for a caller with no inspector. */
@@ -322,6 +326,6 @@ public record ImportSettings(
                 selection,
                 bakeHelperJoints,
                 createPhysicsAsset,
-                combineStaticMeshes);
+                combineMeshes);
     }
 }

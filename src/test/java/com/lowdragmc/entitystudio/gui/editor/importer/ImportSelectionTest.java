@@ -151,6 +151,71 @@ class ImportSelectionTest {
         });
     }
 
+    /**
+     * Select All, Select None and Invert over the rows a filter shows: each row as ticking it would put it, the rows
+     * not shown as they were, and the kind switched off when nothing is left and on when something is.
+     */
+    @Test
+    void severalAssetsAtOnceAsTickingEachWould() {
+        List<String> all = List.of("Walk", "Run", "Jump", "Swim");
+        List<String> shown = List.of("Run", "Jump");
+        ImportSelection walkOut = ImportSelection.ALL.withItem(ImportedKind.ANIMATION, "Walk", false, all);
+
+        ImportSelection none = walkOut.withItems(ImportedKind.ANIMATION, shown, name -> false, all);
+        assertEquals(Set.of("Swim"), included(none, all), "the shown ones out, the hidden ones as they were");
+        assertEquals(
+                walkOut.withItem(ImportedKind.ANIMATION, "Run", false, all)
+                        .withItem(ImportedKind.ANIMATION, "Jump", false, all),
+                none,
+                "as unticking them one at a time");
+
+        ImportSelection off = none.withItems(ImportedKind.ANIMATION, List.of("Swim"), name -> false, all);
+        assertFalse(off.includesKind(ImportedKind.ANIMATION), "nothing left: the kind is off");
+        assertEquals(ImportSelection.ALL.withKind(ImportedKind.ANIMATION, false), off);
+
+        ImportSelection some = off.withItems(ImportedKind.ANIMATION, shown, name -> true, all);
+        assertEquals(Set.of("Run", "Jump"), included(some, all), "on again with only those");
+        assertTrue(some.includesKind(ImportedKind.ANIMATION));
+
+        ImportSelection inverted = walkOut.withItems(
+                ImportedKind.ANIMATION, all, name -> !walkOut.includes(ImportedKind.ANIMATION, name), all);
+        assertEquals(Set.of("Walk"), included(inverted, all), "every tick turned over");
+        assertEquals(walkOut, walkOut.withItems(ImportedKind.ANIMATION, List.of(), name -> false, all), "none shown");
+        assertEquals(
+                ImportSelection.ALL,
+                ImportSelection.ALL.withItems(ImportedKind.ANIMATION, shown, name -> true, all),
+                "ticking the ticked changes nothing, so the rows hand nothing on");
+    }
+
+    private static Set<String> included(ImportSelection selection, List<String> all) {
+        Set<String> in = new java.util.HashSet<>();
+        for (String name : all) {
+            if (selection.includes(ImportedKind.ANIMATION, name)) {
+                in.add(name);
+            }
+        }
+        return in;
+    }
+
+    /** The import list's filter: plain text anywhere, in any case; a regular expression found anywhere, in any case. */
+    @Test
+    void theFilterMatchesTheGroupAndTheName() {
+        String key = "House / Roof" + MeshGroup.SEPARATOR + "Iron.001";
+        assertTrue(ImportSettingsEditor.matcher("", false).test(key));
+        assertTrue(ImportSettingsEditor.matcher("roof", false).test(key), "the group, in another case");
+        assertTrue(ImportSettingsEditor.matcher("IRON", false).test(key));
+        assertFalse(ImportSettingsEditor.matcher("iron.0012", false).test(key));
+        assertTrue(ImportSettingsEditor.matcher("roof / iron", false).test(key), "the group and the name together");
+        assertFalse(ImportSettingsEditor.matcher("i.on", false).test(key), "plain text is not a pattern");
+        assertTrue(ImportSettingsEditor.matcher("i.on", true).test(key));
+        assertTrue(ImportSettingsEditor.matcher("^house / r", true).test(key), "found from the start of the group");
+        assertTrue(ImportSettingsEditor.matcher("\\.\\d+$", true).test(key));
+        assertFalse(ImportSettingsEditor.matcher("^iron", true).test(key));
+        assertTrue(ImportSettingsEditor.matcher("屋", false).test("主屋 / 铁"), "any script");
+        assertEquals(null, ImportSettingsEditor.matcher("iron(", true), "one that does not compile");
+        assertTrue(ImportSettingsEditor.matcher("iron(", false).test("iron(1)"), "as plain text it is fine");
+    }
+
     private static Clip clip(String name) {
         return new Clip(name, 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
     }

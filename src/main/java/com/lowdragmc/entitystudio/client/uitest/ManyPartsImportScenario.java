@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.gui.editor.importer.CombineMeshes;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
@@ -29,6 +30,7 @@ import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -36,8 +38,10 @@ import org.jetbrains.annotations.Nullable;
 /**
  * <b>A scene of many parts goes through the whole import, its files written and read several at a time</b> (doc 45
  * §10): forty parts sharing one material, converted into the cache a file a part and every file read back; built into
- * a part each, every mesh found and every part on the one material of this scene's cache; combined into one mesh and
- * apart again, what the other wrote deleted each time; a part's file whole with no mesh in it, left out with the
+ * a part each, every mesh found and every part on the one material of this scene's cache, each part's group (half under
+ * one node, half under another two blocks up) read back from the manifest; combined into one mesh, then a mesh a group,
+ * then apart again, what the one before wrote deleted each time, and the model as tall as the scene whenever combined
+ * (one part's height apart); a part's file whole with no mesh in it, left out with the
  * source's stamp kept; one part's file broken on disk and another's end zero-filled, built all the same, those parts
  * alone missing their mesh, and the source imported again by the library's next check.
  * That the meshes are read several at a time and the material looked up once is not what this looks at: the same parts
@@ -88,7 +92,7 @@ public class ManyPartsImportScenario implements UIScenario {
             File dir = SourceCache.sourcesDir();
             try {
                 Files.createDirectories(dir.toPath());
-                Files.writeString(new File(dir, FILE).toPath(), gltf(PARTS));
+                Files.writeString(new File(dir, FILE).toPath(), gltf(PARTS, true));
             } catch (IOException e) {
                 throw new IllegalStateException("could not write the scene into " + dir, e);
             }
@@ -101,12 +105,22 @@ public class ManyPartsImportScenario implements UIScenario {
                 ctx -> meshesReadBack(ctx) == PARTS
                         && new File(SourceCache.cacheDir(source(ctx)), "manifest.nbt").isFile());
         s.check("built into a part each, every mesh found, all on the one material", ctx -> built(ctx, PARTS, PARTS));
+        s.check("each part's group read back from the manifest", ManyPartsImportScenario::groupsRecorded);
+        s.check("as tall as a part: apart, each is measured on its own", ctx -> tall(ctx, 1f));
 
-        s.step("Combine Static Meshes on", ctx -> parse(ctx, combined(ctx, true)));
+        s.step("Combine Meshes: all", ctx -> parse(ctx, combined(ctx, CombineMeshes.ALL)));
         s.check("one mesh file, the forty before it deleted", ctx -> meshesReadBack(ctx) == 1);
         s.check("built into one part", ctx -> built(ctx, 1, 1));
-        s.step("and off again", ctx -> parse(ctx, combined(ctx, false)));
-        s.check("a mesh file a part again, the combined one deleted", ctx -> meshesReadBack(ctx) == PARTS);
+        s.check("as tall as the scene", ctx -> tall(ctx, 3f));
+        s.step("Combine Meshes: by group", ctx -> parse(ctx, combined(ctx, CombineMeshes.BY_GROUP)));
+        s.check("a mesh file a group, the combined one deleted", ctx -> meshesReadBack(ctx) == 2);
+        s.check("built into two parts", ctx -> built(ctx, 2, 2));
+        s.check("as tall as the scene, though it is two meshes", ctx -> tall(ctx, 3f));
+        s.check("the two at the top of the file, in no group", ctx -> SourceCache.meshGroupsOf(source(ctx))
+                .isEmpty());
+        s.step("and off again", ctx -> parse(ctx, combined(ctx, CombineMeshes.NONE)));
+        s.check("a mesh file a part again, the combined ones deleted", ctx -> meshesReadBack(ctx) == PARTS);
+        s.check("each part's group read back again", ManyPartsImportScenario::groupsRecorded);
 
         s.step("one part's mesh file whole, but with no mesh in it", ctx -> {
             File whole = meshFiles(ctx)[UNDECODABLE];
@@ -160,6 +174,30 @@ public class ManyPartsImportScenario implements UIScenario {
         s.check("built with every mesh again", ctx -> built(ctx, PARTS, PARTS));
     }
 
+    /** The first half under Left, the second under Right, as the manifest the Inspector reads them from says. */
+    private static boolean groupsRecorded(TestContext ctx) {
+        Map<String, String> groups = SourceCache.meshGroupsOf(source(ctx));
+        ctx.log(groups.size() + " group(s) read back, Part_00 in " + groups.get("Part_00"));
+        if (groups.size() != PARTS) {
+            return false;
+        }
+        for (int i = 0; i < PARTS; i++) {
+            String part = String.format(Locale.ROOT, "Part_%02d", i);
+            if (!(i < PARTS / 2 ? "Left" : "Right").equals(groups.get(part))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether the built model records {@code height}, the size it is scaled by to fit an entity. */
+    private static boolean tall(TestContext ctx, float height) {
+        ESObject model = PrefabBuilder.instantiate(new ESObject("probe"), source(ctx));
+        ctx.require("the builder made a tree", model != null);
+        ctx.log("recorded height " + model.unitHeight());
+        return Math.abs(model.unitHeight() - height) < 1e-4f;
+    }
+
     private static boolean stamped(TestContext ctx) {
         CompoundTag manifest = manifest(ctx);
         return manifest != null && manifest.contains("sourceHash") && manifest.contains("fileLength");
@@ -181,9 +219,9 @@ public class ManyPartsImportScenario implements UIScenario {
         return source;
     }
 
-    private static SourceModel combined(TestContext ctx, boolean on) {
+    private static SourceModel combined(TestContext ctx, CombineMeshes mode) {
         SourceModel source = source(ctx);
-        SourceModel changed = source.withSettings(source.settings().withStaticMeshesCombined(on));
+        SourceModel changed = source.withSettings(source.settings().withMeshesCombined(mode));
         ctx.put(SOURCE, changed);
         return changed;
     }
@@ -245,18 +283,35 @@ public class ManyPartsImportScenario implements UIScenario {
 
     /** {@code parts} nodes in a row, each with a mesh of its own, every mesh the same triangle on one material. */
     static String gltf(int parts) {
+        return gltf(parts, false);
+    }
+
+    /**
+     * {@code grouped}: the first half of the parts under a node Left, the rest under a node Right two blocks up, so
+     * the scene is three tall and each part one.
+     */
+    static String gltf(int parts, boolean grouped) {
         ByteBuffer buffer = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         buffer.putFloat(0).putFloat(0).putFloat(0);
         buffer.putFloat(1).putFloat(0).putFloat(0);
         buffer.putFloat(0).putFloat(1).putFloat(0);
         buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
-        StringBuilder roots = new StringBuilder();
+        int first = grouped ? 2 : 0;
+        StringBuilder roots = new StringBuilder(grouped ? "0,1" : "");
         StringBuilder nodes = new StringBuilder();
         StringBuilder meshes = new StringBuilder();
+        if (grouped) {
+            nodes.append(groupNode("Left", first, first + parts / 2, 0))
+                    .append(",")
+                    .append(groupNode("Right", first + parts / 2, first + parts, 2))
+                    .append(",");
+        }
         for (int i = 0; i < parts; i++) {
             String name = String.format(Locale.ROOT, "Part_%02d", i);
             String comma = i == 0 ? "" : ",";
-            roots.append(comma).append(i);
+            if (!grouped) {
+                roots.append(comma).append(i);
+            }
             nodes.append(comma)
                     .append("{\"name\": \"")
                     .append(name)
@@ -292,5 +347,14 @@ public class ManyPartsImportScenario implements UIScenario {
                 }
                 """
                 .formatted(roots, nodes, meshes, Base64.getEncoder().encodeToString(buffer.array()));
+    }
+
+    /** A node named {@code name}, {@code up} blocks up, over the nodes {@code from} to {@code to}, exclusive. */
+    private static String groupNode(String name, int from, int to, int up) {
+        StringBuilder children = new StringBuilder();
+        for (int node = from; node < to; node++) {
+            children.append(node == from ? "" : ",").append(node);
+        }
+        return "{\"name\": \"%s\", \"translation\": [0, %d, 0], \"children\": [%s]}".formatted(name, up, children);
     }
 }

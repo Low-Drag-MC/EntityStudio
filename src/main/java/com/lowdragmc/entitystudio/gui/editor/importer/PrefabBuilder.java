@@ -90,6 +90,7 @@ public final class PrefabBuilder {
         // a scene's parts mostly share a material or two: its file is looked for once, not once a part
         Map<String, String> materialRefs = new HashMap<>();
         float height = 0f;
+        List<Mesh> found = new ArrayList<>();
         for (File meshFile : meshFiles) {
             String meshName = meshFile.getName().replaceAll("\\.es_mesh\\.nbt$", "");
             String meshRef = refOf(meshFile);
@@ -98,6 +99,9 @@ public final class PrefabBuilder {
             // skinned renderer binds no bones, logs it once and draws its bind pose for ever, which for a model
             // with no bones is indistinguishable from working.
             Mesh imported = AssetLookup.findKnown(MeshResource.INSTANCE, meshRef);
+            if (imported != null) {
+                found.add(imported);
+            }
             MeshRendererBase renderer;
             if (imported == null || imported.isSkinned()) {
                 var skinnedRenderer = meshObject.addComponent(new SkinnedMeshRendererComponent());
@@ -124,7 +128,10 @@ public final class PrefabBuilder {
             renderer.setMaterials(materials);
             modelRoot.addChild(meshObject);
         }
-        modelRoot.setUnitHeight(height);
+        // combined, the scene is measured whole, as GltfImporter.fittedScale fits it; apart, by its tallest part, as
+        // sources imported before combining were
+        modelRoot.setUnitHeight(
+                source.settings().combineMeshes() != CombineMeshes.NONE ? measureHeightTogether(found) : height);
 
         // sources with clips get an Animation component on the model root, ready to play, so an imported model moves
         // before any graph is authored
@@ -385,6 +392,25 @@ public final class PrefabBuilder {
             for (int i = 1; i < positions.length; i += 3) {
                 min = Math.min(min, positions[i]);
                 max = Math.max(max, positions[i]);
+            }
+        }
+        return max > min ? max - min : 0f;
+    }
+
+    /**
+     * Vertical extent of {@code meshes} together, as {@link #measureHeight(Mesh)} measures one: how tall a scene is
+     * whose parts were merged a group at a time, which no one of them is.
+     */
+    static float measureHeightTogether(Iterable<Mesh> meshes) {
+        float min = Float.MAX_VALUE;
+        float max = -Float.MAX_VALUE;
+        for (Mesh mesh : meshes) {
+            for (int s = 0; s < mesh.submeshCount(); s++) {
+                float[] positions = mesh.submesh(s).positions();
+                for (int i = 1; i < positions.length; i += 3) {
+                    min = Math.min(min, positions[i]);
+                    max = Math.max(max, positions[i]);
+                }
             }
         }
         return max > min ? max - min : 0f;

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.importer.CombineMeshes;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportReport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
@@ -99,7 +100,7 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.put("selection", source.settings().selection().toTag());
         settings.putBoolean("bakeHelperJoints", source.settings().bakeHelperJoints());
         settings.putBoolean("createPhysicsAsset", source.settings().createPhysicsAsset());
-        settings.putBoolean("combineStaticMeshes", source.settings().combineStaticMeshes());
+        settings.putString("combineMeshes", source.settings().combineMeshes().key());
         tag.put("settings", settings);
         return tag;
     }
@@ -134,8 +135,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                             // absent reads as false, which is the default: nothing baked
                             settings.getBoolean("bakeHelperJoints"),
                             settings.getBoolean("createPhysicsAsset"),
-                            // absent: a source saved before the option, whose meshes were never combined
-                            settings.getBoolean("combineStaticMeshes")),
+                            // absent: saved before the option, when no import combined meshes
+                            CombineMeshes.ofKey(settings.getString("combineMeshes"))),
                     compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE);
         }
         return SourceModel.create("missing.glb");
@@ -190,7 +191,8 @@ public class SourceModelResource extends Resource<SourceModel> {
                         relist.run();
                     }
                 },
-                SourceCache.contentsOf(selected));
+                SourceCache.contentsOf(selected),
+                SourceCache.meshGroupsOf(selected));
         editor.inspectorView.clear();
         // a mod's source, or one whose cache a mod ships: settings changed there would never be imported
         editor.inspectorView.inspect(settings).setActive(provider.canEdit(path) && !SourceCache.isReadOnly(selected));

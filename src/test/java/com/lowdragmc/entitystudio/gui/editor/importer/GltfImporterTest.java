@@ -31,6 +31,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 import javax.imageio.ImageIO;
 import org.joml.Matrix4f;
@@ -696,15 +697,16 @@ class GltfImporterTest {
     }
 
     /**
-     * Combine Static Meshes takes the parts nothing moves into one mesh named after the file, each where the file puts
-     * it, and leaves the part riding on a joint as it was.
+     * Combine Meshes: All takes the parts nothing moves into one mesh named after the first, each where the file puts
+     * it, and leaves the part riding on a joint, alone on it, as it was.
      */
     @Test
     void combiningStaticMeshesMergesThePartsNothingMovesAndLeavesTheRidingOne() throws IOException {
         Path file = writeGroundPartShelf();
         ImportSettings settings = new ImportSettings(1f, false, true, false, 0f);
         ImportResult apart = new GltfImporter().importModel(file.toFile(), settings);
-        ImportResult combined = new GltfImporter().importModel(file.toFile(), settings.withStaticMeshesCombined(true));
+        ImportResult combined =
+                new GltfImporter().importModel(file.toFile(), settings.withMeshesCombined(CombineMeshes.ALL));
 
         assertTrue(combined.success(), "issues: " + combined.issues());
         assertEquals(
@@ -733,8 +735,59 @@ class GltfImporterTest {
         assertEquals("Child", part.skinJointName(0));
         assertEquals(apart.meshMaterials().get("Part"), combined.meshMaterials().get("Part"));
         assertTrue(
-                combined.issues().stream().anyMatch(issue -> issue.code().equals("static_meshes_combined")),
+                combined.issues().stream().anyMatch(issue -> issue.code().equals("meshes_combined")),
                 "and the report says so: " + combined.issues());
+    }
+
+    /**
+     * Two parts riding on the animated Child merge into one, by group and with everything merged: named after the
+     * joint, still on it with the inverse bind they had, every vertex wholly on it, each part where the file puts it.
+     * The static Ground and Shelf merge apart from them.
+     */
+    @Test
+    void partsRidingOnOneJointMergeOntoIt() throws IOException {
+        Path file = writeTestGltf(json -> {
+            String edited = mustReplace(json, SKIN, "");
+            edited = mustReplace(
+                    edited,
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0]},",
+                    "{\"name\": \"Child\", \"translation\": [0, 1, 0], \"children\": [3, 5]},");
+            edited = mustReplace(
+                    edited,
+                    SKINNED_NODE,
+                    "{\"name\": \"Ground\", \"mesh\": 1},\n"
+                            + "{\"name\": \"Part\", \"translation\": [0.5, 0, 0], \"mesh\": 1},\n"
+                            + "{\"name\": \"Shelf\", \"translation\": [0, 0, 2], \"mesh\": 1},\n"
+                            + "{\"name\": \"Blade\", \"translation\": [0, 2, 0], \"mesh\": 1}");
+            edited = mustReplace(edited, "\"scenes\": [{\"nodes\": [0, 2]}]", "\"scenes\": [{\"nodes\": [0, 2, 4]}]");
+            return mustReplace(
+                    edited,
+                    "}]}],\n  \"animations\"",
+                    "}]},\n  {\"primitives\": [{\"attributes\": {\"POSITION\": 0}, \"indices\": 3}]}],\n  \"animations\"");
+        });
+        ImportSettings settings = new ImportSettings(1f, false, true, false, 0f);
+        ImportResult apart = new GltfImporter().importModel(file.toFile(), settings);
+        assertEquals(List.of("Ground", "Part", "Shelf", "Blade"), meshNames(apart));
+        Mesh part = apart.meshes().get(1);
+
+        for (CombineMeshes mode : List.of(CombineMeshes.BY_GROUP, CombineMeshes.ALL)) {
+            ImportResult combined = new GltfImporter().importModel(file.toFile(), settings.withMeshesCombined(mode));
+            assertTrue(combined.success(), "issues: " + combined.issues());
+            assertEquals(List.of("Ground", "Child"), meshNames(combined), mode.name());
+            assertEquals(6, combined.meshes().getFirst().submesh(0).vertexCount(), mode + ": the ground and the shelf");
+            Mesh riding = combined.meshes().get(1);
+            assertEquals(1, riding.skinJointCount());
+            assertEquals("Child", riding.skinJointName(0));
+            assertEquals(part.inverseBind(0), riding.inverseBind(0));
+            SubMesh piece = riding.submesh(0);
+            assertEquals(6, piece.vertexCount(), mode + ": the part and the blade");
+            for (int v = 0; v < piece.vertexCount(); v++) {
+                assertEquals(0, piece.joints()[v * 4], "vertex " + v + " on the joint");
+                assertEquals(1f, piece.weights()[v * 4], EPS, "vertex " + v + " wholly");
+            }
+            assertEquals(0.5f, piece.positions()[0], EPS, "the part half a block along");
+            assertEquals(3f, piece.positions()[10], EPS, "the blade two above the joint, which is one up");
+        }
     }
 
     /** Ground and Shelf, which nothing moves, and Part riding on the animated Child. */
@@ -760,14 +813,14 @@ class GltfImporterTest {
     }
 
     /**
-     * Switching Combine Static Meshes in the import dialog combines what the file converted to, rather than converting
+     * Switching Combine Meshes in the import dialog combines what the file converted to, rather than converting
      * it again, and comes out as converting with it on does; picking parts, on or off, changes nothing listed.
      */
     @Test
     void switchingCombiningCombinesWhatWasConverted() throws IOException {
         File file = writeGroundPartShelf().toFile();
         ImportSettings off = new ImportSettings(1f, false, true, false, 0f);
-        ImportSettings on = off.withStaticMeshesCombined(true);
+        ImportSettings on = off.withMeshesCombined(CombineMeshes.ALL);
         ModelImport.Scan apart = ModelImport.scan(file, off);
         ModelImport.Scan combined = ModelImport.rescan(apart, on);
 
@@ -789,7 +842,7 @@ class GltfImporterTest {
                 "a part unticked before combining is in the combined row");
         assertSameAs(asTheCacheMakesIt(file, withoutShelf), combined.result());
 
-        ImportSettings apartWithoutShelf = withoutShelf.withStaticMeshesCombined(false);
+        ImportSettings apartWithoutShelf = withoutShelf.withMeshesCombined(CombineMeshes.NONE);
         assertSame(
                 apart.result(),
                 ModelImport.rescan(apart, apartWithoutShelf).result(),
@@ -805,7 +858,7 @@ class GltfImporterTest {
         File file = writeGroundPartShelf().toFile();
         ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
         ModelImport.Scan apart = ModelImport.scan(file, fitted);
-        ImportSettings on = fitted.withStaticMeshesCombined(true);
+        ImportSettings on = fitted.withMeshesCombined(CombineMeshes.ALL);
         ModelImport.Scan combined = ModelImport.rescan(apart, on);
 
         assertNotSame(apart.converted(), combined.converted());
@@ -824,7 +877,7 @@ class GltfImporterTest {
     @Test
     void untickingTheCombinedRowWritesNoneOfItsParts() throws IOException {
         File file = writeGroundPartShelf().toFile();
-        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withMeshesCombined(CombineMeshes.ALL);
         ModelImport.Scan listed = ModelImport.scan(file, on);
         assertEquals(List.of("Ground", "Part"), meshNames(listed.result()), "Ground and Shelf listed as one row");
 
@@ -848,7 +901,7 @@ class GltfImporterTest {
     @Test
     void ticksAfterListingWriteWhatTheRowsShowed() throws IOException {
         File file = writeGroundPartShelf().toFile();
-        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withMeshesCombined(CombineMeshes.ALL);
 
         ImportSettings noMeshes = on.withSelection(on.selection().withKind(ImportedKind.MESH, false));
         ModelImport.Scan listed = ModelImport.scan(file, noMeshes);
@@ -865,12 +918,12 @@ class GltfImporterTest {
         assertEquals(List.of("Ground"), cached.stream().map(Mesh::name).toList());
         assertEquals(6, cached.getFirst().submesh(0).vertexCount(), "Ground and Shelf");
 
-        ImportSettings off = on.withStaticMeshesCombined(false);
+        ImportSettings off = on.withMeshesCombined(CombineMeshes.NONE);
         ModelImport.Scan apart = ModelImport.scan(file, off);
         ImportSettings withoutShelf = off.withSelection(
                 off.selection().withItem(ImportedKind.MESH, "Shelf", false, meshNames(apart.result())));
         ModelImport.Scan relisted = ModelImport.rescan(
-                ModelImport.rescan(apart, withoutShelf), withoutShelf.withStaticMeshesCombined(true));
+                ModelImport.rescan(apart, withoutShelf), withoutShelf.withMeshesCombined(CombineMeshes.ALL));
         assertEquals(List.of("Ground", "Part"), meshNames(relisted.result()), "no Shelf row: it is in Ground's");
         assertEquals(
                 List.of("Ground", "Part"),
@@ -902,7 +955,7 @@ class GltfImporterTest {
     @Test
     void switchingScaleOrFacingConvertsAgain() throws IOException {
         File file = writeGroundPartShelf().toFile();
-        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withStaticMeshesCombined(true);
+        ImportSettings on = new ImportSettings(1f, false, true, false, 0f).withMeshesCombined(CombineMeshes.ALL);
         ModelImport.Scan listed = ModelImport.scan(file, on);
 
         ImportSettings doubled = on.withScale(2f);
@@ -952,6 +1005,132 @@ class GltfImporterTest {
                 actual.issues().stream().map(ImportIssue::message).toList());
     }
 
+    /**
+     * A house exported a part at a time: tiles under Roof, bricks under Walls, and a Door group inside Walls, under one
+     * House node; a lamp and a post under none. Every mesh is the same unit triangle.
+     */
+    private Path writeHouse() throws IOException {
+        return writeHouse(json -> json);
+    }
+
+    private Path writeHouse(UnaryOperator<String> edit) throws IOException {
+        ByteBuffer buffer = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
+        buffer.putFloat(0).putFloat(0).putFloat(0);
+        buffer.putFloat(1).putFloat(0).putFloat(0);
+        buffer.putFloat(0).putFloat(1).putFloat(0);
+        buffer.putShort((short) 0).putShort((short) 1).putShort((short) 2).putShort((short) 0);
+        String json =
+                """
+                {
+                  "asset": {"version": "2.0"},
+                  "scene": 0,
+                  "scenes": [{"nodes": [0, 10, 11]}],
+                  "nodes": [
+                    {"name": "House", "children": [1, 4]},
+                    {"name": "Roof", "children": [2, 3]},
+                    {"name": "Tile", "mesh": 0, "translation": [0, 3, 0]},
+                    {"name": "Tile.001", "mesh": 0, "translation": [1, 3, 0]},
+                    {"name": "Walls", "children": [5, 6, 7]},
+                    {"name": "Brick", "mesh": 0},
+                    {"name": "Brick.001", "mesh": 0, "translation": [2, 0, 0]},
+                    {"name": "Door", "children": [8, 9]},
+                    {"name": "Handle", "mesh": 0},
+                    {"name": "Hinge", "mesh": 0},
+                    {"name": "Lamp", "mesh": 0, "translation": [5, 0, 0]},
+                    {"name": "Post", "mesh": 0, "translation": [6, 0, 0]}
+                  ],
+                  "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}]}],
+                  "materials": [{"name": "Stone"}],
+                  "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                     "min": [0, 0, 0], "max": [1, 1, 0]},
+                    {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
+                  ],
+                  "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 6}
+                  ],
+                  "buffers": [{"byteLength": 44, "uri": "data:application/octet-stream;base64,$B64$"}]
+                }
+                """
+                        .replace("$B64$", Base64.getEncoder().encodeToString(buffer.array()));
+        Path file = tempDir.resolve("house.gltf");
+        Files.writeString(file, edit.apply(json));
+        return file;
+    }
+
+    /**
+     * Each mesh knows the node it sits under, by index, by name, by the names down to it, and the group that node is
+     * in. A node with no name is called by its index.
+     */
+    @Test
+    void meshesKnowTheGroupTheySitIn() throws IOException {
+        ImportResult result =
+                new GltfImporter().importModel(writeHouse().toFile(), new ImportSettings(1f, false, true, false, 0f));
+
+        assertTrue(result.success(), "issues: " + result.issues());
+        MeshGroup house = MeshGroup.of(0, "House", MeshGroup.ROOT);
+        MeshGroup walls = MeshGroup.of(4, "Walls", house);
+        assertEquals(MeshGroup.of(1, "Roof", house), result.groupOf("Tile"));
+        assertEquals(MeshGroup.of(1, "Roof", house), result.groupOf("Tile.001"));
+        assertEquals(walls, result.groupOf("Brick.001"));
+        assertEquals(MeshGroup.of(7, "Door", walls), result.groupOf("Hinge"));
+        assertEquals("House / Walls / Door", result.groupOf("Hinge").path());
+        assertEquals(MeshGroup.ROOT, result.groupOf("Lamp"));
+
+        ImportResult unnamed = new GltfImporter()
+                .importModel(
+                        writeHouse(json -> mustReplace(json, "{\"name\": \"Walls\", ", "{"))
+                                .toFile(),
+                        new ImportSettings(1f, false, true, false, 0f));
+        assertEquals("House / node_4 / Door", unnamed.groupOf("Hinge").path());
+        assertEquals(
+                Map.of(
+                        "Tile", "House / Roof",
+                        "Tile.001", "House / Roof",
+                        "Brick", "House / Walls",
+                        "Brick.001", "House / Walls",
+                        "Handle", "House / Walls / Door",
+                        "Hinge", "House / Walls / Door"),
+                ModelImport.groupPaths(result));
+    }
+
+    /**
+     * By group: the tiles, the bricks and the door's parts each a mesh named after their node, the door's apart from
+     * the walls it is inside, the lamp and the post one mesh named after the lamp; every part where the file puts it,
+     * and each merged group in the group its node was in.
+     */
+    @Test
+    void combiningByGroupMergesEachNodesMeshes() throws IOException {
+        File file = writeHouse().toFile();
+        ImportSettings byGroup =
+                new ImportSettings(1f, false, true, false, 0f).withMeshesCombined(CombineMeshes.BY_GROUP);
+        ImportResult combined = new GltfImporter().importModel(file, byGroup);
+
+        assertTrue(combined.success(), "issues: " + combined.issues());
+        assertEquals(List.of("Roof", "Walls", "Door", "Lamp"), meshNames(combined));
+        for (Mesh mesh : combined.meshes()) {
+            assertEquals(6, mesh.submesh(0).vertexCount(), mesh.name() + ": two parts");
+        }
+        float[] roof = combined.meshes().getFirst().submesh(0).positions();
+        assertEquals(1f, roof[9], EPS, "the second tile one along");
+        assertEquals(3f, roof[10], EPS, "and three up");
+        assertEquals(6f, combined.meshes().get(3).submesh(0).positions()[9], EPS, "the post, beside the lamp");
+        assertEquals(
+                Map.of("Roof", "House", "Walls", "House", "Door", "House / Walls"), ModelImport.groupPaths(combined));
+
+        ModelImport.Scan scanned = ModelImport.scan(file, byGroup);
+        assertSameAs(combined, scanned.result());
+        assertEquals(ModelImport.groupPaths(combined), scanned.meshGroupPaths());
+
+        ImportResult all = new GltfImporter()
+                .importModel(
+                        file, new ImportSettings(1f, false, true, false, 0f).withMeshesCombined(CombineMeshes.ALL));
+        assertEquals(List.of("Tile"), meshNames(all));
+        assertEquals(24, all.meshes().getFirst().submesh(0).vertexCount(), "all eight");
+        assertEquals(Map.of(), ModelImport.groupPaths(all), "one mesh across every group is in none");
+    }
+
     /** Fit Height measures what will be built: combined, the whole scene is fitted, not its tallest part. */
     @Test
     void fitHeightWithCombiningFitsTheWholeScene() throws IOException {
@@ -970,12 +1149,35 @@ class GltfImporterTest {
         });
         ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
         ImportResult apart = new GltfImporter().importModel(file.toFile(), fitted);
-        ImportResult combined = new GltfImporter().importModel(file.toFile(), fitted.withStaticMeshesCombined(true));
+        ImportResult combined =
+                new GltfImporter().importModel(file.toFile(), fitted.withMeshesCombined(CombineMeshes.ALL));
 
         assertTrue(combined.success(), "issues: " + combined.issues());
         assertEquals(1.5f, PrefabBuilder.measureHeight(apart.meshes().getFirst()), EPS, "apart, each part");
         assertEquals(1, combined.meshes().size());
         assertEquals(1.5f, PrefabBuilder.measureHeight(combined.meshes().getFirst()), EPS, "combined, the scene");
+    }
+
+    /**
+     * By group, the scene is fitted as a whole too, though it comes out as several meshes: the roof's tiles three up
+     * and the walls on the ground are one house as tall as asked, not a house whose tallest group is.
+     */
+    @Test
+    void fitHeightByGroupFitsTheWholeScene() throws IOException {
+        File file = writeHouse().toFile();
+        ImportSettings fitted = new ImportSettings(1f, false, true, false, 1.5f);
+        ImportResult apart = new GltfImporter().importModel(file, fitted);
+        ImportResult byGroup = new GltfImporter().importModel(file, fitted.withMeshesCombined(CombineMeshes.BY_GROUP));
+
+        assertTrue(byGroup.success(), "issues: " + byGroup.issues());
+        assertEquals(1.5f, PrefabBuilder.measureHeight(apart.meshes().getFirst()), EPS, "apart, each part");
+        assertEquals(4, byGroup.meshes().size());
+        assertEquals(1.5f, PrefabBuilder.measureHeightTogether(byGroup.meshes()), EPS, "by group, the house");
+        assertEquals(
+                1.5f / 4,
+                PrefabBuilder.measureHeight(byGroup.meshes().get(1)),
+                EPS,
+                "the walls a quarter of it, as in the file");
     }
 
     /** No skin and nothing animated is still what it always was: a static model with no skeleton. */
