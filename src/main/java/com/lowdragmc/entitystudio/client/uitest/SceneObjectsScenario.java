@@ -592,23 +592,24 @@ public class SceneObjectsScenario implements UIScenario {
                     return row != null && row.entityId() == pig().getId();
                 })
                 // gone for ticks of its own, the rows re-listed without it: the Inspector stays on the body that went,
-                // and the row is taken back when the body is
-                .step("out on the server and taken in here", ctx -> {
+                // and the row is taken back when the body is. The editor's grace is counted in client ticks, so the
+                // server is not waited on here: a client thread held up runs the ticks it missed all at once after,
+                // and they counted against the grace as well (red now and then under load)
+                .step("out on the server", ctx -> {
                     Pig there = serverPig();
                     ctx.require("the server's pig", there != null);
                     ctx.put(SENT_AGAIN, there);
-                    int id = there.getId();
-                    ServerSide.read(
-                            () -> {
-                                ((ServerLevel) there.level()).getChunkSource().removeEntity(there);
-                                return true;
-                            },
-                            2_000);
-                    ctx.require(
-                            "gone here",
-                            takeIn(() -> Minecraft.getInstance().level.getEntity(id) == null));
+                    there.getServer().execute(() -> ((ServerLevel) there.level())
+                            .getChunkSource()
+                            .removeEntity(there));
                 })
-                .waitMs(300)
+                .waitUntil(
+                        "gone here",
+                        ctx -> Minecraft.getInstance()
+                                        .level
+                                        .getEntity(ctx.<Pig>get(SENT_AGAIN).getId())
+                                == null)
+                .ticks(2)
                 .check(
                         "ticks without it: the Inspector still on the pig that went",
                         ctx -> inspected(ctx) != null
@@ -616,12 +617,9 @@ public class SceneObjectsScenario implements UIScenario {
                                         == ctx.<Pig>get(SENT_AGAIN).getId())
                 .step("in again on the server", ctx -> {
                     Pig there = ctx.get(SENT_AGAIN);
-                    ServerSide.read(
-                            () -> {
-                                ((ServerLevel) there.level()).getChunkSource().addEntity(there);
-                                return true;
-                            },
-                            2_000);
+                    there.getServer().execute(() -> ((ServerLevel) there.level())
+                            .getChunkSource()
+                            .addEntity(there));
                 })
                 .waitUntil("its row selected again, the Inspector on the pig back", ctx -> {
                     Pig back = pig();
