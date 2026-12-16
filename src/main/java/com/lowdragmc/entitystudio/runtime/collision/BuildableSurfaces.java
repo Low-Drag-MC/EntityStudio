@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.mixin.ProjectileAccessor;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ArmorStandItem;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.HangingEntityItem;
@@ -512,45 +514,55 @@ public final class BuildableSurfaces {
      * that cell (an inside corner off the grid): as a block on the grid half sinks into a surface off it.
      */
     public static HitResult aim(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla) {
-        Met met = meet(viewer, from, to, vanilla);
+        Met met = meet(viewer, viewer.getRootVehicle(), from, to, vanilla);
         return met == null
                 ? vanilla
                 : new BlockHitResult(pointOf(met), met.face, cellBehind(met.point, met.face), false);
     }
 
     /**
-     * An item's own look ({@code Item.getPlayerPOVHitResult}: a bucket, a boat, a bottle, an ender eye), which is not
-     * the crosshair's: the face as the crosshair meets it, so water is poured in front of it as against a block. Only
-     * where the cell behind holds nothing the item would take for the block's — air, or a fluid for a look that is not
-     * after fluids — else the look stops there, a miss: an empty bucket does not scoop the water inside a model, nor a
-     * full one fill the chest standing behind a thin wall.
+     * An item's own look ({@code Item.getPlayerPOVHitResult}: a bucket, a bottle, an ender eye), which is not the
+     * crosshair's: the face as the crosshair meets it, so water is poured in front of it as against a block. Only where
+     * the cell behind holds nothing the item would take for the block's — air, or a fluid for a look that is not after
+     * fluids — else the look stops there, a miss: an empty bucket does not scoop the water inside a model, nor a full
+     * one fill the chest standing behind a thin wall. A look after any fluid, a boat's, is a miss too: the boat would be
+     * put on the face, and a collider holds no entity up.
      */
     public static BlockHitResult look(
             Player player, Vec3 from, Vec3 to, BlockHitResult vanilla, ClipContext.Fluid fluids) {
-        Met met = meet(player, from, to, vanilla);
+        Met met = meet(player, player.getRootVehicle(), from, to, vanilla);
         if (met == null) {
             return vanilla;
         }
         Vec3 at = pointOf(met);
         BlockPos cell = cellBehind(met.point, met.face);
         BlockState behind = player.level().getBlockState(cell);
-        boolean empty = behind.isAir() || fluids == ClipContext.Fluid.NONE && behind.getBlock() instanceof LiquidBlock;
+        boolean empty = fluids != ClipContext.Fluid.ANY
+                && (behind.isAir() || fluids == ClipContext.Fluid.NONE && behind.getBlock() instanceof LiquidBlock);
         return empty ? new BlockHitResult(at, met.face, cell, false) : BlockHitResult.miss(at, met.face, cell);
     }
 
     /**
      * What a projectile flying from one point to another meets of a surface — vanilla's own, through
      * {@code ProjectileUtil.getHitResult} and an arrow's flight: the face, as a block's ({@link Struck}). An arrow sticks
-     * in it, a snowball breaks on it; the entity the surface is on is not hit ({@link #metAsFace}).
+     * in it, a snowball breaks on it; the entity the surface is on is not hit ({@link #metAsFace}). Until it has left
+     * its shooter, as vanilla hits nothing riding with the shooter, it passes through the surfaces on that ride.
      */
     public static BlockHitResult struck(Entity projectile, Vec3 from, Vec3 to, BlockHitResult vanilla) {
-        Met met = meet(projectile, from, to, vanilla);
+        Entity ridden = projectile instanceof Projectile thrown
+                        && thrown.getOwner() instanceof Entity shooter
+                        && !((ProjectileAccessor) thrown).entitystudio$leftOwner()
+                ? shooter.getRootVehicle()
+                : projectile.getRootVehicle();
+        Met met = meet(projectile, ridden, from, to, vanilla);
         return met == null ? vanilla : new Struck(pointOf(met), met.face, cellBehind(met.point, met.face));
     }
 
     /**
      * A projectile's hit on a surface's face. Its cell is the one behind the face, as the crosshair's, but what stands
-     * there — a bell, a target, TNT in the room behind a thin wall — is not what was hit.
+     * there — a bell, a target, TNT in the room behind a thin wall — is not told it was hit
+     * ({@code BlockState.onProjectileHit}). What a projectile does to the cell itself still lands there: a firework, a
+     * water potion putting out a fire, a brush.
      */
     public static final class Struck extends BlockHitResult {
         Struck(Vec3 at, Direction face, BlockPos cell) {
@@ -601,11 +613,11 @@ public final class BuildableSurfaces {
     }
 
     /**
-     * The first buildable surface along vanilla's line of aim, nearer than what vanilla met, not one {@code viewer} or
-     * what it rides carries; or null.
+     * The first buildable surface along vanilla's line of aim, nearer than what vanilla met, not one {@code viewer}
+     * carries or anything whose root vehicle is {@code ridden}; or null.
      */
     @Nullable
-    private static Met meet(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla) {
+    private static Met meet(Entity viewer, Entity ridden, Vec3 from, Vec3 to, HitResult vanilla) {
         Level level = viewer.level();
         Index index = INDEXES.get(level);
         if (index == null
@@ -624,9 +636,7 @@ public final class BuildableSurfaces {
             return null;
         }
         Met met = new Met();
-        return nearest(world, index, from.x, from.y, from.z, end.x, end.y, end.z, met, viewer, viewer.getRootVehicle())
-                ? met
-                : null;
+        return nearest(world, index, from.x, from.y, from.z, end.x, end.y, end.z, met, viewer, ridden) ? met : null;
     }
 
     /**

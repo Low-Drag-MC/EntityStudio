@@ -58,7 +58,10 @@ public abstract class AbstractArrowMixin {
                 : vanilla;
     }
 
-    /** And the surface's own collider, met there too, is not the entity it hit. */
+    /**
+     * Nor is the surface's own collider hit: the look for entities runs up to the face, and meets the collider right
+     * there, so the arrow would strike the entity the surface is on after all.
+     */
     @WrapOperation(
             method = "tick",
             at =

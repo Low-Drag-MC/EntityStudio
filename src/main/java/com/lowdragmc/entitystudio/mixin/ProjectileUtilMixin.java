@@ -23,10 +23,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /**
  * Minecraft's aiming, refined against our colliders (doc 28 §5).
  *
- * <p>This one helper is every vanilla path that asks "what did this line hit": arrows and snowballs reach it through
- * {@code getHitResult}, and the crosshair (also melee's target) from {@code GameRenderer.pick}. It does both phases in
- * one method, a broad phase ({@code level.getEntities(box)}) and one {@code aabb.clip} per candidate, so refining it
- * refines everything aimed, in one place.
+ * <p>This one helper is every vanilla path that asks "what did this line hit": arrows through their own
+ * {@code findHitEntity}, snowballs through {@code getHitResult}, and the crosshair (also melee's target) from
+ * {@code GameRenderer.pick}. It does both phases in one method, a broad phase ({@code level.getEntities(box)}) and one
+ * {@code aabb.clip} per candidate, so refining it refines everything aimed, in one place.
  *
  * <p>It also fixes the broad phase, which the narrow one alone could not: a wing sticking out past the body's box means
  * {@code level.getEntities} does not even return the body, so a mixin replacing only the per-entity {@code clip} would
@@ -109,7 +109,7 @@ public class ProjectileUtilMixin {
         return VanillaHits.aimsAtVolumes(entity) ? ENTITYSTUDIO$NOWHERE : original.call(entity);
     }
 
-    /** The thrown overload — arrows, snowballs, tridents, anything through {@code getHitResult}. */
+    /** The thrown overload: arrows and tridents, and anything through {@code getHitResult}. */
     @Inject(
             method = "getEntityHitResult(Lnet/minecraft/world/level/Level;Lnet/minecraft/world/entity/Entity;"
                     + "Lnet/minecraft/world/phys/Vec3;Lnet/minecraft/world/phys/Vec3;"
@@ -219,7 +219,10 @@ public class ProjectileUtilMixin {
                 : vanilla;
     }
 
-    /** And the surface's own collider, met there too, is not the entity it hit. */
+    /**
+     * Nor is the surface's own collider hit: the look for entities runs up to the face, and meets the collider right
+     * there, so the entity the surface is on would be struck after all.
+     */
     @WrapOperation(
             method = ENTITYSTUDIO$GET_HIT_RESULT,
             at =

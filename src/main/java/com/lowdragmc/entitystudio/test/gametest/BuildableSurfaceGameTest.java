@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import java.util.List;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -951,7 +952,8 @@ public final class BuildableSurfaceGameTest {
     /**
      * A bucket's own look meets a surface as the crosshair does: water poured on the top goes on it, and stays. Not
      * where the cell behind holds something the item would take for the block's: an empty bucket's look past water
-     * inside the slab, a full one's past a chest. The surface ticked off, the look goes through to the floor.
+     * inside the slab, a full one's past a chest; nor a boat's. The surface ticked off, the look goes through to the
+     * floor.
      */
     @GameTest(template = "empty", batch = BATCH + "_look", timeoutTicks = 100)
     @PrefixGameTestTemplate(false)
@@ -997,6 +999,12 @@ public final class BuildableSurfaceGameTest {
                                             .getType()
                                     == HitResult.Type.MISS);
                     level.setBlock(inside, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    assertTrue(
+                            helper,
+                            "nor for a boat's, after any fluid: put on the face, it would fall into the slab",
+                            Item.getPlayerPOVHitResult(level, player[0], ClipContext.Fluid.ANY)
+                                            .getType()
+                                    == HitResult.Type.MISS);
                     ItemStack bucket = new ItemStack(Items.WATER_BUCKET);
                     player[0].setItemInHand(InteractionHand.MAIN_HAND, bucket);
                     bucket.use(level, player[0], InteractionHand.MAIN_HAND);
@@ -1028,9 +1036,11 @@ public final class BuildableSurfaceGameTest {
 
     /**
      * An arrow sticks in a surface as in a block — shot down onto the sheet's top, and up into its underside — rather
-     * than bouncing off the entity and dropping as an item, and falls once the surface is gone. Up into the underside the
-     * cell behind the face is above the sheet: a target standing there is not hit. A snowball, through vanilla's other
-     * way of flying, meets the face too.
+     * than bouncing off the entity and dropping as an item; is held there past its first second, as is one saved and
+     * loaded back, and comes loose once the surface is no longer buildable. Up into the underside the cell behind the face is
+     * above the sheet: a target standing there is not hit. A pig standing on the top is hit. A snowball, through
+     * vanilla's other way of flying, meets the face too. One shot by a rider of the sheet goes through it until clear of
+     * the shooter, as vanilla's hits nothing of its shooter's ride.
      */
     @GameTest(template = "empty", batch = BATCH + "_arrow", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -1041,13 +1051,21 @@ public final class BuildableSurfaceGameTest {
         Placed sheet = place(helper, SHEET, SLAB_AT);
         ServerLevel level = helper.getLevel();
         BlockPos above = new BlockPos(4, 4, 4);
-        Arrow[] arrows = new Arrow[2];
+        Arrow[] arrows = new Arrow[3];
+        Pig[] standing = new Pig[1];
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(sheet.collider())))
                 .thenExecute(() -> {
                     level.setBlock(helper.absolutePos(above), Blocks.TARGET.defaultBlockState(), Block.UPDATE_ALL);
                     arrows[0] = arrow(helper, new Vec3(2.5, 7.0, 2.5), -1.5);
                     arrows[1] = arrow(helper, new Vec3(4.5, 2.3, 4.5), 1.5);
+                    standing[0] = EntityType.PIG.create(level);
+                    Vec3 on = helper.absoluteVec(new Vec3(4.5, 4.0, 2.5));
+                    standing[0].moveTo(on.x, on.y, on.z);
+                    standing[0].setNoAi(true);
+                    standing[0].setNoGravity(true);
+                    level.addFreshEntity(standing[0]);
+                    arrow(helper, new Vec3(4.5, 7.0, 2.5), -1.5);
                     Snowball snowball = new Snowball(level, 0, 0, 0);
                     Vec3 from = helper.absoluteVec(new Vec3(3.5, 5.0, 2.5));
                     snowball.setPos(from.x, from.y, from.z);
@@ -1057,21 +1075,65 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "a snowball meets the top as a block's: " + met.getType(),
                             met instanceof BuildableSurfaces.Struck struck && struck.getDirection() == Direction.UP);
+
+                    Pig rider = EntityType.PIG.create(level);
+                    Vec3 seat = helper.absoluteVec(new Vec3(3.5, 4.0, 3.5));
+                    rider.moveTo(seat.x, seat.y, seat.z);
+                    level.addFreshEntity(rider);
+                    rider.startRiding(sheet.body(), true);
+                    Vec3 high = helper.absoluteVec(new Vec3(3.5, 5.0, 3.5));
+                    Vec3 low = helper.absoluteVec(new Vec3(3.5, 2.5, 3.5));
+                    Arrow shot = new Arrow(level, high.x, high.y, high.z, new ItemStack(Items.ARROW), null);
+                    shot.setOwner(rider);
+                    BlockHitResult vanilla = level.clip(
+                            new ClipContext(high, low, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, shot));
+                    assertTrue(
+                            helper,
+                            "shot by one riding the sheet, not yet clear of it: through the sheet",
+                            !(BuildableSurfaces.struck(shot, high, low, vanilla) instanceof BuildableSurfaces.Struck));
+                    Arrow free = new Arrow(level, high.x, high.y, high.z, new ItemStack(Items.ARROW), null);
+                    assertTrue(
+                            helper,
+                            "shot by nobody: the top",
+                            BuildableSurfaces.struck(free, high, low, vanilla) instanceof BuildableSurfaces.Struck);
+                    rider.stopRiding();
+                    assertTrue(
+                            helper,
+                            "and by the pig once it is off: the top",
+                            BuildableSurfaces.struck(shot, high, low, vanilla) instanceof BuildableSurfaces.Struck);
+                    rider.discard();
                 })
                 .thenWaitUntil(() -> assertTrue(
                         helper,
                         "both stuck: " + arrows[0].position() + " " + arrows[1].position(),
                         stuck(arrows[0]) && stuck(arrows[1])))
-                .thenExecuteAfter(10, () -> {
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "a pig standing on the top is hit, not the face behind it",
+                            standing[0].getHealth() < standing[0].getMaxHealth());
+                    standing[0].discard();
+                    // as a world loaded back finds it: no block state saved, held or not by what is there
+                    CompoundTag saved = new CompoundTag();
+                    arrows[0].saveWithoutId(saved);
+                    saved.remove("UUID");
+                    arrows[2] = new Arrow(EntityType.ARROW, level);
+                    arrows[2].load(saved);
+                    level.addFreshEntity(arrows[2]);
+                })
+                .thenExecuteAfter(SharedConstants.TICKS_PER_SECOND + 10, () -> {
                     double top = helper.absoluteVec(new Vec3(0, 4.0, 0)).y;
                     double bottom = helper.absoluteVec(new Vec3(0, 3.75, 0)).y;
                     assertTrue(
                             helper,
-                            "and still there, at the faces: " + arrows[0].getY() + " " + arrows[1].getY(),
+                            "and still there past their first second, held by the faces, the one loaded back too: "
+                                    + arrows[0].getY() + " " + arrows[1].getY() + " " + arrows[2].getY(),
                             !arrows[0].isRemoved()
                                     && !arrows[1].isRemoved()
+                                    && !arrows[2].isRemoved()
                                     && Math.abs(arrows[0].getY() - top) < 0.1
-                                    && Math.abs(arrows[1].getY() - bottom) < 0.1);
+                                    && Math.abs(arrows[1].getY() - bottom) < 0.1
+                                    && Math.abs(arrows[2].getY() - top) < 0.1);
                     AABB round = new AABB(helper.absolutePos(SLAB_AT)).inflate(4);
                     assertTrue(
                             helper,
@@ -1081,15 +1143,27 @@ public final class BuildableSurfaceGameTest {
                             helper,
                             "the target above the sheet was not hit",
                             at(helper, above).getValue(BlockStateProperties.POWER) == 0);
-                    sheet.body().discard();
+                    sheet.collider().setBuildable(false);
                 })
+                // the two on the top then rest on the sheet as on any entity; with it gone they fall on
                 .thenWaitUntil(() -> assertTrue(
                         helper,
-                        "with the sheet gone they fall: " + arrows[0].getY(),
-                        arrows[0].getY() < helper.absoluteVec(new Vec3(0, 3.0, 0)).y))
+                        "the sheet no longer buildable, they come loose, the one under it to the floor: "
+                                + arrows[0].getY() + " " + arrows[1].getY() + " " + arrows[2].getY(),
+                        !stuck(arrows[0])
+                                && !stuck(arrows[1])
+                                && !stuck(arrows[2])
+                                && arrows[1].getY() < helper.absoluteVec(new Vec3(0, 3.0, 0)).y))
+                .thenExecute(() -> sheet.body().discard())
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "with the sheet gone the others fall too: " + arrows[0].getY() + " " + arrows[2].getY(),
+                        arrows[0].getY() < helper.absoluteVec(new Vec3(0, 3.0, 0)).y
+                                && arrows[2].getY() < helper.absoluteVec(new Vec3(0, 3.0, 0)).y))
                 .thenExecute(() -> {
-                    arrows[0].discard();
-                    arrows[1].discard();
+                    for (Arrow arrow : arrows) {
+                        arrow.discard();
+                    }
                 })
                 .thenSucceed();
     }

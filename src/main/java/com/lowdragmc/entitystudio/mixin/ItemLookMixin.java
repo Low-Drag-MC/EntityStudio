@@ -12,8 +12,8 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * An item's own look meets a buildable collider as the crosshair does (doc 83): a bucket, a boat, a bottle look for
- * themselves ({@code getPlayerPOVHitResult}) and would reach through the surface to the ground behind it.
+ * An item's own look stops at a buildable collider (doc 83), as {@link BuildableSurfaces#look} says: a bucket, a boat,
+ * a bottle look for themselves ({@code getPlayerPOVHitResult}) and would reach through the surface to the ground behind.
  */
 @Mixin(Item.class)
 public abstract class ItemLookMixin {
