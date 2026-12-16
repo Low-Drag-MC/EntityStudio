@@ -784,6 +784,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         }
         driver = null;
         previewRoot = null;
+        if (adapter != null) {
+            adapter.show(null);
+        }
     }
 
     private void frameCameraWhenReady() {

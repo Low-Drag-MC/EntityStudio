@@ -439,7 +439,7 @@ public class ClipEditorView extends View implements TimelineHost {
     }
 
     /**
-     * Hands the preview's rig back before the tree goes away. The driver is bound to a supplier that reaches into
+     * Hands the preview's rig back, then destroys the preview. The driver is bound to a supplier that reaches into
      * this document; left bound, a closed editor goes on being asked for a clip by a scene that outlives it.
      */
     private void detach() {
@@ -450,6 +450,7 @@ public class ClipEditorView extends View implements TimelineHost {
         if (driver != null) {
             driver.setLiveClip(null);
         }
+        preview.dispose();
     }
 
     // ------------------------------------------------------------------ panes

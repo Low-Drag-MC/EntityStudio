@@ -48,6 +48,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -436,6 +437,21 @@ public final class EsUiTest {
         for (var child : element.getChildren()) {
             collectOfType(child, type, out);
         }
+    }
+
+    /** Where the × on a view's tab is, for {@link #clickPoint}. */
+    public static float[] closeOnTab(TestContext ctx, View view) {
+        for (Tab tab : descendantsOfType(editor(ctx), Tab.class)) {
+            List<Button> buttons = descendantsOfType(tab, Button.class);
+            if (tab.getContent() == view && !buttons.isEmpty()) {
+                Button close = buttons.getFirst();
+                return new float[] {
+                    close.getPositionX() + close.getSizeWidth() / 2f, close.getPositionY() + close.getSizeHeight() / 2f
+                };
+            }
+        }
+        ctx.require("the view's tab has a ×", false);
+        throw new IllegalStateException();
     }
 
     /**

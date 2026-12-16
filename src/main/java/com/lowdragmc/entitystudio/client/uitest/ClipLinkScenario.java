@@ -46,11 +46,8 @@ import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Tab;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -424,7 +421,7 @@ public class ClipLinkScenario implements UIScenario {
             EsUiTest.bringToFront(sequenceView(ctx));
             ctx.put(SEQUENCE, sequenceView(ctx).assetPath());
         });
-        EsUiTest.clickPoint(s, "close it with the × on its tab", ctx -> closeOnTab(ctx, sequenceView(ctx)));
+        EsUiTest.clickPoint(s, "close it with the × on its tab", ctx -> EsUiTest.closeOnTab(ctx, sequenceView(ctx)));
         s.timeoutMs(5_000)
                 .waitUntil(
                         "⭐ asked first: it still owes the clip a write back",
@@ -1029,21 +1026,6 @@ public class ClipLinkScenario implements UIScenario {
             view.state().document.touch();
         });
         return at.time;
-    }
-
-    /** Where the × on a view's tab is. */
-    private static float[] closeOnTab(TestContext ctx, View view) {
-        for (Tab tab : EsUiTest.descendantsOfType(EsUiTest.editor(ctx), Tab.class)) {
-            List<Button> buttons = EsUiTest.descendantsOfType(tab, Button.class);
-            if (tab.getContent() == view && !buttons.isEmpty()) {
-                Button close = buttons.getFirst();
-                return new float[] {
-                    close.getPositionX() + close.getSizeWidth() / 2f, close.getPositionY() + close.getSizeHeight() / 2f
-                };
-            }
-        }
-        ctx.require("the view's tab has a ×", false);
-        throw new IllegalStateException();
     }
 
     /** The head's turn about X at the key at {@link #KEYED_AT} made {@code degrees} more, as an edit of the sequence. */

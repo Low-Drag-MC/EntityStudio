@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -216,6 +217,27 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 })
                 .settleMs(600)
                 .screenshot("05_builtin_clip");
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "the clip's preview built",
+                        ctx -> view(ctx, ClipEditorView.class).preview().previewRoot() != null)
+                .step(
+                        "note its tree",
+                        ctx -> ctx.put(
+                                CLIP_TREE,
+                                view(ctx, ClipEditorView.class)
+                                        .preview()
+                                        .previewRoot()
+                                        .tree()));
+        EsUiTest.clickPoint(
+                s,
+                "close the clip with the × on its tab",
+                ctx -> EsUiTest.closeOnTab(ctx, view(ctx, ClipEditorView.class)));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "closed, its preview tree destroyed",
+                        ctx -> view(ctx, ClipEditorView.class) == null
+                                && ctx.<PrefabInstance>get(CLIP_TREE).isDestroyed());
 
         s.step("open the File menu", ctx -> {
             String file = Component.translatable("editor.file").getString();
@@ -387,6 +409,7 @@ public class PlayerBuiltinsScenario implements UIScenario {
     }
 
     private static final String SKIN_BY_HAND = "es.player_builtins.skin_by_hand";
+    private static final String CLIP_TREE = "es.player_builtins.clip_tree";
 
     @SuppressWarnings("unchecked")
     private static Selector<Integer> wornAsPicker(TestContext ctx) {

@@ -577,10 +577,12 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
 
     // ------------------------------------------------------------------ the private preview world
 
-    private void rebuild(PreviewSubject subject, String skeletonRef) {
-        // Destroyed, not dropped: assigning null over the old tree frees nothing a component can notice (no
-        // onDisable, no onDestroy, a pose source that never hands its bones back), so changing the preview model
-        // left the previous rig frozen on a pose nothing would evaluate again.
+    /**
+     * The preview tree destroyed and the viewport emptied: on a new subject, and as the editor closes. Destroyed, not
+     * dropped: assigning null over a tree frees nothing a component can notice (no onDisable, no onDestroy, a pose
+     * source that never hands its bones back).
+     */
+    public void dispose() {
         if (previewTree != null) {
             fxScrub.treeDestroyed();
             previewTree.destroy();
@@ -591,6 +593,10 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         if (adapter != null) {
             adapter.show(null);
         }
+    }
+
+    private void rebuild(PreviewSubject subject, String skeletonRef) {
+        dispose();
         // The subject, whole (every mesh a source imported, or the prefab as assembled) with its own rig; or a bare
         // rig when only a skeleton is named, as for an animation-only import, which still has bones worth listing,
         // posing and correcting. One builder for every animation editor: see PreviewRig.
