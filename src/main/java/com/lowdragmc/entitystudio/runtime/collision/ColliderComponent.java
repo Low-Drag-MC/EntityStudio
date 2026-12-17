@@ -2245,6 +2245,8 @@ public class ColliderComponent extends ESComponent {
         registeredMask = wantMask;
         registeredScale.set(wantScale);
         shape.scaled(wantScale, placedShape);
+        rayShape = null;
+        rayShapeMade = false;
         shape.scaled(1f, registeredShape);
         writtenPosition.set(Double.NaN, Double.NaN, Double.NaN);
         Body.volumesChanged(host());
@@ -2391,6 +2393,28 @@ public class ColliderComponent extends ESComponent {
      */
     public EsShape placedShape() {
         return registeredScale.x > 0f ? placedShape : shape;
+    }
+
+    @Nullable
+    private transient RayShape rayShape;
+
+    private transient boolean rayShapeMade;
+
+    /**
+     * The volume as a ray meets it, where it was last put (doc 83 §14.4); null with no volume in the world or a shape
+     * not ready to answer — ask the world then.
+     */
+    @Nullable
+    RayShape.Placed placedRayShape() {
+        if (!inWorld || registeredScale.x <= 0f || !Double.isFinite(writtenPosition.x)) {
+            return null;
+        }
+        if (!rayShapeMade) {
+            rayShape = RayShape.of(placedShape);
+            rayShapeMade = true;
+        }
+        RayShape made = rayShape;
+        return made == null || !made.ready() ? null : RayShape.at(made, writtenPosition, writtenOrientation);
     }
 
     /**

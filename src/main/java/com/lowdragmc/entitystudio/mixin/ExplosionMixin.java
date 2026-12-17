@@ -5,13 +5,14 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -48,28 +49,28 @@ public abstract class ExplosionMixin {
     }
 
     /**
-     * The body asked about now on this thread — the dragon for its head, as a part is its owner — while something that
-     * hides from sight may stand in the box round it and the blast; null otherwise.
+     * What hides from sight in the box round the body asked about now on this thread and the blast — the dragon's own
+     * colliders hiding nothing for its head, as a part is its owner; null with nothing there.
      */
     @Unique
-    private static final ThreadLocal<Entity> entitystudio$shielded = new ThreadLocal<>();
+    private static final ThreadLocal<LineOfSight.Cover> entitystudio$cover = new ThreadLocal<>();
 
     /** Once per body, not per ray: with nothing that hides in the box round it and the blast, each ray is vanilla's. */
     @WrapMethod(method = "getSeenPercent")
     private static float entitystudio$wallsNear(Vec3 middle, Entity struck, Operation<Float> original) {
-        Entity outer = entitystudio$shielded.get();
-        Entity owner = Body.ownerOf(struck);
+        LineOfSight.Cover outer = entitystudio$cover.get();
         // vanilla's points on a body narrower than half a block stand off its +x and +z sides
         AABB reach = struck.getBoundingBox().minmax(new AABB(middle, middle)).inflate(0.5);
-        entitystudio$shielded.set(
-                LineOfSight.mayHide(struck.level(), reach, entitystudio$blasting.get(), owner) ? owner : null);
+        entitystudio$cover.set(
+                LineOfSight.cover(struck.level(), reach, entitystudio$blasting.get(), Body.ownerOf(struck)));
         try {
             return original.call(middle, struck);
         } finally {
-            entitystudio$shielded.set(outer);
+            entitystudio$cover.set(outer);
         }
     }
 
+    /** The colliders before the blocks: a ray one of them stops needs no walk through the blocks. */
     @WrapOperation(
             method = "getSeenPercent",
             at =
@@ -79,16 +80,12 @@ public abstract class ExplosionMixin {
                                     "Lnet/minecraft/world/level/Level;clip(Lnet/minecraft/world/level/ClipContext;)Lnet/minecraft/world/phys/BlockHitResult;"))
     private static BlockHitResult entitystudio$notThroughColliders(
             Level level, ClipContext ray, Operation<BlockHitResult> original) {
-        BlockHitResult hit = original.call(level, ray);
-        Entity shielded = entitystudio$shielded.get();
+        LineOfSight.Cover cover = entitystudio$cover.get();
         // a hair short of the middle, not sight's tenth of a block: a creeper standing on a thin floor is that close
-        if (hit.getType() != HitResult.Type.MISS
-                || shielded == null
-                || LineOfSight.nothingBetween(
-                        level, ray.getFrom(), ray.getTo(), entitystudio$blasting.get(), shielded, 1.0E-3)) {
-            return hit;
+        if (cover != null && cover.hides(ray.getFrom(), ray.getTo(), 1.0E-3)) {
+            // not a miss is all getSeenPercent counts
+            return new BlockHitResult(ray.getTo(), Direction.UP, BlockPos.containing(ray.getTo()), false);
         }
-        // not a miss is all getSeenPercent counts
-        return new BlockHitResult(hit.getLocation(), hit.getDirection(), hit.getBlockPos(), false);
+        return original.call(level, ray);
     }
 }

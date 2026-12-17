@@ -9,8 +9,9 @@ import java.util.function.IntPredicate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Which triangles of a {@link CollisionMesh} are near a box, without going through all of them: a bounding volume tree,
- * split down the middle of its longest side until {@link #LEAF} triangles or fewer are left. In the mesh's own space.
+ * Which triangles of a {@link CollisionMesh} are near a box or on a ray, without going through all of them: a bounding
+ * volume tree, split down the middle of its longest side until {@link #LEAF} triangles or fewer are left. In the mesh's
+ * own space.
  *
  * <p>At most about twelve bytes a triangle: the triangles in tree order, and per node its box and either its two
  * children or its run of triangles.
@@ -205,6 +206,94 @@ public final class TriangleTree {
             }
         }
         return true;
+    }
+
+    /**
+     * Whether the ray from {@code o} along {@code d} meets a triangle at a fraction of {@code d} above 0 and under
+     * {@code before}: from a triangle's front only — counter-clockwise as the ray sees it — unless {@code bothSides}. What
+     * Box3D's ray cast against the mesh answers (doc 83 §14.4).
+     */
+    public boolean ray(
+            double ox, double oy, double oz, double dx, double dy, double dz, double before, boolean bothSides) {
+        if (nodes == 0) {
+            return false;
+        }
+        int[] stack = new int[64];
+        int top = 0;
+        stack[top++] = 0;
+        while (top > 0) {
+            int at = stack[--top];
+            if (!boxMeets(at * 6, ox, oy, oz, dx, dy, dz, before)) {
+                continue;
+            }
+            int count = node[at * 2 + 1];
+            if (count <= 0) {
+                int from = node[at * 2];
+                for (int i = from; i < from - count; i++) {
+                    if (triangleMeets(order[i], ox, oy, oz, dx, dy, dz, before, bothSides)) {
+                        return true;
+                    }
+                }
+            } else {
+                if (top + 2 > stack.length) {
+                    stack = Arrays.copyOf(stack, stack.length * 2);
+                }
+                stack[top++] = node[at * 2];
+                stack[top++] = count;
+            }
+        }
+        return false;
+    }
+
+    private boolean boxMeets(int b, double ox, double oy, double oz, double dx, double dy, double dz, double before) {
+        double near = 0, far = before;
+        for (int axis = 0; axis < 3; axis++) {
+            double o = axis == 0 ? ox : axis == 1 ? oy : oz;
+            double d = axis == 0 ? dx : axis == 1 ? dy : dz;
+            // a hair wider: a triangle lying on the box's face is met on it
+            double pad = 1.0E-6 * (1 + Math.abs(box[b + axis]) + Math.abs(box[b + 3 + axis]));
+            double lo = box[b + axis] - pad, hi = box[b + 3 + axis] + pad;
+            if (d == 0) {
+                if (o < lo || o > hi) {
+                    return false;
+                }
+                continue;
+            }
+            double t0 = (lo - o) / d, t1 = (hi - o) / d;
+            near = Math.max(near, Math.min(t0, t1));
+            far = Math.min(far, Math.max(t0, t1));
+            if (near > far) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean triangleMeets(
+            int t, double ox, double oy, double oz, double dx, double dy, double dz, double before, boolean bothSides) {
+        int a = tri[t * 3] * 3, b = tri[t * 3 + 1] * 3, c = tri[t * 3 + 2] * 3;
+        double ax = p[a], ay = p[a + 1], az = p[a + 2];
+        double e1x = p[b] - ax, e1y = p[b + 1] - ay, e1z = p[b + 2] - az;
+        double e2x = p[c] - ax, e2y = p[c + 1] - ay, e2z = p[c + 2] - az;
+        double px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+        // -(d · (e1 × e2)): above 0 when the ray comes at the triangle's front
+        double det = e1x * px + e1y * py + e1z * pz;
+        if (bothSides ? det == 0 : det <= 0) {
+            return false;
+        }
+        double inverse = 1 / det;
+        double sx = ox - ax, sy = oy - ay, sz = oz - az;
+        double u = (sx * px + sy * py + sz * pz) * inverse;
+        if (u < 0 || u > 1) {
+            return false;
+        }
+        double qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+        double v = (dx * qx + dy * qy + dz * qz) * inverse;
+        if (v < 0 || u + v > 1) {
+            return false;
+        }
+        double along = (e2x * qx + e2y * qy + e2z * qz) * inverse;
+        return along > 0 && along < before;
     }
 
     private boolean meets(int t, float x0, float y0, float z0, float x1, float y1, float z1) {

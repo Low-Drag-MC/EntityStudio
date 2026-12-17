@@ -8,6 +8,9 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.minebox3d.mc.LevelThreads;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
+import com.lowdragmc.minebox3d.physics.Shape;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -78,38 +81,184 @@ public final class LineOfSight {
     }
 
     /**
-     * Whether anything that hides from sight, other than {@code looker} and {@code looked}, stands in {@code box}: what
-     * a caller asking many rays inside one box asks first. In a level with no physics the roofs' chunks answer it
-     * ({@link WeatherRoofs#anyIn}: the same colliders); otherwise, or near a roof, one overlap of the box.
+     * What hides from sight, other than {@code looker} and {@code looked}, inside {@code box}: for a caller asking many
+     * rays that all stay in it, found once; null when nothing does. In a level with no physics the roofs' chunks answer
+     * that first ({@link WeatherRoofs#anyIn}: the same colliders); otherwise, or near a roof, one overlap of the box.
      */
-    public static boolean mayHide(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
+    @Nullable
+    public static Cover cover(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
         boolean crates = cratesHide();
         if (!WeatherRoofs.anyIn(level, box)
                 && !(crates && CollisionWorld.backend().hasRigidBodies(level))) {
-            return false;
+            return null;
         }
         if (!LevelThreads.isLevelThread(level)) {
-            return false;
+            return null;
         }
         CollisionWorld world = CollisionWorld.forQuery(level, crates);
         if (world == null) {
-            return false;
+            return null;
         }
         Masks masks = masks();
         Vec3 middle = box.getCenter();
         EsShape shape =
                 EsShape.box((float) (box.getXsize() / 2), (float) (box.getYsize() / 2), (float) (box.getZsize() / 2));
+        List<RayShape.Placed> pieces = new ArrayList<>(4);
+        List<double[]> near = List.of();
         for (Object owner : world.overlap(
                 shape,
                 middle,
                 Collision.NO_TURN,
                 masks.visibility,
                 crates ? masks.objects : masks.objects & ~masks.crates)) {
-            if (hides(owner, crates, looker, looked, null)) {
-                return true;
+            if (!hides(owner, crates, looker, looked, null)) {
+                continue;
+            }
+            RayShape.Placed piece = owner instanceof ColliderComponent volume ? volume.placedRayShape() : null;
+            double[] around = owner instanceof PhysicsBody crate ? aroundShapes(crate) : null;
+            if (piece != null) {
+                pieces.add(piece);
+            } else if (around != null) {
+                near = near.isEmpty() ? new ArrayList<>(2) : near;
+                near.add(around);
+            } else {
+                // a mesh whose tree is still being built, or no shape here to ask: the world, for every ray
+                return new Cover(level, box, looker, looked, List.of(), List.of(), true);
             }
         }
-        return false;
+        return pieces.isEmpty() && near.isEmpty() ? null : new Cover(level, box, looker, looked, pieces, near, false);
+    }
+
+    /** The box round a crate's shapes, six doubles; null when it has none. */
+    @Nullable
+    private static double[] aroundShapes(PhysicsBody crate) {
+        if (!crate.body().isValid()) {
+            return null;
+        }
+        float[] bounds = new float[6];
+        double[] around = null;
+        for (Shape piece : crate.body().shapes()) {
+            if (!piece.isValid()) {
+                continue;
+            }
+            piece.bounds(bounds);
+            if (around == null) {
+                around = new double[] {bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]};
+            }
+            for (int k = 0; k < 3; k++) {
+                around[k] = Math.min(around[k], bounds[k]);
+                around[k + 3] = Math.max(around[k + 3], bounds[k + 3]);
+            }
+        }
+        return around;
+    }
+
+    /**
+     * What hides inside one box ({@link #cover}), asked ray by ray (doc 83 §14.4): a collider met by working the ray
+     * out against its shape here, as Box3D would; a crate by asking the world, only for a ray that comes into the box
+     * round it.
+     */
+    public static final class Cover {
+        private final Level level;
+        private final AABB box;
+
+        @Nullable
+        private final Entity looker;
+
+        @Nullable
+        private final Entity looked;
+
+        private final List<RayShape.Placed> pieces;
+        /** The box round each crate, six doubles */
+        private final List<double[]> near;
+        /** Something here could not be worked out: every ray the pieces leave is asked of the world */
+        private final boolean askEveryRay;
+
+        private Cover(
+                Level level,
+                AABB box,
+                @Nullable Entity looker,
+                @Nullable Entity looked,
+                List<RayShape.Placed> pieces,
+                List<double[]> near,
+                boolean askEveryRay) {
+            this.level = level;
+            this.box = box;
+            this.looker = looker;
+            this.looked = looked;
+            this.pieces = pieces;
+            this.near = near;
+            this.askEveryRay = askEveryRay;
+        }
+
+        /**
+         * What {@link LineOfSight#nothingBetween} denies. A ray leaving the box the cover was found in — a mod that moved
+         * a blast's points — is asked of the world.
+         */
+        public boolean hides(Vec3 from, Vec3 to, double slack) {
+            double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+            double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (length < 1.0E-6) {
+                return false;
+            }
+            double before = (length - slack) / length;
+            if (before <= 0) {
+                return false;
+            }
+            if (!inBox(from) || !inBox(to)) {
+                return hiddenBetween(level, from, to, length, looker, looked, null, slack);
+            }
+            for (RayShape.Placed piece : pieces) {
+                if (piece.meets(from.x, from.y, from.z, dx, dy, dz, before)) {
+                    return true;
+                }
+            }
+            if (askEveryRay || comesNear(from, dx, dy, dz, before)) {
+                return hiddenBetween(level, from, to, length, looker, looked, null, slack);
+            }
+            return false;
+        }
+
+        private boolean inBox(Vec3 point) {
+            return point.x >= box.minX
+                    && point.x <= box.maxX
+                    && point.y >= box.minY
+                    && point.y <= box.maxY
+                    && point.z >= box.minZ
+                    && point.z <= box.maxZ;
+        }
+
+        private boolean comesNear(Vec3 from, double dx, double dy, double dz, double before) {
+            for (double[] box : near) {
+                if (segmentMeetsBox(box, from.x, from.y, from.z, dx, dy, dz, before)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private static boolean segmentMeetsBox(
+            double[] box, double ox, double oy, double oz, double dx, double dy, double dz, double before) {
+        double near = 0, far = before;
+        for (int axis = 0; axis < 3; axis++) {
+            double o = axis == 0 ? ox : axis == 1 ? oy : oz;
+            double d = axis == 0 ? dx : axis == 1 ? dy : dz;
+            double lo = box[axis], hi = box[3 + axis];
+            if (d == 0) {
+                if (o < lo || o > hi) {
+                    return false;
+                }
+                continue;
+            }
+            double t0 = (lo - o) / d, t1 = (hi - o) / d;
+            near = Math.max(near, Math.min(t0, t1));
+            far = Math.min(far, Math.max(t0, t1));
+            if (near > far) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static boolean hiddenBetween(
