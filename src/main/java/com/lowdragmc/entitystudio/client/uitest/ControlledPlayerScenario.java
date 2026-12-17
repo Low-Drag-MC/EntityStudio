@@ -18,7 +18,9 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.Locale;
+import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
@@ -31,6 +33,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -63,6 +67,16 @@ public class ControlledPlayerScenario implements UIScenario {
     /** Seconds of each control: long enough for every check under it. */
     private static final float SECONDS = 4f;
 
+    /** Whether the hand swung since the last click: the six ticks of a swing can all pass in one stalled frame. */
+    private static volatile boolean swung;
+
+    private static final Consumer<ClientTickEvent.Post> WATCH_SWING = event -> {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.swinging) {
+            swung = true;
+        }
+    };
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "gameplay")
@@ -75,7 +89,9 @@ public class ControlledPlayerScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("stop watching the hand", ctx -> NeoForge.EVENT_BUS.unregister(WATCH_SWING));
         s.setGameMode(GameType.SURVIVAL);
+        s.step("watch the hand", ctx -> NeoForge.EVENT_BUS.addListener(WATCH_SWING));
         s.server("stand level on clear ground, wear the built-in player, a pig two blocks ahead", sc -> {
             var player = sc.player();
             // the pig's middle from the eyes: 1.17 down over 2 along
@@ -237,17 +253,9 @@ public class ControlledPlayerScenario implements UIScenario {
 
     /** One click of the attack key at the dirt: whether the hand swung and the dirt broke. */
     private static void breakTheDirt(ScenarioBuilder s, String label, boolean breaks) {
-        s.step(label + ": click the attack key at the dirt", ctx -> {
-            ctx.mc().player.swinging = false;
-            KeyMapping attack = ctx.mc().options.keyAttack;
-            KeyMapping.set(attack.getKey(), true);
-            KeyMapping.click(attack.getKey());
-            KeyMapping.set(attack.getKey(), false);
-        });
+        s.step(label + ": click the attack key at the dirt", ctx -> clickAttack(ctx));
         s.ticks(2);
-        s.check(
-                label + ": " + (breaks ? "the hand swings" : "⭐ the hand does not swing"),
-                ctx -> ctx.mc().player.swinging == breaks);
+        s.check(label + ": " + (breaks ? "the hand swings" : "⭐ the hand does not swing"), ctx -> swung == breaks);
         s.serverTicks(3);
         s.checkServer(
                 label + ": " + (breaks ? "⭐ the dirt is broken" : "⭐ the dirt stands"),
@@ -281,18 +289,9 @@ public class ControlledPlayerScenario implements UIScenario {
         s.server(
                 label + ": the pig's health now",
                 sc -> sc.put(HEALTH, sc.<Pig>get(PIG).getHealth()));
-        s.step(label + ": click the attack key", ctx -> {
-            ctx.mc().player.swinging = false;
-            KeyMapping attack = ctx.mc().options.keyAttack;
-            KeyMapping.set(attack.getKey(), true);
-            KeyMapping.click(attack.getKey());
-            KeyMapping.set(attack.getKey(), false);
-        });
-        // a swing lasts six ticks: read it inside them
+        s.step(label + ": click the attack key", ctx -> clickAttack(ctx));
         s.ticks(2);
-        s.check(
-                label + ": " + (lands ? "the hand swings" : "⭐ the hand does not swing"),
-                ctx -> ctx.mc().player.swinging == lands);
+        s.check(label + ": " + (lands ? "the hand swings" : "⭐ the hand does not swing"), ctx -> swung == lands);
         s.serverTicks(3);
         s.checkServer(
                 label + ": " + (lands ? "⭐ the pig is struck" : "⭐ the pig is not struck"), sc -> struck(sc) == lands);
@@ -330,6 +329,15 @@ public class ControlledPlayerScenario implements UIScenario {
     @Nullable
     private static AbilitySystemComponent system(TestContext ctx) {
         return ctx.mc().player == null ? null : AbilitySystems.of(ctx.mc().player);
+    }
+
+    private static void clickAttack(TestContext ctx) {
+        swung = false;
+        ctx.mc().player.swinging = false;
+        KeyMapping attack = ctx.mc().options.keyAttack;
+        KeyMapping.set(attack.getKey(), true);
+        KeyMapping.click(attack.getKey());
+        KeyMapping.set(attack.getKey(), false);
     }
 
     private static boolean onThePig(TestContext ctx) {
