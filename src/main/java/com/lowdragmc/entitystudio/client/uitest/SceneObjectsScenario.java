@@ -61,7 +61,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -82,6 +84,9 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -121,6 +126,8 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String PIG_AT = "es.scene_objects.pig_at";
     private static final String PIG_CHUNK_TICK = "es.scene_objects.pig_chunk_tick";
     private static final String PIG_TICK = "es.scene_objects.pig_tick";
+    private static final String PIG_JOINED_TICK = "es.scene_objects.pig_joined_tick";
+    private static final String WATCHING_PIG = "es.scene_objects.watching_pig";
     private static final String LAMPS = "es.scene_objects.lamps";
     private static final String HERO = "es.scene_objects.hero";
     private static final String CAMERA_FROM = "es.scene_objects.camera_from";
@@ -165,6 +172,7 @@ public class SceneObjectsScenario implements UIScenario {
             }
         });
         s.teardownServer("out of any simulation and edit level", sc -> SceneEditing.close(sc.player()));
+        s.teardown("stop watching for the pig", SceneObjectsScenario::stopWatchingPig);
         EsUiTest.openEditor(s);
 
         s.step("remember where the player is", ctx -> ctx.put(HOME, level()))
@@ -1310,7 +1318,23 @@ public class SceneObjectsScenario implements UIScenario {
                             ctx.put(PITCH, FreeCamera.pitch());
                             ctx.put(PERSPECTIVE, FreeCamera.perspectiveAfter());
                         })
-                        .step("the pig's place noted", ctx -> ctx.put(PIG_AT, pig().position()))
+                        .step("the pig's place noted, and the copy's pig watched for on the server", ctx -> {
+                            ctx.put(PIG_AT, pig().position());
+                            UUID id = ctx.get(PIG);
+                            AtomicInteger joined = new AtomicInteger(-1);
+                            Consumer<EntityJoinLevelEvent> listener = event -> {
+                                if (!event.getLevel().isClientSide()
+                                        && Sandboxes.is(event.getLevel().dimension(), SandboxPurpose.SIMULATION)
+                                        && event.getEntity().getUUID().equals(id)) {
+                                    joined.compareAndSet(
+                                            -1, event.getLevel().getServer().getTickCount());
+                                }
+                            };
+                            NeoForge.EVENT_BUS.addListener(
+                                    EventPriority.NORMAL, false, EntityJoinLevelEvent.class, listener);
+                            ctx.put(PIG_JOINED_TICK, joined);
+                            ctx.put(WATCHING_PIG, (Runnable) () -> NeoForge.EVENT_BUS.unregister(listener));
+                        })
                         .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
                         .timeoutMs(15_000)
                         .waitUntil(
@@ -1319,26 +1343,38 @@ public class SceneObjectsScenario implements UIScenario {
                                         && SimulationState.last().stage() == SimulationStage.SCENE
                                         && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
                         // what stands in a chunk is sent with it, not once the client next says where the player is
-                        // (doc 65 §10.21): for a player standing still that was sometimes a second later
+                        // (doc 65 §10.21): for a player standing still that was sometimes a second later. Counted in
+                        // the server's ticks, from the later of its chunk here and it on the server: on a busy machine
+                        // the client ticks on while the server falls behind, and the copy's pig is read from disk after
+                        // its chunk may have gone
                         .waitUntil("the pig's chunk here, then the pig drawn", ctx -> {
                             var level = Minecraft.getInstance().level;
+                            int serverTick = ctx.mc().getSingleplayerServer().getTickCount();
                             Vec3 at = ctx.get(PIG_AT);
                             if (ctx.get(PIG_CHUNK_TICK) == null
                                     && level.hasChunk(
                                             SectionPos.blockToSectionCoord(at.x),
                                             SectionPos.blockToSectionCoord(at.z))) {
-                                ctx.put(PIG_CHUNK_TICK, level.getGameTime());
+                                ctx.put(PIG_CHUNK_TICK, serverTick);
                             }
                             if (ctx.get(PIG_TICK) == null && samePig(ctx)) {
-                                ctx.put(PIG_TICK, level.getGameTime());
+                                ctx.put(PIG_TICK, serverTick);
                             }
                             return samePig(ctx)
                                     && Minecraft.getInstance().levelRenderer.isSectionCompiled(pig().blockPosition());
                         })
-                        .check(
-                                "the pig came within 3 ticks of its chunk",
-                                ctx -> ctx.<Long>get(PIG_CHUNK_TICK) != null
-                                        && ctx.<Long>get(PIG_TICK) - ctx.<Long>get(PIG_CHUNK_TICK) <= 3)
+                        .check("the pig came within 3 server ticks of its chunk, or of the server having it", ctx -> {
+                            Integer chunk = ctx.get(PIG_CHUNK_TICK);
+                            if (chunk == null) {
+                                return false;
+                            }
+                            int joined = ctx.<AtomicInteger>get(PIG_JOINED_TICK).get();
+                            int here = ctx.get(PIG_TICK);
+                            ctx.log("server ticks: its chunk here " + chunk + ", the pig on the server " + joined
+                                    + ", the pig here " + here);
+                            return here - Math.max(chunk, joined) <= 3;
+                        })
+                        .step("stop watching for the pig", SceneObjectsScenario::stopWatchingPig)
                         .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
                         .check(
                                 "the player put at the spawn anchor",
@@ -1931,6 +1967,12 @@ public class SceneObjectsScenario implements UIScenario {
     @Nullable
     private static UIElement bodyRow(TestContext ctx) {
         return EsUiTest.editor(ctx).runtime.rowForTests(bodyNode(ctx));
+    }
+
+    private static void stopWatchingPig(TestContext ctx) {
+        if (ctx.state().remove(WATCHING_PIG) instanceof Runnable watching) {
+            watching.run();
+        }
     }
 
     private static boolean samePig(TestContext ctx) {
