@@ -128,6 +128,8 @@ public final class EsGameplayTags {
     public static final GameplayTag STATE_CC_ROOTED = tag("state.cc.rooted", "Rooted — cannot move, can act");
     public static final GameplayTag STATE_CC_SILENCED =
             tag("state.cc.silenced", "Silenced — cannot use skills, can move and attack");
+    public static final GameplayTag STATE_CC_DISARMED =
+            tag("state.cc.disarmed", "Disarmed — cannot attack, can move and use skills");
     /**
      * Super armour: every built-in crowd control and {@code es:knockback} is refused by a body holding it, whatever put
      * it there, and the knock components on any effect leave it where it is — the rest of that effect, its damage, still
@@ -172,7 +174,8 @@ public final class EsGameplayTags {
     /**
      * Lyra's {@code Gameplay.MovementStopped}: while held, the body's own movement input is held back — every lockable
      * field of every move block (walking, jumping, crouching…), as an Input Lock Window holds them; a push, a launch and
-     * gravity still move it. Read by the framework ({@code AbilitySystemComponent}, on its mover).
+     * gravity still move it. Read by the framework: {@code AbilitySystemComponent} on its mover, {@code VanillaActions}
+     * on a body Minecraft moves.
      */
     public static final GameplayTag STATE_MOVEMENT_STOPPED = tag(
             "state.movement_stopped",
@@ -186,8 +189,11 @@ public final class EsGameplayTags {
 
     // ---- conditions ----
 
+    /** Held too while Minecraft has the body on fire ({@code VanillaStates}). */
     public static final GameplayTag STATE_BURNING = tag("state.burning", "Burning");
+    /** Held too while the body has Minecraft's poison ({@code VanillaStates}). */
     public static final GameplayTag STATE_POISONED = tag("state.poisoned", "Poisoned");
+
     public static final GameplayTag STATE_FROZEN = tag("state.frozen", "Frozen");
 
     // ---- what an ability is ----

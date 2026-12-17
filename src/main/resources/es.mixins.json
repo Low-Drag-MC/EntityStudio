@@ -12,6 +12,7 @@
     "ChunkMapAccessor",
     "ChunkMapNavMixin",
     "ChunkMapSandboxMixin",
+    "CreeperAccessor",
     "EntityInvoker",
     "EntityMixin",
     "EntityPortalMixin",

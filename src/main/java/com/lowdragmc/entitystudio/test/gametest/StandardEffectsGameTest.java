@@ -606,6 +606,7 @@ public final class StandardEffectsGameTest {
                 StandardEffects.KNOCKUP,
                 StandardEffects.ROOT,
                 StandardEffects.SILENCE,
+                StandardEffects.DISARM,
                 StandardEffects.KNOCKBACK)) {
             assertTrue(helper, "⭐ " + control + " refused", apply(body, control) < 0);
         }
@@ -721,8 +722,12 @@ public final class StandardEffectsGameTest {
         apply(body, StandardEffects.CC_IMMUNE);
         assertTrue(helper, "immune", body.system.hasTag(EsGameplayTags.STATE_CC_IMMUNE));
 
-        for (String control :
-                List.of(StandardEffects.STUN, StandardEffects.ROOT, StandardEffects.SILENCE, StandardEffects.KNOCKUP)) {
+        for (String control : List.of(
+                StandardEffects.STUN,
+                StandardEffects.ROOT,
+                StandardEffects.SILENCE,
+                StandardEffects.DISARM,
+                StandardEffects.KNOCKUP)) {
             assertTrue(helper, "⭐ " + control + " refused", apply(body, control) < 0);
         }
         assertTrue(helper, "no control held", !body.system.hasTag(EsGameplayTags.STATE_CC));
@@ -745,7 +750,8 @@ public final class StandardEffectsGameTest {
                 StandardEffects.KNOCKDOWN,
                 StandardEffects.KNOCKUP,
                 StandardEffects.ROOT,
-                StandardEffects.SILENCE)) {
+                StandardEffects.SILENCE,
+                StandardEffects.DISARM)) {
             assertTrue(helper, "⭐ " + control + " refused by the tag alone", apply(body, control) < 0);
         }
         body.system.removeLooseTag(EsGameplayTags.STATE_CC_IMMUNE);
@@ -773,6 +779,36 @@ public final class StandardEffectsGameTest {
                 helper,
                 "and free to act",
                 body.system.whyNotActivate(attack) == null && body.system.whyNotActivate(skill) == null);
+        helper.succeed();
+    }
+
+    /**
+     * A disarm is silence the other way round: the attack under way is cut, attacks — a heavy one too — refused, skills
+     * free, the body free to move. As it goes, an attack starts again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDisarmRefusesAttacksAlone(GameTestHelper helper) {
+        Body body = body(helper);
+        int attack = grant(body, "estest:std_fx_disarmed_attack", EsGameplayTags.ABILITY_ATTACK);
+        int heavy = grant(body, "estest:std_fx_disarmed_heavy", EsGameplayTags.ABILITY_ATTACK_HEAVY);
+        int skill = grant(body, "estest:std_fx_disarmed_skill", EsGameplayTags.ABILITY_SKILL);
+        body.system.tryActivateAbility(attack);
+        assertTrue(helper, "an attack under way", body.system.ability(attack).isActive());
+
+        int disarm = apply(body, StandardEffects.DISARM);
+        assertTrue(helper, "disarmed", disarm > 0 && body.system.hasTag(EsGameplayTags.STATE_CC_DISARMED));
+        assertTrue(
+                helper,
+                "⭐ the attack under way cut",
+                !body.system.ability(attack).isActive());
+        assertTrue(helper, "⭐ an attack refused", body.system.whyNotActivate(attack) != null);
+        assertTrue(helper, "⭐ a heavy one too", body.system.whyNotActivate(heavy) != null);
+        assertTrue(helper, "⭐ a skill is not", body.system.whyNotActivate(skill) == null);
+        assertTrue(helper, "⭐ and it may move", !body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+
+        body.system.removeActiveGameplayEffect(disarm, -1);
+        assertTrue(helper, "the disarm gone, an attack may start", body.system.whyNotActivate(attack) == null);
         helper.succeed();
     }
 

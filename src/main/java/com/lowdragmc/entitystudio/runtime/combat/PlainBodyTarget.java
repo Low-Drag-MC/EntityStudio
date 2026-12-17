@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaStates;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,6 +19,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -42,10 +45,12 @@ import org.jetbrains.annotations.Nullable;
  * onto Minecraft's ({@link VanillaAttributeBridge}), its {@code state.invulnerable} refuses hits
  * ({@code VanillaDamageBridge}, through {@link BodyTags}) and its {@code state.super_armor} pushes
  * ({@link VanillaAttributeBridge#holdFirm}), its
- * {@code es:damage_taken} scales what gets through the armour, and taking the last of its health is a death.
+ * {@code es:damage_taken} scales what gets through the armour, and taking the last of its health is a death. What its
+ * effects block and cancel reaches what the body does on its own, all of which counts as an attack
+ * ({@link VanillaActions}); and Minecraft's own states of it are its tags too ({@link VanillaStates}).
  *
- * <p>What it still cannot do: cancel abilities (it has none), or survive a restart — nothing here is saved, and nothing
- * here is replicated (see {@link PlainBodyEffects}).
+ * <p>What it still cannot do: survive a restart — nothing here is saved, and nothing here is replicated (see
+ * {@link PlainBodyEffects}).
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
@@ -53,6 +58,12 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
     private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
+    /** What its effects block, counted — as an ability system's {@code effectBlockedAbilityTags}. */
+    private final GameplayTagCountContainer blockedAbilityTags = new GameplayTagCountContainer();
+    /** What its effects block with an exception, one entry per awake effect — as an ability system's. */
+    private final List<AbilitySystemComponent.ExceptedBlock> exceptedBlocks = new ArrayList<>(0);
+    /** Which of Minecraft's own states it is in, as {@link #tags}. */
+    private final VanillaStates.Held vanillaStates = new VanillaStates.Held();
     /** What everybody but us has on the body's attributes, kept from one tick to the next. */
     private final VanillaAttributeBridge.Totals totals = new VanillaAttributeBridge.Totals();
 
@@ -109,6 +120,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         seed(AttributeSets.ARMOR_TOUGHNESS, read(AttributeSets.ARMOR_TOUGHNESS));
         seed(AttributeSets.ATTACK_POWER, read(AttributeSets.ATTACK_POWER));
         seed(AttributeSets.KNOCKBACK_RESISTANCE, read(AttributeSets.KNOCKBACK_RESISTANCE));
+        vanillaStates.reconcile(body, (tag, held) -> tags.updateCount(tag, held ? 1 : -1));
     }
 
     /**
@@ -202,9 +214,17 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return body.isAlive() && !body.isRemoved();
     }
 
-    /** Nothing left to tick and nothing left to say — the parked entry can go. */
+    /**
+     * Nothing left to tick and nothing left to say — the parked entry can go. Minecraft's own states do not keep it: a
+     * mob that shrugs off fire would otherwise stay parked for as long as it stood in lava.
+     */
     boolean holdsNothing() {
-        return effects.list().isEmpty() && tags.isEmpty();
+        if (!effects.list().isEmpty()) {
+            return false;
+        }
+        boolean[] ours = {false};
+        tags.forEachExplicit((tag, count) -> ours[0] |= count > vanillaStates.count(tag));
+        return !ours[0];
     }
 
     /** The parked entry is going: what its effects pushed onto Minecraft's attributes goes with it, super armour's too. */
@@ -304,9 +324,37 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return effects.removeMatching(query, sparedId);
     }
 
+    /** What the body is doing on its own is interrupted ({@link VanillaActions#cancel}). */
     @Override
     public int cancelAbilities(GameplayTagContainer tags, GameplayTagContainer except) {
-        return 0;
+        return VanillaActions.cancel(body, tags, except);
+    }
+
+    @Override
+    public void blockAbilitiesWithTags(GameplayTagContainer tags, GameplayTagContainer except, boolean block) {
+        if (except == null || except.isEmpty()) {
+            blockedAbilityTags.updateCounts(tags, block ? 1 : -1);
+        } else if (block) {
+            exceptedBlocks.add(new AbilitySystemComponent.ExceptedBlock(tags, except));
+        } else {
+            exceptedBlocks.remove(new AbilitySystemComponent.ExceptedBlock(tags, except));
+        }
+    }
+
+    /** Whether its effects block an ability with these asset tags — an ability system's question, asked the same way. */
+    public boolean areAbilityTagsBlocked(@Nullable GameplayTagContainer assetTags) {
+        if (assetTags == null) {
+            return false;
+        }
+        if (assetTags.hasAny(blockedAbilityTags.explicitTags())) {
+            return true;
+        }
+        for (AbilitySystemComponent.ExceptedBlock block : exceptedBlocks) {
+            if (block.blocks(assetTags)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -384,7 +432,14 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         Entity from = spec == null ? null : spec.context().instigator(level);
         double dx = from == null ? 0d : from.getX() - body.getX();
         double dz = from == null ? 0d : from.getZ() - body.getZ();
+        Vec3 before = body.getDeltaMovement();
         body.knockback(amount, dx, dz);
+        // a player is sent their own velocity only when marked (ServerEntity.sendChanges); hurt() marks it, and an
+        // effect's shove comes with no hurt(). Only a shove that moved it: marked for nothing, the server's stale
+        // velocity would be sent over the player's own
+        if (!body.getDeltaMovement().equals(before)) {
+            body.hurtMarked = true;
+        }
     }
 
     @Override

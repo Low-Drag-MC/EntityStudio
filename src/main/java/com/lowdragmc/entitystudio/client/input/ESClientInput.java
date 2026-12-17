@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.*;
@@ -160,11 +161,30 @@ public final class ESClientInput {
     @SubscribeEvent
     public static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
         VanillaInteraction interaction = interactionOf(event);
-        if (interaction == null || !ESInputRuntime.get().suppresses(interaction)) {
+        if (interaction == null || !ESInputRuntime.get().suppresses(interaction) && !heldBack(interaction)) {
             return;
         }
         event.setSwingHand(false);
         event.setCanceled(true);
+    }
+
+    /**
+     * What the standard rules keep this player's hands from ({@link VanillaActions}), held back before it is sent or
+     * swung — the server refuses the same ({@code ControlledHands}) for a client that does not know. Attacks blocked:
+     * no swing, at a body or at nothing — the swing is their attack, as a mob's is. Held still: nothing at all. One
+     * item the rules refuse (a bow while disarmed) is not held back here: this event stops both hands at once, and the
+     * other hand's shield should still go up — {@code ControlledHands} refuses that item alone, on this side too.
+     */
+    private static boolean heldBack(VanillaInteraction interaction) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) {
+            return false;
+        }
+        return switch (interaction) {
+            case ATTACK_ENTITY, SWING_AT_NOTHING -> VanillaActions.attackBlocked(player);
+            case BREAK_BLOCK, USE_BLOCK, INTERACT_ENTITY, USE_ITEM -> VanillaActions.heldStill(player);
+            default -> false;
+        };
     }
 
     /**

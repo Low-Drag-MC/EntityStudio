@@ -119,6 +119,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -1692,6 +1693,10 @@ public class AbilitySystemComponent extends ESComponent
     public void onDisable() {
         // the side, while the tree can still say: onDestroy comes after the owner is cleared
         wasAuthority = isAuthority();
+        if (wasAuthority) {
+            // read again once it runs; held while off, a fire long out would still be burning
+            vanillaStates.releaseAll(this::holdVanillaState);
+        }
         // a press waiting for a window goes too (doc 57), and a client whose request was held hears so
         clearBufferedStart();
         for (AbilityActivation run : allRunning()) {
@@ -7427,6 +7432,9 @@ public class AbilitySystemComponent extends ESComponent
             // what takes the resistance to 1 follows another mod's modifiers; and off on a body that died holding it
             VanillaAttributeBridge.reconcileFirm(this, living);
         }
+        if (isAuthority() && hostEntity() instanceof LivingEntity living) {
+            vanillaStates.reconcile(living, this::holdVanillaState);
+        }
     }
 
     /**
@@ -7626,14 +7634,16 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * What an effect's Cancel Abilities With Tags asks: every run of each grant whose asset tags match, cancelled, but
-     * one that matches {@code except}.
+     * one that matches {@code except} — and, on a mob that also runs its own AI, what it is doing of its own interrupted
+     * ({@link VanillaActions#cancel}).
      */
     @Override
     public int cancelAbilities(GameplayTagContainer tags, GameplayTagContainer except) {
         if (tags == null || tags.isEmpty()) {
             return 0;
         }
-        return cancelAbilities(tags, except == null || except.isEmpty() ? null : except, null);
+        return cancelAbilities(tags, except == null || except.isEmpty() ? null : except, null)
+                + VanillaActions.cancel(hostEntity(), tags, except);
     }
 
     /**
@@ -7733,6 +7743,17 @@ public class AbilitySystemComponent extends ESComponent
 
     /** The vanilla effects the effects on this body hold — see {@link VanillaMobEffectHolds}. */
     private final VanillaMobEffectHolds vanillaMobEffects = new VanillaMobEffectHolds(this::hostEntity);
+
+    /** Which of Minecraft's own states of the body it holds as replicated tags — see {@link VanillaStates}. */
+    private final VanillaStates.Held vanillaStates = new VanillaStates.Held();
+
+    private void holdVanillaState(GameplayTag tag, boolean held) {
+        if (held) {
+            addReplicatedTag(tag);
+        } else {
+            removeReplicatedTag(tag);
+        }
+    }
 
     @Override
     public void addVanillaMobEffect(String effectId, int amplifier, @Nullable ActiveEffect source) {
@@ -8015,7 +8036,14 @@ public class AbilitySystemComponent extends ESComponent
             Entity from = spec == null ? null : spec.context().instigator(living.level());
             double dx = from == null ? 0d : from.getX() - living.getX();
             double dz = from == null ? 0d : from.getZ() - living.getZ();
+            Vec3 before = living.getDeltaMovement();
             living.knockback(amount, dx, dz);
+            // a player is sent their own velocity only when marked (ServerEntity.sendChanges); hurt() marks it, and an
+            // effect's shove comes with no hurt(). Only a shove that moved it: marked for nothing, the server's stale
+            // velocity would be sent over the player's own
+            if (!living.getDeltaMovement().equals(before)) {
+                living.hurtMarked = true;
+            }
         }
     }
 

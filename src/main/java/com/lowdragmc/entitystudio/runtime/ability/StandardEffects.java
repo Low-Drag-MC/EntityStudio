@@ -62,6 +62,13 @@ public final class StandardEffects {
     public static final String KNOCKBACK = "es:knockback";
     public static final String ROOT = "es:root";
     public static final String SILENCE = "es:silence";
+    /**
+     * The attacks only — {@code ability.attack}, heavy ones with it — blocked and cancelled; moving and skills free, as
+     * silence is the other way round. On a body Minecraft fights for, its attacks are what is held back
+     * ({@code VanillaActions}): a swing, a bow drawn, a fuse, what it lets fly.
+     */
+    public static final String DISARM = "es:disarm";
+
     public static final String BURNING = "es:burning";
     public static final String POISON = "es:poison";
     /**
@@ -216,6 +223,13 @@ public final class StandardEffects {
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .component(new EffectComponents.CancelAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
+                .build());
+        // moves and casts, attacks nothing
+        GameplayEffects.register(control(DISARM, 3f, EsGameplayTags.STATE_CC_DISARMED, false)
+                .component(new EffectComponents.BlockAbilityTags(
+                        GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK), USABLE_WHILE_CC))
+                .component(new EffectComponents.CancelAbilityTags(
+                        GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK), USABLE_WHILE_CC))
                 .build());
 
         GameplayEffects.register(overTime(
