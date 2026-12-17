@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.mixin.ProjectileAccessor;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +47,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
@@ -515,9 +517,106 @@ public final class BuildableSurfaces {
      */
     public static HitResult aim(Entity viewer, Vec3 from, Vec3 to, HitResult vanilla) {
         Met met = meet(viewer, viewer.getRootVehicle(), from, to, vanilla);
-        return met == null
-                ? vanilla
-                : new BlockHitResult(pointOf(met), met.face, cellBehind(met.point, met.face), false);
+        return met == null ? vanilla : new Aimed(pointOf(met), met.face, cellBehind(met.point, met.face), met.entry);
+    }
+
+    /**
+     * The crosshair on a surface's face ({@link #aim}), knowing which surface: the outline drawn is the piece of that
+     * collider in the cell it was met in ({@code BuildableSurfaceOutline}). Holds where the collider stood rather than
+     * its entry, and its shape weakly: the game keeps its last look after leaving the level, and an entry keeps the
+     * level, a shape perhaps a large mesh.
+     */
+    public static final class Aimed extends BlockHitResult {
+        private final WeakReference<EsShape> shape;
+        private final double x;
+        private final double y;
+        private final double z;
+        private final Quaternionf turn;
+        private final BlockPos cellMet;
+        private final double toLine;
+
+        Aimed(Vec3 at, Direction face, BlockPos cell, Entry entry) {
+            super(at, face, cell, false);
+            this.shape = new WeakReference<>(entry.shape);
+            this.x = entry.x;
+            this.y = entry.y;
+            this.z = entry.z;
+            this.turn = entry.turn;
+            this.cellMet = cellMetIn(at, face, cell);
+            this.toLine = BuildableSurfaces.toLine(at, face);
+        }
+
+        /**
+         * The collider's shape, its entry's own copy — the same object for as long as the surface stays as it is, and
+         * not to be written; null once the surface is gone.
+         */
+        @Nullable
+        public EsShape shape() {
+            return shape.get();
+        }
+
+        public double x() {
+            return x;
+        }
+
+        public double y() {
+            return y;
+        }
+
+        public double z() {
+            return z;
+        }
+
+        public Quaternionfc turn() {
+            return turn;
+        }
+
+        /** The cell the surface was met in ({@link #cellMetIn}). */
+        public BlockPos cellMet() {
+            return cellMet;
+        }
+
+        /** How far the surface met is from the grid line it is taken to be on, along the face's axis ({@link #toLine}). */
+        public double toLine() {
+            return toLine;
+        }
+    }
+
+    /**
+     * How near a grid line a surface met is taken to be on it: past any rounding of the point it was met at, and of a
+     * model's corners a hair off the grid.
+     */
+    private static final double ON_LINE = 1.0E-3;
+
+    /**
+     * The cell a surface met at {@code at} on {@code face} is in: on a grid line ({@link #ON_LINE}), the cell behind
+     * it ({@link #cellBehind}); else the cell the point is in — where the surface stands in the front half of a cell,
+     * the one in front of the face: a tuft on the ground lower than half a block is in the cell a block put on it goes
+     * into, as vanilla's grass.
+     */
+    public static BlockPos cellMetIn(Vec3 at, Direction face, BlockPos behind) {
+        Direction.Axis axis = face.getAxis();
+        double along = axis.choose(at.x, at.y, at.z);
+        double line = Math.rint(along);
+        int in = Math.abs(along - line) <= ON_LINE
+                ? (int) line - (face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0)
+                : Mth.floor(along);
+        return switch (axis) {
+            case X -> new BlockPos(in, behind.getY(), behind.getZ());
+            case Y -> new BlockPos(behind.getX(), in, behind.getZ());
+            case Z -> new BlockPos(behind.getX(), behind.getY(), in);
+        };
+    }
+
+    /**
+     * How far a surface met at {@code at} on {@code face} has to move along the face's axis to lie on the grid line it
+     * is taken to be on ({@link #cellMetIn}); zero off a line. Its outline is drawn moved so, that much being nothing to
+     * see: it then lies in its cell's side, rather than a hair past it and out of the cell.
+     */
+    public static double toLine(Vec3 at, Direction face) {
+        double along = face.getAxis().choose(at.x, at.y, at.z);
+        double line = Math.rint(along);
+        return Math.abs(along - line) <= ON_LINE ? line - along : 0;
     }
 
     /**

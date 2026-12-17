@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.SupportType;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,53 @@ class BuildableSurfacesTest {
         assertEquals(new BlockPos(2, 3, 3), behind(2.0, 3.5, 3.5, Direction.WEST), "a west face: the cell east");
         assertEquals(new BlockPos(-4, -1, 2), behind(-3.7, -0.4, 2.9, Direction.UP), "below zero, floored across");
         assertEquals(new BlockPos(1, 2, -6), behind(1.2, 2.5, -5.6, Direction.NORTH), "a north face");
+    }
+
+    private static BlockPos metIn(double x, double y, double z, Direction face) {
+        return BuildableSurfaces.cellMetIn(new Vec3(x, y, z), face, behind(x, y, z, face));
+    }
+
+    @Test
+    void theOutlinedCellIsTheOneTheSurfaceIsIn() {
+        assertEquals(new BlockPos(3, 4, 3), metIn(3.5, 4.6, 3.5, Direction.UP), "a top in its cell's upper half");
+        assertEquals(new BlockPos(3, 4, 3), metIn(3.5, 4.3, 3.5, Direction.UP), "lower: the cell a block goes into");
+        assertEquals(new BlockPos(3, 3, 3), metIn(3.5, 4.0, 3.5, Direction.UP), "a top on the grid: the cell under");
+        assertEquals(new BlockPos(3, 3, 3), metIn(3.5, 4.0004, 3.5, Direction.UP), "a hair over the grid, rounded");
+        assertEquals(new BlockPos(3, 3, 3), metIn(3.5, 3.0, 3.5, Direction.DOWN), "an underside on the grid");
+        assertEquals(new BlockPos(3, 2, 3), metIn(3.5, 2.7, 3.5, Direction.DOWN), "an underside high in its cell");
+        assertEquals(
+                new BlockPos(2, 3, 3), metIn(2.2, 3.5, 3.5, Direction.WEST), "a west face in its cell's west half");
+        assertEquals(
+                new BlockPos(5, 3, 3), metIn(5.3, 3.5, 3.5, Direction.EAST), "an east face in its cell's west half");
+        assertEquals(new BlockPos(-4, -1, 2), metIn(-3.7, -0.4, 2.9, Direction.UP), "below zero, floored across");
+        assertEquals(new BlockPos(3, 3, 5), metIn(3.5, 3.5, 5.7, Direction.NORTH), "a north face in its south half");
+        assertEquals(new BlockPos(3, 3, 5), metIn(3.5, 3.5, 5.3, Direction.SOUTH), "a south face in its north half");
+        assertEquals(new BlockPos(3, 3, 5), metIn(3.5, 3.5, 5.0, Direction.NORTH), "a north face on the grid");
+        assertEquals(new BlockPos(3, 3, 4), metIn(3.5, 3.5, 5.0, Direction.SOUTH), "a south face on the grid");
+        double[] nearLines = {0, 0.0005, -0.0005, 0.0015, -0.0015, 0.3, 0.7};
+        for (Direction face : Direction.values()) {
+            for (int line = -2; line <= 2; line++) {
+                for (double off : nearLines) {
+                    double along = line + off;
+                    double x = face.getAxis() == Direction.Axis.X ? along : 0.5;
+                    double y = face.getAxis() == Direction.Axis.Y ? along : 0.5;
+                    double z = face.getAxis() == Direction.Axis.Z ? along : 0.5;
+                    BlockPos behind = behind(x, y, z, face);
+                    BlockPos in = metIn(x, y, z, face);
+                    boolean onLine = Math.abs(off) <= 1.0E-3;
+                    int expected = onLine
+                            ? (face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? line - 1 : line)
+                            : (int) Math.floor(along);
+                    assertEquals(expected, face.getAxis().choose(in.getX(), in.getY(), in.getZ()), face + " " + along);
+                    assertTrue(in.equals(behind) || in.equals(behind.relative(face)), face + " " + along);
+                    assertEquals(
+                            onLine ? -off : 0,
+                            BuildableSurfaces.toLine(new Vec3(x, y, z), face),
+                            1e-12,
+                            "moved onto the line it is taken to be on: " + face + " " + along);
+                }
+            }
+        }
     }
 
     @Test
