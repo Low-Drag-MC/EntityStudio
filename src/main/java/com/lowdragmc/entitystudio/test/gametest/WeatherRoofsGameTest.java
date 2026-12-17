@@ -43,7 +43,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaterniond;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 
 /**
  * A model's roof to the weather (doc 83 §13): no rain under it, on what is under it or in a cauldron there, rain on
@@ -561,6 +563,164 @@ public final class WeatherRoofsGameTest {
                     body.discard();
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A point's roof is the top of whatever is over that point, not its column middle's: a gable of two {@link #ROOF}s
+     * tipped each way, crossing a little off a column's middle (each runs a little past the other, a notch between),
+     * the eaves part way into a column and a side part way into one whose middle is past it. Asked at a hundred points
+     * a column, each against the boxes' tops worked out here: on a slope, at the crossing, past an eave in a column
+     * whose middle is under the roof, under the roof in one whose middle is not. Points near an edge, or over a box's
+     * side, are left out. And as a drop asks, from a little over the top, from in the box and from under it.
+     */
+    @GameTest(template = "empty", batch = "es_weather_roofs_gable", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aPointsRoofIsTheTopOverIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        Vec3 ridge = new Vec3(4.8, 2.0, 4.36);
+        Quaternionf[] turns = {new Quaternionf().rotateX(0.5f), new Quaternionf().rotateX(-0.5f)};
+        List<Entity> bodies = new ArrayList<>();
+        Vector3d[] centres = new Vector3d[2];
+        for (int i = 0; i < 2; i++) {
+            bodies.add(spawn(helper, ROOF, ridge, turns[i]).get(0).host());
+            Vec3 at = helper.absoluteVec(ridge);
+            centres[i] = new Quaterniond(turns[i])
+                    .transform(new Vector3d(0, 2.75, 0))
+                    .add(at.x, at.y, at.z);
+        }
+        BlockPos onlyTheSecond = helper.absolutePos(new BlockPos(4, 0, 2));
+        BlockPos onlyTheFirst = helper.absolutePos(new BlockPos(4, 0, 6));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "both are in",
+                        WeatherRoofs.roofAt(level, onlyTheFirst.getX(), onlyTheFirst.getZ()) > Double.NEGATIVE_INFINITY
+                                && WeatherRoofs.roofAt(level, onlyTheSecond.getX(), onlyTheSecond.getZ())
+                                        > Double.NEGATIVE_INFINITY))
+                .thenExecute(() -> {
+                    int onTop = 0, pastAnEave = 0, offItsColumn = 0, besideAMissedMiddle = 0, fromUnder = 0;
+                    double worst = 0;
+                    for (int x = 0; x <= 8; x++) {
+                        for (int z = 0; z <= 9; z++) {
+                            BlockPos column = helper.absolutePos(new BlockPos(x, 0, z));
+                            double columns = WeatherRoofs.roofAt(level, column.getX(), column.getZ());
+                            for (int i = 0; i < 10; i++) {
+                                for (int k = 0; k < 10; k++) {
+                                    double px = column.getX() + (i + 0.5) / 10;
+                                    double pz = column.getZ() + (k + 0.5) / 10;
+                                    double first = topOf(centres[0], turns[0], px, pz);
+                                    double second = topOf(centres[1], turns[1], px, pz);
+                                    double expected = Math.max(first, second);
+                                    if (Double.isNaN(first) || Double.isNaN(second)) {
+                                        continue;
+                                    }
+                                    double asked = WeatherRoofs.surfaceAt(level, px, pz);
+                                    if (expected == Double.NEGATIVE_INFINITY) {
+                                        assertTrue(
+                                                helper,
+                                                "no roof over " + px + ", " + pz + " but " + asked,
+                                                asked == Double.NEGATIVE_INFINITY);
+                                        if (columns > Double.NEGATIVE_INFINITY) {
+                                            pastAnEave++;
+                                        }
+                                        continue;
+                                    }
+                                    onTop++;
+                                    worst = Math.max(worst, Math.abs(asked - expected));
+                                    if (Math.abs(columns - expected) > 0.2) {
+                                        offItsColumn++;
+                                    }
+                                    if (columns == Double.NEGATIVE_INFINITY) {
+                                        besideAMissedMiddle++;
+                                    }
+                                    double dropped = WeatherRoofs.under(level, px, pz, expected + 0.1, expected - 1);
+                                    worst = Math.max(worst, Math.abs(dropped - expected));
+                                    // just under the top: the box's low end leans in, so further down may be past it
+                                    assertTrue(
+                                            helper,
+                                            "from in it at " + px + ", " + pz,
+                                            WeatherRoofs.under(level, px, pz, expected - 0.02, expected - 1)
+                                                    == WeatherRoofs.INSIDE);
+                                    // straight down through a box is 0.57: a block under its top is under it
+                                    if (first == Double.NEGATIVE_INFINITY || second == Double.NEGATIVE_INFINITY) {
+                                        fromUnder++;
+                                        assertTrue(
+                                                helper,
+                                                "from under it at " + px + ", " + pz,
+                                                WeatherRoofs.under(level, px, pz, expected - 1, expected - 9)
+                                                        == Double.NEGATIVE_INFINITY);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    assertTrue(helper, "points on its tops: " + onTop, onTop > 1500);
+                    assertTrue(helper, "on them, off by " + worst, worst < 1.0E-3);
+                    assertTrue(
+                            helper,
+                            "points past an eave, their column's middle under it: " + pastAnEave,
+                            pastAnEave > 50);
+                    assertTrue(helper, "points a column's middle is 0.2 off: " + offItsColumn, offItsColumn > 200);
+                    assertTrue(
+                            helper,
+                            "points under it, their column's middle not: " + besideAMissedMiddle,
+                            besideAMissedMiddle > 20);
+                    assertTrue(helper, "points asked from under one: " + fromUnder, fromUnder > 1000);
+                    bodies.forEach(Entity::discard);
+                })
+                .thenSucceed();
+    }
+
+    /** {@link #topOf}: this near an edge of a top, or over a side, a point is left out. */
+    private static final double NEAR_AN_EDGE = 0.05;
+
+    /**
+     * Where a ray straight down {@code x}, {@code z} meets a {@link #ROOF} box centred at {@code centre}: the height of
+     * its top, negative infinity past it, NaN near an edge or over a side.
+     */
+    private static double topOf(Vector3d centre, Quaternionf turn, double x, double z) {
+        Quaterniond back = new Quaterniond(turn).conjugate();
+        Vector3d from = back.transform(new Vector3d(x - centre.x, 20, z - centre.z));
+        Vector3d down = back.transform(new Vector3d(0, -1, 0));
+        double[] half = {2, 0.25, 2};
+        if (Double.isNaN(enter(from, down, half, NEAR_AN_EDGE)[0])) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        double[] met = enter(from, down, half, 0);
+        if (Double.isNaN(met[0]) || met[1] != 1) {
+            return Double.NaN;
+        }
+        Vector3d at = new Vector3d(down).mul(met[0]).add(from);
+        if (at.y < 0 || Math.abs(at.x) > 2 - NEAR_AN_EDGE || Math.abs(at.z) > 2 - NEAR_AN_EDGE) {
+            return Double.NaN;
+        }
+        return centre.y + 20 - met[0];
+    }
+
+    /** Slabs: how far along a ray it enters a box of {@code half} grown by {@code grow}, and through which axis. */
+    private static double[] enter(Vector3d from, Vector3d along, double[] half, double grow) {
+        double near = Double.NEGATIVE_INFINITY, far = Double.POSITIVE_INFINITY;
+        int axis = -1;
+        for (int a = 0; a < 3; a++) {
+            double o = from.get(a), d = along.get(a), h = half[a] + grow;
+            if (Math.abs(d) < 1.0E-12) {
+                if (Math.abs(o) > h) {
+                    return new double[] {Double.NaN, -1};
+                }
+                continue;
+            }
+            double t1 = (-h - o) / d, t2 = (h - o) / d;
+            if (Math.min(t1, t2) > near) {
+                near = Math.min(t1, t2);
+                axis = a;
+            }
+            far = Math.min(far, Math.max(t1, t2));
+        }
+        return near > far || far < 0 ? new double[] {Double.NaN, -1} : new double[] {near, axis};
     }
 
     /**

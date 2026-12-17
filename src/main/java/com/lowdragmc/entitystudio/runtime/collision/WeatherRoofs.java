@@ -45,6 +45,8 @@ public final class WeatherRoofs {
 
     private static final float UNKNOWN = Float.NaN;
     private static final float OPEN = Float.NEGATIVE_INFINITY;
+    /** A column a roof's box stands over and its middle under none: a point in it may still be under one. */
+    private static final float MISSED = -Float.MAX_VALUE;
 
     /**
      * In {@link #drawnTo}: a roof this little over a whole number counts as on it, so a float's error does not draw a
@@ -92,7 +94,10 @@ public final class WeatherRoofs {
          * again every tick.
          */
         private boolean measured;
-        /** Per column, x + 16 z in the chunk: its roof's height, {@link #OPEN} for none, {@link #UNKNOWN} not asked. */
+        /**
+         * Per column, x + 16 z in the chunk: its roof's height, {@link #OPEN} or {@link #MISSED} for none,
+         * {@link #UNKNOWN} not asked.
+         */
         @Nullable
         float[] heights;
 
@@ -306,30 +311,80 @@ public final class WeatherRoofs {
      * infinity with none, or asked off the level's own thread.
      */
     public static double roofAt(Level level, int x, int z) {
-        if (LEVELS_IN_USE.get() == 0) {
-            return Double.NEGATIVE_INFINITY;
-        }
-        Index index = INDEXES.get(level);
-        if (index == null || index.closed || Thread.currentThread() != index.thread) {
-            return Double.NEGATIVE_INFINITY;
-        }
-        Columns columns = index.chunks.get(ChunkPos.asLong(x >> 4, z >> 4));
+        Index index = ours(level);
+        Columns columns = index == null ? null : measured(index, x, z);
         if (columns == null) {
             return Double.NEGATIVE_INFINITY;
         }
-        float[] heights = columns.heights;
-        if (heights == null) {
-            heights = new float[256];
-            Arrays.fill(heights, UNKNOWN);
-            columns.heights = heights;
+        float height = columns.heights[(x & 15) | (z & 15) << 4];
+        return height == MISSED ? Double.NEGATIVE_INFINITY : height;
+    }
+
+    /**
+     * Where a ray straight down point {@code x}, {@code z} first meets a roof: where a splash goes. Not kept, as a
+     * column's middle is: over a ridge, past an eave or in a valley a point's roof is not its column's. Negative
+     * infinity as {@link #under}.
+     */
+    public static double surfaceAt(Level level, double x, double z) {
+        return under(level, x, z, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY);
+    }
+
+    /** {@link #under}: {@code from} is inside a roof, a convex one: a mesh has no inside. */
+    public static final double INSIDE = Double.POSITIVE_INFINITY;
+
+    /**
+     * Where a ray straight down point {@code x}, {@code z} from {@code from} first meets the top of a roof over
+     * {@code lowest}: the roof a drop there lands on, not one passing over it. {@link #INSIDE} when {@code from} is in
+     * one. Negative infinity with none, off the level's own thread, and without a ray where no roof's box can be in
+     * the way.
+     */
+    public static double under(Level level, double x, double z, double from, double lowest) {
+        Index index = ours(level);
+        if (index == null) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        int blockX = Mth.floor(x);
+        int blockZ = Mth.floor(z);
+        Columns columns = measured(index, blockX, blockZ);
+        if (columns == null || columns.heights[(blockX & 15) | (blockZ & 15) << 4] == OPEN) {
+            return Double.NEGATIVE_INFINITY;
+        }
+        double top = Math.min(from, columns.top() + 1.0);
+        double bottom = Math.max(lowest, columns.bottom() - 1.0);
+        return top > bottom ? down(index, x, z, top, bottom) : Double.NEGATIVE_INFINITY;
+    }
+
+    /** The level's roofs, if it has any and this is its thread: any other is answered as vanilla. */
+    @Nullable
+    private static Index ours(Level level) {
+        if (LEVELS_IN_USE.get() == 0) {
+            return null;
+        }
+        Index index = INDEXES.get(level);
+        return index == null || index.closed || Thread.currentThread() != index.thread ? null : index;
+    }
+
+    /** Column {@code x}, {@code z}'s chunk, its roof there worked out; null with no roof over any of it. */
+    @Nullable
+    private static Columns measured(Index index, int x, int z) {
+        Columns columns = index.chunks.get(ChunkPos.asLong(x >> 4, z >> 4));
+        if (columns == null) {
+            return null;
+        }
+        if (columns.heights == null) {
+            columns.heights = new float[256];
+            Arrays.fill(columns.heights, UNKNOWN);
         }
         int i = (x & 15) | (z & 15) << 4;
-        float height = heights[i];
-        if (Float.isNaN(height)) {
-            height = columns.under(x, z) ? cast(index, columns, x, z) : OPEN;
-            heights[i] = height;
+        if (Float.isNaN(columns.heights[i])) {
+            float height = OPEN;
+            if (columns.under(x, z)) {
+                double met = down(index, x + 0.5, z + 0.5, columns.top() + 1.0, columns.bottom() - 1.0);
+                height = met == Double.NEGATIVE_INFINITY || met == INSIDE ? MISSED : (float) met;
+            }
+            columns.heights[i] = height;
         }
-        return height;
+        return columns;
     }
 
     /** The first cell over column {@code x}, {@code z}'s roof: the whole number nearest it. {@link #NONE} with none. */
@@ -395,24 +450,26 @@ public final class WeatherRoofs {
         return false;
     }
 
-    private static float cast(Index index, Columns columns, int x, int z) {
+    /**
+     * Where a ray straight down {@code x}, {@code z} from {@code top} to {@code bottom} first meets a roof; {@link
+     * #INSIDE} when it starts in one, which Box3D says as met where it starts.
+     */
+    private static double down(Index index, double x, double z, double top, double bottom) {
         CollisionWorld world = CollisionWorld.existing(index.level);
         if (world == null) {
-            return OPEN;
+            return Double.NEGATIVE_INFINITY;
         }
         LineOfSight.Masks masks = LineOfSight.masks();
-        double middleX = x + 0.5;
-        double middleZ = z + 0.5;
-        float[] met = {OPEN};
+        double[] met = {Double.NEGATIVE_INFINITY};
         world.castAll(
                 null,
-                middleX,
-                columns.top() + 1.0,
-                middleZ,
+                x,
+                top,
+                z,
                 Collision.NO_TURN,
-                middleX,
-                columns.bottom() - 1.0,
-                middleZ,
+                x,
+                bottom,
+                z,
                 masks.visibility(),
                 // a car's body is of the crates' object type; the level's own crates are not roofs, which the sink says
                 masks.objects(),
@@ -420,7 +477,7 @@ public final class WeatherRoofs {
                     if (owner instanceof ColliderComponent volume
                             && volume.roofEntry() != null
                             && volume.roofEntry().index == index) {
-                        met[0] = (float) point.y;
+                        met[0] = fraction <= 0 ? INSIDE : point.y;
                         return true;
                     }
                     return false;

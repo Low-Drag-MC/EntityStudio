@@ -7,6 +7,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
@@ -50,8 +51,10 @@ public abstract class LevelRendererWeatherMixin {
     }
 
     /**
-     * No splash on or under a roof: a particle meets only blocks, so one on a roof falls through it into the dry under
-     * it.
+     * A splash in a column under a roof goes on the roof at its own point, as rain: vanilla's is in the cell under the
+     * roof's, on whatever block is there. A point past the roof's edge, or whose roof is under a block, has no splash:
+     * vanilla's would hang in the air there, and the ray goes through blocks. {@code WaterDropParticleMixin} keeps its
+     * drops on the roof.
      */
     @WrapOperation(
             method = "tickRain",
@@ -60,7 +63,7 @@ public abstract class LevelRendererWeatherMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/client/multiplayer/ClientLevel;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"))
-    private void entitystudio$noSplashOnTheRoof(
+    private void entitystudio$splashOnTheRoof(
             ClientLevel level,
             ParticleOptions particle,
             double x,
@@ -70,8 +73,16 @@ public abstract class LevelRendererWeatherMixin {
             double ySpeed,
             double zSpeed,
             Operation<Void> original) {
-        if (!(WeatherRoofs.roofAt(level, Mth.floor(x), Mth.floor(z)) > y)) {
+        int blockX = Mth.floor(x);
+        int blockZ = Mth.floor(z);
+        if (!(WeatherRoofs.roofAt(level, blockX, blockZ) > y)) {
             original.call(level, particle, x, y, z, xSpeed, ySpeed, zSpeed);
+            return;
+        }
+        double roof = WeatherRoofs.surfaceAt(level, x, z);
+        if (roof > Double.NEGATIVE_INFINITY
+                && roof >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ)) {
+            original.call(level, ParticleTypes.RAIN, x, roof, z, xSpeed, ySpeed, zSpeed);
         }
     }
 }
