@@ -548,7 +548,7 @@ public final class BuildableSurfaces {
 
         /**
          * The collider's shape, its entry's own copy — the same object for as long as the surface stays as it is, and
-         * not to be written; null once the surface is gone.
+         * not to be written; null once nothing else holds it.
          */
         @Nullable
         public EsShape shape() {
@@ -576,7 +576,7 @@ public final class BuildableSurfaces {
             return cellMet;
         }
 
-        /** How far the surface met is from the grid line it is taken to be on, along the face's axis ({@link #toLine}). */
+        /** {@link BuildableSurfaces#toLine} where it was met. */
         public double toLine() {
             return toLine;
         }
@@ -595,17 +595,7 @@ public final class BuildableSurfaces {
      * into, as vanilla's grass.
      */
     public static BlockPos cellMetIn(Vec3 at, Direction face, BlockPos behind) {
-        Direction.Axis axis = face.getAxis();
-        double along = axis.choose(at.x, at.y, at.z);
-        double line = Math.rint(along);
-        int in = Math.abs(along - line) <= ON_LINE
-                ? (int) line - (face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0)
-                : Mth.floor(along);
-        return switch (axis) {
-            case X -> new BlockPos(in, behind.getY(), behind.getZ());
-            case Y -> new BlockPos(behind.getX(), in, behind.getZ());
-            case Z -> new BlockPos(behind.getX(), behind.getY(), in);
-        };
+        return Math.abs(fromLine(at, face)) <= ON_LINE ? behind : BlockPos.containing(at);
     }
 
     /**
@@ -614,9 +604,14 @@ public final class BuildableSurfaces {
      * see: it then lies in its cell's side, rather than a hair past it and out of the cell.
      */
     public static double toLine(Vec3 at, Direction face) {
+        double move = fromLine(at, face);
+        return Math.abs(move) <= ON_LINE ? move : 0;
+    }
+
+    /** From {@code at} to the nearest grid line across {@code face}, along its axis. */
+    private static double fromLine(Vec3 at, Direction face) {
         double along = face.getAxis().choose(at.x, at.y, at.z);
-        double line = Math.rint(along);
-        return Math.abs(along - line) <= ON_LINE ? line - along : 0;
+        return Math.rint(along) - along;
     }
 
     /**

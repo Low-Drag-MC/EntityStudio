@@ -2,9 +2,6 @@ package com.lowdragmc.entitystudio.core.collision;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -15,8 +12,8 @@ import org.jetbrains.annotations.Nullable;
  * Which triangles of a {@link CollisionMesh} are near a box, without going through all of them: a bounding volume tree,
  * split down the middle of its longest side until {@link #LEAF} triangles or fewer are left. In the mesh's own space.
  *
- * <p>About twelve bytes a triangle: the triangles in tree order, and per node its box and either its two children or
- * its run of triangles.
+ * <p>At most about twelve bytes a triangle: the triangles in tree order, and per node its box and either its two
+ * children or its run of triangles.
  */
 public final class TriangleTree {
 
@@ -60,27 +57,35 @@ public final class TriangleTree {
         return new TriangleTree(mesh);
     }
 
-    private static final Map<CollisionMesh, CompletableFuture<TriangleTree>> TREES =
-            Collections.synchronizedMap(new WeakHashMap<>());
-
     /**
-     * The mesh's tree, built once on {@code executor} on first asking and kept while the mesh is; null until it is
-     * built, and for good when building it failed.
+     * The mesh's tree, built once on {@code executor} on first asking and kept with the mesh; null until it is built,
+     * and for good when building it failed or the executor would not take it.
      */
     @Nullable
     public static TriangleTree ready(CollisionMesh mesh, Executor executor) {
-        CompletableFuture<TriangleTree> tree = TREES.computeIfAbsent(mesh, m -> {
-            int triangles = m.triangleCount();
-            try {
-                return CompletableFuture.supplyAsync(() -> of(m), executor).exceptionally(failure -> {
-                    WarnOnce.warn("triangle-tree-failed", failure, "A mesh of {} triangles", triangles);
-                    return null;
-                });
-            } catch (RejectedExecutionException shutDown) {
-                return CompletableFuture.completedFuture(null);
+        CompletableFuture<TriangleTree> tree = mesh.tree;
+        if (tree == null) {
+            synchronized (mesh) {
+                tree = mesh.tree;
+                if (tree == null) {
+                    tree = build(mesh, executor);
+                    mesh.tree = tree;
+                }
             }
-        });
+        }
         return tree.getNow(null);
+    }
+
+    private static CompletableFuture<TriangleTree> build(CollisionMesh mesh, Executor executor) {
+        int triangles = mesh.triangleCount();
+        try {
+            return CompletableFuture.supplyAsync(() -> of(mesh), executor).exceptionally(failure -> {
+                WarnOnce.warn("triangle-tree-failed", failure, "A mesh of {} triangles", triangles);
+                return null;
+            });
+        } catch (RejectedExecutionException shutDown) {
+            return CompletableFuture.completedFuture(null);
+        }
     }
 
     private int build(int from, int to, float[] centre) {

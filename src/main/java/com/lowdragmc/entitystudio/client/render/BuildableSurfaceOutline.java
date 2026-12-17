@@ -10,7 +10,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.ref.WeakReference;
 import net.minecraft.Util;
-import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -18,7 +17,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.Shapes;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -38,77 +36,90 @@ import org.jetbrains.annotations.Nullable;
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class BuildableSurfaceOutline {
 
-    private static final float[] NONE = new float[0];
-    /** How near two moves onto a grid line ({@link BuildableSurfaces#toLine}) cut the same piece, in blocks. */
-    private static final double SAME_SHIFT = 1.0e-5;
-
-    /**
-     * The last piece worked out, for one shape and cell, as the crosshair stays on it frame after frame. The shape
-     * weakly: the game keeps its last look after leaving the level.
-     */
-    private static WeakReference<EsShape> pieceOf = new WeakReference<>(null);
-
-    private static long pieceIn;
-    private static double pieceShiftX, pieceShiftY, pieceShiftZ;
-    private static float[] piece = NONE;
-
-    private BuildableSurfaceOutline() {}
-
-    @SubscribeEvent(priority = EventPriority.LOW)
-    public static void onRenderHighlight(RenderHighlightEvent.Block event) {
-        if (!BuildableSurfaces.anywhere()) {
-            return;
-        }
-        BlockHitResult target = event.getTarget();
-        BlockPos cell = target.getBlockPos();
-        Level level = event.getCamera().getEntity().level();
-        // a look landing on a cell with no outline is a surface's, as vanilla's own only lands on what has one; on one
-        // with an outline, it is when the click would be
-        if (!level.getBlockState(cell).getShape(level, cell).isEmpty()
-                && !BuildableSurfaces.clicked(level, cell, target.getDirection(), target.getLocation())) {
-            return;
-        }
-        event.setCanceled(true);
-        Vec3 camera = event.getCamera().getPosition();
-        VertexConsumer lines = event.getMultiBufferSource().getBuffer(RenderType.lines());
-        if (target instanceof BuildableSurfaces.Aimed aimed) {
-            BlockPos in = aimed.cellMet();
-            float[] rows = piece(aimed);
-            draw(
-                    event.getPoseStack(),
-                    lines,
-                    rows != null && rows.length > 0 ? rows : CELL,
-                    in.getX() - camera.x,
-                    in.getY() - camera.y,
-                    in.getZ() - camera.z);
-            return;
-        }
-        LevelRenderer.renderVoxelShape(
-                event.getPoseStack(),
-                lines,
-                Shapes.block(),
-                cell.getX() - camera.x,
-                cell.getY() - camera.y,
-                cell.getZ() - camera.z,
-                0f,
-                0f,
-                0f,
-                0.4f,
-                false);
-    }
-
-    /** The cell's own twelve edges, drawn where the piece cannot be: the cell the crosshair is in, all the same. */
     private static final float[] CELL = {
         0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
         0, 0, 0, 0, 1, 0, 1, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1,
         0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1
     };
 
+    private static final float[] NONE = new float[0];
+
+    /**
+     * How near two moves onto a grid line ({@link BuildableSurfaces#toLine}) are one: the same face met a hair elsewhere
+     * along the crosshair's float. Two faces of a shape in one cell, one on a grid line and one not, are not.
+     */
+    private static final double SAME_SHIFT = 1.0e-5;
+
+    /**
+     * The last two pieces worked out: the crosshair stays on one frame after frame, or goes back and forth between two
+     * on a cell's edge. Kept past the level, so the shape is held weakly.
+     */
+    private static Piece last;
+
+    private static Piece before;
+
+    private BuildableSurfaceOutline() {}
+
+    /** An outline: rows from the least corner of the cell {@code at}. */
+    public record Outline(BlockPos at, float[] rows) {}
+
+    private record Piece(
+            WeakReference<EsShape> of, long in, double shiftX, double shiftY, double shiftZ, float[] rows) {
+        boolean is(EsShape shape, long in, double x, double y, double z) {
+            return of.get() == shape
+                    && this.in == in
+                    && Math.abs(shiftX - x) <= SAME_SHIFT
+                    && Math.abs(shiftY - y) <= SAME_SHIFT
+                    && Math.abs(shiftZ - z) <= SAME_SHIFT;
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void onRenderHighlight(RenderHighlightEvent.Block event) {
+        Outline outline = outlineOf(event.getCamera().getEntity().level(), event.getTarget());
+        if (outline == null) {
+            return;
+        }
+        event.setCanceled(true);
+        Vec3 camera = event.getCamera().getPosition();
+        BlockPos at = outline.at();
+        draw(
+                event.getPoseStack(),
+                event.getMultiBufferSource().getBuffer(RenderType.lines()),
+                outline.rows(),
+                at.getX() - camera.x,
+                at.getY() - camera.y,
+                at.getZ() - camera.z);
+    }
+
+    /**
+     * The outline for the crosshair on {@code target} where it is on a surface: the piece of the collider met, in the
+     * cell it was met in; the whole cell where there is none to draw. Null where it is vanilla's to draw.
+     */
+    @Nullable
+    public static Outline outlineOf(Level level, BlockHitResult target) {
+        BlockPos cell = target.getBlockPos();
+        if (!BuildableSurfaces.anywhere() || !level.getWorldBorder().isWithinBounds(cell)) {
+            return null;
+        }
+        // a look landing on a cell with no outline is a surface's, as vanilla's own only lands on what has one; on one
+        // with an outline, it is when the click would be
+        if (!level.getBlockState(cell).getShape(level, cell).isEmpty()
+                && !BuildableSurfaces.clicked(level, cell, target.getDirection(), target.getLocation())) {
+            return null;
+        }
+        if (!(target instanceof BuildableSurfaces.Aimed aimed)) {
+            return new Outline(cell, CELL);
+        }
+        float[] rows = piece(aimed);
+        return new Outline(aimed.cellMet(), rows != null && rows.length > 0 ? rows : CELL);
+    }
+
     /**
      * The piece of the collider {@code aimed} met, in the cell it met it in ({@link BuildableSurfaces.Aimed#cellMet}),
      * as rows from the cell's least corner; moved onto the grid line it is taken to be on
      * ({@link BuildableSurfaces#toLine}). Empty where there is none to draw; null while a large mesh's tree is being
-     * built, which is asked again the next frame, or when the surface is gone.
+     * built, which is asked again the next frame, or when the shape is gone.
      */
     @Nullable
     public static float[] piece(BuildableSurfaces.Aimed aimed) {
@@ -120,14 +131,14 @@ public final class BuildableSurfaceOutline {
         Direction.Axis axis = aimed.getDirection().getAxis();
         double shift = aimed.toLine();
         double shiftX = axis.choose(shift, 0, 0), shiftY = axis.choose(0, shift, 0), shiftZ = axis.choose(0, 0, shift);
-        // one face of the shape in the cell on a grid line and another not are cut apart; the same face again, met a
-        // hair elsewhere along the crosshair's float, is not
-        if (pieceOf.get() == shape
-                && pieceIn == in.asLong()
-                && Math.abs(pieceShiftX - shiftX) <= SAME_SHIFT
-                && Math.abs(pieceShiftY - shiftY) <= SAME_SHIFT
-                && Math.abs(pieceShiftZ - shiftZ) <= SAME_SHIFT) {
-            return piece;
+        if (last != null && last.is(shape, in.asLong(), shiftX, shiftY, shiftZ)) {
+            return last.rows();
+        }
+        if (before != null && before.is(shape, in.asLong(), shiftX, shiftY, shiftZ)) {
+            Piece again = before;
+            before = last;
+            last = again;
+            return again.rows();
         }
         TriangleTree tree = null;
         CollisionMesh mesh = shape.collisionMesh;
@@ -144,13 +155,9 @@ public final class BuildableSurfaceOutline {
                 aimed.z() + shiftZ - in.getZ(),
                 aimed.turn(),
                 tree);
-        pieceOf = new WeakReference<>(shape);
-        pieceIn = in.asLong();
-        pieceShiftX = shiftX;
-        pieceShiftY = shiftY;
-        pieceShiftZ = shiftZ;
-        piece = rows == null ? NONE : rows;
-        return piece;
+        before = last;
+        last = new Piece(new WeakReference<>(shape), in.asLong(), shiftX, shiftY, shiftZ, rows == null ? NONE : rows);
+        return last.rows();
     }
 
     /** As vanilla draws a block's outline ({@code LevelRenderer.renderShape}): black, faint, the line's way its normal. */

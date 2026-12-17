@@ -34,8 +34,13 @@ public final class CellOutline {
     private static final double EPS = 1.0e-5;
     /** How near two lines are one, in blocks. */
     private static final double SAME = 1.0e-4;
-    /** The sine of a triangle's angle below which its corners are in a line: a face of no area, drawn as nothing. */
-    private static final double LINE = 1.0e-6;
+    /**
+     * How near a side of the cell a round shape's own line lies in it, in blocks: where the shape crosses that side, the
+     * cut drawn there stands in for it, rather than the two drawn a hair apart.
+     */
+    private static final double ON_SIDE = 1.0e-3;
+    /** Lines shorter than this all told are a speck where the shape only touches the cell: none. */
+    private static final double SPECK = 1.0e-3;
     /** The most of a mesh's triangles one cell is cut out of; past it, it is not (null). */
     public static final int MAX_TRIANGLES = 2048;
     /**
@@ -47,7 +52,7 @@ public final class CellOutline {
     static final int MAX_CREASES = 512;
     /** A mesh of more triangles than this is best looked through with a {@link TriangleTree}. */
     public static final int MESH_SCAN = 2048;
-    /** How many squares a side of the cell is marched in, finding where a round shape crosses it. */
+    /** How many squares a side of the cell is marched in each way, finding where a round shape crosses it. */
     private static final int MARCH = 32;
     /**
      * The longest step of a round shape's circle, in blocks: a chord lies inside the surface, and a long one inside a
@@ -67,9 +72,10 @@ public final class CellOutline {
 
     /**
      * The edges of what of {@code shape} is in the cell, the shape's origin at {@code x, y, z} from the cell's least
-     * corner and turned by {@code turn}; empty when none of it is there. Null where there is too much of it in the cell
-     * to draw: more than {@link #MAX_TRIANGLES} of a mesh's triangles, or {@link #MAX_CREASES} of its edges.
-     * {@code tree} is the mesh's, or null to go through all of it.
+     * corner and turned by {@code turn}; empty when none of it is there, or only a speck where it touches the cell. Null
+     * where there is too much of it in the cell to draw: more than {@link #MAX_TRIANGLES} of a mesh's triangles near it
+     * ({@link #MAX_NEAR}) or in it, or {@link #MAX_CREASES} of its edges. {@code tree} is the mesh's, or null to go
+     * through all of it.
      */
     @Nullable
     public static float[] of(
@@ -86,7 +92,20 @@ public final class CellOutline {
                     }
                     case MESH -> mesh(shape, place, tree, out);
                 };
-        return drawn ? out.merged() : null;
+        if (!drawn) {
+            return null;
+        }
+        float[] rows = out.merged();
+        return length(rows) < SPECK ? new float[0] : rows;
+    }
+
+    private static double length(float[] rows) {
+        double length = 0;
+        for (int i = 0; i < rows.length; i += 6) {
+            double dx = rows[i + 3] - rows[i], dy = rows[i + 4] - rows[i + 1], dz = rows[i + 5] - rows[i + 2];
+            length += Math.sqrt(dx * dx + dy * dy + dz * dz);
+        }
+        return length;
     }
 
     // ---- the flat-faced ----
@@ -137,13 +156,17 @@ public final class CellOutline {
         for (int i = 0; i < count; i++) {
             solid.vertex(points[i * 3], points[i * 3 + 1], points[i * 3 + 2], place);
         }
+        boolean whole = true;
         for (int t = 0; t + 2 < triangles.length; t += 3) {
             if (corner(triangles[t], count) && corner(triangles[t + 1], count) && corner(triangles[t + 2], count)) {
                 solid.triangle(triangles[t], triangles[t + 1], triangles[t + 2]);
+            } else {
+                whole = false;
             }
         }
         solid.faceOutward();
-        return polyhedron(solid, true, out);
+        // a triangle lost to a bad corner leaves the rest bounding no inside
+        return polyhedron(solid, whole, out);
     }
 
     private static boolean corner(int index, int count) {
@@ -221,7 +244,7 @@ public final class CellOutline {
                 place.apply(
                         (float) (p[v * 3] * sx), (float) (p[v * 3 + 1] * sy), (float) (p[v * 3 + 2] * sz), at, k * 3);
             }
-            if (!meetsCell(at)) {
+            if (!meetsCell(at, 0, 1, 2)) {
                 continue;
             }
             if (solid.triangles == MAX_TRIANGLES) {
@@ -232,7 +255,7 @@ public final class CellOutline {
                 int corner = compact.get(v);
                 if (corner < 0) {
                     corner = solid.vertex(
-                            (float) (p[v * 3] * sx), (float) (p[v * 3 + 1] * sy), (float) (p[v * 3 + 2] * sz), place);
+                            (float) (p[v * 3] * sx), (float) (p[v * 3 + 1] * sy), (float) (p[v * 3 + 2] * sz), at, k);
                     compact.put(v, corner);
                 }
                 corners[k] = corner;
@@ -242,11 +265,14 @@ public final class CellOutline {
         return polyhedron(solid, false, out);
     }
 
-    /** Whether the box around a triangle, its corners in the cell's space, meets the cell. */
-    private static boolean meetsCell(double[] corners) {
+    /**
+     * Whether the box around corners {@code a, b, c} of {@code p} (three a corner, in the cell's space) meets the cell:
+     * whether there is anything of them to cut.
+     */
+    private static boolean meetsCell(double[] p, int a, int b, int c) {
         for (int axis = 0; axis < 3; axis++) {
-            double lo = Math.min(corners[axis], Math.min(corners[3 + axis], corners[6 + axis]));
-            double hi = Math.max(corners[axis], Math.max(corners[3 + axis], corners[6 + axis]));
+            double lo = Math.min(p[a * 3 + axis], Math.min(p[b * 3 + axis], p[c * 3 + axis]));
+            double hi = Math.max(p[a * 3 + axis], Math.max(p[b * 3 + axis], p[c * 3 + axis]));
             if (lo > 1 + EPS || hi < -EPS) {
                 return false;
             }
@@ -275,12 +301,24 @@ public final class CellOutline {
 
         /** A corner, at {@code lx, ly, lz} in the shape's own space; its index. */
         int vertex(float lx, float ly, float lz, Place place) {
+            int at = next(lx, ly, lz);
+            place.apply(lx, ly, lz, p, at * 3);
+            return at;
+        }
+
+        /** {@link #vertex(float, float, float, Place)}, already placed: corner {@code from} of {@code cell}. */
+        int vertex(float lx, float ly, float lz, double[] cell, int from) {
+            int at = next(lx, ly, lz);
+            System.arraycopy(cell, from * 3, p, at * 3, 3);
+            return at;
+        }
+
+        private int next(float lx, float ly, float lz) {
             if (vertices == weld.length) {
                 p = Arrays.copyOf(p, p.length * 2);
                 weld = Arrays.copyOf(weld, weld.length * 2);
             }
             int at = vertices++;
-            place.apply(lx, ly, lz, p, at * 3);
             // + 0 makes a negative zero a zero, which a record's float equality tells apart
             int first = places.putIfAbsent(new Own(lx + 0f, ly + 0f, lz + 0f), at);
             weld[at] = first < 0 ? at : first;
@@ -327,7 +365,8 @@ public final class CellOutline {
             double vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
             double nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             double squared = nx * nx + ny * ny + nz * nz;
-            if (squared <= LINE * LINE * (ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz)) {
+            double line = ShapeOutline.LINE;
+            if (squared <= line * line * (ux * ux + uy * uy + uz * uz) * (vx * vx + vy * vy + vz * vz)) {
                 out[0] = out[1] = out[2] = 0;
                 return;
             }
@@ -394,12 +433,17 @@ public final class CellOutline {
                     edges.put(key, new Edge(f, from, to));
                 } else {
                     int g = edge.face;
-                    double bend = ShapeOutline.bend(normals[f * 3] * normals[g * 3]
-                            + normals[f * 3 + 1] * normals[g * 3 + 1]
-                            + normals[f * 3 + 2] * normals[g * 3 + 2]);
+                    double bend = ShapeOutline.bend(
+                            normals[f * 3] * normals[g * 3]
+                                    + normals[f * 3 + 1] * normals[g * 3 + 1]
+                                    + normals[f * 3 + 2] * normals[g * 3 + 2],
+                            a == s.weld[edge.from]);
                     edge.sharpness = ++edge.faces == 2 ? bend : Math.max(edge.sharpness, bend);
                     // a dense, finely bent mesh has its creases counted before it is all gone through
-                    if (edge.faces == 2 && bend > ShapeOutline.FLAT && nearCell(p, from, to) && ++sharp > MAX_CREASES) {
+                    if (edge.faces == 2
+                            && bend > ShapeOutline.FLAT
+                            && meetsCell(p, from, to, to)
+                            && ++sharp > MAX_CREASES) {
                         return false;
                     }
                 }
@@ -407,7 +451,7 @@ public final class CellOutline {
         }
         int kept = 0;
         for (Edge edge : edges.values()) {
-            if (edge.sharpness > ShapeOutline.FLAT && nearCell(p, edge.from, edge.to)) {
+            if (edge.sharpness > ShapeOutline.FLAT && meetsCell(p, edge.from, edge.to, edge.to)) {
                 if (++kept > MAX_CREASES) {
                     return false;
                 }
@@ -432,21 +476,8 @@ public final class CellOutline {
         return true;
     }
 
-    /** Whether face {@code f} has no area: no normal. */
     private static boolean noArea(double[] normals, int f) {
         return normals[f * 3] == 0 && normals[f * 3 + 1] == 0 && normals[f * 3 + 2] == 0;
-    }
-
-    /** Whether the box around a segment meets the cell: whether there is anything of it to clip. */
-    private static boolean nearCell(double[] p, int a, int b) {
-        for (int axis = 0; axis < 3; axis++) {
-            double lo = Math.min(p[a * 3 + axis], p[b * 3 + axis]);
-            double hi = Math.max(p[a * 3 + axis], p[b * 3 + axis]);
-            if (lo > 1 + EPS || hi < -EPS) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /** The cell's edges where they are inside a convex solid: each clipped by every face's plane. */
@@ -501,12 +532,8 @@ public final class CellOutline {
         private int[] nextSides = new int[16];
 
         void cut(double[] p, int a, int b, int c, Lines out) {
-            for (int axis = 0; axis < 3; axis++) {
-                double lo = Math.min(p[a * 3 + axis], Math.min(p[b * 3 + axis], p[c * 3 + axis]));
-                double hi = Math.max(p[a * 3 + axis], Math.max(p[b * 3 + axis], p[c * 3 + axis]));
-                if (lo > 1 + EPS || hi < -EPS) {
-                    return;
-                }
+            if (!meetsCell(p, a, b, c)) {
+                return;
             }
             System.arraycopy(p, a * 3, poly, 0, 3);
             System.arraycopy(p, b * 3, poly, 3, 3);
@@ -574,9 +601,7 @@ public final class CellOutline {
 
     private static void round(EsShape shape, Place place, Lines out) {
         double r = size(shape.radius);
-        double h = shape.kind == EsShape.Kind.CAPSULE && Float.isFinite(shape.halfHeight)
-                ? Math.max(0, shape.halfHeight)
-                : 0;
+        double h = shape.kind == EsShape.Kind.CAPSULE ? ShapeOutline.halfHeight(shape) : 0;
         Capsule body = new Capsule(place, h, r);
         if (body.distance(0.5, 0.5, 0.5) > Math.sqrt(3) / 2 + EPS) {
             return;
@@ -587,25 +612,24 @@ public final class CellOutline {
         for (int side = 0; side < 6; side++) {
             marched[side] = march(body, side, out);
         }
-        double[] a = new double[3];
-        double[] b = new double[3];
         // the cell's middle in the shape's own space, to pass over the rows of a large one that are nowhere near
         double[] middle = new double[3];
         place.local(0.5, 0.5, 0.5, middle);
         double reach = Math.sqrt(3) / 2 + EPS;
-        for (float[] row : ShapeOutline.edges(shape, segments)) {
-            if (distanceToSegment(middle, row) > reach) {
-                continue;
+        double[] ends = new double[6];
+        ShapeOutline.edges(shape, segments, (ax, ay, az, bx, by, bz) -> {
+            if (distanceToSegment(middle, ax, ay, az, bx, by, bz) > reach) {
+                return;
             }
-            place.apply(row[0], row[1], row[2], a, 0);
-            place.apply(row[3], row[4], row[5], b, 0);
-            // a circle in a side of the cell is where the surface crosses it, which the marching drew; not a line the
-            // surface only touches the side along, which it does not
-            int side = sideOf(a, b);
+            place.apply(ax, ay, az, ends, 0);
+            place.apply(bx, by, bz, ends, 3);
+            // a line in a side of the cell the surface crosses is where the marching drew the cut; not a line the
+            // surface only touches the side along, which it did not
+            int side = sideOf(ends, 0, 3, ON_SIDE);
             if (side < 0 || !marched[side]) {
-                out.clipped(a[0], a[1], a[2], b[0], b[1], b[2]);
+                out.clipped(ends[0], ends[1], ends[2], ends[3], ends[4], ends[5]);
             }
-        }
+        });
         for (int axis = 0; axis < 3; axis++) {
             for (int corner = 0; corner < 4; corner++) {
                 insideEdge(body, axis, corner & 1, corner >> 1, out);
@@ -639,17 +663,6 @@ public final class CellOutline {
             }
         }
 
-        /** Whether its box reaches the side of the cell at {@code bound} on {@code axis}. */
-        boolean reaches(int axis, double bound) {
-            for (int k = 0; k < 3; k++) {
-                double lo = k == axis ? bound : 0, hi = k == axis ? bound : 1;
-                if (bounds[k] > hi || bounds[k + 3] < lo) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         /** How far outside the surface a point is; negative inside. */
         double distance(double x, double y, double z) {
             double wx = x - ax, wy = y - ay, wz = z - az;
@@ -664,31 +677,76 @@ public final class CellOutline {
     }
 
     /**
-     * Where the surface crosses one side of the cell, by marching squares over the part of it the shape's box covers —
-     * however small the shape, as finely; whether it crosses it.
+     * Where the surface crosses one side of the cell, by marching squares; whether it crosses it. Over the rectangle
+     * around the cut, lined up with the shape's core as seen on the side and kept to the side: however thin the cut —
+     * a rod through the side at a slant, a log lying on it a hair sunk — it is sampled as finely across as along.
      */
     private static boolean march(Capsule body, int side, Lines out) {
         int axis = side >> 1;
         int u = (axis + 1) % 3;
         int v = (axis + 2) % 3;
         double bound = side & 1;
-        if (!body.reaches(axis, bound)) {
+        double[] a = {body.ax, body.ay, body.az};
+        double[] d = {body.ux, body.uy, body.uz};
+        // the stretch of the core within a radius of the side's plane, and how near the plane it comes
+        double off = a[axis] - bound, rate = d[axis];
+        double from = 0, to = body.length;
+        if (Math.abs(rate) < 1.0e-12) {
+            if (Math.abs(off) > body.radius) {
+                return false;
+            }
+        } else {
+            double t0 = (-body.radius - off) / rate, t1 = (body.radius - off) / rate;
+            from = Math.max(from, Math.min(t0, t1));
+            to = Math.min(to, Math.max(t0, t1));
+            if (from > to) {
+                return false;
+            }
+        }
+        double near = off + rate * from, far = off + rate * to;
+        double closest = near * far <= 0 ? 0 : Math.min(Math.abs(near), Math.abs(far));
+        double spread = Math.sqrt(Math.max(0, body.radius * body.radius - closest * closest));
+        // e along the core as seen on the side, f square to it; a sphere's, and a core standing up from the side, the
+        // cell's own
+        double eu = d[u], ev = d[v];
+        double run = Math.sqrt(eu * eu + ev * ev);
+        if (run < 1.0e-9 || body.length == 0) {
+            eu = 1;
+            ev = 0;
+        } else {
+            eu /= run;
+            ev /= run;
+        }
+        double fu = -ev, fv = eu;
+        double e0 = (a[u] + d[u] * from) * eu + (a[v] + d[v] * from) * ev;
+        double e1 = (a[u] + d[u] * to) * eu + (a[v] + d[v] * to) * ev;
+        double f = a[u] * fu + a[v] * fv;
+        double eLo = Math.max(Math.min(e0, e1) - spread, Math.min(0, eu) + Math.min(0, ev));
+        double eHi = Math.min(Math.max(e0, e1) + spread, Math.max(0, eu) + Math.max(0, ev));
+        double fLo = Math.max(f - spread, Math.min(0, fu) + Math.min(0, fv));
+        double fHi = Math.min(f + spread, Math.max(0, fu) + Math.max(0, fv));
+        if (eLo > eHi || fLo > fHi) {
             return false;
         }
         int n = MARCH + 1;
-        double[] us = span(body, u);
-        double[] vs = span(body, v);
+        double[] pu = new double[n * n];
+        double[] pv = new double[n * n];
         double[] values = new double[n * n];
         double[] at = new double[3];
         at[axis] = bound;
         boolean any = false;
         boolean all = true;
         for (int i = 0; i <= MARCH; i++) {
+            double e = i == MARCH ? eHi : eLo + (eHi - eLo) * i / MARCH;
             for (int j = 0; j <= MARCH; j++) {
-                at[u] = us[i];
-                at[v] = vs[j];
+                double g = j == MARCH ? fHi : fLo + (fHi - fLo) * j / MARCH;
+                int k = i * n + j;
+                pu[k] = e * eu + g * fu;
+                pv[k] = e * ev + g * fv;
+                at[u] = pu[k];
+                at[v] = pv[k];
                 double value = body.distance(at) + TOUCH;
-                values[i * n + j] = value;
+                values[k] = value;
                 any |= value < 0;
                 all &= value < 0;
             }
@@ -697,10 +755,11 @@ public final class CellOutline {
             return false;
         }
         int before = out.count;
-        // each grid edge's crossing found once, for both squares on it: along u from (i, j), along v from (i, j)
-        double[][] alongU = new double[n * n][];
-        double[][] alongV = new double[n * n][];
+        // each grid edge's crossing found once, for both squares on it: along i from (i, j), along j from (i, j)
+        double[][] alongI = new double[n * n][];
+        double[][] alongJ = new double[n * n][];
         double[][] cross = new double[4][];
+        boolean[] crossed = new boolean[4];
         int[] ci = new int[4];
         int[] cj = new int[4];
         for (int i = 0; i < MARCH; i++) {
@@ -723,47 +782,47 @@ public final class CellOutline {
                 if (mask == 0 || mask == 15) {
                     continue;
                 }
-                boolean[] crossed = new boolean[4];
                 for (int k = 0; k < 4; k++) {
                     int l = (k + 1) % 4;
-                    if (((mask >> k) & 1) != ((mask >> l) & 1)) {
-                        crossed[k] = true;
-                        // the edge from its lesser corner: edges 0 and 2 run along u, 1 and 3 along v
+                    crossed[k] = ((mask >> k) & 1) != ((mask >> l) & 1);
+                    if (crossed[k]) {
+                        // the edge from its lesser corner: edges 0 and 2 run along i, 1 and 3 along j
                         int i0 = Math.min(ci[k], ci[l]), j0 = Math.min(cj[k], cj[l]);
-                        double[][] cache = ci[k] != ci[l] ? alongU : alongV;
-                        double[] found = cache[i0 * n + j0];
+                        double[][] cache = ci[k] != ci[l] ? alongI : alongJ;
+                        int lesser = i0 * n + j0;
+                        double[] found = cache[lesser];
                         if (found == null) {
                             found = new double[3];
-                            int i1 = Math.max(ci[k], ci[l]), j1 = Math.max(cj[k], cj[l]);
+                            int greater = Math.max(ci[k], ci[l]) * n + Math.max(cj[k], cj[l]);
                             found[axis] = bound;
                             edgeCrossing(
                                     body,
-                                    values[i0 * n + j0],
-                                    values[i1 * n + j1],
+                                    values[lesser],
+                                    values[greater],
                                     u,
-                                    us[i0],
-                                    us[i1],
+                                    pu[lesser],
+                                    pu[greater],
                                     v,
-                                    vs[j0],
-                                    vs[j1],
+                                    pv[lesser],
+                                    pv[greater],
                                     found);
-                            cache[i0 * n + j0] = found;
+                            cache[lesser] = found;
                         }
                         cross[k] = found;
                     }
                 }
                 if (mask == 5 || mask == 10) {
-                    at[u] = (us[i] + us[i + 1]) / 2;
-                    at[v] = (vs[j] + vs[j + 1]) / 2;
+                    at[u] = (pu[i * n + j] + pu[(i + 1) * n + j + 1]) / 2;
+                    at[v] = (pv[i * n + j] + pv[(i + 1) * n + j + 1]) / 2;
                     boolean middleIn = body.distance(at) + TOUCH < 0;
                     // the middle joins the two corners on its side, so the other two are cut off one each
                     boolean cutOffOdd = (mask == 5) == middleIn;
                     if (cutOffOdd) {
-                        out.add(cross[0], cross[1]);
-                        out.add(cross[2], cross[3]);
+                        out.clipped(cross[0], cross[1]);
+                        out.clipped(cross[2], cross[3]);
                     } else {
-                        out.add(cross[3], cross[0]);
-                        out.add(cross[1], cross[2]);
+                        out.clipped(cross[3], cross[0]);
+                        out.clipped(cross[1], cross[2]);
                     }
                 } else {
                     double[] first = null;
@@ -772,7 +831,7 @@ public final class CellOutline {
                             if (first == null) {
                                 first = cross[k];
                             } else {
-                                out.add(first, cross[k]);
+                                out.clipped(first, cross[k]);
                             }
                         }
                     }
@@ -780,17 +839,6 @@ public final class CellOutline {
             }
         }
         return out.count > before;
-    }
-
-    /** {@code MARCH + 1} points across the cell on {@code axis}, from where the shape's box starts to where it ends. */
-    private static double[] span(Capsule body, int axis) {
-        double from = Math.max(0, Math.min(1, body.bounds[axis]));
-        double to = Math.max(from, Math.min(1, body.bounds[axis + 3]));
-        double[] at = new double[MARCH + 1];
-        for (int i = 0; i <= MARCH; i++) {
-            at[i] = i == MARCH ? to : from + (to - from) * i / MARCH;
-        }
-        return at;
     }
 
     /**
@@ -837,11 +885,9 @@ public final class CellOutline {
         }
     }
 
-    private static final int EDGE_SAMPLES = 64;
-
     /**
-     * The part of one of the cell's edges inside the shape: one stretch, the shape being convex. Sampled over the part
-     * of the edge in the shape's box.
+     * The part of one of the cell's edges inside the shape: one stretch, the shape being convex — about where the
+     * edge comes nearest its core, however short.
      */
     private static void insideEdge(Capsule body, int axis, int first, int second, Lines out) {
         int u = (axis + 1) % 3, v = (axis + 2) % 3;
@@ -858,30 +904,32 @@ public final class CellOutline {
         double[] at = new double[3];
         at[u] = first;
         at[v] = second;
-        int lo = -1, hi = -1;
-        for (int i = 0; i <= EDGE_SAMPLES; i++) {
-            at[axis] = sample(start, end, i);
-            if (body.distance(at) <= 0) {
-                if (lo < 0) {
-                    lo = i;
-                }
-                hi = i;
+        // the distance is convex along a line, so its least is found by narrowing in on it
+        double lo = start, hi = end;
+        for (int step = 0; step < 50; step++) {
+            double a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3;
+            at[axis] = a;
+            double da = body.distance(at);
+            at[axis] = b;
+            if (da < body.distance(at)) {
+                hi = b;
+            } else {
+                lo = a;
             }
         }
-        if (lo < 0) {
+        double nearest = (lo + hi) / 2;
+        at[axis] = nearest;
+        if (body.distance(at) > 0) {
             return;
         }
-        double from = lo == 0 ? start : boundary(body, at, axis, sample(start, end, lo - 1), sample(start, end, lo));
-        double to =
-                hi == EDGE_SAMPLES ? end : boundary(body, at, axis, sample(start, end, hi + 1), sample(start, end, hi));
+        at[axis] = start;
+        double from = body.distance(at) <= 0 ? start : boundary(body, at, axis, start, nearest);
+        at[axis] = end;
+        double to = body.distance(at) <= 0 ? end : boundary(body, at, axis, end, nearest);
         double[] b = at.clone();
         at[axis] = from;
         b[axis] = to;
         out.add(at, b);
-    }
-
-    private static double sample(double start, double end, int i) {
-        return i == EDGE_SAMPLES ? end : start + (end - start) * i / EDGE_SAMPLES;
     }
 
     /** Between a point outside and one inside along {@code axis}, where the surface is. */
@@ -906,20 +954,24 @@ public final class CellOutline {
         return value > 1.0e-3f && value < Float.POSITIVE_INFINITY ? value : 1.0e-3f;
     }
 
-    private static double distanceToSegment(double[] point, float[] row) {
-        double dx = row[3] - row[0], dy = row[4] - row[1], dz = row[5] - row[2];
-        double wx = point[0] - row[0], wy = point[1] - row[1], wz = point[2] - row[2];
+    private static double distanceToSegment(
+            double[] point, double ax, double ay, double az, double bx, double by, double bz) {
+        double dx = bx - ax, dy = by - ay, dz = bz - az;
+        double wx = point[0] - ax, wy = point[1] - ay, wz = point[2] - az;
         double squared = dx * dx + dy * dy + dz * dz;
         double t = squared == 0 ? 0 : Math.min(1, Math.max(0, (wx * dx + wy * dy + wz * dz) / squared));
         double ex = wx - dx * t, ey = wy - dy * t, ez = wz - dz * t;
         return Math.sqrt(ex * ex + ey * ey + ez * ez);
     }
 
-    /** The side of the cell a segment lies in, as {@code axis * 2 + (high ? 1 : 0)}; -1 for none. */
-    private static int sideOf(double[] a, double[] b) {
+    /**
+     * The side of the cell the segment from {@code p[a..a+2]} to {@code p[b..b+2]} lies in, both ends within
+     * {@code near} of it, as {@code axis * 2 + (high ? 1 : 0)}; -1 for none.
+     */
+    private static int sideOf(double[] p, int a, int b, double near) {
         for (int axis = 0; axis < 3; axis++) {
             for (int bound = 0; bound <= 1; bound++) {
-                if (Math.abs(a[axis] - bound) <= SAME && Math.abs(b[axis] - bound) <= SAME) {
+                if (Math.abs(p[a + axis] - bound) <= near && Math.abs(p[b + axis] - bound) <= near) {
                     return axis * 2 + bound;
                 }
             }
@@ -1037,6 +1089,10 @@ public final class CellOutline {
             rows[at + 5] = bz;
         }
 
+        void clipped(double[] a, double[] b) {
+            clipped(a[0], a[1], a[2], b[0], b[1], b[2]);
+        }
+
         /** The part of a segment in the cell (Liang–Barsky). */
         void clipped(double ax, double ay, double az, double bx, double by, double bz) {
             double from = 0, to = 1;
@@ -1074,7 +1130,7 @@ public final class CellOutline {
             float[] out = new float[count * 6];
             int written = 0;
             for (int i = 0; i < count; i++) {
-                int side = sideOf(i);
+                int side = sideOf(rows, i * 6, i * 6 + 3, SAME);
                 if (side >= 0) {
                     if (bySide[side] == null) {
                         bySide[side] = new IntArrayList();
@@ -1094,18 +1150,6 @@ public final class CellOutline {
                 }
             }
             return written * 6 == out.length ? out : Arrays.copyOf(out, written * 6);
-        }
-
-        private int sideOf(int i) {
-            int at = i * 6;
-            for (int axis = 0; axis < 3; axis++) {
-                for (int bound = 0; bound <= 1; bound++) {
-                    if (Math.abs(rows[at + axis] - bound) <= SAME && Math.abs(rows[at + 3 + axis] - bound) <= SAME) {
-                        return axis * 2 + bound;
-                    }
-                }
-            }
-            return -1;
         }
 
         /**

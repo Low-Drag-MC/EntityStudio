@@ -42,6 +42,18 @@ public final class ShapeOutline {
     /** {@link #edges(EsShape)} with {@code segments} to a circle, an even number: a capsule's cap is half of one. */
     public static List<float[]> edges(EsShape shape, int segments) {
         List<float[]> lines = new ArrayList<>();
+        edges(shape, segments, (ax, ay, az, bx, by, bz) -> lines.add(new float[] {ax, ay, az, bx, by, bz}));
+        return lines;
+    }
+
+    /** Where the rows go, one at a time. */
+    @FunctionalInterface
+    interface Rows {
+        void add(float ax, float ay, float az, float bx, float by, float bz);
+    }
+
+    /** {@link #edges(EsShape, int)} handed to {@code lines} as made, for one that keeps few of many. */
+    static void edges(EsShape shape, int segments, Rows lines) {
         switch (shape.kind) {
             case BOX -> box(lines, shape.halfExtents);
             case SPHERE -> {
@@ -55,15 +67,15 @@ public final class ShapeOutline {
                 // the runtime and what an author gets wrong. Rings at ±(halfHeight + radius) would draw a shorter
                 // capsule than the one being queried.
                 float r = shape.radius;
-                float h = Math.max(0f, shape.halfHeight);
+                float h = halfHeight(shape);
                 circle(lines, r, h, 0, 2, segments);
                 // one of no length is a sphere: its two rings one, drawn once
                 if (h > 0f) {
                     circle(lines, r, -h, 0, 2, segments);
-                    lines.add(new float[] {r, -h, 0f, r, h, 0f});
-                    lines.add(new float[] {-r, -h, 0f, -r, h, 0f});
-                    lines.add(new float[] {0f, -h, r, 0f, h, r});
-                    lines.add(new float[] {0f, -h, -r, 0f, h, -r});
+                    lines.add(r, -h, 0f, r, h, 0f);
+                    lines.add(-r, -h, 0f, -r, h, 0f);
+                    lines.add(0f, -h, r, 0f, h, r);
+                    lines.add(0f, -h, -r, 0f, h, -r);
                 }
                 cap(lines, r, h, 1f, segments);
                 cap(lines, r, h, -1f, segments);
@@ -77,7 +89,6 @@ public final class ShapeOutline {
                 }
             }
         }
-        return lines;
     }
 
     /**
@@ -86,17 +97,25 @@ public final class ShapeOutline {
      */
     public static final int MAX_MESH_EDGES = 20_000;
 
+    /** A capsule's half height as the physics takes it ({@code EsShape.size}): its size, and none when not a number. */
+    static float halfHeight(EsShape shape) {
+        return Float.isFinite(shape.halfHeight) ? Math.abs(shape.halfHeight) : 0f;
+    }
+
     /** A dihedral flatter than this ({@link #bend}) is not an edge anyone drew. */
     static final float FLAT = 1.0E-4f;
 
     /**
-     * How far from flat two faces meeting at an edge are, by the cosine between their normals: one minus its size, so
-     * a face wound the other way from its neighbour — which a collider does not mind, and nobody sees in a model — or a
-     * face's own copy wound backwards for its back is flat with it.
+     * How far from flat two faces meeting at an edge are, by the cosine between their normals, from 0 to 2.
+     * {@code sameWay}: both run along the edge the same way, so one is wound the other way from its neighbour — which
+     * nobody sees in a model, though the physics does — and its normal is taken turned round.
      */
-    static double bend(double cos) {
-        return 1 - Math.abs(cos);
+    static double bend(double cos, boolean sameWay) {
+        return 1 - (sameWay ? -cos : cos);
     }
+
+    /** The sine of a triangle's angle below which its corners are in a line: a face of no area. */
+    static final double LINE = 1.0e-6;
 
     /** Each mesh's creases, worked out once: the triangles do not change while the mesh is the same object. */
     private static final Map<CollisionMesh, float[]> MESH_CREASES = Collections.synchronizedMap(new WeakHashMap<>());
@@ -139,9 +158,11 @@ public final class ShapeOutline {
                     edges.put(key, new Edge(t, from, to));
                 } else {
                     int other = edge.face;
-                    float bend = (float) bend(normals[t * 3] * normals[other * 3]
-                            + normals[t * 3 + 1] * normals[other * 3 + 1]
-                            + normals[t * 3 + 2] * normals[other * 3 + 2]);
+                    float bend = (float) bend(
+                            normals[t * 3] * normals[other * 3]
+                                    + normals[t * 3 + 1] * normals[other * 3 + 1]
+                                    + normals[t * 3 + 2] * normals[other * 3 + 2],
+                            from == edge.from);
                     edge.sharpness = ++edge.faces == 2 ? bend : Math.max(edge.sharpness, bend);
                 }
             }
@@ -170,7 +191,7 @@ public final class ShapeOutline {
     private record Face(int a, int b, int c) {}
 
     private static final class Edge {
-        /** One face only, or more than two: a rim or a fin, always drawn. */
+        /** One face only: a rim, always drawn. A fin, of more than two, is as sharp as its sharpest pair. */
         static final float OPEN = 2f;
 
         final int face;
@@ -185,9 +206,6 @@ public final class ShapeOutline {
             this.to = to;
         }
     }
-
-    /** The sine of a triangle's angle below which its corners are in a line. */
-    private static final double LINE = 1.0e-6;
 
     /** The face's unit normal by its winding; false, and none, for a face of no area. */
     private static boolean normal(float[] p, int a, int b, int c, float[] out, int slot) {
@@ -205,20 +223,19 @@ public final class ShapeOutline {
         return true;
     }
 
-    private static void addEdges(List<float[]> lines, float[] edges, float sx, float sy, float sz) {
+    private static void addEdges(Rows lines, float[] edges, float sx, float sy, float sz) {
         for (int i = 0; i + 5 < edges.length; i += 6) {
-            lines.add(new float[] {
-                edges[i] * sx,
-                edges[i + 1] * sy,
-                edges[i + 2] * sz,
-                edges[i + 3] * sx,
-                edges[i + 4] * sy,
-                edges[i + 5] * sz
-            });
+            lines.add(
+                    edges[i] * sx,
+                    edges[i + 1] * sy,
+                    edges[i + 2] * sz,
+                    edges[i + 3] * sx,
+                    edges[i + 4] * sy,
+                    edges[i + 5] * sz);
         }
     }
 
-    private static void box(List<float[]> lines, Vector3f half) {
+    private static void box(Rows lines, Vector3f half) {
         float[][] corners = new float[8][];
         int i = 0;
         for (int sx = -1; sx <= 1; sx += 2) {
@@ -237,7 +254,7 @@ public final class ShapeOutline {
         for (int[] pair : pairs) {
             float[] a = corners[pair[0]];
             float[] b = corners[pair[1]];
-            lines.add(new float[] {a[0], a[1], a[2], b[0], b[1], b[2]});
+            lines.add(a[0], a[1], a[2], b[0], b[1], b[2]);
         }
     }
 
@@ -248,41 +265,46 @@ public final class ShapeOutline {
      * @param axisB the axis the sine goes on
      * @param along how far along the remaining axis the circle sits
      */
-    private static void circle(List<float[]> lines, float radius, float along, int axisA, int axisB, int segments) {
-        float[] previous = null;
-        float[] first = null;
-        for (int i = 0; i < segments; i++) {
-            double angle = i * 2 * Math.PI / segments;
-            float[] point = new float[3];
-            point[axisA] = (float) (Math.cos(angle) * radius);
-            point[axisB] = (float) (Math.sin(angle) * radius);
-            point[3 - axisA - axisB] = along;
-            if (previous != null) {
-                lines.add(new float[] {previous[0], previous[1], previous[2], point[0], point[1], point[2]});
+    private static void circle(Rows lines, float radius, float along, int axisA, int axisB, int segments) {
+        float[] previous = new float[3];
+        float[] point = new float[3];
+        float[] first = new float[3];
+        for (int i = 0; i <= segments; i++) {
+            if (i == segments) {
+                System.arraycopy(first, 0, point, 0, 3);
             } else {
-                first = point;
+                double angle = i * 2 * Math.PI / segments;
+                point[axisA] = (float) (Math.cos(angle) * radius);
+                point[axisB] = (float) (Math.sin(angle) * radius);
+                point[3 - axisA - axisB] = along;
             }
-            previous = point;
+            if (i == 0) {
+                System.arraycopy(point, 0, first, 0, 3);
+            } else {
+                lines.add(previous[0], previous[1], previous[2], point[0], point[1], point[2]);
+            }
+            System.arraycopy(point, 0, previous, 0, 3);
         }
-        lines.add(new float[] {previous[0], previous[1], previous[2], first[0], first[1], first[2]});
     }
 
     /** Two arcs over one end of a capsule, in the XY and ZY planes. */
-    private static void cap(List<float[]> lines, float radius, float halfHeight, float direction, int segments) {
+    private static void cap(Rows lines, float radius, float halfHeight, float direction, int segments) {
         int steps = segments / 2;
         for (int plane = 0; plane < 2; plane++) {
-            float[] previous = null;
+            float lastFlat = 0, lastUp = 0;
             for (int i = 0; i <= steps; i++) {
                 double angle = i * Math.PI / steps;
                 float flat = (float) (Math.cos(angle) * radius);
-                float up = (float) (Math.sin(angle) * radius) * direction;
-                float[] point = plane == 0
-                        ? new float[] {flat, halfHeight * direction + up, 0f}
-                        : new float[] {0f, halfHeight * direction + up, flat};
-                if (previous != null) {
-                    lines.add(new float[] {previous[0], previous[1], previous[2], point[0], point[1], point[2]});
+                float up = halfHeight * direction + (float) (Math.sin(angle) * radius) * direction;
+                if (i > 0) {
+                    if (plane == 0) {
+                        lines.add(lastFlat, lastUp, 0f, flat, up, 0f);
+                    } else {
+                        lines.add(0f, lastUp, lastFlat, 0f, up, flat);
+                    }
                 }
-                previous = point;
+                lastFlat = flat;
+                lastUp = up;
             }
         }
     }

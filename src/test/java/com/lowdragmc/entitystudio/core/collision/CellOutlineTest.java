@@ -460,6 +460,206 @@ class CellOutlineTest {
         assertEquals(2 * 0.8 + 2 * 0.2, length(rows(rows)), 1e-4);
     }
 
+    @Test
+    void boxesAndHullsOnTheGridAreTheirPieceOfTheCell() {
+        // faces on the cell's sides, edges along its edges, corners on its corners: every tie the cut has to settle
+        Random random = new Random(89);
+        Quaternionf[] halfTurns = {
+            new Quaternionf(), new Quaternionf(1, 0, 0, 0), new Quaternionf(0, 1, 0, 0), new Quaternionf(0, 0, 1, 0)
+        };
+        int pieces = 0;
+        for (int trial = 0; trial < 300; trial++) {
+            float hx = quarters(random, 1, 4), hy = quarters(random, 1, 4), hz = quarters(random, 1, 4);
+            double x = quarters(random, -2, 6), y = quarters(random, -2, 6), z = quarters(random, -2, 6);
+            float[] rows = CellOutline.of(EsShape.box(hx, hy, hz), x, y, z, NO_TURN, null);
+            assertNotNull(rows);
+            List<double[]> planes = cellPlanes();
+            planes.add(new double[] {1, 0, 0, x + hx});
+            planes.add(new double[] {-1, 0, 0, hx - x});
+            planes.add(new double[] {0, 1, 0, y + hy});
+            planes.add(new double[] {0, -1, 0, hy - y});
+            planes.add(new double[] {0, 0, 1, z + hz});
+            planes.add(new double[] {0, 0, -1, hz - z});
+            List<double[]> expected = brute(planes);
+            assertSameLines(expected, rows(rows), "box " + trial);
+            pieces += expected.isEmpty() ? 0 : 1;
+        }
+        for (int trial = 0; trial < 300; trial++) {
+            int count = 5 + random.nextInt(6);
+            float[] points = new float[count * 3];
+            for (int i = 0; i < points.length; i++) {
+                points[i] = quarters(random, -4, 4);
+            }
+            QuickHull.Hull hull = QuickHull.build(points, count, EsShape.MAX_CONVEX_POINTS);
+            if (hull == null) {
+                continue;
+            }
+            Quaternionf turn = halfTurns[random.nextInt(halfTurns.length)];
+            double x = quarters(random, -2, 6), y = quarters(random, -2, 6), z = quarters(random, -2, 6);
+            float[] rows = CellOutline.of(EsShape.convex(hull.vertices(), hull.triangles()), x, y, z, turn, null);
+            assertNotNull(rows);
+            List<double[]> expected = brute(hullPlanes(hull, turn, x, y, z));
+            assertSameLines(expected, rows(rows), "hull " + trial);
+            pieces += expected.isEmpty() ? 0 : 1;
+        }
+        assertTrue(pieces > 300, "most trials reach the cell: " + pieces);
+    }
+
+    @Test
+    void aHullOfTooFewCornersOrFacesIsTheBoxAroundThem() {
+        Quaternionf turn = new Quaternionf().rotateXYZ(0.3f, 0.5f, 0.7f);
+        float[] three = {-0.2f, -0.1f, 0, 0.2f, 0.1f, 0.15f, 0, 0.2f, -0.1f};
+        float[] four = {-0.2f, -0.1f, 0, 0.2f, 0.1f, 0.15f, 0, 0.2f, -0.1f, 0.1f, -0.1f, 0.1f};
+        Vector3f middle = turn.transform(new Vector3f(0, 0.05f, 0.025f));
+        float[] box = CellOutline.of(
+                EsShape.box(0.2f, 0.15f, 0.125f), 0.5 + middle.x, 0.5 + middle.y, 0.5 + middle.z, turn, null);
+        assertNotNull(box);
+        for (EsShape hull : new EsShape[] {
+            EsShape.convex(three, new int[] {0, 1, 2}), EsShape.convex(four, new int[] {0, 1, 2, 0, 2, 3, 0, 3, 1})
+        }) {
+            float[] rows = CellOutline.of(hull, 0.5, 0.5, 0.5, turn, null);
+            assertNotNull(rows);
+            assertSameLines(rows(box), rows(rows), hull.hullPoints().length / 3 + " corners");
+        }
+    }
+
+    @Test
+    void aHullWithACornerMissingDrawsWhatItCanButNotTheCellsEdges() {
+        float[] points = {-3, 0, 0, 3, 0, 0, 0, -3, 0, 0, 3, 0, 0, 0, -3, 0, 0, 3};
+        QuickHull.Hull octahedron = QuickHull.build(points, 6, EsShape.MAX_CONVEX_POINTS);
+        assertNotNull(octahedron);
+        assertCellEdges(CellOutline.of(
+                EsShape.convex(octahedron.vertices(), octahedron.triangles()), 0.5, 0.5, 0.5, NO_TURN, null));
+        int[] broken = octahedron.triangles().clone();
+        broken[4] = 999;
+        float[] rows = CellOutline.of(EsShape.convex(octahedron.vertices(), broken), 0.5, 0.5, 0.5, NO_TURN, null);
+        assertNotNull(rows);
+        // what is left of it bounds no inside, so nothing says the cell is in it
+        assertEquals(0, rows.length);
+    }
+
+    @Test
+    void tooManyTrianglesNearTheCellAreLeftAloneThoughNoneAreInIt() {
+        // the cell turned an eighth round into the mesh's own space: the box around it there has room beside it
+        int count = 17_000;
+        float[] positions = new float[count * 9];
+        int[] indices = new int[count * 3];
+        for (int t = 0; t < count; t++) {
+            float[] triangle = {0.6f, 0, 0.6f, 0.61f, 0, 0.6f, 0.6f, 0, 0.61f};
+            System.arraycopy(triangle, 0, positions, t * 9, 9);
+            indices[t * 3] = t * 3;
+            indices[t * 3 + 1] = t * 3 + 1;
+            indices[t * 3 + 2] = t * 3 + 2;
+        }
+        EsShape mesh = meshShape(positions, indices);
+        Quaternionf turn = new Quaternionf().rotateY((float) (Math.PI / 4));
+        assertNull(CellOutline.of(mesh, 0.5, 0.5, 0.5, turn, null));
+        assertNull(CellOutline.of(mesh, 0.5, 0.5, 0.5, turn, TriangleTree.of(mesh.collisionMesh)), "through its tree");
+        float[] unturned = CellOutline.of(mesh, 0.5, 0.5, 0.5, NO_TURN, null);
+        assertNotNull(unturned, "not near the cell unturned");
+        assertEquals(0, unturned.length);
+    }
+
+    @Test
+    void cornersAtZeroAndMinusZeroAreOne() {
+        // a quad split for its UVs, the copies of two corners written with a -0
+        float[] corners = {0, 0, 0, 0.4f, 0, 0, 0.4f, 0, 0.2f, 0, 0, 0.2f, -0f, -0f, -0f, 0.4f, -0f, 0.2f};
+        float[] rows = CellOutline.of(meshShape(corners, new int[] {0, 1, 2, 4, 5, 3}), 0.3, 0.5, 0.4, NO_TURN, null);
+        assertNotNull(rows);
+        assertEquals(4, rows.length / 6, "the rim; no seam along the diagonal");
+        assertEquals(2 * 0.4 + 2 * 0.2, length(rows(rows)), 1e-5);
+    }
+
+    @Test
+    void aBladesEdgeIsDrawn() {
+        // two faces folded half a degree from onto each other
+        double fold = Math.toRadians(0.5);
+        float[] corners = {
+            0, 0, 0, 0.5f, 0, 0, 0.25f, 0, 0.5f, 0.25f, (float) (0.5 * Math.sin(fold)), (float) (0.5 * Math.cos(fold))
+        };
+        float[] rows = CellOutline.of(meshShape(corners, new int[] {0, 1, 2, 1, 0, 3}), 0.25, 0.5, 0.25, NO_TURN, null);
+        assertNotNull(rows);
+        assertEquals(5, rows.length / 6, "both faces' rims and the edge they fold at");
+        assertCovered(new double[] {0.25, 0.5, 0.25, 0.75, 0.5, 0.25}, rows(rows), "the fold");
+    }
+
+    @Test
+    void aCornerOnlyJustInTheCellIsNoLine() {
+        double in = 5e-5;
+        float[] rows = CellOutline.of(EsShape.box(0.5f, 0.5f, 0.5f), in - 0.5, in - 0.5, in - 0.5, NO_TURN, null);
+        assertNotNull(rows);
+        assertEquals(0, rows.length, "a speck");
+        float[] more = CellOutline.of(EsShape.box(0.5f, 0.5f, 0.5f), -0.499, -0.499, -0.499, NO_TURN, null);
+        assertNotNull(more);
+        assertTrue(more.length > 0, "a thousandth of a block in is drawn");
+    }
+
+    @Test
+    void aRingAHairOffASideIsTheCutThereOnce() {
+        float[] rows = CellOutline.of(EsShape.sphere(0.45f), 0.5, 0.5, 2e-4, NO_TURN, null);
+        assertNotNull(rows);
+        // the cut on that side, and the half of each of the other two rings in the cell; not the ring by the cut too
+        assertEquals(2 * Math.PI * 0.45 * 2, length(rows(rows)), 0.03);
+    }
+
+    @Test
+    void aThinRodThroughASideAtASlantIsCutThereAsItsEllipse() {
+        double r = 0.01f;
+        for (float lean : new float[] {0.6f, 1.2f, 1.4f}) {
+            // leaning across the cell's corner, so the box around it is no help
+            Quaternionf turn = new Quaternionf().rotateY((float) (Math.PI / 4)).rotateZ(lean);
+            Vector3f up = turn.transform(new Vector3f(0, 1, 0));
+            float[] rows = CellOutline.of(EsShape.capsule((float) r, 2f), 0.5, 0, 0.5, turn, null);
+            assertNotNull(rows);
+            double a = r / Math.cos(lean), b = r;
+            double ellipse = Math.PI * (3 * (a + b) - Math.sqrt((3 * a + b) * (a + 3 * b)));
+            double onFloor = 0;
+            for (double[] row : rows(rows)) {
+                if (Math.abs(row[1]) < 1e-6 && Math.abs(row[4]) < 1e-6) {
+                    onFloor += Math.sqrt(sq(row[3] - row[0]) + sq(row[5] - row[2]));
+                    for (int end = 0; end < 2; end++) {
+                        double d = capsuleDistance(row[end * 3], 0, row[end * 3 + 2], 0.5, 0, 0.5, up, 2f, (float) r);
+                        // rows along one line on a side are one, within a ten-thousandth of it
+                        assertEquals(0, d, 2e-4, "on its surface: " + str(row));
+                    }
+                }
+            }
+            assertEquals(ellipse, onFloor, 0.01 * ellipse, "leaning " + lean);
+        }
+    }
+
+    @Test
+    void aLogLyingOnASideIsCutThereAlongItsLength() {
+        double r = 0.3f;
+        for (double yaw : new double[] {1, 3, 30}) {
+            for (double sunk : new double[] {2e-6, 5e-5}) {
+                Quaternionf turn =
+                        new Quaternionf().rotateY((float) Math.toRadians(yaw)).rotateZ((float) (Math.PI / 2));
+                float[] rows = CellOutline.of(EsShape.capsule((float) r, 2f), 0.5, r - sunk, 0.5, turn, null);
+                assertNotNull(rows);
+                double onFloor = 0;
+                for (double[] row : rows(rows)) {
+                    // the cell's own edges through the part sunk are drawn too, and are not the cut
+                    if (Math.abs(row[1]) < 1e-6 && Math.abs(row[4]) < 1e-6 && !onTwoSides(row)) {
+                        onFloor += Math.sqrt(sq(row[3] - row[0]) + sq(row[5] - row[2]));
+                    }
+                }
+                // both sides of the thin strip it is sunk by, across the cell; not its own line between them
+                assertEquals(2 / Math.cos(Math.toRadians(yaw)), onFloor, 0.01, "yaw " + yaw + ", sunk " + sunk);
+            }
+        }
+    }
+
+    @Test
+    void aCapsuleOfNegativeHalfHeightIsItsSize() {
+        Quaternionf turn = new Quaternionf().rotateXYZ(0.4f, 0.2f, 0.9f);
+        float[] negative = CellOutline.of(EsShape.capsule(0.3f, -0.4f), 0.5, 0.3, 0.5, turn, null);
+        float[] positive = CellOutline.of(EsShape.capsule(0.3f, 0.4f), 0.5, 0.3, 0.5, turn, null);
+        assertNotNull(negative);
+        assertNotNull(positive);
+        assertSameLines(rows(positive), rows(negative), "as long as the physics makes it");
+    }
+
     // ---- what the rows must be ----
 
     private static void assertCellEdges(float[] rows) {
@@ -677,6 +877,11 @@ class CellOutlineTest {
         return new Quaternionf()
                 .rotateXYZ(random.nextFloat() * 7f, random.nextFloat() * 7f, random.nextFloat() * 7f)
                 .normalize();
+    }
+
+    /** A whole number of quarters, from {@code from} quarters to {@code to}. */
+    private static float quarters(Random random, int from, int to) {
+        return (from + random.nextInt(to - from + 1)) / 4f;
     }
 
     private static QuickHull.Hull randomHull(Random random, float size) {

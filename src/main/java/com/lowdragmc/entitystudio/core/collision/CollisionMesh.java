@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.gen.QuickHull;
 import java.util.Arrays;
+import java.util.concurrent.CompletableFuture;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -149,6 +150,10 @@ public final class CollisionMesh {
 
     @Nullable
     private volatile Object hull;
+
+    /** {@link TriangleTree#ready}'s, here so it goes with the mesh. */
+    @Nullable
+    volatile CompletableFuture<TriangleTree> tree;
 
     /** x, y, z per vertex. Not to be written. */
     public float[] positions() {

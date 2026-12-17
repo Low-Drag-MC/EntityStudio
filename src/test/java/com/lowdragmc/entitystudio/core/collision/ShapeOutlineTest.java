@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.collision;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -188,6 +189,47 @@ class ShapeOutlineTest {
                 assertTrue(line[end * 3] == 0f || line[end * 3] == 2f, "x stretched by two");
                 assertTrue(line[end * 3 + 2] == 0f || line[end * 3 + 2] == 3f, "z stretched by three");
             }
+        }
+    }
+
+    /** However its faces are wound, twice over, or with a face of no area along the diagonal, a quad is its square. */
+    @Test
+    void aMeshQuadWoundEitherWayIsFourEdges() {
+        float[] corners = {0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1, 0.5f, 0, 0.5f};
+        int[][] windings = {{0, 1, 2, 0, 3, 2}, {0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2}, {0, 1, 2, 0, 2, 3, 0, 4, 2}};
+        for (int[] winding : windings) {
+            EsShape mesh = EsShape.mesh(AssetRef.EMPTY);
+            mesh.collisionMesh = CollisionMesh.of(corners, winding);
+            List<float[]> lines = ShapeOutline.edges(mesh);
+            assertEquals(4, lines.size(), winding.length / 3 + " faces");
+            for (float[] line : lines) {
+                assertEquals(
+                        1f, Math.abs(line[3] - line[0]) + Math.abs(line[5] - line[2]), EPS, "a side, not the diagonal");
+            }
+        }
+    }
+
+    /** Two faces folded nearly onto each other — a blade — meet at an edge as sharp as any. */
+    @Test
+    void aBladesEdgeIsDrawn() {
+        double fold = Math.toRadians(0.5);
+        float[] corners = {0, 0, 0, 1, 0, 0, 0.5f, 0, 1, 0.5f, (float) Math.sin(fold), (float) Math.cos(fold)};
+        EsShape mesh = EsShape.mesh(AssetRef.EMPTY);
+        mesh.collisionMesh = CollisionMesh.of(corners, new int[] {0, 1, 2, 1, 0, 3});
+        List<float[]> lines = ShapeOutline.edges(mesh);
+        assertEquals(5, lines.size(), "both rims and the fold");
+        assertTrue(
+                lines.stream().anyMatch(line -> line[1] == 0 && line[4] == 0 && line[2] == 0 && line[5] == 0),
+                "the fold, along x");
+    }
+
+    @Test
+    void aCapsuleOfNegativeHalfHeightIsDrawnAtItsSize() {
+        List<float[]> negative = ShapeOutline.edges(EsShape.capsule(0.5f, -2f));
+        List<float[]> positive = ShapeOutline.edges(EsShape.capsule(0.5f, 2f));
+        assertEquals(positive.size(), negative.size());
+        for (int i = 0; i < positive.size(); i++) {
+            assertArrayEquals(positive.get(i), negative.get(i), EPS);
         }
     }
 

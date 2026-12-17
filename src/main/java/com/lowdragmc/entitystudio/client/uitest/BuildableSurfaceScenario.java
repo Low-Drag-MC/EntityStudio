@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.BuildableSurfaceOutline;
+import com.lowdragmc.entitystudio.core.collision.CellOutline;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
@@ -21,6 +22,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -66,7 +68,9 @@ import org.joml.Vector3f;
  *   <li>the slab taken away, both torches drop within the grace and the stone stays;
  *   <li>a slab that is not buildable in its place is met as an entity, as before, and the use key puts nothing there;
  *   <li>the outline is the piece of the collider in the cell: the whole cell on the slab, which fills it; a tuft's own
- *       box, in its own cell; a turned crate's piece, on or in the crate.
+ *       box, in its own cell; a turned crate's piece, on or in the crate; a leaning board's, on it, in two cells;
+ *   <li>a ledge's top a hair over a grid line is drawn on the cell's side, its front off any line where it is;
+ *   <li>on a stone, the outline is vanilla's.
  * </ul>
  *
  * Creative, for the reach: vanilla's entity reach in survival is three blocks, short of the plain slab's top.
@@ -89,26 +93,64 @@ public class BuildableSurfaceScenario implements UIScenario {
     private static final String SITE = "es.buildable_surface.site";
 
     private static final String BOARD = "es.buildable_surface.board";
+    private static final String LEDGE = "es.buildable_surface.ledge";
+    private static final String BOARD_SEEN = "es.buildable_surface.board_seen";
 
-    /** The turned crate's half size. */
     private static final float CRATE_HALF = 0.4f;
 
     /** An open sheet two blocks square in its own XY plane: a mesh collider, as a model's is. */
     private static final String SHEET_MESH = "estest:buildable_surface_sheet";
 
-    private static boolean sheetRegistered;
+    /**
+     * A ledge: a flat top six tenths square at its origin, a front hanging half a block from its south edge; and, four
+     * blocks under it out of the way, a sheet of 2048 triangles, so the mesh is looked through with a tree.
+     */
+    private static final String LEDGE_MESH = "estest:buildable_surface_ledge";
 
-    private static synchronized void registerSheet() {
-        if (sheetRegistered) {
+    /** How far over a grid line the ledge's top stands: less than a surface on a line is taken to be off it. */
+    private static final float HAIR = 4.0e-4f;
+
+    private static boolean meshesRegistered;
+
+    private static synchronized void registerMeshes() {
+        if (meshesRegistered) {
             return;
         }
-        sheetRegistered = true;
-        ESAssets.registerSource(AssetSource.of(
-                ESAssetKinds.COLLISION_MESH,
-                ref -> ref.equals(SHEET_MESH)
-                        ? CollisionMesh.of(
-                                new float[] {-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0}, new int[] {0, 1, 2, 0, 2, 3})
-                        : null));
+        meshesRegistered = true;
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.COLLISION_MESH, ref -> {
+            if (ref.equals(SHEET_MESH)) {
+                return CollisionMesh.of(
+                        new float[] {-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0}, new int[] {0, 1, 2, 0, 2, 3});
+            }
+            return ref.equals(LEDGE_MESH) ? ledgeMesh() : null;
+        }));
+    }
+
+    private static CollisionMesh ledgeMesh() {
+        int n = 32;
+        float[] p = new float[(6 + (n + 1) * (n + 1)) * 3];
+        int[] t = new int[(4 + n * n * 2) * 3];
+        float[] ledge = {
+            -0.3f, 0, -0.3f, 0.3f, 0, -0.3f, 0.3f, 0, 0.3f, -0.3f, 0, 0.3f, 0.3f, -0.5f, 0.3f, -0.3f, -0.5f, 0.3f
+        };
+        System.arraycopy(ledge, 0, p, 0, ledge.length);
+        System.arraycopy(new int[] {0, 1, 2, 0, 2, 3, 3, 2, 4, 3, 4, 5}, 0, t, 0, 12);
+        int at = 12;
+        for (int i = 0; i <= n; i++) {
+            for (int j = 0; j <= n; j++) {
+                int v = 6 + i * (n + 1) + j;
+                p[v * 3] = -2 + i * 4f / n;
+                p[v * 3 + 1] = -4;
+                p[v * 3 + 2] = -2 + j * 4f / n;
+                if (i < n && j < n) {
+                    int w = v + n + 1;
+                    for (int corner : new int[] {v, v + 1, w + 1, v, w + 1, w}) {
+                        t[at++] = corner;
+                    }
+                }
+            }
+        }
+        return CollisionMesh.of(p, t);
     }
 
     /** The last block outline the game drew: whether something took it over, and for what. */
@@ -157,6 +199,7 @@ public class BuildableSurfaceScenario implements UIScenario {
             EsFixtures.deletePrefab(ctx, ctx.get(CRATE));
             EsFixtures.deletePrefab(ctx, ctx.get(TUFT));
             EsFixtures.deletePrefab(ctx, ctx.get(BOARD));
+            EsFixtures.deletePrefab(ctx, ctx.get(LEDGE));
         });
 
         // the harness hides the GUI, and vanilla does not draw a block's outline then: shown for the outlines this is
@@ -164,13 +207,14 @@ public class BuildableSurfaceScenario implements UIScenario {
         s.teardown("hide the GUI again", ctx -> ctx.mc().options.hideGui = true);
         s.teardown("and stop watching the outlines", ctx -> NeoForge.EVENT_BUS.unregister(HIGHLIGHTS));
 
-        s.step("write a buildable slab and a plain one, a turned crate, a tuft and a leaning board", ctx -> {
-            registerSheet();
+        s.step("write a buildable slab and a plain one, a turned crate, a tuft, a leaning board and a ledge", ctx -> {
+            registerMeshes();
             ctx.put(BUILDABLE, EsFixtures.writePrefab("BuildableSlab", slab(true)));
             ctx.put(PLAIN, EsFixtures.writePrefab("PlainSlab", slab(false)));
             ctx.put(CRATE, EsFixtures.writePrefab("TurnedCrate", crate()));
             ctx.put(TUFT, EsFixtures.writePrefab("Tuft", tuft()));
             ctx.put(BOARD, EsFixtures.writePrefab("LeaningBoard", board()));
+            ctx.put(LEDGE, EsFixtures.writePrefab("Ledge", ledge()));
         });
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
@@ -199,12 +243,14 @@ public class BuildableSurfaceScenario implements UIScenario {
                 return aimedAt(ctx, site.offset(0, 0, -4), Direction.UP);
             });
             g.check("outlined is that cell, whole, as the slab fills it", ctx -> {
-                float[] rows = outline(ctx);
-                return rows != null
-                        && isTheCell(rows)
-                        && ((BuildableSurfaces.Aimed) ctx.mc().hitResult)
-                                .cellMet()
-                                .equals(ctx.<BlockPos>get(SITE).offset(0, 0, -4));
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                if (outline == null
+                        || !outline.at().equals(ctx.<BlockPos>get(SITE).offset(0, 0, -4))) {
+                    return false;
+                }
+                // the slab's own piece, not the whole cell drawn for want of one
+                float[] piece = BuildableSurfaceOutline.piece((BuildableSurfaces.Aimed) ctx.mc().hitResult);
+                return isTheCell(outline.rows()) && piece != null && isTheCell(piece);
             });
             drawnByUs(g);
             g.screenshot("10_aimed_at_the_top");
@@ -229,6 +275,13 @@ public class BuildableSurfaceScenario implements UIScenario {
                 BlockPos lever = ctx.<BlockPos>get(SITE).offset(-1, 0, -4);
                 return ctx.mc().level.getBlockState(lever).is(Blocks.LEVER) && aimedAt(ctx, lever, Direction.UP);
             });
+            g.check("outlined is the top's cell, the slab's, not the lever", ctx -> {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                return outline != null
+                        && outline.at().equals(ctx.<BlockPos>get(SITE).offset(-1, 0, -4))
+                        && isTheCell(outline.rows());
+            });
+            drawnByUs(g);
             hold(g, ItemStack.EMPTY);
             press(g, "attack", ctx -> ctx.mc().options.keyAttack);
             g.check("the attack key was read: the hand swings, as at air", ctx -> ctx.mc().player.swinging);
@@ -260,6 +313,16 @@ public class BuildableSurfaceScenario implements UIScenario {
             g.timeoutMs(10_000).waitUntil("the crosshair is the stone", ctx -> {
                 BlockPos stone = ctx.<BlockPos>get(SITE).offset(1, 1, -1);
                 return ctx.mc().level.getBlockState(stone).is(Blocks.STONE) && aimedAt(ctx, stone, Direction.UP);
+            });
+            g.check(
+                    "its outline is vanilla's",
+                    ctx -> ctx.mc().hitResult instanceof BlockHitResult block
+                            && BuildableSurfaceOutline.outlineOf(ctx.mc().level, block) == null);
+            g.timeoutMs(5_000).waitUntil("and the game drew it so, not taken over", ctx -> {
+                BlockPos stone = ctx.<BlockPos>get(SITE).offset(1, 1, -1);
+                return !HIGHLIGHTS.taken
+                        && HIGHLIGHTS.target != null
+                        && HIGHLIGHTS.target.getBlockPos().equals(stone);
             });
             // the game reads a held attack key only with the mouse grabbed, which the harness never does
             g.step("grab the mouse, as in play, and hold the attack key", ctx -> {
@@ -354,19 +417,19 @@ public class BuildableSurfaceScenario implements UIScenario {
                 return aimedAt(ctx, site.offset(-1, 0, -2), Direction.UP);
             });
             g.check("outlined is the tuft, in its own cell, which a block put on it goes into", ctx -> {
-                float[] rows = outline(ctx);
-                if (rows == null
-                        || !((BuildableSurfaces.Aimed) ctx.mc().hitResult)
-                                .cellMet()
-                                .equals(ctx.<BlockPos>get(SITE).offset(-1, 1, -2))) {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                if (outline == null
+                        || !outline.at().equals(ctx.<BlockPos>get(SITE).offset(-1, 1, -2))) {
                     return false;
                 }
+                float[] rows = outline.rows();
                 double length = 0;
                 for (int i = 0; i < rows.length; i += 6) {
                     for (int end = 0; end < 2; end++) {
                         float x = rows[i + end * 3], y = rows[i + end * 3 + 1], z = rows[i + end * 3 + 2];
                         if (x < 0.35f - 1e-3f
                                 || x > 0.65f + 1e-3f
+                                || y < -1e-3f
                                 || y > 0.4f + 1e-3f
                                 || z < 0.35f - 1e-3f
                                 || z > 0.65f + 1e-3f) {
@@ -398,17 +461,15 @@ public class BuildableSurfaceScenario implements UIScenario {
                 return false;
             });
             g.check("outlined is the crate's piece of the cell: on or in the crate, cut by the cell", ctx -> {
-                float[] rows = outline(ctx);
-                if (rows == null || rows.length == 0 || isTheCell(rows)) {
-                    return false;
-                }
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
                 BuildableSurfaces.Aimed aimed = (BuildableSurfaces.Aimed) ctx.mc().hitResult;
                 BlockPos site = ctx.get(SITE);
                 if (!aPieceOfItsCell(
-                        ctx, rows, aimed, Vec3.atLowerCornerOf(site).add(1.5, 1.6, -2.5))) {
+                        ctx, outline, aimed, Vec3.atLowerCornerOf(site).add(1.5, 1.6, -2.5))) {
                     return false;
                 }
-                BlockPos in = aimed.cellMet();
+                float[] rows = outline.rows();
+                BlockPos in = outline.at();
                 Quaternionf back = new Quaternionf(aimed.turn()).conjugate();
                 for (int i = 0; i < rows.length; i += 3) {
                     Vector3f local = back.transform(new Vector3f(
@@ -442,34 +503,127 @@ public class BuildableSurfaceScenario implements UIScenario {
                 return false;
             });
             g.check("outlined is the board's piece of the cell: on the board, cut by the cell", ctx -> {
-                float[] rows = outline(ctx);
-                if (rows == null || rows.length == 0 || isTheCell(rows)) {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                if (!onTheBoard(ctx, outline)) {
                     return false;
                 }
-                BuildableSurfaces.Aimed aimed = (BuildableSurfaces.Aimed) ctx.mc().hitResult;
-                BlockPos site = ctx.get(SITE);
-                if (!aPieceOfItsCell(
-                        ctx, rows, aimed, Vec3.atLowerCornerOf(site).add(-1.5, 2.2, -3))) {
-                    return false;
-                }
-                BlockPos in = aimed.cellMet();
-                Quaternionf back = new Quaternionf(aimed.turn()).conjugate();
-                for (int i = 0; i < rows.length; i += 3) {
-                    Vector3f local = back.transform(new Vector3f(
-                            (float) (in.getX() + rows[i] - aimed.x()),
-                            (float) (in.getY() + rows[i + 1] - aimed.y()),
-                            (float) (in.getZ() + rows[i + 2] - aimed.z())));
-                    if (Math.abs(local.z) > 1e-3f || Math.abs(local.x) > 1 + 1e-3f || Math.abs(local.y) > 1 + 1e-3f) {
-                        ctx.log("a line's end off the board: " + local);
-                        return false;
-                    }
-                }
-                ctx.log("board outline: " + rows.length / 6 + " lines in " + in.toShortString());
+                ctx.put(BOARD_SEEN, outline);
                 return true;
             });
             drawnByUs(g);
             g.screenshot("14_the_board");
+            g.server("look at the board further to the west", sc -> {
+                BlockPos site = sc.get(SITE);
+                look(sc, new Vec3(site.getX() - 2.1, site.getY() + 2.2, site.getZ() - 3));
+            });
+            g.timeoutMs(10_000).waitUntil("the crosshair is on the board, in another cell", ctx -> {
+                BuildableSurfaceOutline.Outline seen = ctx.get(BOARD_SEEN);
+                if (ctx.mc().hitResult instanceof BuildableSurfaces.Aimed aimed
+                        && aimed.shape() instanceof EsShape shape
+                        && shape.kind == EsShape.Kind.MESH
+                        && !aimed.cellMet().equals(seen.at())) {
+                    return true;
+                }
+                ctx.log("aimed at " + described(ctx.mc().hitResult));
+                return false;
+            });
+            g.check("outlined is the board's piece of that cell, not the one before", ctx -> {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                BuildableSurfaceOutline.Outline seen = ctx.get(BOARD_SEEN);
+                return onTheBoard(ctx, outline) && !Arrays.equals(outline.rows(), seen.rows());
+            });
+            drawnByUs(g);
         });
+
+        s.group("a surface a hair over a grid line is drawn on it", g -> {
+            g.server("put a ledge, its top that hair over a line, and look at its front", sc -> {
+                EsUiTest.discardAllSubjects(sc);
+                BlockPos site = sc.get(SITE);
+                spawn(sc, LEDGE, new Vec3(site.getX() + 0.5, site.getY() + 1, site.getZ() - 2.5));
+                look(sc, new Vec3(site.getX() + 0.5, site.getY() + 1.75, site.getZ() - 2.2));
+            });
+            g.timeoutMs(10_000).waitUntil("the crosshair is on its front", ctx -> onTheLedge(ctx, Direction.SOUTH));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "its tree is built: the piece can be worked out",
+                            ctx -> BuildableSurfaceOutline.piece((BuildableSurfaces.Aimed) ctx.mc().hitResult) != null);
+            g.check("its front is off any line: the cell it is in, moved nowhere, the top a hair out of it", ctx -> {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                BuildableSurfaces.Aimed aimed = (BuildableSurfaces.Aimed) ctx.mc().hitResult;
+                double onTop = outline == null ? -1 : lengthOnSide(outline.rows(), 1, 1);
+                ctx.log("front: moved " + aimed.toLine() + ", " + onTop + " on the cell's top");
+                return outline != null
+                        && outline.at().equals(ctx.<BlockPos>get(SITE).offset(0, 1, -3))
+                        && aimed.toLine() == 0
+                        && Math.abs(onTop - 0.6) < 1e-3;
+            });
+            drawnByUs(g);
+            g.server("look at its top", sc -> {
+                BlockPos site = sc.get(SITE);
+                look(sc, new Vec3(site.getX() + 0.5, site.getY() + 2 + HAIR, site.getZ() - 2.5));
+            });
+            g.timeoutMs(10_000).waitUntil("the crosshair is on its top", ctx -> onTheLedge(ctx, Direction.UP));
+            g.check("its top is taken to be on the line: the same cell, the top moved onto its side", ctx -> {
+                BuildableSurfaceOutline.Outline outline = outline(ctx);
+                BuildableSurfaces.Aimed aimed = (BuildableSurfaces.Aimed) ctx.mc().hitResult;
+                double onTop = outline == null ? -1 : lengthOnSide(outline.rows(), 1, 1);
+                ctx.log("top: moved " + aimed.toLine() + ", " + onTop + " on the cell's top");
+                return outline != null
+                        && outline.at().equals(ctx.<BlockPos>get(SITE).offset(0, 1, -3))
+                        && Math.abs(aimed.toLine() + HAIR) < 1e-4
+                        && Math.abs(onTop - 2.4) < 1e-3;
+            });
+            drawnByUs(g);
+            g.screenshot("15_the_ledge");
+        });
+    }
+
+    private static boolean onTheLedge(TestContext ctx, Direction face) {
+        if (ctx.mc().hitResult instanceof BuildableSurfaces.Aimed aimed
+                && aimed.getDirection() == face
+                && aimed.shape() instanceof EsShape shape
+                && shape.collisionMesh != null
+                && shape.collisionMesh.triangleCount() > CellOutline.MESH_SCAN) {
+            return true;
+        }
+        ctx.log("aimed at " + described(ctx.mc().hitResult));
+        return false;
+    }
+
+    /** The board's piece where the crosshair met it: of its cell, and every end on the board. */
+    private static boolean onTheBoard(TestContext ctx, @Nullable BuildableSurfaceOutline.Outline outline) {
+        BuildableSurfaces.Aimed aimed = (BuildableSurfaces.Aimed) ctx.mc().hitResult;
+        BlockPos site = ctx.get(SITE);
+        if (!aPieceOfItsCell(ctx, outline, aimed, Vec3.atLowerCornerOf(site).add(-1.5, 2.2, -3))) {
+            return false;
+        }
+        float[] rows = outline.rows();
+        BlockPos in = outline.at();
+        Quaternionf back = new Quaternionf(aimed.turn()).conjugate();
+        for (int i = 0; i < rows.length; i += 3) {
+            Vector3f local = back.transform(new Vector3f(
+                    (float) (in.getX() + rows[i] - aimed.x()), (float) (in.getY() + rows[i + 1] - aimed.y()), (float)
+                            (in.getZ() + rows[i + 2] - aimed.z())));
+            if (Math.abs(local.z) > 1e-3f || Math.abs(local.x) > 1 + 1e-3f || Math.abs(local.y) > 1 + 1e-3f) {
+                ctx.log("a line's end off the board: " + local);
+                return false;
+            }
+        }
+        ctx.log("board outline: " + rows.length / 6 + " lines in " + in.toShortString());
+        return true;
+    }
+
+    /** How long the rows lying in one side of the cell are, all told. */
+    private static double lengthOnSide(float[] rows, int axis, int bound) {
+        double length = 0;
+        for (int i = 0; i < rows.length; i += 6) {
+            if (Math.abs(rows[i + axis] - bound) < 1e-4f && Math.abs(rows[i + 3 + axis] - bound) < 1e-4f) {
+                length += Math.sqrt(Mth.square(rows[i + 3] - rows[i])
+                        + Mth.square(rows[i + 4] - rows[i + 1])
+                        + Mth.square(rows[i + 5] - rows[i + 2]));
+            }
+        }
+        return length;
     }
 
     /** The game drew the outline where the crosshair is, and it was ours: the highlight taken over, for the surface. */
@@ -478,6 +632,7 @@ public class BuildableSurfaceScenario implements UIScenario {
             if (HIGHLIGHTS.taken
                     && HIGHLIGHTS.target instanceof BuildableSurfaces.Aimed drawn
                     && ctx.mc().hitResult instanceof BuildableSurfaces.Aimed aimed
+                    && aimed.shape() != null
                     && drawn.shape() == aimed.shape()
                     && drawn.cellMet().equals(aimed.cellMet())) {
                 return true;
@@ -489,10 +644,23 @@ public class BuildableSurfaceScenario implements UIScenario {
     }
 
     /**
-     * What a piece cut out of a cell is: the collider where it was put, the cell the one the crosshair met it in, every
-     * line in that cell and one at least on a side of it — cut by it, not the whole collider.
+     * What a piece cut out of a cell is: the collider where it was put, drawn in the cell the crosshair met it in, every
+     * line in that cell and one at least on a side of it — cut by it, not the whole collider nor the whole cell.
      */
-    private static boolean aPieceOfItsCell(TestContext ctx, float[] rows, BuildableSurfaces.Aimed aimed, Vec3 put) {
+    private static boolean aPieceOfItsCell(
+            TestContext ctx,
+            @Nullable BuildableSurfaceOutline.Outline outline,
+            BuildableSurfaces.Aimed aimed,
+            Vec3 put) {
+        if (outline == null || outline.rows().length == 0 || isTheCell(outline.rows())) {
+            return false;
+        }
+        if (!outline.at().equals(aimed.cellMet())) {
+            ctx.log("drawn in " + outline.at().toShortString() + ", met in "
+                    + aimed.cellMet().toShortString());
+            return false;
+        }
+        float[] rows = outline.rows();
         if (Math.abs(aimed.x() - put.x) > 1e-3
                 || Math.abs(aimed.y() - put.y) > 1e-3
                 || Math.abs(aimed.z() - put.z) > 1e-3) {
@@ -528,14 +696,16 @@ public class BuildableSurfaceScenario implements UIScenario {
         return cut;
     }
 
-    /** The outline drawn where the crosshair is: the piece of the surface met, as rows from its cell's corner. */
+    /** The outline the game draws where the crosshair is, if a surface's. */
     @Nullable
-    private static float[] outline(TestContext ctx) {
-        if (!(ctx.mc().hitResult instanceof BuildableSurfaces.Aimed aimed)) {
-            ctx.log("the crosshair is not on a surface: " + ctx.mc().hitResult);
-            return null;
+    private static BuildableSurfaceOutline.Outline outline(TestContext ctx) {
+        BuildableSurfaceOutline.Outline outline = ctx.mc().hitResult instanceof BlockHitResult block
+                ? BuildableSurfaceOutline.outlineOf(ctx.mc().level, block)
+                : null;
+        if (outline == null) {
+            ctx.log("no surface's outline where the crosshair is: " + described(ctx.mc().hitResult));
         }
-        return BuildableSurfaceOutline.piece(aimed);
+        return outline;
     }
 
     private static String described(@Nullable HitResult hit) {
@@ -601,6 +771,20 @@ public class BuildableSurfaceScenario implements UIScenario {
         collider.shape().meshTwoSided = true;
         collider.offset().set(0f, 1.2f, 0f);
         collider.rotationDegrees().set(-35f, 25f, 0f);
+        collider.setProfile(CollisionProfiles.BLOCK_ALL);
+        collider.setBuildable(true);
+        root.addComponent(collider);
+        return root;
+    }
+
+    /** The ledge mesh, both sides met, its top {@link #HAIR} over a block above where it stands. */
+    private static ESObject ledge() {
+        ESObject root = new ESObject("Ledge");
+        ColliderComponent collider = new ColliderComponent();
+        collider.shape().kind = EsShape.Kind.MESH;
+        collider.shape().mesh = AssetRef.of(LEDGE_MESH);
+        collider.shape().meshTwoSided = true;
+        collider.offset().set(0f, 1 + HAIR, 0f);
         collider.setProfile(CollisionProfiles.BLOCK_ALL);
         collider.setBuildable(true);
         root.addComponent(collider);
