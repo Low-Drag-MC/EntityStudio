@@ -54,6 +54,26 @@ class WorldBarsTest {
     }
 
     @Test
+    void fullSizeUpCloseSmallerFurtherDownToHalf() {
+        assertEquals(1f, WorldBars.scale(0.0));
+        assertEquals(1f, WorldBars.scale(8.0));
+        assertEquals(0.5f, WorldBars.scale(16.0), 1e-6f);
+        assertEquals(0.5f, WorldBars.scale(64.0), "never smaller than half");
+    }
+
+    /** The wider of the old fixed width, shrinking with the distance, and the body's own with a margin. */
+    @Test
+    void aBarIsNeverNarrowerThanItsBody() {
+        assertEquals(40f, WorldBars.width(1f, 0.3f, 20f), 1e-4f, "a chicken far enough off: the fixed width");
+        assertEquals(20f, WorldBars.width(0.5f, 0.3f, 10f), 1e-4f, "and smaller further off");
+        assertEquals(75f, WorldBars.width(1f, 0.6f, 100f), 1e-4f, "a zombie up close: its 0.6 counted as 0.75");
+        assertEquals(100f, WorldBars.width(1f, 4f, 20f), 1e-4f, "a large body: 4 blocks and a quarter more");
+        assertEquals(120f, WorldBars.width(1f, 4f, 200f), 1e-4f, "never wider than 120");
+        assertEquals(40f, WorldBars.width(1f, 1f, Float.NaN), 1e-4f, "a broken projection is the fixed width");
+        assertEquals(40f, WorldBars.width(1f, 1f, Float.POSITIVE_INFINITY), 1e-4f, "and so is an endless one");
+    }
+
+    @Test
     void aPointBehindTheCameraIsNotOnTheScreen() {
         Matrix4f view = new Matrix4f();
         Matrix4f projection = new Matrix4f().perspective((float) Math.toRadians(70), 2f, 0.05f, 100f);

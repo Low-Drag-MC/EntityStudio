@@ -6,16 +6,16 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * The body's own bars on the screen of whoever looks through it — health, stamina, mana, poise — drawn in one of the
- * looks {@link BarStyles} names. Found as a {@link HUDComponent} is: on the camera entity, whichever of its mounts
- * carries it. A bar the body does not have is left out: no stamina bar without stamina.
+ * The body's own bars on the screen of whoever looks through it, row by row ({@link HUDBarRow}): each its value, place
+ * and look. Found as a {@link HUDComponent} is: on the camera entity, whichever of its mounts carries it. A row whose
+ * value the body does not have is left out and takes no room: no stamina bar without stamina. A row of a value that
+ * stands for a vanilla bar ({@link StatBar#replaces}) hides that bar while the body has the value.
  *
  * <p>Drawn by the client ({@code client/bars/HUDBars}); nothing in it is synced or runs on a server.
  */
@@ -23,52 +23,43 @@ public class HUDBarsComponent extends ESComponent {
 
     public static final String TYPE = "hud_bars";
 
-    @Persisted
-    private String style = BarStyles.CLASSIC;
-
-    @Configurable(name = "es.hud_bars.bars", tips = "es.hud_bars.bars.tips")
-    @ConfigList(configuratorMethod = "barRow", addDefaultMethod = "firstBar")
-    private List<String> bars = StatBars.standard();
-
-    @Configurable(name = "es.hud_bars.numbers", tips = "es.hud_bars.numbers.tips")
-    private boolean numbers = true;
+    @Configurable(name = "es.hud_bars.rows", tips = "es.hud_bars.rows.tips")
+    @ConfigList(configuratorMethod = "row", addDefaultMethod = "newRow")
+    private List<HUDBarRow> rows = BarPresets.hudRows(BarPresets.COLUMNS);
 
     @Configurable(name = "es.hud.hidden_layers", tips = "es.hud_bars.hidden_layers.tips")
     @ConfigList(configuratorMethod = "guiLayerRow", addDefaultMethod = "firstHiddenLayer")
-    private List<String> hiddenGuiLayers = new ArrayList<>(List.of(HUDComponent.firstHiddenLayer()));
+    private List<String> hiddenGuiLayers = new ArrayList<>();
 
     @Override
     public String type() {
         return TYPE;
     }
 
-    public String style() {
-        return style;
+    /** The rows, in order: in each place the first is the nearest the hotbar or the crosshair. */
+    public List<HUDBarRow> rows() {
+        return rows;
     }
 
-    public void setStyle(String style) {
-        this.style = style == null || style.isEmpty() ? BarStyles.CLASSIC : style;
+    public void setRows(List<HUDBarRow> rows) {
+        this.rows = rows == null ? new ArrayList<>() : new ArrayList<>(rows);
     }
 
-    /** The kinds of bar to show, in order, by {@link StatBar#id}. */
-    public List<String> bars() {
-        return bars;
+    /** Replaces the rows with a preset's ({@link BarPresets}). */
+    public void usePreset(String preset) {
+        rows = BarPresets.hudRows(preset);
     }
 
-    public void setBars(List<String> bars) {
-        this.bars = bars == null ? new ArrayList<>() : new ArrayList<>(bars);
+    /** The preset the rows are, or {@link BarPresets#CUSTOM}. */
+    public String preset() {
+        String preset = BarPresets.hudPresetOf(rows);
+        return preset != null ? preset : BarPresets.CUSTOM;
     }
 
-    /** Whether looks that can write the values do. */
-    public boolean numbers() {
-        return numbers;
-    }
-
-    public void setNumbers(boolean numbers) {
-        this.numbers = numbers;
-    }
-
-    /** The GUI layers not drawn while these bars are on the screen, by id — vanilla's hearts unless told otherwise. */
+    /**
+     * More GUI layers not drawn while these bars are on the screen, by id — on top of the vanilla bars the rows stand
+     * for, which are hidden on their own.
+     */
     public List<String> hiddenGuiLayers() {
         return hiddenGuiLayers;
     }
@@ -79,17 +70,17 @@ public class HUDBarsComponent extends ESComponent {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        father.addConfigurator(BarPickers.style(
-                "es.bars.style", "es.hud_bars.style.tips", BarStyles.Kind.HUD, this::style, this::setStyle));
+        father.addConfigurator(
+                BarPickers.preset("es.hud_bars.preset.tips", BarPresets.hud(), this::preset, this::usePreset));
         super.buildConfigurator(father);
     }
 
-    private Configurator barRow(Supplier<String> getter, Consumer<String> setter) {
-        return BarPickers.bar(getter, setter);
+    private Configurator row(Supplier<HUDBarRow> getter, Consumer<HUDBarRow> setter) {
+        return HUDBarRow.configurator(getter);
     }
 
-    private String firstBar() {
-        return StatBars.HEALTH.id();
+    private HUDBarRow newRow() {
+        return HUDBarRow.of(StatBars.HEALTH.id(), HUDPlace.LEFT, BarLooks.BAR);
     }
 
     private Configurator guiLayerRow(Supplier<String> getter, Consumer<String> setter) {

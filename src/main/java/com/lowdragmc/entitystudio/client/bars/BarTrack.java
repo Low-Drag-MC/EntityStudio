@@ -23,6 +23,7 @@ public final class BarTrack {
     private float max;
     private float shown;
     private float trail;
+    private float extra;
     private double holdUntil;
     private double lastTime;
 
@@ -34,8 +35,17 @@ public final class BarTrack {
         return bar;
     }
 
-    /** @param now seconds, on any clock that only goes forward */
     public void update(float value, float max, double now) {
+        update(value, max, 0f, now);
+    }
+
+    /**
+     * @param extra what is on top of the value ({@link com.lowdragmc.entitystudio.runtime.combat.StatBar.Reader}),
+     *              shown as it is
+     * @param now   seconds, on any clock that only goes forward
+     */
+    public void update(float value, float max, float extra, double now) {
+        this.extra = Float.isFinite(extra) ? Math.max(0f, extra) : 0f;
         value = Float.isFinite(value) ? value : 0f;
         max = Float.isFinite(max) && max > 0f ? max : 0f;
         if (!started) {
@@ -84,6 +94,11 @@ public final class BarTrack {
     /** Where the trail ends, {@code 0..1}: at {@link #fill} when there is none. */
     public float trail() {
         return ratio(trail);
+    }
+
+    /** How much of the bar the extra covers, {@code 0..1}. */
+    public float extra() {
+        return ratio(extra);
     }
 
     public boolean full() {

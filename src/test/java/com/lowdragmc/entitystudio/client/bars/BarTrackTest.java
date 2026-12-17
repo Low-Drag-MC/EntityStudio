@@ -94,6 +94,19 @@ class BarTrackTest {
     }
 
     @Test
+    void theExtraIsShownAsItIsAndNeverPastTheBar() {
+        BarTrack track = track();
+        track.update(10f, 20f, 5f, 0.0);
+        assertEquals(0.25f, track.extra(), 1e-6f);
+        track.update(10f, 20f, 50f, FRAME);
+        assertEquals(1f, track.extra(), 1e-6f, "more than the ceiling is the whole bar");
+        track.update(10f, 20f, Float.NaN, FRAME * 2);
+        assertEquals(0f, track.extra(), "a broken one is none");
+        track.update(10f, 20f, FRAME * 3);
+        assertEquals(0f, track.extra(), "a bar with no extra has none");
+    }
+
+    @Test
     void aBrokenValueOrCeilingDrawsEmpty() {
         BarTrack track = track();
         track.update(Float.NaN, 0f, 0.0);

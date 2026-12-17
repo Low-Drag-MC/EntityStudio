@@ -125,8 +125,8 @@ public final class ESClientConfig {
                         "off, only a body whose prefab has a World Bars component does.")
                 .define("worldBarsOnEveryBody", false);
         WORLD_BARS_STYLE = builder.comment(
-                        "The look of the bars over a body without a World Bars component: es:plain or",
-                        "es:segmented, or one another mod adds.")
+                        "The preset of the bars over a body without a World Bars component: es:plain,",
+                        "es:segmented, es:hearts, es:line, es:posture, es:number, or one another mod adds.")
                 .define("worldBarsStyle", "es:plain");
         WORLD_BARS_DISTANCE = builder.comment("How far away, in blocks, a body's bars still show.")
                 .defineInRange("worldBarsDistance", 32, 4, 128);

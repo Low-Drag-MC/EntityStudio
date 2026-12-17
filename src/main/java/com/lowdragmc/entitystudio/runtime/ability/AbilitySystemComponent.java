@@ -118,6 +118,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodConstants;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -7427,6 +7429,9 @@ public class AbilitySystemComponent extends ESComponent
             attributeBridgeInstalled = VanillaAttributeBridge.install(this);
         } else if (isAuthority() && hostEntity() instanceof LivingEntity living) {
             VanillaAttributeBridge.reconcileVitals(this, living);
+            if (living instanceof Player player) {
+                VanillaAttributeBridge.reconcileHunger(this, player);
+            }
             VanillaAttributeBridge.reconcileTotals(this, living);
             VanillaAttributeBridge.reconcileJump(this, living);
             // what takes the resistance to 1 follows another mod's modifiers; and off on a body that died holding it
@@ -7949,7 +7954,30 @@ public class AbilitySystemComponent extends ESComponent
         if (AttributeSets.MAX_HEALTH.equals(attributeId)) {
             // the ceiling's new base is the body's at once, rather than at this body's next tick
             reconcileVitalsNow();
+        } else if ((AttributeSets.FOOD.equals(attributeId) || AttributeSets.SATURATION.equals(attributeId))
+                && isAuthority()
+                && hostEntity() instanceof Player player) {
+            writeHunger(player, attributeId);
         }
+    }
+
+    /**
+     * A write of {@code es:food} or {@code es:saturation} made the player's own at once, as bounded by its ceilings and
+     * Minecraft's 20. The food level is whole: it takes the whole points of ours, which keeps its fraction — half a
+     * point taken each second is a point every two, not none. Saturation follows a lower food level down.
+     */
+    private void writeHunger(Player player, String attributeId) {
+        FoodData food = player.getFoodData();
+        if (AttributeSets.FOOD.equals(attributeId)) {
+            int level = Math.min(FoodConstants.MAX_FOOD, (int) Math.floor(attributes.base(AttributeSets.FOOD)));
+            food.setFoodLevel(level);
+            if (food.getSaturationLevel() > level) {
+                food.setSaturation(level);
+            }
+        } else {
+            food.setSaturation(Math.max(0f, Math.min(attributes.base(AttributeSets.SATURATION), food.getFoodLevel())));
+        }
+        VanillaAttributeBridge.reconcileHunger(this, player);
     }
 
     /**

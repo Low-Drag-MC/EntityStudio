@@ -5,23 +5,29 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.BarPresets;
 import com.lowdragmc.entitystudio.runtime.combat.StatBar;
 import com.lowdragmc.entitystudio.runtime.combat.StatBars;
+import com.lowdragmc.entitystudio.runtime.combat.WorldBarRow;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -48,11 +54,12 @@ import org.joml.Vector4f;
 /**
  * Bars over bodies' heads (doc 87 §14), drawn on the screen rather than in the world: each body's anchor is projected
  * with the matrices the level was drawn with, then the bars are painted in a GUI layer at a size that shrinks with the
- * distance. No target per body and nothing a shader pack draws over; like a name tag, they show through walls.
+ * distance — but never narrower than the body itself. No target per body and nothing a shader pack draws over; like a
+ * name tag, they show through walls.
  *
  * <p>Who shows them is this player's choice ({@link ESClientConfig#worldBars}): a body whose prefab has a
- * {@link WorldBarsComponent} — in its look, unless it says it has none — and, with every body switched on, any other
- * living one in the config's look.
+ * {@link WorldBarsComponent} — in its rows, unless it says it has none — and, with every body switched on, any other
+ * living one in the config's preset.
  */
 @OnlyIn(Dist.CLIENT)
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
@@ -70,7 +77,14 @@ public final class WorldBars {
 
     static final float MIN_SCALE = 0.5f;
 
-    private static final List<String> STANDARD = List.copyOf(StatBars.standard());
+    /** GUI pixels wide at full size: the narrowest a bar is, however small its body. */
+    static final float BASE_WIDTH = 40f;
+    /** How much wider than its body a bar is, and the narrowest body counted, in blocks. */
+    static final float BODY_MARGIN = 1.25f;
+
+    static final float MIN_BODY_WIDTH = 0.75f;
+    /** GUI pixels: the widest a bar is, however large its body or near. */
+    static final float MAX_WIDTH = 120f;
 
     /** Identity keys: an entity's state while it is near, pruned every tick ({@link #onClientTick}). */
     private static final Map<Entity, Seen> SEEN = new HashMap<>();
@@ -78,9 +92,16 @@ public final class WorldBars {
     private static final List<Drawn> DRAWN = new ArrayList<>();
     private static final Comparator<Drawn> FAR_TO_NEAR =
             Comparator.comparingDouble(Drawn::distance).reversed();
-    private static final float[] READ = new float[2];
+    private static final float[] READ = new float[3];
+    private static final Set<String> UPDATED = new HashSet<>();
     private static final Vector3f SCREEN = new Vector3f();
     private static final Vector4f CLIP = new Vector4f();
+
+    /** The rows of the config's preset, for bodies without a component: made again when the config changes. */
+    private static List<WorldBarRow> everyBodyRows = List.of();
+
+    @Nullable
+    private static String everyBodyPreset;
 
     private static int lastDrawn;
 
@@ -90,15 +111,28 @@ public final class WorldBars {
 
     private WorldBars() {}
 
+    record Shown(WorldBarRow row, BarTrack track) {}
+
     static final class Seen {
         final Map<String, BarTrack> tracks = new HashMap<>(4);
-        final List<BarTrack> shown = new ArrayList<>(4);
+        /** Bottom row first, as they are drawn. */
+        final List<Shown> shown = new ArrayList<>(4);
+
         double hurtAt = Double.NEGATIVE_INFINITY;
         double aimedAt = Double.NEGATIVE_INFINITY;
         double seenAt;
     }
 
-    record Drawn(Seen seen, String style, float x, float y, float scale, float alpha, double distance) {}
+    /** {@code width} in the painters' pixels, before {@code scale}. */
+    record Drawn(
+            Seen seen,
+            float x,
+            float y,
+            float scale,
+            int width,
+            float alpha,
+            double distance,
+            @Nullable Component name) {}
 
     /** On the mod bus: under every other layer, as of the world — under a spyglass's mask, a pumpkin's blur. */
     public static void registerLayer(RegisterGuiLayersEvent event) {
@@ -192,7 +226,11 @@ public final class WorldBars {
         double now = Util.getMillis() / 1000.0;
         float linger = ESClientConfig.worldBarsLinger();
         boolean everyBody = ESClientConfig.worldBarsOnEveryBody();
-        String everyBodyStyle = ESClientConfig.worldBarsStyle();
+        String preset = ESClientConfig.worldBarsStyle();
+        if (!preset.equals(everyBodyPreset)) {
+            everyBodyPreset = preset;
+            everyBodyRows = BarPresets.worldRows(preset);
+        }
         double reach = ESClientConfig.worldBarsDistance();
         Vec3 eye = camera.getPosition();
         Entity cameraEntity = minecraft.getCameraEntity();
@@ -220,7 +258,7 @@ public final class WorldBars {
             if (entity instanceof LivingEntity living && living.hurtTime > 0) {
                 seen.hurtAt = now;
             }
-            if (!read(entity, component != null ? component.bars() : STANDARD, seen, now)) {
+            if (!read(entity, component != null ? component.rows() : everyBodyRows, seen, now)) {
                 continue;
             }
             float alpha = alpha(mode, now, seen.hurtAt, seen.aimedAt, linger);
@@ -244,36 +282,50 @@ public final class WorldBars {
                 continue;
             }
             double distance = Math.sqrt(distanceSqr);
-            float scale = (float) Math.max(MIN_SCALE, Math.min(1.0, FULL_SIZE_WITHIN / Math.max(distance, 1e-3)));
-            String style = component != null ? component.style() : everyBodyStyle;
-            DRAWN.add(new Drawn(seen, style, SCREEN.x, SCREEN.y, scale, alpha, distance));
+            float scale = scale(distance);
+            float pixelsPerBlock = projection.m00() * width / (2f * SCREEN.z);
+            float barWidth = width(scale, entity.getBbWidth(), pixelsPerBlock);
+            Component name =
+                    component != null && component.showsName() && !(entity instanceof Player) && !entity.hasCustomName()
+                            ? entity.getDisplayName()
+                            : null;
+            DRAWN.add(new Drawn(seen, SCREEN.x, SCREEN.y, scale, Math.round(barWidth / scale), alpha, distance, name));
         }
         // the nearest on top
         DRAWN.sort(FAR_TO_NEAR);
     }
 
-    /** Brings the body's bars up to date; false when it has none of them. A loss of health or poise is a hurt. */
-    private static boolean read(Entity entity, List<String> ids, Seen seen, double now) {
+    /**
+     * Brings the body's bars up to date, each once however many rows show it; false when none of the rows is shown. A
+     * loss of health or poise is a hurt, shown or not.
+     */
+    private static boolean read(Entity entity, List<WorldBarRow> rows, Seen seen, double now) {
         AbilitySystemComponent system = AbilitySystems.of(entity);
         seen.shown.clear();
-        for (String id : ids) {
-            StatBar bar = StatBars.get(id);
-            if (bar == null || !bar.reader().read(entity, system, READ)) {
-                continue;
-            }
+        UPDATED.clear();
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            WorldBarRow row = rows.get(i);
+            String id = row.bar();
             BarTrack track = seen.tracks.get(id);
-            if (track == null) {
-                track = new BarTrack(bar);
-                seen.tracks.put(id, track);
+            if (!UPDATED.contains(id)) {
+                StatBar bar = StatBars.get(id);
+                READ[2] = 0f;
+                if (bar == null || !bar.reader().read(entity, system, READ)) {
+                    continue;
+                }
+                if (track == null) {
+                    track = new BarTrack(bar);
+                    seen.tracks.put(id, track);
+                }
+                if ((bar == StatBars.HEALTH || bar == StatBars.POISE) && track.dropped(READ[0])) {
+                    seen.hurtAt = now;
+                }
+                track.update(READ[0], READ[1], READ[2], now);
+                UPDATED.add(id);
             }
-            if (seen.shown.contains(track)) {
-                continue;
+            if (track != null && (!row.hidesWhenFull() || !track.full())) {
+                seen.shown.add(new Shown(row, track));
             }
-            if ((bar == StatBars.HEALTH || bar == StatBars.POISE) && track.dropped(READ[0])) {
-                seen.hurtAt = now;
-            }
-            track.update(READ[0], READ[1], now);
-            seen.shown.add(track);
         }
         return !seen.shown.isEmpty();
     }
@@ -283,16 +335,50 @@ public final class WorldBars {
         if (DRAWN.isEmpty()) {
             return;
         }
-        Minecraft minecraft = Minecraft.getInstance();
+        // every body's fills drawn together rather than one by one
+        graphics.drawManaged(() -> draw(graphics, Minecraft.getInstance().font));
+        // a frame whose level was not drawn draws none, rather than last frame's where the bodies were
+        DRAWN.clear();
+    }
+
+    private static void draw(GuiGraphics graphics, Font font) {
         for (Drawn drawn : DRAWN) {
             graphics.pose().pushPose();
             graphics.pose().translate(drawn.x(), drawn.y(), 0f);
             graphics.pose().scale(drawn.scale(), drawn.scale(), 1f);
-            BarPainters.world(drawn.style()).paint(graphics, minecraft.font, drawn.seen().shown, drawn.alpha());
+            int bottom = 0;
+            for (Shown shown : drawn.seen().shown) {
+                bottom -= BarPainters.world(shown.row().look())
+                        .paint(graphics, font, shown.track(), shown.row(), drawn.width(), bottom, drawn.alpha());
+            }
+            // text fades with the bars, but Minecraft draws a nearly clear colour as opaque
+            if (drawn.name() != null && drawn.alpha() >= 0.05f) {
+                graphics.drawString(
+                        font,
+                        drawn.name(),
+                        -font.width(drawn.name()) / 2,
+                        // a line's descenders and shadow fill all of it: one more for a gap above the bars
+                        bottom - 2 - font.lineHeight,
+                        BarPainters.argb(drawn.alpha(), 0xFFFFFF),
+                        true);
+            }
             graphics.pose().popPose();
         }
-        // a frame whose level was not drawn draws none, rather than last frame's where the bodies were
-        DRAWN.clear();
+    }
+
+    /** Full size up close, smaller further out, down to {@link #MIN_SCALE}. */
+    static float scale(double distance) {
+        return (float) Math.max(MIN_SCALE, Math.min(1.0, FULL_SIZE_WITHIN / Math.max(distance, 1e-3)));
+    }
+
+    /**
+     * How wide a body's bars are, in GUI pixels: the wider of {@link #BASE_WIDTH} at {@code scale} and the body's own
+     * width with a margin on the screen ({@code pixelsPerBlock} where it stands), up to {@link #MAX_WIDTH}.
+     */
+    static float width(float scale, float bodyWidth, float pixelsPerBlock) {
+        float body = Math.max(MIN_BODY_WIDTH, bodyWidth * BODY_MARGIN) * pixelsPerBlock;
+        float width = Math.max(BASE_WIDTH * scale, Float.isFinite(body) ? body : 0f);
+        return Math.min(MAX_WIDTH, width);
     }
 
     /**

@@ -115,6 +115,23 @@ public final class AttributeSets {
     /** Seconds poise waits before coming back after it was worn — how long {@code es:poise_regen_pause} holds. */
     public static final String POISE_REGEN_DELAY = "es:poise_regen_delay";
 
+    /**
+     * How full the body is, Minecraft's hunger: on a player the same number as its food level, both ways
+     * ({@code VanillaAttributeBridge#reconcileHunger}); a plain number on any other body. A player's food level is its
+     * whole points.
+     */
+    public static final String FOOD = "es:food";
+    /**
+     * The ceiling of {@link #FOOD}. A player's never goes above Minecraft's 20 whatever this says: Minecraft does not
+     * read it.
+     */
+    public static final String MAX_FOOD = "es:max_food";
+    /**
+     * What is spent before {@link #FOOD} is, never above it — on a player its saturation, both ways, as {@link #FOOD}
+     * is.
+     */
+    public static final String SATURATION = "es:saturation";
+
     /** The set every living thing has: its health. */
     public static final String VITALS = "es:vitals";
     /** The set anything that fights has. */
@@ -131,6 +148,11 @@ public final class AttributeSets {
      * and one that does not never meets it.
      */
     public static final String POISE_SET = "es:poise";
+    /**
+     * Hunger ({@link #FOOD}) — granted by no default: a player has Minecraft's own hunger without it, which its HUD's
+     * hunger bar reads; granted, effects and scripts can read and write it.
+     */
+    public static final String HUNGER_SET = "es:hunger";
     /**
      * How much of each of Minecraft's own behaviours applies to this body — see
      * {@link com.lowdragmc.entitystudio.core.ability.VanillaRule}.
@@ -180,6 +202,12 @@ public final class AttributeSets {
                 AttributeDef.atLeast(POISE, 100f, 0f).withMaxAttribute(MAX_POISE),
                 AttributeDef.atLeast(POISE_REGEN, 20f, 0f),
                 AttributeDef.atLeast(POISE_REGEN_DELAY, 3f, 0f)));
+        register(AttributeSetDef.of(
+                HUNGER_SET,
+                AttributeDef.of(MAX_FOOD, 20f, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast(FOOD, 20f, 0f).withMaxAttribute(MAX_FOOD),
+                // Minecraft's own start and bound: 5, and never above the food level
+                AttributeDef.atLeast(SATURATION, 5f, 0f).withMaxAttribute(FOOD)));
         register(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 

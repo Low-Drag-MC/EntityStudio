@@ -18,6 +18,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.food.FoodData;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -274,6 +276,9 @@ public final class VanillaAttributeBridge {
         if (system.isAuthority()) {
             startVitals(system, living);
             reconcileTotals(system, living);
+            if (living instanceof Player player) {
+                reconcileHunger(system, player);
+            }
         }
         reconcileVitals(system, living);
         for (int i = 0; i < LINKS.size(); i++) {
@@ -533,6 +538,26 @@ public final class VanillaAttributeBridge {
         }
         if (attributes.has(AttributeSets.HEALTH) && attributes.base(AttributeSets.HEALTH) != living.getHealth()) {
             attributes.setBase(AttributeSets.HEALTH, living.getHealth());
+        }
+    }
+
+    /**
+     * A player's food level and saturation, brought into {@code es:food} and {@code es:saturation} — on the authority,
+     * every tick, as health is: eating, running, the Hunger effect and other mods move Minecraft's side with no event. A
+     * change of ours goes the other way at once ({@link AbilitySystemComponent#writeBase}), its fraction kept: only a
+     * food level that is not its whole points is taken. A write straight into the base — an execution's — is not seen,
+     * as one of {@code es:health} is not. Food first: it is saturation's ceiling.
+     */
+    public static void reconcileHunger(AbilitySystemComponent system, Player player) {
+        var attributes = system.attributes();
+        FoodData food = player.getFoodData();
+        if (attributes.has(AttributeSets.FOOD)
+                && (int) Math.floor(attributes.base(AttributeSets.FOOD)) != food.getFoodLevel()) {
+            attributes.setBase(AttributeSets.FOOD, food.getFoodLevel());
+        }
+        if (attributes.has(AttributeSets.SATURATION)
+                && attributes.base(AttributeSets.SATURATION) != food.getSaturationLevel()) {
+            attributes.setBase(AttributeSets.SATURATION, food.getSaturationLevel());
         }
     }
 
