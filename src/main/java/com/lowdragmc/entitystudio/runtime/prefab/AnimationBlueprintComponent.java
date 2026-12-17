@@ -4316,17 +4316,37 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         float gravity = gravityOf(tree);
         // the level's wind, for the chains that feel it; in an editor's preview, the preview's own wind if it has one
         WindQuery wind = tree == null || tree.level() == null ? previewWind() : WindSources.query(tree.level());
+        // the chains' copy, measured from a whole block near the rig as the rigid bodies' is: a chain hanging in the
+        // level keeps its coordinates from frame to frame, and far out a float is blocks off
+        if (tree == null || tree.level() == null) {
+            animDynamicsAnchor.zero();
+            animDynamicsAnchored.set(animDynamicsMatrix);
+        } else {
+            Vec3 origin = tree.levelOrigin(FrameTime.partialTicks());
+            animDynamicsAnchor.set(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
+            tree.hostToWorld(
+                            animDynamicsAnchored,
+                            FrameTime.partialTicks(),
+                            animDynamicsAnchor.x,
+                            animDynamicsAnchor.y,
+                            animDynamicsAnchor.z,
+                            hostTurn)
+                    .mul(animDynamicsModelToActor);
+        }
         if (host == null) {
             for (var chain : instance.animDynamicsNodes()) {
-                chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity, wind);
+                chain.preUpdate(
+                        instance, animDynamicsAnchor, animDynamicsAnchored, animDynamicsModelToActor, gravity, wind);
                 if (deltaSeconds > 0f) {
-                    chain.sampleMotion(instance, animDynamicsMatrix, animDynamicsModelToActor, deltaSeconds);
+                    chain.sampleMotion(
+                            instance, animDynamicsAnchor, animDynamicsAnchored, animDynamicsModelToActor, deltaSeconds);
                 }
             }
             return;
         }
         for (var chain : instance.animDynamicsNodes()) {
-            chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity, wind);
+            chain.preUpdate(
+                    instance, animDynamicsAnchor, animDynamicsAnchored, animDynamicsModelToActor, gravity, wind);
         }
         // The motion is sampled once a tick, from the tick's own transform, not the interpolated one used above. An
         // entity moves per tick and is drawn along a straight line between ticks; differentiating that per frame finds
@@ -4344,10 +4364,23 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (elapsed <= 0) {
             return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
-        tree.hostToWorld(animDynamicsTickMatrix, 1f, 0.0, 0.0, 0.0, hostTurn);
-        animDynamicsTickMatrix.mul(animDynamicsTickModelToActor);
+        Vec3 at = tree.levelOrigin(1f);
+        animDynamicsTickAnchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
+        tree.hostToWorld(
+                        animDynamicsTickMatrix,
+                        1f,
+                        animDynamicsTickAnchor.x,
+                        animDynamicsTickAnchor.y,
+                        animDynamicsTickAnchor.z,
+                        hostTurn)
+                .mul(animDynamicsTickModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
-            chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsTickModelToActor, elapsed * TICK_SECONDS);
+            chain.sampleMotion(
+                    instance,
+                    animDynamicsTickAnchor,
+                    animDynamicsTickMatrix,
+                    animDynamicsTickModelToActor,
+                    elapsed * TICK_SECONDS);
         }
     }
 
@@ -4769,7 +4802,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** The last Control Rig reference that named nothing, so that it is said once. */
     private transient String controlRigMissing = "";
 
+    /** {@link #animDynamicsMatrix} less {@link #animDynamicsAnchor}, for the chains */
+    private final transient Matrix4f animDynamicsAnchored = new Matrix4f();
+
+    private final transient Vector3d animDynamicsAnchor = new Vector3d();
+    /** The tick's matrix, measured from {@link #animDynamicsTickAnchor} */
     private final transient Matrix4f animDynamicsTickMatrix = new Matrix4f();
+
+    private final transient Vector3d animDynamicsTickAnchor = new Vector3d();
     private final transient Matrix4f animDynamicsModelToActor = new Matrix4f();
     /** {@link #animDynamicsModelToActor} as the last tick left it, not as it is drawn */
     private final transient Matrix4f animDynamicsTickModelToActor = new Matrix4f();

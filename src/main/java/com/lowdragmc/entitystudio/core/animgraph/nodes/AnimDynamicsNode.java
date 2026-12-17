@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3dc;
 
 /**
  * A run of bones that swings — a braid, a tail, a cape, a skirt — or one body on one bone.
@@ -169,35 +170,32 @@ public final class AnimDynamicsNode extends AnimNode {
      * per frame, before it is evaluated. A frame without it still evaluates, measuring no travel and no turn (a rig
      * standing still) rather than flinging the chain across the map with a stale matrix.
      *
-     * @param rigToWorld   the rig root's full matrix into the level, entity and all
+     * @param anchor       where in the level {@code rigToAnchor} is measured from: a whole block near the rig, as a
+     *     float far out is blocks off
+     * @param rigToAnchor  the rig root's full matrix into the level, entity and all, less {@code anchor}
      * @param modelToActor the rig root's matrix into its prefab — Unreal's Actor space
      * @param gravity      blocks per second squared, positive
-     */
-    public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float gravity) {
-        preUpdate(instance, rigToWorld, modelToActor, gravity, null);
-    }
-
-    /**
-     * The same, with the level's wind for a chain that feels it (Unreal's {@code bEnableWind}).
-     *
-     * @param wind the level's wind; null in no level
+     * @param wind         the level's wind for a chain that feels it (Unreal's {@code bEnableWind}); null in no level
      */
     public void preUpdate(
             AnimGraphInstance instance,
-            Matrix4f rigToWorld,
+            Vector3dc anchor,
+            Matrix4f rigToAnchor,
             Matrix4f modelToActor,
             float gravity,
             @Nullable WindQuery wind) {
-        state(instance).sim.measure(rigToWorld, modelToActor, gravity, settings, wind);
+        state(instance).sim.measure(anchor, rigToAnchor, modelToActor, gravity, settings, wind);
     }
 
     /**
-     * The other game-thread reading: where the rig has moved since the last call, over {@code seconds}. On a ticked
-     * host it is called once a tick with the tick's own transform, not once a frame with the interpolated one —
-     * {@link AnimDynamicsSim#sampleMotion} says what happens otherwise.
+     * The other game-thread reading: where the rig has moved since the last call, over {@code seconds}, its matrix
+     * measured from {@code anchor} as {@link #preUpdate}'s is. On a ticked host it is called once a tick with the
+     * tick's own transform, not once a frame with the interpolated one — {@link AnimDynamicsSim#sampleMotion} says
+     * what happens otherwise.
      */
-    public void sampleMotion(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float seconds) {
-        state(instance).sim.sampleMotion(rigToWorld, modelToActor, seconds, settings);
+    public void sampleMotion(
+            AnimGraphInstance instance, Vector3dc anchor, Matrix4f rigToAnchor, Matrix4f modelToActor, float seconds) {
+        state(instance).sim.sampleMotion(anchor, rigToAnchor, modelToActor, seconds, settings);
     }
 
     /**

@@ -13,6 +13,7 @@ import java.lang.management.ManagementFactory;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -118,8 +119,28 @@ class AnimDynamicsCostTest {
         wholeFrame(settings, "in the wind");
     }
 
+    /**
+     * And in World space on a rig walking three blocks a second thirteen million blocks out, measured from a whole block
+     * near it as the blueprint hands it in, which keeps the chain's coordinates near it as it goes and every so often
+     * moves their zero along: nothing allocated either.
+     */
+    @Test
+    void aWholeNodeFrameInWorldSpaceOnAWalkingRigAllocatesNothing() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.simulationSpace = AnimPhysSimSpaceType.World;
+        walked = 13_372_983.5;
+        walk = 0.05;
+        wholeFrame(settings, "in World space, walking far out");
+    }
+
     @Nullable
     private WindQuery wind;
+
+    /** Where along x the rig is, and how far it goes each frame. */
+    private double walked;
+
+    private double walk;
+    private final Vector3d anchor = new Vector3d();
 
     private void wholeFrame(AnimDynamicsSettings settings, String where) {
         ThreadMXBean threads = threadBean();
@@ -172,8 +193,12 @@ class AnimDynamicsCostTest {
         // the animation, composed fresh every frame exactly as the node receives it
         rig.skeleton.copyBindPoseTo(rig.local);
         rig.pose.computeFrom(rig.skeleton, rig.local);
-        sim.measure(rigToWorld, modelToActor, 9.8f, settings, wind);
-        sim.sampleMotion(rigToWorld, modelToActor, 1f / 20f, settings); // every frame here, which is the worst case
+        walked += walk;
+        anchor.set(Math.floor(walked), 0.0, 0.0);
+        rigToWorld.m30((float) (walked - anchor.x));
+        sim.measure(anchor, rigToWorld, modelToActor, 9.8f, settings, wind);
+        // every frame here, which is the worst case
+        sim.sampleMotion(anchor, rigToWorld, modelToActor, 1f / 20f, settings);
         sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, bodies, spheres, planes);
     }
 

@@ -256,7 +256,8 @@ public final class ObjectTeleportGameTest {
                 pig.discard();
             }
         }
-        assertTrue(helper, "untold, the chain is dragged after the rig: its tip " + off[0] + " off", off[0] > 0.3f);
+        // most of the two blocks, as near the level's zero: a float of the place here is a block wide
+        assertTrue(helper, "untold, the chain is dragged after the rig: its tip " + off[0] + " off", off[0] > 1.5f);
         assertTrue(helper, "⭐ teleported, it is carried as it hung: " + off[1] + " off", off[1] < 0.02f);
         helper.succeed();
     }
