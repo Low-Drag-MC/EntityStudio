@@ -189,8 +189,10 @@ public final class PhysicsVanillaEffectsGameTest {
                     }
                     walking[0] = true;
                 })
-                .thenExecuteAfter(30, () -> {
-                    walking[0] = false;
+                .thenExecuteAfter(30, () -> walking[0] = false)
+                // stopped: a physics body is put where the steps left it, its move counted as its next tick reads it
+                .thenIdle(20)
+                .thenExecute(() -> {
                     double[] ratio = new double[2];
                     for (int i = 0; i < 2; i++) {
                         ratio[i] = (both[i].moveDist - from[2 * i + 1]) / (both[i].getZ() - from[2 * i]);

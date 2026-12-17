@@ -48,6 +48,16 @@ public final class MoveNetwork {
                 MovePayloads.FrameState.TYPE, MovePayloads.FrameState.STREAM_CODEC, MoveNetwork::frameState);
         registrar.playToClient(
                 MovePayloads.Scheduled.TYPE, MovePayloads.Scheduled.STREAM_CODEC, MoveNetwork::scheduled);
+        registrar.playToClient(MovePayloads.Relay.TYPE, MovePayloads.Relay.STREAM_CODEC, MoveNetwork::relay);
+    }
+
+    /** What others' physics movers ran, to the prediction of this client's own body, which may run them (doc 61 §3.16). */
+    private static void relay(MovePayloads.Relay payload, IPayloadContext context) {
+        Player player = context.player();
+        PhysicsPrediction prediction = player == null ? null : PhysicsPrediction.of(player.level());
+        if (prediction != null) {
+            prediction.heard(ESStateBytes.reading(payload.message()));
+        }
     }
 
     /**

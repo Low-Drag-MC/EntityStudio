@@ -153,6 +153,8 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
     private final Vector3f lastPulled = new Vector3f();
     /** Where the entity was last put, to tell a move by something else from ours. */
     private final Vector3d placed = new Vector3d();
+    /** Where the move to touch sets out from: the last pull or put, not {@link #followBody}, which is where it ends. */
+    private final Vector3d movedFrom = new Vector3d();
     /** The entity's tick count at the last steps: unchanged, it did not tick, and its body stands still. */
     private int tickSeen;
 
@@ -228,6 +230,7 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
         drive = makeDrive(anchor);
         standingOn = anchor;
         placed.set(entity.getX(), entity.getY(), entity.getZ());
+        movedFrom.set(placed);
         tickSeen = entity.tickCount - 1;
         physics.addTickListener(this);
     }
@@ -391,6 +394,7 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
         turnedWith = memo.turnedWith;
         turnedFrom.set(memo.turnedFrom);
         placed.set(entity.getX(), entity.getY(), entity.getZ());
+        movedFrom.set(placed);
         touchPending = memo.touchPending;
         touchFrom.set(memo.touchFrom);
         cameWith.set(memo.cameWith);
@@ -405,6 +409,7 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
     @Override
     protected void keepTheBody() {
         placed.set(entity.getX(), entity.getY(), entity.getZ());
+        movedFrom.set(placed);
     }
 
     @Override
@@ -434,19 +439,36 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
 
     /**
      * Before the level's steps: an entity that did not tick (its chunk keeps it but does not tick it) stands still, and so
-     * does its body, rather than walk on at its last ask. One that ticked without running its mover (a client's request
-     * late) goes on at it, as UE's ChaosMover goes on at the last input.
+     * does its body, rather than walk on at its last ask. One that ticked without running its mover otherwise goes on at
+     * it, as UE's ChaosMover goes on at the last input.
      */
     @Override
     public void beforeSteps(LevelPhysics physics) {
-        if ((entity.tickCount == tickSeen || heldStill) && isValid()) {
+        if (entity.tickCount == tickSeen) {
+            stop();
+        }
+        tickSeen = entity.tickCount;
+    }
+
+    /**
+     * One its mover holds ({@link #holdStill}) stands still before the tick's first step: a tick run again too, which
+     * {@link #beforeSteps} is not told of.
+     */
+    @Override
+    public void beforeStep(LevelPhysics physics, int step, float timeStep) {
+        if (step == 0 && heldStill) {
+            heldStill = false;
+            stop();
+        }
+    }
+
+    private void stop() {
+        if (isValid()) {
             drive.setLinearVelocity(0, 0, 0);
             body.setLinearVelocity(0, 0, 0);
             // not sinking either, until the next pull
             body.setGravityScale(0);
         }
-        tickSeen = entity.tickCount;
-        heldStill = false;
     }
 
     /** This tick's steps leave it where it is, as for an entity that did not tick: the world round it has not arrived. */
@@ -482,28 +504,17 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
             body.setTransform(entity.getX(), entity.getY() + hover, entity.getZ(), UPRIGHT, true);
             body.setLinearVelocity(keep.x, keep.y, keep.z);
         }
-        double x0 = placed.x, y0 = placed.y, z0 = placed.z;
+        double x0 = movedFrom.x, y0 = movedFrom.y, z0 = movedFrom.z;
         Vector3d at = body.position(new Vector3d());
         anchor.setTransform(at.x, at.y - hover, at.z, UPRIGHT, false);
         Vector3f velocity = body.linearVelocity(new Vector3f());
         // the frame's end takes it off again; with no frame run this tick it falls as any body
         body.setGravityScale(1);
         standingOn = findGround(at, velocity);
-        // standing, its feet on what they stand on: the spring holds the body a few millimetres off its rest, and
-        // vanilla takes feet a hair under a block's top for feet in that block. Its shadow, drawn on the blocks under
-        // the feet's block, goes, and a mob's move control jumps at it
-        double feet = at.y - hover;
-        if (grounded) {
-            double floor = blockTopUnder(at.x, feet, at.z);
-            if (Double.isNaN(floor)) {
-                // a rigid body, which no block collision sees: where the foot met it
-                double met = ground.point(new Vector3d()).y;
-                floor = Math.abs(feet - met) < FEET_ON_THE_GROUND ? met : feet;
-            }
-            feet = floor;
-        }
+        double feet = feetAt(at, false);
         entity.setPos(at.x, feet, at.z);
         placed.set(entity.getX(), entity.getY(), entity.getZ());
+        movedFrom.set(placed);
         turnWith(standingOn, state, turnsWithGround);
         // until the frame's end says otherwise: stand on what it stands on
         drive.setMaxForce(grounded ? mass * GROUND_ACCELERATION : 0);
@@ -541,6 +552,50 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
         pulledTo.cameWith.set(cameWith);
         pulledTo.lastPulled.set(lastPulled);
         pulledTo.slowdown.set(slowdown);
+    }
+
+    /**
+     * Where the steps left the body, as {@link #pull} reads it: standing as the frame's start found it, its feet on what
+     * is under them now (a lift has moved on). An entity moved by something else since it was last put (a piston, a
+     * teleport by something ticking after it) stays there, for the next pull to take the body with it.
+     */
+    @Override
+    protected void followBody(MoveState state) {
+        if (!isValid() || placed.distanceSquared(entity.getX(), entity.getY(), entity.getZ()) > 1.0E-8) {
+            return;
+        }
+        Vector3d at = body.position(new Vector3d());
+        entity.setPos(at.x, feetAt(at, true), at.z);
+        placed.set(entity.getX(), entity.getY(), entity.getZ());
+        state.velocity.set(body.linearVelocity(new Vector3f())).sub(groundVelocity);
+    }
+
+    /**
+     * The feet of a body at {@code at}. Standing, on what they stand on: the spring holds the body a few millimetres off
+     * its rest, and vanilla takes feet a hair under a block's top for feet in that block. Its shadow, drawn on the blocks
+     * under the feet's block, goes, and a mob's move control jumps at it.
+     *
+     * @param castAgain no block top in reach: the foot cast from {@code at}, not the frame start's {@link #ground}
+     */
+    private double feetAt(Vector3d at, boolean castAgain) {
+        double feet = at.y - hover;
+        if (!grounded) {
+            return feet;
+        }
+        double floor = blockTopUnder(at.x, feet, at.z);
+        if (!Double.isNaN(floor)) {
+            return floor;
+        }
+        CastResult under = ground;
+        if (castAgain) {
+            if (!castFoot(at, hover * 2 + 0.05f, probe)) {
+                return feet;
+            }
+            under = probe;
+        }
+        // a rigid body, which no block collision sees: where the foot met it
+        double met = under.point(new Vector3d()).y;
+        return Math.abs(feet - met) < FEET_ON_THE_GROUND ? met : feet;
     }
 
     /**
@@ -979,6 +1034,7 @@ public final class PhysicsMovementTarget extends PhysicsBodyTarget implements Le
         entity.setPos(x, y, z);
         entity.setDeltaMovement(Vec3.ZERO);
         placed.set(x, y, z);
+        movedFrom.set(placed);
         if (isValid()) {
             // off whatever it stood on: an instant effect puts it here before the modes run, and what the frame's start
             // found under it is not under it now; held to it at the frame's end, the spring would pull it back there

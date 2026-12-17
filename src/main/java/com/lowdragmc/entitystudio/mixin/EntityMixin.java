@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.movement.sweep.OrientedBox;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
 import net.minecraft.core.BlockPos;
@@ -198,6 +199,22 @@ public abstract class EntityMixin implements IESEntity {
     @Override
     public void esSetBodyFacing(@Nullable BodyFacing facing) {
         entitystudio$bodyFacing = facing;
+    }
+
+    /** See {@link IESEntity#esMovedBetweenTicks}. */
+    @Unique
+    @Nullable
+    private MovedBetweenTicks entitystudio$movedBetweenTicks;
+
+    @Override
+    @Nullable
+    public MovedBetweenTicks esMovedBetweenTicks() {
+        return entitystudio$movedBetweenTicks;
+    }
+
+    @Override
+    public void esSetMovedBetweenTicks(@Nullable MovedBetweenTicks moved) {
+        entitystudio$movedBetweenTicks = moved;
     }
 
     /**

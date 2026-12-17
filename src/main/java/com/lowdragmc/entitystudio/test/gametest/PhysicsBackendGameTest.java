@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.MontageMoveIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveIntent;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
@@ -44,6 +45,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -142,6 +144,220 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(
                             Math.abs(walker.getY() - floor) < 0.05, "at its height: " + (walker.getY() - floor));
                     finish(helper, walker, 7, 14);
+                });
+    }
+
+    /** Once the level has stepped, the entity is where its body is, not a tick of its walk behind it. */
+    @GameTest(template = "empty", batch = "es_physics_follows", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void itsEntityIsWhereTheStepsLeftItsBody(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.6, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        boolean[] walking = new boolean[1];
+        double[] behind = new double[1];
+        double[] from = new double[1];
+        helper.onEachTick(() -> {
+            if (!walking[0]) {
+                return;
+            }
+            mover.addInputVector(0f, 0f, 1f);
+            // after the level's tick, its steps included
+            Vector3d body = ((PhysicsMovementTarget) mover.target()).body().position(new Vector3d());
+            behind[0] = Math.max(behind[0], Math.hypot(body.x - walker.getX(), body.z - walker.getZ()));
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    from[0] = walker.getZ();
+                    walking[0] = true;
+                })
+                .thenExecuteAfter(30, () -> {
+                    walking[0] = false;
+                    double went = walker.getZ() - from[0];
+                    EntityStudio.LOGGER.info(
+                            "[es] walked {}, the entity at most {} off its body after the steps", went, behind[0]);
+                    helper.assertTrue(went > 2, "walked: " + went);
+                    helper.assertTrue(behind[0] < 1.0E-6, "where its body is: at most " + behind[0] + " off it");
+                    finish(helper, walker, 7, 14);
+                });
+    }
+
+    /**
+     * Put where its body is between its ticks, its next tick still reads the move as its own: {@code x - xo} after its
+     * mover ran is how far the last steps took the body. Read as nothing, the limbs' stride, a seat's speed and a
+     * ragdoll's start would stop.
+     */
+    @GameTest(template = "empty", batch = "es_physics_read", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void itsTickReadsTheStepsMoveAsItsOwn(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.6, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        boolean[] walking = new boolean[1];
+        // where the body was after the level's last two ticks, the steps included: [x, z] then, [x, z] before
+        double[] bodyAt = {Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        // ticks read, the furthest one read, the most it read off the steps' move
+        double[] read = new double[3];
+        helper.onEachTick(() -> {
+            if (!walking[0]) {
+                return;
+            }
+            mover.addInputVector(0f, 0f, 1f);
+            Vector3d body = ((PhysicsMovementTarget) mover.target()).body().position(new Vector3d());
+            bodyAt[2] = bodyAt[0];
+            bodyAt[3] = bodyAt[1];
+            bodyAt[0] = body.x;
+            bodyAt[1] = body.z;
+        });
+        // what its mover's tick leaves for the rest of the level's
+        AfterEachTick afterItsTick = new AfterEachTick(helper, walker, event -> {
+            if (event.getEntity() != walker || !walking[0] || Double.isNaN(bodyAt[2])) {
+                return;
+            }
+            double readX = walker.getX() - walker.xo;
+            double readZ = walker.getZ() - walker.zo;
+            double stepX = bodyAt[0] - bodyAt[2];
+            double stepZ = bodyAt[1] - bodyAt[3];
+            read[0]++;
+            read[1] = Math.max(read[1], Math.hypot(readX, readZ));
+            read[2] = Math.max(read[2], Math.hypot(readX - stepX, readZ - stepZ));
+        });
+        double[] from = new double[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    from[0] = walker.getZ();
+                    walking[0] = true;
+                })
+                .thenExecuteAfter(30, () -> {
+                    walking[0] = false;
+                    afterItsTick.stop();
+                    double went = walker.getZ() - from[0];
+                    EntityStudio.LOGGER.info(
+                            "[es] walked {}; over {} tick(s) it read a move of at most {} a tick, at most {} off what"
+                                    + " the steps before had moved its body",
+                            went,
+                            (int) read[0],
+                            read[1],
+                            read[2]);
+                    helper.assertTrue(went > 2, "walked: " + went);
+                    helper.assertTrue(read[0] > 20, "read its move in its ticks: " + read[0]);
+                    helper.assertTrue(read[1] > 0.1, "read a move: at most " + read[1] + " a tick");
+                    helper.assertTrue(read[2] < 1.0E-9, "the steps' move: at most " + read[2] + " off it");
+                    finish(helper, walker, 7, 14);
+                });
+    }
+
+    /** A teleport between its ticks is no move: none read across it, and it is drawn from where it was put. */
+    @GameTest(template = "empty", batch = "es_physics_teleported", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportBetweenItsTicksIsNoMove(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 9, 14);
+        StudioEntity walker = walker(helper, 2.5, 2.6, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        Vec3 there = helper.absoluteVec(new Vec3(5.5, 2.0, 1.5));
+        boolean[] walking = new boolean[1];
+        // after the teleport: what its next tick read of its move, and where the drawing went from once it had stepped
+        double[] read = {Double.NaN, Double.NaN};
+        boolean[] watching = new boolean[1];
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                mover.addInputVector(0f, 0f, 1f);
+            }
+        });
+        AfterEachTick afterItsTick = new AfterEachTick(helper, walker, event -> {
+            if (event.getEntity() == walker && watching[0] && Double.isNaN(read[0])) {
+                read[0] = Math.hypot(walker.getX() - walker.xo, walker.getZ() - walker.zo);
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenExecute(() -> walking[0] = true)
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    // between ticks, the steps just taken: its next tick start would put a walking tick's move back
+                    walking[0] = false;
+                    walker.teleportTo(there.x, there.y, there.z);
+                    watching[0] = true;
+                })
+                .thenIdle(1)
+                .thenExecute(() -> read[1] = Math.hypot(walker.xo - there.x, walker.zo - there.z))
+                .thenExecuteAfter(10, () -> {
+                    afterItsTick.stop();
+                    EntityStudio.LOGGER.info(
+                            "[es] its tick after a teleport of {} read a move of {}; drawn from {} off where it was put",
+                            walker.position().distanceTo(helper.absoluteVec(new Vec3(2.5, 2.0, 1.5))),
+                            read[0],
+                            read[1]);
+                    helper.assertTrue(walker.position().distanceTo(there) < 0.5, "where it was put");
+                    helper.assertTrue(read[0] < 0.3, "no move read across the teleport: " + read[0]);
+                    helper.assertTrue(read[1] < 0.3, "drawn from where it was put: " + read[1] + " off it");
+                    finish(helper, walker, 9, 14);
+                });
+    }
+
+    /**
+     * Shoved after its tick and before the steps (block entities push after the entities' ticks), it stays where it was
+     * shoved, drawn from where its tick started as vanilla draws a piston's push; its next tick takes the body with it.
+     */
+    @GameTest(template = "empty", batch = "es_physics_shoved", timeoutTicks = 1200)
+    @PrefixGameTestTemplate(false)
+    public static void aMoveAfterItsTickBeforeTheStepsStands(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 9, 14);
+        StudioEntity walker = walker(helper, 2.5, 2.6, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        boolean[] walking = new boolean[1];
+        boolean[] put = new boolean[2];
+        // where it stood after the level's last tick, which its next starts from; where it was shoved
+        Vec3[] at = new Vec3[2];
+        // the entity off where it was shoved and its old position off where its tick started; its body a tick later
+        double[] off = {Double.NaN, Double.NaN, Double.NaN};
+        helper.onEachTick(() -> {
+            if (walking[0]) {
+                mover.addInputVector(0f, 0f, 1f);
+            }
+            if (!put[1]) {
+                at[0] = walker.position();
+            } else if (Double.isNaN(off[0])) {
+                off[0] = walker.position().distanceTo(at[1]);
+                off[1] = new Vec3(walker.xo, walker.yo, walker.zo).distanceTo(at[0]);
+            } else if (Double.isNaN(off[2])) {
+                Vector3d body = ((PhysicsMovementTarget) mover.target()).body().position(new Vector3d());
+                off[2] = Math.hypot(body.x - at[1].x, body.z - at[1].z);
+            }
+        });
+        // after its mover's tick, in the level's tick, before the steps: a block's push, which sets no old position
+        AfterEachTick afterItsTick = new AfterEachTick(helper, walker, event -> {
+            if (event.getEntity() == walker && put[0] && !put[1]) {
+                put[1] = true;
+                at[1] = walker.position().add(1, 0, 0);
+                walker.setPos(at[1]);
+            }
+        });
+        helper.startSequence()
+                .thenWaitUntil(() -> helper.assertTrue(standing(walker, mover), "standing"))
+                .thenExecute(() -> walking[0] = true)
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    walking[0] = false;
+                    put[0] = true;
+                })
+                .thenWaitUntil(() -> helper.assertTrue(!Double.isNaN(off[2]), "a tick after"))
+                .thenExecute(() -> {
+                    afterItsTick.stop();
+                    EntityStudio.LOGGER.info(
+                            "[es] shoved a block after its tick, the steps left it {} off there, drawn from {} off where"
+                                    + " its tick started; its body a tick later {} off",
+                            off[0],
+                            off[1],
+                            off[2]);
+                    helper.assertTrue(off[0] < 1.0E-9, "where it was shoved after the steps: " + off[0] + " off it");
+                    helper.assertTrue(off[1] < 1.0E-9, "drawn from where its tick started: " + off[1] + " off it");
+                    helper.assertTrue(off[2] < 0.5, "its body taken there: " + off[2] + " off it");
+                    finish(helper, walker, 9, 14);
                 });
     }
 
@@ -749,24 +965,32 @@ public final class PhysicsBackendGameTest {
     }
 
     /**
-     * One of its client's frames a tick, and a tick with none still steps (doc 61 §3.9, Unreal's fixed-tick input
-     * buffer): it starts once two are waiting; a burst is not spent at once; a backlog standing over the cushion loses its
-     * oldest; starved, it runs the last request again as no frame of the client's and waits for two again, none of the
-     * client's lost; and it is never corrected — a block off nor in another mode — its state going after each frame
-     * instead (doc 61 §3.9.4).
+     * One of its client's frames a tick, and a tick with none still steps (doc 61 §3.9, §3.17): it starts once two are
+     * waiting; a burst is not spent at once; a backlog standing over the cushion loses at once what stood over it; a frame whose request
+     * has not come runs on what the last one held, as that frame, and the request coming after it is not run, what it
+     * asked once going on with the next, once however often it is sent; requests late for good hold the stream a tick,
+     * after which they come in time, and so do a few at a time each with one late, though others wait between; and it
+     * is never corrected — a block off nor in another mode — its state going after each frame instead (doc 61 §3.9.4).
      */
     @GameTest(template = "empty", batch = "es_physics_frames", timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void itRunsOneOfItsClientsFramesATick(GameTestHelper helper) {
         RigidBaseGameTest.area(helper, 7, 14);
+        // a wall across the far end: it walks the whole test, and out of the chunks held loaded it would stop ticking
+        for (int x = -1; x <= 7; x++) {
+            helper.setBlock(new BlockPos(x, 2, 13), Blocks.STONE);
+            helper.setBlock(new BlockPos(x, 3, 13), Blocks.STONE);
+        }
         StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
         CharacterMovementComponent mover = walker.movement();
         ServerPrediction[] prediction = new ServerPrediction[1];
         int[] sent = {0};
         int[] tick = {0};
-        int[] starvedAt = {-1};
+        int[] guessedAt = {-1};
+        int[] lateFrom = {-1};
         int[] heldAt = {-1};
-        double[] starvedZ = new double[1];
+        int[] burstFrom = {-1};
+        double[] guessedZ = new double[1];
         List<Integer> ran = new ArrayList<>();
         helper.onEachTick(() -> {
             if (prediction[0] == null) {
@@ -806,36 +1030,393 @@ public final class PhysicsBackendGameTest {
                     int skips = 0;
                     for (int i = 10; i < 21; i++) {
                         int step = ran.get(i + 1) - ran.get(i);
-                        helper.assertTrue(step == 1 || step == 2, "one a tick: " + ran);
+                        helper.assertTrue(step == 1 || step == 5, "one a tick: " + ran);
                         skips += step - 1;
                     }
-                    helper.assertTrue(skips == 1, "the standing backlog lost its oldest once in ten ticks: " + ran);
+                    helper.assertTrue(
+                            skips == 4,
+                            "the backlog standing over its cushion ten ticks lost all of that at once: " + ran);
                 }
-            } else if (starvedAt[0] < 0) {
-                if (frame == ServerPrediction.NONE_HEARD) {
-                    helper.assertTrue(p.backlog() == 0, "starved only with none waiting");
-                    starvedAt[0] = t;
-                    starvedZ[0] = walker.getZ();
+            } else if (guessedAt[0] < 0) {
+                helper.assertTrue(frame == ran.get(ran.size() - 2) + 1, "running what is left, one a tick: " + ran);
+                if (frame == sent[0]) {
+                    helper.assertTrue(p.backlog() == 0, "a frame not sent run on a guess only with none waiting");
+                    guessedAt[0] = t;
+                    guessedZ[0] = walker.getZ();
+                }
+            } else if (t <= guessedAt[0] + 2) {
+                helper.assertTrue(frame == sent[0] + t - guessedAt[0], "the next ones on a guess too: " + ran);
+                if (t == guessedAt[0] + 2) {
+                    helper.assertTrue(
+                            walker.getZ() - guessedZ[0] > 0.2,
+                            "the body walking on the last request: " + (walker.getZ() - guessedZ[0]));
+                    // the stalled client's burst: the three run on a guess, the middle asking once, and two ahead
+                    int first = sent[0];
+                    receive(
+                            p,
+                            walker,
+                            List.of(
+                                    walking(first),
+                                    asking(first + 1),
+                                    walking(first + 2),
+                                    walking(first + 3),
+                                    walking(first + 4)),
+                            null);
+                    sent[0] += 5;
+                }
+            } else if (t == guessedAt[0] + 3) {
+                helper.assertTrue(
+                        frame == sent[0] - 2 && p.backlog() == 1,
+                        "the late ones not run, the next on its own: " + ran + ", left " + p.backlog());
+                helper.assertTrue(asksOnce(mover), "with what a late one asked once");
+                // the copies a client sends again: the late one asked once already, the other waiting
+                receive(p, walker, List.of(asking(sent[0] - 4), walking(sent[0] - 1)), null);
+            } else if (t == guessedAt[0] + 4) {
+                helper.assertTrue(frame == sent[0] - 1 && p.backlog() == 0, "then the last sent: " + ran);
+                helper.assertTrue(!asksOnce(mover), "asked once, run once");
+                send(p, walker, sent, 1, null);
+            } else if (lateFrom[0] < 0) {
+                // each request just in time, long enough for the burst's coming late to be forgotten
+                helper.assertTrue(frame == sent[0] - 1, "on time again: " + ran);
+                if (t < guessedAt[0] + 16) {
+                    send(p, walker, sent, 1, null);
                 } else {
-                    helper.assertTrue(frame == ran.get(ran.size() - 2) + 1, "running what is left, one a tick: " + ran);
+                    lateFrom[0] = t + 1;
                 }
-            } else if (t == starvedAt[0] + 2) {
-                helper.assertTrue(
-                        frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == sent[0] - 1,
-                        "in fault, no frame of the client's run: " + ran);
-                helper.assertTrue(
-                        walker.getZ() - starvedZ[0] > 0.2,
-                        "and the body walking on the last request: " + (walker.getZ() - starvedZ[0]));
+            } else if (heldAt[0] < 0) {
+                // from here each request comes the tick after its frame ran on a guess
+                if (frame == ServerPrediction.NONE_HEARD) {
+                    helper.assertTrue(t - lateFrom[0] == 10, "held a tick once ten came late: " + ran);
+                    helper.assertTrue(p.lastAppliedSeq() == sent[0] - 1, "on no frame of the client's: " + ran);
+                    heldAt[0] = t;
+                } else {
+                    helper.assertTrue(frame == sent[0], "each frame on a guess: " + ran);
+                }
                 send(p, walker, sent, 1, null);
-            } else if (t == starvedAt[0] + 3) {
-                helper.assertTrue(frame == ServerPrediction.NONE_HEARD, "one waiting: still in fault");
-                send(p, walker, sent, 1, null);
-            } else if (t == starvedAt[0] + 4) {
-                helper.assertTrue(frame == sent[0] - 2, "two waiting: the next of the client's, none lost: " + ran);
+            } else if (t == heldAt[0] + 1) {
+                helper.assertTrue(frame == sent[0] - 1, "and after it they come in time: " + ran);
                 send(p, walker, sent, 1, "es:not_its_mode");
-                heldAt[0] = t;
             } else if (t == heldAt[0] + 2) {
                 helper.assertTrue(frame == sent[0] - 1, "the claim of another mode run, uncorrected: " + ran);
+                burstFrom[0] = t + 1;
+            } else {
+                // a client sending three frames at a time, the first of each late: held all the same, though two wait
+                // after each
+                int b = t - burstFrom[0];
+                if (b < 28) {
+                    int expected = b % 3 == 0 ? sent[0] : sent[0] - 3 + b % 3;
+                    helper.assertTrue(frame == expected, "the first of each three on a guess: " + ran);
+                } else if (b == 28) {
+                    helper.assertTrue(
+                            frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == sent[0] - 3,
+                            "held a tick once ten came late: " + ran);
+                } else if (b < 46) {
+                    helper.assertTrue(
+                            frame == p.lastAppliedSeq() && frame < sent[0],
+                            "and after it each on its own request: " + ran);
+                } else {
+                    finish(helper, walker, 7, 14);
+                    return;
+                }
+                if (b % 3 == 0) {
+                    send(p, walker, sent, 3, null);
+                }
+            }
+        });
+    }
+
+    /**
+     * A stream that starts on a burst is read from the cushion behind the newest, not from the oldest with a backlog to
+     * drop one at a time, and what the frames passed asked once goes on with the first run; gone quiet, it runs its
+     * frames on a guess until its silence, then waits for its cushion again before running anything new; and a new
+     * prediction's first frames numbered as far apart as they go are passed to its cushion in one step (doc 61 §3.17).
+     */
+    // a batch of its own: its end lets go of the chunks round it, which the other's walker may be in
+    @GameTest(template = "empty", batch = "es_physics_frames_start", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aStreamStartingOnABurstIsReadFromItsCushion(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] tick = {0};
+        int[] quietFrom = {-1};
+        List<Integer> ran = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    // a client that stalled as it began: six frames at once, the second asking once
+                    receive(
+                            prediction[0],
+                            walker,
+                            List.of(walking(0), asking(1), walking(2), walking(3), walking(4), walking(5)),
+                            null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            int frame = p.frameRanAt(helper.getLevel().getGameTime());
+            ran.add(frame);
+            if (t == 1) {
+                helper.assertTrue(
+                        frame == 4 && p.backlog() == 1,
+                        "read from two behind the newest: ran " + frame + ", left " + p.backlog());
+                helper.assertTrue(asksOnce(mover), "with what the frames passed asked once");
+                // the passed one's copy, sent again with the next: asked once already
+                receive(p, walker, List.of(asking(1), walking(6)), null);
+            } else if (t == 2) {
+                helper.assertTrue(frame == 5 && !asksOnce(mover), "then the newest, asked once run once: " + ran);
+            } else if (quietFrom[0] < 0) {
+                if (frame == ServerPrediction.NONE_HEARD) {
+                    helper.assertTrue(t > 4, "quiet, its frames ran on a guess first: " + ran);
+                    quietFrom[0] = t;
+                    receive(p, walker, List.of(walking(40)), null);
+                } else {
+                    helper.assertTrue(frame == ran.get(ran.size() - 2) + 1, "on a guess while it is quiet: " + ran);
+                }
+            } else if (t == quietFrom[0] + 1) {
+                helper.assertTrue(frame == ServerPrediction.NONE_HEARD, "one waiting after its silence: " + ran);
+                receive(p, walker, List.of(walking(41)), null);
+            } else if (t == quietFrom[0] + 2) {
+                helper.assertTrue(frame == 40, "two: from the first of them: " + ran);
+                // a new prediction's first two numbered as far apart as they go: passed to its cushion in one step
+                receive(p, walker, 2, List.of(walking(0), walking(2_000_000_000)), null);
+            } else if (t == quietFrom[0] + 3) {
+                helper.assertTrue(frame == 1_999_999_999, "however far, two behind the newest: " + ran);
+            } else if (t == quietFrom[0] + 4) {
+                helper.assertTrue(frame == 2_000_000_000, "then the newest: " + ran);
+                finish(helper, walker, 7, 14);
+            }
+        });
+    }
+
+    /**
+     * A backlog standing after a burst, as a client catching up after a hitch sends it (seven waiting): what stood over
+     * the cushion all along ten ticks goes at once, and then none — one drop where one a ten ticks took five (doc 61
+     * §3.17). When is left open: a tick of the server's late by more than the cushion starts the ten again.
+     */
+    @GameTest(template = "empty", batch = "es_physics_frames_backlog", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aBacklogStandingOverItsCushionIsDroppedAtOnce(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] sent = {0};
+        int[] tick = {0};
+        List<Integer> ran = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    send(prediction[0], walker, sent, 2, null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            int frame = p.frameRanAt(helper.getLevel().getGameTime());
+            ran.add(frame);
+            if (t < 40) {
+                send(p, walker, sent, t == 1 ? 6 : 1, null);
+                return;
+            }
+            List<String> drops = new ArrayList<>();
+            for (int i = 1; i < ran.size(); i++) {
+                int step = ran.get(i) - ran.get(i - 1);
+                helper.assertTrue(step >= 1, "a frame a tick: " + ran);
+                if (step > 1) {
+                    drops.add((i + 1) + ":" + (step - 1));
+                }
+            }
+            helper.assertTrue(
+                    drops.size() == 1 && drops.getFirst().endsWith(":5"),
+                    "the five over the cushion that stood all along ten ticks, at once: " + drops + " of " + ran);
+            helper.assertTrue(p.backlog() == 1, "at its cushion: " + p.backlog());
+            finish(helper, walker, 7, 14);
+        });
+    }
+
+    /**
+     * A backlog the server's own stall left, drained by the ticks it runs back to back as it catches up, with nothing
+     * coming meanwhile: every frame of it runs, one a tick, none dropped, though it stood over the cushion longer than a
+     * standing one is dropped after, and a frame of jitter just before had one over it already (doc 61 §3.17). The
+     * server's thread stalls for real, which is how the stall is known; the frames are sent as a client's would come,
+     * the test server keeping no time to send them by.
+     */
+    @GameTest(template = "empty", batch = "es_physics_frames_drain", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aBacklogDrainingAsTheServerCatchesUpIsAllRun(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] sent = {0};
+        int[] tick = {0};
+        int[] most = {0};
+        List<Integer> ran = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    send(prediction[0], walker, sent, 2, null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            ran.add(p.frameRanAt(helper.getLevel().getGameTime()));
+            most[0] = Math.max(most[0], p.backlog());
+            if (t < 9) {
+                // a frame of jitter last, three waiting
+                send(p, walker, sent, t == 8 ? 2 : 1, null);
+            } else if (t == 9) {
+                try {
+                    Thread.sleep(800);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                // what came as the server stalled, all at once
+                send(p, walker, sent, 16, null);
+            } else if (t < 60) {
+                // nothing over the ticks it catches up by, run back to back
+                send(p, walker, sent, t <= 25 ? 0 : 1, null);
+            } else {
+                for (int i = 1; i < ran.size(); i++) {
+                    helper.assertTrue(ran.get(i) == ran.get(i - 1) + 1, "one a tick, none dropped: " + ran);
+                }
+                helper.assertTrue(most[0] >= 15, "stood over the cushion past ten ticks: " + most[0]);
+                helper.assertTrue(p.backlog() <= 2, "at its cushion: " + p.backlog());
+                finish(helper, walker, 7, 14);
+            }
+        });
+    }
+
+    /**
+     * Taken off the physics backend mid-stream and put back: off it, its requests run one a tick on from where the
+     * stream was; back on with none waiting, it waits for its cushion again rather than running the first to come, and
+     * runs one a tick from there, on from the last run off it, none twice nor skipped (doc 61 §3.17).
+     */
+    @GameTest(template = "empty", batch = "es_physics_frames_switch", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aStreamOffThePhysicsAndBackRunsOnFromWhereItWas(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] sent = {0};
+        int[] tick = {0};
+        int[] backAt = {-1};
+        double[] from = new double[1];
+        List<Integer> applied = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    from[0] = walker.getZ();
+                    send(prediction[0], walker, sent, 2, null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            int frame = p.frameRanAt(helper.getLevel().getGameTime());
+            applied.add(p.lastAppliedSeq());
+            helper.assertTrue(t == 1 || applied.get(t - 1) >= applied.get(t - 2), "never back: " + applied);
+            if (t == 5) {
+                helper.assertTrue(frame == sent[0] - 2, "on it, from its cushion: " + applied);
+                mover.setRigidBodies(RigidBodyInteraction.WALLS);
+            } else if (t > 7 && t < 15) {
+                // none sent on 12 and 13: what waited is run off it, and none waits as it goes back on
+                helper.assertTrue(
+                        !mover.movesInThePhysics() && p.lastAppliedSeq() == sent[0] - (t < 13 ? 2 : 1),
+                        "off it, one a tick on from where it was, none skipped: " + applied);
+                if (t == 12 || t == 13) {
+                    return;
+                }
+                if (t == 14) {
+                    mover.setRigidBodies(RigidBodyInteraction.PHYSICS);
+                }
+            } else if (t > 14 && backAt[0] < 0) {
+                if (frame != ServerPrediction.NONE_HEARD) {
+                    helper.assertTrue(t <= 19 && mover.movesInThePhysics(), "back on it soon: " + applied);
+                    helper.assertTrue(frame == applied.get(t - 2) + 1, "on from the last run off it: " + applied);
+                    backAt[0] = t;
+                }
+            }
+            if (backAt[0] > 0) {
+                helper.assertTrue(frame == sent[0] - 2, "back on it, from its cushion, one a tick: " + applied);
+                if (t == backAt[0] + 10) {
+                    double walked = walker.getZ() - from[0];
+                    helper.assertTrue(walked > 1.0, "walked on all along: " + walked);
+                    finish(helper, walker, 7, 14);
+                    return;
+                }
+            }
+            send(p, walker, sent, 1, null);
+        });
+    }
+
+    /**
+     * A client ticking without making frames (held while the world round it arrives) names only the frame it last made:
+     * nothing is run for it on a guess, its body held where it is however long, not stopped as if it had gone quiet;
+     * making frames again, it is run from its cushion, the numbers still its own, none late (doc 61 §3.17).
+     */
+    @GameTest(template = "empty", batch = "es_physics_frames_idle", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aClientMakingNoFramesIsWaitedForNotGuessed(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] sent = {0};
+        int[] tick = {0};
+        double[] heldZ = {Double.NaN};
+        List<Integer> ran = new ArrayList<>();
+        helper.onEachTick(() -> {
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    send(prediction[0], walker, sent, 2, null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            int frame = p.frameRanAt(helper.getLevel().getGameTime());
+            ran.add(frame);
+            if (t <= 5) {
+                helper.assertTrue(frame == t - 1, "walking, one a tick: " + ran);
+                send(p, walker, sent, 1, null);
+            } else if (t <= 40) {
+                if (t <= 7) {
+                    helper.assertTrue(frame == t - 1, "what was waiting run: " + ran);
+                } else {
+                    helper.assertTrue(
+                            frame == ServerPrediction.NONE_HEARD && p.lastAppliedSeq() == sent[0] - 1,
+                            "nothing run on a guess: " + ran);
+                    if (t == 9) {
+                        heldZ[0] = walker.getZ();
+                    } else if (t > 9) {
+                        double moved = walker.getZ() - heldZ[0];
+                        helper.assertTrue(Math.abs(moved) < 1.0E-3, "held where it is: " + moved);
+                    }
+                }
+                // its last frame named again each tick, as a held client's requests do
+                receive(p, walker, List.of(walking(sent[0] - 1)), null);
+            } else if (t <= 42) {
+                helper.assertTrue(
+                        frame == ServerPrediction.NONE_HEARD && !p.isStopped(),
+                        "frames again, waited for to its cushion, never stopped for quiet: " + ran);
+                send(p, walker, sent, 1, null);
+            } else if (t <= 60) {
+                helper.assertTrue(frame == sent[0] - 2, "from its cushion, its own numbers, none late: " + ran);
+                send(p, walker, sent, 1, null);
+            } else {
+                double walked = walker.getZ() - heldZ[0];
+                helper.assertTrue(walked > 0.5, "walking again: " + walked);
                 finish(helper, walker, 7, 14);
             }
         });
@@ -987,21 +1568,55 @@ public final class PhysicsBackendGameTest {
     /** {@code count} of the client's frames walking on, each claiming its body a block off where it is, in {@code mode}. */
     private static void send(
             ServerPrediction prediction, StudioEntity walker, int[] sent, int count, @Nullable String mode) {
-        var state = walker.movement().state();
         for (int i = 0; i < count; i++) {
-            MoveIntent move = new MoveIntent(sent[0]++);
-            move.block(CharacterIntentBlock.TYPE).forward = 1f;
-            prediction.receive(new MoveBatch(
-                    1,
-                    List.of(move),
-                    walker.getX() + 1,
-                    walker.getY(),
-                    walker.getZ(),
-                    state.yaw,
-                    mode == null ? state.modeId : mode,
-                    MoveBatch.trackOf(state),
-                    MoveBatch.modifiersOf(state)));
+            receive(prediction, walker, List.of(walking(sent[0]++)), mode);
         }
+    }
+
+    private static void receive(
+            ServerPrediction prediction, StudioEntity walker, List<MoveIntent> moves, @Nullable String mode) {
+        receive(prediction, walker, 1, moves, mode);
+    }
+
+    private static void receive(
+            ServerPrediction prediction,
+            StudioEntity walker,
+            int session,
+            List<MoveIntent> moves,
+            @Nullable String mode) {
+        var state = walker.movement().state();
+        prediction.receive(new MoveBatch(
+                session,
+                moves,
+                walker.getX() + 1,
+                walker.getY(),
+                walker.getZ(),
+                state.yaw,
+                mode == null ? state.modeId : mode,
+                MoveBatch.trackOf(state),
+                MoveBatch.modifiersOf(state)));
+    }
+
+    private static MoveIntent walking(int seq) {
+        MoveIntent move = new MoveIntent(seq);
+        move.block(CharacterIntentBlock.TYPE).forward = 1f;
+        return move;
+    }
+
+    /** What {@link #asksOnce} looks for: an end to a travel nothing plays, which changes nothing. */
+    private static final String ONCE_REF = "estest:frames_once";
+
+    /** The client's frame {@code seq}, walking on and asking once ({@link MontageMoveIntentBlock#once}). */
+    private static MoveIntent asking(int seq) {
+        MoveIntent move = walking(seq);
+        move.block(MontageMoveIntentBlock.TYPE).cancel(ONCE_REF);
+        return move;
+    }
+
+    /** Whether the frame the mover ran this tick asked what {@link #asking} does. */
+    private static boolean asksOnce(CharacterMovementComponent mover) {
+        MontageMoveIntentBlock asked = mover.consumedInput().peekIntentBlock(MontageMoveIntentBlock.TYPE);
+        return asked != null && asked.isCancel() && ONCE_REF.equals(asked.montageRef);
     }
 
     private static boolean standing(StudioEntity walker, CharacterMovementComponent mover) {

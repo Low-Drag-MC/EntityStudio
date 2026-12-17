@@ -367,6 +367,15 @@ public interface IESEntity {
     /** See {@link #esBodyFacing}. */
     default void esSetBodyFacing(@Nullable BodyFacing facing) {}
 
+    /** Once it has been moved between its ticks; read as every entity's tick starts, so a field, not a lookup. */
+    @Nullable
+    default MovedBetweenTicks esMovedBetweenTicks() {
+        return null;
+    }
+
+    /** See {@link #esMovedBetweenTicks}. */
+    default void esSetMovedBetweenTicks(@Nullable MovedBetweenTicks moved) {}
+
     /**
      * Which way this body faces in play, a body yaw — {@link BodyFacing#actorYaw}: where a player looks while their
      * body follows the view, where it is drawn otherwise.

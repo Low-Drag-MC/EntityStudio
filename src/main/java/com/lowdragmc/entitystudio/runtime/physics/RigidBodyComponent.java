@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.collision.ShapeGeometry;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -361,7 +362,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 release();
             }
             if (namingMover() == null) {
-                followCopy(host);
+                followCopy(host, false);
             }
             return;
         }
@@ -390,20 +391,35 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /**
      * The entity moved by something else since this last put it where its body is — {@code /tp}, a teleport, a portal:
      * the body goes along, keeping its turn and its motion, as Unreal's {@code SetActorLocation} with a teleport moves a
-     * simulating root's body.
+     * simulating root's body. A passenger's is put on its seat every tick moving as what it rides does: carried, its
+     * motion would gather a tick's fall each tick and leave with it all on getting off.
      */
     private void carryOnTeleport(Entity host) {
-        if (Double.isNaN(placedHost.x) || placedHost.distanceSquared(host.getX(), host.getY(), host.getZ()) < 1.0E-8) {
+        if (!movedElsewhere(host)) {
             return;
         }
         Vector3d at = body.position(new Vector3d())
                 .add(host.getX() - placedHost.x, host.getY() - placedHost.y, host.getZ() - placedHost.z);
-        Vector3f velocity = body.linearVelocity(new Vector3f());
-        Vector3f spin = body.angularVelocity(new Vector3f());
+        Entity vehicle = host.getVehicle();
+        Vector3f velocity, spin;
+        if (vehicle != null) {
+            Vec3 seat = vehicle.getDeltaMovement();
+            velocity = new Vector3f((float) seat.x, (float) seat.y, (float) seat.z).div(TICK_SECONDS);
+            spin = new Vector3f();
+        } else {
+            velocity = body.linearVelocity(new Vector3f());
+            spin = body.angularVelocity(new Vector3f());
+        }
         body.setTransform(at.x, at.y, at.z, body.rotation(new Quaternionf()), true);
         body.setLinearVelocity(velocity.x, velocity.y, velocity.z);
         body.setAngularVelocity(spin.x, spin.y, spin.z);
         relock();
+    }
+
+    /** Whether the entity is not where this last put it. */
+    private boolean movedElsewhere(Entity host) {
+        return !Double.isNaN(placedHost.x)
+                && placedHost.distanceSquared(host.getX(), host.getY(), host.getZ()) >= 1.0E-8;
     }
 
     /**
@@ -467,11 +483,36 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return true;
     }
 
-    /** A client's root: the entity and the object go where MineBox3D's copy of the server's body is. */
-    private void followCopy(Entity host) {
+    /**
+     * A client's root: the entity and the object go where MineBox3D's copy of the server's body is, in the entity's tick
+     * and again once the steps have moved the copy. For the second it is in the level's scene with no body of its own
+     * ({@link #afterTick}), while the copy simulates.
+     *
+     * @param betweenTicks after the steps, out of the entity's tick ({@link MovedBetweenTicks})
+     */
+    private void followCopy(Entity host, boolean betweenTicks) {
         Body copy = currentBody();
-        if (copy != null && simulatingOnItsSide(copy) && !(host instanceof LivingEntity)) {
-            follow(copy, 1f, false);
+        if (copy == null || !simulatingOnItsSide(copy) || host instanceof LivingEntity) {
+            if (scene != null) {
+                scene.remove(this);
+                scene = null;
+            }
+            return;
+        }
+        if (betweenTicks) {
+            MovedBetweenTicks.begin(host);
+        }
+        follow(copy, 1f, false);
+        if (betweenTicks) {
+            MovedBetweenTicks.end(host);
+        }
+        LevelPhysicsScene now = LevelPhysicsScene.of(host.level());
+        if (now != null && scene != now) {
+            if (scene != null) {
+                scene.remove(this);
+            }
+            now.add(this);
+            scene = now;
         }
     }
 
@@ -561,17 +602,35 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         driven = false;
     }
 
-    /** After the steps the server's entity is where its root body is, for the tick's packets and its chunk. */
+    /**
+     * After the steps the server's entity is where its root body is, for the tick's packets and its chunk; a client's,
+     * where the copy of it is. A server's entity moved by something else since its tick put it there (a piston's push
+     * comes after the entities' ticks) stays where it was moved, and its next tick takes the body along
+     * ({@link #carryOnTeleport}), as a mover's body is ({@code PhysicsMovementTarget.followBody}).
+     */
     @Override
     public void afterTick() {
         Entity host = hostEntity();
+        if (host != null
+                && host.level().isClientSide()
+                && body == null
+                && isActive()
+                && isRoot()
+                && heldBy == null
+                && namingMover() == null) {
+            followCopy(host, true);
+            return;
+        }
         if (body != null
                 && body.isValid()
                 && drivesEntity()
                 && host != null
-                && !host.level().isClientSide()) {
+                && !host.level().isClientSide()
+                && !movedElsewhere(host)) {
             Vector3d at = body.position(new Vector3d());
+            MovedBetweenTicks.begin(host);
             host.setPos(at.x, at.y, at.z);
+            MovedBetweenTicks.end(host);
             placedHost.set(at);
         }
     }

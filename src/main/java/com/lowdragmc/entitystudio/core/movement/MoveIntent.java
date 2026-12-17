@@ -222,6 +222,16 @@ public final class MoveIntent {
         return copy;
     }
 
+    /** Whether this asks anything once ({@link MoveIntentBlock#once}). */
+    public boolean asksOnce() {
+        for (MoveIntentBlock block : blocks) {
+            if (block != null && block.once()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * What {@code dropped} — a request that will not be run — asked once and this does not ask itself, handed on to this:
      * a START it carried starts the move a frame late rather than never. Only on a request nobody else has seen yet.
@@ -259,6 +269,11 @@ public final class MoveIntent {
     /** The raw slots, for {@link MoveIntentBlocks#mirror}. Package-private; nothing else may index. */
     MoveIntentBlock[] blocks() {
         return blocks;
+    }
+
+    /** Takes over {@code from}'s slots, as {@link #copyFrom} does: how a frame's input writes its blocks as a request's. */
+    void mirrorBlocks(MoveIntentBlock[] from) {
+        blocks = MoveIntentBlocks.mirror(blocks, from);
     }
 
     /**

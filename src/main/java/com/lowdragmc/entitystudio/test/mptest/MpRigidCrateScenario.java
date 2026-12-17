@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.mptest;
 
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -7,11 +8,14 @@ import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 import com.lowdragmc.minebox3d.mc.sync.SyncedBodies;
 import com.lowdragmc.minebox3d.physics.Body;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -36,6 +40,8 @@ public class MpRigidCrateScenario implements MPScenario {
     private static final String AT = "es.mp.rigid_crate.at";
     private static final String COPY = "es.mp.rigid_crate.copy";
     private static final String TURN = "es.mp.rigid_crate.turn";
+    private static final String SEEN = "es.mp.rigid_crate.seen", DRAWN = "es.mp.rigid_crate.drawn";
+    private static final String STOP_WATCHING = "es.mp.rigid_crate.stop_watching";
 
     @Nullable
     private StudioEntity crate;
@@ -89,6 +95,21 @@ public class MpRigidCrateScenario implements MPScenario {
                                 == rigidBody(ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".landed")))
                                         .currentBody()));
 
+        s.allClients(
+                "watch the crate's entity against the copy, each tick once the physics has stepped",
+                b -> b.step("watch", ctx -> {
+                    List<double[]> seen = new ArrayList<>();
+                    ctx.put(SEEN, seen);
+                    List<double[]> drawn = new ArrayList<>();
+                    ctx.put(DRAWN, drawn);
+                    Runnable stopSeen = EsMpClient.afterThePhysicsEveryTick(ctx, MpRigidCrateScenario::gap, seen);
+                    Runnable stopDrawn =
+                            EsMpClient.beforeEveryTick(ctx, at -> EsMpClient.drawnBetween(at, landed(at)), drawn);
+                    ctx.put(STOP_WATCHING, (Runnable) () -> {
+                        stopSeen.run();
+                        stopDrawn.run();
+                    });
+                }));
         s.server("shove it east, spinning", sc -> {
             rigidBody(crate).addImpulse(new Vector3f(6, 0, 0), true);
             rigidBody(crate).getPhysicsBody().setPhysicsAngularVelocityInRadians(new Vector3f(0, 5, 0), false);
@@ -99,6 +120,33 @@ public class MpRigidCrateScenario implements MPScenario {
             sc.check("moved east", crate.getX() > EsMpStage.X + 0.5);
         });
         sameOnEachClient(s, "shoved");
+        // not a tick of the slide behind it: its colliders are drawn there, and what stands on it placed from there
+        s.allClients("the crate's entity where the copy is all along the slide, on each client", b -> b.step(
+                        "stop watching", MpRigidCrateScenario::stopWatching)
+                .check("where the copy is", ctx -> {
+                    List<double[]> seen = ctx.get(SEEN);
+                    int ticks = 0;
+                    double most = 0, slid = 0;
+                    double[] last = null;
+                    for (double[] tick : seen) {
+                        if (tick == null) {
+                            continue;
+                        }
+                        ticks++;
+                        most = Math.max(most, tick[0]);
+                        slid = Math.max(slid, last == null ? 0 : Math.abs(tick[1] - last[1]));
+                        last = tick;
+                    }
+                    ctx.log("over " + ticks + " tick(s) the entity stood at most " + most + " off the copy, which slid"
+                            + " at most " + slid + " a tick");
+                    return ticks > 20 && slid > 0.05 && most < 1.0E-3;
+                })
+                .check("drawn on from where the last tick left it", ctx -> {
+                    double[] jumps = EsMpClient.drawnJumps(ctx.get(DRAWN));
+                    ctx.log("over " + (int) jumps[1] + " tick(s), " + (int) jumps[2]
+                            + " across a run again, the crate's drawing jumped at most " + jumps[0]);
+                    return jumps[1] > 20 && jumps[0] < 1.0E-9;
+                }));
         // the turn: vanilla's packets carry none of it, so only following MineBox3D's copy draws it
         s.fetch(TURN, "how the server's body is turned", String.class, sc -> {
             Quaternionf turn = rigidBody(crate).currentBody().rotation(new Quaternionf());
@@ -122,6 +170,7 @@ public class MpRigidCrateScenario implements MPScenario {
                     return dot > 0.9999f && Math.abs(server.y) > 0.05f;
                 }));
 
+        s.teardownAllClients("stop watching", b -> b.step("stop watching", MpRigidCrateScenario::stopWatching));
         s.teardownServer("take the crate away", sc -> {
             if (crate != null) {
                 crate.discard();
@@ -162,6 +211,32 @@ public class MpRigidCrateScenario implements MPScenario {
                             + " off its entity");
                     return off < 0.02 && objectOff < 0.02;
                 }));
+    }
+
+    @Nullable
+    private static Entity landed(TestContext ctx) {
+        return ctx.mc().level == null ? null : ctx.mc().level.getEntity(ctx.<Integer>get(ID + ".landed"));
+    }
+
+    /** How far the landed crate's entity is from the copy, and where along east the copy is; null with no copy. */
+    @Nullable
+    private static double[] gap(TestContext ctx) {
+        Entity entity = landed(ctx);
+        RigidBodyComponent body = rigidBody(entity);
+        Body copy = body == null ? null : body.currentBody();
+        if (copy == null || !SyncedBodies.isReplica(copy)) {
+            return null;
+        }
+        Vector3d at = copy.position(new Vector3d());
+        return new double[] {entity.position().distanceTo(new Vec3(at.x, at.y, at.z)), at.x};
+    }
+
+    private static void stopWatching(TestContext ctx) {
+        Runnable stop = ctx.get(STOP_WATCHING);
+        ctx.state().remove(STOP_WATCHING);
+        if (stop != null) {
+            stop.run();
+        }
     }
 
     @Nullable

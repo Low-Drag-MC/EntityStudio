@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.runtime.ClientLocalPrefabs;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.uitest.EsUiTest;
 import com.lowdragmc.entitystudio.client.uitest.HUDScenario;
@@ -20,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsBodyTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -47,6 +49,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
@@ -152,6 +155,18 @@ public final class EsMpClient {
     public static MovementComponent moverOf(TestContext ctx, String username) {
         Player player = playerNamed(ctx, username);
         return player == null ? null : ESEntityRuntime.drivingMover(player);
+    }
+
+    /** This client's copy of the entity numbered {@code id}, or null. */
+    @Nullable
+    public static Entity entityHere(TestContext ctx, int id) {
+        return ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+    }
+
+    /** This client's level's physics, or null before it has any. */
+    @Nullable
+    public static LevelPhysics physicsHere(TestContext ctx) {
+        return ctx.mc().level == null ? null : LevelPhysics.existing(ctx.mc().level);
     }
 
     /** This client's own player's controller — the one whose locks gate what this machine sends. */
@@ -569,6 +584,140 @@ public final class EsMpClient {
         Consumer<ClientTickEvent.Post> listener = event -> into.add(read.apply(ctx));
         NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ClientTickEvent.Post.class, listener);
         return () -> NeoForge.EVENT_BUS.unregister(listener);
+    }
+
+    /**
+     * As {@link #everyTick}, last of the tick's end: after the level's physics has stepped (MineBox3D steps a client's
+     * at the tick's end too), where what follows the steps has been put.
+     */
+    public static <T> Runnable afterThePhysicsEveryTick(TestContext ctx, Function<TestContext, T> read, List<T> into) {
+        Consumer<ClientTickEvent.Post> listener = event -> into.add(read.apply(ctx));
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ClientTickEvent.Post.class, listener);
+        return () -> NeoForge.EVENT_BUS.unregister(listener);
+    }
+
+    /** As {@link #everyTick}, as a tick starts: what the frames since the last one drew from and to. */
+    public static <T> Runnable beforeEveryTick(TestContext ctx, Function<TestContext, T> read, List<T> into) {
+        Consumer<ClientTickEvent.Pre> listener = event -> into.add(read.apply(ctx));
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, ClientTickEvent.Pre.class, listener);
+        return () -> NeoForge.EVENT_BUS.unregister(listener);
+    }
+
+    /**
+     * Where the frames since {@code entity}'s last tick drew it from and to: its old position and position as the
+     * renderer lerps them, each with the visual offset the renderer adds then; then how often this client's physics
+     * has run again. Null with no entity.
+     */
+    @Nullable
+    public static double[] drawnBetween(TestContext ctx, @Nullable Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        Vec3 from = MoverVisualOffset.of(entity, 0);
+        Vec3 to = MoverVisualOffset.of(entity, 1);
+        return new double[] {
+            entity.xOld + from.x,
+            entity.yOld + from.y,
+            entity.zOld + from.z,
+            entity.getX() + to.x,
+            entity.getY() + to.y,
+            entity.getZ() + to.z,
+            physicsRunsAgain(ctx)
+        };
+    }
+
+    /** {@link #drawnBetween} this client's own player. */
+    @Nullable
+    public static double[] ownDrawnBetween(TestContext ctx) {
+        return drawnBetween(ctx, ctx.mc().player);
+    }
+
+    /**
+     * Over ticks read by {@link #drawnBetween} in turn, how far one started from where the one before had ended, at
+     * most, across a run again as well (the visual offset carries its jump), and how many were compared, and of those
+     * across a run again: {@code [most, compared, acrossARunAgain]}.
+     */
+    public static double[] drawnJumps(List<double[]> drawn) {
+        double most = 0;
+        int compared = 0, acrossARun = 0;
+        for (int i = 1; i < drawn.size(); i++) {
+            double[] before = drawn.get(i - 1);
+            double[] now = drawn.get(i);
+            if (before == null || now == null) {
+                continue;
+            }
+            compared++;
+            if (before[6] != now[6]) {
+                acrossARun++;
+            }
+            most = Math.max(
+                    most,
+                    Math.sqrt(Mth.square(now[0] - before[3])
+                            + Mth.square(now[1] - before[4])
+                            + Mth.square(now[2] - before[5])));
+        }
+        return new double[] {most, compared, acrossARun};
+    }
+
+    /**
+     * How far across this client has its own player from the body its mover moves it by in the physics; NaN while it
+     * moves by none.
+     */
+    public static double ownBodyGap(TestContext ctx) {
+        Vector3d at = ownBody(ctx);
+        LocalPlayer player = ctx.mc().player;
+        return at == null ? Double.NaN : Math.hypot(at.x - player.getX(), at.z - player.getZ());
+    }
+
+    /**
+     * Every tick, what this client's own player read of its move once its mover ran ({@code x - xo}) against how far
+     * the steps before had moved its body: {@code [readX, readZ, stepX, stepZ, runs again in the tick, runs again in the
+     * tick before]}.
+     */
+    public static Runnable ownReadEveryTick(TestContext ctx, List<double[]> into) {
+        // the body after the last two ticks' steps: [x, z, runs again so far], then the tick before's
+        double[] steps = {Double.NaN, Double.NaN, 0, Double.NaN, Double.NaN, 0};
+        Consumer<ClientTickEvent.Post> afterTheSteps = event -> {
+            System.arraycopy(steps, 0, steps, 3, 3);
+            Vector3d at = ownBody(ctx);
+            steps[0] = at == null ? Double.NaN : at.x;
+            steps[1] = at == null ? Double.NaN : at.z;
+            steps[2] = physicsRunsAgain(ctx);
+        };
+        Consumer<EntityTickEvent.Post> afterItsTick = event -> {
+            Entity player = event.getEntity();
+            if (player != ctx.mc().player || Double.isNaN(steps[0]) || Double.isNaN(steps[3])) {
+                return;
+            }
+            into.add(new double[] {
+                player.getX() - player.xo,
+                player.getZ() - player.zo,
+                steps[0] - steps[3],
+                steps[1] - steps[4],
+                physicsRunsAgain(ctx) - steps[2],
+                steps[2] - steps[5]
+            });
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, ClientTickEvent.Post.class, afterTheSteps);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityTickEvent.Post.class, afterItsTick);
+        return () -> {
+            NeoForge.EVENT_BUS.unregister(afterTheSteps);
+            NeoForge.EVENT_BUS.unregister(afterItsTick);
+        };
+    }
+
+    /** Where this client has the body its own player's mover moves it by in the physics; null while there is none. */
+    @Nullable
+    private static Vector3d ownBody(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        MovementComponent mover = ownMover(ctx);
+        if (player == null
+                || mover == null
+                || !(mover.target() instanceof PhysicsBodyTarget physical)
+                || !physical.isFor(player)) {
+            return null;
+        }
+        return physical.body().position(new Vector3d());
     }
 
     /**

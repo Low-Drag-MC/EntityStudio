@@ -12,9 +12,10 @@ import org.jetbrains.annotations.Nullable;
  * ({@link MovementComponent#createPhysicsTarget}) — a car's free-turning body driven by its wheels (doc 80 §4.4).
  *
  * <p>Whatever it is, the mover runs it the same way, and so does the prediction of it: each tick starts from the body
- * ({@link #pull}), the modes run, the frame's end hands the body what they asked ({@link #drive}), the level steps. A
- * client predicting it runs its frames again with the physics where the server disagrees, each from what it started
- * from ({@link #remember} / {@link #rewind}); another client's is only followed. Its body carries its entity's tag
+ * ({@link #pull}), the modes run, the frame's end hands the body what they asked ({@link #drive}), the level steps,
+ * and the entity goes where the steps left the body ({@link #followBody}). A client predicting it runs its frames again
+ * with the physics where the server disagrees, each from what it started from ({@link #remember} / {@link #rewind});
+ * another client's is only followed. Its body carries its entity's tag
  * ({@code EntityShapes.tagOf}) and the name its mover gives ({@link MovementComponent#physicsBodyName}), which is how
  * a client tells its own and the bodies of others' movers from the rest.
  *
@@ -56,10 +57,25 @@ public abstract class PhysicsBodyTarget implements IMovementTarget {
      */
     protected abstract void drive(MoveState state, boolean groundMode);
 
+    /**
+     * After the level's steps, and after a run again of them: the entity put where they left the body and {@code state}
+     * told what {@link #pull} would read off it, so nothing between ticks sees it a tick behind its body (doc 61 §3.15).
+     * An entity moved by something else since it was last put is left there, for the next pull to take the body with it.
+     *
+     * <p>Leave the entity's velocity ({@code setDeltaMovement}) alone: the next pull takes what changed it since the
+     * frame's end for a push. The old position is the mover's to keep.
+     *
+     * @implNote Unreal's {@code UChaosMoverBackendComponent::FinalizeFrame} (ChaosMoverBackend.cpp:1079).
+     */
+    protected abstract void followBody(MoveState state);
+
     /** A shove from outside its own move: its velocity changed by that much, m/s. */
     protected abstract void push(float vx, float vy, float vz);
 
-    /** This tick's steps leave it where it is: the world round it has not arrived. */
+    /**
+     * This tick's steps leave it where it is: the world round it has not arrived, or nothing of its driver's ran on the
+     * server (waiting for the requests to start from).
+     */
     protected abstract void holdStill();
 
     /** About to be let go of: the entity left standing where the body was, for its own move to take over. */

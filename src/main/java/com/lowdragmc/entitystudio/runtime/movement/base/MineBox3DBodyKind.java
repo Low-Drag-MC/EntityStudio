@@ -216,8 +216,9 @@ public final class MineBox3DBodyKind implements MovementBaseKind {
             if (key > Integer.MAX_VALUE) {
                 return null;
             }
+            // on a client, the body standing in for another's (a car run here, doc 61 §3.16) as well as a replica
             body = level.isClientSide
-                    ? physics.sync().replica((int) key)
+                    ? physics.sync().bodyFor((int) key)
                     : physics.sync().serverBody((int) key);
         } else {
             body = level.isClientSide ? null : physics.world().body(-1L - key);

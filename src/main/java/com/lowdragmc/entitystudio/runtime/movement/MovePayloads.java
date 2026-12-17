@@ -7,11 +7,12 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * The movement messages, none of which names an entity. A client drives one of two things: its own player, or the
- * vehicle that player rides and steers (doc 80 §4.1.2). Each message says which of the two with a
- * {@linkplain #SELF subject}, and the receiver resolves it from who the player is and what they ride, so "which
- * entity" still has one answer and a hostile client still cannot name another. Doc 21's "sender identity is authority"
- * is a property of the packet format here, not a check in a handler.
+ * The movement messages, none of which names an entity a client steers ({@link Relay}, from the server, names the
+ * bodies of others). A client drives one of two things: its own player, or the vehicle that player rides and steers
+ * (doc 80 §4.1.2). Each message says which of the two with a {@linkplain #SELF subject}, and the receiver resolves it
+ * from who the player is and what they ride, so "which entity" still has one answer and a hostile client still cannot
+ * name another. Doc 21's "sender identity is authority" is a property of the packet format here, not a check in a
+ * handler.
  *
  * <p>Each is a subject and a length-prefixed byte array read back as exactly that many bytes, so a truncated packet
  * cannot walk off the end into what follows. The bytes inside are positional ({@link MoveBatch#write},
@@ -101,6 +102,29 @@ public final class MovePayloads {
         public static final StreamCodec<RegistryFriendlyByteBuf, Scheduled> STREAM_CODEC = StreamCodec.of(
                 (buf, payload) -> writeMessage(buf, payload.subject, payload.message),
                 buf -> new Scheduled(readSubject(buf), readMessage(buf, "scheduled movement")));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * Server to a client predicting a body in the physics: what the physics movers of others round it ran, each server
+     * tick, for that client to run them in its own timeline ({@link MoveRelay}, doc 61 §3.16). About bodies the client
+     * does not steer, so no subject: it can ask nothing of them.
+     */
+    public record Relay(byte[] message) implements CustomPacketPayload {
+
+        public static final Type<Relay> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "move_relay"));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, Relay> STREAM_CODEC = StreamCodec.of(
+                (buf, payload) -> {
+                    buf.writeVarInt(payload.message.length);
+                    buf.writeBytes(payload.message);
+                },
+                buf -> new Relay(readMessage(buf, "movement relay")));
 
         @Override
         public Type<? extends CustomPacketPayload> type() {

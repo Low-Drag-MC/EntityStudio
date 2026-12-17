@@ -51,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
+import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -59,6 +60,7 @@ import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.EquippedElytraMaterial;
 import com.lowdragmc.entitystudio.runtime.material.PlayerCapeMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
+import com.lowdragmc.entitystudio.runtime.movement.PhysicsProxy;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
@@ -137,6 +139,7 @@ public final class ESClientRuntime {
             if (minecraft.level != null && !minecraft.isPaused()) {
                 BasedRiders.carryRiders(minecraft.level);
             }
+            MovedBetweenTicks.afterTheClientsTick();
         }
 
         /**
@@ -155,6 +158,9 @@ public final class ESClientRuntime {
             if (timeline != null) {
                 timeline.advance();
             }
+            // and the server's word of this client's own physics body, which of others' near it are run here, and the
+            // run of the physics again all that asks for (doc 61 §3.16)
+            PhysicsProxy.beforeTheEntitiesTick(minecraft.level);
         }
 
         /**

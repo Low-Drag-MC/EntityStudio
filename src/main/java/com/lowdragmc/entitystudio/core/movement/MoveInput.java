@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.core.movement;
 
 import com.lowdragmc.entitystudio.core.movement.instant.InstantEffectQueue;
+import com.lowdragmc.entitystudio.core.state.ESStateIn;
+import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -138,6 +141,10 @@ public final class MoveInput {
      */
     private MoveIntentBlock[] blocks = new MoveIntentBlock[0];
 
+    /** The blocks' way on and off the wire ({@link #write}, {@link #read}): made once, its blocks copied into. */
+    @Nullable
+    private MoveIntent wire;
+
     /**
      * What the named feature asked for, or its defaults when this tick's request carried none.
      *
@@ -252,5 +259,72 @@ public final class MoveInput {
         baseYawApplied = other.baseYawApplied;
         blocks = MoveIntentBlocks.mirror(blocks, other.blocks);
         localEffects.copyFrom(other.localEffects);
+    }
+
+    /**
+     * Drops what was asked once ({@link MoveIntentBlock#once}), as {@link MoveIntent#heldOnly} does: this frame's input
+     * taken again for a frame not heard of yet.
+     */
+    public void forgetAskedOnce() {
+        for (int i = 0; i < blocks.length; i++) {
+            if (blocks[i] != null && blocks[i].once()) {
+                blocks[i] = null;
+            }
+        }
+    }
+
+    /**
+     * Positional bytes of what a frame ran on, for another machine to run it on: the server's frame of another's physics
+     * mover, sent to the clients that run it (doc 61 §3.16). The blocks against {@link MoveIntent#schema()}, whose shape
+     * the message carries once. Not {@link #tick} or {@link #dt} (the runner numbers its own frames, of one fixed step),
+     * {@link #jumpJustPressed} (the simulation works it out) or {@link #localEffects} (never in a request).
+     */
+    public void write(ESStateOut out) {
+        out.f32(intent.x);
+        out.f32(intent.y);
+        out.f32(intent.z);
+        out.varInt(moveInputType.ordinal());
+        out.utf(suggestedMovementMode);
+        out.f32(controlYaw);
+        out.f32(controlPitch);
+        out.f32(orientationIntent.x);
+        out.f32(orientationIntent.y);
+        out.f32(orientationIntent.z);
+        out.i32(flags);
+        out.f32(baseYawApplied);
+        MoveIntent carrier = wire();
+        carrier.mirrorBlocks(blocks);
+        ESStateSchema<MoveIntent> schema = MoveIntent.schema();
+        schema.write(carrier, schema.allMask(), out);
+    }
+
+    private MoveIntent wire() {
+        if (wire == null) {
+            wire = new MoveIntent(0);
+        }
+        return wire;
+    }
+
+    /** What {@link #write} wrote, over everything {@link #write} writes; the rest as {@link #clear} leaves it. */
+    public void read(ESStateIn in) {
+        clear();
+        intent.set(in.f32(), in.f32(), in.f32());
+        MoveInputType[] types = MoveInputType.values();
+        int type = in.varInt();
+        if (type < 0 || type >= types.length) {
+            throw new IllegalStateException(
+                    "a move input of type " + type + ", of which this side knows " + types.length);
+        }
+        moveInputType = types[type];
+        suggestedMovementMode = in.utf();
+        controlYaw = in.f32();
+        controlPitch = in.f32();
+        orientationIntent.set(in.f32(), in.f32(), in.f32());
+        flags = in.i32();
+        baseYawApplied = in.f32();
+        MoveIntent carrier = wire();
+        ESStateSchema<MoveIntent> schema = MoveIntent.schema();
+        schema.read(carrier, schema.allMask(), in);
+        copyIntentBlocksFrom(carrier);
     }
 }

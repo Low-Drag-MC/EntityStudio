@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import net.minecraft.Util;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -52,8 +53,19 @@ public final class ServerPrediction {
      */
     private static final int TARGET_BACKLOG = 2;
 
-    /** One move more every this many ticks while the backlog is above {@link #TARGET_BACKLOG}: Unreal's tenth. */
+    /**
+     * One move more every this many ticks while the backlog is above {@link #TARGET_BACKLOG}: Unreal's tenth. A physics
+     * character's stream drops at once what stood above it all along as many ticks, and is read a tick later after as
+     * many ticks of its requests coming late ({@link #tickPhysics}).
+     */
     private static final int CATCH_UP_EVERY = 10;
+
+    /**
+     * Longer than this many of the server's ticks between two physics ticks, the server stalled: Minecraft runs the
+     * ticks it missed back to back after (up to two seconds' worth), and the frames that came meanwhile drain by
+     * themselves as it does. A shorter one leaves no more than the cushion over it, gone in as many ticks.
+     */
+    private static final int SERVER_STALL_TICKS = TARGET_BACKLOG + 1;
 
     /**
      * The most simulation one tick may spend, in moves.
@@ -90,6 +102,14 @@ public final class ServerPrediction {
     private int credit;
     /** Ticks the backlog has stood above {@link #TARGET_BACKLOG} toward the next catch-up move. */
     private int behind;
+    /** A physics stream's fewest waiting over the ticks {@link #behind} counts: what stood all along them. */
+    private int standing;
+    /** {@link #newestHeard} as the ticks {@link #behind} counts began. */
+    private int heardFrom;
+    /** When the last physics tick ran, by the server's clock; 0 before the first. */
+    private long lastTickNanos;
+    /** The server stalled since the ticks {@link #behind} counts began: they are counted again from after it. */
+    private boolean serverStalled;
 
     /**
      * Where the client claims it ended up, by the move it claimed that for.
@@ -170,24 +190,40 @@ public final class ServerPrediction {
                 session = batch.session();
                 inSession = true;
             }
+            int heardBefore = newestHeard;
             int newest = Integer.MIN_VALUE;
             for (MoveIntent move : batch.moves()) {
                 newest = Math.max(newest, move.seq());
                 newestHeard = Math.max(newestHeard, move.seq());
-                if (move.seq() <= lastAppliedSeq || pending.containsKey(move.seq())) {
-                    // already simulated, or already waiting: a redundant copy. The waiting one is kept, not replaced:
-                    // what a dropped frame asked once may have been handed on to it (tickPhysics)
+                if (move.seq() <= lastAppliedSeq) {
+                    cameAfterItsFrame(move);
                     continue;
+                }
+                if (pending.containsKey(move.seq())) {
+                    continue; // a redundant copy of one waiting
                 }
                 // in place, on the decoded object nothing else has seen: returning a sanitised copy let a caller that
                 // dropped the result queue the hostile one
                 move.sanitise();
                 pending.put(move.seq(), move);
             }
-            // past Unreal's buffer the oldest go, and what they decided with them: a client a second and a half ahead
-            // of the server is corrected, as Unreal's is
-            while (pending.size() > MAX_PENDING) {
-                pending.pollFirstEntry();
+            if (!batch.moves().isEmpty()) {
+                idle = newest <= heardBefore;
+            }
+            // past Unreal's buffer the oldest are passed, what they asked once going on with the next run: a client a
+            // second and a half ahead of the server is corrected, as Unreal's is. Passed, not only dropped: their
+            // frames
+            // are not run on a guess after
+            if (pending.size() > MAX_PENDING) {
+                int over = pending.size() - MAX_PENDING;
+                int to = lastAppliedSeq;
+                for (int frame : pending.keySet()) {
+                    to = frame;
+                    if (--over == 0) {
+                        break;
+                    }
+                }
+                passTo(to);
             }
             // the claim belongs to the newest move in the message: the one the client had applied when it measured
             // itself
@@ -271,14 +307,22 @@ public final class ServerPrediction {
         claims.clear();
         lastAppliedSeq = -1;
         newestHeard = NONE_HEARD;
+        serverStalled = false;
         everCorrected = false;
         lastCorrectionSeq = 0;
         credit = 0;
         behind = 0;
         numbering = false;
-        lastRun = null;
-        lastHeld = null;
+        heardHeld = null;
+        heardHeldSeq = NONE_HEARD;
+        held = null;
         fault = true;
+        notRun = 0;
+        askedOnce = null;
+        cameLate = false;
+        late = 0;
+        onTime = 0;
+        idle = false;
         ranAt = Long.MIN_VALUE;
         ranFrame = NONE_HEARD;
     }
@@ -298,7 +342,7 @@ public final class ServerPrediction {
     public void tick(MovementComponent mover) {
         boolean renumber;
         synchronized (this) {
-            // under the lock: a new session arriving on the network thread asks for it again
+            // under the lock: a new session arriving asks for it again
             renumber = !numbering;
             numbering = true;
         }
@@ -307,16 +351,19 @@ public final class ServerPrediction {
         }
         // quiet and nothing left to run: moves received are run first, as Unreal spends its buffer before it starves;
         // with thirty-two waiting, a driver gone quiet would otherwise leave most of them never run
-        if (++quiet > SILENCE_TICKS && backlog() == 0) {
+        if (++quiet > SILENCE_TICKS && nothingToRun(mover)) {
             if (!stopped) {
                 stopped = true;
                 mover.state().stop();
                 mover.consumeInput();
                 credit = 0; // these ticks are being spent below, not banked
                 synchronized (this) {
-                    // a physics character's fault, after: the body stopped, not the last request again
-                    lastRun = null;
-                    lastHeld = null;
+                    // a physics character waits for its cushion again, and runs nothing on a guess before: the body
+                    // stopped, not the last request again
+                    heardHeld = null;
+                    heardHeldSeq = NONE_HEARD;
+                    held = null;
+                    fault = true;
                 }
             }
             // no request, so no new number: the body is simulated as the last request again, which
@@ -330,8 +377,9 @@ public final class ServerPrediction {
             tickPhysics(mover);
             return;
         }
-        // drained under the lock and simulated outside it: a request arrives on the network thread, and running the
-        // solver (which moves an entity through the world) inside a lock a packet handler takes builds a deadlock
+        // drained under the lock and simulated outside it: requests are handled on the main thread now, but running the
+        // solver (which moves an entity through the world) inside a lock a packet handler takes would deadlock the day
+        // one is not
         List<MoveIntent> due = dueThisTick();
         MoveDebug.drained(due);
         for (MoveIntent move : due) {
@@ -341,6 +389,11 @@ public final class ServerPrediction {
             mover.simulateAsFrame(move.seq());
             mover.tickMovement();
         }
+    }
+
+    /** Nothing waiting, or a physics stream's too few to start it from its cushion. */
+    private synchronized boolean nothingToRun(MovementComponent mover) {
+        return pending.isEmpty() || (fault && pending.size() < TARGET_BACKLOG && mover.movesInThePhysics());
     }
 
     /**
@@ -363,9 +416,22 @@ public final class ServerPrediction {
             while (credit > 0 && !pending.isEmpty()) {
                 Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
                 credit--;
-                lastAppliedSeq = next.getKey();
+                moveOnTo(next.getKey());
                 due.add(next.getValue());
             }
+            // a mover just off the physics backend: what its frames passed there asked once
+            if (askedOnce != null && !due.isEmpty()) {
+                due.getFirst().takeOnceFrom(askedOnce);
+                askedOnce = null;
+            }
+            // back on the physics backend later, the stream starts again from its cushion, on nothing held from before
+            fault = true;
+            heardHeld = null;
+            heardHeldSeq = NONE_HEARD;
+            held = null;
+            cameLate = false;
+            late = 0;
+            onTime = 0;
         }
         return due;
     }
@@ -373,13 +439,40 @@ public final class ServerPrediction {
     /** Whether the mover has been told its frames are this stream's request numbers. */
     private boolean numbering;
 
-    // ---- a physics character: one frame a tick (doc 61 §3.9) ----
+    // ---- a physics character: one frame a tick (doc 61 §3.9, §3.17) ----
 
-    /** The request last run, and what of it is run again while the stream is in fault ({@link MoveIntent#heldOnly}). */
+    /**
+     * The newest request heard that has run, was passed, or came too late to run, and its number: a frame whose request
+     * has not come runs on what it held ({@link #held}).
+     */
     @Nullable
-    private MoveIntent lastRun, lastHeld;
-    /** Waiting for {@link #TARGET_BACKLOG} requests before running the next — as a stream starts, and after it starved. */
+    private MoveIntent heardHeld;
+
+    private int heardHeldSeq = NONE_HEARD;
+    /** What {@link #heardHeld} held, not what it asked once: a START run again would start the move over. */
+    @Nullable
+    private MoveIntent held;
+    /**
+     * Waiting for {@link #TARGET_BACKLOG} requests before running the next: as a stream starts, after it went quiet or
+     * {@link #idle}, and back on the physics backend.
+     */
     private boolean fault = true;
+    /**
+     * Whether the client's last message said nothing newer than it had: it ticks without making frames (held while the
+     * world round it arrives).
+     */
+    private boolean idle;
+    /** Bit {@code n}: the frame {@code n} before {@link #lastAppliedSeq} was not run on its own request, which has not come. */
+    private long notRun;
+    /** What requests that were not run asked once, for the next frame run: a frame late rather than never. */
+    @Nullable
+    private MoveIntent askedOnce;
+    /** Whether a request came after its frame since the last tick. */
+    private boolean cameLate;
+    /** Ticks requests came after their frames since {@link #CATCH_UP_EVERY} ticks in a row had none come late. */
+    private int late;
+    /** Ticks in a row no request came after its frame. */
+    private int onTime;
     /** The game time a request of the client's last ran at, and its number: the frame a tick ran, to the bodies' sync. */
     private long ranAt = Long.MIN_VALUE;
 
@@ -388,59 +481,134 @@ public final class ServerPrediction {
     /**
      * One of the client's frames a tick, and a tick with none still steps. The physics steps every tick whatever came,
      * so on the server as on the client each of the client's frames is one step, which the client's record of each tick
-     * is held against. Unreal's fixed-tick input service, rule for rule
-     * ({@code NetworkPredictionService_Input.inl:141-166}): a stream starts in fault and runs nothing new until
-     * {@link #TARGET_BACKLOG} are waiting; a tick with none waiting is in fault again; a tick in fault runs the last
-     * request again as no frame of the client's, its state sent unnumbered, and the client is put right by the next one
-     * compared.
+     * is held against.
      *
-     * <p>Not ChaosMover's way of running the last request as the next frame and dropping that frame when it comes: with
-     * nothing slowing the client (Unreal's time dilation), a client whose frames come to arrive just late (a longer
-     * route) has every frame guessed and dropped, and the server runs one stale request for good. Waiting for the
-     * cushion again moves the server's reading of the stream later instead. A backlog standing above the cushion for
-     * {@link #CATCH_UP_EVERY} ticks loses its oldest, since the client cannot be slowed for it to drain either.
+     * <p>Unreal's networked physics (doc 61 §3.17): every tick runs the client's next frame, on its request if it has
+     * come and otherwise on what the last one held ({@code np2.Resim.AllowInputExtrapolation}), its state sent as that
+     * frame's; a request that comes after its frame ran is not run, and what it asked once goes on with the next frame
+     * run, as Unreal merges an important input it missed into the frame that simulates
+     * ({@code NetworkPhysicsComponent.cpp:3273-3311}). A client that stalls has its frames run on what it held while it
+     * is silent and drops what it sends late; with its keys as they were, it is not put right at all. Waiting for its
+     * requests instead, as this did, ran its frames late, a backlog stood, and each one dropped to drain it pulled the
+     * driver back.
+     *
+     * <p>The cushion is Unreal's: a stream starts once {@link #TARGET_BACKLOG} are waiting, from that far behind the
+     * newest. Unreal keeps it there by slowing or speeding the client a little (time dilation); a Minecraft client ticks
+     * at its own rate, so the cushion moves whole ticks at a time, the client put right once for each move: a backlog
+     * standing above it for {@link #CATCH_UP_EVERY} ticks with the client's frames coming as fast as they ran loses its
+     * oldest at once, as many as stood above it all along those ticks, and requests coming late on as many ticks,
+     * without as many in a row none did, hold the stream one tick, a step run on what was held as no frame of the
+     * client's.
+     * Without that, a client whose requests came to arrive late for good (a longer route) would have every frame run on
+     * a guess, ChaosMover's fault.
+     *
+     * <p>Guessing is for a client making frames the server has not heard. One that says it makes none ({@link #idle})
+     * is waited for instead, its body held, as before the stream's first frame.
      */
     private void tickPhysics(MovementComponent mover) {
         Entity host = mover.hostEntity();
         long now = host == null ? Long.MIN_VALUE : host.level().getGameTime();
-        MoveIntent move;
-        int seq;
-        boolean real;
+        MoveIntent move = null;
+        int seq = NONE_HEARD;
+        boolean real = false;
         synchronized (this) {
+            // by the server's clock, not by how many came at once: a client making few frames a second sends
+            // several together all along
+            long clock = Util.getNanos();
+            long perTick =
+                    host == null ? 50_000_000L : host.level().tickRateManager().nanosecondsPerTick();
+            if (lastTickNanos != 0 && clock - lastTickNanos > SERVER_STALL_TICKS * perTick) {
+                serverStalled = true;
+            }
+            lastTickNanos = clock;
             if (fault && pending.size() >= TARGET_BACKLOG) {
                 fault = false;
-            } else if (!fault && pending.isEmpty()) {
-                fault = true;
+                late = 0;
+                onTime = 0;
+                behind = 0;
+                cameLate = false;
+                // a burst waiting as the stream starts: read from the cushion behind the newest, not from the oldest
+                // with a backlog to drop one at a time
+                passTo(Math.max(pending.firstKey() - 1, pending.lastKey() - TARGET_BACKLOG));
             }
-            real = !fault;
-            if (fault) {
-                // what it held, not what it asked once: a START run again would start the move over
-                if (lastRun != null && lastHeld == null) {
-                    lastHeld = lastRun.heldOnly();
-                }
-                move = lastHeld;
-                seq = lastAppliedSeq;
-            } else {
-                if (pending.size() > TARGET_BACKLOG) {
-                    if (++behind >= CATCH_UP_EVERY) {
-                        behind = 0;
-                        // what it asked once goes on with the next, a frame late rather than never
-                        MoveIntent dropped = pending.pollFirstEntry().getValue();
-                        pending.firstEntry().getValue().takeOnceFrom(dropped);
+            if (!fault) {
+                // not reset by a cushion standing for a moment: a client sending a few frames at a time has one
+                // late every few ticks with two waiting in between
+                boolean hold = false;
+                if (cameLate) {
+                    onTime = 0;
+                    if (++late >= CATCH_UP_EVERY) {
+                        late = 0;
+                        hold = true;
                     }
-                } else {
-                    behind = 0;
+                } else if (++onTime >= CATCH_UP_EVERY) {
+                    onTime = 0;
+                    late = 0;
                 }
-                Map.Entry<Integer, MoveIntent> next = pending.pollFirstEntry();
-                move = lastRun = next.getValue();
-                lastHeld = null;
-                seq = lastAppliedSeq = next.getKey();
-                ranAt = now;
-                ranFrame = seq;
+                cameLate = false;
+                if (hold) {
+                    move = held();
+                    seq = lastAppliedSeq;
+                } else {
+                    if (pending.size() > TARGET_BACKLOG) {
+                        // what stands is counted from after the server's stall: ticks before it, with fewer waiting,
+                        // would have what came meanwhile read as the client keeping pace
+                        if (behind == 0 || serverStalled) {
+                            behind = 0;
+                            serverStalled = false;
+                            standing = pending.size();
+                            heardFrom = newestHeard;
+                        }
+                        standing = Math.min(standing, pending.size());
+                        if (++behind >= CATCH_UP_EVERY) {
+                            behind = 0;
+                            // each frame dropped puts the client right: all of it in one, not one every so often.
+                            // None while fewer came than the ticks ran, give or take the cushion: a server catching
+                            // up after its own stall runs ticks back to back, and drains what waits by itself
+                            if ((long) newestHeard - heardFrom >= CATCH_UP_EVERY - 1 - TARGET_BACKLOG) {
+                                passTo(lastAppliedSeq + standing - TARGET_BACKLOG);
+                            }
+                        }
+                    } else {
+                        behind = 0;
+                    }
+                    seq = lastAppliedSeq + 1;
+                    Map.Entry<Integer, MoveIntent> next = pending.firstEntry();
+                    real = next != null && next.getKey() == seq;
+                    if (real) {
+                        move = pending.pollFirstEntry().getValue();
+                        heard(move);
+                    } else if (idle) {
+                        // a client ticking without making frames (held while the world round it arrives) has none
+                        // to guess: one run for it would be a frame it never makes, and its numbers would stay behind
+                        // the server's for good. It is waited for as a stream starting
+                        fault = true;
+                    } else {
+                        move = held();
+                    }
+                    if (move != null) {
+                        moveOnTo(seq);
+                        if (!real) {
+                            notRun |= 1;
+                        }
+                        if (askedOnce != null) {
+                            if (!real) {
+                                move = move.copy();
+                            }
+                            move.takeOnceFrom(askedOnce);
+                            askedOnce = null;
+                        }
+                        ranAt = now;
+                        ranFrame = seq;
+                    }
+                }
             }
         }
         if (move == null) {
-            return; // nothing heard of this stream yet: nothing to run again
+            // nothing of the stream's to run: the body held where it is, as the clients running it are told
+            // (MoveRelay) and as a client held for its world holds its own
+            mover.holdBodyStill();
+            return;
         }
         if (real) {
             MoveDebug.drained(List.of(move));
@@ -448,6 +616,85 @@ public final class ServerPrediction {
         move.applyTo(mover);
         mover.simulateAsFrame(seq);
         mover.tickMovement();
+    }
+
+    /** What the newest request heard held, made once per request. Null before any. */
+    @Nullable
+    private MoveIntent held() {
+        if (held == null && heardHeld != null) {
+            held = heardHeld.heldOnly();
+        }
+        return held;
+    }
+
+    /** {@code move} the word of what the client holds, if no later one has been heard. */
+    private void heard(MoveIntent move) {
+        if (move.seq() > heardHeldSeq) {
+            heardHeld = move;
+            heardHeldSeq = move.seq();
+            held = null;
+        }
+    }
+
+    /** {@link #lastAppliedSeq} on to {@code frame}, and what is remembered of the frames passed with it. */
+    private void moveOnTo(int frame) {
+        // long: the numbers are the client's, any two of them
+        long by = (long) frame - lastAppliedSeq;
+        notRun = by < 0 || by >= Long.SIZE ? 0 : notRun << by;
+        lastAppliedSeq = frame;
+    }
+
+    /**
+     * The frames up to {@code frame} passed without running them, in one step however many: what their requests asked
+     * once goes on with the next frame run, and those whose requests have not come are remembered as not run.
+     */
+    private void passTo(int frame) {
+        long by = (long) frame - lastAppliedSeq;
+        if (by <= 0) {
+            return;
+        }
+        moveOnTo(frame);
+        notRun |= by >= Long.SIZE ? -1L : (1L << by) - 1;
+        Map<Integer, MoveIntent> passed = pending.headMap(frame, true);
+        for (MoveIntent move : passed.values()) {
+            long back = (long) frame - move.seq();
+            if (back < Long.SIZE) {
+                notRun &= ~(1L << back);
+            }
+            takeOnce(move);
+            heard(move);
+        }
+        passed.clear();
+    }
+
+    /** What {@code from} asked once, for the next frame run; of two asks of one kind the later wins, as the frame's own does. */
+    private void takeOnce(MoveIntent from) {
+        if (!from.asksOnce()) {
+            return;
+        }
+        boolean later = askedOnce == null || from.seq() > askedOnce.seq();
+        MoveIntent into = later ? new MoveIntent(from.seq()) : askedOnce;
+        into.takeOnceFrom(from);
+        if (later && askedOnce != null) {
+            into.takeOnceFrom(askedOnce);
+        }
+        askedOnce = into;
+    }
+
+    /**
+     * A request for a frame already passed: a redundant copy, or one whose frame ran without it ({@link #notRun}), which
+     * is not run but asks once with the next one run, and is a later word of what is held than the last one heard.
+     */
+    private void cameAfterItsFrame(MoveIntent move) {
+        long back = (long) lastAppliedSeq - move.seq();
+        if (back >= Long.SIZE || (notRun & (1L << back)) == 0) {
+            return;
+        }
+        notRun &= ~(1L << back);
+        cameLate = true;
+        move.sanitise();
+        takeOnce(move);
+        heard(move);
     }
 
     /** The client's frame a physics character ran in the server tick at {@code gameTime} (doc 61 §3.9), or {@code NONE_HEARD}. */

@@ -57,7 +57,10 @@ class ServerPredictionTest {
         assertEquals(every, ran, "every move run, none skipped");
     }
 
-    /** Past Unreal's buffer the oldest go: a client a second and a half ahead is corrected, as Unreal's is. */
+    /**
+     * Past Unreal's buffer the oldest are passed: a client a second and a half ahead is corrected, as Unreal's is, and
+     * the next frame run is the oldest kept.
+     */
     @Test
     void pastUnrealsBufferTheOldestGo() {
         ServerPrediction stream = new ServerPrediction();
@@ -66,6 +69,7 @@ class ServerPredictionTest {
         MoveIntent oldest = stream.oldestPending();
         assertNotNull(oldest);
         assertEquals(9, oldest.seq(), "the newest thirty-two kept");
+        assertEquals(8, stream.lastAppliedSeq(), "the rest passed, their frames not run on a guess after");
     }
 
     /**

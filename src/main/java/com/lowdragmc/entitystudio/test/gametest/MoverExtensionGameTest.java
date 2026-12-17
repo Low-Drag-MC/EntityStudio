@@ -181,6 +181,12 @@ public class MoverExtensionGameTest {
         }
 
         @Override
+        protected void followBody(MoveState state) {
+            Vector3d at = body.position(new Vector3d());
+            entity.setPos(at.x, at.y - below, at.z);
+        }
+
+        @Override
         protected void drive(MoveState state, boolean groundMode) {
             drives++;
             Vector3f now = body.linearVelocity(new Vector3f());

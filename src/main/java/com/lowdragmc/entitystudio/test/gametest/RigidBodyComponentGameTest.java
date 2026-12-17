@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.MassData;
@@ -25,6 +27,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -517,6 +521,115 @@ public final class RigidBodyComponentGameTest {
                     "and the entity stayed there: " + crate.position(),
                     crate.position().distanceToSqr(to[0]) < 0.01);
             helper.succeed();
+        });
+    }
+
+    /**
+     * Moved after its tick and before the steps (a piston's push comes after the entities' ticks), it stays where it
+     * was moved rather than put back where its body is, and its next tick takes the body along, as a mover's is.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_shoved", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aMoveAfterItsTickBeforeTheStepsStands(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(1, 2, 3), RigidBodyComponentGameTest::crate);
+        boolean[] put = new boolean[2];
+        Vec3[] to = new Vec3[1];
+        // the entity off where it was moved, after that tick's steps; its body a tick later
+        double[] off = {Double.NaN, Double.NaN};
+        AfterEachTick afterItsTick = new AfterEachTick(helper, crate, event -> {
+            if (event.getEntity() == crate && put[0] && !put[1]) {
+                put[1] = true;
+                to[0] = crate.position().add(2, 0, 0);
+                crate.setPos(to[0]);
+            }
+        });
+        helper.onEachTick(() -> {
+            if (!put[1]) {
+                return;
+            }
+            if (Double.isNaN(off[0])) {
+                off[0] = crate.position().distanceTo(to[0]);
+            } else if (Double.isNaN(off[1])) {
+                afterItsTick.stop();
+                Vector3d at = rigidBody(crate).currentBody().position(new Vector3d());
+                off[1] = Math.hypot(at.x - to[0].x, at.z - to[0].z);
+            }
+        });
+        helper.runAfterDelay(10, () -> put[0] = true);
+        helper.succeedWhen(() -> {
+            assertTrue(helper, "a tick after", !Double.isNaN(off[1]));
+            assertTrue(helper, "where it was moved, after the steps: " + off[0] + " off it", off[0] < 1.0E-9);
+            assertTrue(helper, "its body taken there: " + off[1] + " off it", off[1] < 0.05);
+        });
+    }
+
+    /**
+     * Riding something held up in the air, it is carried on its seat, its body put there each tick moving as the seat
+     * does: held still, it gathers no more than a tick's fall while it rides, and gets off with no more; the seat sent
+     * off sideways, its body goes as fast. What it rides meets no body, or that would hold it up instead.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_seated", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void ridingItIsCarriedOnItsSeat(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        ArmorStand seat = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(2, 6, 2));
+        seat.setNoGravity(true);
+        EntityShapes.setPhysicsCollision(seat, false);
+        StudioEntity crate = carrying(helper, new BlockPos(2, 9, 2), RigidBodyComponentGameTest::crate);
+        int[] tick = {0};
+        // with the seat still: the fastest its body went and how far it stood off its entity across; then how far its
+        // body's sideways speed was off the seat's once that moved, and how fast it fell two ticks after getting off
+        double[] seen = {0, 0, Double.NaN, Double.NaN};
+        double[] seatWas = new double[1];
+        String[] sideways = {""};
+        helper.onEachTick(() -> {
+            int t = ++tick[0];
+            if (t == 5) {
+                assertTrue(helper, "riding", crate.startRiding(seat, true));
+                return;
+            }
+            Body body = rigidBody(crate).currentBody();
+            Vector3f velocity = body.linearVelocity(new Vector3f());
+            if (t > 10 && t <= 30) {
+                Vector3d at = body.position(new Vector3d());
+                seen[0] = Math.max(seen[0], velocity.length());
+                seen[1] = Math.max(seen[1], Math.hypot(at.x - crate.getX(), at.z - crate.getZ()));
+            } else if (t > 30 && t < 50) {
+                if (t == 35) {
+                    double went = (seat.getX() - seatWas[0]) * 20;
+                    seen[2] = Math.hypot(velocity.x - went, velocity.z) / went;
+                    sideways[0] = velocity.x + ", " + velocity.z + " m/s, the seat " + went;
+                }
+                // the seat moved a fifth of a block a tick, as its motion says
+                seatWas[0] = seat.getX();
+                seat.setPos(seat.getX() + 0.2, seat.getY(), seat.getZ());
+                seat.setDeltaMovement(0.2, 0, 0);
+            } else if (t == 50) {
+                assertTrue(helper, "still riding", crate.getVehicle() == seat);
+                crate.stopRiding();
+            } else if (t == 52) {
+                seen[3] = -velocity.y;
+            }
+        });
+        // what a tick's fall gives: the steps after it was put on its seat
+        double aTick = -LevelPhysics.GRAVITY / 20.0;
+        helper.succeedWhen(() -> {
+            assertTrue(helper, "got off", !Double.isNaN(seen[3]));
+            assertTrue(
+                    helper,
+                    "no more than a tick's fall as it rode: at most " + seen[0] + " m/s",
+                    seen[0] < aTick * 1.5);
+            assertTrue(helper, "its body on its seat: at most " + seen[1] + " off", seen[1] < 0.1);
+            // what it takes is what the seat says it moves by, which a living seat wears down a little each tick
+            assertTrue(helper, "as fast as its seat went, within a tenth: " + sideways[0], seen[2] < 0.1);
+            assertTrue(helper, "off with that, falling two ticks: " + seen[3] + " m/s", seen[3] < aTick * 3.5);
         });
     }
 

@@ -39,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.Rideable;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -233,8 +234,9 @@ public abstract class MovementComponent extends ESComponent
     private final ProxyStateBuffer replicated = new ProxyStateBuffer();
 
     /**
-     * Whether this copy draws its body as the server had it at a frame of the timeline: a client's copy of a body
-     * this mover drives and somebody else moves. Settled at the top of each tick ({@link #settleInterpolating}).
+     * Whether this copy puts the server's frames on the timeline, and draws its body as the server had it at one unless
+     * it runs it here ({@link #isInterpolating}): a client's copy of a body this mover drives and somebody else moves.
+     * Settled at the top of each tick ({@link #settleInterpolating}).
      */
     private boolean interpolating;
 
@@ -1228,7 +1230,7 @@ public abstract class MovementComponent extends ESComponent
             threadSafe = true,
             keywords = {"turn rate", "turning", "spin", "rotation speed"})
     public Vector3f getAngularVelocityDegrees() {
-        if (interpolating) {
+        if (isInterpolating()) {
             return new Vector3f(drawnAngularVelocityFrom).lerp(state.angularVelocityDegrees, FrameTime.partialTicks());
         }
         return new Vector3f(state.angularVelocityDegrees);
@@ -3650,8 +3652,11 @@ public abstract class MovementComponent extends ESComponent
         switch (role) {
             case AUTONOMOUS -> tickPredicted();
             // a proxy is told where its body is; producers on it would describe a decision somebody else made, and
-            // SimulatedBackend would throw the result away
-            case SIMULATED -> tickMovement();
+            // SimulatedBackend would throw the result away. One run here runs on what the server relays (PhysicsProxy)
+            case SIMULATED -> {
+                resimulatePhysicsIfAsked();
+                tickMovement();
+            }
             case AUTHORITY -> {
                 if (prediction != null) {
                     // whoever holds the controls decides how many times this mover runs: a burst of client messages
@@ -3665,7 +3670,7 @@ public abstract class MovementComponent extends ESComponent
                     // know; a tick later the client has moved on
                     MoveNetwork.correctIfNeeded(this, hostEntity());
                     // a physics character's state goes every frame instead (doc 61 §3.9.4), once the level has taken
-                    // the frame's steps (FrameStateAfterTheSteps)
+                    // the frame's steps (AfterTheSteps)
                     declareMovedWithoutAFrame();
                 } else {
                     gatherAndApply();
@@ -3806,10 +3811,7 @@ public abstract class MovementComponent extends ESComponent
      * numbering its own requests would agree with the server only by luck.
      */
     private void tickPredicted() {
-        dropCorrectionAlreadyAgreedWith();
-        applyReceivedScheduled(); // before the correction, whose replay may be the one that places it
-        applyPendingCorrection();
-        takeFrameStates();
+        takeTheServersWord();
         resimulatePhysicsIfAsked();
         if (rolledBackSinceDispatch) {
             // what the rollback changed is a round of its own, marked so: the tick about to run is news, and a jump
@@ -3833,6 +3835,18 @@ public abstract class MovementComponent extends ESComponent
             uplink = new MoveUplink();
         }
         uplink.send(replay.session(), intent.withSeq(seq), entity, this);
+    }
+
+    /**
+     * What the server said of this predicted copy since its last frame, taken in. A body in the physics takes it before
+     * any entity ticks ({@link PhysicsPrediction#beforeTheEntitiesTick}): another's body run here may tick first, and
+     * the run of the physics this asks for must start from the server's states and come before any frame of the tick.
+     */
+    void takeTheServersWord() {
+        dropCorrectionAlreadyAgreedWith();
+        applyReceivedScheduled(); // before the correction, whose replay may be the one that places it
+        applyPendingCorrection();
+        takeFrameStates();
     }
 
     /** Made on the first predicted tick, because only a predicting client ever has one. */
@@ -4160,7 +4174,7 @@ public abstract class MovementComponent extends ESComponent
         boolean wanted = isPhysicsBackend()
                 && ownsTarget
                 && !entity.isPassenger()
-                && (predicting || !entity.level().isClientSide);
+                && (predicting || !entity.level().isClientSide || runsHere());
         if (target instanceof PhysicsBodyTarget physical) {
             if (wanted && physical.isFor(entity)) {
                 runBeside(physical, predicting);
@@ -4178,12 +4192,19 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * What runs beside a body in the physics on this side: on the client steering it, the prediction of it; on the
-     * server, the frame states sent to that client.
+     * What runs beside a body in the physics on this side: what follows the steps (both sides); on the client steering
+     * it, the prediction of it; on the server, the frame states sent to that client and what each frame ran on, relayed
+     * to the clients running it too ({@link MoveRelay}).
      */
     private void runBeside(PhysicsBodyTarget physical, boolean predicting) {
+        if (afterTheSteps == null || afterTheSteps.physics != physical.physics()) {
+            closeAfterTheSteps();
+            afterTheSteps = new AfterTheSteps(physical.physics());
+        }
+        if (ranOn == null && !physical.physics().level().isClientSide) {
+            ranOn = new MoveInput();
+        }
         if (predicting) {
-            closeFrameStates();
             if (physicsPrediction == null || !physicsPrediction.isFor(physical)) {
                 predictWith(physical);
             }
@@ -4193,49 +4214,101 @@ public abstract class MovementComponent extends ESComponent
             physicsPrediction.close();
             physicsPrediction = null;
         }
-        if (frameStateAfterTheSteps == null || frameStateAfterTheSteps.physics != physical.physics()) {
-            closeFrameStates();
-            frameStateAfterTheSteps = new FrameStateAfterTheSteps(physical.physics());
-        }
     }
 
-    private void closeFrameStates() {
-        if (frameStateAfterTheSteps != null) {
-            frameStateAfterTheSteps.close();
-            frameStateAfterTheSteps = null;
+    private void closeAfterTheSteps() {
+        if (afterTheSteps != null) {
+            afterTheSteps.close();
+            afterTheSteps = null;
         }
+        ranOn = null;
+        ranThisTick = false;
     }
 
-    /** On the server, what sends the driving client its frame states while the body is in the physics. */
+    /** What follows the level's steps while the body is in the physics. */
     @Nullable
-    private FrameStateAfterTheSteps frameStateAfterTheSteps;
+    private AfterTheSteps afterTheSteps;
+
+    /** On the server, the input this tick's frame ran on ({@link #solve}), for {@link MoveRelay}; null elsewhere. */
+    @Nullable
+    private MoveInput ranOn;
+
+    private boolean ranThisTick;
 
     /**
-     * Sends the client steering a body in the physics the state its frame left, after the level's physics has taken
-     * that frame's steps (doc 80 §11.7): what the steps change belongs to the frame as much as what the modes did — a
-     * car's wheels and engine run in them ({@code LevelPhysics.TickListener.beforeStep}) — and the client running the
-     * frame again starts the next one from it. Taken at the frame's end, it was a tick behind for those. A character's
-     * capsule changes nothing of the state in its steps, so its frame states are as before.
+     * After the level's physics has taken a frame's steps: the entity put where they left the body (doc 61 §3.15), and
+     * on the server the frame's state sent to the client steering it (doc 80 §11.7), which the steps change too — a
+     * car's wheels and engine run in them.
      *
-     * @implNote Unreal's networked physics sends a physics frame's state after the physics has stepped it, from its
-     *     physics thread ({@code FNetworkPhysicsComponent}).
+     * @implNote Unreal writes bodies back to their components right after the physics ({@code OnSyncBodies}), and its
+     *     networked physics sends a frame's state once it is stepped ({@code FNetworkPhysicsComponent}).
      */
-    private final class FrameStateAfterTheSteps implements LevelPhysics.TickListener {
+    private final class AfterTheSteps implements LevelPhysics.TickListener {
         private final LevelPhysics physics;
 
-        FrameStateAfterTheSteps(LevelPhysics physics) {
+        AfterTheSteps(LevelPhysics physics) {
             this.physics = physics;
             physics.addTickListener(this);
         }
 
         @Override
         public void afterSteps(LevelPhysics physics) {
-            // nothing to send on a tick that ran no frame of the client's (ServerPrediction.frameStateFor)
-            MoveNetwork.sendFrameState(MovementComponent.this, hostEntity());
+            Entity entity = hostEntity();
+            // a run again before these steps (none of the tick's frames ran it) is followed here, not drawn across
+            resimulationPending = false;
+            try {
+                followTheBody(entity, true);
+            } catch (RuntimeException e) {
+                // a listener that throws is dropped for good, and the frame states below with it
+                WarnOnce.warn(
+                        "physics-follow:" + e.getClass().getName(),
+                        e,
+                        "putting {} where its body is after the physics steps threw",
+                        entity);
+            }
+            if (entity != null && !entity.level().isClientSide) {
+                try {
+                    // nothing to send on a tick that ran no frame of the client's (ServerPrediction.frameStateFor)
+                    MoveNetwork.sendFrameState(MovementComponent.this, entity);
+                    if (target instanceof PhysicsBodyTarget physical && physical.isFor(entity)) {
+                        MoveRelay.ran(MovementComponent.this, entity, physical, ranThisTick ? ranOn : null);
+                    }
+                } catch (RuntimeException e) {
+                    WarnOnce.warn(
+                            "physics-frame-state:" + e.getClass().getName(),
+                            e,
+                            "sending what {}'s frame ran and left after the physics steps threw",
+                            entity);
+                } finally {
+                    ranThisTick = false;
+                }
+            }
         }
 
         void close() {
             physics.removeTickListener(this);
+        }
+    }
+
+    /**
+     * The entity and the state where the body is now. The entity's velocity is kept: {@link #absorbExternalPush} takes a
+     * change to it since the frame's end for a push, and the steps' own change is none.
+     *
+     * @param betweenTicks after the steps, out of the entity's tick ({@link MovedBetweenTicks}); not a run again inside it
+     */
+    private void followTheBody(@Nullable Entity entity, boolean betweenTicks) {
+        if (entity != null && target instanceof PhysicsBodyTarget physical && physical.isFor(entity)) {
+            Vec3 velocity = entity.getDeltaMovement();
+            if (betweenTicks) {
+                MovedBetweenTicks.begin(entity);
+            }
+            physical.followBody(state);
+            entity.setDeltaMovement(velocity);
+            syncLocationFromWorld();
+            if (betweenTicks) {
+                // after the state has the new place too: what seats its passengers may read either
+                MovedBetweenTicks.end(entity);
+            }
         }
     }
 
@@ -4275,13 +4348,88 @@ public abstract class MovementComponent extends ESComponent
         physicsPrediction = new PhysicsPrediction(this, physical);
     }
 
+    /**
+     * Another's physics mover as the server relays it to this client, which may run it here (doc 61 §3.16); client
+     * only, made at the first word of it.
+     */
+    @Nullable
+    private PhysicsProxy physicsProxy;
+
+    PhysicsProxy physicsProxy() {
+        if (physicsProxy == null) {
+            physicsProxy = new PhysicsProxy(this);
+        }
+        return physicsProxy;
+    }
+
+    @Nullable
+    PhysicsProxy peekPhysicsProxy() {
+        return physicsProxy;
+    }
+
+    /**
+     * Whether this client's copy of another's mover on the physics backend runs it here, in this client's timeline,
+     * rather than draws the server's frames of it (doc 61 §3.16).
+     */
+    public boolean runsHere() {
+        return physicsProxy != null && physicsProxy.isRunning();
+    }
+
+    /**
+     * How many of others' states relayed to this client's own body as unchanged since the last were taken
+     * ({@link MoveRelay}): tests', and the debugger's.
+     */
+    public int relayedStatesTakenUnchanged() {
+        return physicsPrediction == null ? 0 : physicsPrediction.unchangedStatesHeard();
+    }
+
+    /**
+     * Runs this copy of another's mover here from now on: a body of its own in the physics, made as the server's is,
+     * standing in for the synced one. Between ticks, from the prediction of this client's own body.
+     */
+    void startRunningHere() {
+        Entity entity = hostEntity();
+        if (runsHere() || physicsProxy == null || entity == null || !(target instanceof EntityMovementTarget)) {
+            return;
+        }
+        PhysicsBodyTarget physical = createPhysicsTarget(entity);
+        if (physical == null) {
+            return;
+        }
+        // drawn on from where it is, wherever the start puts it
+        noteResimulationStart(entity);
+        target = physical;
+        physicsProxy.start(physical);
+        setBackend(physicsProxy);
+        runBeside(physical, false);
+    }
+
+    /** Draws the server's frames of it again ({@link #startRunningHere}). */
+    void stopRunningHere() {
+        if (runsHere() && target instanceof PhysicsBodyTarget physical) {
+            endPhysics(physical);
+            target = new EntityMovementTarget(physical.entity());
+        }
+    }
+
+    /** Back on the server's frames from running here: the next frame drawn is smoothed into from where it ran to. */
+    private boolean leftRunningHere;
+
     /** A physics target done with: the client's prediction of it ended, the entity let go of, its bodies gone. */
     private void endPhysics(PhysicsBodyTarget physical) {
         if (physicsPrediction != null) {
             physicsPrediction.close();
             physicsPrediction = null;
         }
-        closeFrameStates();
+        if (physicsProxy != null && physicsProxy.running() == physical) {
+            // the synced body back before this one goes
+            physicsProxy.stop();
+            leftRunningHere = true;
+            if (backend == physicsProxy) {
+                setBackend(SimulatedBackend.INSTANCE);
+            }
+        }
+        closeAfterTheSteps();
         if (physical.isFor(physical.entity())) {
             physical.letGo();
         }
@@ -4300,21 +4448,49 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /**
-     * Runs again now whatever of the physics the server's word asked for, the corrections just taken included: before
-     * this frame, which starts where that run ends. The drawing is measured across it, as a correction's is.
+     * Runs again now whatever of the physics is still asked for — the server's word is run before the entities tick
+     * ({@link PhysicsPrediction#beforeTheEntitiesTick}) — before this frame, which starts where that run ends; then this
+     * body follows where its run, whoever ran it, left it. The drawing is measured across it, as a correction's is, from
+     * where {@link #noteResimulationStart} found it.
      */
     private void resimulatePhysicsIfAsked() {
         Entity entity = hostEntity();
-        if (physicsPrediction == null || entity == null) {
+        if (entity == null
+                || !(target instanceof PhysicsBodyTarget physical)
+                || physicsPrediction == null && !runsHere()) {
             return;
         }
-        double wasX = entity.getX();
-        double wasY = entity.getY();
-        double wasZ = entity.getZ();
-        if (physicsPrediction.resimulateIfAsked()) {
-            noteVisualDisplacement(entity, wasX, wasY, wasZ);
+        physical.physics().rewind().resimulateIfAsked();
+        if (resimulationPending) {
+            resimulationPending = false;
+            // where the run left the body, as the steps it ran again would have: the drawing then measures the same
+            // moment either side of it, not that moment against the last frame's start
+            followTheBody(entity, false);
+            noteVisualDisplacement(entity, resimFromX, resimFromY, resimFromZ);
+            MovedBetweenTicks.readAsBefore(entity, resimReadX, resimReadY, resimReadZ);
         }
     }
+
+    /**
+     * A run of the physics again is putting this body's frames back: where it was drawn and how far it was read to have
+     * come, before the first. Once a run, whoever's frame ran it.
+     */
+    void noteResimulationStart(Entity entity) {
+        if (resimulationPending) {
+            return;
+        }
+        resimulationPending = true;
+        resimFromX = entity.getX();
+        resimFromY = entity.getY();
+        resimFromZ = entity.getZ();
+        resimReadX = resimFromX - entity.xo;
+        resimReadY = resimFromY - entity.yo;
+        resimReadZ = resimFromZ - entity.zo;
+    }
+
+    private boolean resimulationPending;
+    private double resimFromX, resimFromY, resimFromZ;
+    private double resimReadX, resimReadY, resimReadZ;
 
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
     public void tickMovement() {
@@ -4344,6 +4520,8 @@ public abstract class MovementComponent extends ESComponent
         renderRollO = state.roll;
         drawClock++;
         if (ridingThisTick) {
+            // a follow from before it got on is no move of the ride's, nor of the next walk off it
+            MovedBetweenTicks.takeMoved(entity);
             takeTheRidingPose(entity);
             markStateDirty();
             dispatchTagChanges();
@@ -4356,9 +4534,11 @@ public abstract class MovementComponent extends ESComponent
             }
             return;
         }
-        double wasX = entity.getX();
-        double wasY = entity.getY();
-        double wasZ = entity.getZ();
+        // the body followed after the steps since is there already: that move is this tick's, what else moved it is not
+        Vec3 followed = MovedBetweenTicks.takeMoved(entity);
+        double wasX = entity.getX() - followed.x;
+        double wasY = entity.getY() - followed.y;
+        double wasZ = entity.getZ() - followed.z;
         absorbExternalPush(entity);
         if (target instanceof PhysicsBodyTarget physical) {
             pullPhysics(physical); // doc 61
@@ -4372,7 +4552,7 @@ public abstract class MovementComponent extends ESComponent
         if (simulated) {
             noteBaseChange();
         }
-        if (supportsBasedMovement && state.hasMovementBase() && (interpolating || simulated)) {
+        if (supportsBasedMovement && state.hasMovementBase() && (isInterpolating() || simulated)) {
             BasedRiders.track(this, entity.level());
         }
         followDrawnFrame(entity);
@@ -4491,6 +4671,13 @@ public abstract class MovementComponent extends ESComponent
     /** Whether the body is a rigid body the physics moves now: the backend on, and not kept off it (riding). */
     public boolean movesInThePhysics() {
         return target instanceof PhysicsBodyTarget;
+    }
+
+    /** This tick's steps leave the body where it is: nothing of its driver's ran ({@link ServerPrediction}). */
+    void holdBodyStill() {
+        if (target instanceof PhysicsBodyTarget physical) {
+            physical.holdStill();
+        }
     }
 
     /**
@@ -4937,7 +5124,11 @@ public abstract class MovementComponent extends ESComponent
         double dx = x - fromX;
         double dy = y - fromY;
         double dz = z - fromZ;
-        if (dx * dx + dy * dy + dz * dz > TELEPORT_BLOCKS * TELEPORT_BLOCKS) {
+        if (leftRunningHere) {
+            // back a round trip from where it was run to (doc 61 §3.16): drawn catching up as from a correction
+            leftRunningHere = false;
+            noteVisualDisplacement(entity, fromX, fromY, fromZ);
+        } else if (dx * dx + dy * dy + dz * dz > TELEPORT_BLOCKS * TELEPORT_BLOCKS) {
             entity.setOldPosAndRot();
             renderYawO = state.yaw;
             renderPitchO = state.pitch;
@@ -4957,9 +5148,12 @@ public abstract class MovementComponent extends ESComponent
         return replicated.newestFrame();
     }
 
-    /** Whether this copy draws its body from the server's frames — see {@link #presentReplicated}. */
+    /**
+     * Whether this copy draws its body from the server's frames — see {@link #presentReplicated}. Not while it runs it
+     * here ({@link #runsHere}), when what the server says still goes on the timeline, for when it stops.
+     */
     public boolean isInterpolating() {
-        return interpolating;
+        return interpolating && !runsHere();
     }
 
     // ---- where a watched body is looking (client only) ----
@@ -4996,6 +5190,8 @@ public abstract class MovementComponent extends ESComponent
         if (this.role == role) {
             return;
         }
+        // its body here is a stand-in for the server's, which the new role does without
+        stopRunningHere();
         if (this.role == MovementRole.AUTONOMOUS) {
             // it refused broadcasts while it predicted, and a change-driven channel will not repeat what it skipped
             requestFullState();
@@ -5080,6 +5276,8 @@ public abstract class MovementComponent extends ESComponent
      * @param fromX where it was standing a moment ago, before the correction
      */
     public void noteVisualDisplacement(Entity entity, double fromX, double fromY, double fromZ) {
+        // measured against the drawing's old position, not the one put back for the tick's reads
+        MovedBetweenTicks.drawnFrom(entity);
         double dx = offsetX + (fromX - entity.getX());
         double dy = offsetY + (fromY - entity.getY());
         double dz = offsetZ + (fromZ - entity.getZ());
@@ -5610,6 +5808,11 @@ public abstract class MovementComponent extends ESComponent
      * after the backend.
      */
     void solve(MoveInput input, MoveExecutor executor) {
+        if (ranOn != null) {
+            // before the solver, which may write into it
+            ranOn.copyFrom(input);
+            ranThisTick = true;
+        }
         // one frame of the rollback blackboard around all of it, as Unreal bookends its simulation tick with
         // BeginSimulationFrame/EndSimulationFrame: values are stamped with their frame, and the rest of the world reads
         // last frame's until this one has finished
@@ -6576,7 +6779,7 @@ public abstract class MovementComponent extends ESComponent
         if (base == null) {
             return false;
         }
-        if (interpolating) {
+        if (isInterpolating()) {
             // a watched body is drawn, not simulated: put back on the base where this client has it now
             if (!state.catchUpWithMovementBase()) {
                 return false;

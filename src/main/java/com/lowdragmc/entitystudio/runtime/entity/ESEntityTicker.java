@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
@@ -37,6 +38,12 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 public final class ESEntityTicker {
 
     private ESEntityTicker() {}
+
+    /** Before anything in the tick reads the old position, cancelled or not. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onEntityTickStart(EntityTickEvent.Pre event) {
+        MovedBetweenTicks.tickStarts(event.getEntity());
+    }
 
     @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Post event) {
