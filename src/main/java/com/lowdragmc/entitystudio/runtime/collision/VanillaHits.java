@@ -4,17 +4,22 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.mixin.LivingEntityInvoker;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
@@ -26,6 +31,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.entity.PartEntity;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -47,7 +53,7 @@ import org.joml.Vector3f;
  * hears {@code On Take Hit} with the part and a vanilla damage names it too ({@code EsDamage.hitOf}): what a
  * projectile's flight met ({@link #aimed}, told on impact — {@link #onProjectileImpact}), and what a player's look
  * meets when their swing lands ({@link #onAttack}) — the server only checks a melee's distance, so it is found again
- * there.
+ * there. A mob's own blow is a hit too, on the box ({@link #onBlowLands}).
  *
  * <p>Narrow on purpose: {@code Level.getEntities(box)} is also how vanilla pushes, suffocates and finds targets;
  * answering it with volumes would make a wing push players around. Only the aiming helper is hooked; area effects keep
@@ -252,6 +258,40 @@ public final class VanillaHits {
         }
         Entity owner = projectile.getOwner();
         dispatch(met, owner != null ? owner : projectile, projectile);
+    }
+
+    /**
+     * A mob's own blow lands ({@link VanillaActions#strikerOf}) — a melee, a slime's touch, a guardian's beam: a hit,
+     * on the server alone, the only side that learns of it. On the victim's box, seen from the striker's eyes, naming
+     * no part, as its damage names none ({@code EsDamage.hitOf}). Not a player's: their swing is told as it lands
+     * ({@link #onAttack}).
+     *
+     * <p>Last, as a swing and an impact are: the damage is the blow, so one refused — a disarmed striker, an invulnerable
+     * victim, a teammate, a body a sequence holds, On Damage Incoming's Cancel, another mod — is none. Nor is one inside
+     * the victim's hurt cooldown no stronger than the blow before it, which Minecraft drops.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onBlowLands(LivingIncomingDamageEvent event) {
+        LivingEntity victim = event.getEntity();
+        DamageSource source = event.getSource();
+        LivingEntity striker = VanillaActions.strikerOf(source);
+        if (striker == null
+                || striker == victim
+                || striker instanceof Player
+                || victim.level().isClientSide()
+                || victim.invulnerableTime > 10
+                        && !source.is(DamageTypeTags.BYPASSES_COOLDOWN)
+                        && event.getAmount() <= ((LivingEntityInvoker) victim).entitystudio$lastHurt()) {
+            return;
+        }
+        dispatch(
+                bodyHit(
+                        victim,
+                        striker.getEyePosition(),
+                        victim.getBoundingBox().getCenter(),
+                        0.0),
+                striker,
+                striker);
     }
 
     /**

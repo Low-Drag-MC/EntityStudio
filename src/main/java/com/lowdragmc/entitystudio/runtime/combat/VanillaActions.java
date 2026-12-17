@@ -303,26 +303,33 @@ public final class VanillaActions {
     }
 
     /**
-     * A blow struck by a body whose attacks are blocked does not land — what the AI step and the client cannot stop:
-     * a strike made in a mob's own tick (a slime's touch, a guardian's beam, a warden's boom, another mod's boss), a
-     * player whose client did not hold the click back. Struck by the body itself only: an arrow it loosed before, a
-     * poison it put on, thorns answering a blow, our own hits are not its attack. Nor is an explosion: once a fuse is
-     * lit it is Minecraft's to finish — a creeper lit with flint and steel, a wither coming into the world — and a
-     * creeper's own fuse is kept from ever burning down ({@link #holdBack}).
+     * The body that struck this blow itself — a melee, a slime's touch, a guardian's beam, a warden's boom — or null.
+     * An arrow it loosed before, a poison it put on, thorns answering a blow and our own hits are not its blow. Nor is
+     * an explosion: once a fuse is lit it is Minecraft's to finish — a creeper lit with flint and steel, a wither
+     * coming into the world.
      */
-    @SubscribeEvent(priority = EventPriority.HIGH)
-    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
-        DamageSource source = event.getSource();
+    @Nullable
+    public static LivingEntity strikerOf(DamageSource source) {
         if (source instanceof EsDamageSource
                 || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)
                 || source.is(DamageTypes.THORNS)
                 || source.is(DamageTypeTags.IS_EXPLOSION)
                 || !(source.getEntity() instanceof LivingEntity striker)
-                || source.getDirectEntity() != striker
-                || striker.level().isClientSide()) {
-            return;
+                || source.getDirectEntity() != striker) {
+            return null;
         }
-        if (attackBlocked(striker)) {
+        return striker;
+    }
+
+    /**
+     * A blow ({@link #strikerOf}) struck by a body whose attacks are blocked does not land — what the AI step and the
+     * client cannot stop: a strike made in a mob's own tick (another mod's boss too), a player whose client did not
+     * hold the click back. A creeper's own fuse is kept from ever burning down instead ({@link #holdBack}).
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        LivingEntity striker = strikerOf(event.getSource());
+        if (striker != null && !striker.level().isClientSide() && attackBlocked(striker)) {
             event.setCanceled(true);
         }
     }

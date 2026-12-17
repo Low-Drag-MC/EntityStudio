@@ -12,15 +12,20 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.mixin.CreeperAccessor;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -65,6 +70,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -547,6 +555,78 @@ public final class VanillaControlGameTest {
         assertTrue(helper, "⭐ its thorns land", hurt(pigs[1]));
         assertTrue(helper, "the free zombie's beam lands", hurt(pigs[2]));
         assertTrue(helper, "⭐ its explosion lands", hurt(pigs[3]));
+        helper.succeed();
+    }
+
+    /**
+     * A mob's own blow is a hit: the struck hears On Take Hit and the striker On Hit, a vanilla one on the struck one's
+     * box, naming no part. Inside the struck one's hurt cooldown, only a stronger blow, the one Minecraft does not drop;
+     * past the cooldown's first half, any. Thorns, an explosion, a blow at oneself, a disarmed mob's blow and one refused
+     * after On Damage Incoming are none.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = BATCH)
+    public static void aMobsOwnBlowIsAHit(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig struck = withPlayerHealth(prey(helper, new BlockPos(3, 2, 4)));
+        Pig spared = withPlayerHealth(prey(helper, new BlockPos(2, 2, 6)));
+        Zombie zombie = zombie(helper, new BlockPos(3, 2, 2), null);
+        Zombie disarmed = zombie(helper, new BlockPos(4, 2, 2), null);
+        assertTrue(helper, "the disarm landed", onPlain(disarmed, timed(StandardEffects.DISARM, 5f)));
+        List<Hit> taken = new ArrayList<>();
+        List<Hit> dealt = new ArrayList<>();
+        List<Hit> self = new ArrayList<>();
+        Consumer<LivingIncomingDamageEvent> refuse = event -> {
+            if (event.getEntity() == spared) {
+                event.setCanceled(true);
+            }
+        };
+        try (Subscription a = Body.of(struck).onTakeHit(taken::add);
+                Subscription b = Body.of(spared).onTakeHit(taken::add);
+                Subscription c = Body.of(zombie).onHit(dealt::add);
+                Subscription d = Body.of(zombie).onTakeHit(self::add)) {
+            assertTrue(helper, "the blow lands", zombie.doHurtTarget(struck));
+            assertTrue(helper, "⭐ the struck one heard one hit", taken.size() == 1);
+            Hit hit = taken.get(0);
+            assertTrue(
+                    helper,
+                    "a vanilla one from the zombie, with authority",
+                    hit.attacker() == zombie && hit.causer() == zombie && hit.vanilla() && hit.authority());
+            assertTrue(
+                    helper,
+                    "on the box, naming no part",
+                    hit.targetPartName().isEmpty()
+                            && struck.getBoundingBox().inflate(1.0E-6).contains(hit.point()));
+            assertTrue(helper, "⭐ the zombie heard it struck", dealt.size() == 1 && dealt.get(0) == hit);
+
+            zombie.doHurtTarget(struck);
+            assertTrue(helper, "⭐ not again inside the cooldown, no stronger", taken.size() == 1);
+            var sources = helper.getLevel().damageSources();
+            float before = struck.getHealth();
+            struck.hurt(sources.mobAttack(zombie), 10f);
+            assertTrue(helper, "a stronger one lands inside it", struck.getHealth() < before);
+            assertTrue(helper, "⭐ and is a hit", taken.size() == 2);
+            struck.invulnerableTime = 5;
+            struck.hurt(sources.mobAttack(zombie), 1f);
+            assertTrue(helper, "⭐ past the cooldown's first half, a weaker one is a hit", taken.size() == 3);
+
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, LivingIncomingDamageEvent.class, refuse);
+            try {
+                spared.hurt(sources.mobAttack(zombie), 2f);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(refuse);
+            }
+            assertTrue(helper, "⭐ refused after On Damage Incoming, none", taken.size() == 3 && !hurt(spared));
+            zombie.hurt(sources.mobAttack(zombie), 1f);
+            assertTrue(helper, "⭐ nor a blow at oneself", self.isEmpty() && dealt.size() == 3);
+
+            spared.hurt(sources.thorns(zombie), 2f);
+            spared.invulnerableTime = 0;
+            spared.hurt(sources.explosion(zombie, zombie), 2f);
+            spared.invulnerableTime = 0;
+            disarmed.doHurtTarget(spared);
+            assertTrue(helper, "⭐ thorns, an explosion, a disarmed blow: none a hit", taken.size() == 3);
+            assertTrue(helper, "the thorns and the explosion landed", hurt(spared));
+        }
         helper.succeed();
     }
 
