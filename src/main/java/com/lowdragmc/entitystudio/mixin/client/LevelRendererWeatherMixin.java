@@ -49,7 +49,10 @@ public abstract class LevelRendererWeatherMixin {
         return reader instanceof Level level ? WeatherRoofs.raise(level, top) : top;
     }
 
-    /** A splash on a roof is on the roof, not the floor of the cell over it. */
+    /**
+     * No splash on or under a roof: a particle meets only blocks, so one on a roof falls through it into the dry under
+     * it.
+     */
     @WrapOperation(
             method = "tickRain",
             at =
@@ -57,7 +60,7 @@ public abstract class LevelRendererWeatherMixin {
                             value = "INVOKE",
                             target =
                                     "Lnet/minecraft/client/multiplayer/ClientLevel;addParticle(Lnet/minecraft/core/particles/ParticleOptions;DDDDDD)V"))
-    private void entitystudio$splashOnTheRoof(
+    private void entitystudio$noSplashOnTheRoof(
             ClientLevel level,
             ParticleOptions particle,
             double x,
@@ -67,7 +70,8 @@ public abstract class LevelRendererWeatherMixin {
             double ySpeed,
             double zSpeed,
             Operation<Void> original) {
-        double roof = WeatherRoofs.roofAt(level, Mth.floor(x), Mth.floor(z));
-        original.call(level, particle, x, Math.max(y, roof), z, xSpeed, ySpeed, zSpeed);
+        if (!(WeatherRoofs.roofAt(level, Mth.floor(x), Mth.floor(z)) > y)) {
+            original.call(level, particle, x, y, z, xSpeed, ySpeed, zSpeed);
+        }
     }
 }

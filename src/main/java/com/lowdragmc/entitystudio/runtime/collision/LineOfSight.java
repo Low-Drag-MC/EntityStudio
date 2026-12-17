@@ -61,23 +61,26 @@ public final class LineOfSight {
         if (wall.getType() == HitResult.Type.BLOCK && from.distanceTo(wall.getLocation()) < length - SLACK) {
             return false;
         }
-        return !hiddenBetween(level, from, to, length, looker, looked, lookedBody);
+        return !hiddenBetween(level, from, to, length, looker, looked, lookedBody, SLACK);
     }
 
-    /**
-     * What {@link #clear} asks past the blocks: for vanilla's line of sight and a blast's rays, which asked their blocks
-     * already.
-     */
+    /** What {@link #clear} asks past the blocks: for vanilla's line of sight, which asked its blocks already. */
     public static boolean nothingBetween(
             Level level, Vec3 from, Vec3 to, @Nullable Entity looker, @Nullable Entity looked) {
+        return nothingBetween(level, from, to, looker, looked, SLACK);
+    }
+
+    /** The same, anything less than {@code slack} short of {@code to} not counting: a blast's rays, to its middle. */
+    public static boolean nothingBetween(
+            Level level, Vec3 from, Vec3 to, @Nullable Entity looker, @Nullable Entity looked, double slack) {
         double length = from.distanceTo(to);
-        return length < 1.0E-6 || !hiddenBetween(level, from, to, length, looker, looked, null);
+        return length < 1.0E-6 || !hiddenBetween(level, from, to, length, looker, looked, null, slack);
     }
 
     /**
      * Whether anything that hides from sight, other than {@code looker} and {@code looked}, stands in {@code box}: what
-     * a caller asking many rays inside one box asks first. The roofs' chunks answer most without the world being asked
-     * ({@link WeatherRoofs#anyIn}: the same colliders), then one overlap of the box.
+     * a caller asking many rays inside one box asks first. In a level with no physics the roofs' chunks answer it
+     * ({@link WeatherRoofs#anyIn}: the same colliders); otherwise, or near a roof, one overlap of the box.
      */
     public static boolean mayHide(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
         boolean crates = cratesHide();
@@ -116,7 +119,8 @@ public final class LineOfSight {
             double length,
             @Nullable Entity looker,
             @Nullable Entity looked,
-            @Nullable PhysicsBody lookedBody) {
+            @Nullable PhysicsBody lookedBody,
+            double slack) {
         // another mod's worker thread asking vanilla's line of sight: the world would refuse it, and say so in the one
         // line kept for a collider placed from the wrong thread
         if (!LevelThreads.isLevelThread(level)) {
@@ -128,7 +132,7 @@ public final class LineOfSight {
             return false;
         }
         Masks masks = masks();
-        double within = length - SLACK;
+        double within = length - slack;
         boolean[] hidden = {false};
         world.castAll(
                 null,

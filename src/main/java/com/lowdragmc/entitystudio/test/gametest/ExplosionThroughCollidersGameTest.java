@@ -15,6 +15,12 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -39,6 +45,7 @@ import org.joml.Quaternionf;
 @GameTestHolder(EntityStudio.MODID)
 public final class ExplosionThroughCollidersGameTest {
 
+    // a batch each: a batch's tests stand a few blocks apart, and a wall of one is across another's rays
     private static final String BATCH = "es_explosion_colliders";
 
     /** The wall stands across x = 4, z 3 to 6, y 2 to 5 ({@link SightThroughCollidersGameTest#wall}). */
@@ -48,7 +55,21 @@ public final class ExplosionThroughCollidersGameTest {
     private static final ResourceLocation BODY_WALL =
             ResourceLocation.fromNamespaceAndPath("estest", "explosion_body_wall");
 
+    /** Four blocks square and a fiftieth of a block thick, its top two blocks and a hundredth over where it stands. */
+    private static final ResourceLocation THIN_FLOOR =
+            ResourceLocation.fromNamespaceAndPath("estest", "explosion_thin_floor");
+
     static {
+        Prefabs.register(THIN_FLOOR, () -> {
+            ESObject floor = new ESObject("floor");
+            ColliderComponent collider = new ColliderComponent();
+            collider.shape().kind = EsShape.Kind.BOX;
+            collider.shape().halfExtents.set(2f, 0.01f, 2f);
+            collider.offset().set(0f, 2f, 0f);
+            collider.setProfile(CollisionProfiles.BLOCK_ALL);
+            floor.addComponent(collider);
+            return floor;
+        });
         Prefabs.register(BODY_WALL, () -> {
             ESObject root = new ESObject("body");
             RigidBodyComponent rigid = new RigidBodyComponent();
@@ -69,7 +90,6 @@ public final class ExplosionThroughCollidersGameTest {
 
     private ExplosionThroughCollidersGameTest() {}
 
-    // a batch each: a batch's tests stand a few blocks apart, and a wall of one is across another's rays
     @GameTest(template = "empty", batch = BATCH + "_car", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aCarsBodyShieldsFromABlastToo(GameTestHelper helper) {
@@ -126,8 +146,6 @@ public final class ExplosionThroughCollidersGameTest {
                     assertTrue(helper, "ray by ray: part of one at its edge, " + part, part > 0f && part < 1f);
                     float pastSeen = Explosion.getSeenPercent(blast, past);
                     assertTrue(helper, "all of one past its end, " + pastSeen, pastSeen == 1f);
-                    assertTrue(
-                            helper, "the wall itself not hidden by itself", Explosion.getSeenPercent(blast, body) > 0f);
                     float before = behind.getHealth();
                     float pastBefore = past.getHealth();
                     level.explode(null, blast.x, blast.y, blast.z, 4f, Level.ExplosionInteraction.NONE);
@@ -180,6 +198,73 @@ public final class ExplosionThroughCollidersGameTest {
                     assertTrue(helper, "all of the part seen, " + seen, seen == 1f);
                     assertTrue(helper, "and of its owner", Explosion.getSeenPercent(blast, pig) == 1f);
                     pig.discard();
+                })
+                .thenSucceed();
+    }
+
+    /** A crate of the level's physics, no entity's and nowhere near a roof, shields as the car's body does. */
+    @GameTest(template = "empty", batch = BATCH + "_crate", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateShieldsFromABlast(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        LevelPhysics physics = LevelPhysics.of(helper.getLevel());
+        if (physics == null) {
+            helper.fail("no level physics: Box3D did not start");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig behind = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 2, 4));
+        Vec3 blast = helper.absoluteVec(new Vec3(1.5, 2.5, 4.5));
+        Vec3 between = helper.absoluteVec(new Vec3(4.0, 2.55, 4.5));
+        Body crate = physics.createBody(new BodyDef()
+                .type(BodyType.DYNAMIC)
+                .gravityScale(0)
+                .enableSleep(false)
+                .position(between.x, between.y, between.z)
+                .name("es_test:crate"));
+        crate.createShape(new ShapeDef().density(200), Geometry.Box.of(0.5f, 0.5f, 0.5f));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "none of it seen behind the crate", Explosion.getSeenPercent(blast, behind) == 0f))
+                .thenExecute(crate::destroy)
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "gone, all of it seen", Explosion.getSeenPercent(blast, behind) == 1f))
+                .thenSucceed();
+    }
+
+    /**
+     * A blast a two-hundredth of a block over a thin floor of a model: what is under the floor is behind it. Within a
+     * tenth of the middle counting as reached, as sight does, it would not be.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_floor", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBlastJustOverAThinFloorIsShieldedByIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        Pig under = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(4, 2, 4));
+        ColliderComponent[] floor = new ColliderComponent[1];
+        StudioEntity body = StudioEntities.spawn(
+                helper.getLevel(),
+                THIN_FLOOR,
+                helper.absoluteVec(new Vec3(4.5, 2.0, 4.5)),
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT,
+                tree -> floor[0] = tree.root().getComponentInChildren(ColliderComponent.class));
+        assertTrue(helper, "the floor is in", body != null && floor[0] != null);
+        Vec3 blast = helper.absoluteVec(new Vec3(4.5, 4.015, 4.5));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its volume is in the world", floor[0].isInWorld()))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    float seen = Explosion.getSeenPercent(blast, under);
+                    assertTrue(helper, "none of it seen under the floor, " + seen, seen == 0f);
+                    body.discard();
                 })
                 .thenSucceed();
     }

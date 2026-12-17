@@ -49,7 +49,7 @@ public abstract class ExplosionMixin {
 
     /**
      * The body asked about now on this thread — the dragon for its head, as a part is its owner — while something that
-     * hides from sight stands between it and the blast; null otherwise.
+     * hides from sight may stand in the box round it and the blast; null otherwise.
      */
     @Unique
     private static final ThreadLocal<Entity> entitystudio$shielded = new ThreadLocal<>();
@@ -59,7 +59,8 @@ public abstract class ExplosionMixin {
     private static float entitystudio$wallsNear(Vec3 middle, Entity struck, Operation<Float> original) {
         Entity outer = entitystudio$shielded.get();
         Entity owner = Body.ownerOf(struck);
-        AABB reach = struck.getBoundingBox().minmax(new AABB(middle, middle));
+        // vanilla's points on a body narrower than half a block stand off its +x and +z sides
+        AABB reach = struck.getBoundingBox().minmax(new AABB(middle, middle)).inflate(0.5);
         entitystudio$shielded.set(
                 LineOfSight.mayHide(struck.level(), reach, entitystudio$blasting.get(), owner) ? owner : null);
         try {
@@ -80,12 +81,14 @@ public abstract class ExplosionMixin {
             Level level, ClipContext ray, Operation<BlockHitResult> original) {
         BlockHitResult hit = original.call(level, ray);
         Entity shielded = entitystudio$shielded.get();
+        // a hair short of the middle, not sight's tenth of a block: a creeper standing on a thin floor is that close
         if (hit.getType() != HitResult.Type.MISS
                 || shielded == null
                 || LineOfSight.nothingBetween(
-                        level, ray.getFrom(), ray.getTo(), entitystudio$blasting.get(), shielded)) {
+                        level, ray.getFrom(), ray.getTo(), entitystudio$blasting.get(), shielded, 1.0E-3)) {
             return hit;
         }
+        // not a miss is all getSeenPercent counts
         return new BlockHitResult(hit.getLocation(), hit.getDirection(), hit.getBlockPos(), false);
     }
 }

@@ -1033,7 +1033,9 @@ public final class CombatNodesGameTest {
      * <b>A teammate is not hit</b> unless the window says so — Minecraft's own notion of a side
      * (a scoreboard team, an owner), which is the answer to "I do not want to cut my own party down".
      */
-    @GameTest(template = "empty", batch = BATCH)
+    // a batch of its own: a batch's tests stand six blocks apart, so the fight before it in the row has its far pig
+    // where this one's attacker stands, and any body cut at all runs the graph
+    @GameTest(template = "empty", batch = BATCH + "_teammate")
     @PrefixGameTestTemplate(false)
     public static void aTeammateIsLeftOutUnlessTheWindowSaysOtherwise(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {

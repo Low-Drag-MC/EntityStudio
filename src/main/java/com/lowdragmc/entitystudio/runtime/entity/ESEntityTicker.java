@@ -158,8 +158,9 @@ public final class ESEntityTicker {
             Sequences.unload(level);
             // before the trees go too: their buildable colliders leave with the level, which takes nothing down
             BuildableSurfaces.unload(level);
-            WeatherRoofs.unload(level);
             ESLevelRuntime.unload(level);
+            // after the trees, whose teardown may still put a roof (a script's end asking a volume)
+            WeatherRoofs.unload(level);
             // in this handler so the two cannot get out of step. It owns native memory: an unreleased collision world
             // leaks off-heap, where no heap dump names this mod
             CollisionWorld.unload(level);

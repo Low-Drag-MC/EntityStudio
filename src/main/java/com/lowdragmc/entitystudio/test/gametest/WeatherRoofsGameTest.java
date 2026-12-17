@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -17,7 +18,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.BeforeBatch;
@@ -25,7 +34,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Blocks;
@@ -37,8 +48,8 @@ import org.joml.Quaternionf;
 /**
  * A model's roof to the weather (doc 83 §13): no rain under it, on what is under it or in a cauldron there, rain on
  * top of it; no lightning looking for what is under it; no sun burning the undead under it. A roof is what blocks
- * {@code es:visibility} on an entity, a car's body included. Each batch sets its own weather and time, and puts them
- * back.
+ * {@code es:visibility} on an entity, a car's body included. A batch that needs rain or noon sets it, and clears it
+ * after.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class WeatherRoofsGameTest {
@@ -58,30 +69,58 @@ public final class WeatherRoofsGameTest {
     private static final ResourceLocation BODY_ROOF =
             ResourceLocation.fromNamespaceAndPath("estest", "weather_body_roof");
 
+    /** The roof, and a block-wide one in the same entity over its column 3, 3 with its top at y 8. */
+    private static final ResourceLocation TWO_ROOFS =
+            ResourceLocation.fromNamespaceAndPath("estest", "weather_two_roofs");
+
+    /** Three block-wide roofs at {@link #MIDDLE}, over columns 2, 4 and 6 of row 4, tops at y 4.6, 4.4 and 5.0005. */
+    private static final ResourceLocation OFF_GRID =
+            ResourceLocation.fromNamespaceAndPath("estest", "weather_off_grid");
+
+    /** A block wide and eight long along z, half a block thick, its top three blocks over where it stands. */
+    private static final ResourceLocation LONG = ResourceLocation.fromNamespaceAndPath("estest", "weather_long_roof");
+
     /** Where the roof stands: over columns 2 to 5 both ways, its top at y 5. */
     private static final Vec3 OVER = new Vec3(4.0, 2.0, 4.0);
 
+    /** The middle of column 4, 4. */
+    private static final Vec3 MIDDLE = new Vec3(4.5, 2.0, 4.5);
+
     static {
-        Prefabs.register(ROOF, () -> roofObject(CollisionProfiles.BLOCK_ALL));
+        Prefabs.register(ROOF, () -> box("roof", CollisionProfiles.BLOCK_ALL, 2f, 0.25f, 2f, 0f, 2.75f, 0f));
         Prefabs.register(BODY_ROOF, () -> {
             ESObject root = new ESObject("body");
             RigidBodyComponent rigid = new RigidBodyComponent();
             rigid.setEnableGravity(false);
             root.addComponent(rigid);
-            root.addChild(roofObject(CollisionProfiles.PHYSICS_ACTOR));
+            root.addChild(box("roof", CollisionProfiles.PHYSICS_ACTOR, 2f, 0.25f, 2f, 0f, 2.75f, 0f));
             return root;
         });
+        Prefabs.register(TWO_ROOFS, () -> {
+            ESObject root = new ESObject("roofs");
+            root.addChild(box("wide", CollisionProfiles.BLOCK_ALL, 2f, 0.25f, 2f, 0f, 2.75f, 0f));
+            root.addChild(box("high", CollisionProfiles.BLOCK_ALL, 0.5f, 0.25f, 0.5f, -0.5f, 5.75f, -0.5f));
+            return root;
+        });
+        Prefabs.register(OFF_GRID, () -> {
+            ESObject root = new ESObject("roofs");
+            root.addChild(box("4.6", CollisionProfiles.BLOCK_ALL, 0.5f, 0.1f, 0.5f, -2f, 2.5f, 0f));
+            root.addChild(box("4.4", CollisionProfiles.BLOCK_ALL, 0.5f, 0.1f, 0.5f, 0f, 2.3f, 0f));
+            root.addChild(box("5.0005", CollisionProfiles.BLOCK_ALL, 0.5f, 0.1f, 0.5f, 2f, 2.9005f, 0f));
+            return root;
+        });
+        Prefabs.register(LONG, () -> box("long", CollisionProfiles.BLOCK_ALL, 0.5f, 0.25f, 4f, 0f, 2.75f, 0f));
     }
 
-    private static ESObject roofObject(String profile) {
-        ESObject root = new ESObject("roof");
+    private static ESObject box(String name, String profile, float hx, float hy, float hz, float x, float y, float z) {
+        ESObject object = new ESObject(name);
         ColliderComponent collider = new ColliderComponent();
         collider.shape().kind = EsShape.Kind.BOX;
-        collider.shape().halfExtents.set(2f, 0.25f, 2f);
-        collider.offset().set(0f, 2.75f, 0f);
+        collider.shape().halfExtents.set(hx, hy, hz);
+        collider.offset().set(x, y, z);
         collider.setProfile(profile);
-        root.addComponent(collider);
-        return root;
+        object.addComponent(collider);
+        return object;
     }
 
     private static long timeBefore;
@@ -226,8 +265,8 @@ public final class WeatherRoofsGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "the roof is over it", WeatherRoofs.covers(level, under)))
                 .thenExecute(() -> {
-                    // a twentieth a time: never a fill in 400 is less than one in a billion
-                    for (int i = 0; i < 400; i++) {
+                    // a twentieth a time: never a fill in 450 is less than one in ten billion
+                    for (int i = 0; i < 450; i++) {
                         level.tickPrecipitation(under);
                         level.tickPrecipitation(beside);
                     }
@@ -287,6 +326,7 @@ public final class WeatherRoofsGameTest {
         helper.setBlock(new BlockPos(3, 2, 3), Blocks.LIGHTNING_ROD);
         ColliderComponent roof = roof(helper, ROOF);
         BlockPos roofTop = helper.absolutePos(new BlockPos(3, 5, 3));
+        Pig[] pig = new Pig[1];
         helper.startSequence()
                 .thenWaitUntil(
                         () -> assertTrue(helper, "the roof is over the rod", WeatherRoofs.covers(level, underRod)))
@@ -295,6 +335,14 @@ public final class WeatherRoofsGameTest {
                     BlockPos struck = strikeAround(level, underRod);
                     assertTrue(helper, "not the rod under the roof but the roof, " + struck, struck.equals(roofTop));
                     assertTrue(helper, "where rain falls", level.isRainingAt(struck));
+                    roof.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "no roof, the rod is what it finds",
+                        strikeAround(level, underRod).equals(underRod.above())))
+                .thenExecute(() -> {
+                    roof.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.BLOCK);
                     helper.setBlock(new BlockPos(8, 2, 3), Blocks.LIGHTNING_ROD);
                 })
                 // a rod is known to the level's points of interest from the server's next task run on
@@ -304,14 +352,19 @@ public final class WeatherRoofsGameTest {
                     assertTrue(helper, "the rod out in the open, " + struck, struck.equals(besideRod.above()));
                     helper.setBlock(new BlockPos(3, 2, 3), Blocks.AIR);
                     helper.setBlock(new BlockPos(8, 2, 3), Blocks.AIR);
-                    helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
+                    pig[0] = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(3, 2, 3));
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
                     BlockPos struck = strikeAround(level, underRod);
                     assertTrue(helper, "not the pig under the roof, " + struck, struck.equals(roofTop));
-                    roof.host().discard();
+                    roof.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
                 })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "no roof, the pig is what it finds",
+                        strikeAround(level, underRod).equals(pig[0].blockPosition())))
+                .thenExecute(() -> roof.host().discard())
                 .thenSucceed();
     }
 
@@ -326,7 +379,7 @@ public final class WeatherRoofsGameTest {
         }
     }
 
-    /** A roof standing by itself, with no entity under it — a preview, a reticle: no roof. */
+    /** Placed by itself, on no entity — a preview, a reticle: in the world, and no roof. */
     @GameTest(template = "empty", batch = NO_ENTITY, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void aRoofWithNoEntityKeepsNothingOff(GameTestHelper helper) {
@@ -339,8 +392,10 @@ public final class WeatherRoofsGameTest {
         BlockPos under = helper.absolutePos(new BlockPos(3, 2, 3));
         PrefabInstance standing = LocalPrefabs.spawn(level, ROOF, helper.absoluteVec(OVER), new Quaternionf(), null);
         assertTrue(helper, "the roof is in", standing != null);
+        ColliderComponent collider = standing.root().getComponentInChildren(ColliderComponent.class);
         helper.startSequence()
-                .thenIdle(5)
+                .thenWaitUntil(() -> assertTrue(helper, "its volume is in the world", collider.isInWorld()))
+                .thenIdle(2)
                 .thenExecute(() -> {
                     try {
                         assertTrue(helper, "rain under it", level.isRainingAt(under));
@@ -352,8 +407,8 @@ public final class WeatherRoofsGameTest {
                 .thenSucceed();
     }
 
-    /** In the sun at noon, a zombie beside the roof catches fire; one under it never does. */
-    @GameTest(template = "empty", batch = SUN, timeoutTicks = 800)
+    /** At noon, the sun burns a zombie beside the roof now and then; one under it never. */
+    @GameTest(template = "empty", batch = SUN, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void theSunDoesNotBurnTheUndeadUnderARoof(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
@@ -370,17 +425,226 @@ public final class WeatherRoofsGameTest {
                         helper,
                         "the roof is over its eyes",
                         WeatherRoofs.covers(level, BlockPos.containing(sheltered.getEyePosition()))))
-                // a twenty-fifth a tick in full sun: none in 600 is less than one in a billion
-                .thenWaitUntil(() -> {
-                    assertTrue(helper, "the one under the roof never burns", !sheltered.isOnFire());
-                    assertTrue(helper, "the one beside it burns", exposed.isOnFire());
-                })
-                .thenIdle(100)
                 .thenExecute(() -> {
-                    assertTrue(helper, "still not, a while on", !sheltered.isOnFire());
+                    // a twenty-fifth a call in full sun: either way wrong in 600 calls is less than one in ten billion
+                    int burnt = 0;
+                    int burntUnder = 0;
+                    for (int i = 0; i < 600; i++) {
+                        burnt += sunBurns(exposed) ? 1 : 0;
+                        burntUnder += sunBurns(sheltered) ? 1 : 0;
+                    }
+                    assertTrue(helper, "the one beside it burns", burnt > 0);
+                    assertTrue(helper, "the one under it never, " + burntUnder + " times", burntUnder == 0);
                     roof.host().discard();
                 })
                 .thenSucceed();
+    }
+
+    /** {@code Mob.isSunBurnTick}: whether the sun sets it on fire this time. */
+    private static boolean sunBurns(Zombie zombie) {
+        try {
+            Method burns = Mob.class.getDeclaredMethod("isSunBurnTick");
+            burns.setAccessible(true);
+            return (boolean) burns.invoke(zombie);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /**
+     * Two roofs over one chunk: each column answers for the first roof down it, and one roof coming, going or moving
+     * asks again only its own columns, the other's answers kept right.
+     */
+    @GameTest(template = "empty", batch = "es_weather_roofs_shared", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void roofsOverOneChunkEachAnswerForTheirColumns(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        List<ColliderComponent> roofs = spawn(helper, TWO_ROOFS, OVER, new Quaternionf());
+        ColliderComponent high = roofs.stream()
+                .filter(each -> each.owner().name().equals("high"))
+                .findFirst()
+                .orElseThrow();
+        Entity body = high.host();
+        int base = helper.absolutePos(BlockPos.ZERO).getY();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "both in", above(helper, 3, 3) == base + 8))
+                .thenExecute(() -> {
+                    assertTrue(helper, "the wide one beside the high one", above(helper, 4, 4) == base + 5);
+                    assertTrue(helper, "its west edge", above(helper, 2, 3) == base + 5);
+                    assertTrue(helper, "nothing east of it", above(helper, 6, 3) == WeatherRoofs.NONE);
+                    high.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "the high one let through: the wide one under it", above(helper, 3, 3) == base + 5))
+                .thenExecute(() -> {
+                    assertTrue(helper, "the wide one's own kept", above(helper, 4, 4) == base + 5);
+                    high.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.BLOCK);
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "the high one back, over the wide one", above(helper, 3, 3) == base + 8))
+                .thenExecute(() -> body.setPos(body.getX() + 1.0, body.getY(), body.getZ()))
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "moved a block east: its west edge open", above(helper, 2, 3) == WeatherRoofs.NONE))
+                .thenExecute(() -> {
+                    assertTrue(helper, "east of where it was, under it", above(helper, 6, 3) == base + 5);
+                    assertTrue(helper, "the high one a block east too", above(helper, 4, 3) == base + 8);
+                    assertTrue(helper, "where the high one was, the wide one", above(helper, 3, 3) == base + 5);
+                    assertTrue(
+                            helper,
+                            "and covered",
+                            WeatherRoofs.covers(level, helper.absolutePos(new BlockPos(3, 2, 3))));
+                    body.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A roof off the grid: the cell over it is the whole number nearest its top, as a block put on it would go; the rain
+     * is drawn down to the top of the cell it is in, a float's error over a whole number counting as on it.
+     */
+    @GameTest(template = "empty", batch = "es_weather_roofs_grid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRoofOffTheGridIsUnderTheNearestCell(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        Entity body = spawn(helper, OFF_GRID, MIDDLE, new Quaternionf()).get(0).host();
+        int base = helper.absolutePos(BlockPos.ZERO).getY();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "all three in", above(helper, 6, 4) != WeatherRoofs.NONE))
+                .thenExecute(() -> {
+                    assertTrue(helper, "4.6: the cell over it is 5", above(helper, 2, 4) == base + 5);
+                    assertTrue(helper, "4.4: 4", above(helper, 4, 4) == base + 4);
+                    assertTrue(helper, "5.0005: 5", above(helper, 6, 4) == base + 5);
+                    for (int x = 2; x <= 6; x += 2) {
+                        BlockPos column = helper.absolutePos(new BlockPos(x, 0, 4));
+                        int drawn =
+                                WeatherRoofs.drawnTo(level, column.getX(), column.getZ(), level.getMinBuildHeight());
+                        assertTrue(
+                                helper, "column " + x + ": rain drawn down to 5, " + (drawn - base), drawn == base + 5);
+                    }
+                    assertTrue(
+                            helper,
+                            "4.4: what stands in its cell stands on it, out in the rain",
+                            !WeatherRoofs.covers(level, helper.absolutePos(new BlockPos(4, 4, 4)))
+                                    && WeatherRoofs.covers(level, helper.absolutePos(new BlockPos(4, 3, 4))));
+                    body.discard();
+                })
+                .thenSucceed();
+    }
+
+    /** A roof turned a quarter round covers the columns it was turned over, not the ones it was long over before. */
+    @GameTest(template = "empty", batch = "es_weather_roofs_turned", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aTurnedRoofCoversWhereItWasTurnedTo(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        Entity body = spawn(helper, LONG, MIDDLE, new Quaternionf().rotateY((float) (Math.PI / 2)))
+                .get(0)
+                .host();
+        int base = helper.absolutePos(BlockPos.ZERO).getY();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it is in", above(helper, 4, 4) == base + 5))
+                .thenExecute(() -> {
+                    assertTrue(helper, "turned along x: its west end", above(helper, 1, 4) == base + 5);
+                    assertTrue(helper, "and its east end", above(helper, 7, 4) == base + 5);
+                    assertTrue(helper, "not along z", above(helper, 4, 1) == WeatherRoofs.NONE);
+                    assertTrue(helper, "either way", above(helper, 4, 7) == WeatherRoofs.NONE);
+                    body.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A volume out of the world — its entity no longer ticked, its collision switched off — is out of the roofs at once,
+     * not a tick on; back in, a roof again.
+     */
+    @GameTest(template = "empty", batch = "es_weather_roofs_leave", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRoofLeavesWithItsVolume(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        BlockPos under = helper.absolutePos(new BlockPos(3, 2, 3));
+        ColliderComponent roof = roof(helper, ROOF);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a roof", WeatherRoofs.covers(level, under)))
+                .thenExecute(() -> {
+                    roof.leaveWorld();
+                    assertTrue(helper, "left the world: no roof at once", !WeatherRoofs.covers(level, under));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "ticked again, a roof again", WeatherRoofs.covers(level, under)))
+                .thenExecute(() -> {
+                    CollisionEnabled was = roof.collisionMode();
+                    roof.setCollisionEnabled(CollisionEnabled.NO_COLLISION);
+                    assertTrue(helper, "switched off: no roof at once", !WeatherRoofs.covers(level, under));
+                    roof.setCollisionEnabled(was);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "switched on, a roof again", WeatherRoofs.covers(level, under)))
+                .thenExecute(() -> roof.host().discard())
+                .thenSucceed();
+    }
+
+    /** A crate of the level's physics over a roof is no roof, nor in the way of finding the roof under it. */
+    @GameTest(template = "empty", batch = "es_weather_roofs_crate", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aCrateOverARoofIsNoRoof(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        int base = helper.absolutePos(BlockPos.ZERO).getY();
+        Vec3 over = helper.absoluteVec(new Vec3(3.5, 7.5, 3.5));
+        LevelPhysics physics = LevelPhysics.of(level);
+        if (physics == null) {
+            helper.fail("no level physics: Box3D did not start");
+            return;
+        }
+        Body crate = physics.createBody(new BodyDef()
+                .type(BodyType.DYNAMIC)
+                .position(over.x, over.y, over.z)
+                .gravityScale(0f)
+                .name("es_test:crate"));
+        crate.createShape(new ShapeDef().density(200), Geometry.Box.of(0.5f, 0.5f, 0.5f));
+        ColliderComponent roof = roof(helper, ROOF);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the roof under the crate", above(helper, 3, 3) == base + 5))
+                .thenExecute(() -> {
+                    crate.destroy();
+                    roof.host().discard();
+                })
+                .thenSucceed();
+    }
+
+    private static int above(GameTestHelper helper, int x, int z) {
+        BlockPos column = helper.absolutePos(new BlockPos(x, 0, z));
+        return WeatherRoofs.above(helper.getLevel(), column.getX(), column.getZ());
+    }
+
+    private static List<ColliderComponent> spawn(
+            GameTestHelper helper, ResourceLocation prefab, Vec3 at, Quaternionf turn) {
+        List<ColliderComponent> colliders = new ArrayList<>();
+        StudioEntity body = StudioEntities.spawn(
+                helper.getLevel(),
+                prefab,
+                helper.absoluteVec(at),
+                turn,
+                StudioEntities.Options.DEFAULT,
+                tree -> tree.root().getComponentsInChildren(ColliderComponent.class, colliders));
+        assertTrue(helper, "it is in", body != null && !colliders.isEmpty());
+        return colliders;
     }
 
     private static ColliderComponent roof(GameTestHelper helper, ResourceLocation prefab) {

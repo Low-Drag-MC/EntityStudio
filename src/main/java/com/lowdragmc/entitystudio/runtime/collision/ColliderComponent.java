@@ -749,6 +749,7 @@ public class ColliderComponent extends ESComponent {
             }
             inWorld = false;
             outOfWorld = OutOfWorld.SWITCHED_OFF;
+            leaveRoofs();
             endAllOverlaps();
         }
         if (was.hasPhysics() && !now.hasPhysics()) {
@@ -2173,7 +2174,7 @@ public class ColliderComponent extends ESComponent {
         }
         ensureVolume(level);
         writeTransform();
-        // where a blast or the rain asks for roofs, the same as where the world has it
+        // a blast reads the roofs' table before it casts into the world: the two must agree
         syncRoof(level);
     }
 

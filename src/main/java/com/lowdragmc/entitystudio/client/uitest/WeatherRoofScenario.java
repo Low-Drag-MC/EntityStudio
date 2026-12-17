@@ -12,20 +12,30 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.lang.reflect.Field;
+import java.util.Map;
+import java.util.Queue;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.particle.WaterDropParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 /**
- * A model's roof to the rain, on the client (doc 83 §13): a player on glass in the sky under a roof seven blocks square
- * whose top is four blocks over the glass, in the rain. The client knows the roof; under it is dry, the rain is drawn
- * down to its top and not under it; beside it, and once it is gone, the rain is vanilla's.
+ * A model's roof to the rain, on the client (doc 83 §13): a player on a glass floor in the sky under a roof seven blocks
+ * square whose top is four blocks over the glass, in the rain. The client knows the roof; under it is dry; the rain's
+ * columns end at its top (the drawing itself is for the screenshots); splashes land on the glass beside it and none
+ * falls under it; once it is gone, the rain is vanilla's.
  *
  * <pre>
  *   ./gradlew runClient -PldTest=es_weather_roof -PldTestHeadless
@@ -40,9 +50,13 @@ public class WeatherRoofScenario implements UIScenario {
 
     private static final String ROOF = "es.weather_roof.roof";
     private static final String SITE = "es.weather_roof.site";
+    private static final String SPLASHES = "es.weather_roof.splashes";
 
     /** How far above where the player stands the glass is: sky, the terrain well under the rain drawn round it. */
     private static final int HEIGHT = 24;
+
+    /** Half the glass floor's side: vanilla splashes within ten blocks of the camera, so some on the glass beside. */
+    private static final int FLOOR = 8;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -55,7 +69,7 @@ public class WeatherRoofScenario implements UIScenario {
         s.teardownServer("take the glass away, and the rain", sc -> {
             BlockPos site = sc.get(SITE);
             if (site != null) {
-                sc.level().setBlockAndUpdate(site, Blocks.AIR.defaultBlockState());
+                floor(sc.level(), site, Blocks.AIR);
             }
             sc.level().setWeatherParameters(6000, 0, false, false);
         });
@@ -69,7 +83,7 @@ public class WeatherRoofScenario implements UIScenario {
         s.server("stand the player on glass in the sky under the roof, and make it rain", sc -> {
             BlockPos site = sc.player().blockPosition().above(HEIGHT);
             sc.put(SITE, site);
-            sc.level().setBlockAndUpdate(site, Blocks.GLASS.defaultBlockState());
+            floor(sc.level(), site, Blocks.GLASS);
             var player = sc.player();
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
@@ -92,7 +106,7 @@ public class WeatherRoofScenario implements UIScenario {
                 "the roof's top is the cell over it",
                 ctx -> WeatherRoofs.above(ctx.mc().level, x(ctx), z(ctx))
                         == ctx.<BlockPos>get(SITE).getY() + 5);
-        s.check("the rain is drawn down to its top, not under it", ctx -> {
+        s.check("the rain's columns end at its top", ctx -> {
             ClientLevel level = ctx.mc().level;
             int vanilla = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x(ctx), z(ctx));
             return WeatherRoofs.drawnTo(level, x(ctx), z(ctx), vanilla)
@@ -103,6 +117,18 @@ public class WeatherRoofScenario implements UIScenario {
             BlockPos beside = eyes(ctx).east(6);
             boolean rains = level.getBiome(beside).value().getPrecipitationAt(beside) == Biome.Precipitation.RAIN;
             return !level.isRainingAt(eyes(ctx)) && level.isRainingAt(beside) == rains;
+        });
+        s.step(
+                "watch the splashes from here",
+                ctx -> ctx.put(SPLASHES, new long[] {ctx.mc().level.getGameTime(), 0, 0}));
+        s.timeoutMs(10_000).waitUntil("two seconds of splashes watched", ctx -> {
+            long[] watched = ctx.get(SPLASHES);
+            countSplashes(ctx, watched);
+            return ctx.mc().level.getGameTime() >= watched[0] + 40;
+        });
+        s.check("splashes on the glass beside it, none falling under it", ctx -> {
+            long[] watched = ctx.get(SPLASHES);
+            return watched[1] > 0 && watched[2] == 0;
         });
         s.screenshot("10_under_the_roof");
 
@@ -129,6 +155,48 @@ public class WeatherRoofScenario implements UIScenario {
         collider.setProfile(CollisionProfiles.BLOCK_ALL);
         root.addComponent(collider);
         return root;
+    }
+
+    private static void floor(ServerLevel level, BlockPos site, Block block) {
+        for (BlockPos at : BlockPos.betweenClosed(site.offset(-FLOOR, 0, -FLOOR), site.offset(FLOOR, 0, FLOOR))) {
+            level.setBlockAndUpdate(at, block.defaultBlockState());
+        }
+    }
+
+    /**
+     * Adds the rain's drops seen now: beside the roof to {@code watched[1]}, in the air under it to {@code watched[2]}.
+     * Under it is a block in from its edges, as a drop splashed beside it may slide under along the glass.
+     */
+    private static void countSplashes(TestContext ctx, long[] watched) {
+        BlockPos site = ctx.get(SITE);
+        for (Queue<Particle> each : particles(ctx.mc().particleEngine).values()) {
+            for (Particle particle : each) {
+                if (!(particle instanceof WaterDropParticle)) {
+                    continue;
+                }
+                AABB box = particle.getBoundingBox();
+                double x = (box.minX + box.maxX) / 2 - site.getX();
+                double y = box.minY - site.getY();
+                double z = (box.minZ + box.maxZ) / 2 - site.getZ();
+                // the roof stands over -3 to 4 of the site both ways, its top 5 over it
+                if (x < -3 || x > 4 || z < -3 || z > 4) {
+                    watched[1]++;
+                } else if (x > -2 && x < 3 && z > -2 && z < 3 && y > 1.5 && y < 4.99) {
+                    watched[2]++;
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<?, Queue<Particle>> particles(ParticleEngine engine) {
+        try {
+            Field field = ParticleEngine.class.getDeclaredField("particles");
+            field.setAccessible(true);
+            return (Map<?, Queue<Particle>>) field.get(engine);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static BlockPos eyes(TestContext ctx) {

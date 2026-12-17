@@ -1,13 +1,14 @@
 package com.lowdragmc.entitystudio.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import com.llamalad7.mixinextras.sugar.Local;
 import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
  * A model's roof to the weather that falls on a column ({@link WeatherRoofs}, doc 83 §13): snow settles and water
@@ -30,27 +31,33 @@ public abstract class ServerLevelWeatherMixin {
         return WeatherRoofs.raise((ServerLevel) (Object) this, top);
     }
 
+    // the two tests below are lambdas; wrapped where they are handed over, as a lambda's name is only its number
+
     /** {@code findLightningRod}'s test that a rod is the top of its column. */
-    @ModifyExpressionValue(
-            method = "lambda$findLightningRod$5",
+    @ModifyArg(
+            method = "findLightningRod",
             at =
                     @At(
                             value = "INVOKE",
                             target =
-                                    "Lnet/minecraft/server/level/ServerLevel;getHeight(Lnet/minecraft/world/level/levelgen/Heightmap$Types;II)I"))
-    private int entitystudio$rodUnderARoof(int height, @Local(argsOnly = true) BlockPos rod) {
-        return Math.max(height, WeatherRoofs.above((ServerLevel) (Object) this, rod.getX(), rod.getZ()));
+                                    "Lnet/minecraft/world/entity/ai/village/poi/PoiManager;findClosest(Ljava/util/function/Predicate;Ljava/util/function/Predicate;Lnet/minecraft/core/BlockPos;ILnet/minecraft/world/entity/ai/village/poi/PoiManager$Occupancy;)Ljava/util/Optional;"),
+            index = 1)
+    private Predicate<BlockPos> entitystudio$noRodUnderARoof(Predicate<BlockPos> onTop) {
+        ServerLevel level = (ServerLevel) (Object) this;
+        return rod -> onTop.test(rod) && !WeatherRoofs.covers(level, rod.above());
     }
 
     /** {@code findLightningTargetAround}'s test that a body is out under the sky. */
-    @ModifyExpressionValue(
-            method = "lambda$findLightningTargetAround$7",
+    @ModifyArg(
+            method = "findLightningTargetAround",
             at =
                     @At(
                             value = "INVOKE",
                             target =
-                                    "Lnet/minecraft/server/level/ServerLevel;canSeeSky(Lnet/minecraft/core/BlockPos;)Z"))
-    private boolean entitystudio$bodyUnderARoof(boolean seen, @Local(argsOnly = true) LivingEntity body) {
-        return seen && !WeatherRoofs.covers((ServerLevel) (Object) this, body.blockPosition());
+                                    "Lnet/minecraft/server/level/ServerLevel;getEntitiesOfClass(Ljava/lang/Class;Lnet/minecraft/world/phys/AABB;Ljava/util/function/Predicate;)Ljava/util/List;"),
+            index = 2)
+    private Predicate<LivingEntity> entitystudio$noBodyUnderARoof(Predicate<LivingEntity> outside) {
+        ServerLevel level = (ServerLevel) (Object) this;
+        return body -> outside.test(body) && !WeatherRoofs.covers(level, body.blockPosition());
     }
 }
