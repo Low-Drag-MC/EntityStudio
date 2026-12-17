@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.RoofSplashes;
 import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionEnabled;
@@ -46,6 +47,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * A model's roof to the weather (doc 83 §13): no rain under it, on what is under it or in a cauldron there, rain on
@@ -571,7 +573,7 @@ public final class WeatherRoofsGameTest {
      * the eaves part way into a column and a side part way into one whose middle is past it. Asked at a hundred points
      * a column, each against the boxes' tops worked out here: on a slope, at the crossing, past an eave in a column
      * whose middle is under the roof, under the roof in one whose middle is not. Points near an edge, or over a box's
-     * side, are left out. And as a drop asks, from a little over the top, from in the box and from under it.
+     * side, are left out. The face met there is the top's, which a splash's drop lands back on.
      */
     @GameTest(template = "empty", batch = "es_weather_roofs_gable", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -602,8 +604,9 @@ public final class WeatherRoofsGameTest {
                                 && WeatherRoofs.roofAt(level, onlyTheSecond.getX(), onlyTheSecond.getZ())
                                         > Double.NEGATIVE_INFINITY))
                 .thenExecute(() -> {
-                    int onTop = 0, pastAnEave = 0, offItsColumn = 0, besideAMissedMiddle = 0, fromUnder = 0;
+                    int onTop = 0, pastAnEave = 0, offItsColumn = 0, besideAMissedMiddle = 0, alongThePlane = 0;
                     double worst = 0;
+                    double planeOff = 0;
                     for (int x = 0; x <= 8; x++) {
                         for (int z = 0; z <= 9; z++) {
                             BlockPos column = helper.absolutePos(new BlockPos(x, 0, z));
@@ -618,7 +621,8 @@ public final class WeatherRoofsGameTest {
                                     if (Double.isNaN(first) || Double.isNaN(second)) {
                                         continue;
                                     }
-                                    double asked = WeatherRoofs.surfaceAt(level, px, pz);
+                                    Vector3f normal = new Vector3f();
+                                    double asked = WeatherRoofs.surfaceAt(level, px, pz, normal);
                                     if (expected == Double.NEGATIVE_INFINITY) {
                                         assertTrue(
                                                 helper,
@@ -637,22 +641,23 @@ public final class WeatherRoofsGameTest {
                                     if (columns == Double.NEGATIVE_INFINITY) {
                                         besideAMissedMiddle++;
                                     }
-                                    double dropped = WeatherRoofs.under(level, px, pz, expected + 0.1, expected - 1);
-                                    worst = Math.max(worst, Math.abs(dropped - expected));
-                                    // just under the top: the box's low end leans in, so further down may be past it
+                                    Vector3f up = turns[first >= second ? 0 : 1].transform(new Vector3f(0, 1, 0));
                                     assertTrue(
                                             helper,
-                                            "from in it at " + px + ", " + pz,
-                                            WeatherRoofs.under(level, px, pz, expected - 0.02, expected - 1)
-                                                    == WeatherRoofs.INSIDE);
-                                    // straight down through a box is 0.57: a block under its top is under it
-                                    if (first == Double.NEGATIVE_INFINITY || second == Double.NEGATIVE_INFINITY) {
-                                        fromUnder++;
-                                        assertTrue(
-                                                helper,
-                                                "from under it at " + px + ", " + pz,
-                                                WeatherRoofs.under(level, px, pz, expected - 1, expected - 9)
-                                                        == Double.NEGATIVE_INFINITY);
+                                            "the top's face at " + px + ", " + pz + ": " + normal,
+                                            normal.dot(up) > 0.9999f);
+                                    // a drop handed this face lands on its plane a little way along
+                                    double nearFirst = topOf(centres[0], turns[0], px + 0.3, pz + 0.3);
+                                    double nearSecond = topOf(centres[1], turns[1], px + 0.3, pz + 0.3);
+                                    double near = Math.max(nearFirst, nearSecond);
+                                    if (near > Double.NEGATIVE_INFINITY
+                                            && !Double.isNaN(near)
+                                            && (nearFirst >= nearSecond) == (first >= second)) {
+                                        RoofSplashes.handing(px, asked, pz, normal);
+                                        RoofSplashes.Face face = RoofSplashes.take();
+                                        planeOff =
+                                                Math.max(planeOff, Math.abs(face.heightAt(px + 0.3, pz + 0.3) - near));
+                                        alongThePlane++;
                                     }
                                 }
                             }
@@ -662,6 +667,10 @@ public final class WeatherRoofsGameTest {
                     assertTrue(helper, "on them, off by " + worst, worst < 1.0E-3);
                     assertTrue(
                             helper,
+                            "the face's plane 0.3 along, " + alongThePlane + " points, off by " + planeOff,
+                            alongThePlane > 1000 && planeOff < 1.0E-3);
+                    assertTrue(
+                            helper,
                             "points past an eave, their column's middle under it: " + pastAnEave,
                             pastAnEave > 50);
                     assertTrue(helper, "points a column's middle is 0.2 off: " + offItsColumn, offItsColumn > 200);
@@ -669,7 +678,6 @@ public final class WeatherRoofsGameTest {
                             helper,
                             "points under it, their column's middle not: " + besideAMissedMiddle,
                             besideAMissedMiddle > 20);
-                    assertTrue(helper, "points asked from under one: " + fromUnder, fromUnder > 1000);
                     bodies.forEach(Entity::discard);
                 })
                 .thenSucceed();

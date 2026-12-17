@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.mixin.client;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.lowdragmc.entitystudio.client.render.RoofSplashes;
 import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -12,6 +13,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.levelgen.Heightmap;
+import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -53,8 +55,8 @@ public abstract class LevelRendererWeatherMixin {
     /**
      * A splash in a column under a roof goes on the roof at its own point, as rain: vanilla's is in the cell under the
      * roof's, on whatever block is there. A point past the roof's edge, or whose roof is under a block, has no splash:
-     * vanilla's would hang in the air there, and the ray goes through blocks. {@code WaterDropParticleMixin} keeps its
-     * drops on the roof.
+     * vanilla's would hang in the air there, and the ray goes through blocks. Its drop is handed the roof's face there
+     * ({@link RoofSplashes}), to land back on.
      */
     @WrapOperation(
             method = "tickRain",
@@ -79,10 +81,17 @@ public abstract class LevelRendererWeatherMixin {
             original.call(level, particle, x, y, z, xSpeed, ySpeed, zSpeed);
             return;
         }
-        double roof = WeatherRoofs.surfaceAt(level, x, z);
-        if (roof > Double.NEGATIVE_INFINITY
-                && roof >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ)) {
+        Vector3f normal = new Vector3f();
+        double roof = WeatherRoofs.surfaceAt(level, x, z, normal);
+        if (!(roof > Double.NEGATIVE_INFINITY)
+                || roof < level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ)) {
+            return;
+        }
+        RoofSplashes.handing(x, roof, z, normal);
+        try {
             original.call(level, ParticleTypes.RAIN, x, roof, z, xSpeed, ySpeed, zSpeed);
+        } finally {
+            RoofSplashes.handed();
         }
     }
 }

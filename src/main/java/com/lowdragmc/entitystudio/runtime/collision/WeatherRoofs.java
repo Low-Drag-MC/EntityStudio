@@ -21,6 +21,7 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3dc;
+import org.joml.Vector3f;
 
 /**
  * Colliders Minecraft's rain and snow meet as roofs (doc 83 §13): one that blocks {@code es:visibility} — what hides a
@@ -323,22 +324,11 @@ public final class WeatherRoofs {
     /**
      * Where a ray straight down point {@code x}, {@code z} first meets a roof: where a splash goes. Not kept, as a
      * column's middle is: over a ridge, past an eave or in a valley a point's roof is not its column's. Negative
-     * infinity as {@link #under}.
+     * infinity with none, off the level's own thread, and without a ray in a column no roof's box stands over.
+     *
+     * @param normal the face's there, out of it, if met and asked for
      */
-    public static double surfaceAt(Level level, double x, double z) {
-        return under(level, x, z, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY);
-    }
-
-    /** {@link #under}: {@code from} is inside a roof, a convex one: a mesh has no inside. */
-    public static final double INSIDE = Double.POSITIVE_INFINITY;
-
-    /**
-     * Where a ray straight down point {@code x}, {@code z} from {@code from} first meets the top of a roof over
-     * {@code lowest}: the roof a drop there lands on, not one passing over it. {@link #INSIDE} when {@code from} is in
-     * one. Negative infinity with none, off the level's own thread, and without a ray where no roof's box can be in
-     * the way.
-     */
-    public static double under(Level level, double x, double z, double from, double lowest) {
+    public static double surfaceAt(Level level, double x, double z, @Nullable Vector3f normal) {
         Index index = ours(level);
         if (index == null) {
             return Double.NEGATIVE_INFINITY;
@@ -349,9 +339,7 @@ public final class WeatherRoofs {
         if (columns == null || columns.heights[(blockX & 15) | (blockZ & 15) << 4] == OPEN) {
             return Double.NEGATIVE_INFINITY;
         }
-        double top = Math.min(from, columns.top() + 1.0);
-        double bottom = Math.max(lowest, columns.bottom() - 1.0);
-        return top > bottom ? down(index, x, z, top, bottom) : Double.NEGATIVE_INFINITY;
+        return down(index, x, z, columns.top() + 1.0, columns.bottom() - 1.0, normal);
     }
 
     /** The level's roofs, if it has any and this is its thread: any other is answered as vanilla. */
@@ -379,8 +367,8 @@ public final class WeatherRoofs {
         if (Float.isNaN(columns.heights[i])) {
             float height = OPEN;
             if (columns.under(x, z)) {
-                double met = down(index, x + 0.5, z + 0.5, columns.top() + 1.0, columns.bottom() - 1.0);
-                height = met == Double.NEGATIVE_INFINITY || met == INSIDE ? MISSED : (float) met;
+                double met = down(index, x + 0.5, z + 0.5, columns.top() + 1.0, columns.bottom() - 1.0, null);
+                height = met == Double.NEGATIVE_INFINITY ? MISSED : (float) met;
             }
             columns.heights[i] = height;
         }
@@ -450,11 +438,9 @@ public final class WeatherRoofs {
         return false;
     }
 
-    /**
-     * Where a ray straight down {@code x}, {@code z} from {@code top} to {@code bottom} first meets a roof; {@link
-     * #INSIDE} when it starts in one, which Box3D says as met where it starts.
-     */
-    private static double down(Index index, double x, double z, double top, double bottom) {
+    /** Where a ray straight down {@code x}, {@code z} from {@code top} to {@code bottom} first meets a roof. */
+    private static double down(
+            Index index, double x, double z, double top, double bottom, @Nullable Vector3f normalOut) {
         CollisionWorld world = CollisionWorld.existing(index.level);
         if (world == null) {
             return Double.NEGATIVE_INFINITY;
@@ -477,7 +463,10 @@ public final class WeatherRoofs {
                     if (owner instanceof ColliderComponent volume
                             && volume.roofEntry() != null
                             && volume.roofEntry().index == index) {
-                        met[0] = fraction <= 0 ? INSIDE : point.y;
+                        met[0] = point.y;
+                        if (normalOut != null) {
+                            normalOut.set(normal);
+                        }
                         return true;
                     }
                     return false;
