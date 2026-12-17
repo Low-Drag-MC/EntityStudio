@@ -28,8 +28,6 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
 import com.lowdragmc.entitystudio.runtime.body.TaggedShape;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarRow;
-import com.lowdragmc.entitystudio.runtime.combat.WorldBarRow;
 import com.lowdragmc.entitystudio.runtime.controlrig.RigMapping;
 import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
@@ -273,22 +271,6 @@ public final class ESAccessors {
                 CustomDirectAccessor.builder(AbilityGrantRow.class)
                         .codec(AbilityGrantRow.CODEC)
                         .streamCodec(AbilityGrantRow.STREAM_CODEC)
-                        .copyMark(row -> row == null ? null : row.copy())
-                        .build(),
-                100);
-
-        // a row of the bar components. Mutable: the Inspector edits it in place
-        AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(HUDBarRow.class)
-                        .codec(HUDBarRow.CODEC)
-                        .streamCodec(HUDBarRow.STREAM_CODEC)
-                        .copyMark(row -> row == null ? null : row.copy())
-                        .build(),
-                100);
-        AccessorRegistries.registerAccessor(
-                CustomDirectAccessor.builder(WorldBarRow.class)
-                        .codec(WorldBarRow.CODEC)
-                        .streamCodec(WorldBarRow.STREAM_CODEC)
                         .copyMark(row -> row == null ? null : row.copy())
                         .build(),
                 100);

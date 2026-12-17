@@ -14,8 +14,8 @@ import net.minecraft.world.food.FoodData;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The kinds of bar there are ({@link StatBar}): the standard ones, and what mods add. The bar rows name them by id; one
- * they name that nobody registered shows nothing.
+ * The kinds of bar there are ({@link StatBar}): the standard ones, and what mods add. A {@link StatBarElement} names one
+ * by id; one it names that nobody registered shows nothing.
  */
 public final class StatBars {
 
@@ -39,7 +39,6 @@ public final class StatBars {
                 }
                 return HEALTH_ATTRIBUTES.read(body, system, into);
             })
-            .replacing(ResourceLocation.withDefaultNamespace("player_health"))
             .withIcons(new StatBar.Icons(
                     ResourceLocation.withDefaultNamespace("hud/heart/container"),
                     ResourceLocation.withDefaultNamespace("hud/heart/full"),
@@ -70,7 +69,6 @@ public final class StatBars {
                 }
                 return FOOD_ATTRIBUTES.read(body, system, into);
             })
-            .replacing(ResourceLocation.withDefaultNamespace("food_level"))
             .withIcons(new StatBar.Icons(
                     ResourceLocation.withDefaultNamespace("hud/food_empty"),
                     ResourceLocation.withDefaultNamespace("hud/food_full"),

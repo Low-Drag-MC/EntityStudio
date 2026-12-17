@@ -1,105 +1,70 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import net.minecraft.network.chat.Component;
 
 /**
- * The looks a bar row can take, by id — the built-in ones and what mods add. Only the names live here, on both sides,
- * and for a HUD look which kinds of {@link HUDPlace} it is drawn in; each look is drawn by the client's painter of the
- * same id ({@code client/bars/BarPainters}), and an id with no painter there is drawn in its place's first look.
+ * The looks a {@link StatBarElement} can take, by id — the built-in ones and what mods add. Only the names live here, on
+ * both sides; each look is drawn by the client's painter of the same id ({@code client/bars/BarPainters}) inside the
+ * element's box, and an id with no painter there is drawn as {@link #BAR}.
  */
 public final class BarLooks {
 
-    /** A framed bar; in its normal size it can write its value on itself. HUD and world. */
+    /** A framed bar filling the box; with room inside (7 pixels tall or more) it can write its value on itself. */
     public static final String BAR = "es:bar";
-    /** Ten cells, each a tenth of the ceiling. HUD. */
+    /** Ten cells across the box, each a tenth of the ceiling. */
     public static final String CELLS = "es:cells";
     /**
-     * Ten icons, each a tenth of the ceiling, as vanilla's hearts are drawn — the bar's own icons
-     * ({@link StatBar#icons}), cells without them. HUD and world.
+     * Ten 9-pixel icons, each a tenth of the ceiling, as vanilla's hearts are drawn — the bar's own icons
+     * ({@link StatBar#icons}), cells without them. 81 pixels wide, centred in the box.
      */
     public static final String ICONS = "es:icons";
-    /** A long thin bar, as long as its ceiling is large, up to the width of its place. HUD. */
+    /** A bar as long as its ceiling is large, up to the box, its value written past its end. */
     public static final String LONG = "es:long";
-    /** A bare line, no frame. HUD and world. */
+    /** A bare line filling the box, no frame. */
     public static final String LINE = "es:line";
-    /** A round flask beside the hotbar, filling from the bottom. HUD. */
+    /** A round flask, the largest circle in the box, filling from the bottom; its value written in the middle. */
     public static final String ORB = "es:orb";
-    /** An arc around the crosshair. HUD. */
+    /**
+     * 140 degrees of a ring standing on its centre: the centre is the middle of the box's right edge (its left edge when
+     * mirrored), the box's width the radius. Two of them face each other round the crosshair.
+     */
     public static final String ARC = "es:arc";
-    /** A bar cut into notches, with its value written over it. World. */
+    /** A bar cut into notches; its value written over it, in the top 6 pixels of the box. */
     public static final String SEGMENTED = "es:segmented";
-    /** What is gone grows from the middle out, as a posture bar does: full is empty. World. */
+    /** What is gone grows from the middle out, as a posture bar does: full is empty. */
     public static final String POSTURE = "es:posture";
-    /** Only the value, written. World. */
+    /** Only the value, written, with a dot of the bar's colour. */
     public static final String NUMBER = "es:number";
 
-    private static final Map<String, Set<HUDPlace.Kind>> HUD = new LinkedHashMap<>();
-    private static final List<String> WORLD = new ArrayList<>();
+    private static final List<String> LOOKS = new ArrayList<>();
 
     static {
-        registerHUD(BAR, HUDPlace.Kind.COLUMN);
-        registerHUD(CELLS, HUDPlace.Kind.COLUMN);
-        registerHUD(ICONS, HUDPlace.Kind.COLUMN);
-        registerHUD(LONG, HUDPlace.Kind.COLUMN);
-        registerHUD(LINE, HUDPlace.Kind.COLUMN);
-        registerHUD(ORB, HUDPlace.Kind.BESIDE_HOTBAR);
-        registerHUD(ARC, HUDPlace.Kind.CROSSHAIR);
-        registerWorld(BAR);
-        registerWorld(SEGMENTED);
-        registerWorld(ICONS);
-        registerWorld(LINE);
-        registerWorld(POSTURE);
-        registerWorld(NUMBER);
+        register(BAR);
+        register(CELLS);
+        register(ICONS);
+        register(LONG);
+        register(LINE);
+        register(ORB);
+        register(ARC);
+        register(SEGMENTED);
+        register(POSTURE);
+        register(NUMBER);
     }
 
     private BarLooks() {}
 
-    /** Names a HUD look for the editor and the places it is drawn in; its client painter is registered on its own. */
-    public static synchronized void registerHUD(String id, HUDPlace.Kind first, HUDPlace.Kind... more) {
-        HUD.put(id, EnumSet.of(first, more));
-    }
-
-    /** Names a world look for the editor; its client painter is registered on its own. */
-    public static synchronized void registerWorld(String id) {
-        if (!WORLD.contains(id)) {
-            WORLD.add(id);
+    /** Names a look for the editor; its client painter is registered on its own. */
+    public static synchronized void register(String id) {
+        if (!LOOKS.contains(id)) {
+            LOOKS.add(id);
         }
     }
 
-    /** The HUD looks drawn in {@code place}, in the order they were named. */
-    public static synchronized List<String> hud(HUDPlace place) {
-        List<String> ids = new ArrayList<>();
-        HUD.forEach((id, kinds) -> {
-            if (kinds.contains(place.kind())) {
-                ids.add(id);
-            }
-        });
-        return ids;
-    }
-
-    public static synchronized List<String> world() {
-        return List.copyOf(WORLD);
-    }
-
-    /** Whether {@code look} is drawn in {@code place}; a look nobody named is let be, as it may be a mod's not loaded. */
-    public static synchronized boolean fits(String look, HUDPlace place) {
-        Set<HUDPlace.Kind> kinds = HUD.get(look);
-        return kinds == null || kinds.contains(place.kind());
-    }
-
-    /** What a row moved to {@code place} is drawn as when its look is not drawn there. */
-    public static String firstFor(HUDPlace place) {
-        return switch (place.kind()) {
-            case COLUMN -> BAR;
-            case BESIDE_HOTBAR -> ORB;
-            case CROSSHAIR -> ARC;
-        };
+    /** In the order they were named. */
+    public static synchronized List<String> all() {
+        return List.copyOf(LOOKS);
     }
 
     public static Component name(String id) {

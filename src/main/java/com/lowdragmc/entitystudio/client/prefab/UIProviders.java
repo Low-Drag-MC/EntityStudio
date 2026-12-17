@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRegistry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -37,18 +40,42 @@ public final class UIProviders {
     public interface Factory {
 
         /**
-         * @param component the component this interface belongs to — a {@code WorldUIComponent} or a
-         *                  {@code HUDComponent}. Its {@code hostEntity()} is the mob or player the tree is mounted
-         *                  on, which a bar reads from ({@code VanillaDrawing.hostFor} also covers a preview).
+         * @param component the component this interface belongs to — a {@code WorldUIComponent}, a
+         *                  {@code HUDComponent}, or the {@code WorldBarsComponent} of a body whose bars it is over the
+         *                  head; null for the bars over a body without one, shown because a player asked for bars over
+         *                  every body. Its {@code hostEntity()} is the mob or player the tree is mounted on, which a
+         *                  bar reads from ({@code VanillaDrawing.hostFor} also covers a preview); a stat bar element
+         *                  over a head is told its body whatever this is.
          */
         @Nullable
-        UI create(ESComponent component);
+        UI create(@Nullable ESComponent component);
     }
 
     /** A factory is code, not a template: listed in the editor, and asked by a component before the library. */
     private static final AssetRegistry<Factory> REGISTRY = AssetRegistry.listing(ESAssetKinds.UI);
 
+    /** Each live interface a component shows, to its component: identity, the render thread's alone. */
+    private static final Map<ModularUI, ESComponent> OWNERS = new IdentityHashMap<>();
+
     private UIProviders() {}
+
+    /**
+     * The component a live interface was built for — a World UI's, a HUD's, from a factory or a template alike — or
+     * null for one nobody's component shows: an editor's, a screen's. What an element in it reads from the body it is
+     * on starts here.
+     */
+    @Nullable
+    public static ESComponent ownerOf(@Nullable ModularUI ui) {
+        return ui == null ? null : OWNERS.get(ui);
+    }
+
+    static void own(ModularUI ui, ESComponent component) {
+        OWNERS.put(ui, component);
+    }
+
+    static void disown(ModularUI ui) {
+        OWNERS.remove(ui);
+    }
 
     /** Registering twice under one id keeps the first. */
     public static Factory register(String id, Factory factory) {

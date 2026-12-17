@@ -11,15 +11,13 @@ import org.jetbrains.annotations.Nullable;
  * registers ({@link StatBars#register}). Read on whichever side asks; a client has what the bars draw, a living body's
  * health and every attribute an ability system sends whoever sees it.
  *
- * @param id       what the bar rows name it by
- * @param color    the fill, {@code 0xRRGGBB}
- * @param reader   the value, its ceiling and an extra on top, or false where the body has none — a bar a body does not
- *                 have is not drawn
- * @param replaces the GUI layer this bar stands for on the screen of whoever looks through the body — hidden while a
- *                 HUD row of it is on a body that has it, so the two are not drawn twice; null for none
- * @param icons    what the icon look draws it with; null draws it as cells
+ * @param id     what a {@link StatBarElement} names it by
+ * @param color  the fill, {@code 0xRRGGBB}
+ * @param reader the value, its ceiling and an extra on top, or false where the body has none — a bar a body does not
+ *               have is not drawn
+ * @param icons  what the icon look draws it with; null draws it as cells
  */
-public record StatBar(String id, int color, Reader reader, @Nullable ResourceLocation replaces, @Nullable Icons icons) {
+public record StatBar(String id, int color, Reader reader, @Nullable Icons icons) {
 
     @FunctionalInterface
     public interface Reader {
@@ -35,7 +33,7 @@ public record StatBar(String id, int color, Reader reader, @Nullable ResourceLoc
     public record Icons(ResourceLocation container, ResourceLocation full, ResourceLocation half) {}
 
     public StatBar(String id, int color, Reader reader) {
-        this(id, color, reader, null, null);
+        this(id, color, reader, null);
     }
 
     /** One attribute over another, off the body's ability system; none without both. */
@@ -61,11 +59,7 @@ public record StatBar(String id, int color, Reader reader, @Nullable ResourceLoc
     }
 
     public StatBar withIcons(Icons icons) {
-        return new StatBar(id, color, reader, replaces, icons);
-    }
-
-    public StatBar replacing(ResourceLocation guiLayer) {
-        return new StatBar(id, color, reader, guiLayer, icons);
+        return new StatBar(id, color, reader, icons);
     }
 
     public String nameKey() {

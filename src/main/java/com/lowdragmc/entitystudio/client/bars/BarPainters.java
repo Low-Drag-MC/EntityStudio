@@ -1,234 +1,236 @@
 package com.lowdragmc.entitystudio.client.bars;
 
 import com.lowdragmc.entitystudio.runtime.combat.BarLooks;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarRow;
-import com.lowdragmc.entitystudio.runtime.combat.HUDPlace;
+import com.lowdragmc.entitystudio.runtime.combat.BarTrack;
 import com.lowdragmc.entitystudio.runtime.combat.StatBar;
-import com.lowdragmc.entitystudio.runtime.combat.WorldBarRow;
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
+import com.lowdragmc.lowdraglib2.gui.texture.VanillaSpriteTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
+import com.lowdragmc.lowdraglib2.gui.util.DrawerHelper;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
 
 /**
- * How each look of {@link BarLooks} is drawn, by its id: the built-in ones, and what a mod registers. An id with no
- * painter here is drawn in its place's first look.
+ * How each look of {@link BarLooks} is drawn inside a {@link StatBarElement}'s box, by its id: the built-in ones, and
+ * what a mod registers. An id with no painter here is drawn as {@link BarLooks#BAR}.
+ *
+ * <p>Everything goes into the interface's buffers, none of it drawn at once, so LDLib2 draws a frame's bars together:
+ * rectangles, LDLib2's sprite texture for icons, Minecraft's font for the digits.
  */
+@OnlyIn(Dist.CLIENT)
 public final class BarPainters {
 
-    /**
-     * Where a HUD row goes: its place, the screen, and how far the place is already taken — for a column, vanilla's
-     * own count of it ({@code Gui.leftHeight}), so a row is where vanilla's next row would be.
-     */
-    public record Spot(HUDPlace place, int screenWidth, int screenHeight, int offset) {
+    /** Where a look is drawn, in GUI pixels, and how: visible {@code 0..1}, filling from the right, the value written. */
+    public record Box(int x, int y, int width, int height, float alpha, boolean mirrored, boolean numbers) {}
 
-        /** A column's left edge: vanilla's hearts start there, its food ends at the same distance on the right. */
-        public int columnX() {
-            return place == HUDPlace.RIGHT ? screenWidth / 2 + 10 : screenWidth / 2 - 91;
-        }
-
-        public int columnWidth() {
-            return place == HUDPlace.WIDE ? 182 : 81;
-        }
-
-        /** Where a column row stands, exclusive: vanilla's 9-pixel row at this height ends there. */
-        public int columnBottom() {
-            return screenHeight - offset + 9;
-        }
-    }
-
-    /** One HUD row; returns how far it reaches, the place's next row going on from there. */
     @FunctionalInterface
-    public interface HUD {
-        int paint(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot);
-    }
-
-    /**
-     * One row over a body's head, centred on {@code x = 0} and standing on {@code bottom}, {@code width} wide, in GUI
-     * pixels the caller has already scaled for the distance; returns its height, the next row going on above.
-     */
-    @FunctionalInterface
-    public interface World {
-        int paint(GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha);
+    public interface Painter {
+        void paint(GUIContext context, Font font, BarTrack bar, Box box);
     }
 
     /** What the extra on top of a value is drawn in: absorption, saturation. */
     static final int EXTRA_COLOR = 0xF0D060;
 
-    /** The offhand slot is this far out of the hotbar's edge, and the attack indicator as far on the other side. */
-    static final int BESIDE_HOTBAR = 91 + 31;
+    /** Minecraft draws a text colour that is nearly clear as opaque: fainter text is not drawn. */
+    private static final float MIN_TEXT_ALPHA = 0.05f;
 
-    private static final Map<String, HUD> HUDS = new ConcurrentHashMap<>();
-    private static final Map<String, World> WORLDS = new ConcurrentHashMap<>();
+    private static final int ICON = 9;
+    /** Ten icons overlapping by a pixel, as vanilla's hearts. */
+    private static final int ICON_STEP = 8;
+
+    private static final int ICON_ROW = 9 * ICON_STEP + ICON;
+
+    private static final Map<String, Painter> PAINTERS = new ConcurrentHashMap<>();
+    /** One texture a sprite, tinted for each draw: the render thread's alone. */
+    private static final Map<ResourceLocation, VanillaSpriteTexture> SPRITES = new HashMap<>();
 
     static {
-        // the built-in looks are named in BarLooks already, with their places
-        HUDS.put(BarLooks.BAR, BarPainters::bar);
-        HUDS.put(BarLooks.CELLS, BarPainters::cells);
-        HUDS.put(BarLooks.ICONS, BarPainters::icons);
-        HUDS.put(BarLooks.LONG, BarPainters::longBar);
-        HUDS.put(BarLooks.LINE, BarPainters::line);
-        HUDS.put(BarLooks.ORB, BarPainters::orb);
-        HUDS.put(BarLooks.ARC, BarPainters::arc);
-        WORLDS.put(BarLooks.BAR, BarPainters::worldBar);
-        WORLDS.put(BarLooks.SEGMENTED, BarPainters::segmented);
-        WORLDS.put(BarLooks.ICONS, BarPainters::worldIcons);
-        WORLDS.put(BarLooks.LINE, BarPainters::worldLine);
-        WORLDS.put(BarLooks.POSTURE, BarPainters::posture);
-        WORLDS.put(BarLooks.NUMBER, BarPainters::worldNumber);
+        // the built-in looks are named in BarLooks already
+        PAINTERS.put(BarLooks.BAR, BarPainters::bar);
+        PAINTERS.put(BarLooks.CELLS, BarPainters::cells);
+        PAINTERS.put(BarLooks.ICONS, BarPainters::icons);
+        PAINTERS.put(BarLooks.LONG, BarPainters::longBar);
+        PAINTERS.put(BarLooks.LINE, BarPainters::line);
+        PAINTERS.put(BarLooks.ORB, BarPainters::orb);
+        PAINTERS.put(BarLooks.ARC, BarPainters::arc);
+        PAINTERS.put(BarLooks.SEGMENTED, BarPainters::segmented);
+        PAINTERS.put(BarLooks.POSTURE, BarPainters::posture);
+        PAINTERS.put(BarLooks.NUMBER, BarPainters::number);
     }
 
     private BarPainters() {}
 
-    /** Draws the HUD look {@code id}, and names it for the editor with the places it is drawn in. */
-    public static void registerHUD(String id, HUD painter, HUDPlace.Kind first, HUDPlace.Kind... more) {
-        HUDS.put(id, painter);
-        BarLooks.registerHUD(id, first, more);
+    /** Draws the look {@code id}, and names it for the editor. */
+    public static void register(String id, Painter painter) {
+        PAINTERS.put(id, painter);
+        BarLooks.register(id);
     }
 
-    /** Draws the world look {@code id}, and names it for the editor. */
-    public static void registerWorld(String id, World painter) {
-        WORLDS.put(id, painter);
-        BarLooks.registerWorld(id);
-    }
-
-    /** The painter of {@code id} in {@code place}: the place's first look for one not drawn there. */
-    public static HUD hud(String id, HUDPlace place) {
-        HUD painter = BarLooks.fits(id, place) ? HUDS.get(id) : null;
-        return painter != null ? painter : HUDS.get(BarLooks.firstFor(place));
-    }
-
-    public static World world(String id) {
-        World painter = WORLDS.get(id);
-        return painter != null ? painter : WORLDS.get(BarLooks.BAR);
-    }
-
-    // HUD looks
-
-    private static int bar(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int tall = row.isThin() ? 3 : 7;
-        int x = spot.columnX() + 1;
-        int length = spot.columnWidth() - 2;
-        int y = spot.columnBottom() - 1 - tall;
-        framed(graphics, x, y, length, tall, bar, 1f, spot.place().mirrored());
-        if (!row.isThin() && row.showsNumbers()) {
-            String text = BarText.fraction(bar);
-            BarText.draw(graphics, font, text, x + (length - BarText.width(font, text)) / 2, y + 1, 0xFFFFFFFF);
+    /**
+     * In whole pixels, each edge rounded down: a box half a pixel over, at the middle of a screen an odd number of
+     * pixels wide, lands where vanilla's hearts do ({@code guiWidth() / 2 - 91}).
+     */
+    static void paint(StatBarElement element, GUIContext context, BarTrack track) {
+        int x = (int) Math.floor(element.getContentX());
+        int y = (int) Math.floor(element.getContentY());
+        Box box = new Box(
+                x,
+                y,
+                (int) Math.floor(element.getContentX() + element.getContentWidth()) - x,
+                (int) Math.floor(element.getContentY() + element.getContentHeight()) - y,
+                element.fade(),
+                element.isMirrored(),
+                element.showsNumbers());
+        if (box.width() <= 0 || box.height() <= 0 || box.alpha() <= 0f) {
+            return;
         }
-        return tall + 3;
+        Painter painter = PAINTERS.get(element.look());
+        (painter != null ? painter : PAINTERS.get(BarLooks.BAR)).paint(context, context.mc.font, track, box);
     }
 
-    private static int cells(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int tall = row.isThin() ? 3 : 7;
-        int cell = (spot.columnWidth() - 1) / 10 - 1;
-        int x0 = spot.columnX();
-        int y = spot.columnBottom() - 1 - tall;
-        boolean mirrored = spot.place().mirrored();
-        graphics.fill(x0, y - 1, x0 + 10 * (cell + 1) + 1, y + tall + 1, argb(0.85f, 0x000000));
+    private static void bar(GUIContext context, Font font, BarTrack bar, Box box) {
+        int x = box.x() + 1;
+        int y = box.y() + 1;
+        int length = box.width() - 2;
+        int tall = box.height() - 2;
+        if (length <= 0 || tall <= 0) {
+            return;
+        }
+        framed(context.graphics, x, y, length, tall, bar, box.alpha(), box.mirrored());
+        if (box.numbers() && tall >= BarText.HEIGHT && box.alpha() >= MIN_TEXT_ALPHA) {
+            String text = BarText.fraction(bar);
+            BarText.draw(
+                    context.graphics,
+                    font,
+                    text,
+                    x + (length - BarText.width(font, text)) / 2,
+                    y + (tall - BarText.HEIGHT) / 2,
+                    argb(box.alpha(), 0xFFFFFF));
+        }
+    }
+
+    private static void cells(GUIContext context, Font font, BarTrack bar, Box box) {
+        GuiGraphics graphics = context.graphics;
+        int cell = (box.width() - 1) / 10 - 1;
+        int tall = box.height() - 2;
+        if (cell <= 0 || tall <= 0) {
+            return;
+        }
+        float alpha = box.alpha();
+        boolean mirrored = box.mirrored();
+        int x0 = box.x();
+        int y = box.y() + 1;
+        rect(graphics, x0, y - 1, x0 + 10 * (cell + 1) + 1, y + tall + 1, argb(0.85f * alpha, 0x000000));
         int color = bar.bar().color();
         for (int i = 0; i < 10; i++) {
             int x = x0 + 1 + (mirrored ? 9 - i : i) * (cell + 1);
             int fill = Math.round(cell * clamp01(bar.fill() * 10f - i));
             int trail = Math.round(cell * clamp01(bar.trail() * 10f - i));
-            graphics.fill(x, y, x + cell, y + tall, argb(0.6f, 0x2A2A2A));
-            span(graphics, x, y, cell, tall, fill, trail, argb(1f, trailColor(color)), mirrored);
-            span(graphics, x, y, cell, tall, 0, fill, argb(1f, color), mirrored);
-            span(graphics, x, y, cell, 1, 0, fill, argb(1f, mix(color, 0xFFFFFF, 0.4f)), mirrored);
+            rect(graphics, x, y, x + cell, y + tall, argb(0.6f * alpha, 0x2A2A2A));
+            span(graphics, x, y, cell, tall, fill, trail, argb(alpha, trailColor(color)), mirrored);
+            span(graphics, x, y, cell, tall, 0, fill, argb(alpha, color), mirrored);
+            span(graphics, x, y, cell, 1, 0, fill, argb(alpha, mix(color, 0xFFFFFF, 0.4f)), mirrored);
         }
-        extra(graphics, x0 + 1, y, 10 * (cell + 1) - 1, bar, 1f, mirrored);
-        return tall + 3;
+        extra(graphics, x0 + 1, y, 10 * (cell + 1) - 1, bar, alpha, mirrored);
     }
 
-    private static int icons(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
+    private static void icons(GUIContext context, Font font, BarTrack bar, Box box) {
         StatBar.Icons icons = bar.bar().icons();
         if (icons == null) {
-            return cells(graphics, font, bar, row, spot);
+            cells(context, font, bar, box);
+            return;
         }
-        boolean mirrored = spot.place().mirrored();
-        int x0 = spot.columnX();
-        int top = spot.columnBottom() - 9;
-        iconRow(graphics, icons, bar, mirrored ? x0 + spot.columnWidth() - 9 : x0, top, mirrored ? -8 : 8);
-        extra(graphics, x0, top - 1, 81, bar, 1f, mirrored);
-        return 10;
-    }
-
-    private static void iconRow(GuiGraphics graphics, StatBar.Icons icons, BarTrack bar, int x, int top, int step) {
-        // a sprite is drawn at once, not in the batch: the fills before it first, and blending is the caller's
-        graphics.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        int x0 = box.x() + (box.width() - ICON_ROW) / 2;
+        int top = box.y() + (box.height() - ICON) / 2;
         for (int i = 0; i < 10; i++) {
-            int ix = x + i * step;
-            graphics.blitSprite(icons.container(), ix, top, 9, 9);
+            int x = box.mirrored() ? x0 + ICON_ROW - ICON - i * ICON_STEP : x0 + i * ICON_STEP;
+            sprite(context, icons.container(), x, top, box.alpha());
             float left = bar.fill() * 10f - i;
             if (left >= 1f - 1e-3f) {
-                graphics.blitSprite(icons.full(), ix, top, 9, 9);
+                sprite(context, icons.full(), x, top, box.alpha());
             } else if (left >= 0.5f - 1e-3f) {
-                graphics.blitSprite(icons.half(), ix, top, 9, 9);
+                sprite(context, icons.half(), x, top, box.alpha());
             }
         }
-        RenderSystem.disableBlend();
+        extra(context.graphics, x0, top - 1, ICON_ROW, bar, box.alpha(), box.mirrored());
     }
 
-    private static int longBar(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int tall = row.isThin() ? 2 : 4;
-        boolean mirrored = spot.place().mirrored();
-        boolean numbers = !row.isThin() && row.showsNumbers();
-        // the number in the column too, past the end of the bar: the middle over the hotbar is the experience level's
-        int room = spot.columnWidth() - 2 - (numbers ? BarText.width(font, BarText.number(bar.max())) + 3 : 0);
+    private static void sprite(GUIContext context, ResourceLocation sprite, int x, int y, float alpha) {
+        VanillaSpriteTexture texture = SPRITES.computeIfAbsent(sprite, VanillaSpriteTexture::of);
+        texture.setColor(argb(alpha, 0xFFFFFF));
+        texture.draw(context, x, y, ICON, ICON);
+    }
+
+    private static void longBar(GUIContext context, Font font, BarTrack bar, Box box) {
+        int tall = box.height() - 2;
+        if (tall <= 0) {
+            return;
+        }
+        boolean mirrored = box.mirrored();
+        // the number past the end of the bar, inside the box
+        int room = box.width() - 2 - (box.numbers() ? BarText.width(font, BarText.number(bar.max())) + 3 : 0);
         // as long as the ceiling is large: a body that grows sees its bar grow
         int length = Math.max(24, Math.min(room, Math.round(bar.max() * 4f)));
-        int x = mirrored ? spot.columnX() + spot.columnWidth() - 1 - length : spot.columnX() + 1;
-        int y = spot.columnBottom() - 1 - tall;
-        framed(graphics, x, y, length, tall, bar, 1f, mirrored);
-        if (numbers) {
+        int x = mirrored ? box.x() + box.width() - 1 - length : box.x() + 1;
+        int y = box.y() + 1;
+        framed(context.graphics, x, y, length, tall, bar, box.alpha(), mirrored);
+        if (box.numbers() && box.alpha() >= MIN_TEXT_ALPHA) {
             String text = BarText.number(bar.value());
             int width = BarText.width(font, text);
-            BarText.draw(graphics, font, text, mirrored ? x - 3 - width : x + length + 3, y + tall / 2 - 2, 0xFFFFFFFF);
+            BarText.draw(
+                    context.graphics,
+                    font,
+                    text,
+                    mirrored ? x - 3 - width : x + length + 3,
+                    y + (tall - BarText.HEIGHT) / 2,
+                    argb(box.alpha(), 0xFFFFFF));
         }
-        return tall + 3;
     }
 
-    private static int line(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int tall = row.isThin() ? 1 : 2;
-        int x = spot.columnX() + 1;
-        int length = spot.columnWidth() - 2;
-        int y = spot.columnBottom() - 1 - tall;
-        bare(graphics, x, y, length, tall, bar, 1f, spot.place().mirrored());
-        return tall + 1;
+    private static void line(GUIContext context, Font font, BarTrack bar, Box box) {
+        bare(context.graphics, box.x(), box.y(), box.width(), box.height(), bar, box.alpha(), box.mirrored());
     }
 
-    private static int orb(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int radius = row.isThin() ? 14 : 21;
-        int width = spot.screenWidth();
-        boolean left = spot.place() == HUDPlace.HOTBAR_LEFT;
-        int cx = left
-                ? width / 2 - BESIDE_HOTBAR - spot.offset() - radius - 1
-                : width / 2 + BESIDE_HOTBAR + spot.offset() + radius + 1;
-        cx = Math.max(radius + 2, Math.min(width - radius - 2, cx));
-        int cy = spot.screenHeight() - radius - 2;
-        orb(graphics, cx, cy, radius, bar);
-        if (!row.isThin() && row.showsNumbers()) {
+    private static void orb(GUIContext context, Font font, BarTrack bar, Box box) {
+        // the ring a pixel outside the flask
+        int radius = Math.min(box.width(), box.height()) / 2 - 1;
+        if (radius <= 0) {
+            return;
+        }
+        int cx = box.x() + box.width() / 2;
+        int cy = box.y() + box.height() / 2;
+        orb(context.graphics, cx, cy, radius, bar, box.alpha());
+        if (box.numbers() && box.alpha() >= MIN_TEXT_ALPHA) {
             String text = BarText.number(bar.value());
-            BarText.draw(graphics, font, text, cx - BarText.width(font, text) / 2, cy - 2, 0xFFFFFFFF);
+            BarText.draw(
+                    context.graphics,
+                    font,
+                    text,
+                    cx - BarText.width(font, text) / 2,
+                    cy - 2,
+                    argb(box.alpha(), 0xFFFFFF));
         }
-        return 2 * radius + 6;
     }
 
-    private static void orb(GuiGraphics graphics, int cx, int cy, int radius, BarTrack bar) {
+    private static void orb(GuiGraphics graphics, int cx, int cy, int radius, BarTrack bar, float alpha) {
         int fillTop = cy + radius - Math.round(2 * radius * bar.fill());
         int trailTop = cy + radius - Math.round(2 * radius * bar.trail());
         int color = bar.bar().color();
         // the ring golden while there is an extra on top: an orb has no edge of its fill to draw it along
-        int ring = bar.extra() > 0f ? argb(1f, EXTRA_COLOR) : 0xE0000000;
+        int ring = bar.extra() > 0f ? argb(alpha, EXTRA_COLOR) : argb(0.88f * alpha, 0x000000);
         for (int y = cy - radius - 1; y < cy + radius + 1; y++) {
             double dy = y + 0.5 - cy;
             int outer = halfWidth(radius + 1, dy);
             if (outer < 0) {
                 continue;
             }
-            graphics.fill(cx - outer, y, cx + outer, y + 1, ring);
+            rect(graphics, cx - outer, y, cx + outer, y + 1, ring);
             int half = halfWidth(radius, dy);
             if (half <= 0) {
                 continue;
@@ -236,15 +238,15 @@ public final class BarPainters {
             int shade;
             if (y == fillTop && fillTop < cy + radius) {
                 // the surface, lighter, so it reads as liquid rather than a cut disc
-                shade = argb(1f, mix(color, 0xFFFFFF, 0.35f));
+                shade = argb(alpha, mix(color, 0xFFFFFF, 0.35f));
             } else if (y >= fillTop) {
-                shade = argb(1f, color);
+                shade = argb(alpha, color);
             } else if (y >= trailTop) {
-                shade = argb(1f, trailColor(color));
+                shade = argb(alpha, trailColor(color));
             } else {
-                shade = 0xC0202020;
+                shade = argb(0.75f * alpha, 0x202020);
             }
-            graphics.fill(cx - half, y, cx + half, y + 1, shade);
+            rect(graphics, cx - half, y, cx + half, y + 1, shade);
         }
     }
 
@@ -253,22 +255,26 @@ public final class BarPainters {
         return squared <= 0 ? -1 : (int) Math.round(Math.sqrt(squared));
     }
 
-    /** Around the crosshair from below up, 140 degrees of a ring; outer rows of the same side further out. */
-    private static int arc(GuiGraphics graphics, Font font, BarTrack bar, HUDBarRow row, Spot spot) {
-        int thick = row.isThin() ? 1 : 2;
-        int inner = 10 + spot.offset();
-        int outer = inner + thick;
-        int cx = spot.screenWidth() / 2;
-        int cy = spot.screenHeight() / 2;
-        boolean left = spot.place() == HUDPlace.CROSSHAIR_LEFT;
+    /**
+     * 140 degrees of a ring from below up, its centre the middle of the box's right edge — of its left edge when
+     * mirrored, the arc then on the right of it — and the box's width its radius.
+     */
+    private static void arc(GUIContext context, Font font, BarTrack bar, Box box) {
+        GuiGraphics graphics = context.graphics;
+        int outer = box.width();
+        int thick = Math.max(1, Math.round(outer / 6f));
+        int inner = outer - thick;
+        boolean left = !box.mirrored();
+        int cx = left ? box.x() + box.width() : box.x();
+        int cy = box.y() + box.height() / 2;
         int color = bar.bar().color();
-        int filled = argb(1f, color);
-        int trailed = argb(1f, trailColor(color));
-        int empty = argb(0.5f, 0x1E1E1E);
+        int filled = argb(box.alpha(), color);
+        int trailed = argb(box.alpha(), trailColor(color));
+        int empty = argb(0.5f * box.alpha(), 0x1E1E1E);
         int from = left ? cx - outer : cx;
         int to = left ? cx : cx + outer;
         for (int y = cy - outer; y < cy + outer; y++) {
-            // a run of pixels of one shade is one fill
+            // a run of pixels of one shade is one rectangle
             int runStart = from;
             int runShade = 0;
             for (int x = from; x <= to; x++) {
@@ -277,17 +283,16 @@ public final class BarPainters {
                         : 0;
                 if (shade != runShade) {
                     if (runShade != 0) {
-                        graphics.fill(runStart, y, x, y + 1, runShade);
+                        rect(graphics, runStart, y, x, y + 1, runShade);
                     }
                     runStart = x;
                     runShade = shade;
                 }
             }
         }
-        return thick + 2;
     }
 
-    /** The colour of the arc at {@code dx, dy} from the crosshair, 0 off it. */
+    /** The colour of the arc at {@code dx, dy} from its centre, 0 off it. */
     private static int arcShade(
             double dx,
             double dy,
@@ -313,86 +318,71 @@ public final class BarPainters {
         return along <= bar.fill() ? filled : along <= bar.trail() ? trailed : empty;
     }
 
-    // world looks
+    /** The digits and a pixel under them. */
+    private static final int SEGMENTED_TEXT = BarText.HEIGHT + 1;
 
-    private static int worldBar(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        int tall = row.isThin() ? 2 : 4;
-        framed(graphics, -width / 2, bottom - 1 - tall, width, tall, bar, alpha, false);
-        return tall + 1;
-    }
-
-    private static int segmented(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        int tall = row.isThin() ? 3 : 6;
-        int x = -width / 2;
-        int y = bottom - 1 - tall;
-        framed(graphics, x, y, width, tall, bar, alpha, false);
-        notches(graphics, x, y, width, tall, bar, alpha);
-        if (row.isThin()) {
-            return tall + 1;
+    /** With the numbers on and room for them, the value in the top 6 pixels, the bar under it. */
+    private static void segmented(GUIContext context, Font font, BarTrack bar, Box box) {
+        boolean text = box.numbers() && box.height() >= SEGMENTED_TEXT + 3;
+        int barTop = text ? box.y() + SEGMENTED_TEXT : box.y();
+        int x = box.x() + 1;
+        int y = barTop + 1;
+        int length = box.width() - 2;
+        int tall = box.y() + box.height() - 1 - y;
+        if (length <= 0 || tall <= 0) {
+            return;
         }
-        // text fades with the rest, but Minecraft draws a nearly clear colour as opaque
-        if (alpha >= 0.05f) {
-            String text = BarText.fraction(bar);
+        framed(context.graphics, x, y, length, tall, bar, box.alpha(), false);
+        notches(context.graphics, x, y, length, tall, bar, box.alpha());
+        if (text && box.alpha() >= MIN_TEXT_ALPHA) {
+            String fraction = BarText.fraction(bar);
             BarText.draw(
-                    graphics,
+                    context.graphics,
                     font,
-                    text,
-                    -BarText.width(font, text) / 2,
-                    y - 2 - BarText.HEIGHT,
-                    argb(alpha, 0xFFFFFF));
+                    fraction,
+                    box.x() + (box.width() - BarText.width(font, fraction)) / 2,
+                    box.y(),
+                    argb(box.alpha(), 0xFFFFFF));
         }
-        return tall + 2 + BarText.HEIGHT + 1;
     }
 
-    private static int worldIcons(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        StatBar.Icons icons = bar.bar().icons();
-        if (icons == null) {
-            return worldBar(graphics, font, bar, row, width, bottom, alpha);
+    private static void posture(GUIContext context, Font font, BarTrack bar, Box box) {
+        GuiGraphics graphics = context.graphics;
+        int x = box.x() + 1;
+        int y = box.y() + 1;
+        int length = box.width() - 2;
+        int tall = box.height() - 2;
+        if (length <= 0 || tall <= 0) {
+            return;
         }
-        graphics.setColor(1f, 1f, 1f, alpha);
-        iconRow(graphics, icons, bar, -40, bottom - 9, 8);
-        graphics.setColor(1f, 1f, 1f, 1f);
-        return 10;
-    }
-
-    private static int worldLine(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        int tall = row.isThin() ? 1 : 2;
-        bare(graphics, -width / 2, bottom - tall, width, tall, bar, alpha, false);
-        return tall + 1;
-    }
-
-    private static int posture(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        int tall = row.isThin() ? 2 : 3;
-        int x = -width / 2;
-        int y = bottom - 1 - tall;
-        graphics.fill(x - 1, y - 1, x + width + 1, y + tall + 1, argb(0.85f * alpha, 0x000000));
-        graphics.fill(x, y, x + width, y + tall, argb(0.6f * alpha, 0x2A2A2A));
-        int gone = Math.round(width * (1f - bar.fill()));
+        float alpha = box.alpha();
+        rect(graphics, x - 1, y - 1, x + length + 1, y + tall + 1, argb(0.85f * alpha, 0x000000));
+        rect(graphics, x, y, x + length, y + tall, argb(0.6f * alpha, 0x2A2A2A));
+        int gone = Math.round(length * (1f - bar.fill()));
         if (gone > 0) {
             int color = bar.bar().color();
-            graphics.fill(-gone / 2, y, -gone / 2 + gone, y + tall, argb(alpha, color));
-            graphics.fill(-gone / 2, y, -gone / 2 + gone, y + 1, argb(alpha, mix(color, 0xFFFFFF, 0.4f)));
+            int from = x + (length - gone) / 2;
+            rect(graphics, from, y, from + gone, y + tall, argb(alpha, color));
+            rect(graphics, from, y, from + gone, y + 1, argb(alpha, mix(color, 0xFFFFFF, 0.4f)));
         }
-        return tall + 1;
     }
 
-    private static int worldNumber(
-            GuiGraphics graphics, Font font, BarTrack bar, WorldBarRow row, int width, int bottom, float alpha) {
-        if (alpha < 0.05f) {
-            return BarText.HEIGHT + 2;
+    private static void number(GUIContext context, Font font, BarTrack bar, Box box) {
+        if (box.alpha() < MIN_TEXT_ALPHA) {
+            return;
         }
         String text = BarText.fraction(bar);
         int total = 4 + BarText.width(font, text);
-        int x = -total / 2;
-        int top = bottom - 1 - BarText.HEIGHT;
-        graphics.fill(x, top + 1, x + 3, top + 4, argb(alpha, bar.bar().color()));
-        BarText.draw(graphics, font, text, x + 4, top, argb(alpha, 0xFFFFFF));
-        return BarText.HEIGHT + 2;
+        int x = box.x() + (box.width() - total) / 2;
+        int top = box.y() + (box.height() - BarText.HEIGHT) / 2;
+        rect(
+                context.graphics,
+                x,
+                top + 1,
+                x + 3,
+                top + 4,
+                argb(box.alpha(), bar.bar().color()));
+        BarText.draw(context.graphics, font, text, x + 4, top, argb(box.alpha(), 0xFFFFFF));
     }
 
     // shared
@@ -400,8 +390,8 @@ public final class BarPainters {
     /** A frame round a track: the trail of a loss lighter, the fill with a light top and a darker bottom, the extra. */
     static void framed(
             GuiGraphics graphics, int x, int y, int length, int tall, BarTrack bar, float alpha, boolean mirrored) {
-        graphics.fill(x - 1, y - 1, x + length + 1, y + tall + 1, argb(0.85f * alpha, 0x000000));
-        graphics.fill(x, y, x + length, y + tall, argb(0.6f * alpha, 0x2A2A2A));
+        rect(graphics, x - 1, y - 1, x + length + 1, y + tall + 1, argb(0.85f * alpha, 0x000000));
+        rect(graphics, x, y, x + length, y + tall, argb(0.6f * alpha, 0x2A2A2A));
         int color = bar.bar().color();
         int fill = Math.round(length * bar.fill());
         int trail = Math.round(length * bar.trail());
@@ -419,7 +409,7 @@ public final class BarPainters {
     /** A track with no frame. */
     static void bare(
             GuiGraphics graphics, int x, int y, int length, int tall, BarTrack bar, float alpha, boolean mirrored) {
-        graphics.fill(x, y, x + length, y + tall, argb(0.35f * alpha, 0x000000));
+        rect(graphics, x, y, x + length, y + tall, argb(0.35f * alpha, 0x000000));
         int color = bar.bar().color();
         int fill = Math.round(length * bar.fill());
         int trail = Math.round(length * bar.trail());
@@ -440,9 +430,9 @@ public final class BarPainters {
             return;
         }
         if (mirrored) {
-            graphics.fill(x + length - to, y, x + length - from, y + tall, color);
+            rect(graphics, x + length - to, y, x + length - from, y + tall, color);
         } else {
-            graphics.fill(x + from, y, x + to, y + tall, color);
+            rect(graphics, x + from, y, x + to, y + tall, color);
         }
     }
 
@@ -456,7 +446,7 @@ public final class BarPainters {
         int color = argb(0.7f * alpha, 0x000000);
         for (float at = step; at < max - step * 0.01f; at += step) {
             int nx = x + Math.round(length * at / max);
-            graphics.fill(nx, y, nx + 1, y + tall, color);
+            rect(graphics, nx, y, nx + 1, y + tall, color);
         }
     }
 
@@ -472,6 +462,13 @@ public final class BarPainters {
             step *= 10f;
         }
         return step;
+    }
+
+    /** Into the interface's buffer, not drawn at once: LDLib2 draws a frame's bars together. */
+    private static void rect(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color) {
+        if (x1 > x0 && y1 > y0 && (color >>> 24) != 0) {
+            DrawerHelper.drawSolidRect(graphics, x0, y0, x1 - x0, y1 - y0, color);
+        }
     }
 
     private static float clamp01(float value) {

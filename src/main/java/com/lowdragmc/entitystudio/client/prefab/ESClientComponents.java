@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.bars.BarUIs;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -73,6 +74,8 @@ public final class ESClientComponents {
         // the interfaces this mod ships in code; client-only like every world UI: the server has the prefab that
         // names one and no screen to put it on
         BuiltInUIs.register();
+        // and the bars' (doc 87 §15.7): a HUD's and those over bodies' heads
+        BarUIs.register();
         // The client-only types: presentation, nothing a server could use. Several per object, as Unreal hangs
         // several Niagara components off one actor: one per effect, each with its own switch; the registry of live
         // effects is keyed by the component instance, so nothing merges them.

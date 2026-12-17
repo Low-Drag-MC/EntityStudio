@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.bars;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.combat.BarTrack;
 import java.util.Locale;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;

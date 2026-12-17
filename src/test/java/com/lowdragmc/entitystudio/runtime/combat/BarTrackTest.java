@@ -1,10 +1,8 @@
-package com.lowdragmc.entitystudio.client.bars;
+package com.lowdragmc.entitystudio.runtime.combat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.lowdragmc.entitystudio.runtime.combat.StatBar;
 import org.junit.jupiter.api.Test;
 
 /** A bar's fill eases to its value; a loss leaves a trail that holds, then drains; a gain leaves none. */
@@ -81,16 +79,6 @@ class BarTrackTest {
         quarter.update(20f, 20f, 0.0);
         quarter.update(0f, 20f, BarTrack.MAX_STEP);
         assertEquals(quarter.fill(), track.fill(), 1e-6f);
-    }
-
-    @Test
-    void droppedIsALossOnlyOnceStarted() {
-        BarTrack track = track();
-        assertFalse(track.dropped(0f), "nothing to have lost from yet");
-        track.update(10f, 20f, 0.0);
-        assertTrue(track.dropped(9f));
-        assertFalse(track.dropped(10f));
-        assertFalse(track.dropped(11f));
     }
 
     @Test

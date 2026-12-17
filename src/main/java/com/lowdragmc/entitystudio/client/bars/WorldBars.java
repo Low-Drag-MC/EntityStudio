@@ -2,23 +2,34 @@ package com.lowdragmc.entitystudio.client.bars;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import com.lowdragmc.entitystudio.runtime.combat.BarPresets;
+import com.lowdragmc.entitystudio.runtime.combat.BarTemplates;
 import com.lowdragmc.entitystudio.runtime.combat.StatBar;
+import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.combat.StatBars;
-import com.lowdragmc.entitystudio.runtime.combat.WorldBarRow;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Transform2D;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
+import com.lowdragmc.lowdraglib2.gui.ui.style.Stylesheet;
+import com.mojang.blaze3d.systems.RenderSystem;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.DeltaTracker;
@@ -50,16 +61,19 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.lwjgl.opengl.GL11C;
 
 /**
- * Bars over bodies' heads (doc 87 §14), drawn on the screen rather than in the world: each body's anchor is projected
- * with the matrices the level was drawn with, then the bars are painted in a GUI layer at a size that shrinks with the
- * distance — but never narrower than the body itself. No target per body and nothing a shader pack draws over; like a
- * name tag, they show through walls.
+ * Bars over bodies' heads (doc 87 §14, §15.7), drawn on the screen rather than in the world: one interface over the
+ * whole screen, a body's UI in it for each body near — its {@link WorldBarsComponent}'s, or the config's — placed each
+ * frame where the body's anchor lands with the matrices the level was drawn with, at a size that shrinks with the
+ * distance but never narrower than the body. Moved and scaled each frame; laid out again only when its width changes,
+ * and every body's drawn together. No target per body and nothing a shader pack draws over; like a name tag, they show
+ * through walls. A body's UI is built when its bars are first drawn: a bar that was not drawn last frame starts again
+ * from the health or poise the body had the frame before, so the loss that brings it up still trails.
  *
  * <p>Who shows them is this player's choice ({@link ESClientConfig#worldBars}): a body whose prefab has a
- * {@link WorldBarsComponent} — in its rows, unless it says it has none — and, with every body switched on, any other
- * living one in the config's preset.
+ * {@link WorldBarsComponent}, unless it says it has none, and, with every body switched on, any other living one.
  */
 @OnlyIn(Dist.CLIENT)
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
@@ -70,7 +84,7 @@ public final class WorldBars {
 
     /** Seconds over which bars fade out at the end of their linger. */
     static final float FADE = 0.5f;
-    /** Seconds a body not drawn is remembered — its trail, when it was last hurt. */
+    /** Seconds a body not drawn is remembered — its bars, when it was last hurt. */
     static final double FORGET_AFTER = 10.0;
     /** Full size up to this many blocks away, smaller further out. */
     static final float FULL_SIZE_WITHIN = 8f;
@@ -86,6 +100,18 @@ public final class WorldBars {
     /** GUI pixels: the widest a bar is, however large its body or near. */
     static final float MAX_WIDTH = 120f;
 
+    /** Frames between checks for a re-saved UI: a library lookup, not worth every frame ({@code ComponentUI}'s). */
+    private static final int SOURCE_CHECK_FRAMES = 60;
+
+    /**
+     * Where the interface is told the pointer is: nowhere it could reach — {@code ComponentUI.NO_POINTER}, for the
+     * reason given there.
+     */
+    private static final int NO_POINTER = Integer.MAX_VALUE - 1;
+
+    /** A name over the bars: a line of Minecraft's font and two pixels under it. */
+    private static final int NAME_HEIGHT = 11;
+
     /** Identity keys: an entity's state while it is near, pruned every tick ({@link #onClientTick}). */
     private static final Map<Entity, Seen> SEEN = new HashMap<>();
 
@@ -93,17 +119,24 @@ public final class WorldBars {
     private static final Comparator<Drawn> FAR_TO_NEAR =
             Comparator.comparingDouble(Drawn::distance).reversed();
     private static final float[] READ = new float[3];
-    private static final Set<String> UPDATED = new HashSet<>();
     private static final Vector3f SCREEN = new Vector3f();
     private static final Vector4f CLIP = new Vector4f();
 
-    /** The rows of the config's preset, for bodies without a component: made again when the config changes. */
-    private static List<WorldBarRow> everyBodyRows = List.of();
+    /** What each UI reference was last found to be, and on which frame. */
+    private static final Map<String, Source> SOURCES = new HashMap<>();
 
     @Nullable
-    private static String everyBodyPreset;
+    private static ModularUI modularUI;
 
+    @Nullable
+    private static UIElement root;
+
+    private static int laidOutWidth = -1;
+    private static int laidOutHeight = -1;
+    private static int frame;
     private static int lastDrawn;
+    private static int tickFailures;
+    private static int drawFailures;
 
     /** The body in the crosshair out to the bars' distance, once a tick: vanilla's own pick stops at arm's length. */
     @Nullable
@@ -111,21 +144,41 @@ public final class WorldBars {
 
     private WorldBars() {}
 
-    record Shown(WorldBarRow row, BarTrack track) {}
+    /** A UI reference found: a {@link UIProviders.Factory}, a {@link UITemplate}. */
+    private record Source(Object found, int frame) {}
 
     static final class Seen {
-        final Map<String, BarTrack> tracks = new HashMap<>(4);
-        /** Bottom row first, as they are drawn. */
-        final List<Shown> shown = new ArrayList<>(4);
-
         double hurtAt = Double.NEGATIVE_INFINITY;
         double aimedAt = Double.NEGATIVE_INFINITY;
         double seenAt;
+        float lastHealth = Float.NaN;
+        float lastPoise = Float.NaN;
+        /** The frame before's: what a bar shown by this frame's loss trails from. */
+        float priorHealth = Float.NaN;
+
+        float priorPoise = Float.NaN;
+
+        /** What the body's UI was built from; null for nothing built yet. */
+        @Nullable
+        Object builtFrom;
+
+        /** The body's UI in the interface, under its name; null when it could not be built. */
+        @Nullable
+        UIElement stack;
+
+        @Nullable
+        NameTag name;
+
+        final List<StatBarElement> bars = new ArrayList<>(4);
+        int drawnFrame = -1;
     }
 
-    /** {@code width} in the painters' pixels, before {@code scale}. */
+    /** {@code width} in GUI pixels before {@code scale}. */
     record Drawn(
+            Entity entity,
             Seen seen,
+            @Nullable WorldBarsComponent component,
+            Object source,
             float x,
             float y,
             float scale,
@@ -156,10 +209,15 @@ public final class WorldBars {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         aimed = null;
+        Minecraft minecraft = Minecraft.getInstance();
+        // the interface holds the player it was made for, and with it that player's level: a respawn or a portal makes
+        // a new one
+        if (modularUI != null && modularUI.player != minecraft.player) {
+            release();
+        }
         if (SEEN.isEmpty()) {
             return;
         }
-        Minecraft minecraft = Minecraft.getInstance();
         if (ESClientConfig.worldBars() == ESClientConfig.WorldBarsMode.HURT_OR_AIMED) {
             aimed = aim(minecraft);
         }
@@ -170,16 +228,46 @@ public final class WorldBars {
             Entity entity = entry.getKey();
             if (entity.isRemoved() || entity.level() != level || now - entry.getValue().seenAt > FORGET_AFTER) {
                 it.remove();
+                discard(entry.getValue());
+            }
+        }
+        ModularUI ui = modularUI;
+        if (ui != null) {
+            try {
+                ui.tick();
+                tickFailures = 0;
+            } catch (Throwable throwable) {
+                tickFailures = fail("tick", tickFailures, throwable);
             }
         }
     }
 
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        release();
+        aimed = null;
+    }
+
+    /** Lets go of the interface and every body's UI in it; built again when a body is next drawn. */
+    private static void release() {
+        ModularUI removed = modularUI;
+        modularUI = null;
+        root = null;
+        laidOutWidth = -1;
+        laidOutHeight = -1;
         SEEN.clear();
         DRAWN.clear();
+        SOURCES.clear();
         lastDrawn = 0;
-        aimed = null;
+        tickFailures = 0;
+        drawFailures = 0;
+        if (removed != null) {
+            try {
+                removed.onRemoved();
+            } catch (Throwable throwable) {
+                EntityStudio.LOGGER.error("[world bars] failed while being let go of", throwable);
+            }
+        }
     }
 
     /** As vanilla's pick, from the camera entity's eyes, a block in the way stopping it — but out to the bars' distance. */
@@ -207,14 +295,21 @@ public final class WorldBars {
         return entity instanceof PartEntity<?> part ? part.getParent() : entity;
     }
 
-    /** For tests: the bodies whose bars were drawn on the last frame. */
+    /** For tests: the bodies whose bars were placed on the last frame. */
     public static int drawnCount() {
         return lastDrawn;
+    }
+
+    /** For tests: how wide {@code entity}'s UI was laid out on the last frame, in GUI pixels before its scale; 0 for none. */
+    public static float drawnWidth(Entity entity) {
+        Seen seen = SEEN.get(entity);
+        return seen == null || seen.stack == null || seen.drawnFrame != frame ? 0f : seen.stack.getSizeWidth();
     }
 
     private static void collect(
             Matrix4f modelView, Matrix4f projection, Camera camera, Frustum frustum, DeltaTracker delta) {
         DRAWN.clear();
+        frame++;
         ESClientConfig.WorldBarsMode mode = ESClientConfig.worldBars();
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -226,11 +321,7 @@ public final class WorldBars {
         double now = Util.getMillis() / 1000.0;
         float linger = ESClientConfig.worldBarsLinger();
         boolean everyBody = ESClientConfig.worldBarsOnEveryBody();
-        String preset = ESClientConfig.worldBarsStyle();
-        if (!preset.equals(everyBodyPreset)) {
-            everyBodyPreset = preset;
-            everyBodyRows = BarPresets.worldRows(preset);
-        }
+        String everyBodyUI = ESClientConfig.worldBarsStyle();
         double reach = ESClientConfig.worldBarsDistance();
         Vec3 eye = camera.getPosition();
         Entity cameraEntity = minecraft.getCameraEntity();
@@ -255,12 +346,7 @@ public final class WorldBars {
             if (entity == aimed) {
                 seen.aimedAt = now;
             }
-            if (entity instanceof LivingEntity living && living.hurtTime > 0) {
-                seen.hurtAt = now;
-            }
-            if (!read(entity, component != null ? component.rows() : everyBodyRows, seen, now)) {
-                continue;
-            }
+            noteHurt(entity, seen, now);
             float alpha = alpha(mode, now, seen.hurtAt, seen.aimedAt, linger);
             float above = component != null ? component.height() : 0.5f;
             if (alpha <= 0f
@@ -289,45 +375,66 @@ public final class WorldBars {
                     component != null && component.showsName() && !(entity instanceof Player) && !entity.hasCustomName()
                             ? entity.getDisplayName()
                             : null;
-            DRAWN.add(new Drawn(seen, SCREEN.x, SCREEN.y, scale, Math.round(barWidth / scale), alpha, distance, name));
+            Object source = source(component != null ? component.template().ref() : everyBodyUI);
+            DRAWN.add(new Drawn(
+                    entity,
+                    seen,
+                    component,
+                    source,
+                    SCREEN.x,
+                    SCREEN.y,
+                    scale,
+                    Math.round(barWidth / scale),
+                    alpha,
+                    distance,
+                    name));
         }
         // the nearest on top
         DRAWN.sort(FAR_TO_NEAR);
     }
 
-    /**
-     * Brings the body's bars up to date, each once however many rows show it; false when none of the rows is shown. A
-     * loss of health or poise is a hurt, shown or not.
-     */
-    private static boolean read(Entity entity, List<WorldBarRow> rows, Seen seen, double now) {
-        AbilitySystemComponent system = AbilitySystems.of(entity);
-        seen.shown.clear();
-        UPDATED.clear();
-        for (int i = rows.size() - 1; i >= 0; i--) {
-            WorldBarRow row = rows.get(i);
-            String id = row.bar();
-            BarTrack track = seen.tracks.get(id);
-            if (!UPDATED.contains(id)) {
-                StatBar bar = StatBars.get(id);
-                READ[2] = 0f;
-                if (bar == null || !bar.reader().read(entity, system, READ)) {
-                    continue;
-                }
-                if (track == null) {
-                    track = new BarTrack(bar);
-                    seen.tracks.put(id, track);
-                }
-                if ((bar == StatBars.HEALTH || bar == StatBars.POISE) && track.dropped(READ[0])) {
-                    seen.hurtAt = now;
-                }
-                track.update(READ[0], READ[1], READ[2], now);
-                UPDATED.add(id);
-            }
-            if (track != null && (!row.hidesWhenFull() || !track.full())) {
-                seen.shown.add(new Shown(row, track));
-            }
+    /** A loss of health or poise is a hurt, shown or not; so is vanilla's own hurt flash. */
+    private static void noteHurt(Entity entity, Seen seen, double now) {
+        if (entity instanceof LivingEntity living && living.hurtTime > 0) {
+            seen.hurtAt = now;
         }
-        return !seen.shown.isEmpty();
+        AbilitySystemComponent system = AbilitySystems.of(entity);
+        float health = value(StatBars.HEALTH, entity, system);
+        float poise = value(StatBars.POISE, entity, system);
+        if (health < seen.lastHealth || poise < seen.lastPoise) {
+            seen.hurtAt = now;
+        }
+        seen.priorHealth = seen.lastHealth;
+        seen.priorPoise = seen.lastPoise;
+        seen.lastHealth = health;
+        seen.lastPoise = poise;
+    }
+
+    /** NaN for a value the body does not have, which no comparison takes for a loss. */
+    private static float value(StatBar bar, Entity entity, @Nullable AbilitySystemComponent system) {
+        return bar.reader().read(entity, system, READ) ? READ[0] : Float.NaN;
+    }
+
+    /**
+     * What a UI reference names, a library one looked at again only now and then; one nothing answers to is the
+     * built-in plain bars, so a reference mistyped in the config still shows them.
+     */
+    private static Object source(String ref) {
+        Source known = SOURCES.get(ref);
+        if (known != null && frame - known.frame() < SOURCE_CHECK_FRAMES) {
+            return known.found();
+        }
+        Object found = UIProviders.get(ref);
+        if (found == null && !ref.isEmpty()) {
+            found = known == null
+                    ? ESAssets.client().get(ESAssetKinds.UI, ref)
+                    : ESAssets.client().getKnown(ESAssetKinds.UI, ref);
+        }
+        if (found == null) {
+            found = UIProviders.get(BarTemplates.WORLD_PLAIN);
+        }
+        SOURCES.put(ref, new Source(found, frame));
+        return found;
     }
 
     private static void render(GuiGraphics graphics, DeltaTracker delta) {
@@ -335,35 +442,174 @@ public final class WorldBars {
         if (DRAWN.isEmpty()) {
             return;
         }
-        // every body's fills drawn together rather than one by one
-        graphics.drawManaged(() -> draw(graphics, Minecraft.getInstance().font));
+        Minecraft minecraft = Minecraft.getInstance();
+        ModularUI ui = modularUI(graphics.guiWidth(), graphics.guiHeight());
+        int order = 0;
+        for (Drawn body : DRAWN) {
+            place(body, order++);
+        }
         // a frame whose level was not drawn draws none, rather than last frame's where the bodies were
         DRAWN.clear();
+        for (Seen seen : SEEN.values()) {
+            if (seen.stack != null && seen.drawnFrame != frame) {
+                seen.stack.setDisplay(false);
+            }
+        }
+        // what the layers before batched goes down first
+        graphics.flush();
+        GuiGraphics own = new GuiGraphics(minecraft, graphics.bufferSource());
+        own.pose().last().pose().set(graphics.pose().last().pose());
+        try (var ignored = ModularUI.scopedActive(ui)) {
+            ui.getWidget().render(own, NO_POINTER, NO_POINTER, delta.getGameTimeDeltaPartialTick(false));
+            own.flush();
+            drawFailures = 0;
+        } catch (Throwable throwable) {
+            RenderSystem.disableScissor();
+            try {
+                own.flush();
+            } catch (Throwable ignored) {
+                // the draw already failed and is counted; what it left batched is lost
+            }
+            drawFailures = fail("draw", drawFailures, throwable);
+        }
+        // an element lifted by its z-index would otherwise poke through the layers drawn after
+        RenderSystem.clear(GL11C.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
     }
 
-    private static void draw(GuiGraphics graphics, Font font) {
-        for (Drawn drawn : DRAWN) {
-            graphics.pose().pushPose();
-            graphics.pose().translate(drawn.x(), drawn.y(), 0f);
-            graphics.pose().scale(drawn.scale(), drawn.scale(), 1f);
-            int bottom = 0;
-            for (Shown shown : drawn.seen().shown) {
-                bottom -= BarPainters.world(shown.row().look())
-                        .paint(graphics, font, shown.track(), shown.row(), drawn.width(), bottom, drawn.alpha());
-            }
-            // text fades with the bars, but Minecraft draws a nearly clear colour as opaque
-            if (drawn.name() != null && drawn.alpha() >= 0.05f) {
-                graphics.drawString(
-                        font,
-                        drawn.name(),
-                        -font.width(drawn.name()) / 2,
-                        // a line's descenders and shadow fill all of it: one more for a gap above the bars
-                        bottom - 2 - font.lineHeight,
-                        BarPainters.argb(drawn.alpha(), 0xFFFFFF),
-                        true);
-            }
-            graphics.pose().popPose();
+    /**
+     * An interface that throws is logged; twice in a row in its draw, or in its tick, it is let go of and built afresh.
+     * Counted apart, as {@code ComponentUI} does: one that throws on every tick draws fine in between.
+     *
+     * @return the failures counted now
+     */
+    private static int fail(String what, int before, Throwable throwable) {
+        int failures = before + 1;
+        EntityStudio.LOGGER.error("[world bars] failed to {} ({}/2)", what, failures, throwable);
+        if (failures < 2) {
+            return failures;
         }
+        release();
+        return 0;
+    }
+
+    private static ModularUI modularUI(int width, int height) {
+        ModularUI ui = modularUI;
+        if (ui == null) {
+            UIElement screen = new UIElement();
+            screen.layout(layout -> {
+                layout.widthPercent(100);
+                layout.heightPercent(100);
+            });
+            ui = ModularUI.of(UI.of(screen), Minecraft.getInstance().player);
+            // ticked on the client tick, as a HUD is
+            ui.setTickWhileRending(false);
+            modularUI = ui;
+            root = screen;
+            laidOutWidth = -1;
+        }
+        if (laidOutWidth != width || laidOutHeight != height) {
+            ui.init(width, height);
+            laidOutWidth = width;
+            laidOutHeight = height;
+        }
+        return ui;
+    }
+
+    /**
+     * The body's UI where it goes this frame: its bottom middle on the anchor, scaled about it — a move, not a layout —
+     * and over the farther ones. Built first if new or its UI changed.
+     */
+    private static void place(Drawn body, int order) {
+        Seen seen = body.seen();
+        if (seen.builtFrom != body.source()) {
+            build(body);
+        }
+        UIElement stack = seen.stack;
+        if (stack == null) {
+            return;
+        }
+        // not drawn last frame, its bars read nothing since: they start again, from before the loss that shows them
+        if (seen.drawnFrame != frame - 1) {
+            for (StatBarElement bar : seen.bars) {
+                bar.restart(
+                        StatBars.HEALTH.id().equals(bar.bar())
+                                ? seen.priorHealth
+                                : StatBars.POISE.id().equals(bar.bar()) ? seen.priorPoise : Float.NaN);
+            }
+        }
+        seen.drawnFrame = frame;
+        stack.setDisplay(true);
+        int width = body.width();
+        stack.layout(layout -> layout.width(width));
+        stack.style(style -> style.transform2D(new Transform2D()
+                        .translate(body.x() - width / 2f, body.y())
+                        .scale(body.scale())
+                        .pivot(0.5f, 1f))
+                .zIndex(order));
+        for (StatBarElement bar : seen.bars) {
+            bar.setFade(body.alpha());
+        }
+        if (seen.name != null) {
+            seen.name.show(body.name(), body.alpha());
+        }
+    }
+
+    /** The body's UI, under a line for its name, its bottom on the top of the screen until it is moved. */
+    private static void build(Drawn body) {
+        Seen seen = body.seen();
+        discard(seen);
+        seen.builtFrom = body.source();
+        UI built;
+        try {
+            built = body.source() instanceof UIProviders.Factory factory
+                    ? factory.create(body.component())
+                    : ((UITemplate) body.source()).createUI();
+        } catch (Throwable throwable) {
+            EntityStudio.LOGGER.error("[world bars] failed to build the bars of {}", body.entity(), throwable);
+            return;
+        }
+        if (built == null || root == null) {
+            return;
+        }
+        UIElement content = built.rootElement;
+        // the UI's own stylesheets reach its body's elements alone, and go with them
+        for (Stylesheet sheet : built.stylesheets) {
+            content.addLocalStylesheet(sheet);
+        }
+        content.layout(layout -> layout.widthPercent(100));
+        NameTag name = new NameTag();
+        UIElement stack = new UIElement();
+        stack.layout(layout -> {
+            layout.positionType(TaffyPosition.ABSOLUTE);
+            layout.left(0);
+            layout.bottomPercent(100);
+            layout.flexDirection(FlexDirection.COLUMN);
+        });
+        stack.addChildren(name, content);
+        root.addChild(stack);
+        seen.stack = stack;
+        seen.name = name;
+        collectBars(content, body.entity(), seen.bars);
+    }
+
+    private static void collectBars(UIElement element, Entity body, List<StatBarElement> into) {
+        if (element instanceof StatBarElement bar) {
+            bar.setSource(body);
+            into.add(bar);
+        }
+        for (UIElement child : element.getChildren()) {
+            collectBars(child, body, into);
+        }
+    }
+
+    private static void discard(Seen seen) {
+        if (seen.stack != null && root != null) {
+            root.removeChild(seen.stack);
+        }
+        seen.stack = null;
+        seen.name = null;
+        seen.bars.clear();
+        seen.builtFrom = null;
     }
 
     /** Full size up close, smaller further out, down to {@link #MIN_SCALE}. */
@@ -413,5 +659,47 @@ public final class WorldBars {
         }
         into.set((clip.x / clip.w * 0.5f + 0.5f) * width, (0.5f - clip.y / clip.w * 0.5f) * height, clip.w);
         return true;
+    }
+
+    /** The body's name over its bars, in Minecraft's own font as a name tag is, fading with them. */
+    private static final class NameTag extends UIElement {
+
+        @Nullable
+        private Component name;
+
+        private float alpha;
+        private boolean shown = true;
+
+        NameTag() {
+            layout(layout -> layout.height(NAME_HEIGHT));
+            show(null, 0f);
+        }
+
+        void show(@Nullable Component name, float alpha) {
+            this.name = name;
+            this.alpha = alpha;
+            boolean show = name != null;
+            if (show != shown) {
+                shown = show;
+                setDisplay(show);
+            }
+        }
+
+        @Override
+        public void drawBackgroundAdditional(GUIContext context) {
+            // text fades with the bars, but Minecraft draws a nearly clear colour as opaque
+            if (name == null || alpha < 0.05f) {
+                return;
+            }
+            Font font = context.mc.font;
+            float middle = getContentX() + getContentWidth() / 2f;
+            context.graphics.drawString(
+                    font,
+                    name,
+                    Math.round(middle - font.width(name) / 2f),
+                    (int) Math.floor(getContentY()),
+                    BarPainters.argb(alpha, 0xFFFFFF),
+                    true);
+        }
     }
 }

@@ -2,15 +2,18 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.bars.BarPainters;
-import com.lowdragmc.entitystudio.client.bars.HUDBars;
 import com.lowdragmc.entitystudio.client.bars.WorldBars;
-import com.lowdragmc.entitystudio.runtime.combat.BarPresets;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarsComponent;
-import com.lowdragmc.entitystudio.runtime.combat.HUDPlace;
+import com.lowdragmc.entitystudio.client.prefab.HUDs;
+import com.lowdragmc.entitystudio.runtime.combat.BarTemplates;
+import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.combat.StatBars;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.BarPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -18,9 +21,10 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -35,11 +39,12 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The bars (doc 87 §14, §15), looked at on the screen. On oneself: none until HUD Bars is worn; worn, in its default
- * rows, health where vanilla's hearts were and hunger where its food was, both hidden, saturation along the hunger
- * bar's top, the values in the bars' own small digits, and vanilla's armour standing above the health bar as it would
+ * UI, health where vanilla's hearts were and hunger where its food was to the pixel, the bars the player has no value
+ * for not shown, saturation along the hunger bar's top, the values in the bars' own small digits; the hearts and food
+ * hidden by the HUD itself, with its bars elsewhere too; vanilla's armour standing above the health bar as it would
  * over the hearts; none in creative; hurt, what it took off trails behind the fill, then the bar is shorter by as
- * much; the other presets draw the health too, one that hides it while full does, the hearts staying hidden all the
- * same; gone under F1; taken off, gone, and the hearts back. Over a villager, shown only after a hurt: none while bars
+ * much; the other built-in UIs draw the health too, one that hides it while full does; gone under F1; as icons, in
+ * vanilla's place, and taken off, vanilla's own drawn the same. Over a villager, shown only after a hurt: none while bars
  * show only over bodies that ask for them; with every body on, none while it is only aimed at, there once it is hurt,
  * gone once the linger is over; shown while aimed at too, back, and still from ten blocks off; none beyond the distance
  * set; never behind the camera, over an invisible body, over an armour stand nor with the setting off; with a World Bars
@@ -65,9 +70,6 @@ public class StatBarsScenario implements UIScenario {
     /** A saturation no meal gives, so the client's having it is the sync's doing. */
     private static final float SATURATION = 3.5f;
 
-    private static final ResourceLocation HEARTS = ResourceLocation.withDefaultNamespace("player_health");
-    private static final ResourceLocation FOOD = ResourceLocation.withDefaultNamespace("food_level");
-
     private static final int TOLERANCE = 6;
     private static final double LINGER = 2.0;
     /** The linger, after the half second a hurt shows for, and some. */
@@ -90,6 +92,8 @@ public class StatBarsScenario implements UIScenario {
     private static final String ARMOURED = "es.stat_bars.armoured";
     private static final String FULL = "es.stat_bars.full";
     private static final String NAMELESS = "es.stat_bars.nameless";
+    private static final String HIDING = "es.stat_bars.hiding";
+    private static final String LAYERS = "es.stat_bars.layers";
 
     private record Config(
             ESClientConfig.WorldBarsMode when,
@@ -125,7 +129,7 @@ public class StatBarsScenario implements UIScenario {
             ctx.mc().options.hideGui = false;
             ESClientConfig.setWorldBars(ESClientConfig.WorldBarsMode.HURT_OR_AIMED);
             ESClientConfig.setWorldBarsOnEveryBody(false);
-            ESClientConfig.setWorldBarsStyle(BarPresets.PLAIN);
+            ESClientConfig.setWorldBarsStyle(BarTemplates.WORLD_PLAIN);
             ESClientConfig.setWorldBarsLinger(LINGER);
             ESClientConfig.setWorldBarsDistance(DISTANCE);
         });
@@ -195,7 +199,7 @@ public class StatBarsScenario implements UIScenario {
 
     private static void hud(ScenarioBuilder s) {
         s.server("wear HUD Bars", sc -> command(sc, "es mount @s bars " + BarPrefabs.HUD + " additive"));
-        s.timeoutMs(10_000).waitUntil("the bars are worn here", ctx -> hudBars(ctx) != null);
+        s.timeoutMs(10_000).waitUntil("the bars are worn here", ctx -> hud(ctx) != null);
         s.waitMs(500)
                 .screenshot("stat_bars_columns")
                 .step("look at the bars", ctx -> {
@@ -207,17 +211,22 @@ public class StatBarsScenario implements UIScenario {
                             + countIn(frame, FOOD_BROWN, right(39)) + ", saturation "
                             + countIn(frame, GOLD, right(39)));
                 })
-                .check(
-                        "⭐ the health bar is where the hearts were",
-                        ctx -> countIn(ctx.get(WORN), HEALTH_RED, left(39)) > 1000)
-                .check("⭐ the hearts are not drawn", ctx -> {
-                    int gone = heartsChanged(ctx.get(BARE), ctx.get(WORN));
-                    ctx.log("pixels changed where the hearts were: " + gone);
-                    return HUDBars.hides(HEARTS) && gone > 200;
+                .check("⭐ the health bar is where the hearts were, to the pixel", ctx -> {
+                    StatBarElement health = shownBar(ctx, StatBars.HEALTH.id());
+                    ctx.log("the health element at " + (health == null ? "none" : Arrays.toString(at(health))));
+                    return health != null
+                            && Arrays.equals(at(health), new int[] {w() / 2 - 91, h() - 39, 81, 9})
+                            && countIn(ctx.get(WORN), HEALTH_RED, left(39)) > 1000;
+                })
+                .check("⭐ the hunger bar is where the food was", ctx -> {
+                    StatBarElement food = shownBar(ctx, StatBars.FOOD.id());
+                    return food != null
+                            && Arrays.equals(at(food), new int[] {w() / 2 + 10, h() - 39, 81, 9})
+                            && countIn(ctx.get(WORN), FOOD_BROWN, right(39)) > 1000;
                 })
                 .check(
-                        "⭐ the hunger bar is where the food was, which is not drawn",
-                        ctx -> HUDBars.hides(FOOD) && countIn(ctx.get(WORN), FOOD_BROWN, right(39)) > 1000)
+                        "⭐ the bars the player has no value for (stamina, mana, poise) are not shown",
+                        ctx -> shownBars(ctx) == 2)
                 .check("⭐ saturation along the hunger bar's top, from its right end as its fill", ctx -> {
                     int[] food = right(39);
                     int middle = (food[0] + food[2]) / 2;
@@ -235,6 +244,41 @@ public class StatBarsScenario implements UIScenario {
                     // Minecraft's own font is seven rows tall and would reach above the five
                     return inside > 40 && above == 0;
                 });
+
+        // the bars drawn elsewhere, so what shows where the hearts were is vanilla's or nothing; frames a moment apart,
+        // as the world behind lightens over the run
+        s.step("the same HUD in a UI with its bars at the top of the screen", ctx -> hud(ctx).setTemplate(
+                                AssetRef.of(BarTemplates.WORLD_PLAIN)))
+                .waitMs(400)
+                .step("look with the hearts and food hidden", ctx -> ctx.put(HIDING, EsUiTest.screenSnapshot()))
+                .check("its bars are drawn, none of them over the hotbar", ctx -> {
+                    int low = countIn(ctx.get(HIDING), HEALTH_RED, new int[] {0, h() - 60, w(), h()});
+                    ctx.log("health red low " + low + ", anywhere " + red());
+                    return low == 0 && red() > 100;
+                })
+                .step("the HUD hides no layers", ctx -> {
+                    ctx.put(LAYERS, List.copyOf(hud(ctx).hiddenGuiLayers()));
+                    hud(ctx).setHiddenGuiLayers(List.of());
+                })
+                .waitMs(400)
+                .check("⭐ vanilla's hearts and food come back: it was the HUD hiding them", ctx -> {
+                    int[] frame = EsUiTest.screenSnapshot();
+                    int hearts = changedIn(ctx.get(HIDING), frame, left(39));
+                    int food = changedIn(ctx.get(HIDING), frame, right(39));
+                    ctx.log("changed where the hearts are " + hearts + ", the food " + food);
+                    return hearts > 200 && food > 200;
+                })
+                .step("its layers hidden again", ctx -> hud(ctx).setHiddenGuiLayers(ctx.get(LAYERS)))
+                .waitMs(400)
+                .check("⭐ and gone again", ctx -> {
+                    int[] frame = EsUiTest.screenSnapshot();
+                    int hearts = changedIn(ctx.get(HIDING), frame, left(39));
+                    int food = changedIn(ctx.get(HIDING), frame, right(39));
+                    ctx.log("changed from the first hidden look: hearts " + hearts + ", food " + food);
+                    return hearts < 30 && food < 30;
+                })
+                .step("the columns again", ctx -> hud(ctx).setTemplate(AssetRef.of(BarTemplates.HUD_COLUMNS)))
+                .waitMs(400);
 
         s.server("an iron chestplate on", sc -> sc.player()
                         .setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE)))
@@ -255,7 +299,7 @@ public class StatBarsScenario implements UIScenario {
                 .timeoutMs(5_000)
                 .waitUntil("creative here", ctx -> ctx.mc().gameMode.getPlayerMode() == GameType.CREATIVE)
                 .waitMs(300)
-                .check("⭐ none in creative, as no hearts", ctx -> red() < 20 && !HUDBars.hides(HEARTS))
+                .check("⭐ none in creative, as no hearts", ctx -> red() < 20)
                 .setGameMode(GameType.SURVIVAL)
                 .timeoutMs(5_000)
                 .waitUntil("survival here", ctx -> ctx.mc().gameMode.getPlayerMode() == GameType.SURVIVAL)
@@ -281,65 +325,69 @@ public class StatBarsScenario implements UIScenario {
                 });
 
         for (String preset : new String[] {
-            BarPresets.WIDE, BarPresets.CELLS, BarPresets.LONG, BarPresets.ORBS, BarPresets.LINES, BarPresets.CROSSHAIR
+            BarTemplates.HUD_WIDE,
+            BarTemplates.HUD_CELLS,
+            BarTemplates.HUD_LONG,
+            BarTemplates.HUD_ORBS,
+            BarTemplates.HUD_LINES,
+            BarTemplates.HUD_CROSSHAIR
         }) {
             // an arc round the crosshair is the smallest of them
-            int least = BarPresets.CROSSHAIR.equals(preset) ? 60 : 300;
-            s.step("the preset: " + preset, ctx -> hudBars(ctx).usePreset(preset))
+            int least = BarTemplates.HUD_CROSSHAIR.equals(preset) ? 60 : 300;
+            s.step("the UI: " + preset, ctx -> hud(ctx).setTemplate(AssetRef.of(preset)))
                     .waitMs(400)
-                    .screenshot("stat_bars_" + preset.substring(preset.indexOf(':') + 1))
+                    .screenshot("stat_bars_" + preset.substring(preset.indexOf('/') + 1))
                     .check("⭐ " + preset + " draws the health too, clear of the experience level", ctx -> {
                         int drawn = red();
-                        int middle = Minecraft.getInstance().getWindow().getGuiScaledWidth() / 2;
                         // where vanilla writes the level, outlined: the columns leave it free, a row across starts
                         // above
                         int level = countIn(EsUiTest.screenSnapshot(), HEALTH_RED, new int[] {
-                            middle - 10, h() - 37, middle + 10, h() - 26
+                            w() / 2 - 10, h() - 37, w() / 2 + 10, h() - 26
                         });
                         ctx.log(preset + " health red: " + drawn + ", where the level is written " + level);
-                        return drawn > least && level == 0 && HUDBars.hides(HEARTS);
+                        return drawn > least && level == 0;
                     });
         }
         s.server("whole again", sc -> sc.player().setHealth(sc.player().getMaxHealth()))
                 .waitUntil("whole here", ctx -> ctx.mc().player.getHealth() >= 20f)
                 .waitMs(800)
                 .check(
-                        "⭐ an arc hidden while full is gone, and the hearts stay hidden all the same",
-                        ctx -> red() < 20 && HUDBars.hides(HEARTS));
-        s.step("the preset: icons", ctx -> hudBars(ctx).usePreset(BarPresets.ICONS))
-                .waitMs(400)
-                .screenshot("stat_bars_icons")
-                .step("look at them", ctx -> ctx.put(ICONS, EsUiTest.screenSnapshot()))
-                .check(
-                        "⭐ the icons are ours, in vanilla's place",
-                        ctx -> HUDBars.shownCount(HUDPlace.LEFT) >= 1 && HUDBars.hides(HEARTS) && HUDBars.hides(FOOD))
-                .step("no rows: vanilla draws its own again", ctx -> hudBars(ctx)
-                        .setRows(List.of()))
-                .waitMs(400)
-                .check("⭐ and ours were drawn as vanilla's are", ctx -> {
-                    int[] vanilla = EsUiTest.screenSnapshot();
-                    int hearts = changedIn(ctx.get(ICONS), vanilla, left(39));
-                    int food = changedIn(ctx.get(ICONS), vanilla, right(39));
-                    ctx.log("icons against vanilla's: hearts changed " + hearts + ", food " + food);
-                    // whole health and food both times: saturation's line is a row above
-                    return !HUDBars.hides(HEARTS) && !HUDBars.hides(FOOD) && hearts < 30 && food < 30;
-                })
-                .step("back to the columns", ctx -> hudBars(ctx).usePreset(BarPresets.COLUMNS))
-                .waitMs(300);
+                        "⭐ an arc hidden while full is gone",
+                        ctx -> red() < 20 && shownBar(ctx, StatBars.HEALTH.id()) == null);
 
-        s.step("hide the GUI, as F1 does", ctx -> ctx.mc().options.hideGui = true)
+        s.step("the columns again", ctx -> hud(ctx).setTemplate(AssetRef.of(BarTemplates.HUD_COLUMNS)))
+                .waitMs(400)
+                .step("hide the GUI, as F1 does", ctx -> ctx.mc().options.hideGui = true)
                 .waitMs(300)
                 .check("⭐ the bars go with the rest of it", ctx -> red() < 20)
                 .step("show it again", ctx -> ctx.mc().options.hideGui = false)
                 .waitMs(300)
                 .check("⭐ and they are back", ctx -> red() > 300);
 
+        s.step("the UI: icons", ctx -> hud(ctx).setTemplate(AssetRef.of(BarTemplates.HUD_ICONS)))
+                .waitMs(400)
+                .screenshot("stat_bars_icons")
+                .step("look at them", ctx -> ctx.put(ICONS, EsUiTest.screenSnapshot()))
+                .check("⭐ the hearts and the food are ours, in vanilla's place", ctx -> {
+                    StatBarElement health = shownBar(ctx, StatBars.HEALTH.id());
+                    StatBarElement food = shownBar(ctx, StatBars.FOOD.id());
+                    return health != null
+                            && food != null
+                            && Arrays.equals(at(health), new int[] {w() / 2 - 91, h() - 39, 81, 9})
+                            && Arrays.equals(at(food), new int[] {w() / 2 + 10, h() - 39, 81, 9});
+                });
+
         s.server("take HUD Bars off", sc -> command(sc, "es unmount @s bars"));
-        s.timeoutMs(10_000).waitUntil("the bars are gone here", ctx -> hudBars(ctx) == null);
-        s.waitMs(300)
-                .check(
-                        "⭐ no health bar of ours any more, and the hearts back",
-                        ctx -> red() < 20 && !HUDBars.hides(HEARTS) && !HUDBars.hides(FOOD));
+        s.timeoutMs(10_000).waitUntil("the bars are gone here", ctx -> hud(ctx) == null);
+        s.waitMs(400)
+                .check("⭐ no health bar of ours any more, and vanilla's hearts and food back as ours were", ctx -> {
+                    int[] vanilla = EsUiTest.screenSnapshot();
+                    int hearts = changedIn(ctx.get(ICONS), vanilla, left(39));
+                    int food = changedIn(ctx.get(ICONS), vanilla, right(39));
+                    ctx.log("icons against vanilla's: hearts changed " + hearts + ", food " + food);
+                    // whole health and food both times: saturation's line is a row above
+                    return red() < 20 && hearts < 30 && food < 30;
+                });
     }
 
     private static void world(ScenarioBuilder s) {
@@ -365,10 +413,11 @@ public class StatBarsScenario implements UIScenario {
                 .check("⭐ aimed at, unhurt: none, as only a hurt shows them", ctx -> WorldBars.drawnCount() == 0);
         hurt(s, "hurt again");
         // before the screenshot, which at this size takes long enough to reach the fade
-        s.check("⭐ hurt, its bars are over it", ctx -> {
-                    ctx.log("drawn " + WorldBars.drawnCount() + ", health red " + red() + ", its health "
-                            + (aimed(ctx) instanceof Villager villager ? villager.getHealth() : -1f));
-                    return WorldBars.drawnCount() == 1 && red() > 100;
+        s.check("⭐ hurt, its bars are over it, what the hurt that brought them up took off trailing", ctx -> {
+                    int trail = trail();
+                    ctx.log("drawn " + WorldBars.drawnCount() + ", health red " + red() + ", trail " + trail
+                            + ", its health " + (aimed(ctx) instanceof Villager villager ? villager.getHealth() : -1f));
+                    return WorldBars.drawnCount() == 1 && red() > 100 && trail > 50;
                 })
                 .screenshot("world_bars_plain");
         s.waitMs(PAST_THE_LINGER_MS)
@@ -432,7 +481,7 @@ public class StatBarsScenario implements UIScenario {
                         "es mount @e[type=minecraft:villager,limit=1,sort=nearest] bars " + BarPrefabs.WORLD
                                 + " additive"));
         s.timeoutMs(10_000).waitUntil("its World Bars is here", ctx -> worldBars(ctx) != null);
-        s.step("segmented", ctx -> worldBars(ctx).usePreset(BarPresets.SEGMENTED))
+        s.step("segmented", ctx -> worldBars(ctx).setTemplate(AssetRef.of(BarTemplates.WORLD_SEGMENTED)))
                 .waitMs(400)
                 .screenshot("world_bars_segmented")
                 .check("⭐ a body that asks for bars has them with every body off", ctx -> {
@@ -440,7 +489,7 @@ public class StatBarsScenario implements UIScenario {
                     return WorldBars.drawnCount() == 1 && red() > 100;
                 });
 
-        s.step("plain", ctx -> worldBars(ctx).usePreset(BarPresets.PLAIN))
+        s.step("plain", ctx -> worldBars(ctx).setTemplate(AssetRef.of(BarTemplates.WORLD_PLAIN)))
                 .server("the villager whole", sc -> {
                     Villager villager = sc.get(VILLAGER);
                     villager.setHealth(villager.getMaxHealth());
@@ -518,8 +567,57 @@ public class StatBarsScenario implements UIScenario {
     }
 
     @Nullable
-    private static HUDBarsComponent hudBars(TestContext ctx) {
-        return ctx.mc().player == null ? null : ESEntityRuntime.find(ctx.mc().player, HUDBarsComponent.class);
+    private static HUDComponent hud(TestContext ctx) {
+        return ctx.mc().player == null ? null : ESEntityRuntime.find(ctx.mc().player, HUDComponent.class);
+    }
+
+    /** The stat bars of the HUD's interface as built here, shown this frame. */
+    private static List<StatBarElement> shown(TestContext ctx) {
+        HUDComponent hud = hud(ctx);
+        ModularUI ui = hud == null ? null : HUDs.liveInterface(hud);
+        List<StatBarElement> bars = new ArrayList<>();
+        if (ui != null) {
+            collect(ui.ui.rootElement, bars);
+        }
+        return bars;
+    }
+
+    private static void collect(UIElement element, List<StatBarElement> bars) {
+        if (!element.isDisplayed()) {
+            return;
+        }
+        if (element instanceof StatBarElement bar) {
+            bars.add(bar);
+        }
+        for (UIElement child : element.getChildren()) {
+            collect(child, bars);
+        }
+    }
+
+    private static int shownBars(TestContext ctx) {
+        return shown(ctx).size();
+    }
+
+    @Nullable
+    private static StatBarElement shownBar(TestContext ctx, String bar) {
+        for (StatBarElement element : shown(ctx)) {
+            if (bar.equals(element.bar())) {
+                return element;
+            }
+        }
+        return null;
+    }
+
+    /** Where an element was laid out, {x, y, width, height}, floored as the bars paint. */
+    private static int[] at(StatBarElement element) {
+        int x = (int) Math.floor(element.getPositionX());
+        int y = (int) Math.floor(element.getPositionY());
+        return new int[] {
+            x,
+            y,
+            (int) Math.floor(element.getPositionX() + element.getSizeWidth()) - x,
+            (int) Math.floor(element.getPositionY() + element.getSizeHeight()) - y
+        };
     }
 
     @Nullable
@@ -538,6 +636,10 @@ public class StatBarsScenario implements UIScenario {
 
     private static int h() {
         return Minecraft.getInstance().getWindow().getGuiScaledHeight();
+    }
+
+    private static int w() {
+        return Minecraft.getInstance().getWindow().getGuiScaledWidth();
     }
 
     /** The left column's row whose top vanilla counts {@code offset} up from the bottom, in GUI pixels. */
@@ -618,11 +720,6 @@ public class StatBarsScenario implements UIScenario {
             }
         }
         return false;
-    }
-
-    /** How many pixels differ between two frames where vanilla draws its hearts. */
-    private static int heartsChanged(int[] before, int[] after) {
-        return changedIn(before, after, left(39));
     }
 
     private static void command(ServerContext sc, String command) {

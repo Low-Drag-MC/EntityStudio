@@ -1,6 +1,4 @@
-package com.lowdragmc.entitystudio.client.bars;
-
-import com.lowdragmc.entitystudio.runtime.combat.StatBar;
+package com.lowdragmc.entitystudio.runtime.combat;
 
 /**
  * One bar as drawn: the fill eases to the value, and what a loss took off stays behind it as a lighter trail for a
@@ -40,8 +38,7 @@ public final class BarTrack {
     }
 
     /**
-     * @param extra what is on top of the value ({@link com.lowdragmc.entitystudio.runtime.combat.StatBar.Reader}),
-     *              shown as it is
+     * @param extra what is on top of the value ({@link StatBar.Reader}), shown as it is
      * @param now   seconds, on any clock that only goes forward
      */
     public void update(float value, float max, float extra, double now) {
@@ -71,11 +68,6 @@ public final class BarTrack {
             trail -= TRAIL_DRAIN * max * step;
         }
         trail = Math.max(trail, shown);
-    }
-
-    /** Whether a loss just now went down: the value is below what it was a moment ago. */
-    public boolean dropped(float value) {
-        return started && value < this.value;
     }
 
     public float value() {

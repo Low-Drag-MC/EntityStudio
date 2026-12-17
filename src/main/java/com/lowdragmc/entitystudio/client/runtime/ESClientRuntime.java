@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.bars.HUDBars;
+import com.lowdragmc.entitystudio.client.bars.StatBarClient;
 import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
 import com.lowdragmc.entitystudio.client.fx.ClientFrames;
@@ -50,6 +50,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamsNetwork;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
+import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
@@ -247,6 +248,8 @@ public final class ESClientRuntime {
                 WorldUIWidgets.install(WorldUIs.ACCESS);
                 // and a HUD's, the same way (doc 68)
                 HUDWidgets.install(HUDs.ACCESS);
+                // and whose value a stat bar element shows, and its looks (doc 87 §15.7)
+                StatBarElement.install(StatBarClient.INSTANCE);
                 // and how far into the tick a frame is, for the components that move on the frame
                 // clock and are common code. A dedicated server installs nothing and gets 1.
                 FrameTime.install(ClientFrames::partialTicks);
@@ -263,7 +266,6 @@ public final class ESClientRuntime {
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
             HUDs.registerLayers(event);
-            HUDBars.registerLayer(event);
             WorldBars.registerLayer(event);
         }
 

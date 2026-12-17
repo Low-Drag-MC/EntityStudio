@@ -212,6 +212,7 @@ final class ComponentUI {
         ModularUI built = ModularUI.of(shape.apply(ui), Minecraft.getInstance().player);
         // the owner ticks it on the client tick
         built.setTickWhileRending(false);
+        UIProviders.own(built, component);
         this.modularUI = built;
         this.fresh = true;
     }
@@ -227,6 +228,7 @@ final class ComponentUI {
         builtFrom = null;
         fresh = false;
         if (removed != null) {
+            UIProviders.disown(removed);
             try {
                 removed.onRemoved();
             } catch (Throwable throwable) {

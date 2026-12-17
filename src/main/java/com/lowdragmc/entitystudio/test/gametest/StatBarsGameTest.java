@@ -10,29 +10,32 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.BarLooks;
-import com.lowdragmc.entitystudio.runtime.combat.BarPresets;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarRow;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarsComponent;
-import com.lowdragmc.entitystudio.runtime.combat.HUDPlace;
+import com.lowdragmc.entitystudio.runtime.combat.BarTemplates;
 import com.lowdragmc.entitystudio.runtime.combat.StatBar;
+import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.combat.StatBars;
-import com.lowdragmc.entitystudio.runtime.combat.WorldBarRow;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.BarPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -198,87 +201,74 @@ public final class StatBarsGameTest {
         helper.succeed();
     }
 
-    /** The two built-in prefabs, one component each, in the default presets. */
+    /**
+     * The HUD prefab is a plain HUD showing the built-in columns, under vanilla's HUD with its hearts and food hidden;
+     * the world one a World Bars in the built-in plain bars.
+     */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void theBuiltInBarPrefabsCarryTheirComponents(GameTestHelper helper) {
-        var hud = Prefabs.instantiate(BarPrefabs.HUD)
-                .getComponentsInChildren(HUDBarsComponent.class, new ArrayList<HUDBarsComponent>());
-        var world = Prefabs.instantiate(BarPrefabs.WORLD)
+    public static void theBuiltInBarPrefabsShowTheBuiltInBars(GameTestHelper helper) {
+        var huds = Prefabs.instantiate(BarPrefabs.HUD)
+                .getComponentsInChildren(HUDComponent.class, new ArrayList<HUDComponent>());
+        var worlds = Prefabs.instantiate(BarPrefabs.WORLD)
                 .getComponentsInChildren(WorldBarsComponent.class, new ArrayList<WorldBarsComponent>());
-        check(hud.size() == 1 && world.size() == 1, "one component each");
-        check(BarPresets.COLUMNS.equals(hud.getFirst().preset()), "the HUD's rows are the Columns preset");
-        check(BarPresets.PLAIN.equals(world.getFirst().preset()), "the world's rows are the Plain preset");
+        check(huds.size() == 1 && worlds.size() == 1, "one component each");
+        HUDComponent hud = huds.getFirst();
+        check(BarTemplates.HUD_COLUMNS.equals(hud.template().ref()), "⭐ the HUD shows the built-in columns");
+        check(hud.layer() == HUDLayer.BELOW_VANILLA, "⭐ under vanilla's HUD, so its armour stands on the bars");
+        check(
+                hud.isGuiLayerHidden("minecraft:player_health") && hud.isGuiLayerHidden("minecraft:food_level"),
+                "⭐ vanilla's hearts and food hidden");
+        check(
+                BarTemplates.WORLD_PLAIN.equals(worlds.getFirst().template().ref()),
+                "the world's are the built-in plain bars");
         helper.succeed();
     }
 
     /**
-     * A component's rows are a preset's until one is edited, Custom then; picking a preset fills them anew, with rows of
-     * their own — editing one does not change the preset. A row moved to a place its look is not drawn in takes the
-     * place's first look.
+     * A stat bar element is an element of LDLib2's registry, here on a server too, and every field of it comes back
+     * from a save; a look or a bar nobody registered is kept as it was named.
      */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void rowsArePresetsUntilEdited(GameTestHelper helper) {
-        HUDBarsComponent hud = new HUDBarsComponent();
-        check(BarPresets.COLUMNS.equals(hud.preset()), "a new component's rows are Columns");
-        hud.rows().getFirst().setThin(true);
-        check(BarPresets.CUSTOM.equals(hud.preset()), "⭐ one row edited: Custom");
-        hud.usePreset(BarPresets.ORBS);
-        check(BarPresets.ORBS.equals(hud.preset()), "⭐ a preset picked: its rows");
-        hud.rows().getFirst().setNumbers(false);
+    public static void aStatBarElementKeepsItsSettings(GameTestHelper helper) {
+        StatBarElement element = new StatBarElement()
+                .setBar("estest:a_mods_bar")
+                .setLook("estest:a_mods_look")
+                .setNumbers(true)
+                .setHideWhenFull(true)
+                .setMirrored(true)
+                .setVanillaColumn(StatBarElement.VanillaColumn.RIGHT);
+        check(element.isLDLRegister(), "⭐ registered as a UI element");
+        var ops = helper.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        Tag saved = UIElement.CODEC.encodeStart(ops, element).getOrThrow();
+        UIElement read = UIElement.CODEC.parse(ops, saved).getOrThrow();
+        check(read instanceof StatBarElement, "⭐ read back as a stat bar, not a plain element: " + read);
+        StatBarElement back = (StatBarElement) read;
+        check("estest:a_mods_bar".equals(back.bar()), "the bar");
+        check("estest:a_mods_look".equals(back.look()), "the look");
+        check(back.showsNumbers() && back.hidesWhenFull() && back.isMirrored(), "the switches");
+        check(back.vanillaColumn() == StatBarElement.VanillaColumn.RIGHT, "the column");
+
+        StatBarElement plain = new StatBarElement();
         check(
-                BarPresets.hudRows(BarPresets.ORBS).getFirst().showsNumbers(),
-                "⭐ editing the rows did not edit the preset");
-        hud.usePreset("estest:no_such_preset");
-        check(BarPresets.COLUMNS.equals(hud.preset()), "a preset nobody registered is Columns");
-
-        HUDBarRow row = HUDBarRow.of(StatBars.HEALTH.id(), HUDPlace.LEFT, BarLooks.CELLS);
-        row.setPlace(HUDPlace.RIGHT);
-        check(BarLooks.CELLS.equals(row.look()), "moved to another column, its look stays");
-        row.setPlace(HUDPlace.HOTBAR_LEFT);
-        check(BarLooks.ORB.equals(row.look()), "⭐ beside the hotbar, a column's look becomes an orb");
-        row.setPlace(HUDPlace.CROSSHAIR_RIGHT);
-        check(BarLooks.ARC.equals(row.look()), "⭐ beside the crosshair, an arc");
-        check(BarLooks.hud(HUDPlace.CROSSHAIR_LEFT).equals(List.of(BarLooks.ARC)), "the looks offered there: the arc");
-
-        WorldBarsComponent world = new WorldBarsComponent();
-        world.usePreset(BarPresets.POSTURE);
-        check(BarPresets.POSTURE.equals(world.preset()), "a world preset picked");
-        world.rows().add(WorldBarRow.of(StatBars.MANA.id(), BarLooks.LINE));
-        check(BarPresets.CUSTOM.equals(world.preset()), "a row added: Custom");
+                StatBars.HEALTH.id().equals(plain.bar()) && BarLooks.BAR.equals(plain.look()),
+                "a new one: health, a bar");
+        check(plain.setBar("").bar().equals(StatBars.HEALTH.id()), "no bar is health");
         helper.succeed();
     }
 
-    /** Every setting of both components comes back from a save, every field of every row. */
+    /** Every setting of World Bars comes back from a save. */
     @GameTest(template = "empty", timeoutTicks = 20)
-    public static void theBarComponentsKeepTheirSettings(GameTestHelper helper) {
-        HUDBarsComponent hud = new HUDBarsComponent();
-        List<HUDBarRow> rows = List.of(
-                HUDBarRow.of(StatBars.MANA.id(), HUDPlace.HOTBAR_RIGHT, BarLooks.ORB)
-                        .numbers(true),
-                HUDBarRow.of(StatBars.FOOD.id(), HUDPlace.RIGHT, BarLooks.ICONS)
-                        .thin(true)
-                        .hideWhenFull(true),
-                HUDBarRow.of("estest:a_mods_bar", HUDPlace.WIDE, "estest:a_mods_look"));
-        hud.setRows(rows);
-        hud.setHiddenGuiLayers(List.of("minecraft:experience_bar"));
-        HUDBarsComponent hudBack = (HUDBarsComponent) reload(hud);
-        check(HUDBarRow.sameRows(rows, hudBack.rows()), "⭐ the HUD rows, in order, every field");
-        check(BarPresets.CUSTOM.equals(hudBack.preset()), "and so Custom");
-        check(hudBack.hiddenGuiLayers().equals(List.of("minecraft:experience_bar")), "the layers hidden");
-
+    public static void worldBarsKeepsItsSettings(GameTestHelper helper) {
         WorldBarsComponent world = new WorldBarsComponent();
         world.setShown(false);
-        List<WorldBarRow> worldRows = List.of(
-                WorldBarRow.of(StatBars.POISE.id(), BarLooks.POSTURE).thin(true),
-                WorldBarRow.of(StatBars.HEALTH.id(), BarLooks.SEGMENTED).hideWhenFull(true));
-        world.setRows(worldRows);
+        world.setTemplate(AssetRef.of(BarTemplates.WORLD_POSTURE));
         world.setShowName(true);
         world.setHeight(2.5f);
-        WorldBarsComponent worldBack = (WorldBarsComponent) reload(world);
-        check(!worldBack.shown(), "not shown");
-        check(WorldBarRow.sameRows(worldRows, worldBack.rows()), "⭐ the world rows, in order, every field");
-        check(worldBack.showsName(), "the name shown");
-        check(worldBack.height() == 2.5f, "the height");
+        WorldBarsComponent back = (WorldBarsComponent) reload(world);
+        check(!back.shown(), "not shown");
+        check(BarTemplates.WORLD_POSTURE.equals(back.template().ref()), "⭐ the UI");
+        check(back.showsName(), "the name shown");
+        check(back.height() == 2.5f, "the height");
         helper.succeed();
     }
 

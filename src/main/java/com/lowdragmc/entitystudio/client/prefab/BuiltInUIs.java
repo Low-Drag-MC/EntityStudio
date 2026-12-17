@@ -18,6 +18,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The interfaces EntityStudio ships in code — a health bar and a target circle.
@@ -140,10 +141,11 @@ public final class BuiltInUIs {
     /**
      * Whose health the bar shows — the host, or the local player while previewing ({@link VanillaDrawing#hostFor},
      * the item and inventory renderers' rule). Without it the preview has no entity and the bar is an empty track,
-     * which reads as broken.
+     * which reads as broken. No component, over the head of a body that asked for no bars: nobody's.
      */
-    private static LivingEntity livingHost(ESComponent component) {
-        Entity host = VanillaDrawing.hostFor(component);
+    @Nullable
+    private static LivingEntity livingHost(@Nullable ESComponent component) {
+        Entity host = component == null ? null : VanillaDrawing.hostFor(component);
         return host instanceof LivingEntity living ? living : null;
     }
 

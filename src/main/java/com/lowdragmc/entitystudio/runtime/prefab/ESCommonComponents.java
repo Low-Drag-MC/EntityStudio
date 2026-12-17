@@ -18,7 +18,6 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
-import com.lowdragmc.entitystudio.runtime.combat.HUDBarsComponent;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -310,9 +309,8 @@ public final class ESCommonComponents {
         // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
         // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
         shipped(ESComponentType.of(BossBarComponent.TYPE, BossBarComponent::new).category(ESComponentType.GAMEPLAY));
-        // health, stamina, mana and poise as bars: one's own on the screen, others' over their heads (doc 87 §14).
-        // Both sides, drawn by the client alone.
-        shipped(ESComponentType.of(HUDBarsComponent.TYPE, HUDBarsComponent::new).category(ESComponentType.RENDERING));
+        // health, stamina, mana and poise as bars over others' heads (doc 87 §14, §15.7); one's own are a HUD's
+        // interface. Both sides, drawn by the client alone.
         shipped(ESComponentType.of(WorldBarsComponent.TYPE, WorldBarsComponent::new)
                 .category(ESComponentType.RENDERING));
         // Plays a sequence where its body stands, cast with the objects of the scene it is in (doc 69 §31). The
