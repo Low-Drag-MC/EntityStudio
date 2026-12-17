@@ -6,19 +6,28 @@ import com.lowdragmc.entitystudio.mixin.CreeperAccessor;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.TraceableEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
@@ -31,8 +40,8 @@ import org.jetbrains.annotations.Nullable;
  * blocked it does not strike.
  *
  * <p>What such a body does of its own accord counts as {@link #ACTIONS}: a zombie's swing, a skeleton's arrow, a
- * creeper's fuse, an evoker's fangs, a player's left click. An item held in use counts by what it is ({@link
- * #actionOf}): a bow, a crossbow or a trident drawn is an attack, a shield raised a block, food and the rest nothing.
+ * creeper's fuse, an evoker's fangs, a player's left click. An item used counts by the tag it is listed in ({@link
+ * #actionOf}): a bow, a crossbow, a trident or a snowball is an attack, a shield a block, food and the rest nothing.
  * So whatever blocks or cancels attacks reaches it — the built-in crowd control, {@code es:disarm} and a mod's own
  * alike, with no rule per kind of control — and silence, which blocks skills only, leaves it alone as it leaves a
  * character's.
@@ -47,7 +56,7 @@ import org.jetbrains.annotations.Nullable;
  *       ({@link #onJoin});</li>
  *   <li>a player who may not move has their movement keys emptied on their client, the side that moves them
  *       ({@code ControlledPlayerInput}); their clicks are held back there and refused again on the server
- *       ({@code ControlledHands});</li>
+ *       ({@code ControlledHands}); what one who may not attack lets fly does not come into the world, as a mob's;</li>
  *   <li>no body that may not move is carried off by a teleport of Minecraft's own — a pearl, a chorus fruit, an
  *       enderman's blink ({@link #onTeleport}); and what slips past all of it — a strike made from a mob's own tick, a
  *       client that did not listen — is refused as it lands ({@link #onIncomingDamage}).</li>
@@ -64,6 +73,30 @@ public final class VanillaActions {
 
     /** What a shield raised counts as. */
     public static final GameplayTagContainer GUARD = GameplayTagContainer.of(EsGameplayTags.ABILITY_BLOCK);
+
+    /**
+     * Items whose use is an attack ({@link #ACTIONS}): a bow, a crossbow, a trident, a snowball thrown. By default the
+     * common bow, crossbow, spear and ranged weapon tags — another mod's bow listed there is in — and Minecraft's
+     * throwables; a pack or a mod adds its own staff or gun here.
+     */
+    public static final TagKey<Item> ATTACK_ITEMS =
+            TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "attack_items"));
+
+    /**
+     * Items whose use is a block ({@link #GUARD}): the common shield tag by default. An item that says it blocks as a
+     * shield does ({@code ItemAbilities.SHIELD_BLOCK}, what Minecraft asks to call a body blocking) counts listed or
+     * not.
+     */
+    public static final TagKey<Item> GUARD_ITEMS =
+            TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "guard_items"));
+
+    /**
+     * Entity types a body lets loose that are never its attack ({@link #onJoin}): an ender pearl and a bottle o'
+     * enchanting by default; a pack adds another mod's, a spell's say. Some are never an attack whatever they are
+     * listed as, and are not here: a drop, a fishing hook, TNT lit, a rocket flown on or set off from the ground.
+     */
+    public static final TagKey<EntityType<?>> NOT_ATTACKS = TagKey.create(
+            Registries.ENTITY_TYPE, ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "not_attacks"));
 
     private VanillaActions() {}
 
@@ -126,17 +159,17 @@ public final class VanillaActions {
     }
 
     /**
-     * What using {@code stack} counts as, by how it is used: a bow, a crossbow or a trident drawn is an attack
-     * ({@link #ACTIONS}), a shield raised a block ({@link #GUARD}); food, a drink, a spyglass, a horn or a brush is
-     * none — only a body held still is kept from those.
+     * What using {@code stack} counts as, by the tag it is listed in: {@link #ATTACK_ITEMS} an attack ({@link #ACTIONS}),
+     * {@link #GUARD_ITEMS} a block ({@link #GUARD}); anything else — food, a drink, a spyglass, a rod — none, and only a
+     * body held still is kept from it. Listed, not guessed from how an item is held: a staff drawn like a bow need not
+     * be a weapon, and a gun that fires at once is not drawn at all.
      */
     @Nullable
     public static GameplayTagContainer actionOf(ItemStack stack) {
-        return switch (stack.getUseAnimation()) {
-            case BOW, CROSSBOW, SPEAR -> ACTIONS;
-            case BLOCK -> GUARD;
-            default -> null;
-        };
+        if (stack.is(ATTACK_ITEMS)) {
+            return ACTIONS;
+        }
+        return stack.is(GUARD_ITEMS) || stack.canPerformAction(ItemAbilities.SHIELD_BLOCK) ? GUARD : null;
     }
 
     /** Whether {@code body} may use {@code stack} now: not held still, and what the use counts as not blocked. */
@@ -209,6 +242,18 @@ public final class VanillaActions {
     }
 
     /**
+     * A use let go of while what it counts as is blocked does not go off: the bow is lowered with its arrow kept, the
+     * trident stays in hand. A block that does not cancel leaves a draw begun before it running; let go, it would loose
+     * what {@link #onJoin} refuses — Minecraft takes the arrow, and the trident, from the inventory all the same.
+     */
+    @SubscribeEvent
+    public static void onItemUseStop(LivingEntityUseItemEvent.Stop event) {
+        if (!mayUse(event.getEntity(), event.getItem())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /**
      * A body that may not move is not carried off by a teleport of Minecraft's own (an ender pearl landing, a chorus
      * fruit eaten, an enderman's or a shulker's blink) nor by another mod's that asks the same — a command's still
      * moves it. A pearl that lands is spent; a rider it would have carried off is already down.
@@ -223,23 +268,38 @@ public final class VanillaActions {
     }
 
     /**
-     * What a mob whose attacks are blocked lets loose, naming itself its owner — an arrow, a fireball, a trident, a
+     * What a body whose attacks are blocked lets loose, naming itself its owner — an arrow, a fireball, a trident, a
      * potion thrown, a shulker's bullet, an evoker's fangs or vex, a cloud of breath — does not come into the world:
-     * it is the mob's attack, whatever goal or brain made it. A drop is not an attack. A mob's only: a player's attacks
-     * are the clicks and the draws held back as they start ({@code ControlledHands}), and what a character spawns is
-     * our own prefab, not an entity of these kinds.
+     * it is the body's attack, whatever goal, brain or item made it. A player's listed items are refused as they are
+     * used, nothing spent ({@link #ATTACK_ITEMS}); this catches what no list names — another mod's gun, its staff —
+     * the item spent and nothing coming of it. What a character spawns is our own prefab, not an entity of these kinds.
      */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent event) {
+        Entity entity = event.getEntity();
         if (event.loadedFromDisk()
                 || event.getLevel().isClientSide()
-                || !(event.getEntity() instanceof TraceableEntity owned)
-                || owned instanceof ItemEntity) {
+                || !(entity instanceof TraceableEntity owned)
+                || neverAnAttack(entity)) {
             return;
         }
-        if (owned.getOwner() instanceof Mob owner && attackBlocked(owner)) {
+        if (owned.getOwner() instanceof LivingEntity owner && attackBlocked(owner)) {
             event.setCanceled(true);
         }
+    }
+
+    /**
+     * What a body lets loose that is no attack ({@link #NOT_ATTACKS}). By class, not type, for what another mod
+     * subclasses under a type of its own and what refusing would lose: a drop, already out of the inventory; a
+     * fishing hook, already its owner's line; TNT lit, its block already gone. A rocket flown on or set off from the
+     * ground is none; one shot from a crossbow is.
+     */
+    private static boolean neverAnAttack(Entity entity) {
+        return entity instanceof ItemEntity
+                || entity instanceof FishingHook
+                || entity instanceof PrimedTnt
+                || (entity instanceof FireworkRocketEntity rocket && !rocket.isShotAtAngle())
+                || entity.getType().is(NOT_ATTACKS);
     }
 
     /**

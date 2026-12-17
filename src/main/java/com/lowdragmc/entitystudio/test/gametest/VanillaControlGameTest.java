@@ -17,8 +17,10 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.EnumSet;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
@@ -38,6 +40,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Skeleton;
@@ -45,9 +48,14 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.projectile.EvokerFangs;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.entity.projectile.ThrownEnderpearl;
+import net.minecraft.world.entity.projectile.ThrownExperienceBottle;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -354,10 +362,20 @@ public final class VanillaControlGameTest {
 
     /** How many {@code kind} that {@code owner} let fly are about. */
     private static int shot(GameTestHelper helper, Class<? extends Projectile> kind, Entity owner) {
+        return flying(helper, kind, owner).size();
+    }
+
+    private static List<? extends Projectile> flying(
+            GameTestHelper helper, Class<? extends Projectile> kind, Entity owner) {
         AABB around = new AABB(helper.absolutePos(BlockPos.ZERO)).inflate(16);
-        return helper.getLevel()
-                .getEntitiesOfClass(kind, around, projectile -> projectile.getOwner() == owner)
-                .size();
+        return helper.getLevel().getEntitiesOfClass(kind, around, projectile -> projectile.getOwner() == owner);
+    }
+
+    /** How many projectiles {@code owner} let fly are about — taken out of the world again. */
+    private static int takeBack(GameTestHelper helper, Entity owner) {
+        List<? extends Projectile> flying = flying(helper, Projectile.class, owner);
+        flying.forEach(Entity::discard);
+        return flying.size();
     }
 
     /** A creeper swelling at a pig is stunned: its fuse goes back to nothing and stays there while the stun lasts. */
@@ -644,12 +662,15 @@ public final class VanillaControlGameTest {
                         who + "the dirt " + (held ? "stands" : "is broken"),
                         helper.getBlockState(dirt).is(Blocks.DIRT) == held);
 
-                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SNOWBALL));
-                player.gameMode.useItem(player, level, player.getMainHandItem(), InteractionHand.MAIN_HAND);
+                player.setGameMode(GameType.SURVIVAL);
+                ItemStack snowball = new ItemStack(Items.SNOWBALL);
+                player.setItemInHand(InteractionHand.MAIN_HAND, snowball);
+                player.gameMode.useItem(player, level, snowball, InteractionHand.MAIN_HAND);
                 assertTrue(
                         helper,
                         who + "a snowball " + (held ? "not thrown" : "thrown"),
                         (shot(helper, Snowball.class, player) == 0) == held);
+                assertTrue(helper, who + "the snowball " + (held ? "not spent" : "spent"), snowball.isEmpty() != held);
 
                 BlockPos floor = new BlockPos(x, 1, 4);
                 clear(helper, floor.above());
@@ -710,6 +731,10 @@ public final class VanillaControlGameTest {
                         helper,
                         who + "the loaded crossbow " + (held ? "does not fire" : "fires"),
                         (arrows(helper, player) == 0) == held);
+                assertTrue(
+                        helper,
+                        who + "the crossbow " + (held ? "still loaded" : "emptied"),
+                        CrossbowItem.isCharged(crossbow) == held);
 
                 player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
                 Vec3 at = helper.absoluteVec(new Vec3(held ? 2.5 : 4.5, 2, 4));
@@ -722,6 +747,137 @@ public final class VanillaControlGameTest {
             }
         } finally {
             leave(helper, disarmed, free);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * What an item counts as is the list it is in: a disarmed player throws no snowball, egg, splash potion or wind
+     * charge and spends none, where a free player throws and spends each; a trident is listed an attack, a shield a
+     * block, a fishing rod nothing.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    public static void aDisarmedPlayerThrowsNothingListedAndSpendsNothing(GameTestHelper helper) {
+        buildFloor(helper);
+        assertTrue(
+                helper,
+                "a trident is an attack",
+                VanillaActions.actionOf(new ItemStack(Items.TRIDENT)) == VanillaActions.ACTIONS);
+        assertTrue(
+                helper,
+                "a shield a block",
+                VanillaActions.actionOf(new ItemStack(Items.SHIELD)) == VanillaActions.GUARD);
+        assertTrue(helper, "a fishing rod nothing", VanillaActions.actionOf(new ItemStack(Items.FISHING_ROD)) == null);
+        ServerPlayer disarmed = player(helper, 2.5, 1.5);
+        ServerPlayer free = player(helper, 4.5, 1.5);
+        try {
+            assertTrue(helper, "the disarm landed", onPlain(disarmed, timed(StandardEffects.DISARM, 5f)));
+            var level = helper.getLevel();
+            for (ServerPlayer player : new ServerPlayer[] {disarmed, free}) {
+                boolean held = player == disarmed;
+                String who = held ? "⭐ disarmed, " : "free, ";
+                player.setGameMode(GameType.SURVIVAL);
+                for (Item item : new Item[] {Items.SNOWBALL, Items.EGG, Items.SPLASH_POTION, Items.WIND_CHARGE}) {
+                    ItemStack stack = new ItemStack(item);
+                    player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+                    player.gameMode.useItem(player, level, stack, InteractionHand.MAIN_HAND);
+                    int thrown = takeBack(helper, player);
+                    assertTrue(
+                            helper,
+                            who + item + (held ? " not thrown: " : " thrown: ") + thrown,
+                            (thrown == 0) == held);
+                    assertTrue(helper, who + item + (held ? " not spent" : " spent"), stack.isEmpty() != held);
+                }
+            }
+        } finally {
+            leave(helper, disarmed, free);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * What a disarmed player lets fly that no list names — an arrow another mod's gun might loose, a rocket shot from a
+     * crossbow — does not come into the world, where a free player's does; what is never an attack does: an ender
+     * pearl, a fishing hook, a rocket flown on or set off from the ground, a bottle o' enchanting, TNT lit.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    public static void whatADisarmedPlayerLetsFlyDoesNotComeUnlessItIsNoAttack(GameTestHelper helper) {
+        buildFloor(helper);
+        ServerPlayer disarmed = player(helper, 2.5, 1.5);
+        ServerPlayer free = player(helper, 4.5, 1.5);
+        try {
+            assertTrue(helper, "the disarm landed", onPlain(disarmed, timed(StandardEffects.DISARM, 5f)));
+            var level = helper.getLevel();
+            Arrow refused = new Arrow(level, disarmed, new ItemStack(Items.ARROW), null);
+            Arrow loosed = new Arrow(level, free, new ItemStack(Items.ARROW), null);
+            assertTrue(helper, "⭐ the disarmed player's arrow does not come", !level.addFreshEntity(refused));
+            assertTrue(helper, "the free player's does", level.addFreshEntity(loosed));
+            loosed.discard();
+
+            Vec3 at = disarmed.position();
+            ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
+            FireworkRocketEntity shotFromACrossbow =
+                    new FireworkRocketEntity(level, rocket, disarmed, at.x, at.y, at.z, true);
+            assertTrue(
+                    helper, "⭐ a rocket shot from a crossbow does not come", !level.addFreshEntity(shotFromACrossbow));
+
+            Entity[] noAttacks = {
+                new ThrownEnderpearl(level, disarmed),
+                new FishingHook(disarmed, level, 0, 0),
+                new FireworkRocketEntity(level, rocket, disarmed),
+                new FireworkRocketEntity(level, disarmed, at.x, at.y, at.z, rocket),
+                new ThrownExperienceBottle(level, disarmed),
+                new PrimedTnt(level, at.x, at.y, at.z, disarmed),
+            };
+            for (Entity entity : noAttacks) {
+                boolean added = level.addFreshEntity(entity);
+                entity.discard();
+                assertTrue(helper, "⭐ disarmed, the " + EntityType.getKey(entity.getType()) + " still comes", added);
+            }
+        } finally {
+            leave(helper, disarmed, free);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A trident drawn before attacks are blocked by a block that does not cancel — a dodge's, another mod's — is let go
+     * of without a throw: it stays in hand, not taken from the inventory for a throw the join would refuse. A free
+     * player's goes.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    public static void aTridentDrawnBeforeABlockIsKeptWhenLetGo(GameTestHelper helper) {
+        buildFloor(helper);
+        ServerPlayer blocked = player(helper, 2.5, 1.5);
+        ServerPlayer free = player(helper, 4.5, 1.5);
+        try {
+            for (ServerPlayer player : new ServerPlayer[] {blocked, free}) {
+                player.setGameMode(GameType.SURVIVAL);
+                player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+                player.startUsingItem(InteractionHand.MAIN_HAND);
+            }
+            PlainBodyEffects.park(blocked, null).blockAbilitiesWithTags(VanillaActions.ACTIONS, null, true);
+            for (int tick = 0; tick < 12; tick++) {
+                blocked.doTick();
+                free.doTick();
+            }
+            assertTrue(helper, "still drawing under the block", blocked.isUsingItem());
+            for (ServerPlayer player : new ServerPlayer[] {blocked, free}) {
+                boolean held = player == blocked;
+                String who = held ? "⭐ blocked, " : "free, ";
+                player.releaseUsingItem();
+                int thrown = takeBack(helper, player);
+                assertTrue(
+                        helper,
+                        who + "the trident " + (held ? "not thrown: " : "thrown: ") + thrown,
+                        (thrown == 0) == held);
+                assertTrue(
+                        helper,
+                        who + "the trident " + (held ? "kept" : "gone from the hand"),
+                        player.getMainHandItem().is(Items.TRIDENT) == held);
+            }
+        } finally {
+            leave(helper, blocked, free);
         }
         helper.succeed();
     }

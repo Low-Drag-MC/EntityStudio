@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -14,8 +18,9 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
  * client) is refused there:
  *
  * <ul>
- *   <li>attacks blocked: they strike nothing — a living body, a boat, a frame, a crystal — and fire no loaded
- *       crossbow; drawing a bow is refused as it starts ({@link VanillaActions#onItemUseStart});</li>
+ *   <li>attacks blocked: they strike nothing — a living body, a boat, a frame, a crystal — and use no item listed as
+ *       an attack ({@link VanillaActions#ATTACK_ITEMS}): no bow drawn, no loaded crossbow fired, no snowball thrown,
+ *       nothing spent;</li>
  *   <li>held still, neither moving nor attacking: their hands do nothing — no block broken, no item used, no block
  *       used or placed, nothing interacted with — and what they were using is put down, the bow without its arrow.</li>
  * </ul>
@@ -35,11 +40,15 @@ public final class ControlledHands {
         }
     }
 
-    /** An item used in the air: refused held still, and for what it counts as — a loaded crossbow fires on use. */
+    /**
+     * An item used in the air: refused held still, and for what it counts as — a loaded crossbow fires on use, a
+     * snowball is thrown on it. Refused, the other hand is tried.
+     */
     @SubscribeEvent
     public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
         if (!VanillaActions.mayUse(event.getEntity(), event.getItemStack())) {
             event.setCanceled(true);
+            sendHandAgain(event.getEntity(), event.getHand());
         }
     }
 
@@ -47,6 +56,22 @@ public final class ControlledHands {
     public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
         if (VanillaActions.heldStill(event.getEntity())) {
             event.setCanceled(true);
+            sendHandAgain(event.getEntity(), event.getHand());
+        }
+    }
+
+    /**
+     * Refused on the server, the hand's slot is sent again: a client that did not know — no ability system, the tags
+     * not there yet — spent the snowball or the block it predicted, and nothing else would tell it the server did not.
+     */
+    private static void sendHandAgain(Player player, InteractionHand hand) {
+        if (player instanceof ServerPlayer server) {
+            int slot = hand == InteractionHand.MAIN_HAND ? server.getInventory().selected : Inventory.SLOT_OFFHAND;
+            server.connection.send(new ClientboundContainerSetSlotPacket(
+                    ClientboundContainerSetSlotPacket.PLAYER_INVENTORY,
+                    0,
+                    slot,
+                    server.getInventory().getItem(slot).copy()));
         }
     }
 

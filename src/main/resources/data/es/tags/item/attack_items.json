@@ -1,0 +1,13 @@
+{
+  "values": [
+    "#c:tools/bow",
+    "#c:tools/crossbow",
+    "#c:tools/spear",
+    "#c:tools/ranged_weapon",
+    "minecraft:snowball",
+    "minecraft:egg",
+    "minecraft:splash_potion",
+    "minecraft:lingering_potion",
+    "minecraft:wind_charge"
+  ]
+}
