@@ -1547,6 +1547,7 @@ public class ColliderComponent extends ESComponent {
         writeTransform();
         placeSolid(level);
         syncSurface(level);
+        syncRoof(level);
         drawnThisFrame = false; // a frame that does not work it out again draws where the tick put it
         drawnWanted = false;
         syncPart(level);
@@ -1734,6 +1735,33 @@ public class ColliderComponent extends ESComponent {
         if (surfaceEntry != null) {
             BuildableSurfaces.remove(surfaceEntry, gone);
             surfaceEntry = null;
+        }
+    }
+
+    // ---- as a roof to the weather (doc 83 §13) ----
+
+    @Nullable
+    private transient WeatherRoofs.Entry roofEntry;
+
+    @Nullable
+    WeatherRoofs.Entry roofEntry() {
+        return roofEntry;
+    }
+
+    private void syncRoof(Level level) {
+        Entity host = host();
+        // a rigid body's shapes too, unlike a surface's: nothing hangs on a roof, so it may move every tick
+        if (!inWorld || host == null || !WeatherRoofs.isRoof(this, host)) {
+            leaveRoofs();
+            return;
+        }
+        roofEntry = WeatherRoofs.place(roofEntry, level, host, writtenPosition, writtenOrientation, placedShape());
+    }
+
+    private void leaveRoofs() {
+        if (roofEntry != null) {
+            WeatherRoofs.remove(roofEntry);
+            roofEntry = null;
         }
     }
 
@@ -2021,6 +2049,7 @@ public class ColliderComponent extends ESComponent {
         outOfWorld = OutOfWorld.UNTRACKED;
         // away, not gone: an unloading chunk's entities come this way first, and what hangs on them stays
         leaveSurfaces(false);
+        leaveRoofs();
         endAllOverlaps();
         // its part too: left standing in the level's part table, an explosion there hurt the host through it
         dropPart();
@@ -2144,6 +2173,8 @@ public class ColliderComponent extends ESComponent {
         }
         ensureVolume(level);
         writeTransform();
+        // where a blast or the rain asks for roofs, the same as where the world has it
+        syncRoof(level);
     }
 
     /**
@@ -2657,6 +2688,7 @@ public class ColliderComponent extends ESComponent {
         if (surfaceEntry != null) {
             leaveSurfaces(BuildableSurfaces.goneWith(surfaceEntry));
         }
+        leaveRoofs();
         // before anything is torn down: whoever was inside has to be told they no longer are
         endAllOverlaps();
         dropPart();

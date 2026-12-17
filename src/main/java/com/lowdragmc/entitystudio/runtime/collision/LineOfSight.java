@@ -4,11 +4,13 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.minebox3d.mc.LevelThreads;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -24,8 +26,9 @@ import org.jetbrains.annotations.Nullable;
  * ({@code UAISense_Sight}, {@code IsTraceConsideredVisible}).
  *
  * <p>One rule for the attack windows' "the attacker could see what it struck" (doc 32 §7), for perception's sight
- * (doc 50 §6) and for vanilla's own ({@code LivingEntityMixin}: a zombie choosing a target, a skeleton aiming), so a
- * wall that hides a body from one hides it from the others (doc 83 §10).
+ * (doc 50 §6), for vanilla's own ({@code LivingEntityMixin}: a zombie choosing a target, a skeleton aiming) and for a
+ * vanilla blast's reach ({@code ExplosionMixin}), so a wall that hides a body from one hides it from the others
+ * (doc 83 §10, §14).
  */
 public final class LineOfSight {
 
@@ -61,10 +64,49 @@ public final class LineOfSight {
         return !hiddenBetween(level, from, to, length, looker, looked, lookedBody);
     }
 
-    /** What {@link #clear} asks past the blocks: for vanilla's line of sight, which asked its blocks already. */
-    public static boolean nothingBetween(Level level, Vec3 from, Vec3 to, Entity looker, Entity looked) {
+    /**
+     * What {@link #clear} asks past the blocks: for vanilla's line of sight and a blast's rays, which asked their blocks
+     * already.
+     */
+    public static boolean nothingBetween(
+            Level level, Vec3 from, Vec3 to, @Nullable Entity looker, @Nullable Entity looked) {
         double length = from.distanceTo(to);
         return length < 1.0E-6 || !hiddenBetween(level, from, to, length, looker, looked, null);
+    }
+
+    /**
+     * Whether anything that hides from sight, other than {@code looker} and {@code looked}, stands in {@code box}: what
+     * a caller asking many rays inside one box asks first. The roofs' chunks answer most without the world being asked
+     * ({@link WeatherRoofs#anyIn}: the same colliders), then one overlap of the box.
+     */
+    public static boolean mayHide(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
+        boolean crates = cratesHide();
+        if (!WeatherRoofs.anyIn(level, box)
+                && !(crates && CollisionWorld.backend().hasRigidBodies(level))) {
+            return false;
+        }
+        if (!LevelThreads.isLevelThread(level)) {
+            return false;
+        }
+        CollisionWorld world = CollisionWorld.forQuery(level, crates);
+        if (world == null) {
+            return false;
+        }
+        Masks masks = masks();
+        Vec3 middle = box.getCenter();
+        EsShape shape =
+                EsShape.box((float) (box.getXsize() / 2), (float) (box.getYsize() / 2), (float) (box.getZsize() / 2));
+        for (Object owner : world.overlap(
+                shape,
+                middle,
+                Collision.NO_TURN,
+                masks.visibility,
+                crates ? masks.objects : masks.objects & ~masks.crates)) {
+            if (hides(owner, crates, looker, looked, null)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean hiddenBetween(
@@ -99,16 +141,25 @@ public final class LineOfSight {
                     if (fraction * length >= within) {
                         return true; // nearest first: the rest are further still
                     }
-                    hidden[0] = owner instanceof ColliderComponent volume
-                            ? hides(volume, looker, looked)
-                            : owner instanceof PhysicsBody crate
-                                    && crates
-                                    && crate != lookedBody
-                                    && !partOf(crate, looker)
-                                    && !partOf(crate, looked);
+                    hidden[0] = hides(owner, crates, looker, looked, lookedBody);
                     return hidden[0];
                 });
         return hidden[0];
+    }
+
+    private static boolean hides(
+            Object owner,
+            boolean crates,
+            @Nullable Entity looker,
+            @Nullable Entity looked,
+            @Nullable PhysicsBody lookedBody) {
+        return owner instanceof ColliderComponent volume
+                ? hides(volume, looker, looked)
+                : owner instanceof PhysicsBody crate
+                        && crates
+                        && crate != lookedBody
+                        && !partOf(crate, looker)
+                        && !partOf(crate, looked);
     }
 
     private static boolean hides(ColliderComponent volume, @Nullable Entity looker, @Nullable Entity looked) {
@@ -120,12 +171,12 @@ public final class LineOfSight {
         return host != null && host != looker && host != looked && host.isAlive() && Body.enabled(host);
     }
 
-    private record Masks(int version, long visibility, long objects, long crates) {}
+    record Masks(int version, long visibility, long objects, long crates) {}
 
     private static volatile Masks masks = new Masks(-1, 0L, 0L, 0L);
 
     /** The channel bits, worked out again only when a channel registered since renumbered them. */
-    private static Masks masks() {
+    static Masks masks() {
         Masks known = masks;
         int version = CollisionChannels.version();
         if (known.version != version) {

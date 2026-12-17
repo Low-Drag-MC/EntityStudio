@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapLedger;
+import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
@@ -157,6 +158,7 @@ public final class ESEntityTicker {
             Sequences.unload(level);
             // before the trees go too: their buildable colliders leave with the level, which takes nothing down
             BuildableSurfaces.unload(level);
+            WeatherRoofs.unload(level);
             ESLevelRuntime.unload(level);
             // in this handler so the two cannot get out of step. It owns native memory: an unreleased collision world
             // leaks off-heap, where no heap dump names this mod

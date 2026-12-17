@@ -191,28 +191,37 @@ public final class BuildableSurfaces {
             this.z = at.z();
             this.turn = new Quaternionf(turn);
             this.shape = shape.copy();
-            // its own box turned, not its bounding sphere: a scene's floor a thousand blocks across and one high is a
-            // layer of sections, where the sphere's cube would be hundreds of thousands
+            float[] box = turnedBox(shape, turn);
+            this.minX = SectionPos.blockToSectionCoord(Mth.floor(x + box[0] - REACH));
+            this.minY = SectionPos.blockToSectionCoord(Mth.floor(y + box[1] - REACH));
+            this.minZ = SectionPos.blockToSectionCoord(Mth.floor(z + box[2] - REACH));
+            this.maxX = SectionPos.blockToSectionCoord(Mth.floor(x + box[3] + REACH));
+            this.maxY = SectionPos.blockToSectionCoord(Mth.floor(y + box[4] + REACH));
+            this.maxZ = SectionPos.blockToSectionCoord(Mth.floor(z + box[5] + REACH));
+        }
+
+        /**
+         * The box round the shape turned, from where it stands, as min x, y, z then max x, y, z. Its own box turned, not
+         * its bounding sphere: a scene's floor a thousand blocks across and one high is a layer of sections, where the
+         * sphere's cube would be hundreds of thousands.
+         */
+        static float[] turnedBox(EsShape shape, Quaternionf turn) {
             float[] box = localBox(shape);
-            double loX = Double.MAX_VALUE, loY = Double.MAX_VALUE, loZ = Double.MAX_VALUE;
-            double hiX = -Double.MAX_VALUE, hiY = -Double.MAX_VALUE, hiZ = -Double.MAX_VALUE;
+            float[] turned = {
+                Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+            };
             Vector3f corner = new Vector3f();
             for (int i = 0; i < 8; i++) {
                 corner.set(box[(i & 1) == 0 ? 0 : 3], box[(i & 2) == 0 ? 1 : 4], box[(i & 4) == 0 ? 2 : 5])
                         .rotate(turn);
-                loX = Math.min(loX, corner.x);
-                loY = Math.min(loY, corner.y);
-                loZ = Math.min(loZ, corner.z);
-                hiX = Math.max(hiX, corner.x);
-                hiY = Math.max(hiY, corner.y);
-                hiZ = Math.max(hiZ, corner.z);
+                turned[0] = Math.min(turned[0], corner.x);
+                turned[1] = Math.min(turned[1], corner.y);
+                turned[2] = Math.min(turned[2], corner.z);
+                turned[3] = Math.max(turned[3], corner.x);
+                turned[4] = Math.max(turned[4], corner.y);
+                turned[5] = Math.max(turned[5], corner.z);
             }
-            this.minX = SectionPos.blockToSectionCoord(Mth.floor(x + loX - REACH));
-            this.minY = SectionPos.blockToSectionCoord(Mth.floor(y + loY - REACH));
-            this.minZ = SectionPos.blockToSectionCoord(Mth.floor(z + loZ - REACH));
-            this.maxX = SectionPos.blockToSectionCoord(Mth.floor(x + hiX + REACH));
-            this.maxY = SectionPos.blockToSectionCoord(Mth.floor(y + hiY + REACH));
-            this.maxZ = SectionPos.blockToSectionCoord(Mth.floor(z + hiZ + REACH));
+            return turned;
         }
 
         /** The shape's box in its own space, as min x, y, z then max x, y, z. */
