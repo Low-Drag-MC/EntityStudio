@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio;
 
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.TranslatableEnum;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -25,6 +28,11 @@ public final class ESClientConfig {
     private static final ModConfigSpec.BooleanValue RIGID_BODY_NODES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
+    private static final ModConfigSpec.EnumValue<WorldBarsMode> WORLD_BARS;
+    private static final ModConfigSpec.BooleanValue WORLD_BARS_ON_EVERY_BODY;
+    private static final ModConfigSpec.ConfigValue<String> WORLD_BARS_STYLE;
+    private static final ModConfigSpec.IntValue WORLD_BARS_DISTANCE;
+    private static final ModConfigSpec.DoubleValue WORLD_BARS_LINGER;
 
     /** What {@link #deformPoolBudgetBytes()} answers before the config file has been read. */
     private static final int DEFAULT_BUDGET_MIB = 64;
@@ -105,7 +113,103 @@ public final class ESClientConfig {
         PRELOAD_ON_SPAWN =
                 builder.comment(ESServerConfig.PRELOAD_ON_SPAWN_COMMENT).define("preloadOnSpawn", true);
         builder.pop();
+        builder.comment("Bars over bodies in the world").push("bars");
+        WORLD_BARS = builder.comment(
+                        "When a body's bars (health, stamina, mana, poise) show over its head on this screen:",
+                        "OFF never; HURT for a while after it is hurt; HURT_OR_AIMED also while the crosshair",
+                        "is on it; ALWAYS whenever it is near enough. How they look is the body's World Bars",
+                        "component's; a body without one shows them only with worldBarsOnEveryBody.")
+                .defineEnum("worldBars", WorldBarsMode.HURT_OR_AIMED);
+        WORLD_BARS_ON_EVERY_BODY = builder.comment(
+                        "Whether every living body shows its bars, vanilla mobs included, in worldBarsStyle;",
+                        "off, only a body whose prefab has a World Bars component does.")
+                .define("worldBarsOnEveryBody", false);
+        WORLD_BARS_STYLE = builder.comment(
+                        "The look of the bars over a body without a World Bars component: es:plain or",
+                        "es:segmented, or one another mod adds.")
+                .define("worldBarsStyle", "es:plain");
+        WORLD_BARS_DISTANCE = builder.comment("How far away, in blocks, a body's bars still show.")
+                .defineInRange("worldBarsDistance", 32, 4, 128);
+        WORLD_BARS_LINGER = builder.comment(
+                        "Seconds the bars stay after the body was last hurt or aimed at, the last half second",
+                        "fading out.")
+                .defineInRange("worldBarsLinger", 4.0, 0.5, 60.0);
+        builder.pop();
         SPEC = builder.build();
+    }
+
+    /** When a body's bars show over its head on this screen. */
+    public enum WorldBarsMode implements TranslatableEnum {
+        OFF,
+        HURT,
+        HURT_OR_AIMED,
+        ALWAYS;
+
+        @Override
+        public Component getTranslatedName() {
+            return Component.translatable("es.configuration.worldBars." + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    public static WorldBarsMode worldBars() {
+        try {
+            return WORLD_BARS.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return WorldBarsMode.HURT_OR_AIMED; // not loaded yet
+        }
+    }
+
+    /** Sets {@link #worldBars} for this session, as editing the file would: a scenario's switch. */
+    public static void setWorldBars(WorldBarsMode when) {
+        WORLD_BARS.set(when);
+    }
+
+    public static boolean worldBarsOnEveryBody() {
+        try {
+            return WORLD_BARS_ON_EVERY_BODY.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return false;
+        }
+    }
+
+    public static void setWorldBarsOnEveryBody(boolean on) {
+        WORLD_BARS_ON_EVERY_BODY.set(on);
+    }
+
+    public static String worldBarsStyle() {
+        try {
+            return WORLD_BARS_STYLE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return "es:plain";
+        }
+    }
+
+    public static void setWorldBarsStyle(String style) {
+        WORLD_BARS_STYLE.set(style);
+    }
+
+    public static int worldBarsDistance() {
+        try {
+            return WORLD_BARS_DISTANCE.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return 32;
+        }
+    }
+
+    public static void setWorldBarsDistance(int blocks) {
+        WORLD_BARS_DISTANCE.set(blocks);
+    }
+
+    public static void setWorldBarsLinger(double seconds) {
+        WORLD_BARS_LINGER.set(seconds);
+    }
+
+    public static float worldBarsLinger() {
+        try {
+            return WORLD_BARS_LINGER.get().floatValue();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return 4f;
+        }
     }
 
     /** Whether a prefab arriving here has what it uses later loaded in the background (doc 66 §5.3). */

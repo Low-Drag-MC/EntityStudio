@@ -270,10 +270,15 @@ public class HUDComponent extends ESComponent {
     }
 
     private Configurator guiLayerRow(Supplier<String> getter, Consumer<String> setter) {
+        return guiLayerPicker(getter, setter);
+    }
+
+    /** A row of a Hidden GUI Layers list: the layers this side has drawn, searched by id or name. */
+    public static Configurator guiLayerPicker(Supplier<String> getter, Consumer<String> setter) {
         return new SearchComponentConfigurator<>("", getter, setter, new GuiLayerSearch(), true);
     }
 
-    private String firstHiddenLayer() {
+    public static String firstHiddenLayer() {
         return FIRST_HIDDEN_LAYER;
     }
 

@@ -41,6 +41,7 @@ public final class Prefabs {
         TemporaryMovers.register();
         // the world-UI example (doc 40)
         HealthBarPrefab.register();
+        BarPrefabs.register();
         // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
         TargetActorClasses.register();
         // the built-in player (doc 71 §11): its model comes from PlayerModelAssets, a source common setup registers

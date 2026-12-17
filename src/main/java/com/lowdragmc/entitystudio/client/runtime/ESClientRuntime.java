@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.bars.HUDBars;
+import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
 import com.lowdragmc.entitystudio.client.fx.ClientFrames;
 import com.lowdragmc.entitystudio.client.fx.ClientFxPlayback;
@@ -261,6 +263,8 @@ public final class ESClientRuntime {
         @SubscribeEvent
         public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
             HUDs.registerLayers(event);
+            HUDBars.registerLayer(event);
+            WorldBars.registerLayer(event);
         }
 
         @SubscribeEvent
