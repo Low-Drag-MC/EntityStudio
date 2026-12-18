@@ -40,6 +40,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -324,8 +325,7 @@ public final class ControllerScriptGameTest {
                     NodeModel near = GraphAuthoring.addNode(model, NearestEntityNode.class, new Vector2f(150, 300));
                     GraphAuthoring.wire(model, level, MemberNodes.RESULT, near, "level");
                     GraphAuthoring.wire(model, me, MemberNodes.RESULT, near, "exclude");
-                    GraphAuthoring.setInputConstant(
-                            near, "center", new Vector3f((float) there.x, (float) there.y, (float) there.z));
+                    GraphAuthoring.setInputConstant(near, "center", new Vector3d(there.x, there.y, there.z));
                     GraphAuthoring.setInputConstant(near, "radius", radius);
                     GraphAuthoring.setInputConstant(near, "livingOnly", false);
                     NodeModel lock = controller(model, "setIgnoreLookInput", 300, 0);
@@ -336,10 +336,9 @@ public final class ControllerScriptGameTest {
                 }),
                 null);
 
-        // a block and a half: the centre is typed into Nearest Entity, whose pin keeps a typed value as floats (a wire
-        // brings doubles), a block apart at a GameTest's far-out coordinates — the script's own, two blocks off, is
-        // excluded by name whatever the radius
-        lookFor.accept(1.5);
+        // half a block: the centre typed into Nearest Entity is kept whole at a GameTest's far-out coordinates — the
+        // script's own, two blocks off, is excluded by name whatever the radius
+        lookFor.accept(0.5);
         assertTrue(
                 helper,
                 "the body the graph found is locked",
