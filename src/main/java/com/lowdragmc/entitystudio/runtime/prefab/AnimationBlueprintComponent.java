@@ -1970,7 +1970,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (ref.isEmpty()) {
             return;
         }
-        if (ref.equals(blueprintRef())) {
+        if (ref.equals(effectiveBlueprintRef())) {
             // it would build a second instance of itself and run every layer and update twice
             WarnOnce.warn("overlay-self-" + ref, "blueprint '%s' is linked over itself as an overlay; left out", ref);
             return;
@@ -3137,6 +3137,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         lastFailureSignature = null;
         dropAnimator();
         animator = new EntityAnimator(binding, vars);
+        String ref = effectiveBlueprintRef();
+        // names the blueprint in its layers' warnings, and keys Self as the overlays are keyed
+        animator.instance().setLinkKey(ref.isEmpty() ? null : ref);
         animator.instance().setRootsHeldInPlace(previewInPlace);
         initializeAnnounced = false;
         layersAnnounced = false;

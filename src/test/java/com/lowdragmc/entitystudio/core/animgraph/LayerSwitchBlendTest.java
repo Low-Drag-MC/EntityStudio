@@ -276,6 +276,20 @@ class LayerSwitchBlendTest {
         assertEquals(1, ((InertializationNode) main.node).pendingRequests(main.inst));
     }
 
+    @Test
+    void aLaterSwitchAskingForNothingReplacesOneNotYetDelivered() {
+        Main main = main(IRLayerBlend.NONE);
+        main.frames(2);
+        main.inst.linkLayers(overlay("sword", in(0.2f)));
+        LinkedAnimLayerNode site =
+                (LinkedAnimLayerNode) main.graph.debugNodes(main.call.id()).getFirst();
+        assertTrue(site.hasPendingBlend(main.inst));
+        main.inst.linkLayers(overlay("bow", IRLayerBlend.NONE));
+        assertFalse(site.hasPendingBlend(main.inst), "the sword's fade-in went with the sword");
+        assertEquals(20f, main.frame().tx(ROOT), 0f, "a cut to the bow");
+        assertFalse(main.blending());
+    }
+
     // ================================================================== where the request goes
 
     @Test

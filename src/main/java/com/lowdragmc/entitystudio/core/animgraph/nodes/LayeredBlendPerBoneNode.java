@@ -37,6 +37,8 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
     private final boolean meshSpaceRotation;
     private final boolean rootSpaceRotation;
     private final boolean meshSpaceScale;
+    /** Every setting at a value that plays as the node did before they existed: the old update and evaluate run. */
+    private final boolean asBefore;
 
     public LayeredBlendPerBoneNode(
             AnimNode base, AnimNode[] layers, ValuePin[] weights, int[] maskIndices, int stateSlot) {
@@ -75,6 +77,12 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
         // Unreal's EditCondition and its flags both: root space is a kind of mesh-space rotation blend
         this.rootSpaceRotation = meshSpaceRotation && this.settings.rootSpaceRotationBlend;
         this.meshSpaceScale = this.settings.meshSpaceScaleBlend;
+        // root space ticked alone does nothing, so it keeps the old path too
+        this.asBefore = !meshSpaceRotation
+                && !meshSpaceScale
+                && !this.settings.blendRootMotionBasedOnRootBone
+                && this.settings.updateBasePoseFirst
+                && this.settings.lodThreshold < 0;
     }
 
     public CurveBlendOption curveBlend() {
@@ -195,7 +203,7 @@ public final class LayeredBlendPerBoneNode extends AnimNode {
         }
         s.beforeCount = seen;
 
-        if (settings.isDefault()) {
+        if (asBefore) {
             base.update(instance, weight, dt);
             seen = capture(instance, s, 0, seen);
             for (int i = 0; i < layers.length; i++) {

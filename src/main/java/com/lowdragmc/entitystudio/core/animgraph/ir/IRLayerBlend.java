@@ -17,8 +17,8 @@ public record IRLayerBlend(float blendInTime, String blendInProfile, float blend
     public static final IRLayerBlend NONE = new IRLayerBlend(-1f, "", -1f, "");
 
     public IRLayerBlend {
-        blendInTime = blendInTime < 0f || Float.isNaN(blendInTime) ? -1f : blendInTime;
-        blendOutTime = blendOutTime < 0f || Float.isNaN(blendOutTime) ? -1f : blendOutTime;
+        blendInTime = blendInTime < 0f || !Float.isFinite(blendInTime) ? -1f : blendInTime;
+        blendOutTime = blendOutTime < 0f || !Float.isFinite(blendOutTime) ? -1f : blendOutTime;
         blendInProfile = blendInProfile == null ? "" : blendInProfile;
         blendOutProfile = blendOutProfile == null ? "" : blendOutProfile;
     }

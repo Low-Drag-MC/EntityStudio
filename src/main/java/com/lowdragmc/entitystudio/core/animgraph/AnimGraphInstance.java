@@ -1326,10 +1326,8 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             if (Objects.equals(implementationKey(impl), keys[i])) {
                 continue;
             }
-            InertializationRequest in = layerBlendRequest(impl, sites[i].layerName(), true);
-            if (outs[i] != null || in != null) {
-                sites[i].requestBlend(this, outs[i], in);
-            }
+            // even with neither side set: a later switch replaces an undelivered earlier one's request, as in Unreal
+            sites[i].requestBlend(this, outs[i], layerBlendRequest(impl, sites[i].layerName(), true));
         }
     }
 

@@ -52,7 +52,7 @@ public final class LayeredBlendSettings {
             wheel = 1)
     public int lodThreshold = -1;
 
-    /** Whether every setting is at the value that reproduces the node from before they existed. */
+    /** Whether every setting is at its default, the node from before they existed. */
     public boolean isDefault() {
         return !meshSpaceRotationBlend
                 && !rootSpaceRotationBlend

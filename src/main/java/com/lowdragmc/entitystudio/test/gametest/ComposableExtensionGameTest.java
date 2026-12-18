@@ -392,6 +392,17 @@ public final class ComposableExtensionGameTest {
             es.addESMount(new ESMount("weapon", LOW, ESMountFlags.ADDITIVE));
             AnimationBlueprintComponent abp = bodyBlueprint(host);
             assertEq(helper, "the first weapon's overlay", 2f, poseX(host, abp, SPINE), EPS);
+            // what tells a swap from a rebuild, and what a layer's warnings name
+            assertEq(
+                    helper,
+                    "the body is keyed by its blueprint",
+                    MAIN_BP,
+                    abp.instance().linkKey());
+            assertEq(
+                    helper,
+                    "the overlay by its",
+                    LOW_BP,
+                    abp.linkedInstances().get(LOW_BP).linkKey());
 
             es.addESMount(new ESMount("weapon", HIGH, ESMountFlags.ADDITIVE));
             assertEq(helper, "⭐ the second one's", 9f, poseX(host, abp, SPINE), EPS);
