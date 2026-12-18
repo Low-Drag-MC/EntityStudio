@@ -190,10 +190,11 @@ public class CalculationGraphGameTest {
     private static Fixture attacker(GameTestHelper helper, String formulaRef, boolean withIgnite) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
+        // one tag for every lookup, as a library hands out: a fresh one each time is the script saved over each time
+        CompoundTag strike = strikeScript(STRIKE_REF);
         var assets = withCalculations(
                 withEffects(
-                        clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? strikeScript(STRIKE_REF) : null),
-                        ref -> switch (ref) {
+                        clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? strike : null), ref -> switch (ref) {
                             case STRIKE_REF -> strikeEffect(formulaRef, withIgnite);
                             case IGNITE_REF -> ignite();
                             default -> null;

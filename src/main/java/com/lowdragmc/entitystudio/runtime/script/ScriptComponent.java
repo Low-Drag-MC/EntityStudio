@@ -157,7 +157,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         @Override
         public void runEventEntries(List<NodeModel> entries, ESEventCall call) {
             EsScriptRunner active = runner();
-            if (active == null || !isActive() || !runsHere()) {
+            // nor into a graph that took over as this fired and has not begun: its events are bound as it begins
+            if (active == null || !isActive() || !runsHere() || beginWaits) {
                 return;
             }
             active.executeNow(context(ScriptContext.timeOf(call), call), entries);
@@ -643,6 +644,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      *     graph swapped out under a running component
      */
     private void retireRunner(EndPlayReason reason) {
+        beginWaits = false;
+        heldForBegin = List.of();
         forgetTasks();
         forgetLatentActions();
         // closed before End Play runs: what it binds would fire into a graph that has gone
@@ -682,8 +685,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     /**
      * Every simulation tick, on both sides. A script with no {@code Tick} entry costs one empty check per tick.
      *
-     * <p>{@code Begin Play} has normally run by now ({@link #onBeginPlay}, or the asset resolving late in
-     * {@link #runner()}); it is still run here, before the {@code Tick} entry, for a tree nothing put into play.
+     * <p>{@code Begin Play} has normally run by now ({@link #onBeginPlay}); a graph that took over since the last tick
+     * (replaced, saved over, arriving late) begins here, before anything of it runs ({@link #runner()}).
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -697,6 +700,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             if (replicated.dropDestroyed(active)) {
                 markStateDirty();
             }
+        }
+        if (beginWaits) {
+            beginNow(false);
         }
         // what arrived since the last tick, told after the whole message is in, as Unreal calls RepNotifies once an
         // actor's properties are all received: a notify reading another component's replicated state sees this
@@ -742,7 +748,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * it is spawned, as Unreal's actor, whose {@code BeginPlay} runs inside {@code SpawnActor}, so it is listening
      * before whatever spawned it tells it anything; any other tree on an entity in its first tick, before any of its
      * components ticks, so a mover's first landing or the first input reach a script that has begun; a
-     * script switched back on there and then. After every other component's own Begin Play ({@link #beginsPlayLast}).
+     * script switched back on there and then. After every other component's own Begin Play ({@link #beginsPlayLast}),
+     * the entity's other new prefabs' included. A graph given to it while it runs begins in its next tick instead
+     * ({@link #runner()}).
      */
     @Override
     public void onBeginPlay() {
@@ -761,9 +769,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private boolean beginning;
 
     /**
-     * Resolves, subscribes, then {@code Begin Play} if it is owed, then what was already under way. Resolving first,
-     * so a graph replaced since is the one subscribed and begun; subscribing before {@code Begin Play}: a
-     * {@code Play Montage} in it fires started on the spot, and a listener attached afterwards would miss it.
+     * Resolves, subscribes, then {@code Begin Play} if it is owed, then what was already under way and what was held
+     * for it. Resolving first, so a graph replaced since is the one subscribed and begun; subscribing before
+     * {@code Begin Play}: a {@code Play Montage} in it fires started on the spot, and a listener attached afterwards
+     * would miss it.
      */
     private void beginNow() {
         beginNow(true);
@@ -785,6 +794,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         } finally {
             beginning = false;
         }
+        runHeldForBegin();
     }
 
     // ---- the tasks its graph started (doc 47 §13.4): Play Montage's, as Unreal's PlayMontageCallbackProxy ----
@@ -969,6 +979,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (entries == null || entries.isEmpty()) {
             return false;
         }
+        if (beginWaits) {
+            holdForBegin(() -> callCustomScriptEvent(name, args));
+            return true;
+        }
         EsScriptRunner active = runner;
         if (active != null && isActive() && runsHere()) {
             active.executeNow(
@@ -1069,6 +1083,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             return; // no script, or none this side can read yet: begin when it arrives
         }
         begun = true;
+        beginWaits = false;
         if (!beginPlay.isEmpty()) {
             active.execute(context(0f, null), beginPlay);
         }
@@ -1130,6 +1145,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     private void runRepNotify(String name) {
         EsScriptRunner active = runner;
         if (active == null || !isActive() || !runsHere()) {
+            return;
+        }
+        if (beginWaits) {
+            holdForBegin(() -> runRepNotify(name));
             return;
         }
         List<NodeModel> entries = repNotifies.get(name);
@@ -1217,6 +1236,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         if (active == null || !isActive()) {
             return; // a switched-off script's entries are as silent as the rest of it
         }
+        if (beginWaits) {
+            holdForBegin(() -> runRpc(entry, kind, args, invocation));
+            return;
+        }
         Entity sender = invocation.sender() instanceof Entity e ? e : null;
         active.executeNow(
                 context(0f, new RpcContext(kind, args == null ? new Object[0] : args, sender, invocation.local())),
@@ -1292,8 +1315,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return runnerEpoch;
     }
 
-    /** Whether {@code Begin Play} has run on this copy, so {@code End Play} is owed. */
-    public boolean hasBegun() {
+    /**
+     * Whether the graph's {@code Begin Play} entry has run on this copy, so its {@code End Play} is owed. Not the
+     * component's {@link #hasBegunPlay()}: a graph that took over waits for the component's next tick, and one not
+     * resolved yet has not begun at all.
+     */
+    public boolean hasGraphBegunPlay() {
         return begun;
     }
 
@@ -1323,9 +1350,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * The runner, resolved or re-resolved. Null when there is no script this side can read.
      *
      * <p>A graph resolved anew while the component is in play (the script replaced or saved over, or arriving late)
-     * begins here, where that is noticed, its predecessor's {@code End Play} just run, so no entry of it runs before
-     * its {@code Begin Play}. Asked again from inside that (the outgoing {@code End Play} reading the script), it
-     * answers the graph being replaced rather than resolving a second time.
+     * takes over here, where that is noticed, its predecessor's {@code End Play} run; its own {@code Begin Play} waits
+     * for the component's next tick, before its {@code Tick} ({@link #beginWaits}), so it never runs inside whatever
+     * noticed (an Inspector's frame, another script reading a variable). Asked again from inside the swap (the outgoing
+     * {@code End Play} reading the script), it answers the graph being replaced rather than resolving a second time.
      */
     @Nullable
     public EsScriptRunner runner() {
@@ -1343,6 +1371,9 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         // identity, not equality: the library hands out a new tag when an asset is saved over, which is how a
         // component notices an edit without diffing anything (AnimationBlueprintComponent does the same on its IR)
         if (!ref.equals(resolvedScript) || tag != resolvedTag) {
+            // inside its own Begin Play (beginNow) the graph begins straight after; off, or not in play yet, it begins
+            // as the component does
+            boolean waits = hasBegunPlay() && isActive() && runsHere() && !beginning;
             resolving = true;
             try {
                 retireRunner(EndPlayReason.REPLACED);
@@ -1350,6 +1381,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 resolvedTag = tag;
                 runner = EsScriptRunner.of(tag);
                 runnerEpoch++;
+                beginWaits = waits && runner != null;
                 index(runner);
                 if (runner != null) {
                     // the chains a Delay, a task or a bound event will resume read their entry's outputs
@@ -1369,16 +1401,43 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             } finally {
                 resolving = false;
             }
-            // not while its own onBeginPlay is still to come (it is starting in a walk under way), which begins it
-            if (runner != null && hasBegunPlay() && isActive() && runsHere()) {
-                beginNow(false);
-            }
         }
         return runner;
     }
 
     /** Inside {@link #runner()}'s resolving: what it is asked meanwhile is answered from what is there. */
     private boolean resolving;
+
+    /**
+     * A graph that took over while the component is in play, its {@code Begin Play} waiting for the component's next
+     * tick. Until then none of it runs: its events are bound as it begins, and a custom event, a remote call or a
+     * RepNotify reaching it is held and run straight after its {@code Begin Play} ({@link #holdForBegin}).
+     */
+    private boolean beginWaits;
+
+    private List<Runnable> heldForBegin = List.of();
+
+    /** Only while {@link #beginWaits}: asked first, so a call made while nothing waits allocates nothing. */
+    private void holdForBegin(Runnable run) {
+        if (heldForBegin.isEmpty()) {
+            heldForBegin = new ArrayList<>(2);
+        }
+        heldForBegin.add(run);
+    }
+
+    private void runHeldForBegin() {
+        EsScriptRunner graph = runner;
+        while (begun && !heldForBegin.isEmpty()) {
+            List<Runnable> held = heldForBegin;
+            heldForBegin = List.of();
+            for (Runnable run : held) {
+                if (runner != graph) {
+                    return; // replaced by what ran: the rest was for the graph that went
+                }
+                run.run();
+            }
+        }
+    }
 
     private void drop() {
         retireRunner(EndPlayReason.REPLACED);

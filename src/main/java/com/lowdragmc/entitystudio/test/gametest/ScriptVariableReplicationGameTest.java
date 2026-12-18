@@ -364,6 +364,7 @@ public final class ScriptVariableReplicationGameTest {
 
         pair.library().scripts.put(SCRIPT, script(Variant.BASE));
         assertTrue(helper, "the server resolved the saved-over script", server.runner() != null);
+        server.updateTick(0.05f); // where the saved graph begins
         server.callCustomScriptEvent("heal", Map.of());
         assertEq(
                 helper,
@@ -817,6 +818,8 @@ public final class ScriptVariableReplicationGameTest {
         pair.library().scripts.put(SCRIPT, script(Variant.BASE));
         assertTrue(helper, "the server resolved the saved-over script", server.runner() != null);
         server.callCustomScriptEvent("heal", Map.of());
+        assertEq(helper, "held until the saved graph begins", "[42.0, 7.0]", serverHeard.toString());
+        server.updateTick(0.05f);
         assertEq(helper, "and its listener still hears", "[42.0, 7.0, 42.0]", serverHeard.toString());
 
         server.callCustomScriptEvent("local", Map.of());

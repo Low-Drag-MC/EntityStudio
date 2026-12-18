@@ -572,12 +572,13 @@ public final class EventEntriesGameTest {
     }
 
     /**
-     * The first event after a save runs the saved graph: the handler reads its entries after the runner has resolved,
-     * which is where the save is noticed. Read before, it held the old graph's nodes and ran them on the new runner.
+     * An event that notices a save runs neither graph: the old one has ended there, and the saved one's entries are
+     * bound as it begins, in the script's next tick. Never the old graph's nodes on the new runner, which an entry list
+     * read before the runner resolved used to run; the next event runs the saved graph.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void theFirstEventAfterASaveRunsTheSavedGraph(GameTestHelper helper) {
+    public static void anEventThatNoticesASaveRunsNeitherGraphAndTheNextTheSavedOne(GameTestHelper helper) {
         buildFloor(helper);
         Pig attacker = pig(helper, new BlockPos(4, 2, 4));
         Pig victim = pig(helper, new BlockPos(7, 2, 4));
@@ -586,7 +587,20 @@ public final class EventEntriesGameTest {
 
         saved.set(script()); // saved over with a graph that also writes the victim — no tick in between
         assertTrue(helper, "the hurt landed", victim.hurt(victim.damageSources().mobAttack(attacker), 3f));
-        assertEq(helper, "the saved graph ran", victim, script.runner().variable("victim"));
+        assertTrue(helper, "the save was noticed there", !script.hasGraphBegunPlay());
+        assertTrue(
+                helper,
+                "and neither graph's entry ran on the new runner",
+                script.runner().variable("dealt") == null && script.runner().variable("victim") == null);
+
+        frameThenTick(attacker);
+        assertTrue(helper, "the saved graph began in the script's tick", script.hasGraphBegunPlay());
+        victim.invulnerableTime = 0;
+        assertTrue(
+                helper,
+                "the next hurt landed",
+                victim.hurt(victim.damageSources().mobAttack(attacker), 3f));
+        assertEq(helper, "and the saved graph ran", victim, script.runner().variable("victim"));
         helper.succeed();
     }
 

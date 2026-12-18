@@ -642,13 +642,15 @@ public final class ESEntityRuntime {
             rebuildSlots(mounts);
         }
         tellBuilt(built);
-        // timers before any component, as Unreal ticks its timer manager at the top of the world tick: a callback
-        // sees the world as the components will
+        // timers before any component: a callback sees the world as the components will. Our own order: Unreal ticks
+        // its timer manager after the post-physics tick group, once the actors have ticked (UWorld::Tick)
         for (PrefabInstance tree : instances.values()) {
             tree.timers().tick(ESUpdateList.TICK_SECONDS);
         }
         // after the timers: a wait a new tree's Begin Play starts counts from the next tick, as Unreal's timer manager
-        // never counts the frame a timer was set in (FTimerManager::Tick activates pending timers after it fires)
+        // never counts the frame a timer was set in (FTimerManager::Tick activates pending timers after it fires).
+        // Every component's Begin Play before any script's, so a script reads its mover and bodies set up
+        // (ESComponent#onBeginPlay)
         if (notInPlay) {
             notInPlay = false;
             beginPlayOfNewTrees(mounts);
@@ -671,21 +673,22 @@ public final class ESEntityRuntime {
     private boolean notInPlay;
 
     /**
-     * Puts the trees built and not yet in play into play, in declared mount order: once their slots are numbered and
-     * the entity's listeners told they were built, after the timers and before any component of any of them ticks, as
-     * Unreal's actor begins play before its components' tick functions are even registered. So nothing a component
-     * raises in the first tick (a mover's landing, an input) reaches a script before its Begin Play.
+     * Puts the trees built and not yet in play into play, together (as one actor's parts) and in declared mount order:
+     * once their slots are numbered and the entity's listeners told they were built, after the timers and before any
+     * component of any of them ticks, as Unreal's actor begins play before its components' tick functions are even
+     * registered. So nothing a component raises in the first tick (a mover's landing, an input) reaches a script before
+     * its Begin Play.
      */
     private void beginPlayOfNewTrees(ESMounts mounts) {
+        List<PrefabInstance> fresh = new ArrayList<>(2);
         for (ESMount mount : mounts.mounts()) {
             PrefabInstance tree = instances.get(mount.id());
             if (tree != null && !tree.hasBegunPlay()) {
-                tree.beginPlay();
-                if (entity.isRemoved()) {
-                    return; // ended by a Begin Play, and released as it went
-                }
+                fresh.add(tree);
             }
         }
+        // one ended by a Begin Play is released as it goes, and what of it had not begun does not
+        PrefabInstance.beginPlay(fresh);
     }
 
     /**
@@ -1381,14 +1384,20 @@ public final class ESEntityRuntime {
 
     /**
      * {@link #refreshRpcSlots} when the trees changed shape since the slots were last built: for a Begin Play between
-     * the tick's rebuilds (a branch moved in mid-tick), whose remote calls need a slot now. The whole slot tables still
-     * follow at the tick's next rebuild.
+     * the tick's rebuilds (a branch moved in mid-tick, a component added before its tree begins), whose remote calls
+     * need a slot now. The whole slot tables still follow at the tick's next rebuild.
      */
     public void refreshRpcSlotsIfReshaped() {
-        if (shapeEpoch() != builtShape) {
-            refreshRpcSlots();
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        int shape = shapeEpoch(mounts);
+        if (mounts != null && shape != builtShape && shape != rpcBuiltShape) {
+            rebuildRpcSlots(mounts);
+            rpcBuiltShape = shape;
         }
     }
+
+    /** The shape {@link #refreshRpcSlotsIfReshaped} last numbered the rpc slots by, between two whole rebuilds. */
+    private int rpcBuiltShape = Integer.MIN_VALUE;
 
     private void rebuildRpcSlots(ESMounts mounts) {
         List<ESComponent> slots = new ArrayList<>(2);
@@ -1408,6 +1417,9 @@ public final class ESEntityRuntime {
     }
 
     private static void collectRpcSlots(ESObject object, List<ESComponent> into) {
+        if (!object.hasComponentsInSubtree()) {
+            return; // a skeleton's joints, mostly
+        }
         List<ESComponent> components = object.components();
         for (int i = 0; i < components.size(); i++) {
             if (components.get(i).hasRpcs()) {

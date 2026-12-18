@@ -413,6 +413,14 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     final void setTreeActive(boolean ownerActive, boolean leaving) {
         boolean active = ownerActive && enabled;
         if (active == notifiedActive) {
+            if (active && !playBegun) {
+                // running on, its branch maybe moved out of a tree not in play into one that is: it begins there.
+                // One moved the other way keeps having begun, as Unreal's component renamed into another actor does
+                PrefabInstance tree = tree();
+                if (tree != null) {
+                    tree.started(this);
+                }
+            }
             return;
         }
         notifiedActive = active;
@@ -527,19 +535,22 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /**
      * This component has begun play — Unreal's {@code BeginPlay}. Once each time it starts running in a tree that is in
-     * play, after {@link #onEnable()}, and before it ticks:
+     * play, after {@link #onEnable()}, and before it ticks; so again after every time it is switched off and on, which
+     * Unreal's does not ({@link #onDisable()} is its {@code EndPlay}):
      *
      * <ul>
      *   <li>its tree is put into play ({@link PrefabInstance#beginPlay()}): a prefab spawned into the world the moment
-     *       it is spawned, once what it was spawned with is set; any other tree on an entity in its first tick, once the
-     *       entity's runtime has numbered its state and remote calls and before any of its components ticks;
+     *       it is spawned, once what it was spawned with is set; any other tree on an entity — on the server and on
+     *       every client's copy alike — in its first tick, once the entity's runtime has numbered its state and remote
+     *       calls and before any of its components ticks;
      *   <li>it starts running in a tree already in play — switched on, its object or an ancestor switched on, added, its
      *       branch moved in — once the whole walk that started it is over, so a branch is running as a whole when its
      *       components begin, as Unreal's component registered on an actor that has begun play begins there and then.
      * </ul>
      *
      * <p>Every component's before those that {@link #beginsPlayLast() begin last}, as Unreal's components begin before
-     * the actor's blueprint does. Not in an editor's document, which is never put into play.
+     * the actor's blueprint does: what a script reads in its Begin Play, a component may set up here. Not in an editor's
+     * document, which is never put into play.
      */
     public void onBeginPlay() {}
 

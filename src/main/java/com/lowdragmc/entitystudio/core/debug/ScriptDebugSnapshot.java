@@ -60,7 +60,10 @@ public record ScriptDebugSnapshot(
         NO_SCRIPT,
         /** It names one this side's library does not have, or that would not load. */
         UNRESOLVED,
-        /** Resolved, and {@code Begin Play} has not run — the component has not ticked yet, or is switched off. */
+        /**
+         * Resolved, and its {@code Begin Play} has not run — the component is switched off, its prefab not put into
+         * play yet, or the script was replaced since the component last ticked.
+         */
         NOT_BEGUN,
         BEGUN,
         /** A node threw: the runner gave up and runs nothing more on this copy — the log has the trace. */

@@ -389,6 +389,24 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     }
 
     /**
+     * Its body made as it begins play, where the tick would make it, so a Begin Play that pushes or weighs it finds it
+     * — Unreal's primitive has its physics state from the moment it is registered, before the actor begins play.
+     */
+    @Override
+    public void onBeginPlay() {
+        Level level = level();
+        if (level == null || body != null) {
+            return;
+        }
+        if (level.isClientSide() && isRoot() && hostEntity() != null && heldBy == null) {
+            return; // the server's copy stands for it
+        }
+        if (!waitsForTheRoot(level)) {
+            ensureBody(level);
+        }
+    }
+
+    /**
      * The entity moved by something else since this last put it where its body is — {@code /tp}, a teleport, a portal:
      * the body goes along, keeping its turn and its motion, as Unreal's {@code SetActorLocation} with a teleport moves a
      * simulating root's body. A passenger's is put on its seat every tick moving as what it rides does: carried, its

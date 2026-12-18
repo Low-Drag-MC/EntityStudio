@@ -1731,6 +1731,17 @@ public class AbilitySystemComponent extends ESComponent
         mirrorMover(null);
     }
 
+    /**
+     * Bridged to the body as it begins play, so a Begin Play reads the body's own health and ceiling, not the sets'
+     * — a body loaded from a save is not at its sets' numbers. The tick retries for a body not in a world yet.
+     */
+    @Override
+    public void onBeginPlay() {
+        if (!attributeBridgeInstalled) {
+            attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+        }
+    }
+
     @Override
     public void moversChanged(@Nullable MovementComponent leaving) {
         mirrorMover(leaving);

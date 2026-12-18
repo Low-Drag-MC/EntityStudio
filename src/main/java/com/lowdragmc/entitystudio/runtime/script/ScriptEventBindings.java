@@ -33,7 +33,8 @@ public final class ScriptEventBindings {
     public interface Host {
         /**
          * Brings the graph up to date before a firing is run, which may index another graph: the asset was saved over
-         * since the last tick, and the first firing after a save runs the saved graph.
+         * since the last tick. Then the firing is the saved graph's to run or not, never the old graph's nodes on the
+         * new runner; a script runs none of a saved graph before its Begin Play.
          */
         void resolve();
 

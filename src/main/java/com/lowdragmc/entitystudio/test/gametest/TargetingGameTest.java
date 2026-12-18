@@ -607,9 +607,11 @@ public class TargetingGameTest {
         buildFloor(helper);
         Entity caster = pig(helper, new BlockPos(1, 2, 1));
         Entity foe = pig(helper, new BlockPos(3, 2, 1));
+        // one tag for every lookup, as a library hands out: a fresh one each time is the script saved over each time
+        CompoundTag search = searchScript();
         var assets = withTargetingPresets(
                 withEffects(
-                        clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? searchScript() : null),
+                        clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? search : null),
                         ref -> MARK.equals(ref)
                                 ? EffectDef.instant(MARK, EffectModifier.of(MARKS, ModOp.ADD_BASE, 1f))
                                 : null),

@@ -416,7 +416,7 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * Whether this mover has found anything to move or watch — see {@link MovementView#hasBody()}. A mover is handed
-     * a target or finds the entity its tree runs on at its first tick; neither happens in the editor, so this is false
+     * a target or finds the entity its tree runs on as it begins play; neither happens in the editor, so this is false
      * there for the whole preview.
      */
     @Override
@@ -4553,6 +4553,35 @@ public abstract class MovementComponent extends ESComponent
     private double resimFromX, resimFromY, resimFromZ;
     private double resimReadX, resimReadY, resimReadZ;
 
+    /**
+     * Set up before anything that begins with it reads it: the body found, the facing and the location taken from it
+     * and the starting mode chosen, so a script's Begin Play, which follows the components', reads a mover that is
+     * there. Unreal's {@code UMoverComponent} finds its updated component as it initialises, and takes its transform
+     * and starting mode in its own {@code BeginPlay}, both before the actor's.
+     */
+    @Override
+    public void onBeginPlay() {
+        super.onBeginPlay();
+        Entity entity = hostEntity();
+        if (entity != null) {
+            if (target == null) {
+                findTarget(entity);
+            }
+            syncLocationFromWorld();
+        }
+        modes();
+    }
+
+    /**
+     * The entity the tree runs on, found rather than given. Whether it may write to it or only read it comes from how
+     * the prefab was attached: a mount without {@code ESMountFlags.CONTROL} changes nothing about the host, so wings on
+     * a pig observe the pig while the prefab that is the boss drives it.
+     */
+    private void findTarget(Entity entity) {
+        setTarget(new EntityMovementTarget(entity), tree() != null && tree().controlsHost());
+        ownershipFollowsMount = true;
+    }
+
     /** Simulate one tick. Called by whichever thing owns this mover, exactly once per tick. */
     public void tickMovement() {
         Entity entity = hostEntity();
@@ -4560,11 +4589,7 @@ public abstract class MovementComponent extends ESComponent
             return; // nothing to move: an editor preview, or a tree with no host
         }
         if (target == null) {
-            // found rather than given: the tree runs on somebody's entity. Whether it may write to it or only read it
-            // comes from how the prefab was attached: a mount without ESMountFlags.CONTROL changes nothing about the
-            // host, so wings on a pig observe the pig while the prefab that is the boss drives it
-            setTarget(new EntityMovementTarget(entity), tree() != null && tree().controlsHost());
-            ownershipFollowsMount = true;
+            findTarget(entity); // a mover ticked by hand, nothing having put its tree into play
         } else if (ownershipFollowsMount) {
             refreshOwnership(entity);
         }
@@ -7362,7 +7387,7 @@ public abstract class MovementComponent extends ESComponent
      * server holds trees too).
      *
      * <p>The target is consulted first because one can be given directly (a test hands a tree-less mover an entity, and
-     * a reassigned target should be what moves). On a tree the two agree: {@link #tickMovement} fills the target from
+     * a reassigned target should be what moves). On a tree the two agree: {@link #onBeginPlay} fills the target from
      * this context.
      */
     @Override

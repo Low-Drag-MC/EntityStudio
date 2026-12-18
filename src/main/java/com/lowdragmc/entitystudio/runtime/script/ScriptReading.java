@@ -141,7 +141,7 @@ public final class ScriptReading implements ComponentReading<ScriptComponent, Sc
         if (runner.hasFailed()) {
             return Status.FAILED;
         }
-        return component.hasBegun() ? Status.BEGUN : Status.NOT_BEGUN;
+        return component.hasGraphBegunPlay() ? Status.BEGUN : Status.NOT_BEGUN;
     }
 
     /**

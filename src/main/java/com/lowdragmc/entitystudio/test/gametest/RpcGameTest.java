@@ -981,7 +981,10 @@ public final class RpcGameTest {
 
     // ---- the first tick ----
 
-    /** Multicasts on its first tick, which is when a script's {@code Begin Play} runs. */
+    /**
+     * Multicasts on its first tick. A script's {@code Begin Play} runs before that, at the start of the tree's first tick
+     * ({@code BeginPlayTimingGameTest} covers its slot); a component's own tick calling straight away is covered here.
+     */
     static final class FirstTickComponent extends ESComponent {
 
         static final String TYPE = "es_test:first_tick";
@@ -1023,10 +1026,10 @@ public final class RpcGameTest {
     }
 
     /**
-     * A call made in a tree's first tick is addressable. The slots were once rebuilt only after the pump, so a
-     * {@code Begin Play} remote call from a client found no slot and was dropped, failing every multi-client scenario
-     * whose script calls the server from {@code Begin Play}; on the server the same gap is a multicast that runs here
-     * and tells nobody.
+     * A call made in a tree's first tick is addressable. The slots were once rebuilt only after the pump, so a remote
+     * call made in the first tick (then where a script's {@code Begin Play} ran) from a client found no slot and was
+     * dropped, failing every multi-client scenario whose script calls the server from {@code Begin Play}; on the server
+     * the same gap is a multicast that runs here and tells nobody.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -139,6 +139,12 @@ public class AbilityGrantComponent extends ESComponent {
         follow();
     }
 
+    /** Looked for again once every mount of the entity is built: one built after this one has it, maybe. */
+    @Override
+    public void onBeginPlay() {
+        follow();
+    }
+
     @Override
     public void updateTick(float deltaSeconds) {
         follow();

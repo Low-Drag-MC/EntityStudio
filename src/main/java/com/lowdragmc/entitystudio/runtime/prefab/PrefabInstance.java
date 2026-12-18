@@ -789,7 +789,7 @@ public final class PrefabInstance {
                     + " and is ticked by its ESEntityRuntime, across every mount at once — "
                     + "ticking it here would run every component of it twice this tick");
         }
-        timers.tick(ESUpdateList.TICK_SECONDS); // before the components, as Unreal's timer manager is
+        timers.tick(ESUpdateList.TICK_SECONDS); // before the components: our order, see ESEntityRuntime.sync
         if (!begunPlay && !editor && level() != null) {
             // a tree in the world nothing put into play yet (one driven by hand) begins before anything of it ticks,
             // after the timers as an entity's new tree does (ESEntityRuntime.sync)
@@ -848,28 +848,67 @@ public final class PrefabInstance {
      * {@link ESComponent#onBeginPlay()}, once. What spawns a prefab ({@code LocalPrefabs},
      * {@code StudioEntities.spawn}) calls it after setting what the prefab was spawned with, as Unreal's
      * {@code FinishSpawning} does after the spawn pins; an entity's runtime calls it for any other tree it carries in the
-     * tree's first tick, after the timers and before anything of the tree ticks.
+     * tree's first tick, after the timers and before anything of the tree ticks ({@link #beginPlay(List)}).
      */
     public void beginPlay() {
-        if (begunPlay || endingFor != null) {
+        beginPlay(List.of(this));
+    }
+
+    /**
+     * Puts trees into play together, as the parts of one actor: the trees an entity's runtime built in one tick. Every
+     * running component of all of them begins before any that {@link ESComponent#beginsPlayLast() begins last}, so a
+     * script on one mount reads a mover on another set up, whichever mount is declared first.
+     */
+    public static void beginPlay(List<PrefabInstance> trees) {
+        List<PrefabInstance> starting = new ArrayList<>(trees.size());
+        for (PrefabInstance tree : trees) {
+            if (!tree.begunPlay && tree.endingFor == null) {
+                tree.begunPlay = true;
+                starting.add(tree);
+            }
+        }
+        if (starting.isEmpty()) {
             return;
         }
-        begunPlay = true;
+        // numbered as the trees now are: a component added since the slots were built (a spawn's beforeBeginPlay, an
+        // On Mount Built listener) makes remote calls from its Begin Play too
+        for (PrefabInstance tree : starting) {
+            if (tree.entity != null) {
+                tree.entity.refreshRpcSlotsIfReshaped();
+            }
+        }
         List<ESComponent> running = new ArrayList<>();
-        root.forEachInSubtree(object -> {
-            for (ESComponent component : object.components()) {
-                if (component.isActive()) {
-                    running.add(component);
+        List<PrefabInstance> runningIn = new ArrayList<>();
+        for (PrefabInstance tree : starting) {
+            tree.root.forEachInSubtree(object -> {
+                for (ESComponent component : object.components()) {
+                    if (component.isActive()) {
+                        running.add(component);
+                        runningIn.add(tree);
+                    }
+                }
+            });
+            tree.startingTogether++;
+        }
+        try {
+            for (int i = 0; i < running.size(); i++) {
+                if (!running.get(i).beginsPlayLast()) {
+                    running.get(i).beginPlayIfDue(runningIn.get(i));
                 }
             }
-        });
-        startingTogether++;
-        try {
-            tellBeginPlay(running);
+            for (int i = 0; i < running.size(); i++) {
+                if (running.get(i).beginsPlayLast()) {
+                    running.get(i).beginPlayIfDue(runningIn.get(i));
+                }
+            }
         } finally {
-            startingTogether--;
+            for (PrefabInstance tree : starting) {
+                tree.startingTogether--;
+            }
         }
-        tellOwedBeginPlay();
+        for (PrefabInstance tree : starting) {
+            tree.tellOwedBeginPlay();
+        }
     }
 
     /** Whether {@link #beginPlay()} has run. */
