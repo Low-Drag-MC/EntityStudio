@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability.tasks;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -33,7 +34,7 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
     private final boolean onlyTriggerOnce;
 
     @Nullable
-    private AbilitySystemComponent.TagRegistration registration;
+    private Subscription registration;
 
     private boolean answered;
 
@@ -97,8 +98,8 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
 
     @Override
     public void cancel() {
-        if (watched != null && registration != null) {
-            watched.removeTagListener(registration);
+        if (registration != null) {
+            registration.close();
             registration = null;
         }
     }

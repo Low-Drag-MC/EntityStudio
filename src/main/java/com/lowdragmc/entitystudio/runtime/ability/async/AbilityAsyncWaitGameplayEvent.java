@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
@@ -34,7 +35,7 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
     private final boolean onlyMatchExact;
 
     @Nullable
-    private AbilitySystemComponent.EventRegistration registration;
+    private Subscription registration;
 
     private boolean answered;
 
@@ -98,7 +99,9 @@ public final class AbilityAsyncWaitGameplayEvent extends AbilityAsync {
 
     @Override
     protected void unbind(AbilitySystemComponent system) {
-        system.removeEventListener(registration);
-        registration = null;
+        if (registration != null) {
+            registration.close();
+            registration = null;
+        }
     }
 }

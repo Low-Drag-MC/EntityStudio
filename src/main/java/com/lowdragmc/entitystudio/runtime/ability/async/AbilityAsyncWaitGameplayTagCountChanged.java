@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagCountChangedTask;
@@ -32,7 +33,7 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
     private final GameplayTag tag;
 
     @Nullable
-    private AbilitySystemComponent.TagRegistration registration;
+    private Subscription registration;
 
     private AbilityAsyncWaitGameplayTagCountChanged(
             ScriptTaskHost host, @Nullable Entity targetActor, @Nullable GameplayTag tag) {
@@ -79,7 +80,9 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
 
     @Override
     protected void unbind(AbilitySystemComponent system) {
-        system.removeTagListener(registration);
-        registration = null;
+        if (registration != null) {
+            registration.close();
+            registration = null;
+        }
     }
 }

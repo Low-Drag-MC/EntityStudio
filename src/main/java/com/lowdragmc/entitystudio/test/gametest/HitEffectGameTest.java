@@ -393,8 +393,8 @@ public class HitEffectGameTest {
                     victim.pig,
                     doing("").attackTag(HEAVY).eventToInstigator(HIT_LANDED).eventToTarget(HIT_TAKEN)));
         } finally {
-            attacker.system.removeEventListener(toAttacker);
-            victim.system.removeEventListener(toVictim);
+            toAttacker.close();
+            toVictim.close();
         }
 
         assertEq(helper, "the attacker heard it landed, once", 1, landed.size());
@@ -433,7 +433,7 @@ public class HitEffectGameTest {
         try {
             land(blocked(attacker, victim.pig, doing(STRIKE, 7f).eventToTarget(HIT_TAKEN)));
         } finally {
-            victim.system.removeEventListener(toVictim);
+            toVictim.close();
             defender.close();
         }
 

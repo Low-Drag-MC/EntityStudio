@@ -146,8 +146,7 @@ public class AbilitySystemComponent extends ESComponent
 
     public static final String TYPE = "ability_system";
 
-    /** A registration on {@link #addTagListener}, for removal. */
-    public record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {}
+    private record TagRegistration(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {}
 
     /** One count change of one tag, as {@link #ON_TAG_CHANGED} hands it over. */
     public record TagCountChanged(GameplayTag tag, int count, int previousCount) {}
@@ -172,12 +171,9 @@ public class AbilitySystemComponent extends ESComponent
             .docs("kg.node.es_on_tag_changed")
             .category("es.event.category.ability")
             .providedBy("es.event.provider.ability_system")
-            .subscriber((system, listener) -> {
-                TagRegistration registration = system.addTagListener(
-                        EventType.ANY_COUNT_CHANGE,
-                        (tag, count, previous) -> listener.accept(new TagCountChanged(tag, count, previous)));
-                return () -> system.removeTagListener(registration);
-            })
+            .subscriber((system, listener) -> system.addTagListener(
+                    EventType.ANY_COUNT_CHANGE,
+                    (tag, count, previous) -> listener.accept(new TagCountChanged(tag, count, previous))))
             .locator(ESEventLocators.single(AbilitySystems::of, "es.event.locator.ability_system"))
             .filter(
                     "tag",
@@ -1202,12 +1198,11 @@ public class AbilitySystemComponent extends ESComponent
      * Hears changes to a tag's combined count. Unreal's {@code RegisterGameplayTagEvent}; the
      * two flavours are {@link EventType}'s.
      */
-    public TagRegistration addTagListener(
-            GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
+    public Subscription addTagListener(GameplayTag tag, EventType type, GameplayTagCountContainer.Listener listener) {
         ensureHooks();
         TagRegistration registration = new TagRegistration(tag, type, listener);
         tagListeners.computeIfAbsent(tag, t -> new ArrayList<>(2)).add(registration);
-        return registration;
+        return () -> removeTagListener(registration);
     }
 
     /**
@@ -1215,19 +1210,17 @@ public class AbilitySystemComponent extends ESComponent
      * way Unreal's is told; with {@link EventType#ANY_COUNT_CHANGE} it is ours, told every count change of every tag
      * ({@link #ON_TAG_CHANGED}'s).
      */
-    public TagRegistration addTagListener(EventType type, GameplayTagCountContainer.Listener listener) {
+    public Subscription addTagListener(EventType type, GameplayTagCountContainer.Listener listener) {
         ensureHooks();
         TagRegistration registration = new TagRegistration(GameplayTag.NONE, type, listener);
         anyTagListeners.add(registration);
-        return registration;
+        return () -> removeTagListener(registration);
     }
 
     /** What an effect's tag requirement re-asks on: {@code tag} coming or going, told once the change is whole. */
     @Override
     public Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
-        TagRegistration registration =
-                addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
-        return () -> removeTagListener(registration);
+        return addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
     }
 
     /**
@@ -1241,10 +1234,8 @@ public class AbilitySystemComponent extends ESComponent
         return total;
     }
 
-    public void removeTagListener(@Nullable TagRegistration registration) {
-        if (registration == null) {
-            return;
-        }
+    /** Harmless twice: taken out by identity, so a second close finds nothing. */
+    private void removeTagListener(TagRegistration registration) {
         // a registration on no tag is either one hearing every tag or one the one-tag form filed under no tag (a wait
         // given none): looked for in both, or the second stays for good
         if (registration.tag.isNone() && takeOut(anyTagListeners, registration)) {
@@ -2712,12 +2703,8 @@ public class AbilitySystemComponent extends ESComponent
         void onGameplayEvent(GameplayEventData event);
     }
 
-    /**
-     * A registration, for removal — the same shape {@link TagRegistration} has.
-     *
-     * @param exact whether only {@code tag} itself is heard, not its children
-     */
-    public record EventRegistration(GameplayTag tag, boolean exact, EventListener listener) {}
+    /** @param exact whether only {@code tag} itself is heard, not its children */
+    private record EventRegistration(GameplayTag tag, boolean exact, EventListener listener) {}
 
     /** Those hearing one tag alone, by it — Unreal's {@code GenericGameplayEventCallbacks}. */
     private final Map<GameplayTag, List<EventRegistration>> exactEventListeners = new HashMap<>(0);
@@ -2733,7 +2720,7 @@ public class AbilitySystemComponent extends ESComponent
      * {@code AddGameplayEventTagContainerDelegate} in its single-tag form; with no tag ({@link GameplayTag#NONE}), every
      * event, as Unreal's empty filter does.
      */
-    public EventRegistration addEventListener(GameplayTag tag, EventListener listener) {
+    public Subscription addEventListener(GameplayTag tag, EventListener listener) {
         return addEventListener(tag, false, listener);
     }
 
@@ -2741,18 +2728,16 @@ public class AbilitySystemComponent extends ESComponent
      * The same, and with {@code exact} only {@code tag} itself — Unreal's {@code GenericGameplayEventCallbacks}, which
      * {@code HandleGameplayEvent} looks up by the event's own tag. What {@code Wait Gameplay Event} uses by default.
      */
-    public EventRegistration addEventListener(GameplayTag tag, boolean exact, EventListener listener) {
+    public Subscription addEventListener(GameplayTag tag, boolean exact, EventListener listener) {
         EventRegistration registration = new EventRegistration(tag, exact, listener);
         (exact ? exactEventListeners : eventListeners)
                 .computeIfAbsent(tag, t -> new ArrayList<>(2))
                 .add(registration);
-        return registration;
+        return () -> removeEventListener(registration);
     }
 
-    public void removeEventListener(@Nullable EventRegistration registration) {
-        if (registration == null) {
-            return;
-        }
+    /** Harmless twice, as {@link #removeTagListener}. */
+    private void removeEventListener(EventRegistration registration) {
         Map<GameplayTag, List<EventRegistration>> by = registration.exact() ? exactEventListeners : eventListeners;
         List<EventRegistration> on = by.get(registration.tag());
         if (on != null && takeOut(on, registration) && on.isEmpty()) {

@@ -2479,11 +2479,10 @@ public class JavaAbilityGameTest {
         GameplayTag tag = GameplayTag.of("state.java.told");
         var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         List<String> told = new ArrayList<>();
-        AbilitySystemComponent.TagRegistration second =
-                f.system.addTagListener(tag, type, (t, now, was) -> told.add("second"));
+        Subscription second = f.system.addTagListener(tag, type, (t, now, was) -> told.add("second"));
         f.system.addTagListener(tag, type, (t, now, was) -> {
             told.add("first");
-            f.system.removeTagListener(second);
+            second.close();
             // added meanwhile, to the other list: gathered with it before anybody was told, so not told this change
             f.system.addTagListener(type, (t2, now2, was2) -> {
                 if (t2.equals(tag)) {
@@ -2491,7 +2490,7 @@ public class JavaAbilityGameTest {
                 }
             });
         });
-        AbilitySystemComponent.TagRegistration anySecond = f.system.addTagListener(type, (t, now, was) -> {
+        Subscription anySecond = f.system.addTagListener(type, (t, now, was) -> {
             if (t.equals(tag)) {
                 told.add("any second");
             }
@@ -2499,7 +2498,7 @@ public class JavaAbilityGameTest {
         f.system.addTagListener(type, (t, now, was) -> {
             if (t.equals(tag)) {
                 told.add("any first");
-                f.system.removeTagListener(anySecond);
+                anySecond.close();
             }
         });
         f.system.addLooseTag(tag);
@@ -2531,11 +2530,10 @@ public class JavaAbilityGameTest {
             f.system.addEventListener(ping, later -> told.add("added by one under"));
         });
         f.system.addEventListener(ping, event -> told.add("under"));
-        AbilitySystemComponent.EventRegistration second =
-                f.system.addEventListener(ping, true, event -> told.add("second alone"));
+        Subscription second = f.system.addEventListener(ping, true, event -> told.add("second alone"));
         f.system.addEventListener(ping, true, event -> {
             told.add("first alone");
-            f.system.removeEventListener(second);
+            second.close();
             f.system.addEventListener(ping, later -> told.add("added by one alone"));
         });
         f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 1f));
@@ -3443,7 +3441,7 @@ public class JavaAbilityGameTest {
                 "told on",
                 "told off")) {
             AbilitySystemComponent system = path.startsWith("told") ? client : f.system;
-            List<AbilitySystemComponent.TagRegistration> mine = new ArrayList<>();
+            List<Subscription> mine = new ArrayList<>();
             mine.add(system.addTagListener(child, type, (t, now, was) -> {
                 TOLD.add(path + ": child");
                 mine.add(system.addTagListener(
@@ -3466,7 +3464,7 @@ public class JavaAbilityGameTest {
                     AbilityCopies.tell(server, client);
                 }
             }
-            mine.forEach(system::removeTagListener);
+            mine.forEach(Subscription::close);
             expected.add(path + ": child");
             expected.add(path + ": parent");
         }
@@ -3641,44 +3639,46 @@ public class JavaAbilityGameTest {
         GameplayTag tag = GameplayTag.of("state.java.twice");
         var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
         int listening = f.system.tagListenerCount();
-        AbilitySystemComponent.TagRegistration[] second = new AbilitySystemComponent.TagRegistration[1];
+        Subscription[] second = new Subscription[1];
         GameplayTagCountContainer.Listener same = (t, now, was) -> {
             TOLD.add("tag");
-            f.system.removeTagListener(second[0]); // the second, told first as the last added
+            second[0].close(); // the second, told first as the last added
         };
-        AbilitySystemComponent.TagRegistration first = f.system.addTagListener(tag, type, same);
+        Subscription first = f.system.addTagListener(tag, type, same);
         second[0] = f.system.addTagListener(tag, type, same);
         f.system.addLooseTag(tag);
         assertEq(helper, "only the second registration went", listening + 1, f.system.tagListenerCount());
-        f.system.removeTagListener(first);
+        second[0].close();
+        assertEq(helper, "closing it again takes out nothing", listening + 1, f.system.tagListenerCount());
+        first.close();
         assertEq(helper, "and the first goes when it is taken out", listening, f.system.tagListenerCount());
 
         GameplayTag ping = GameplayTag.of(PING);
-        AbilitySystemComponent.EventRegistration[] secondEvent = new AbilitySystemComponent.EventRegistration[1];
+        Subscription[] secondEvent = new Subscription[1];
         AbilitySystemComponent.EventListener heard = event -> {
             TOLD.add("event");
-            f.system.removeEventListener(secondEvent[0]);
+            secondEvent[0].close();
         };
         f.system.addEventListener(ping, true, heard);
         secondEvent[0] = f.system.addEventListener(ping, true, heard);
         f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 1f));
 
         GameplayTag everyTag = GameplayTag.of("state.java.twice_every");
-        AbilitySystemComponent.TagRegistration[] secondEvery = new AbilitySystemComponent.TagRegistration[1];
+        Subscription[] secondEvery = new Subscription[1];
         GameplayTagCountContainer.Listener every = (t, now, was) -> {
             if (t.equals(everyTag)) {
                 TOLD.add("every tag");
-                f.system.removeTagListener(secondEvery[0]);
+                secondEvery[0].close();
             }
         };
         f.system.addTagListener(type, every);
         secondEvery[0] = f.system.addTagListener(type, every);
         f.system.addLooseTag(everyTag);
 
-        AbilitySystemComponent.EventRegistration[] secondAbove = new AbilitySystemComponent.EventRegistration[1];
+        Subscription[] secondAbove = new Subscription[1];
         AbilitySystemComponent.EventListener above = event -> {
             TOLD.add("above");
-            f.system.removeEventListener(secondAbove[0]);
+            secondAbove[0].close();
         };
         f.system.addEventListener(GameplayTag.of("event.java"), above);
         secondAbove[0] = f.system.addEventListener(GameplayTag.of("event.java"), above);
@@ -3855,10 +3855,10 @@ public class JavaAbilityGameTest {
     public static void anEventsFiltersAreToldInTheOrderTheyWereFirstListenedOn(GameTestHelper helper) {
         Fixture f = body(helper);
         GameplayTag ping = GameplayTag.of(PING);
-        AbilitySystemComponent.EventRegistration own = f.system.addEventListener(ping, event -> TOLD.add("its own"));
+        Subscription own = f.system.addEventListener(ping, event -> TOLD.add("its own"));
         f.system.addEventListener(GameplayTag.of("event.java"), event -> TOLD.add("above"));
         f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 1f));
-        f.system.removeEventListener(own);
+        own.close();
         f.system.addEventListener(ping, event -> TOLD.add("its own again"));
         f.system.handleGameplayEvent(GameplayEventData.of(ping, null, null, 1f));
         assertEq(

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayTagQueryTask.TriggerCondition;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
@@ -38,7 +39,7 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
     private final GameplayTagQuery tagQuery;
     private final TriggerCondition condition;
     private final boolean onlyTriggerOnce;
-    private final List<AbilitySystemComponent.TagRegistration> registrations = new ArrayList<>(1);
+    private final List<Subscription> registrations = new ArrayList<>(1);
     private boolean queryState;
     private boolean answered;
 
@@ -133,8 +134,8 @@ public final class AbilityAsyncWaitGameplayTagQuery extends AbilityAsync {
 
     @Override
     protected void unbind(AbilitySystemComponent system) {
-        for (AbilitySystemComponent.TagRegistration registration : registrations) {
-            system.removeTagListener(registration);
+        for (Subscription registration : registrations) {
+            registration.close();
         }
         registrations.clear();
     }

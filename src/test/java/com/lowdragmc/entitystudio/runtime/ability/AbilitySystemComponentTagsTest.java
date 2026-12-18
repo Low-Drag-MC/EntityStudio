@@ -144,8 +144,8 @@ class AbilitySystemComponentTagsTest {
                 List.of("state.stunned", "state", "state.armed"),
                 everything,
                 "state's own crossing was 0->1 on the first add only");
-        system.removeTagListener(generic);
-        system.removeTagListener(null);
+        generic.close();
+        generic.close();
         system.removeLooseTag(STUNNED);
         assertEquals(3, everything.size(), "removed listeners hear nothing");
     }
@@ -156,7 +156,7 @@ class AbilitySystemComponentTagsTest {
         List<Integer> heard = new ArrayList<>();
         var registration =
                 system.addTagListener(STUNNED, EventType.ANY_COUNT_CHANGE, (tag, now, was) -> heard.add(now));
-        system.removeTagListener(registration);
+        registration.close();
         system.addLooseTag(STUNNED);
         assertTrue(heard.isEmpty());
     }

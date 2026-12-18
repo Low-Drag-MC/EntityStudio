@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability.async;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
@@ -29,7 +30,7 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
     private final boolean onlyTriggerOnce;
 
     @Nullable
-    private AbilitySystemComponent.TagRegistration registration;
+    private Subscription registration;
 
     private boolean answered;
 
@@ -86,7 +87,9 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
 
     @Override
     protected void unbind(AbilitySystemComponent system) {
-        system.removeTagListener(registration);
-        registration = null;
+        if (registration != null) {
+            registration.close();
+            registration = null;
+        }
     }
 }

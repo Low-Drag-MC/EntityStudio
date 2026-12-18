@@ -656,7 +656,7 @@ public class TargetingGameTest {
         List<GameplayEventData> heard = new ArrayList<>();
         var listening = own.addEventListener(GameplayTag.of(PING), true, heard::add);
         assertTrue(helper, "the send ran", script.callCustomScriptEvent("send"));
-        own.removeEventListener(listening);
+        listening.close();
         assertEq(helper, "⭐ the payload arrived under its own tag", 1, heard.size());
         assertEq(helper, "carrying its magnitude", 3f, heard.getFirst().magnitude(), EPS);
         // ours: Unreal passes a payload on as it is, so an instigator and a target nobody set stay empty
