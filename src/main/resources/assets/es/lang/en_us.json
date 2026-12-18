@@ -2463,7 +2463,7 @@
   "es.tag.mover.stance.is_prone": "Prone",
   "es.tag.mover.stance.is_prone.desc": "Flat on the ground.",
   "es.tag.mover.stance.is_swimming": "Swimming Stroke",
-  "es.tag.mover.stance.is_swimming.desc": "Lying flat in the water, swimming. Wading and treading water stand upright.",
+  "es.tag.mover.stance.is_swimming.desc": "Lying flat in the water, swimming (Minecraft's swimming pose). Wading and treading water stand upright; not the same thing as the swimming mode mover.is_swimming.",
   "es.tag.mover.anim_root_motion": "Root motion",
   "es.tag.mover.anim_root_motion.desc": "Moved by an animation's root motion - a parent, asked for any kind.",
   "es.tag.mover.anim_root_motion.montage": "Montage root motion",
