@@ -104,23 +104,7 @@ public class ClipBasicSettingsPanel extends UIElement {
                 loop.setTips(Component.translatable("es.clip.loop.tips"));
                 group.addConfigurator(loop);
 
-                BooleanConfigurator rootMotion = new BooleanConfigurator(
-                        "es.clip.root_motion",
-                        document::enableRootMotion,
-                        value -> view.editRow("es.clip.edit.root_motion", () -> document.setEnableRootMotion(value)),
-                        document.enableRootMotion(),
-                        false);
-                rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
-                group.addConfigurator(rootMotion);
-
-                BooleanConfigurator rootLock = new BooleanConfigurator(
-                        "es.clip.force_root_lock",
-                        document::forceRootLock,
-                        value -> view.editRow("es.clip.edit.force_root_lock", () -> document.setForceRootLock(value)),
-                        document.forceRootLock(),
-                        false);
-                rootLock.setTips(Component.translatable("es.clip.force_root_lock.tips"));
-                group.addConfigurator(rootLock);
+                addRootMotionRows(group, document);
 
                 addAdditiveRows(group, document, view);
 
@@ -142,10 +126,16 @@ public class ClipBasicSettingsPanel extends UIElement {
                 group.addConfigurator(DetailsRows.readOnlyRow(
                         "es.clip.duration", () -> String.format(Locale.ROOT, "%.3fs", document.duration())));
                 group.addConfigurator(DetailsRows.readOnlyRow("es.clip.loop", () -> String.valueOf(document.loop())));
-                group.addConfigurator(DetailsRows.readOnlyRow(
-                        "es.clip.root_motion", () -> String.valueOf(document.enableRootMotion())));
-                group.addConfigurator(DetailsRows.readOnlyRow(
-                        "es.clip.force_root_lock", () -> String.valueOf(document.forceRootLock())));
+                if (state.importFlagsWritable) {
+                    // the two an import keeps for its clips (ImportedClips): saved with the source, so a re-import
+                    // writes the clip with them again
+                    addRootMotionRows(group, document);
+                } else {
+                    group.addConfigurator(DetailsRows.readOnlyRow(
+                            "es.clip.root_motion", () -> String.valueOf(document.enableRootMotion())));
+                    group.addConfigurator(DetailsRows.readOnlyRow(
+                            "es.clip.force_root_lock", () -> String.valueOf(document.forceRootLock())));
+                }
             }
             group.addConfigurator(DetailsRows.readOnlyRow("es.clip.summary", this::summary));
 
@@ -193,6 +183,29 @@ public class ClipBasicSettingsPanel extends UIElement {
             // three tabs away from the bone it records, the viewport gizmo looked broken. Keying is the Key button,
             // as in Unreal; ours sits in the viewport header.
         });
+    }
+
+    /** Enable Root Motion and Force Root Lock: undoable edits of the document, written by Save. */
+    private void addRootMotionRows(ConfiguratorGroup group, ClipDocument document) {
+        BooleanConfigurator rootMotion = new BooleanConfigurator(
+                "es.clip.root_motion",
+                document::enableRootMotion,
+                value -> view.editRow("es.clip.edit.root_motion", () -> document.setEnableRootMotion(value)),
+                document.enableRootMotion(),
+                false);
+        rootMotion.setTips(Component.translatable("es.clip.root_motion.tips"));
+        rootMotion.setId("es_clip_root_motion");
+        group.addConfigurator(rootMotion);
+
+        BooleanConfigurator rootLock = new BooleanConfigurator(
+                "es.clip.force_root_lock",
+                document::forceRootLock,
+                value -> view.editRow("es.clip.edit.force_root_lock", () -> document.setForceRootLock(value)),
+                document.forceRootLock(),
+                false);
+        rootLock.setTips(Component.translatable("es.clip.force_root_lock.tips"));
+        rootLock.setId("es_clip_force_root_lock");
+        group.addConfigurator(rootLock);
     }
 
     /**

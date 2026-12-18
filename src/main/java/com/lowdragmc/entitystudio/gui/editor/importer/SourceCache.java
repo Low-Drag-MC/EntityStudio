@@ -394,10 +394,12 @@ public final class SourceCache {
                     Object value = asset.getValue();
                     if (value instanceof MaterialData material) {
                         value = ModelImport.bindTextures(material, textureRefs);
-                    } else if (value instanceof com.lowdragmc.entitystudio.core.clip.Clip clip
-                            && !skeletonRef.isEmpty()
-                            && clip.skeletonRef().isEmpty()) {
-                        value = clip.withSkeletonRef(skeletonRef);
+                    } else if (value instanceof com.lowdragmc.entitystudio.core.clip.Clip clip) {
+                        if (!skeletonRef.isEmpty() && clip.skeletonRef().isEmpty()) {
+                            clip = clip.withSkeletonRef(skeletonRef);
+                        }
+                        // what the author set on the clip outlives the import that rewrites it
+                        value = source.clips().apply(asset.getKey(), clip);
                     }
                     Object written = value;
                     writes.add(new CacheFileWork.Write(outFile, () -> kind.writeCached(outFile, written)));

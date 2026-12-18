@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkMenu;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedClips;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
@@ -179,7 +180,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         // not a file at all (a pack tier entry, a built-in). See ClipFiles.read.
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
         ClipDocument document = fromDisk != null ? fromDisk : ClipDocument.fromAsset(clip);
-        ClipEditorState state = new ClipEditorState(document, isWritable(path));
+        ClipEditorState state = new ClipEditorState(document, isWritable(path), importFlagsWritable(path));
         // IfUnset, and quietly: a clip that recorded a preview subject keeps it, and one that did not is not marked
         // unsaved for a guess it never asked for
         state.setPreviewIfUnset(PreviewSubjects.infer(path, clip, null, ""), EditorMeta.previewSkeleton(path));
@@ -275,9 +276,28 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
 
     /** @return true when the clip reached disk; the view keeps its dirty flag when it did not. */
     private static boolean save(IResourcePath path, ClipDocument document) {
+        if (!(path instanceof FilePath filePath)) {
+            return false;
+        }
+        if (!isWritable(path)) {
+            // a clip of an import: only what the import keeps for it, nothing else of the document
+            return ImportedClips.setRootMotion(filePath.file, document.enableRootMotion(), document.forceRootLock());
+        }
         // The document, not its baked asset: the file has to carry the additive layer and the pre-bake tracks
         // beside the baked ones, or re-opening it would compose the correction a second time (ClipDocument.toFileTag)
-        return path instanceof FilePath filePath && ClipFiles.write(filePath.file, document);
+        return ClipFiles.write(filePath.file, document);
+    }
+
+    /**
+     * Whether {@code path} is a clip of an import whose source can be written, so its Enable Root Motion and Force Root
+     * Lock can be set here and are kept through re-imports ({@link ImportedClips}).
+     */
+    public static boolean importFlagsWritable(@Nullable IResourcePath path) {
+        if (!(path instanceof FilePath filePath) || isWritable(path)) {
+            return false;
+        }
+        ImportedClips.Owner owner = ImportedClips.ownerOf(filePath.file);
+        return owner != null && owner.canEdit();
     }
 
     // ------------------------------------------------------------------ create editable copy

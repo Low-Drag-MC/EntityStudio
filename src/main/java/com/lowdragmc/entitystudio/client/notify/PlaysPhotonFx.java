@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import java.util.List;
 
 /**
  * A notify that starts a Photon FX — {@link PlayPhotonFxNotify} and {@link TimedPhotonFxNotify}. The two carry the
@@ -35,6 +37,13 @@ public interface PlaysPhotonFx extends PlacedNotify {
      * should show the same picture, which needs the particles to start from the same numbers.
      */
     int editorSeed();
+
+    /**
+     * The FX's model emitters that take a still copy of the body as the FX starts: an afterimage left where the body
+     * was, in the pose it had ({@link PhotonFxInstance#copyPose}). Empty for none, and the emitters draw their own
+     * models as authored.
+     */
+    List<String> poseCopies();
 
     /**
      * Writes whatever this notify animates on the FX, as of {@code progress} through its window (doc 27 §10) —

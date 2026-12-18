@@ -36,9 +36,26 @@ public final class ClipEditorState extends TimelineState {
     @Nullable
     private String focusedJoint;
 
+    /**
+     * A clip of an import whose source can be written: only its Enable Root Motion and Force Root Lock can be changed,
+     * and they are saved with the source and kept through every re-import ({@code ImportedClips}). False for a clip that
+     * is {@link #writable}, which saves everything to its own file.
+     */
+    public final boolean importFlagsWritable;
+
     public ClipEditorState(ClipDocument document, boolean writable) {
+        this(document, writable, false);
+    }
+
+    public ClipEditorState(ClipDocument document, boolean writable, boolean importFlagsWritable) {
         super(writable);
         this.document = document;
+        this.importFlagsWritable = !writable && importFlagsWritable;
+    }
+
+    /** Whether Save has anything it can write: the whole clip, or an import's clip's root motion. */
+    public boolean savable() {
+        return writable || importFlagsWritable;
     }
 
     @Override

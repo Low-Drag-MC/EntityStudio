@@ -84,6 +84,10 @@ public class ClipEditorView extends View implements TimelineHost {
     private IResourcePath assetPath;
     /** Document version at the last successful save; anything else means unsaved edits. */
     private int savedVersion;
+    /** The import's two flags at the last save, for a clip of an import: all Save keeps of it. */
+    private boolean savedRootMotion;
+
+    private boolean savedRootLock;
     /** Snapshot taken at {@link #beginEdit()}; null when no edit is in progress. */
     @Nullable
     private CompoundTag pendingBefore;
@@ -95,7 +99,7 @@ public class ClipEditorView extends View implements TimelineHost {
         this.state = state;
         this.onSave = onSave;
         this.onCreateCopy = onCreateCopy;
-        this.savedVersion = state.document.version();
+        markSaved();
 
         this.preview = new ClipPreviewPanel(state);
         this.timeline = new ClipTimelineView(state, this);
@@ -209,11 +213,13 @@ public class ClipEditorView extends View implements TimelineHost {
         // fought that and cramped the text against the edges.
         Button save = new Button();
         save.setText("es.clip.save").setOnClick(e -> saveDocument()).setId("es_clip_save");
-        save.style(style -> style.tooltips(
-                Component.translatable(state.writable ? "es.clip.save.tips" : "es.clip.save.read_only")));
+        save.style(style -> style.tooltips(Component.translatable(
+                state.writable
+                        ? "es.clip.save.tips"
+                        : state.importFlagsWritable ? "es.clip.save.import.tips" : "es.clip.save.read_only")));
         // Follows the dirty flag on the row's tick (the row is always present, the button not always active). Set
         // once at build time, a saved document still offered a live Save, which reads as "my save did nothing".
-        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
+        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.savable() && isDirty()));
 
         Button copy = new Button();
         copy.setText(state.writable ? "es.editor.duplicate_asset" : "es.clip.make_copy")
@@ -226,7 +232,9 @@ public class ClipEditorView extends View implements TimelineHost {
         status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
                 state.writable
                         ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.saved")
-                        : "es.clip.status.read_only")));
+                        : state.importFlagsWritable
+                                ? (isDirty() ? "es.clip.status.unsaved" : "es.clip.status.import")
+                                : "es.clip.status.read_only")));
         status.textStyle(
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                         .textAlignVertical(Vertical.CENTER));
@@ -242,8 +250,25 @@ public class ClipEditorView extends View implements TimelineHost {
         return state;
     }
 
+    /**
+     * Whether Save would keep something it has not. Of a clip of an import it keeps only the two root motion flags, so
+     * a preview chosen there is not asked about, and nothing is of a read-only clip.
+     */
     public boolean isDirty() {
-        return state.document.version() != savedVersion;
+        if (state.writable) {
+            return state.document.version() != savedVersion;
+        }
+        if (state.importFlagsWritable) {
+            return state.document.enableRootMotion() != savedRootMotion
+                    || state.document.forceRootLock() != savedRootLock;
+        }
+        return false;
+    }
+
+    private void markSaved() {
+        savedVersion = state.document.version();
+        savedRootMotion = state.document.enableRootMotion();
+        savedRootLock = state.document.forceRootLock();
     }
 
     /** The library path this document was opened from; also the title of its tab. */
@@ -260,15 +285,18 @@ public class ClipEditorView extends View implements TimelineHost {
     private Component tabName() {
         String name =
                 assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
-        if (!state.writable) {
+        if (!state.savable()) {
             return Component.literal(name);
         }
         return Component.literal(isDirty() ? name + " *" : name);
     }
 
-    /** Writes the document back to wherever it came from. No-op for a read-only clip. */
+    /**
+     * Writes the document back to wherever it came from: the whole clip to its own file, or for a clip of an import
+     * its root motion to the import ({@link ClipEditorState#importFlagsWritable}). No-op for a read-only clip.
+     */
     public boolean saveDocument() {
-        if (!state.writable) {
+        if (!state.savable()) {
             return false;
         }
         if (!onSave.test(state.document)) {
@@ -279,7 +307,7 @@ public class ClipEditorView extends View implements TimelineHost {
             }
             return false;
         }
-        savedVersion = state.document.version();
+        markSaved();
         return true;
     }
 
@@ -406,7 +434,7 @@ public class ClipEditorView extends View implements TimelineHost {
         pendingBefore = null;
         state.document.clearPosed();
         applySnapshot(written.snapshot());
-        savedVersion = state.document.version();
+        markSaved();
         linkBar.refresh();
     }
 

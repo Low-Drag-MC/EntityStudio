@@ -13,6 +13,8 @@ import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
 import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.CompiledEffect;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
@@ -100,6 +102,16 @@ public final class FxPickers {
         warmOnTick(addSearch(father, nameKey, current, chosen, () -> objectNames(fx.get())), fx);
     }
 
+    /** A picker over the emitters of the FX {@code fx} names that draw models: those a body's pose can be copied into. */
+    public static void addModelEmitterPicker(
+            ConfiguratorGroup father,
+            String nameKey,
+            Supplier<String> fx,
+            Supplier<String> current,
+            Consumer<String> chosen) {
+        warmOnTick(addSearch(father, nameKey, current, chosen, () -> modelEmitterNames(fx.get())), fx);
+    }
+
     /**
      * A picker over the properties of {@code object} in the FX {@code fx} names that a drive can
      * animate — its own transform, and each of its runtime slots that has keyframable channels
@@ -176,6 +188,22 @@ public final class FxPickers {
         for (IFXObject object : fx.getFxData().objects()) {
             // the name the author gave it, the one a playing FX is searched by; name() is its type's
             names.add(object.getName());
+        }
+        return names;
+    }
+
+    /** The names of the FX's emitters that draw models, as authored, in the FX editor's order. */
+    public static List<String> modelEmitterNames(String fxId) {
+        FX fx = fxOf(fxId);
+        if (fx == null) {
+            return List.of();
+        }
+        List<String> names = new ArrayList<>();
+        for (IFXObject object : fx.getFxData().objects()) {
+            if (object instanceof ParticleEmitter emitter
+                    && emitter.config.renderer.getRenderMode() == ParticleRendererSetting.Mode.Model) {
+                names.add(object.getName());
+            }
         }
         return names;
     }

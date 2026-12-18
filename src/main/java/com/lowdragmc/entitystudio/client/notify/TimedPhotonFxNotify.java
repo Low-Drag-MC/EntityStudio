@@ -138,6 +138,9 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
      */
     private List<FxDrive> drives = List.of();
 
+    /** Saved by hand ({@link PoseCopyRows}), like the drives. */
+    private List<String> poseCopies = List.of();
+
     public TimedPhotonFxNotify() {}
 
     public TimedPhotonFxNotify(String fx) {
@@ -227,6 +230,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         if (!drives.isEmpty()) {
             tag.put("drives", FxDrive.saveAll(drives));
         }
+        PoseCopyRows.save(tag, poseCopies);
         return tag;
     }
 
@@ -235,6 +239,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
         super.load(tag);
         attach = null;
         drives = List.of();
+        poseCopies = PoseCopyRows.load(tag);
         if (tag == null) {
             return;
         }
@@ -304,6 +309,15 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
 
     // ---- what the window animates
 
+    @Override
+    public List<String> poseCopies() {
+        return poseCopies;
+    }
+
+    public void setPoseCopies(@Nullable List<String> emitters) {
+        this.poseCopies = emitters == null ? List.of() : List.copyOf(emitters);
+    }
+
     /** The property animations this window drives, in the order the author added them. */
     public List<FxDrive> drives() {
         return drives;
@@ -339,6 +353,7 @@ public final class TimedPhotonFxNotify extends ConfiguredStateNotify<TimedPhoton
     public void buildConfigurator(ConfiguratorGroup father) {
         FxPickers.addPhotonFxPicker(father, "es.notify.fx", () -> fx, this::setFx);
         ConfiguratorParser.createConfigurators(father, this);
+        father.addConfigurator(PoseCopyRows.build(() -> fx, this::poseCopies, this::setPoseCopies));
         father.addConfigurator(FxDriveRows.build(() -> fx, this::drives, this::setDrives));
     }
 

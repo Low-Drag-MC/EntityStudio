@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -126,10 +127,18 @@ public final class FxNodesGameTest {
         GraphAuthoring.setInputConstant(color, "value", new HDRColor(1f, 0.5f, 0.25f, 0.75f, 2f));
         GraphAuthoring.wire(model, setOk, "next", color, "trigger");
 
+        // the body pin unwired: the script's own object, whose pose the copy takes
+        NodeModel pose = GraphAuthoring.addFunction(model, FxHandle.class, "copyPoseToFX", new Vector2f(2300, 0));
+        GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, pose, ScriptTargets.PORT);
+        GraphAuthoring.setInputConstant(pose, "emitter", "Frozen pose");
+        GraphAuthoring.wire(model, color, "next", pose, "trigger");
+        NodeModel posedOk = setFrom(model, "posedOk", pose, MemberNodes.RESULT, 2350, 0);
+        GraphAuthoring.wire(model, pose, "next", posedOk, "trigger");
+
         NodeModel stop = GraphAuthoring.addFunction(model, FxHandle.class, "stopFXInstance", new Vector2f(2400, 0));
         GraphAuthoring.wire(model, spawn, MemberNodes.RESULT, stop, ScriptTargets.PORT);
         GraphAuthoring.setInputConstant(stop, "force", true);
-        GraphAuthoring.wire(model, color, "next", stop, "trigger");
+        GraphAuthoring.wire(model, posedOk, "next", stop, "trigger");
         NodeModel stopAll = GraphAuthoring.addFunction(model, FxPlaybacks.class, "stopAllFX", new Vector2f(2700, 0));
         GraphAuthoring.wire(model, stop, "next", stopAll, "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
@@ -187,6 +196,7 @@ public final class FxNodesGameTest {
                             + scripted.owner().name()));
             assertEq(helper, "nothing is tagged", 0, runner.variable("tagged"));
             assertEq(helper, "and a slot on nothing takes no value", false, runner.variable("setOk"));
+            assertEq(helper, "nor a pose", false, runner.variable("posedOk"));
             assertTrue(helper, "and the script never gave up", !runner.hasFailed());
         } finally {
             FxPlaybacks.install(before);
@@ -223,6 +233,12 @@ public final class FxNodesGameTest {
                     "Set FX Color drove the colour slot, the intensity as a fifth channel",
                     "emitter|config.color|[1.0, 0.5, 0.25, 0.75, 2.0]|5",
                     playback.handle.driven);
+            assertEq(
+                    helper,
+                    "Copy Pose To FX reached the handle, with the emitter and the script's own object for the body",
+                    "Frozen pose|" + scripted.owner().name(),
+                    playback.handle.posed);
+            assertEq(helper, "and said it copied", true, runner.variable("posedOk"));
             assertEq(
                     helper,
                     "Stop FX Instance stopped it, dropping what was in the air",
@@ -315,6 +331,15 @@ public final class FxNodesGameTest {
         public boolean clear(String object, String path) {
             return true;
         }
+
+        @Override
+        public boolean copyPose(String emitter, @Nullable ESTarget body) {
+            ESObject object = body == null ? null : body.targetObject();
+            posed = emitter + "|" + (object == null ? "none" : object.name());
+            return object != null;
+        }
+
+        String posed = "";
     }
 
     /**

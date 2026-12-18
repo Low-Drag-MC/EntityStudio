@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.runtime.fx;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One playing FX, in a type both sides can load. The only implementation is the client's {@code PhotonFxInstance},
@@ -110,4 +112,22 @@ public interface FxHandle {
 
     /** Hands the slot back to its authored value. */
     boolean clear(String object, String path);
+
+    /**
+     * Gives one of the FX's model emitters a still copy of a body as it stands right now: an afterimage, a phantom. The
+     * copy is the body's skinned meshes in their present pose, as they are drawn in third person, placed where the body
+     * stands as that emitter sees it: a particle at the emitter's origin, not turned and at size 1, draws it over the
+     * body. The emitter's own material, colours and fading still apply, and the copy stays where it is as the body
+     * moves on. A body this game is not drawing, its own player's in first person among them, is copied in the pose
+     * it was last drawn in.
+     *
+     * @param emitter the name of an emitter in the FX editor, one that draws models
+     * @param body    whose pose: an object, or a component on it
+     * @return false when there is no such emitter, it does not draw models, or the body draws no skinned mesh
+     * @implNote Unreal's {@code UPoseableMeshComponent::CopyPoseFromSkeletalComponent} on a mesh spawned where the
+     *           body is ({@code PoseableMeshComponent.cpp}); the copy here is the posed geometry, as an emitter draws a
+     *           mesh and has no skeleton (doc 95).
+     */
+    @ScriptCallable(name = "copyPoseToFX")
+    boolean copyPose(String emitter, @ScriptPin(defaultToSelf = true) @Nullable ESTarget body);
 }

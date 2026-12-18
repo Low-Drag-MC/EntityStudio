@@ -1,7 +1,12 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.runtime.animation.PoseCopy;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
 import com.lowdragmc.photon.client.PhotonParticleManager;
 import com.lowdragmc.photon.client.fx.FXRuntime;
@@ -11,15 +16,21 @@ import com.lowdragmc.photon.client.fx.timeline.property.ConfigValueType;
 import com.lowdragmc.photon.client.gameobject.FXObject;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeBinding;
+import com.lowdragmc.photon.client.gameobject.emitter.data.model.DynamicMeshSource;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.color.HDRConstantColor;
+import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
@@ -355,6 +366,53 @@ public final class PhotonFxInstance implements FxHandle {
             case BOOL -> number.floatValue() != 0f;
             default -> value;
         };
+    }
+
+    @Override
+    public boolean copyPose(String emitter, @Nullable ESTarget body) {
+        ESObject object = body == null ? null : body.targetObject();
+        return object != null && copyPose(emitter, object, null) != null;
+    }
+
+    /**
+     * {@link #copyPose(String, ESTarget)}, with the bones of a moment that has passed when {@code posedAt} is given
+     * (an editor's replay of an effect fired earlier on its timeline, {@code PreviewFxScrub}).
+     *
+     * <p>The copy is laid out in the frame a particle born now at the emitter's origin draws in, not turned and at size
+     * 1: its simulation space's turn and scale, at the emitter's place. For the usual local space that is the emitter
+     * itself; for a world-space one it is the world's axes there, since such a particle does not turn with its emitter.
+     * Both frames are measured from the emitter's place: far from the level's zero the two float matrices would each
+     * lose more than the copy's whole size before they were put together.
+     *
+     * @return what was copied; null when nothing was
+     */
+    @Nullable
+    public PoseCopy copyPose(String emitter, ESObject body, @Nullable BoneLocator posedAt) {
+        if (emitter == null || !(object(emitter) instanceof ParticleEmitter particles)) {
+            return null;
+        }
+        ParticleRendererSetting.Runtime renderer = particles.runtime().renderer;
+        if (renderer.getRenderMode() != ParticleRendererSetting.Mode.Model) {
+            return null;
+        }
+        Vector3f at = particles.getEffectiveEmitterToWorld().getTranslation(new Vector3f());
+        PrefabInstance tree = body.tree();
+        float partialTicks = ClientFrames.partialTicks();
+        // the tree measured from where it stands (no level's zero, for a tree in none), then moved to the emitter
+        Vec3 origin = tree == null ? Vec3.ZERO : tree.levelOrigin(partialTicks);
+        Matrix4f treeFromThere = new Matrix4f()
+                .translation((float) (origin.x - at.x), (float) (origin.y - at.y), (float) (origin.z - at.z));
+        if (tree != null) {
+            treeFromThere.mul(tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
+        }
+        Matrix4f drawnIn =
+                new Matrix4f().rotation(particles.getSimSpaceRotation()).scale(particles.getSimSpaceScale());
+        PoseCopy copy = PoseCopy.of(body, drawnIn.invert().mul(treeFromThere), posedAt);
+        if (copy.isEmpty()) {
+            return null;
+        }
+        renderer.model.set(new MeshData(new DynamicMeshSource(new FrozenPoseMesh(copy))));
+        return copy;
     }
 
     /** Where the FX's root stands right now — where the anchor last put it; false before it plays. */

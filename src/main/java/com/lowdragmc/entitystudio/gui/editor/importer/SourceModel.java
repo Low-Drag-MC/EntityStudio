@@ -16,8 +16,15 @@ import java.util.UUID;
  *                  file is a new identity (references break, as in Unity without .meta)
  * @param namespace whose {@code sources/} and {@code cache/} they are ({@link AssetFolders#importFolder}): a mod's when
  *                  imported into its folder, so what it ships names nothing outside it, else {@code es}
+ * @param clips     what the author set on its clips, kept through every re-import ({@link SourceClipSettings})
  */
-public record SourceModel(String fileName, String uuid, ImportSettings settings, String namespace) {
+public record SourceModel(
+        String fileName, String uuid, ImportSettings settings, String namespace, SourceClipSettings clips) {
+
+    /** Nothing set on its clips. */
+    public SourceModel(String fileName, String uuid, ImportSettings settings, String namespace) {
+        this(fileName, uuid, settings, namespace, SourceClipSettings.NONE);
+    }
 
     /** One in {@code es}'s folders, where every import went before mods had folders of their own. */
     public SourceModel(String fileName, String uuid, ImportSettings settings) {
@@ -30,6 +37,11 @@ public record SourceModel(String fileName, String uuid, ImportSettings settings,
 
     /** The same source imported with other settings. */
     public SourceModel withSettings(ImportSettings settings) {
-        return new SourceModel(fileName, uuid, settings, namespace);
+        return new SourceModel(fileName, uuid, settings, namespace, clips);
+    }
+
+    /** The same source with other settings on its clips. */
+    public SourceModel withClips(SourceClipSettings clips) {
+        return new SourceModel(fileName, uuid, settings, namespace, clips);
     }
 }

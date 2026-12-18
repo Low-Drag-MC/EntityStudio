@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -58,6 +59,11 @@ final class RecordingFx implements FxHandle {
     @Override
     public boolean clear(String object, String path) {
         return slots.remove(key(object, path)) != null;
+    }
+
+    @Override
+    public boolean copyPose(String emitter, ESTarget body) {
+        return false;
     }
 
     /** The single channel of a scalar property's last write. */

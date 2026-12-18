@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceClipSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
@@ -102,6 +103,10 @@ public class SourceModelResource extends Resource<SourceModel> {
         settings.putBoolean("createPhysicsAsset", source.settings().createPhysicsAsset());
         settings.putString("combineMeshes", source.settings().combineMeshes().key());
         tag.put("settings", settings);
+        // absent is nothing set: a source nobody set a clip of is saved as it was before clips could be
+        if (!source.clips().isEmpty()) {
+            tag.put("clips", source.clips().toTag());
+        }
         return tag;
     }
 
@@ -137,7 +142,10 @@ public class SourceModelResource extends Resource<SourceModel> {
                             settings.getBoolean("createPhysicsAsset"),
                             // absent: saved before the option, when no import combined meshes
                             CombineMeshes.ofKey(settings.getString("combineMeshes"))),
-                    compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE);
+                    compound.contains("namespace") ? compound.getString("namespace") : AssetFolders.IMPORT_NAMESPACE,
+                    compound.contains("clips", Tag.TAG_COMPOUND)
+                            ? SourceClipSettings.fromTag(compound.getCompound("clips"))
+                            : SourceClipSettings.NONE);
         }
         return SourceModel.create("missing.glb");
     }
@@ -184,7 +192,13 @@ public class SourceModelResource extends Resource<SourceModel> {
                 () -> current[0].settings(),
                 changed -> {
                     boolean otherAssets = changed.makesOtherAssetsThan(current[0].settings());
-                    current[0] = current[0].withSettings(changed);
+                    // what was set on its clips since these rows were built (in a clip's editor) is kept, not
+                    // written back over with what the rows started from
+                    SourceModel onDisk = provider.getResource(path);
+                    SourceClipSettings clips = onDisk != null && onDisk.uuid().equals(current[0].uuid())
+                            ? onDisk.clips()
+                            : current[0].clips();
+                    current[0] = current[0].withSettings(changed).withClips(clips);
                     provider.addResource(path, current[0]);
                     ImportSettingsEditor.apply(current[0]);
                     if (otherAssets) {

@@ -39,13 +39,19 @@ public final class CpuSkinner {
      * (doc 02) most vertices use fewer, so the skip is the common case, not the exception.
      */
     public void skin(SubMesh submesh, SkinPalette palette) {
+        skin(submesh, submesh.positions(), submesh.normals(), palette);
+    }
+
+    /**
+     * The same, from {@code srcPositions} / {@code srcNormals} in place of the submesh's own: its shape after its morph
+     * targets ({@code MorphDeformer.deform}), skinned by its own joints and weights.
+     */
+    public void skin(SubMesh submesh, float[] srcPositions, float[] srcNormals, SkinPalette palette) {
         int count = submesh.vertexCount();
         if (positions.length < count * 3) {
             positions = new float[count * 3];
             normals = new float[count * 3];
         }
-        float[] srcPositions = submesh.positions();
-        float[] srcNormals = submesh.normals();
         byte[] joints = submesh.joints();
         float[] weights = submesh.weights();
         for (int v = 0; v < count; v++) {

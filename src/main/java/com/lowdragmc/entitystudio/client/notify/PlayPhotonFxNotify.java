@@ -17,7 +17,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.util.List;
 import java.util.Objects;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -71,6 +73,9 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
     /** Editor only, 0 = a fresh one every time — see {@link PlaysPhotonFx#editorSeed()}. */
     @Configurable(name = "es.notify.editor_seed", tips = "es.notify.editor_seed.tips")
     private int editorSeed = 0;
+
+    /** Saved by hand ({@link PoseCopyRows}): the annotation-driven accessors have no list rows that pick from an FX. */
+    private List<String> poseCopies = List.of();
 
     public PlayPhotonFxNotify() {}
 
@@ -134,6 +139,28 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
     }
 
     @Override
+    public List<String> poseCopies() {
+        return poseCopies;
+    }
+
+    public void setPoseCopies(@Nullable List<String> emitters) {
+        this.poseCopies = emitters == null ? List.of() : List.copyOf(emitters);
+    }
+
+    @Override
+    public CompoundTag save() {
+        CompoundTag tag = super.save();
+        PoseCopyRows.save(tag, poseCopies);
+        return tag;
+    }
+
+    @Override
+    public void load(@Nullable CompoundTag tag) {
+        super.load(tag);
+        poseCopies = PoseCopyRows.load(tag);
+    }
+
+    @Override
     public Vector3f locationOffset() {
         return locationOffset;
     }
@@ -185,6 +212,7 @@ public final class PlayPhotonFxNotify extends ConfiguredInstantNotify implements
         // for the rest of the session.
         father.addEventListener(UIEvents.TICK, e -> looping.setDisplay(hasLoopingEmitter()));
         ConfiguratorParser.createConfigurators(father, this);
+        father.addConfigurator(PoseCopyRows.build(() -> fx, this::poseCopies, this::setPoseCopies));
     }
 
     /**

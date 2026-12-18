@@ -218,6 +218,8 @@ public final class PreviewFxScrub {
                     // reconstructs a moment with nothing advancing, so there is no montage rate for Follow
                     // Animation Rate to honour.
                     replayed.setPlayRate(plays.playRate());
+                    // the pose the body had when the effect fired, not the one the playhead shows now
+                    PoseCopyRows.copyInto(replayed, plays, scene.body(), scene.bonesAt(spawn.at()));
                     started.put(spawn.notifyId(), replayed);
                     handoff.park(plays, replayed, spawn.progress() * spawn.duration());
                 }
