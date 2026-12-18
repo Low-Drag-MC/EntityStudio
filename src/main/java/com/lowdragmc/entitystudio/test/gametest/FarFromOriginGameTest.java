@@ -9,10 +9,13 @@ import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -41,9 +44,12 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
+import org.joml.Vector4f;
 
 /**
  * <b>A place twenty million blocks out keeps its fraction</b> on every path a script's position takes: a world position
@@ -227,6 +233,25 @@ public final class FarFromOriginGameTest {
         assertEq(helper, "the place, to the last digit", far(0, 0, 0), back[0]);
         assertEq(helper, "a float handed to a double one, widened", new Vector3d(1.5, 2, 3), back[1]);
         assertEq(helper, "a double handed to a float one, narrowed", new Vector3f(1.5f, 2f, 3f), back[2]);
+
+        // the two and four wide ones, the same way
+        RpcArgs wide = RpcArgs.of(RpcArgTypes.VEC2D, RpcArgTypes.VEC4D, RpcArgTypes.VEC2, RpcArgTypes.VEC4);
+        ESStateBytes wideOut = new ESStateBytes();
+        wide.write(wideOut, new Object[] {
+            new Vector2d(FAR_X, FAR_Z),
+            new Vector4f(1.5f, 2f, 3f, 4f),
+            new Vector2d(1.5, -2),
+            new Vector4d(FAR_X, FAR_Y, FAR_Z, 1)
+        });
+        Object[] wideBack = wide.read(ESStateBytes.reading(wideOut.toByteArray()));
+        assertEq(helper, "two doubles, to the last digit", new Vector2d(FAR_X, FAR_Z), wideBack[0]);
+        assertEq(helper, "four floats widened", new Vector4d(1.5, 2, 3, 4), wideBack[1]);
+        assertEq(helper, "two doubles narrowed", new Vector2f(1.5f, -2f), wideBack[2]);
+        assertEq(
+                helper,
+                "four doubles narrowed",
+                new Vector4f((float) FAR_X, (float) FAR_Y, (float) FAR_Z, 1f),
+                wideBack[3]);
         helper.succeed();
     }
 
@@ -295,10 +320,41 @@ public final class FarFromOriginGameTest {
                 "a Vector3's tree property is unchanged",
                 Vector3f.class,
                 StateTreeGraphTypes.propertyType(KGTypeHandles.VEC3).type());
+        // a Vector3 variable a graph set from a sum with a place in it holds doubles: the tree's property is floats
+        assertEq(
+                helper,
+                "a Vector3 variable holding doubles reaches its tree as floats",
+                new Vector3f(1.5f, -2.25f, 3.125f),
+                StateTreeGraphTypes.toTree(new Vector3d(1.5, -2.25, 3.125), KGTypeHandles.VEC3));
 
         var lane = EsVarTypes.of(KGTypeHandles.VEC3D);
         assertTrue(helper, "a blueprint's double vector is numbers", !lane.isReference());
         assertEq(helper, "three of them", 3, lane.width());
+        helper.succeed();
+    }
+
+    /**
+     * A spawner's value of the other precision still lands on the field it names: a float field given doubles, from a
+     * sum with a place in it, is not left at its class's value.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnParameterOfTheOtherPrecisionLands(GameTestHelper helper) {
+        ESObject root = new ESObject("Reticle");
+        root.addComponent(new RadiusTargetActor());
+        PrefabInstance placed = PrefabInstance.placedIn(helper.getLevel(), Vec3.ZERO, new Quaternionf())
+                .adopt(root);
+        try {
+            SpawnParameters.apply(placed, Map.of("reticleAoeScale", new Vector3d(1.5, 2.25, 3.125)));
+            Object landed = SpawnParameters.of(placed.root(), ESAssets.server()).stream()
+                    .filter(parameter -> parameter.name().equals("reticleAoeScale"))
+                    .findFirst()
+                    .map(SpawnParameters.Parameter::classDefault)
+                    .orElse(null);
+            assertEq(helper, "the scale, as floats", new Vector3f(1.5f, 2.25f, 3.125f), landed);
+        } finally {
+            placed.destroy();
+        }
         helper.succeed();
     }
 }

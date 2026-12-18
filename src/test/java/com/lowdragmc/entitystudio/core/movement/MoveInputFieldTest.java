@@ -16,7 +16,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -139,6 +141,26 @@ class MoveInputFieldTest {
         out.set(CharacterIntentBlock.ORIENTATION_INTENT, new Vector3f());
         assertTrue(out.orientationDecided());
         assertEquals(0f, out.peekCharacter().orientationIntent.lengthSquared());
+    }
+
+    /**
+     * A vector worked out from a place arrives as doubles (a graph's math stays double once a place is in it), and
+     * is still the velocity, the facing and the push: not the zero a mistyped value reads as.
+     */
+    @Test
+    void aDoubleVectorIsTakenAsFloats() {
+        MoveIntentBuilder out = builder();
+        out.set(CharacterIntentBlock.VELOCITY, new Vector3d(1.5, -2.25, 3.125));
+        assertEquals(new Vector3f(1.5f, -2.25f, 3.125f), out.peekCharacter().velocity);
+
+        out.set(CharacterIntentBlock.ORIENTATION_INTENT, new Vector3d(0.0, 0.0, 1.0));
+        assertEquals(new Vector3f(0f, 0f, 1f), out.peekCharacter().orientationIntent);
+
+        MoveIntentBuilder pushed = builder();
+        pushed.set(CharacterIntentBlock.MOVE, new Vector2d(0.5, 0.0));
+        pushed.set(CharacterIntentBlock.MOVE, new Vector2f(0.25f, 0.5f));
+        assertEquals(0.75f, pushed.forward(), 1e-5f);
+        assertEquals(0.5f, pushed.strafe(), 1e-5f);
     }
 
     // ---- what was written ----

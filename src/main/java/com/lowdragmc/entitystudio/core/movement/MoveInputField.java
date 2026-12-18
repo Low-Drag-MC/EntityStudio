@@ -5,7 +5,9 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2dc;
 import org.joml.Vector2f;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
@@ -256,6 +258,11 @@ public final class MoveInputField {
         Object picked;
         if (pin.type().javaType().isInstance(value)) {
             picked = value;
+        } else if (value instanceof Vector3dc vector && pin.type() == ValueType.VECTOR3) {
+            // doubles from a graph that worked from a place: a direction or a speed needs no more than floats
+            picked = new Vector3f((float) vector.x(), (float) vector.y(), (float) vector.z());
+        } else if (value instanceof Vector2dc vector && pin.type() == ValueType.VECTOR2) {
+            picked = new Vector2f((float) vector.x(), (float) vector.y());
         } else if (value instanceof Number number && pin.type() == ValueType.FLOAT) {
             picked = number.floatValue();
         } else if (value instanceof Number number && pin.type() == ValueType.INT) {

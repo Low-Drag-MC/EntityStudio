@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
 import com.lowdragmc.entitystudio.runtime.script.member.PinTypes;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.kilagraph.graph.type.Vectors;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigColor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.HDRColor;
@@ -343,6 +344,11 @@ public final class SpawnParameters {
                     field.set(component, new HDRColor(color));
                 }
                 return true;
+            }
+            // a vector of the other precision: a place may arrive as doubles at a float field, or the other way
+            Object converted = Vectors.convert(value, type);
+            if (converted != null) {
+                value = converted;
             }
             if (type == float.class && value instanceof Number number) {
                 field.setFloat(component, number.floatValue());

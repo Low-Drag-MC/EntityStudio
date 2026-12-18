@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.kilagraph.graph.type.Vectors;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import java.lang.reflect.Type;
 import net.minecraft.world.phys.Vec3;
@@ -67,6 +68,13 @@ public final class StateTreeGraphTypes {
                 case Vector3fc v -> new Vec3(v.x(), v.y(), v.z());
                 case null, default -> Vec3.ZERO;
             };
+        }
+        // a float vector variable a graph set from doubles: the tree property is the declared precision
+        if (handle.resolve() instanceof Class<?> declared) {
+            Object converted = Vectors.convert(graphValue, declared);
+            if (converted != null) {
+                return converted;
+            }
         }
         return graphValue;
     }
