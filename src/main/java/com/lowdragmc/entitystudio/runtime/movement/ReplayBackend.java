@@ -143,7 +143,7 @@ public final class ReplayBackend implements MoveBackend {
                 physical.keepTheBody();
             }
         } else if (frame.fromServer) {
-            mover.rollBackTo(frame.before, entity, frame.tick);
+            mover.rollBackAgainTo(frame.before, entity, frame.tick);
             physical.keepTheBody();
         }
         mover.pullPhysics(physical);

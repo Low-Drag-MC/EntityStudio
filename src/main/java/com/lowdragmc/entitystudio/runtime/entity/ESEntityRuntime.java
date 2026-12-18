@@ -1218,13 +1218,15 @@ public final class ESEntityRuntime {
     }
 
     private void releaseTrees(EntityLifecycle.MountReleaseReason reason, EndPlayReason treeReason) {
+        // a listener may end the entity in the middle of a reload, which comes back in here
+        boolean outer = releasingAll;
         releasingAll = true;
         try {
             for (String id : instances.keySet().toArray(EMPTY_IDS)) {
                 release(id, reason, treeReason);
             }
         } finally {
-            releasingAll = false;
+            releasingAll = outer;
         }
         retries.clear();
         failedFrom.clear();

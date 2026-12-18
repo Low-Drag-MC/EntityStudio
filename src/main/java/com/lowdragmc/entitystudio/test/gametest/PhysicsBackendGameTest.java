@@ -1560,6 +1560,38 @@ public final class PhysicsBackendGameTest {
                     helper.assertTrue(
                             MovementModes.WALKING.equals(mover.state().modeId) && mover.isGrounded(),
                             "and on the ground it walks again: " + mover.state().modeId);
+                })
+                .thenExecuteAfter(5, () -> {
+                    // the server's word of a later frame kept, then the body found off before it: one run puts the
+                    // mover back at its start and again at that frame
+                    ReplayBackend replay = (ReplayBackend) mover.backend();
+                    frame[0] = replay.latestTick() - 4;
+                    String mode = mover.state().modeId;
+                    mover.state().modeId = MovementModes.FALLING;
+                    MoveCorrection state = MoveCorrection.of(frame[0] + 2, mover);
+                    mover.state().modeId = mode;
+                    mover.receiveFrameState(state);
+                    Body own = ((PhysicsMovementTarget) mover.target()).body();
+                    Vector3d then =
+                            physics.rewind().history().position(replay.physicsTickOf(frame[0]), own, new Vector3d());
+                    helper.assertTrue(then != null, "the frame's tick recorded");
+                    var off =
+                            new BodySyncPayload.State(900, then.x, then.y, then.z + 0.5, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0);
+                    counts[0] = physics.rewind().resimulations();
+                    counts[2] = mover.rollbackEpoch();
+                    physics.sync().apply(new BodySyncPayload(List.of(), List.of(off), new int[0], false, 0, frame[0]));
+                })
+                .thenExecuteAfter(1, () -> {
+                    helper.assertTrue(physics.rewind().resimulations() == counts[0] + 1, "the physics run again once");
+                    MoveSnapshot put = ((ReplayBackend) mover.backend()).snapshotAt(frame[0] + 3);
+                    helper.assertTrue(
+                            put != null && MovementModes.FALLING.equals(put.state().modeId),
+                            "the run put the server's state in at that frame: "
+                                    + (put == null ? null : put.state().modeId));
+                    helper.assertTrue(
+                            mover.rollbackEpoch() == counts[2] + 1,
+                            "its watchers told once for the run: " + (mover.rollbackEpoch() - counts[2])
+                                    + " rollback(s)");
                     walking[0] = false;
                     finish(helper, walker, 7, 16);
                 });

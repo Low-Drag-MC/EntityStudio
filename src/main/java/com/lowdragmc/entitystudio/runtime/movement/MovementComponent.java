@@ -3564,6 +3564,18 @@ public abstract class MovementComponent extends ESComponent
      * ({@link #notifySimulationRollback}).
      */
     void rollBackTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame) {
+        rollBackTo(snapshot, entity, newPendingFrame, true);
+    }
+
+    /**
+     * The same for a later frame of a run already put back: a physics re-run reaching a frame the server's state was
+     * put into. Nothing watching is told again — one correction, however many of its frames start from the server.
+     */
+    void rollBackAgainTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame) {
+        rollBackTo(snapshot, entity, newPendingFrame, false);
+    }
+
+    private void rollBackTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame, boolean announce) {
         // what had started and not yet been told it ended, as the state being thrown away had it
         state.modifiers.startedInto(startedBeforeRollback);
         int thrownAway = lastSimFrame;
@@ -3571,7 +3583,7 @@ public abstract class MovementComponent extends ESComponent
         leftAt(entity); // put here on purpose: not "moved by something else" to the next tick
         state.modifiers.rolledBack(startedBeforeRollback, modifierContext());
         startedBeforeRollback.clear();
-        notifySimulationRollback(newPendingFrame);
+        notifySimulationRollback(newPendingFrame, announce);
         noteRollbackForScripts(newPendingFrame, thrownAway);
     }
 
@@ -3614,7 +3626,17 @@ public abstract class MovementComponent extends ESComponent
      * made the subtree walk call back into the mover that started it.
      */
     void notifySimulationRollback(int newPendingFrame) {
-        rollbackEpoch++;
+        notifySimulationRollback(newPendingFrame, true);
+    }
+
+    /**
+     * @param announce false for a later frame of the same run ({@link #rollBackAgainTo}): the boards and the mode
+     *     follow the state put back, and the watchers were told at the run's start
+     */
+    private void notifySimulationRollback(int newPendingFrame, boolean announce) {
+        if (announce) {
+            rollbackEpoch++;
+        }
         // the next round of tag events may be the correction's doing — see MoverEventContext
         rolledBackSinceDispatch = true;
         // what the pieces left each other describes a timeline just thrown away; Unreal invalidates its board here too
@@ -3631,7 +3653,7 @@ public abstract class MovementComponent extends ESComponent
             simulating = false;
         }
         env.rollbackBlackboard.endRollback();
-        if (owner() != null) {
+        if (announce && owner() != null) {
             owner().root().rollbackSubtree();
         }
     }

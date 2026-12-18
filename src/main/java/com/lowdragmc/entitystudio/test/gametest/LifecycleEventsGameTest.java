@@ -61,6 +61,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -84,6 +85,12 @@ public final class LifecycleEventsGameTest {
 
     /** Its own batch: a reload takes every carried tree in the level, the other tests' too. */
     private static final String RELOAD = "es_lifecycle_events_reload";
+
+    /** Its own batch, as {@link #ALONE}. */
+    private static final String UNLOAD_PLACING = "es_lifecycle_events_unload_placing";
+
+    /** Its own batch, as {@link #RELOAD}. */
+    private static final String RELOAD_ENDING = "es_lifecycle_events_reload_ending";
 
     private static final ResourceLocation FIRST = ResourceLocation.fromNamespaceAndPath("estest", "lifecycle_first");
     private static final ResourceLocation SECOND = ResourceLocation.fromNamespaceAndPath("estest", "lifecycle_second");
@@ -881,6 +888,76 @@ public final class LifecycleEventsGameTest {
         ESLevelRuntime.tick(pig);
         PrefabInstance rebuilt = ESEntityRuntime.instance(pig, MOUNT);
         assertTrue(helper, "and the next tick built it again", rebuilt != null && rebuilt != tree);
+        helper.succeed();
+    }
+
+    /**
+     * A tree ending with the level places another as it goes: that one ends with the level too, as does an entity a
+     * listener starts hearing as it is told. One that places a new tree every time it ends does not keep the unload
+     * going for ever.
+     */
+    @GameTest(template = "empty", batch = UNLOAD_PLACING)
+    @PrefixGameTestTemplate(false)
+    public static void aTreePlacedAsTheLevelUnloadsEndsWithIt(GameTestHelper helper) {
+        buildFloor(helper);
+        Level level = helper.getLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(1, 2, 1));
+        List<String> told = new ArrayList<>();
+        PrefabInstance[] second = new PrefabInstance[1];
+        LocalPrefabs.spawn(level, new ESObject("first"), at, new Quaternionf(), null)
+                .onEndPlay(ended -> {
+                    second[0] = LocalPrefabs.spawn(level, new ESObject("second"), at, new Quaternionf(), null);
+                    second[0].onEndPlay(again -> told.add("second " + again.reason()));
+                });
+
+        ESLevelRuntime.unload(level);
+
+        assertEq(helper, "the one placed as the first ended went too", "[second LEVEL_TRANSITION]", told.toString());
+        assertTrue(helper, "and is let go", second[0].isDestroyed());
+        assertTrue(helper, "nothing is left standing for the level", ESLevelRuntime.existing(level) == null);
+
+        Pig first = pig(helper, new BlockPos(1, 2, 3));
+        Pig later = pig(helper, new BlockPos(3, 2, 3));
+        List<String> heard = new ArrayList<>();
+        Body.of(first).onEndPlay(ended -> Body.of(later).onEndPlay(again -> heard.add("later " + again.reason())));
+        ESLevelRuntime.unload(level);
+        assertEq(helper, "one heard from as the level went is told too", "[later LEVEL_TRANSITION]", heard.toString());
+
+        int[] ended = new int[1];
+        placeOnEnd(level, at, ended);
+        ESLevelRuntime.unload(level);
+        assertEq(helper, "one placing another every time it ends is followed eight rounds", 8, ended[0]);
+        assertTrue(helper, "and the level is let go all the same", ESLevelRuntime.existing(level) == null);
+        helper.succeed();
+    }
+
+    private static void placeOnEnd(Level level, Vec3 at, int[] ended) {
+        LocalPrefabs.spawn(level, new ESObject("again"), at, new Quaternionf(), null)
+                .onEndPlay(gone -> {
+                    ended[0]++;
+                    placeOnEnd(level, at, ended);
+                });
+    }
+
+    /**
+     * A listener ends the entity in the middle of a reload, which comes back in to release what is left: the tree whose
+     * release it heard still goes knowing every tree goes with it.
+     */
+    @GameTest(template = "empty", batch = RELOAD_ENDING)
+    @PrefixGameTestTemplate(false)
+    public static void anEntityEndedInTheMiddleOfAReloadStillGoesAsAWhole(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance tree = mounted(helper, pig, FIRST);
+        ESEntityRuntime runtime = tree.entity();
+        Body.of(pig).onMountReleased(released -> pig.discard());
+        List<Boolean> asAWhole = new ArrayList<>();
+        tree.onEndPlay(ended -> asAWhole.add(runtime.isReleasingAll()));
+
+        ESLevelRuntime.reloadPrefabs(helper.getLevel());
+
+        assertTrue(helper, "the entity ended as it heard", pig.isRemoved());
+        assertEq(helper, "its tree went knowing every tree goes", "[true]", asAWhole.toString());
         helper.succeed();
     }
 

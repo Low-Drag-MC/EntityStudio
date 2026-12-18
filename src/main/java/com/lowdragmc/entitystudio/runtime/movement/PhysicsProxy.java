@@ -47,6 +47,9 @@ public final class PhysicsProxy implements MoveBackend, LevelPhysics.TickListene
     /** The next frame run again is a run's first, which starts from its own recorded start. */
     private boolean first = true;
 
+    /** The run has put the mover back once, which is all its watchers are told of it. */
+    private boolean rolledBack;
+
     /** Reused: a frame's input as the solver gets it, which may write into it. */
     private final MoveInput solving = new MoveInput();
     /** Reused: the server's state decoded on its way into a frame. */
@@ -182,6 +185,7 @@ public final class PhysicsProxy implements MoveBackend, LevelPhysics.TickListene
     void start(PhysicsBodyTarget physical) {
         running = physical;
         first = true;
+        rolledBack = false;
         for (Frame frame : frames) {
             frame.tick = Long.MIN_VALUE;
             frame.memo = null;
@@ -286,7 +290,7 @@ public final class PhysicsProxy implements MoveBackend, LevelPhysics.TickListene
         try {
             if (first) {
                 if (ran) {
-                    mover.rollBackTo(frame.before, entity, (int) tick);
+                    putBack(frame.before, entity, tick);
                     if (frame.memo != null && !frame.fromServer) {
                         physical.rewind(frame.memo);
                     } else {
@@ -294,13 +298,13 @@ public final class PhysicsProxy implements MoveBackend, LevelPhysics.TickListene
                     }
                 } else {
                     if (serverStateBefore(tick, entity)) {
-                        mover.rollBackTo(decoded, entity, (int) tick);
+                        putBack(decoded, entity, tick);
                     }
                     physical.keepTheBody();
                 }
                 first = false;
             } else if (ran && frame.fromServer) {
-                mover.rollBackTo(frame.before, entity, (int) tick);
+                putBack(frame.before, entity, tick);
                 physical.keepTheBody();
             }
             mover.pullPhysics(physical);
@@ -323,6 +327,16 @@ public final class PhysicsProxy implements MoveBackend, LevelPhysics.TickListene
             mover.afterReplay(entity);
         }
         first = true;
+        rolledBack = false;
+    }
+
+    private void putBack(MoveSnapshot snapshot, Entity entity, long tick) {
+        if (rolledBack) {
+            mover.rollBackAgainTo(snapshot, entity, (int) tick);
+        } else {
+            mover.rollBackTo(snapshot, entity, (int) tick);
+            rolledBack = true;
+        }
     }
 
     /** The newest state the server said it ended a tick before {@code tick} in, into {@link #decoded}. */
