@@ -166,6 +166,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         public String side() {
             return ScriptComponent.this.side();
         }
+
+        @Override
+        public boolean hasBegun() {
+            return begun;
+        }
     });
 
     /** What this graph bound with {@code Bind Event} — let go with the graph. */

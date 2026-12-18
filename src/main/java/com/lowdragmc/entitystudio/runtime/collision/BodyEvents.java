@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -39,6 +40,16 @@ public final class BodyEvents {
     public final MulticastDelegate<DamageEvents.Info> anyDamage = new MulticastDelegate<>();
     /** Damage this entity dealt — Unreal's {@code InstigatedAnyDamage}, which it sends to the controller. */
     public final MulticastDelegate<DamageEvents.Info> instigatedAnyDamage = new MulticastDelegate<>();
+
+    /** This entity left play ({@link EntityLifecycle#ON_END_PLAY}). */
+    public final MulticastDelegate<EntityLifecycle.EndPlay> endPlay = new MulticastDelegate<>();
+
+    public final MulticastDelegate<EntityLifecycle.Destroyed> destroyed = new MulticastDelegate<>();
+    public final MulticastDelegate<EntityLifecycle.MountBuilt> mountBuilt = new MulticastDelegate<>();
+    public final MulticastDelegate<EntityLifecycle.MountReleased> mountReleased = new MulticastDelegate<>();
+
+    /** Whether {@link #endPlay} has been told: an entity ends once, whichever way is first to say so. */
+    public boolean endPlayTold;
 
     /**
      * Posts one of ours to the NeoForge bus, as isolated as the delegates are. NeoForge's {@code EventBus.post} logs a

@@ -8,7 +8,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
-import it.unimi.dsi.fastutil.objects.ObjectIterator;
+import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -83,8 +83,27 @@ public final class ESLevelRuntime {
     @Nullable
     private MoveIgnores moveIgnores;
 
+    /**
+     * Entities somebody listens to for their end ({@link EntityLifecycle#watch}), whether or not they carry a tree:
+     * looked at in {@link #prune}, which is the only place a chunk's unloading shows. Made on the first.
+     */
+    @Nullable
+    private ReferenceOpenHashSet<Entity> watched;
+
     private ESLevelRuntime(Level level) {
         this.level = level;
+    }
+
+    /**
+     * {@link EntityLifecycle#watch}. Made here if need be: one told of an end as its level unloads may start listening
+     * to another's, and the runtime that makes is taken out again at the end of {@link #unload}.
+     */
+    static void watch(Entity entity) {
+        ESLevelRuntime runtime = of(entity.level());
+        if (runtime.watched == null) {
+            runtime.watched = new ReferenceOpenHashSet<>();
+        }
+        runtime.watched.add(entity);
     }
 
     // ---- whose bodies an entity's moves pass through ----
@@ -209,8 +228,8 @@ public final class ESLevelRuntime {
                 // state arrived before the mount list did; dropping the runtime would silently lose it
                 return existing;
             }
-            // it used to carry something and no longer does, and its trees are told
-            existing.releaseAll();
+            // it used to carry something and no longer does, and its trees are told: taken off, not ended
+            existing.releaseAll(EntityLifecycle.MountReleaseReason.UNMOUNTED);
             runtime.entities.remove(entity.getId());
             return null;
         }
@@ -363,13 +382,52 @@ public final class ESLevelRuntime {
         if (runtime == null) {
             return;
         }
-        ObjectIterator<Int2ObjectMap.Entry<ESEntityRuntime>> it =
-                runtime.entities.int2ObjectEntrySet().iterator();
-        while (it.hasNext()) {
-            ESEntityRuntime entityRuntime = it.next().getValue();
+        List<ESEntityRuntime> ended = null;
+        for (ESEntityRuntime entityRuntime : runtime.entities.values()) {
             if (entityRuntime.entity().isRemoved()) {
+                if (ended == null) {
+                    ended = new ArrayList<>(1);
+                }
+                ended.add(entityRuntime);
+            }
+        }
+        // out of the walk: what a listener does as it is told (a script spawning, mounting) may change the map. Told
+        // while it is still in the map, as one removed on its own is: what a listener reaches through the entity (its
+        // other mounts) is there however it ended
+        if (ended != null) {
+            for (ESEntityRuntime entityRuntime : ended) {
+                Entity entity = entityRuntime.entity();
+                EntityLifecycle.ended(entity, EntityLifecycle.reasonFor(entity));
+                runtime.entities.remove(entity.getId(), entityRuntime);
                 entityRuntime.releaseAll();
-                it.remove();
+            }
+        }
+        runtime.pruneWatched();
+    }
+
+    /**
+     * Tells the watched entities that have gone since — the ones no event said so of — and forgets them. And forgets
+     * a player that moved to another level, told as it left and watched there now.
+     */
+    private void pruneWatched() {
+        if (watched == null || watched.isEmpty()) {
+            return;
+        }
+        List<Entity> gone = null;
+        for (Entity entity : watched) {
+            if (entity.isRemoved() || entity.level() != level) {
+                if (gone == null) {
+                    gone = new ArrayList<>(1);
+                }
+                gone.add(entity);
+            }
+        }
+        if (gone != null) {
+            for (Entity entity : gone) {
+                watched.remove(entity);
+                if (entity.isRemoved()) {
+                    EntityLifecycle.ended(entity, EntityLifecycle.reasonFor(entity));
+                }
             }
         }
     }
@@ -386,10 +444,27 @@ public final class ESLevelRuntime {
      * {@link #activeLevelCount()} would show.
      */
     public static void unload(Level level) {
-        ESLevelRuntime runtime = LEVELS.remove(level);
+        ESLevelRuntime runtime = LEVELS.get(level);
         if (runtime == null) {
             return;
         }
+        // every entity left still in it ends with the level: why is the level's (the game ending, a simulation, a
+        // dimension change), and nothing is destroyed. Told while the level still answers, as an entity removed on its
+        // own is, so a listener finds what it reaches through the entity; over copies, as one told may build or watch
+        EntityLifecycle.EndPlayReason reason = EntityLifecycle.reasonForLevel(level);
+        for (ESEntityRuntime entityRuntime : List.copyOf(runtime.entities.values())) {
+            EntityLifecycle.ended(entityRuntime.entity(), reason);
+        }
+        if (runtime.watched != null) {
+            for (Entity entity : List.copyOf(runtime.watched)) {
+                // not a player that has moved on to another level and is only waiting to be dropped from this one
+                if (entity.level() == level) {
+                    EntityLifecycle.ended(entity, reason);
+                }
+            }
+            runtime.watched = null;
+        }
+        LEVELS.remove(level);
         // no defensive copy: releaseAll drops that runtime's own mounts and never touches this map
         for (ESEntityRuntime entityRuntime : runtime.entities.values()) {
             entityRuntime.releaseAll();
@@ -406,7 +481,8 @@ public final class ESLevelRuntime {
         runtime.pending = null;
         // remote calls waiting for trees on it: nothing on a level going away will build one
         ESRpc.clearPending(level);
-        // in case something made a runtime again while the trees came down (a tree spawning or placing as it goes)
+        // in case something made a runtime again while the trees came down (a tree spawning or placing as it goes, a
+        // listener told of an end starting to watch another entity)
         LEVELS.remove(level);
     }
 

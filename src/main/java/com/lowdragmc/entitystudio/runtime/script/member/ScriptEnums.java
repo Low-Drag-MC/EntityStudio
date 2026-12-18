@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script.member;
 
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
+import com.lowdragmc.entitystudio.runtime.event.ESEvents;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import java.util.ArrayList;
@@ -7,7 +9,10 @@ import java.util.Comparator;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
-/** Every enum a script member takes, gives back or exposes: what a script graph offers its enum pickers. */
+/**
+ * Every enum a script member takes, gives back or exposes, or an event hands over: what a script graph offers its enum
+ * pickers.
+ */
 public final class ScriptEnums {
 
     private ScriptEnums() {}
@@ -28,6 +33,15 @@ public final class ScriptEnums {
                     }
                 }
                 members.properties().forEach(property -> collect(found, property.type()));
+            }
+            // and what an event hands over (why an entity ended, say), which no member need mention: a script could
+            // not compare it with anything otherwise
+            for (ESEvent<?, ?> event : ESEvents.all()) {
+                for (ESEvent.Param<?> param : event.params()) {
+                    if (param.type().resolve() instanceof Class<?> type) {
+                        collect(found, type);
+                    }
+                }
             }
             found.sort(Comparator.comparing(Class::getSimpleName));
             known = found.stream().map(KGTypeHandles::handleFor).toList();

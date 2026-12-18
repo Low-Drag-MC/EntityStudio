@@ -765,7 +765,7 @@ public class ESObject implements ESTarget, Destroyable {
         if (owner == null) {
             // announced before the pointer goes, as onDisable promises: what a component releases there is often
             // reached through the tree (the library, the host entity, a sibling mount)
-            refreshActiveSubtree(false);
+            refreshActiveSubtree(false, true);
             setTreePointer(null);
             return;
         }
@@ -798,21 +798,36 @@ public class ESObject implements ESTarget, Destroyable {
      */
     private void refreshActiveSubtree() {
         // the parent's answer, so the recursion ANDs in each object's flag instead of walking to the root per object
-        refreshActiveSubtree(tree != null && (parent == null || parent.isActiveInTree()));
+        refreshActiveSubtree(tree != null && (parent == null || parent.isActiveInTree()), false);
     }
 
-    private void refreshActiveSubtree(boolean parentActive) {
+    /** @param leaving the subtree is leaving its tree, not being switched off: see {@link ESComponent#onDeactivated} */
+    private void refreshActiveSubtree(boolean parentActive, boolean leaving) {
         // nothing to tell. Deserialization reparents a rig's bones one at a time; without this, building a skeleton
         // walks a subtree per joint
         if (!hasComponentsInSubtree()) {
             return;
         }
         boolean active = parentActive && enabled;
-        for (int i = 0; i < components.size(); i++) {
-            components.get(i).setTreeActive(active);
+        // over copies: what is told (a script, an activation listener) may take a sibling off as it goes, which would
+        // skip the next one; one taken off was already told as it went
+        if (components.size() > 1) {
+            for (ESComponent component : components.toArray(ESComponent[]::new)) {
+                if (component.owner() == this) {
+                    component.setTreeActive(active, leaving);
+                }
+            }
+        } else if (!components.isEmpty()) {
+            components.getFirst().setTreeActive(active, leaving);
         }
-        for (int i = 0; i < children.size(); i++) {
-            children.get(i).refreshActiveSubtree(active);
+        if (children.size() > 1) {
+            for (ESObject child : children.toArray(ESObject[]::new)) {
+                if (child.parent == this) {
+                    child.refreshActiveSubtree(active, leaving);
+                }
+            }
+        } else if (!children.isEmpty()) {
+            children.getFirst().refreshActiveSubtree(active, leaving);
         }
     }
 
@@ -1536,7 +1551,7 @@ public class ESObject implements ESTarget, Destroyable {
         if (components.remove(component)) {
             bumpStructure();
             invalidateSubtreeComponents();
-            component.setTreeActive(false);
+            component.setTreeActive(false, true);
             component.onDetach();
             component.destroy();
             component.setOwner(null);

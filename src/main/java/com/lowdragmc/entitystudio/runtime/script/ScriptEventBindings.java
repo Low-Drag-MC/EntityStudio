@@ -41,6 +41,15 @@ public final class ScriptEventBindings {
 
         /** Which machine the script runs on ("server" or "client"), for what is said of it. */
         String side();
+
+        /**
+         * Whether {@code Begin Play} has run. Before it, a firing of an event that replays ({@link ESEvent.Replay}) is
+         * owed rather than run, as what was under way when the script subscribed is. True for a host with no Begin
+         * Play.
+         */
+        default boolean hasBegun() {
+            return true;
+        }
     }
 
     private record Entry(NodeModel node, Map<String, String> options) {}
@@ -252,7 +261,41 @@ public final class ScriptEventBindings {
         if (forgiveOwed(group.event(), payload)) {
             return;
         }
+        if (group.event().replay() != null) {
+            // before Begin Play, owed with what was under way when it subscribed: told once, after it, if it still
+            // is. A tree's components start one after another as it is built, the script among them, and which
+            // came after the script would otherwise decide which it hears, and hear them inside the build; Unreal
+            // raises no overlap before BeginPlay either (UPrimitiveComponent::UpdateOverlapsImpl)
+            if (!host.hasBegun()) {
+                if (!isOwed(group, source, payload)) {
+                    List<Owed> more = new ArrayList<>(owed);
+                    more.add(new Owed(group, source, payload));
+                    owed = more;
+                }
+                return;
+            }
+            // and one still owed and fired again is told now, once
+            strikeOwed(group, source, payload);
+        }
         run(group, source, payload);
+    }
+
+    private boolean isOwed(Group group, Object source, Object payload) {
+        for (Owed one : owed) {
+            if (one.group() == group && one.source() == source && Objects.equals(one.payload(), payload)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void strikeOwed(Group group, Object source, Object payload) {
+        if (owed.isEmpty() || !isOwed(group, source, payload)) {
+            return;
+        }
+        List<Owed> left = new ArrayList<>(owed);
+        left.removeIf(one -> one.group() == group && one.source() == source && Objects.equals(one.payload(), payload));
+        owed = left.isEmpty() ? List.of() : left;
     }
 
     /**

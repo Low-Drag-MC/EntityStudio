@@ -8,10 +8,12 @@ import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationPath;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ComponentEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.WarpEvents;
@@ -32,6 +34,13 @@ final class BuiltInEvents {
         ESEvents.register(Body.ON_RADIAL_DAMAGE);
         ESEvents.register(Body.ON_ANY_DAMAGE);
         ESEvents.register(Body.ON_INSTIGATED_ANY_DAMAGE);
+        // its life (doc 90): Unreal's actor and component delegates, and its mounts', which are ours
+        ESEvents.register(EntityLifecycle.ON_END_PLAY);
+        ESEvents.register(EntityLifecycle.ON_DESTROYED);
+        ESEvents.register(EntityLifecycle.ON_MOUNT_BUILT);
+        ESEvents.register(EntityLifecycle.ON_MOUNT_RELEASED);
+        ESEvents.register(ComponentEvents.ON_COMPONENT_ACTIVATED);
+        ESEvents.register(ComponentEvents.ON_COMPONENT_DEACTIVATED);
         // a prefab's volumes
         ESEvents.register(ColliderComponent.ON_COMPONENT_BEGIN_OVERLAP);
         ESEvents.register(ColliderComponent.ON_COMPONENT_END_OVERLAP);

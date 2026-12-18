@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.state.ESStateShadow;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.syncdata.IPersistedSerializable;
@@ -16,6 +18,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -146,6 +149,16 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
 
     /** Whether {@link #onLoaded()} has run. Once ever, not once per activation. */
     private boolean loaded;
+
+    /**
+     * Who listens for this component starting and stopping ({@link ComponentEvents}): made on the first, as hardly
+     * any component is listened to and every one would otherwise carry two.
+     */
+    @Nullable
+    private MulticastDelegate<ESComponent> activated;
+
+    @Nullable
+    private MulticastDelegate<ESComponent> deactivated;
 
     /** Stable registry key used for serialization dispatch (see {@link ESComponents}). */
     public abstract String type();
@@ -389,6 +402,15 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
      * else should.
      */
     final void setTreeActive(boolean ownerActive) {
+        setTreeActive(ownerActive, false);
+    }
+
+    /**
+     * @param leaving whether the component is stopping because it leaves its tree — removed, its branch taken out,
+     *     the tree destroyed — rather than being switched off. Its listeners hear only a switching off
+     *     ({@link ComponentEvents#ON_COMPONENT_DEACTIVATED}).
+     */
+    final void setTreeActive(boolean ownerActive, boolean leaving) {
         boolean active = ownerActive && enabled;
         if (active == notifiedActive) {
             return;
@@ -400,9 +422,44 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
                 onLoaded();
             }
             onEnable();
+            if (activated != null) {
+                activated.broadcast(this);
+            }
         } else {
             onDisable();
+            if (deactivated != null && !leaving) {
+                deactivated.broadcast(this);
+            }
         }
+    }
+
+    /**
+     * Hears this component start running, every time it does: added to a running tree, its tree built, switched on,
+     * its object or an ancestor switched on. Told after {@link #onEnable()}.
+     *
+     * @implNote Unreal's {@code OnComponentActivated}, without its {@code bReset}: nothing here restarts a component
+     *     that is already running.
+     */
+    public final Subscription onActivated(Consumer<? super ESComponent> listener) {
+        MulticastDelegate<ESComponent> made = activated;
+        if (made == null) {
+            activated = made = new MulticastDelegate<>();
+        }
+        return made.add(listener);
+    }
+
+    /**
+     * Hears this component stop running because it, its object or an ancestor was switched off. Not when it leaves its
+     * tree: removed, its tree destroyed. Told after {@link #onDisable()}.
+     *
+     * @implNote Unreal's {@code OnComponentDeactivated}, which {@code Deactivate} fires and destroying does not.
+     */
+    public final Subscription onDeactivated(Consumer<? super ESComponent> listener) {
+        MulticastDelegate<ESComponent> made = deactivated;
+        if (made == null) {
+            deactivated = made = new MulticastDelegate<>();
+        }
+        return made.add(listener);
     }
 
     // ---- lifecycle ----

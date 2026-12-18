@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -285,6 +286,36 @@ public final class Body {
     /** Damage this entity dealt — Unreal's {@code OnInstigatedAnyDamage}; server only. */
     public Subscription onInstigatedAnyDamage(Consumer<DamageEvents.Info> listener) {
         return events().instigatedAnyDamage.add(listener);
+    }
+
+    // ---- its life (doc 90) ----
+
+    /**
+     * This entity left play, and why — Unreal's {@code OnEndPlay}. Told before its trees are released, on every
+     * machine it ends on; once.
+     */
+    public Subscription onEndPlay(Consumer<EntityLifecycle.EndPlay> listener) {
+        EntityLifecycle.watch(entity);
+        return events().endPlay.add(listener);
+    }
+
+    /**
+     * This entity was destroyed — killed or thrown away, not unloaded — Unreal's {@code OnDestroyed}. Told right after
+     * {@link #onEndPlay}, before its trees are released; on a client, also when the server took it out of sight.
+     */
+    public Subscription onDestroyed(Consumer<EntityLifecycle.Destroyed> listener) {
+        EntityLifecycle.watch(entity);
+        return events().destroyed.add(listener);
+    }
+
+    /** One of this entity's mounts has its tree built on this machine. */
+    public Subscription onMountBuilt(Consumer<EntityLifecycle.MountBuilt> listener) {
+        return events().mountBuilt.add(listener);
+    }
+
+    /** One of this entity's mounts is about to have its tree released on this machine. */
+    public Subscription onMountReleased(Consumer<EntityLifecycle.MountReleased> listener) {
+        return events().mountReleased.add(listener);
     }
 
     private BodyEvents events() {

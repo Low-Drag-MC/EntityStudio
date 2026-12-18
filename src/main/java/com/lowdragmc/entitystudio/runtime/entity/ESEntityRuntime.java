@@ -624,7 +624,7 @@ public final class ESEntityRuntime {
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
-        build(mounts);
+        List<ESMount> built = build(mounts);
 
         // before the pump, so a mount that arrived this tick is running by the end of it
         int shape = shapeEpoch(mounts);
@@ -640,6 +640,7 @@ public final class ESEntityRuntime {
             builtShape = shape;
             rebuildSlots(mounts);
         }
+        tellBuilt(built);
         // timers before any component, as Unreal ticks its timer manager at the top of the world tick: a callback
         // sees the world as the components will
         for (PrefabInstance tree : instances.values()) {
@@ -665,9 +666,10 @@ public final class ESEntityRuntime {
      * already send. Nothing is ticked.
      */
     void buildForSpawn(ESMounts mounts) {
-        build(mounts);
+        List<ESMount> built = build(mounts);
         builtShape = shapeEpoch(mounts);
         rebuildSlots(mounts);
+        tellBuilt(built);
     }
 
     /**
@@ -771,10 +773,19 @@ public final class ESEntityRuntime {
         }
     }
 
-    /** The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked. */
-    void build(ESMounts mounts) {
+    /**
+     * The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked.
+     *
+     * @return the mounts built, to be told once their slots are made ({@link #tellBuilt}); null for none
+     */
+    @Nullable
+    private List<ESMount> build(ESMounts mounts) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
+        if (entity.isRemoved()) {
+            return null; // ended by whoever heard a mount released: every tree went with it, nothing is built for it
+        }
         boolean flagsChanged = false;
+        List<ESMount> built = null;
 
         for (ESMount declared : mounts.mounts()) {
             ESMount mount = effective(declared);
@@ -788,7 +799,11 @@ public final class ESEntityRuntime {
                 continue;
             }
             if (had != null) {
-                release(mount.id()); // repointed at a different prefab, or its values changed
+                // repointed at a different prefab, or its values changed
+                release(mount.id(), EntityLifecycle.MountReleaseReason.REPLACED);
+                if (entity.isRemoved()) {
+                    return null;
+                }
                 retries.remove(mount.id());
                 treesChanged = true;
             }
@@ -799,12 +814,12 @@ public final class ESEntityRuntime {
                 retries.put(mount.id(), wait - 1);
                 continue;
             }
-            PrefabInstance built = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
+            PrefabInstance tree = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
                     // a scene's edit level tells the values changed on a tree apart from its prefab's (MountAuthoring)
                     .keepingTemplate(Sandboxes.is(entity.level().dimension(), SandboxPurpose.SCENE_EDIT))
                     .instantiate(mount.prefab(), mount.overrides());
-            if (built == null) {
+            if (tree == null) {
                 retries.put(mount.id(), RETRY_TICKS);
                 failedFrom.put(mount.id(), mount.prefab());
                 continue;
@@ -813,14 +828,18 @@ public final class ESEntityRuntime {
             failedFrom.remove(mount.id());
             builtFrom.put(mount.id(), mount);
             preloadLater(mount.prefab());
-            built.setEntity(this);
-            instances.put(mount.id(), built);
+            tree.setEntity(this);
+            instances.put(mount.id(), tree);
             instancesChanged();
             treesChanged = true;
             if (!entity.level().isClientSide()) {
                 // from now on the body saves what its trees hold, whatever kind of entity it is
                 entity.getData(ESAttachments.STATE);
             }
+            if (built == null) {
+                built = new ArrayList<>(1);
+            }
+            built.add(mount);
         }
 
         // said outright, because a shape counter cannot see it: structureEpoch counts mutations of one tree, and two
@@ -846,6 +865,24 @@ public final class ESEntityRuntime {
                 entity.refreshDimensions();
             }
         }
+        return built;
+    }
+
+    /**
+     * Tells the entity's listeners which mounts {@link #build} built: after the whole pass and the slots, so a listener
+     * finds the entity's other mounts there too, and a remote call into the new tree has its slot (the reason Begin
+     * Play waits for the tree's first tick). By identity, as one told before may have taken the next off.
+     */
+    private void tellBuilt(@Nullable List<ESMount> built) {
+        if (built == null) {
+            return;
+        }
+        for (ESMount mount : built) {
+            PrefabInstance tree = instances.get(mount.id());
+            if (tree != null && builtFrom.get(mount.id()) == mount && !entity.isRemoved()) {
+                EntityLifecycle.mountBuilt(entity, mount, tree);
+            }
+        }
     }
 
     /**
@@ -866,7 +903,7 @@ public final class ESEntityRuntime {
         boolean dropped = false;
         for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             if (mounts.find(id) == null) {
-                release(id);
+                release(id, EntityLifecycle.MountReleaseReason.UNMOUNTED);
                 dropped = true;
             }
         }
@@ -1118,12 +1155,17 @@ public final class ESEntityRuntime {
         return any;
     }
 
-    /** Drops one tree, telling it first. Every removal path goes through here. */
-    private void release(String mountId) {
+    /**
+     * Drops one tree, telling it first. Every removal path goes through here. Its entity's listeners hear of it (doc 90)
+     * once it is out of the entity and before it is destroyed: still running, and told once — a listener that ends the
+     * entity there releases the rest, not this one again.
+     */
+    private void release(String mountId, EntityLifecycle.MountReleaseReason reason) {
         PrefabInstance instance = instances.remove(mountId);
-        builtFrom.remove(mountId);
+        ESMount builtAs = builtFrom.remove(mountId);
         if (instance != null) {
             instancesChanged();
+            EntityLifecycle.mountReleased(entity, mountId, builtAs, instance, reason);
             instance.destroy();
         }
     }
@@ -1146,11 +1188,16 @@ public final class ESEntityRuntime {
 
     /** Everything this entity was carrying, dropped — despawn, or the level going away. */
     void releaseAll() {
+        releaseAll(EntityLifecycle.MountReleaseReason.ENTITY_ENDED);
+    }
+
+    /** The same, its last mount taken off, which ends the runtime without the entity ending. */
+    void releaseAll(EntityLifecycle.MountReleaseReason reason) {
         if (!entity.level().isClientSide()) {
             // the body may still be saved, or copied onto a respawn, once its trees are gone
             MountStates.holdAsTheyAre(entity, this);
         }
-        releaseTrees();
+        releaseTrees(reason);
     }
 
     /**
@@ -1159,14 +1206,14 @@ public final class ESEntityRuntime {
      * while it is simulated would show no change (doc 63 §5.5).
      */
     void releaseForReload() {
-        releaseTrees();
+        releaseTrees(EntityLifecycle.MountReleaseReason.RELOADED);
     }
 
-    private void releaseTrees() {
+    private void releaseTrees(EntityLifecycle.MountReleaseReason reason) {
         releasingAll = true;
         try {
             for (String id : instances.keySet().toArray(EMPTY_IDS)) {
-                release(id);
+                release(id, reason);
             }
         } finally {
             releasingAll = false;

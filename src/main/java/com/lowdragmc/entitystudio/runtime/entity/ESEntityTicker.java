@@ -114,6 +114,8 @@ public final class ESEntityTicker {
         // trees go, so a handler still finds the entity's own volumes where they were
         OverlapLedger.endEverythingWith(entity);
         if (entity.isRemoved()) {
+            // told before its trees go, so a script on one hears it (doc 90)
+            EntityLifecycle.ended(entity, EntityLifecycle.reasonFor(entity));
             ESLevelRuntime.forget(event.getLevel(), entity.getId());
         } else {
             // untracked and alive: its trees stay, but its volumes leave the world, or a trigger would find one where

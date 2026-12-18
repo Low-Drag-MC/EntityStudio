@@ -53,6 +53,7 @@ import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.MovedBetweenTicks;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
@@ -127,6 +128,13 @@ public final class ESClientRuntime {
             AbilityCheatsNetwork.forgetServer();
             // and which teams that server let hurt each other
             TeamsNetwork.forgetServer();
+            // before the level unloads, which this event comes ahead of: what ends with it ends because we left
+            EntityLifecycle.setClientQuitting(true);
+        }
+
+        @SubscribeEvent
+        public static void onLoggedIn(ClientPlayerNetworkEvent.LoggingIn event) {
+            EntityLifecycle.setClientQuitting(false);
         }
 
         /** The client's own targeting queue — a predicting ability's async requests (see {@code Targeting}). */
