@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -84,18 +86,38 @@ public record CueParticle(
      */
     @Nullable
     public FxHandle play(ESObject target, GameplayCueParameters parameters) {
+        return play(CueSpawnContext.of(target, parameters));
+    }
+
+    /**
+     * The same on an entity that carries no prefab — a vanilla mob: on the entity itself, as there is no bone to put it
+     * at.
+     */
+    @Nullable
+    public FxHandle play(Entity target, GameplayCueParameters parameters) {
+        return play(CueSpawnContext.of(target, parameters));
+    }
+
+    @Nullable
+    FxHandle play(@Nullable CueSpawnContext spawn) {
         FxPlayback playback = FxPlaybacks.current();
-        CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
         if (isEmpty()
                 || playback == null
                 || spawn == null
                 || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;
         }
-        String tag = parameters.matchedTagName().name();
+        String tag = spawn.parameters().matchedTagName().name();
         Vec3 place = spawn.place();
+        PrefabInstance tree = spawn.tree();
+        if (tree == null) {
+            Entity bare = spawn.bare();
+            return place != null
+                    ? playback.spawnAtLocation(bare.level(), fx, place, spawn.normal(), offset, rotation, scale, tag)
+                    : playback.spawnOnEntity(bare, fx, attached, offset, rotation, scale, tag);
+        }
         if (place != null) {
-            return playback.spawnAtLocation(spawn.tree(), fx, place, spawn.normal(), offset, rotation, scale, tag);
+            return playback.spawnAtLocation(tree, fx, place, spawn.normal(), offset, rotation, scale, tag);
         }
         ESObject on = spawn.anchor();
         return bone.isEmpty()

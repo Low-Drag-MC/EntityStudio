@@ -136,6 +136,26 @@ class EffectCodecTest {
     }
 
     /**
+     * A cue played at the hit keeps its switch, and only that one writes it: a cue saved before the switch existed is
+     * the same file as one with it off, and reads as played on the body.
+     */
+    @Test
+    void aCuePlayedAtTheHitSurvivesTheRoundTripAndOnlyItWritesTheSwitch() {
+        EffectDef written = EffectDef.builder("es:struck")
+                .cue(EffectCue.atHit(GameplayTagContainer.parse("gameplaycue.spark")))
+                .cue(EffectCue.of(GameplayTagContainer.parse("gameplaycue.thud")))
+                .build();
+        CompoundTag saved = EffectCodec.write(written);
+        EffectDef read = EffectCodec.read("es:struck", saved);
+        assertEquals(written, read);
+        assertTrue(read.cues().get(0).atHit());
+        assertFalse(read.cues().get(1).atHit());
+        ListTag cues = saved.getList("cues", Tag.TAG_COMPOUND);
+        assertTrue(cues.getCompound(0).getBoolean("atHit"));
+        assertFalse(cues.getCompound(1).contains("atHit"), cues.toString());
+    }
+
+    /**
      * The four components that act on the body (doc 33 §26) survive a save with every field set — a grant's level
      * curve, its input and its removal policy among them, which a list of ability names used to drop.
      */

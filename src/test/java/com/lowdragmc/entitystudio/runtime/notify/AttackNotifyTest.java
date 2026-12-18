@@ -56,6 +56,8 @@ class AttackNotifyTest {
         AttackNotify notify = new AttackNotify();
         assertEquals(AttackNotify.SourceMode.VOLUMES, notify.sourceMode());
         assertEquals(CollisionChannels.ATTACK_ID, notify.sourceChannel());
+        assertEquals(
+                AttackNotify.VolumeScope.THIS_PREFAB, notify.sourceScope(), "its own prefab, as before the switch");
         assertTrue(notify.onlyObjectTypes().isEmpty(), "whoever answers an attack, bodies included");
         assertTrue(notify.rules().sweep);
         assertTrue(notify.rules().followPose, "a sweep follows the swing between two ticks unless the author says not");
@@ -81,6 +83,7 @@ class AttackNotifyTest {
         notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
         notify.setSourceChannel(CollisionChannels.TRIGGER_ID);
         notify.setSourceUnder("Hand_L");
+        notify.setSourceScope(AttackNotify.VolumeScope.WORN);
         notify.setOnlyObjectTypes(CollisionChannels.HURT_ID, CollisionChannels.BODY_ID);
         notify.shape().shape.kind = EsShape.Kind.CAPSULE;
         notify.shape().shape.radius = 0.15f;
@@ -105,6 +108,7 @@ class AttackNotifyTest {
                 .attackTag(HEAVY)
                 .eventToInstigator(GameplayTag.of("event.hit.landed"))
                 .eventToTarget(GameplayTag.of("event.hit.taken"))
+                .cue(GameplayTag.of("gameplaycue.hit.clang"))
                 .whenBlocked(true);
 
         NotifyEvent back =
@@ -117,6 +121,7 @@ class AttackNotifyTest {
         assertEquals(AttackNotify.SourceMode.SHAPE, read.sourceMode());
         assertEquals(CollisionChannels.TRIGGER_ID, read.sourceChannel());
         assertEquals("Hand_L", read.sourceUnder());
+        assertEquals(AttackNotify.VolumeScope.WORN, read.sourceScope());
         assertEquals(List.of(CollisionChannels.HURT_ID, CollisionChannels.BODY_ID), read.onlyObjectTypes());
         assertEquals(EsShape.Kind.CAPSULE, read.shape().shape.kind);
         assertEquals(0.15f, read.shape().shape.radius, 1e-6f);
@@ -146,6 +151,9 @@ class AttackNotifyTest {
         assertTrue(read.actions().attackTags.hasTag(HEAVY));
         assertEquals(GameplayTag.of("event.hit.landed"), read.actions().eventToInstigator);
         assertEquals(GameplayTag.of("event.hit.taken"), read.actions().eventToTarget);
+        assertEquals(
+                List.of(GameplayTag.of("gameplaycue.hit.clang")),
+                read.actions().cues.explicit());
         assertTrue(read.actions().whenBlocked);
     }
 

@@ -121,7 +121,7 @@ class EffectDocumentTest {
         assertEquals(4, ConditionalEffect.class.getRecordComponents().length, "ConditionalEffect → ConditionalRow");
         // the editor keeps six: the source object, the handles to ignore and the custom match are a running game's
         assertEquals(9, EffectQuery.class.getRecordComponents().length, "EffectQuery → EffectQueryRow");
-        assertEquals(4, EffectCue.class.getRecordComponents().length, "EffectCue → EffectDocument.CueRow");
+        assertEquals(5, EffectCue.class.getRecordComponents().length, "EffectCue → EffectDocument.CueRow");
         assertEquals(
                 5,
                 EffectComponents.GrantAbilities.AbilityGrant.class.getRecordComponents().length,
@@ -340,13 +340,17 @@ class EffectDocumentTest {
         return key;
     }
 
-    /** Its cues and their two switches (doc 33 §29), field by field — and a cue row with no tags is not saved. */
+    /**
+     * Its cues and their two switches (doc 33 §29), field by field, a cue's own switch to play at the hit too (doc 93)
+     * — and a cue row with no tags is not saved.
+     */
     @Test
     void theCuesSurviveBeingOpenedAndSaved() {
         EffectDef original = EffectDef.builder("estest:cued")
                 .lasting(3f)
                 .cue(new EffectCue(
                         GameplayTagContainer.parse("gameplaycue.cued"), AttributeRef.of("es:health"), 2f, 4f))
+                .cue(EffectCue.atHit(GameplayTagContainer.parse("gameplaycue.cued_spark")))
                 .requireModifierSuccessToTriggerCues(false)
                 .suppressStackingCues(true)
                 .build();

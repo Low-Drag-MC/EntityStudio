@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Server only, and not replicated. An ability system replicates its tags and attributes because a client draws
  * them. There is nothing here for a client to draw: the body is a vanilla mob whose health bar is already replicated by
  * Minecraft, and the tags are read by gameplay, which is the server's. A client-side copy would be a second source of
- * truth about a mob nobody authored.
+ * truth about a mob nobody authored. Only the effects' cues cross, as cues ({@link PlainBodyCues}): those are drawn.
  *
  * <p>What ends an entry:
  *

@@ -53,6 +53,45 @@ public final class ClientSoundPlayback implements SoundPlayback {
                 : tree.level() == null || !tree.level().isClientSide()) {
             return null;
         }
+        SoundEvent event = audible(sound, category);
+        if (event == null) {
+            return null;
+        }
+        PoseSourceComponent source = body.getComponentInParent(PoseSourceComponent.class);
+        BoneLocator bones = source == null ? BoneLocator.NONE : new PoseBoneLocator(source);
+        Playing playing = new Playing(
+                event, category, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
+        Minecraft.getInstance().getSoundManager().play(playing);
+        return playing;
+    }
+
+    @Nullable
+    @Override
+    public SoundHandle play(
+            Entity entity,
+            String sound,
+            SoundSource category,
+            float volume,
+            float pitch,
+            @Nullable Vec3 at,
+            boolean follow,
+            boolean looping) {
+        if (!entity.level().isClientSide()) {
+            return null;
+        }
+        SoundEvent event = audible(sound, category);
+        if (event == null) {
+            return null;
+        }
+        Playing playing =
+                new Playing(event, category, volume, pitch, entity, null, BoneLocator.NONE, "", at, follow, looping);
+        Minecraft.getInstance().getSoundManager().play(playing);
+        return playing;
+    }
+
+    /** The sound event, or null when it is not registered or would be stopped as soon as it started. */
+    @Nullable
+    private static SoundEvent audible(@Nullable String sound, SoundSource category) {
         ResourceLocation id = ResourceLocation.tryParse(sound == null ? "" : sound);
         SoundEvent event = id == null ? null : BuiltInRegistries.SOUND_EVENT.get(id);
         if (event == null) {
@@ -64,12 +103,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
         if (category != SoundSource.MASTER && Minecraft.getInstance().options.getSoundSourceVolume(category) <= 0f) {
             return null;
         }
-        PoseSourceComponent source = body.getComponentInParent(PoseSourceComponent.class);
-        BoneLocator bones = source == null ? BoneLocator.NONE : new PoseBoneLocator(source);
-        Playing playing = new Playing(
-                event, category, volume, pitch, host, body, bones, bone == null ? "" : bone, at, follow, looping);
-        Minecraft.getInstance().getSoundManager().play(playing);
-        return playing;
+        return event;
     }
 
     @Override
@@ -82,7 +116,10 @@ public final class ClientSoundPlayback implements SoundPlayback {
         @Nullable
         private final Entity host;
 
+        /** Null for an entity that carries no prefab. */
+        @Nullable
         private final ESObject body;
+
         private final BoneLocator bones;
         private final String bone;
         private final boolean follow;
@@ -100,7 +137,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
                 float volume,
                 float pitch,
                 @Nullable Entity host,
-                ESObject body,
+                @Nullable ESObject body,
                 BoneLocator bones,
                 String bone,
                 @Nullable Vec3 at,
@@ -137,7 +174,7 @@ public final class ClientSoundPlayback implements SoundPlayback {
         @Override
         public void tick() {
             // gone with its entity, or — with none — with its tree
-            if (host != null ? host.isRemoved() : body.tree() == null) {
+            if (host != null ? host.isRemoved() : body == null || body.tree() == null) {
                 stop();
                 return;
             }

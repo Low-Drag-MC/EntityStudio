@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -10,13 +11,20 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,18 +43,25 @@ import org.jetbrains.annotations.Nullable;
  * <p>The target is the body: any object of a tree stands for its root, Unreal's actor. Played only on a copy that is
  * drawn — a client's, or a tree with no body in a world (an editor's preview). A server's copy never plays: its clients
  * play their own, from what they are sent.
+ *
+ * <p>An entity that carries no prefab — a vanilla mob — is a target too, played on through the notifies' own overloads
+ * with this side's installed library: an effect that lands on one has its cues sent by the server
+ * ({@code PlainBodyCues}).
  */
+@EventBusSubscriber(modid = EntityStudio.MODID)
 public final class GameplayCueManager {
 
     private static final Map<GameplayTag, GameplayCueNotify> REGISTERED = new ConcurrentHashMap<>();
     /**
-     * One body's instanced notifies, by the notify's key — Unreal's per-target notify actors.
+     * One target's instanced notifies, by the notify's key — Unreal's per-target notify actors. A target is a body, or
+     * an entity that carries no prefab.
      *
-     * <p>Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), and its
-     * ability system as it stops — and by each instance's own {@link GameplayCueEvent#REMOVED}; not by weak keys,
-     * which an instance holding its body and FX holding the tree would defeat.
+     * <p>Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), its
+     * ability system as it stops, and an entity that carries no prefab as it leaves its level — and by each instance's
+     * own {@link GameplayCueEvent#REMOVED}; not by weak keys, which an instance holding its body and FX holding the
+     * tree would defeat.
      */
-    private static final Map<ESObject, Map<String, GameplayCueNotify.Instance>> INSTANCES = new HashMap<>();
+    private static final Map<Object, Map<String, GameplayCueNotify.Instance>> INSTANCES = new HashMap<>();
     /**
      * The bodies whose tree tells {@link #endCuesFor} it is going — one with no ability system too, whose montage put a
      * loop on it: Unreal's notify actor hears its target's {@code OnDestroyed}. Once a body, however often its loops
@@ -83,8 +98,29 @@ public final class GameplayCueManager {
             return;
         }
         Map<GameplayTag, Found> index = index(libraryOf(body));
+        Target on = new OnBody(body);
         for (GameplayTag tag : tags) {
-            route(body, index, tag, event, parameters);
+            route(on, index, tag, event, parameters);
+        }
+    }
+
+    /**
+     * {@link #handle(ESObject, GameplayTagContainer, GameplayCueEvent, GameplayCueParameters)} on an entity that carries
+     * no prefab — a vanilla mob an effect landed on ({@code PlainBodyCues}). Only on a client's copy; the notifies are found
+     * in the library this side installed, the one every body in its world is built from.
+     */
+    public static void handle(
+            @Nullable Entity target,
+            @Nullable GameplayTagContainer tags,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters) {
+        if (target == null || tags == null || tags.isEmpty() || !target.level().isClientSide()) {
+            return;
+        }
+        Map<GameplayTag, Found> index = index(ESAssets.installed(true));
+        Target on = new OnEntity(target);
+        for (GameplayTag tag : tags) {
+            route(on, index, tag, event, parameters);
         }
     }
 
@@ -169,10 +205,18 @@ public final class GameplayCueManager {
      * {@code EndGameplayCuesFor}.
      */
     public static void endCuesFor(@Nullable ESObject target) {
-        ESObject body = bodyOf(target);
+        end(bodyOf(target));
+    }
+
+    /** {@link #endCuesFor(ESObject)} for an entity that carries no prefab — it left its level. */
+    public static void endCuesFor(@Nullable Entity target) {
+        end(target);
+    }
+
+    private static void end(@Nullable Object target) {
         Map<String, GameplayCueNotify.Instance> mine;
         synchronized (INSTANCES) {
-            mine = body == null ? null : INSTANCES.remove(body);
+            mine = target == null ? null : INSTANCES.remove(target);
         }
         if (mine != null) {
             mine.values().forEach(GameplayCueNotify.Instance::end);
@@ -181,17 +225,134 @@ public final class GameplayCueManager {
 
     /** How many instanced notifies are running on {@code target}'s body — what a test asks. */
     public static int runningOn(@Nullable ESObject target) {
-        ESObject body = bodyOf(target);
+        return running(bodyOf(target));
+    }
+
+    /** How many instanced notifies are running on an entity that carries no prefab. */
+    public static int runningOn(@Nullable Entity target) {
+        return running(target);
+    }
+
+    private static int running(@Nullable Object target) {
         synchronized (INSTANCES) {
-            Map<String, GameplayCueNotify.Instance> mine = body == null ? null : INSTANCES.get(body);
+            Map<String, GameplayCueNotify.Instance> mine = target == null ? null : INSTANCES.get(target);
             return mine == null ? 0 : mine.size();
         }
+    }
+
+    @SubscribeEvent
+    public static void onLeaveLevel(EntityLeaveLevelEvent event) {
+        // a body's loops end with its tree; an entity with none has only this to say it is gone
+        if (event.getLevel().isClientSide()) {
+            end(event.getEntity());
+        }
+    }
+
+    /** And whatever of a client level's entities is still here as the level goes: nothing may keep it alive. */
+    @SubscribeEvent
+    public static void onLevelUnload(LevelEvent.Unload event) {
+        if (!event.getLevel().isClientSide()) {
+            return;
+        }
+        List<Object> gone = new ArrayList<>(0);
+        synchronized (INSTANCES) {
+            for (Object key : INSTANCES.keySet()) {
+                if (key instanceof Entity entity && entity.level() == event.getLevel()) {
+                    gone.add(key);
+                }
+            }
+        }
+        gone.forEach(GameplayCueManager::end);
     }
 
     // ---- routing ----
 
     /** A notify, and what it is kept under on a body: its asset's reference, or the tag it was registered for. */
     private record Found(String key, GameplayCueNotify handler) {}
+
+    /**
+     * What a cue plays on: a body, or an entity that carries no prefab. The key its instances are kept under is the
+     * body, or the entity.
+     */
+    private sealed interface Target permits OnBody, OnEntity {
+
+        Object key();
+
+        void handle(GameplayCueNotify notify, GameplayCueEvent event, GameplayCueParameters parameters);
+
+        @Nullable
+        GameplayCueNotify.Instance instantiate(GameplayCueNotify notify);
+
+        /** Whether it still holds {@code tag} — what keeps a loop going while a second effect plays it. */
+        boolean holds(GameplayTag tag);
+
+        /** Ends its instances when it goes. */
+        void endWhenGone();
+    }
+
+    private record OnBody(ESObject body) implements Target {
+
+        @Override
+        public Object key() {
+            return body;
+        }
+
+        @Override
+        public void handle(GameplayCueNotify notify, GameplayCueEvent event, GameplayCueParameters parameters) {
+            notify.handle(body, event, parameters);
+        }
+
+        @Nullable
+        @Override
+        public GameplayCueNotify.Instance instantiate(GameplayCueNotify notify) {
+            return notify.instantiate(body);
+        }
+
+        /** Unreal's {@code IGameplayTagAssetInterface}: its ability system's tags; a body with none holds none. */
+        @Override
+        public boolean holds(GameplayTag tag) {
+            AbilitySystemComponent system = AbilitySystems.of(body);
+            return system != null && system.ownedTags().hasTag(tag);
+        }
+
+        @Override
+        public void endWhenGone() {
+            endWithTree(body);
+        }
+    }
+
+    /**
+     * Holds nothing here: a client's copy of such an entity has no tags to ask, and the server that has them sends a
+     * removal only once the last effect playing the cue has come off ({@code PlainBodyCues}).
+     */
+    private record OnEntity(Entity entity) implements Target {
+
+        @Override
+        public Object key() {
+            return entity;
+        }
+
+        @Override
+        public void handle(GameplayCueNotify notify, GameplayCueEvent event, GameplayCueParameters parameters) {
+            notify.handle(entity, event, parameters);
+        }
+
+        @Nullable
+        @Override
+        public GameplayCueNotify.Instance instantiate(GameplayCueNotify notify) {
+            return notify.instantiate(entity);
+        }
+
+        @Override
+        public boolean holds(GameplayTag tag) {
+            return false;
+        }
+
+        @Override
+        public void endWhenGone() {
+            // onLeaveLevel
+        }
+    }
 
     /** The body an object belongs to — its tree's root, Unreal's actor. */
     @Nullable
@@ -205,7 +366,7 @@ public final class GameplayCueManager {
     }
 
     private static void route(
-            ESObject body,
+            Target on,
             Map<GameplayTag, Found> index,
             GameplayTag tag,
             GameplayCueEvent event,
@@ -215,48 +376,49 @@ public final class GameplayCueManager {
             if (found == null) {
                 continue;
             }
-            dispatch(body, found, event, parameters.tagged(at, tag));
+            dispatch(on, found, event, parameters.tagged(at, tag));
             if (found.handler().isOverride()) {
                 return;
             }
         }
     }
 
-    private static void dispatch(ESObject body, Found found, GameplayCueEvent event, GameplayCueParameters parameters) {
+    private static void dispatch(Target on, Found found, GameplayCueEvent event, GameplayCueParameters parameters) {
         GameplayCueNotify notify = found.handler();
+        Object key = on.key();
         GameplayCueNotify.Instance running;
         synchronized (INSTANCES) {
-            Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
+            Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(key);
             running = mine == null ? null : mine.get(found.key());
         }
         if (running == null && event == GameplayCueEvent.REMOVED) {
             // nothing of it here — a static notify still hears it; an instanced one has nothing to stop
-            notify.handle(body, event, parameters);
+            on.handle(notify, event, parameters);
             return;
         }
         if (running == null) {
-            running = notify.instantiate(body);
+            running = on.instantiate(notify);
             if (running == null) {
-                notify.handle(body, event, parameters);
+                on.handle(notify, event, parameters);
                 return;
             }
             synchronized (INSTANCES) {
-                INSTANCES.computeIfAbsent(body, b -> new HashMap<>()).put(found.key(), running);
+                INSTANCES.computeIfAbsent(key, b -> new HashMap<>()).put(found.key(), running);
             }
-            endWithTree(body);
+            on.endWhenGone();
         }
         // Not while the body still holds the tag: two effects playing one cue keep it on until the last of them comes
         // off — Unreal's GameplayCueNotifyTagCheckOnRemove, in AGameplayCueNotify_Actor::HandleGameplayCue
-        if (event == GameplayCueEvent.REMOVED && holds(body, parameters.matchedTagName())) {
+        if (event == GameplayCueEvent.REMOVED && on.holds(parameters.matchedTagName())) {
             return;
         }
         if (running.handle(event, parameters)) {
             synchronized (INSTANCES) {
-                Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
+                Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(key);
                 if (mine != null && mine.get(found.key()) == running) {
                     mine.remove(found.key());
                     if (mine.isEmpty()) {
-                        INSTANCES.remove(body);
+                        INSTANCES.remove(key);
                     }
                 }
             }
@@ -279,12 +441,6 @@ public final class GameplayCueManager {
             }
             endCuesFor(body);
         });
-    }
-
-    /** Whether the body's ability system holds the tag — Unreal's {@code IGameplayTagAssetInterface}; no system holds none. */
-    private static boolean holds(ESObject body, GameplayTag tag) {
-        AbilitySystemComponent system = AbilitySystems.of(body);
-        return system != null && system.ownedTags().hasTag(tag);
     }
 
     /**

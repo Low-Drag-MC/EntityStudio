@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -14,8 +15,9 @@ import org.jetbrains.annotations.Nullable;
  * what a looping trail needs to stop the right particles.
  *
  * <p>The target is the body (the root object of its tree, Unreal's actor), whether or not it has an ability system: a
- * montage's cue notify plays on any body. Only played where something is drawn: a server's copy of a body sends what
- * its clients cannot see for themselves and plays nothing.
+ * montage's cue notify plays on any body. Or an entity that carries no prefab at all, which has its own overloads: an
+ * effect landing on a vanilla mob plays its cues there too ({@code PlainBodyCues}). Only played where something is drawn:
+ * a server's copy of a body sends what its clients cannot see for themselves and plays nothing.
  */
 public interface GameplayCueNotify {
 
@@ -36,6 +38,19 @@ public interface GameplayCueNotify {
      */
     @Nullable
     default Instance instantiate(ESObject target) {
+        return null;
+    }
+
+    /**
+     * {@link #handle(ESObject, GameplayCueEvent, GameplayCueParameters)} on an entity that carries no prefab — a
+     * vanilla mob an effect landed on. Nothing by default: a notify written for bodies has nothing of its own to play on
+     * one. An asset plays its FX and sounds on the entity itself.
+     */
+    default void handle(Entity target, GameplayCueEvent event, GameplayCueParameters parameters) {}
+
+    /** {@link #instantiate(ESObject)} on an entity that carries no prefab; null by default. */
+    @Nullable
+    default Instance instantiate(Entity target) {
         return null;
     }
 

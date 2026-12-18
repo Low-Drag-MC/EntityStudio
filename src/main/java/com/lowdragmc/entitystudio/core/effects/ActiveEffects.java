@@ -1669,6 +1669,25 @@ public final class ActiveEffects {
     }
 
     /**
+     * Tells {@code to}, and not this container's own listener, the {@link GameplayCueEvent#WHILE_ACTIVE} of every
+     * effect awake here — what somebody who starts seeing the body only now is told when nobody sends them the list, as
+     * a copy receiving an effect that is not new plays it ({@link #flushMirrorCues}, Unreal's
+     * {@code PostReplicatedAdd}): the loop, not the burst of going on, which is long over.
+     */
+    public void replayActiveCues(Listener to) {
+        for (ActiveEffect effect : List.copyOf(active)) {
+            if (effect.isRemoved()
+                    || effect.isInhibited()
+                    || effect.isCueless()
+                    || effect.cuesHandedOver()
+                    || effect.def().cues().isEmpty()) {
+                continue;
+            }
+            to.gameplayCue(effect.spec(), GameplayCueEvent.WHILE_ACTIVE, modifiedBy(effect), false);
+        }
+    }
+
+    /**
      * Plays the cues of the copies the last list brought, now that all of it is in and each knows whether it is
      * inhibited — Unreal's {@code HandleDeferredGameplayCues} after {@code PostReplicatedReceive}. Whoever reads the
      * list calls it after.

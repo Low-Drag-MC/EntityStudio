@@ -1,7 +1,7 @@
 package com.lowdragmc.entitystudio.client.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.fx.FxAnchor;
+import com.lowdragmc.entitystudio.client.fx.EntityAnchor;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.PreviewFxTimeline;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -44,8 +43,6 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -121,24 +118,6 @@ final class ClientSequenceTracks {
         }
         List<PrefabInstance> trees = runtime.all();
         return trees.isEmpty() ? null : trees.get(0).root();
-    }
-
-    /** Anchors an effect to a bare entity, posed as a prefab on it would be. */
-    private record EntityAnchor(Entity entity) implements FxAnchor {
-
-        @Override
-        public boolean world(Matrix4f dest, float partialTicks) {
-            Vec3 at = entity.getPosition(partialTicks);
-            dest.translation((float) at.x, (float) at.y, (float) at.z);
-            dest.rotate(IESEntity.of(entity).esOrientation(partialTicks, new Quaternionf()));
-            dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
-            return true;
-        }
-
-        @Override
-        public boolean alive() {
-            return !entity.isRemoved();
-        }
     }
 
     /** Photon effects on a body: held for a section's length, or spawned as one-shot bursts. */

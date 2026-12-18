@@ -120,14 +120,72 @@ public final class ClientFxPlayback implements FxPlayback {
             Vector3f rotationDegrees,
             Vector3f scale,
             String tag) {
-        // the FX's up turned out of the surface — Unreal's ImpactNormal.Rotation() turns its forward, which is ours up
+        return spawn(tree, fx, placeAt(position, normal), false, offset, rotationDegrees, scale, tag);
+    }
+
+    @Override
+    @Nullable
+    public FxHandle spawnOnEntity(
+            Entity entity,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
+        return spawnBare(entity.level(), fx, new EntityAnchor(entity), attached, offset, rotationDegrees, scale, tag);
+    }
+
+    @Override
+    @Nullable
+    public FxHandle spawnAtLocation(
+            Level level,
+            String fx,
+            Vec3 position,
+            Vector3f normal,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
+        return spawnBare(level, fx, placeAt(position, normal), false, offset, rotationDegrees, scale, tag);
+    }
+
+    /** Owned by no tree: only a client's level, for the reason {@link #spawn} gives. */
+    @Nullable
+    private static FxHandle spawnBare(
+            Level level,
+            String fx,
+            FxAnchor anchor,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
+        if (!level.isClientSide()) {
+            return null;
+        }
+        return FxSpawns.spawn(
+                level,
+                fx,
+                anchor,
+                attached,
+                offset,
+                rotationDegrees,
+                scale,
+                new PhotonFxSource.Script(tag == null ? "" : tag),
+                null);
+    }
+
+    /** A place that stays put, the FX's up turned out of the surface at it. */
+    private static FxAnchor placeAt(Vec3 position, Vector3f normal) {
+        // Unreal's ImpactNormal.Rotation() turns its forward, which is ours up
         Quaternionf facing = normal.lengthSquared() > 1.0e-8f
                 ? new Quaternionf().rotationTo(0f, 1f, 0f, normal.x, normal.y, normal.z)
                 : new Quaternionf();
         Matrix4f place = new Matrix4f()
                 .translation((float) position.x, (float) position.y, (float) position.z)
                 .rotate(facing);
-        FxAnchor anchor = new FxAnchor() {
+        return new FxAnchor() {
             @Override
             public boolean world(Matrix4f dest, float partialTicks) {
                 dest.set(place);
@@ -139,7 +197,6 @@ public final class ClientFxPlayback implements FxPlayback {
                 return true;
             }
         };
-        return spawn(tree, fx, anchor, false, offset, rotationDegrees, scale, tag);
     }
 
     @Override

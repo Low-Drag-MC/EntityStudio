@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.List;
+import java.util.function.Function;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -77,7 +79,21 @@ public record GameplayCueNotifyDef(
     @Nullable
     @Override
     public Instance instantiate(ESObject target) {
-        return style == Style.LOOPING ? new Looping(target) : null;
+        return style == Style.LOOPING ? new Looping(parameters -> CueSpawnContext.of(target, parameters)) : null;
+    }
+
+    /** The same on an entity that carries no prefab: its FX and sounds on the entity itself. */
+    @Override
+    public void handle(Entity target, GameplayCueEvent event, GameplayCueParameters parameters) {
+        if (style == Style.BURST && event == GameplayCueEvent.EXECUTED) {
+            burst.burst(target, parameters);
+        }
+    }
+
+    @Nullable
+    @Override
+    public Instance instantiate(Entity target) {
+        return style == Style.LOOPING ? new Looping(parameters -> CueSpawnContext.of(target, parameters)) : null;
     }
 
     /**
@@ -88,37 +104,40 @@ public record GameplayCueNotifyDef(
      * effect that plays the same cue, adds another trail that only the last removal stops.
      */
     private final class Looping implements Instance {
-        private final ESObject target;
+        /** Where each event plays: on the body, or on an entity that carries no prefab. */
+        private final Function<GameplayCueParameters, CueSpawnContext> on;
+
         private CueEffects.Running running = CueEffects.Running.NONE;
         /** Whether the cue is on — what keeps this alive between events; an instant effect's execution never sets it. */
         private boolean active;
 
-        private Looping(ESObject target) {
-            this.target = target;
+        private Looping(Function<GameplayCueParameters, CueSpawnContext> on) {
+            this.on = on;
         }
 
         @Override
         public boolean handle(GameplayCueEvent event, GameplayCueParameters parameters) {
+            CueSpawnContext spawn = on.apply(parameters);
             switch (event) {
                 case ON_ACTIVE -> {
                     active = true;
-                    application.burst(target, parameters);
+                    application.burst(spawn);
                 }
                 case WHILE_ACTIVE -> {
                     active = true;
                     if (!running.isAlive()) {
-                        running = looping.start(target, parameters);
+                        running = looping.start(spawn);
                     }
                 }
                 case EXECUTED -> {
-                    recurring.burst(target, parameters);
+                    recurring.burst(spawn);
                     return !active; // an execution of a cue that is not on leaves nothing to keep
                 }
                 case REMOVED -> {
                     // FX let drain, as Unreal's StopEffects deactivates them; sounds faded
                     running.stop(false);
                     running = CueEffects.Running.NONE;
-                    removal.burst(target, parameters);
+                    removal.burst(spawn);
                     return true;
                 }
             }
