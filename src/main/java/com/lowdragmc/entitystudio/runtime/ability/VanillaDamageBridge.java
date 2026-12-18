@@ -11,6 +11,9 @@ import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.lang.ref.WeakReference;
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -77,6 +80,12 @@ public final class VanillaDamageBridge {
     private static WeakReference<DamageSource> plainBlowSource = new WeakReference<>(null);
 
     private static float plainBlow;
+
+    /**
+     * Bodies with no ability system whose killer was told already: a body killed inside a hit is sent its death again as
+     * the hit ends, as {@code BodyDeaths} says.
+     */
+    private static final Set<LivingEntity> PLAIN_KILLED = Collections.newSetFromMap(new WeakHashMap<>());
 
     /**
      * The blow a body with no ability system is about to die of when it came with no hit — the last of its health
@@ -251,7 +260,7 @@ public final class VanillaDamageBridge {
             return;
         }
         VanillaAttributeBridge.holdFirm(body, false);
-        if (AbilitySystems.of(body) != null) {
+        if (AbilitySystems.of(body) != null || !PLAIN_KILLED.add(body)) {
             return;
         }
         DamageSource source = event.getSource();

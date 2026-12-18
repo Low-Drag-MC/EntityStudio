@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
@@ -68,6 +69,10 @@ public class BodyVitalsGameTest {
     private static final String CEILING_ONLY = "estest:vitals_ceiling_only";
     /** A hundred a level, from level one to five; health set only as the body starts. */
     private static final String LEVELLED = "estest:vitals_levelled";
+    /** A ceiling of four and a health of fifty under it, given to a body already bridged. */
+    private static final String LATER = "estest:vitals_later";
+    /** An execution taking fifty health. */
+    private static final String DRAIN = "estest:vitals_drain";
     /** A leader zombie's kind of bonus: Minecraft's ceiling times three. */
     private static final ResourceLocation TRIPLED = ResourceLocation.fromNamespaceAndPath("estest", "vitals_tripled");
 
@@ -429,6 +434,117 @@ public class BodyVitalsGameTest {
         assertEq(helper, "⭐ ours on Minecraft's base", 500d, base(pig), EPS);
         assertEq(helper, "⭐ the boost on top", 504f, pig.getMaxHealth(), EPS);
         assertEq(helper, "es:max_health the body's", 504f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        done(helper, pig);
+    }
+
+    /**
+     * A write straight into {@code es:health}'s base is the body's at once, as one through {@code writeBase} is — a
+     * mod's {@code attributes().setBase}, an execution's output — and still is a tick later, where Minecraft's used to
+     * be taken back over it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aWriteStraightIntoTheHealthIsTheBodysAtOnce(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        Executions.register(DRAIN, (context, output) -> output.add(AttributeSets.HEALTH, -50f));
+        assertVitals(helper, "started", pig, 400f, 400f);
+
+        system.attributes().setBase(AttributeSets.HEALTH, 150f);
+        assertEq(helper, "⭐ straight into the base: Minecraft's health at once", 150f, pig.getHealth(), EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ and a tick on", pig, 150f, 400f);
+
+        system.applyEffectToSelf(
+                EffectDef.builder("estest:vitals_drain_effect").execution(DRAIN).build());
+        assertEq(helper, "⭐ an execution's: Minecraft's health at once", 100f, pig.getHealth(), EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ and a tick on", pig, 100f, 400f);
+        done(helper, pig);
+    }
+
+    /**
+     * A write made while Minecraft's health is being taken in — a listener answering the drop, as a graph's Wait
+     * Attribute Change does — is the body's like any other: the low health healed by fifty is Minecraft's too.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aWriteAnsweringMinecraftsHealthIsTheBodysToo(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        boolean[] answered = {false};
+        system.attributes().addListener((owner, def, was, now) -> {
+            if (def.id().equals(AttributeSets.HEALTH) && now < 100f && !answered[0]) {
+                answered[0] = true;
+                owner.setBase(AttributeSets.HEALTH, now + 50f);
+            }
+        });
+
+        pig.setHealth(60f);
+        ESLevelRuntime.tick(pig);
+        assertTrue(helper, "the drop was answered", answered[0]);
+        assertEq(helper, "⭐ the answer is Minecraft's health", 110f, pig.getHealth(), EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ and a tick on", pig, 110f, 400f);
+        done(helper, pig);
+    }
+
+    /**
+     * Minecraft's health taken in is never written back: healed past a ceiling of ours that has not taken in Minecraft's
+     * yet — Health Boost put on this tick — es:health is held under the old ceiling until the next tick, and Minecraft's
+     * health is not cut down to it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aHealthTakenInFromMinecraftIsNotWrittenBack(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        pig.setHealth(390f);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "hurt", pig, 390f, 400f);
+
+        pig.addEffect(new MobEffectInstance(MobEffects.HEALTH_BOOST, 600, 0));
+        system.applyEffectToSelf(
+                EffectDef.instant("estest:vitals_mend", EffectModifier.of(AttributeSets.HEALING, ModOp.ADD_BASE, 14f)));
+        assertEq(helper, "⭐ healed past the old ceiling: Minecraft's health kept", 404f, pig.getHealth(), EPS);
+        assertEq(
+                helper,
+                "es:health under its ceiling until the next tick",
+                400f,
+                system.attribute(AttributeSets.HEALTH),
+                EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ a tick on: both the body's", pig, 404f, 404f);
+        done(helper, pig);
+    }
+
+    /**
+     * An attribute set given to a body already bridged is not a write: its health stays Minecraft's, though the set's
+     * own ceiling, under it, pulls the new {@code es:health} down as it comes — then taken in from Minecraft at the
+     * next tick.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSetGivenLaterLeavesTheHealthAsItWas(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(AttributeSets.COMBAT));
+        AttributeSetDef later = AttributeSets.register(AttributeSetDef.of(
+                LATER,
+                AttributeDef.of(AttributeSets.MAX_HEALTH, 4f, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast(AttributeSets.HEALTH, 50f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
+        pig.setHealth(6f);
+        ESLevelRuntime.tick(pig);
+        assertTrue(helper, "no health of its own yet", !system.attributes().has(AttributeSets.HEALTH));
+
+        system.grantAttributeSet(later);
+        assertTrue(helper, "given it", system.attributes().has(AttributeSets.HEALTH));
+        assertEq(helper, "⭐ Minecraft's health as it was", 6f, pig.getHealth(), EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ and a tick on, taken in from Minecraft", pig, 6f, 10f);
         done(helper, pig);
     }
 

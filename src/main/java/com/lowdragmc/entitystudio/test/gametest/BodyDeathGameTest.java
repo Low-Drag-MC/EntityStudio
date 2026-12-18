@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -56,6 +57,11 @@ import org.jetbrains.annotations.Nullable;
 public class BodyDeathGameTest {
 
     private static final String BATCH = "body_death";
+    /** An execution taking a thousand health. */
+    private static final String DRAIN_ALL = "estest:death_drain_all";
+    /** An execution giving fifty. */
+    private static final String MEND = "estest:death_mend";
+
     private static final float EPS = 1e-4f;
     /** What the dying body was wearing as it died. */
     private static final GameplayTag WEARING = GameplayTag.of("estest.death.wearing");
@@ -230,6 +236,96 @@ public class BodyDeathGameTest {
     }
 
     /**
+     * An execution taking the last of the health is a death as well — its output written straight into the base, where
+     * the next tick used to take Minecraft's health back over it. Told once, by the effect's instigator, in its context;
+     * the blow the health it had, as the base is bounded at zero before it is written. Health given it afterwards does
+     * not raise it again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anExecutionTakingTheLastOfTheHealthIsADeath(GameTestHelper helper) {
+        buildFloor(helper);
+        Executions.register(DRAIN_ALL, (context, output) -> output.add(AttributeSets.HEALTH, -1000f));
+        Executions.register(MEND, (context, output) -> output.add(AttributeSets.HEALTH, 50f));
+        Fixture f = body(helper, 1, 1, true);
+        Fixture killer = body(helper, 5, 5, false);
+        EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_curse");
+        EffectSpec spec = killer.system.makeOutgoingSpec(
+                EffectDef.builder("estest:death_drain_execution")
+                        .execution(DRAIN_ALL)
+                        .build(),
+                1,
+                context);
+        List<GameplayEventData> heard = listen(f);
+
+        f.system.applyEffect(spec, killer.pig.getId());
+
+        assertTrue(helper, "⭐ the body is dead at once", f.pig.isDeadOrDying());
+        assertTrue(helper, "⭐ marked dead", f.system.replicatedTags().hasTagExact(EsGameplayTags.STATE_DEAD));
+        assertEq(helper, "⭐ told once", 1, heard.size());
+        GameplayEventData event = heard.get(0);
+        assertTrue(helper, "by the effect's instigator", event.instigator() == killer.pig);
+        assertEq(helper, "in its context", context, event.context());
+        assertEq(helper, "the blow: the twenty it had", 20f, event.magnitude(), EPS);
+        assertTrue(helper, "its controller let it go", !f.ai.isEnabled());
+
+        f.system.applyEffect(
+                killer.system.makeOutgoingSpec(
+                        EffectDef.builder("estest:death_mend_execution")
+                                .execution(MEND)
+                                .build(),
+                        1,
+                        context),
+                killer.pig.getId());
+        assertEq(helper, "⭐ an execution's health on a dead body: left at nothing", 0f, f.pig.getHealth(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A body that dies inside a hit — an effect taking the last of its health from the hit's own damage event — is told
+     * once, by the effect's instigator, though Minecraft's {@code hurt} goes on to call {@code die} again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyKilledInsideAHitIsToldOnce(GameTestHelper helper) {
+        buildFloor(helper);
+        Executions.register(DRAIN_ALL, (context, output) -> output.add(AttributeSets.HEALTH, -1000f));
+        Fixture f = body(helper, 1, 1, true);
+        Fixture killer = body(helper, 5, 5, false);
+        EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_curse");
+        EffectSpec spec = killer.system.makeOutgoingSpec(
+                EffectDef.builder("estest:death_drain_execution")
+                        .execution(DRAIN_ALL)
+                        .build(),
+                1,
+                context);
+        List<GameplayEventData> heard = listen(f);
+        boolean[] drained = {false};
+        Consumer<LivingDamageEvent.Post> drain = event -> {
+            if (event.getEntity() == f.pig && !drained[0]) {
+                drained[0] = true;
+                f.system.applyEffect(spec, killer.pig.getId());
+            }
+        };
+
+        NeoForge.EVENT_BUS.addListener(drain);
+        try {
+            f.pig.hurt(f.pig.damageSources().generic(), 1f);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(drain);
+        }
+
+        assertTrue(helper, "drained from the hit's own event", drained[0]);
+        assertTrue(helper, "the body is dead", f.pig.isDeadOrDying());
+        assertEq(helper, "⭐ told once", 1, heard.size());
+        assertTrue(
+                helper,
+                "by the effect's instigator, the first to kill it",
+                heard.get(0).instigator() == killer.pig);
+        helper.succeed();
+    }
+
+    /**
      * The killer is told it killed — {@code event.kill} to its ability system, the same event as the death: the killer
      * as instigator, the body as target, the killing blow as magnitude. The body that died is told no kill, and the
      * killer no death.
@@ -284,6 +380,39 @@ public class BodyDeathGameTest {
         assertTrue(helper, "by itself", kill.instigator() == killer.pig);
         assertTrue(helper, "about the body it killed", kill.target() == plain);
         assertEq(helper, "the killing blow", 1000f, kill.magnitude(), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * The same, killed inside a hit — a second hit from the first one's own events — is still one kill: Minecraft sends
+     * the death again as the first hit ends.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithNoAbilitySystemKilledInsideAHitIsOneKill(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig plain = pig(helper, new BlockPos(1, 2, 1));
+        Fixture killer = body(helper, 5, 5, false);
+        List<GameplayEventData> kills = new ArrayList<>();
+        killer.system.addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
+        boolean[] struck = {false};
+        Consumer<LivingDamageEvent.Post> strike = event -> {
+            if (event.getEntity() == plain && !struck[0]) {
+                struck[0] = true;
+                plain.hurt(plain.damageSources().mobAttack(killer.pig), 1000f);
+            }
+        };
+
+        NeoForge.EVENT_BUS.addListener(strike);
+        try {
+            plain.hurt(plain.damageSources().mobAttack(killer.pig), 1f);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(strike);
+        }
+
+        assertTrue(helper, "struck from the first hit's own event", struck[0]);
+        assertTrue(helper, "the pig is dead", plain.isDeadOrDying());
+        assertEq(helper, "⭐ one kill", 1, kills.size());
         helper.succeed();
     }
 

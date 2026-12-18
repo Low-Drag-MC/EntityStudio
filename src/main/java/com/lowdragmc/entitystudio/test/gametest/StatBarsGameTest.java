@@ -6,7 +6,13 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlu
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.BarLooks;
@@ -55,6 +61,8 @@ public final class StatBarsGameTest {
     private static final float EPS = 1e-4f;
     /** A UI other than the default, named and never looked up. */
     private static final String OTHER_UI = "estest:other_bars";
+    /** An execution taking four food. */
+    private static final String STARVE = "estest:bars_starve";
 
     private StatBarsGameTest() {}
 
@@ -195,6 +203,118 @@ public final class StatBarsGameTest {
             ESLevelRuntime.tick(player);
             check(food.getFoodLevel() == 3, "and a tick later nothing has moved back");
             check(reads(StatBars.FOOD, player, 3f, 20f, 3f), "⭐ its hunger bar: 3 of 20, saturation 3 on top");
+        } finally {
+            IESEntity.of(player).removeESMount(ESMount.BODY);
+            ESLevelRuntime.tick(player);
+            Prefabs.unregister(body);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Any write of a player's es:food or es:saturation is Minecraft's at once, not only one through {@code writeBase}: a
+     * write straight into the base, as a mod makes; an execution's output; a lowered ceiling pulling food down. Each
+     * stays a tick later, where the next tick used to take Minecraft's back over it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void everyWriteOfAPlayersHungerIsMinecraftsAtOnce(GameTestHelper helper) {
+        ResourceLocation body = ResourceLocation.fromNamespaceAndPath("estest", "bars_hunger_write_body");
+        Prefabs.unregister(body);
+        Prefabs.register(body, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new AbilitySystemComponent())
+                    .setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.HUNGER_SET));
+            return root;
+        });
+        Executions.register(STARVE, (context, output) -> output.add(AttributeSets.FOOD, -4f));
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        try {
+            IESEntity.of(player).addESMount(new ESMount(ESMount.BODY, body, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(player);
+            ESLevelRuntime.tick(player);
+            AbilitySystemComponent system = AbilitySystems.of(player);
+            check(system != null && system.attributes().has(AttributeSets.FOOD), "the hunger set is on");
+            FoodData food = player.getFoodData();
+            food.setSaturation(8f);
+            ESLevelRuntime.tick(player);
+            checkEq(8f, system.attributes().base(AttributeSets.SATURATION), "saturation 8 to start from");
+
+            system.attributes().setBase(AttributeSets.FOOD, 9.5f);
+            check(
+                    food.getFoodLevel() == 9,
+                    "⭐ straight into the base: Minecraft's at once (" + food.getFoodLevel() + ")");
+            ESLevelRuntime.tick(player);
+            checkEq(9.5f, system.attributes().base(AttributeSets.FOOD), "⭐ and a tick later ours is still its own");
+
+            system.applyEffectToSelf(EffectDef.builder("estest:bars_starve_effect")
+                    .execution(STARVE)
+                    .build());
+            check(food.getFoodLevel() == 5, "⭐ an execution's: Minecraft's at once (" + food.getFoodLevel() + ")");
+            checkEq(5f, food.getSaturationLevel(), "saturation under the lower food level");
+            ESLevelRuntime.tick(player);
+            checkEq(5.5f, system.attributes().base(AttributeSets.FOOD), "⭐ and a tick later ours is still its own");
+
+            system.writeBase(AttributeSets.MAX_FOOD, 3f);
+            checkEq(3f, system.attributes().base(AttributeSets.FOOD), "a lowered ceiling pulls ours down");
+            check(food.getFoodLevel() == 3, "⭐ and Minecraft's with it, at once (" + food.getFoodLevel() + ")");
+            ESLevelRuntime.tick(player);
+            check(food.getFoodLevel() == 3, "and a tick later nothing has moved back");
+            checkEq(3f, system.attributes().base(AttributeSets.FOOD), "ours neither");
+
+            food.setFoodLevel(10);
+            ESLevelRuntime.tick(player);
+            checkEq(3f, system.attributes().base(AttributeSets.FOOD), "eating over the ceiling: ours held at it");
+            check(
+                    food.getFoodLevel() == 3,
+                    "⭐ and Minecraft's held with it, which has no ceiling of its own (" + food.getFoodLevel() + ")");
+        } finally {
+            IESEntity.of(player).removeESMount(ESMount.BODY);
+            ESLevelRuntime.tick(player);
+            Prefabs.unregister(body);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A level whose food ceiling is lower pulls the player's food down with it, and Minecraft's food at once: the
+     * level's own numbers are not writes, what they move is.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aLevelLoweringTheFoodCeilingLowersMinecraftsFood(GameTestHelper helper) {
+        String levelled = "estest:bars_levelled_hunger";
+        AttributeSets.register(AttributeSetDef.of(
+                levelled,
+                AttributeDef.of(AttributeSets.MAX_FOOD, 20f, 1f, Float.POSITIVE_INFINITY)
+                        .withBaseCurve(
+                                new ClipCurve(
+                                        "level", Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {1f, 0.4f}),
+                                false),
+                AttributeDef.atLeast(AttributeSets.FOOD, 20f, 0f).withMaxAttribute(AttributeSets.MAX_FOOD),
+                AttributeDef.atLeast(AttributeSets.SATURATION, 5f, 0f).withMaxAttribute(AttributeSets.FOOD)));
+        ResourceLocation body = ResourceLocation.fromNamespaceAndPath("estest", "bars_levelled_hunger_body");
+        Prefabs.unregister(body);
+        Prefabs.register(body, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new AbilitySystemComponent()).setAttributeSets(List.of(AttributeSets.VITALS, levelled));
+            return root;
+        });
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        try {
+            IESEntity.of(player).addESMount(new ESMount(ESMount.BODY, body, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(player);
+            ESLevelRuntime.tick(player);
+            AbilitySystemComponent system = AbilitySystems.of(player);
+            check(system != null && system.attributes().has(AttributeSets.FOOD), "the set is on");
+            FoodData food = player.getFoodData();
+            check(food.getFoodLevel() == 20, "level one: twenty (" + food.getFoodLevel() + ")");
+
+            system.initAttributeSetDefaults(2, false);
+            checkEq(8f, system.attributes().base(AttributeSets.MAX_FOOD), "level two's ceiling");
+            checkEq(8f, system.attributes().base(AttributeSets.FOOD), "ours pulled under it");
+            check(food.getFoodLevel() == 8, "⭐ and Minecraft's at once (" + food.getFoodLevel() + ")");
+            ESLevelRuntime.tick(player);
+            check(food.getFoodLevel() == 8, "⭐ and a tick later (" + food.getFoodLevel() + ")");
+            checkEq(8f, system.attributes().base(AttributeSets.FOOD), "ours too");
         } finally {
             IESEntity.of(player).removeESMount(ESMount.BODY);
             ESLevelRuntime.tick(player);

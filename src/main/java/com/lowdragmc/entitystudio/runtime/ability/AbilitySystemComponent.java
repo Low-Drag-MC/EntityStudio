@@ -462,6 +462,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Whether {@link VanillaAttributeBridge} has found a body to bridge to yet. */
     private boolean attributeBridgeInstalled;
+    /** While set, a base that moves is not written to Minecraft's at once ({@link #writeThrough}). */
+    private boolean writeThroughHeld;
     /**
      * The base of {@code es:max_health} this and Minecraft last agreed on, NaN before they first have — what
      * {@link VanillaAttributeBridge#reconcileVitals} merges a change on either side from.
@@ -1655,8 +1657,14 @@ public class AbilitySystemComponent extends ESComponent
         }
         // once, here, not inside install(): install is retried until the body is in a world
         // a replicated number moved, however it moved — a mod's attributes().setBase included, which nothing else here
-        // hears: said now, rather than when something else marks this or the sync spot-check finds the difference
-        attributes.addBaseListener((owner, def) -> markReplicatedAttributeDirty(def));
+        // hears: said now, rather than when something else marks this or the sync spot-check finds the difference; and
+        // one Minecraft keeps too written into Minecraft's now, rather than taken back from it at the next tick
+        attributes.addBaseListener((owner, def) -> {
+            markReplicatedAttributeDirty(def);
+            if (!writeThroughHeld && writesThrough()) {
+                writeThrough(def.id());
+            }
+        });
         attributes.addListener((owner, def, oldValue, newValue) -> {
             markReplicatedAttributeDirty(def);
             if (attributeBridgeInstalled) {
@@ -2228,8 +2236,22 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         if (!added.isEmpty()) {
-            totals.forget(setBasesAtLevel(added, true));
-            AttributeSets.installCeilings(attributes, isAuthority());
+            // a number the set brings is not a write: Minecraft's health and food stand, taken in at the next tick. One
+            // the body had that moved meanwhile — under a ceiling the set brings, by a listener — is, once
+            float[] before = writtenBases();
+            boolean wasHeld = writeThroughHeld;
+            writeThroughHeld = true;
+            try {
+                totals.forget(setBasesAtLevel(added, true));
+                AttributeSets.installCeilings(attributes, isAuthority());
+            } finally {
+                writeThroughHeld = wasHeld;
+            }
+            for (int i = 0; i < WRITTEN_THROUGH.size(); i++) {
+                if (moved(before, i) && writesThrough()) {
+                    writeThrough(WRITTEN_THROUGH.get(i));
+                }
+            }
             markStateDirty();
         }
         return held;
@@ -2323,7 +2345,16 @@ public class AbilitySystemComponent extends ESComponent
                     level);
             return;
         }
-        List<String> levelled = setBasesAtLevel(level, initialInit);
+        List<String> levelled;
+        // written to Minecraft below, in order, once all are set: one by one, a health would meet the old ceiling
+        float[] before = writtenBases();
+        boolean wasHeld = writeThroughHeld;
+        writeThroughHeld = true;
+        try {
+            levelled = setBasesAtLevel(level, initialInit);
+        } finally {
+            writeThroughHeld = wasHeld;
+        }
         totals.forget(levelled);
         // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else
         // is on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
@@ -2331,11 +2362,20 @@ public class AbilitySystemComponent extends ESComponent
             // and its armour the level's with what it wears on top, now rather than at the next tick
             VanillaAttributeBridge.reconcileTotals(this, living);
             float health = attributes.base(AttributeSets.HEALTH);
+            float saturation = attributes.base(AttributeSets.SATURATION);
             if (levelled.contains(AttributeSets.MAX_HEALTH)) {
                 VanillaAttributeBridge.setCeilingBase(this, living, attributes.base(AttributeSets.MAX_HEALTH));
             }
-            if (levelled.contains(AttributeSets.HEALTH)) {
+            // each the level set, or that moved meanwhile — under a lowered ceiling, by a listener; food before the
+            // saturation it bounds
+            if (levelled.contains(AttributeSets.HEALTH) || moved(before, 0)) {
                 writeBase(AttributeSets.HEALTH, health);
+            }
+            if (levelled.contains(AttributeSets.FOOD) || moved(before, 1)) {
+                writeBase(AttributeSets.FOOD, attributes.base(AttributeSets.FOOD));
+            }
+            if (levelled.contains(AttributeSets.SATURATION) || moved(before, 2)) {
+                writeBase(AttributeSets.SATURATION, saturation);
             }
         }
         markStateDirty();
@@ -7920,12 +7960,7 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Writing {@code es:health} writes the health bar — otherwise {@link VanillaAttributeBridge#reconcileVitals} brings
      * it back in line with Minecraft on the next tick, and a plain {@code es:health} modifier does nothing on a living
-     * body.
-     *
-     * <p>{@code setHealth} and not {@code hurt} ({@link EffectComponent.EffectTarget#writeBase}): changing the number is
-     * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), the kill the
-     * writing effect's instigator's ({@link EsDamage#creditKill}), with no totem to save the body: Minecraft's totem
-     * answers a hit, and {@code /kill} passes it by the same way.
+     * body. A write straight into the base, an execution's or a mod's, does the same ({@link #writeThrough}).
      *
      * <p>Writing {@code es:max_health}'s base moves Minecraft's ceiling with it at once — a permanent change to the
      * ceiling is the body's (doc 52 §4.18.3 item 4).
@@ -7933,21 +7968,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void writeBase(String attributeId, float value) {
         if (AttributeSets.HEALTH.equals(attributeId) && hostEntity() instanceof LivingEntity living) {
-            float before = living.getHealth();
-            living.setHealth(value);
-            mirrorVanillaHealth(living);
-            if (before > 0f && living.isDeadOrDying() && !living.level().isClientSide()) {
-                // the last of its health taken by a plain write is still a death (doc 52 §4.18.7), as Lyra's health set
-                // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death
-                // event, no loot, the body gone a second later. From the effect writing it, when one is.
-                ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
-                DamageSource source = writing == null
-                        ? living.damageSources().generic()
-                        : EsDamage.effectSource(living, writing.spec(), null);
-                recordDamageTaken(source, before - value);
-                EsDamage.creditKill(living, source);
-                living.die(source);
-            }
+            writeHealth(living, value);
             return;
         }
         EffectComponent.EffectTarget.super.writeBase(attributeId, value);
@@ -7962,22 +7983,122 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
+     * {@code setHealth} and not {@code hurt} ({@link EffectComponent.EffectTarget#writeBase}): changing the number is
+     * not being hit, and has no attacker. Taking the last of it is a death all the same ({@code die}), the kill the
+     * writing effect's instigator's ({@link EsDamage#creditKill}), with no totem to save the body: Minecraft's totem
+     * answers a hit, and {@code /kill} passes it by the same way.
+     *
+     * <p>A dead body's is left at nothing, as Minecraft's {@code heal} leaves it: set above it, a dying mob would stop
+     * dying, and a dead player is refused its respawn.
+     */
+    private void writeHealth(LivingEntity living, float value) {
+        float before = living.getHealth();
+        if (before <= 0f) {
+            mirrorVanillaHealth(living);
+            return;
+        }
+        living.setHealth(value);
+        mirrorVanillaHealth(living);
+        if (living.isDeadOrDying() && !living.level().isClientSide()) {
+            // the last of its health taken by a plain write is still a death (doc 52 §4.18.7), as Lyra's health set
+            // calls one however Health reached 0 — Minecraft's setHealth(0) alone dies without dying: no death
+            // event, no loot, the body gone a second later. From the effect writing it, when one is.
+            ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
+            DamageSource source = writing == null
+                    ? living.damageSources().generic()
+                    : EsDamage.effectSource(living, writing.spec(), null);
+            recordDamageTaken(source, before - value);
+            EsDamage.creditKill(living, source);
+            living.die(source);
+        }
+    }
+
+    /** The bases {@link #writeThrough} writes into Minecraft's, health first and food before saturation. */
+    private static final List<String> WRITTEN_THROUGH =
+            List.of(AttributeSets.HEALTH, AttributeSets.FOOD, AttributeSets.SATURATION);
+
+    private boolean writesThrough() {
+        return attributeBridgeInstalled && isAuthority();
+    }
+
+    /** Each of {@link #WRITTEN_THROUGH}'s bases as it is now, NaN for one this body has not got. */
+    private float[] writtenBases() {
+        float[] bases = new float[WRITTEN_THROUGH.size()];
+        for (int i = 0; i < bases.length; i++) {
+            String id = WRITTEN_THROUGH.get(i);
+            bases[i] = attributes.has(id) ? attributes.base(id) : Float.NaN;
+        }
+        return bases;
+    }
+
+    /** Whether {@link #WRITTEN_THROUGH}'s {@code index}th, had before, has moved since {@code before}. */
+    private boolean moved(float[] before, int index) {
+        return !Float.isNaN(before[index]) && attributes.base(WRITTEN_THROUGH.get(index)) != before[index];
+    }
+
+    /**
+     * A base that Minecraft keeps too, written into Minecraft's the moment it moves, however it moved — an execution's
+     * output, a ceiling pulling it down, a mod's {@code attributes().setBase} — or the next tick's reconcile would take
+     * Minecraft's back over it. Health and food, not the ceiling: {@code es:max_health}'s base is merged at the next tick
+     * ({@link VanillaAttributeBridge#reconcileVitals}), so a health raised past the old ceiling in the same execution is
+     * held under it.
+     *
+     * <p>Nor a health held at a ceiling of ours that Minecraft's health is above: that ceiling reaches Minecraft at the
+     * same merge, after which Minecraft holds its health under it itself. Written now, Minecraft's health taken in under
+     * a ceiling of ours that has not yet taken in Minecraft's — Health Boost put on this tick — would be cut down to it.
+     */
+    private void writeThrough(String attributeId) {
+        if (!WRITTEN_THROUGH.contains(attributeId)) {
+            return;
+        }
+        Entity host = hostEntity();
+        if (AttributeSets.HEALTH.equals(attributeId)) {
+            if (host instanceof LivingEntity living) {
+                float health = attributes.base(AttributeSets.HEALTH);
+                boolean atOurCeiling = attributes.has(AttributeSets.MAX_HEALTH)
+                        && health >= attributes.current(AttributeSets.MAX_HEALTH)
+                        && living.getHealth() > health;
+                if (health != living.getHealth() && !atOurCeiling) {
+                    writeHealth(living, health);
+                }
+            }
+        } else if ((AttributeSets.FOOD.equals(attributeId) || AttributeSets.SATURATION.equals(attributeId))
+                && host instanceof Player player) {
+            writeHunger(player, attributeId);
+        }
+    }
+
+    /**
      * A write of {@code es:food} or {@code es:saturation} made the player's own at once, as bounded by its ceilings and
      * Minecraft's 20. The food level is whole: it takes the whole points of ours, which keeps its fraction — half a
      * point taken each second is a point every two, not none. Saturation follows a lower food level down.
+     *
+     * <p>Only what Minecraft made of this write is taken back, and saturation is bounded by our food, not Minecraft's:
+     * one of the two can be written while the other's write is still on its way (saturation pulled down by a lower
+     * food, a listener's write inside the other's), and Minecraft's would put the old number back over it.
      */
-    private void writeHunger(Player player, String attributeId) {
+    void writeHunger(Player player, String attributeId) {
         FoodData food = player.getFoodData();
+        int level = attributes.has(AttributeSets.FOOD)
+                ? Math.min(FoodConstants.MAX_FOOD, (int) Math.floor(attributes.base(AttributeSets.FOOD)))
+                : food.getFoodLevel();
         if (AttributeSets.FOOD.equals(attributeId)) {
-            int level = Math.min(FoodConstants.MAX_FOOD, (int) Math.floor(attributes.base(AttributeSets.FOOD)));
             food.setFoodLevel(level);
             if (food.getSaturationLevel() > level) {
                 food.setSaturation(level);
             }
+            if ((int) Math.floor(attributes.base(AttributeSets.FOOD)) != level) {
+                attributes.setBase(AttributeSets.FOOD, level);
+            }
+            if (attributes.has(AttributeSets.SATURATION) && attributes.base(AttributeSets.SATURATION) > level) {
+                attributes.setBase(AttributeSets.SATURATION, level);
+            }
         } else {
-            food.setSaturation(Math.max(0f, Math.min(attributes.base(AttributeSets.SATURATION), food.getFoodLevel())));
+            food.setSaturation(Math.max(0f, Math.min(attributes.base(AttributeSets.SATURATION), level)));
+            if (attributes.base(AttributeSets.SATURATION) != food.getSaturationLevel()) {
+                attributes.setBase(AttributeSets.SATURATION, food.getSaturationLevel());
+            }
         }
-        VanillaAttributeBridge.reconcileHunger(this, player);
     }
 
     /**

@@ -506,9 +506,9 @@ public final class VanillaAttributeBridge {
      * <p>Not optional: Minecraft keeps a {@link LivingEntity}'s health bar and saves it, so {@code es:health} is what
      * that bar says, and a view whose ceiling disagrees with the body's is a view of nothing. Per tick rather than on an
      * event, as only damage has one — regeneration, food, {@code /heal}, potions and other mods do not. A change of
-     * ours goes the other way: {@code es:health} through {@code setHealth} at once
-     * ({@link AbilitySystemComponent#writeBase}), and the ceiling's base here — whatever moved it, an effect, an
-     * execution, a level.
+     * ours goes the other way: {@code es:health} through {@code setHealth} at once, however it was written
+     * ({@link AbilitySystemComponent#writeBase}, and its base listener), and the ceiling's base here — whatever moved
+     * it, an effect, an execution, a level.
      *
      * <p>The ceiling must exclude the modifier we pushed, or our contribution folds back into our base every tick (20,
      * 30, 40…) — and only ours: {@code getBaseValue()} drops everybody's, so a player under Health Boost (base 20, real
@@ -544,9 +544,12 @@ public final class VanillaAttributeBridge {
     /**
      * A player's food level and saturation, brought into {@code es:food} and {@code es:saturation} — on the authority,
      * every tick, as health is: eating, running, the Hunger effect and other mods move Minecraft's side with no event. A
-     * change of ours goes the other way at once ({@link AbilitySystemComponent#writeBase}), its fraction kept: only a
-     * food level that is not its whole points is taken. A write straight into the base — an execution's — is not seen,
-     * as one of {@code es:health} is not. Food first: it is saturation's ceiling.
+     * change of ours goes the other way at once, however it was written ({@link AbilitySystemComponent#writeBase}, and
+     * its base listener for a write straight into the base), its fraction kept: only a food level that is not its whole
+     * points is taken. Food first: it is saturation's ceiling.
+     *
+     * <p>Minecraft has no ceiling of its own for food, so what ours holds it to ({@code es:max_food}) is written back:
+     * eating past it leaves the food at it, as on our side.
      */
     public static void reconcileHunger(AbilitySystemComponent system, Player player) {
         var attributes = system.attributes();
@@ -554,10 +557,16 @@ public final class VanillaAttributeBridge {
         if (attributes.has(AttributeSets.FOOD)
                 && (int) Math.floor(attributes.base(AttributeSets.FOOD)) != food.getFoodLevel()) {
             attributes.setBase(AttributeSets.FOOD, food.getFoodLevel());
+            if (system.isAuthority() && (int) Math.floor(attributes.base(AttributeSets.FOOD)) != food.getFoodLevel()) {
+                system.writeHunger(player, AttributeSets.FOOD);
+            }
         }
         if (attributes.has(AttributeSets.SATURATION)
                 && attributes.base(AttributeSets.SATURATION) != food.getSaturationLevel()) {
             attributes.setBase(AttributeSets.SATURATION, food.getSaturationLevel());
+            if (system.isAuthority() && attributes.base(AttributeSets.SATURATION) != food.getSaturationLevel()) {
+                system.writeHunger(player, AttributeSets.SATURATION);
+            }
         }
     }
 

@@ -5,7 +5,10 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
@@ -31,6 +34,13 @@ public final class BodyDeaths {
     /** Minecraft's: a dead body is taken away on the tick its {@code deathTime} reaches this. */
     private static final int VANILLA_DEATH_TICKS = 20;
 
+    /**
+     * The bodies told already. Minecraft's {@code die} sends its event before its own once-only check (and a player's
+     * has none), so a body that died inside a hit — an effect taking the last of its health from that hit's own events —
+     * is sent it again by the hit. A body dies once: a player's respawn is a new one.
+     */
+    private static final Set<LivingEntity> TOLD = Collections.newSetFromMap(new WeakHashMap<>());
+
     private BodyDeaths() {}
 
     /**
@@ -40,7 +50,7 @@ public final class BodyDeaths {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         LivingEntity body = event.getEntity();
-        if (body.level().isClientSide()) {
+        if (body.level().isClientSide() || !TOLD.add(body)) {
             return;
         }
         // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by
