@@ -1658,7 +1658,7 @@ public class AbilitySystemComponent extends ESComponent
         // once, here, not inside install(): install is retried until the body is in a world
         // a replicated number moved, however it moved — a mod's attributes().setBase included, which nothing else here
         // hears: said now, rather than when something else marks this or the sync spot-check finds the difference; and
-        // one Minecraft keeps too written into Minecraft's now, rather than taken back from it at the next tick
+        // one Minecraft keeps too written into Minecraft's (writeThrough)
         attributes.addBaseListener((owner, def) -> {
             markReplicatedAttributeDirty(def);
             if (!writeThroughHeld && writesThrough()) {
@@ -2223,6 +2223,9 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Adds what {@code set} has that this body has not, and holds them; returns what it holds. */
     private List<String> holdAttributes(AttributeSetDef set) {
+        // the set's own numbers are not writes: Minecraft's health and food stand, taken in at the next tick. What they
+        // move of the body's is — food pulled under a ceiling the set brings
+        float[] before = writtenBases();
         List<String> added = attributes.grantNew(set);
         List<String> held = new ArrayList<>(set.defs().size());
         for (AttributeDef def : set.defs()) {
@@ -2236,9 +2239,6 @@ public class AbilitySystemComponent extends ESComponent
             }
         }
         if (!added.isEmpty()) {
-            // a number the set brings is not a write: Minecraft's health and food stand, taken in at the next tick. One
-            // the body had that moved meanwhile — under a ceiling the set brings, by a listener — is, once
-            float[] before = writtenBases();
             boolean wasHeld = writeThroughHeld;
             writeThroughHeld = true;
             try {
@@ -2247,8 +2247,9 @@ public class AbilitySystemComponent extends ESComponent
             } finally {
                 writeThroughHeld = wasHeld;
             }
-            for (int i = 0; i < WRITTEN_THROUGH.size(); i++) {
-                if (moved(before, i) && writesThrough()) {
+            boolean[] moved = movedSince(before);
+            for (int i = 0; i < moved.length; i++) {
+                if (moved[i] && !writeThroughHeld && writesThrough()) {
                     writeThrough(WRITTEN_THROUGH.get(i));
                 }
             }
@@ -2355,6 +2356,8 @@ public class AbilitySystemComponent extends ESComponent
         } finally {
             writeThroughHeld = wasHeld;
         }
+        // now, before the ceiling below takes Minecraft's health in: that is not the level moving it
+        boolean[] moved = movedSince(before);
         totals.forget(levelled);
         // on a living body the level's numbers are the body's — its ceiling's as Minecraft's base, with whatever else
         // is on the body on top — the ceiling first, so a health the level set is under the new one rather than the old
@@ -2368,13 +2371,13 @@ public class AbilitySystemComponent extends ESComponent
             }
             // each the level set, or that moved meanwhile — under a lowered ceiling, by a listener; food before the
             // saturation it bounds
-            if (levelled.contains(AttributeSets.HEALTH) || moved(before, 0)) {
+            if (levelled.contains(AttributeSets.HEALTH) || moved[0]) {
                 writeBase(AttributeSets.HEALTH, health);
             }
-            if (levelled.contains(AttributeSets.FOOD) || moved(before, 1)) {
+            if (levelled.contains(AttributeSets.FOOD) || moved[1]) {
                 writeBase(AttributeSets.FOOD, attributes.base(AttributeSets.FOOD));
             }
-            if (levelled.contains(AttributeSets.SATURATION) || moved(before, 2)) {
+            if (levelled.contains(AttributeSets.SATURATION) || moved[2]) {
                 writeBase(AttributeSets.SATURATION, saturation);
             }
         }
@@ -7989,11 +7992,11 @@ public class AbilitySystemComponent extends ESComponent
      * answers a hit, and {@code /kill} passes it by the same way.
      *
      * <p>A dead body's is left at nothing, as Minecraft's {@code heal} leaves it: set above it, a dying mob would stop
-     * dying, and a dead player is refused its respawn.
+     * dying, and a dead player is refused its respawn. A NaN is refused: a body at it never dies.
      */
     private void writeHealth(LivingEntity living, float value) {
         float before = living.getHealth();
-        if (before <= 0f) {
+        if (before <= 0f || Float.isNaN(value)) {
             mirrorVanillaHealth(living);
             return;
         }
@@ -8031,24 +8034,27 @@ public class AbilitySystemComponent extends ESComponent
         return bases;
     }
 
-    /** Whether {@link #WRITTEN_THROUGH}'s {@code index}th, had before, has moved since {@code before}. */
-    private boolean moved(float[] before, int index) {
-        return !Float.isNaN(before[index]) && attributes.base(WRITTEN_THROUGH.get(index)) != before[index];
+    private boolean[] movedSince(float[] before) {
+        boolean[] moved = new boolean[before.length];
+        for (int i = 0; i < before.length; i++) {
+            moved[i] = !Float.isNaN(before[i]) && attributes.base(WRITTEN_THROUGH.get(i)) != before[i];
+        }
+        return moved;
     }
 
     /**
-     * A base that Minecraft keeps too, written into Minecraft's the moment it moves, however it moved — an execution's
+     * A base Minecraft keeps too, written into Minecraft's the moment it moves, however it moved — an execution's
      * output, a ceiling pulling it down, a mod's {@code attributes().setBase} — or the next tick's reconcile would take
-     * Minecraft's back over it. Health and food, not the ceiling: {@code es:max_health}'s base is merged at the next tick
-     * ({@link VanillaAttributeBridge#reconcileVitals}), so a health raised past the old ceiling in the same execution is
-     * held under it.
+     * Minecraft's back over it. Not {@code es:max_health}: its base is merged at the next tick
+     * ({@link VanillaAttributeBridge#reconcileVitals}).
      *
-     * <p>Nor a health held at a ceiling of ours that Minecraft's health is above: that ceiling reaches Minecraft at the
-     * same merge, after which Minecraft holds its health under it itself. Written now, Minecraft's health taken in under
-     * a ceiling of ours that has not yet taken in Minecraft's — Health Boost put on this tick — would be cut down to it.
+     * <p>Nor a health held at a ceiling of ours that Minecraft's is above: that ceiling has not taken in Minecraft's yet
+     * (Health Boost put on this tick), and written now, Minecraft's health would be cut down to it.
      */
     private void writeThrough(String attributeId) {
-        if (!WRITTEN_THROUGH.contains(attributeId)) {
+        // a NaN is not written: the next tick takes Minecraft's back over it. Taken back here, a NaN of Minecraft's
+        // would come straight back through this listener
+        if (!WRITTEN_THROUGH.contains(attributeId) || Float.isNaN(attributes.base(attributeId))) {
             return;
         }
         Entity host = hostEntity();
@@ -8075,27 +8081,32 @@ public class AbilitySystemComponent extends ESComponent
      *
      * <p>Only what Minecraft made of this write is taken back, and saturation is bounded by our food, not Minecraft's:
      * one of the two can be written while the other's write is still on its way (saturation pulled down by a lower
-     * food, a listener's write inside the other's), and Minecraft's would put the old number back over it.
+     * food, a listener's write inside the other's), and Minecraft's would put the old number back over it. A NaN
+     * takes Minecraft's.
      */
     void writeHunger(Player player, String attributeId) {
         FoodData food = player.getFoodData();
-        int level = attributes.has(AttributeSets.FOOD)
-                ? Math.min(FoodConstants.MAX_FOOD, (int) Math.floor(attributes.base(AttributeSets.FOOD)))
-                : food.getFoodLevel();
+        float ourFood = attributes.has(AttributeSets.FOOD) ? attributes.base(AttributeSets.FOOD) : Float.NaN;
+        int level = Float.isNaN(ourFood)
+                ? food.getFoodLevel()
+                : Math.min(FoodConstants.MAX_FOOD, (int) Math.floor(ourFood));
         if (AttributeSets.FOOD.equals(attributeId)) {
             food.setFoodLevel(level);
             if (food.getSaturationLevel() > level) {
                 food.setSaturation(level);
             }
-            if ((int) Math.floor(attributes.base(AttributeSets.FOOD)) != level) {
+            if (Float.isNaN(ourFood) || (int) Math.floor(ourFood) != level) {
                 attributes.setBase(AttributeSets.FOOD, level);
             }
             if (attributes.has(AttributeSets.SATURATION) && attributes.base(AttributeSets.SATURATION) > level) {
                 attributes.setBase(AttributeSets.SATURATION, level);
             }
         } else {
-            food.setSaturation(Math.max(0f, Math.min(attributes.base(AttributeSets.SATURATION), level)));
-            if (attributes.base(AttributeSets.SATURATION) != food.getSaturationLevel()) {
+            float saturation = attributes.base(AttributeSets.SATURATION);
+            if (!Float.isNaN(saturation)) {
+                food.setSaturation(Math.max(0f, Math.min(saturation, level)));
+            }
+            if (saturation != food.getSaturationLevel()) {
                 attributes.setBase(AttributeSets.SATURATION, food.getSaturationLevel());
             }
         }

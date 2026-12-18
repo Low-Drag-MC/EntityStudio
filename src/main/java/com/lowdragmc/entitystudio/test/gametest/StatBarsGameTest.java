@@ -267,6 +267,26 @@ public final class StatBarsGameTest {
             check(
                     food.getFoodLevel() == 3,
                     "⭐ and Minecraft's held with it, which has no ceiling of its own (" + food.getFoodLevel() + ")");
+
+            system.attributes().setBase(AttributeSets.SATURATION, 1.5f);
+            checkEq(1.5f, food.getSaturationLevel(), "⭐ saturation straight into the base: Minecraft's at once");
+            system.attributes().setBase(AttributeSets.SATURATION, 50f);
+            checkEq(3f, food.getSaturationLevel(), "⭐ and under the food level");
+
+            system.writeBase(AttributeSets.MAX_FOOD, 30f);
+            system.attributes().setBase(AttributeSets.FOOD, 25f);
+            check(food.getFoodLevel() == 20, "⭐ a ceiling over 20: Minecraft's 20 (" + food.getFoodLevel() + ")");
+            checkEq(20f, system.attributes().base(AttributeSets.FOOD), "⭐ and ours with it");
+
+            system.attributes().setBase(AttributeSets.FOOD, Float.NaN);
+            system.attributes().setBase(AttributeSets.SATURATION, Float.NaN);
+            check(food.getFoodLevel() == 20, "⭐ a NaN is not Minecraft's (" + food.getFoodLevel() + ")");
+            checkEq(3f, food.getSaturationLevel(), "⭐ nor for saturation");
+            ESLevelRuntime.tick(player);
+            checkEq(20f, system.attributes().base(AttributeSets.FOOD), "⭐ a tick later ours is Minecraft's again");
+            checkEq(3f, system.attributes().base(AttributeSets.SATURATION), "saturation too");
+            system.writeBase(AttributeSets.FOOD, Float.NaN);
+            checkEq(20f, system.attributes().base(AttributeSets.FOOD), "⭐ through writeBase: Minecraft's at once");
         } finally {
             IESEntity.of(player).removeESMount(ESMount.BODY);
             ESLevelRuntime.tick(player);
@@ -315,6 +335,49 @@ public final class StatBarsGameTest {
             ESLevelRuntime.tick(player);
             check(food.getFoodLevel() == 8, "⭐ and a tick later (" + food.getFoodLevel() + ")");
             checkEq(8f, system.attributes().base(AttributeSets.FOOD), "ours too");
+        } finally {
+            IESEntity.of(player).removeESMount(ESMount.BODY);
+            ESLevelRuntime.tick(player);
+            Prefabs.unregister(body);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A set given later whose food ceiling is under the player's food pulls it down, and Minecraft's at once: the set's
+     * own numbers are not writes, what they move is.
+     */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void aSetGivenLaterLoweringTheFoodCeilingLowersMinecraftsFood(GameTestHelper helper) {
+        String foodOnly = "estest:bars_food_only";
+        AttributeSets.register(AttributeSetDef.of(
+                foodOnly,
+                AttributeDef.atLeast(AttributeSets.FOOD, 20f, 0f).withMaxAttribute(AttributeSets.MAX_FOOD),
+                AttributeDef.atLeast(AttributeSets.SATURATION, 5f, 0f).withMaxAttribute(AttributeSets.FOOD)));
+        AttributeSetDef ceiling = AttributeSets.register(AttributeSetDef.of(
+                "estest:bars_food_ceiling", AttributeDef.of(AttributeSets.MAX_FOOD, 6f, 1f, Float.POSITIVE_INFINITY)));
+        ResourceLocation body = ResourceLocation.fromNamespaceAndPath("estest", "bars_food_only_body");
+        Prefabs.unregister(body);
+        Prefabs.register(body, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new AbilitySystemComponent()).setAttributeSets(List.of(AttributeSets.VITALS, foodOnly));
+            return root;
+        });
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        try {
+            IESEntity.of(player).addESMount(new ESMount(ESMount.BODY, body, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(player);
+            ESLevelRuntime.tick(player);
+            AbilitySystemComponent system = AbilitySystems.of(player);
+            check(system != null && system.attributes().has(AttributeSets.FOOD), "the set is on");
+            FoodData food = player.getFoodData();
+            checkEq(20f, system.attributes().base(AttributeSets.FOOD), "twenty, as Minecraft's");
+
+            system.grantAttributeSet(ceiling);
+            checkEq(6f, system.attributes().base(AttributeSets.FOOD), "ours pulled under the ceiling given");
+            check(food.getFoodLevel() == 6, "⭐ and Minecraft's at once (" + food.getFoodLevel() + ")");
+            ESLevelRuntime.tick(player);
+            check(food.getFoodLevel() == 6, "⭐ and a tick later (" + food.getFoodLevel() + ")");
         } finally {
             IESEntity.of(player).removeESMount(ESMount.BODY);
             ESLevelRuntime.tick(player);

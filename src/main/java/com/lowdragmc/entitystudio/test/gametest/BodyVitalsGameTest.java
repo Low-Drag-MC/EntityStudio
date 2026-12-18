@@ -492,13 +492,12 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * Minecraft's health taken in is never written back: healed past a ceiling of ours that has not taken in Minecraft's
-     * yet — Health Boost put on this tick — es:health is held under the old ceiling until the next tick, and Minecraft's
-     * health is not cut down to it.
+     * Minecraft's health is not cut down to a ceiling of ours that has not taken in Minecraft's yet: healed past it —
+     * Health Boost put on this tick — es:health is held under the old ceiling until the next tick.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aHealthTakenInFromMinecraftIsNotWrittenBack(GameTestHelper helper) {
+    public static void aHealthAboveAStaleCeilingIsNotCutDown(GameTestHelper helper) {
         buildFloor(helper);
         Pig pig = pig(helper, 1, 1);
         AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
@@ -522,9 +521,8 @@ public class BodyVitalsGameTest {
     }
 
     /**
-     * An attribute set given to a body already bridged is not a write: its health stays Minecraft's, though the set's
-     * own ceiling, under it, pulls the new {@code es:health} down as it comes — then taken in from Minecraft at the
-     * next tick.
+     * An attribute set given to a body already bridged is not a write: its health stays Minecraft's three, though the
+     * set brings fifty under a ceiling of four — then taken in from Minecraft at the next tick.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -536,15 +534,58 @@ public class BodyVitalsGameTest {
                 LATER,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 4f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 50f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
-        pig.setHealth(6f);
+        pig.setHealth(3f);
         ESLevelRuntime.tick(pig);
         assertTrue(helper, "no health of its own yet", !system.attributes().has(AttributeSets.HEALTH));
 
         system.grantAttributeSet(later);
         assertTrue(helper, "given it", system.attributes().has(AttributeSets.HEALTH));
-        assertEq(helper, "⭐ Minecraft's health as it was", 6f, pig.getHealth(), EPS);
+        assertEq(helper, "⭐ Minecraft's health as it was", 3f, pig.getHealth(), EPS);
         ESLevelRuntime.tick(pig);
-        assertVitals(helper, "⭐ and a tick on, taken in from Minecraft", pig, 6f, 10f);
+        assertVitals(helper, "⭐ and a tick on, taken in from Minecraft", pig, 3f, 10f);
+        done(helper, pig);
+    }
+
+    /**
+     * A level that does not set the health leaves Minecraft's as it is, though Minecraft's moved since the last tick
+     * took it in — the level's ceiling takes it in on the way.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLevelLeavesAHealthItDoesNotSet(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(LEVELLED, AttributeSets.COMBAT));
+        assertVitals(helper, "level one", pig, 100f, 100f);
+        pig.setHealth(70f);
+
+        system.initAttributeSetDefaults(3, false);
+        assertVitals(helper, "⭐ level three: Minecraft's seventy kept", pig, 70f, 300f);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "and a tick on", pig, 70f, 300f);
+        done(helper, pig);
+    }
+
+    /**
+     * A NaN written into the health is refused, not given to Minecraft — a body at NaN never dies — and not looped on:
+     * es:health is Minecraft's again by the next tick, or at once through {@code writeBase}.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aNaNWrittenIntoTheHealthIsRefused(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, 1, 1);
+        AbilitySystemComponent system = system(helper, pig, List.of(BOSS, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        assertVitals(helper, "started", pig, 400f, 400f);
+
+        system.attributes().setBase(AttributeSets.HEALTH, Float.NaN);
+        assertEq(helper, "⭐ straight into the base: Minecraft's untouched", 400f, pig.getHealth(), EPS);
+        ESLevelRuntime.tick(pig);
+        assertVitals(helper, "⭐ and es:health Minecraft's a tick on", pig, 400f, 400f);
+
+        system.writeBase(AttributeSets.HEALTH, Float.NaN);
+        assertEq(helper, "⭐ through writeBase: Minecraft's untouched", 400f, pig.getHealth(), EPS);
+        assertEq(helper, "and es:health Minecraft's at once", 400f, system.attribute(AttributeSets.HEALTH), EPS);
         done(helper, pig);
     }
 
@@ -604,6 +645,8 @@ public class BodyVitalsGameTest {
         copy.attributes().setBase(AttributeSets.MAX_HEALTH, 500f);
         VanillaAttributeBridge.reconcileVitals(copy, pig);
         assertEq(helper, "⭐ a change on the copy is not pushed into the body", 10d, base(pig), EPS);
+        copy.attributes().setBase(AttributeSets.HEALTH, 3f);
+        assertEq(helper, "⭐ nor a write of its health", 10f, pig.getHealth(), EPS);
         done(helper, pig);
     }
 

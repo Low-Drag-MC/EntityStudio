@@ -91,9 +91,8 @@ public final class ExecutionOutput {
 
     /**
      * The formula's answer. Almost always onto {@code es:damage} rather than {@code es:health}: the meta attribute is
-     * what lets "how much damage" and "what damage does to this body" be two decisions, and what carries the number out
-     * to Minecraft's health bar. Called several times, the amounts add up. One on an attribute the target does not have
-     * does nothing.
+     * what lets "how much damage" and "what damage does to this body" be two decisions, and what makes the number a
+     * hit. Called several times, the amounts add up. One on an attribute the target does not have does nothing.
      *
      * @param attribute the attribute, {@code es:damage} style
      * @param op        how it combines

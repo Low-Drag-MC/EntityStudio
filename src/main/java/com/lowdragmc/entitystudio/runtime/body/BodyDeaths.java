@@ -1,20 +1,21 @@
 package com.lowdragmc.entitystudio.runtime.body;
 
+import com.google.common.collect.MapMaker;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Set;
-import java.util.WeakHashMap;
+import java.util.Map;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingUseTotemEvent;
 
 /**
  * A body's death, told to what is on it (doc 52 §4.18.7): each {@link BodyDeath} on the dying body hears it — those
@@ -35,13 +36,48 @@ public final class BodyDeaths {
     private static final int VANILLA_DEATH_TICKS = 20;
 
     /**
-     * The bodies told already. Minecraft's {@code die} sends its event before its own once-only check (and a player's
-     * has none), so a body that died inside a hit — an effect taking the last of its health from that hit's own events —
-     * is sent it again by the hit. A body dies once: a player's respawn is a new one.
+     * The server tick each body last died on — a death that went through, as {@link #onDeath} hears it. By identity: an
+     * entity's {@code equals} is its id, which a respawned player keeps.
      */
-    private static final Set<LivingEntity> TOLD = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<LivingEntity, Integer> DIED =
+            new MapMaker().weakKeys().makeMap();
 
     private BodyDeaths() {}
+
+    /**
+     * A body that died this tick does not die again in it. One killed inside a hit — an effect taking the last of its
+     * health from that hit's own events — is killed again by the hit as it ends, and Minecraft's {@code die} sends its
+     * event before its own once-only check: a player's has none, and would say it died, drop its experience and count
+     * the death twice.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onDeathAgain(LivingDeathEvent event) {
+        if (diedThisTick(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** Nor does a totem the hit finds in its hand bring it back. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onTotemAfterDeath(LivingUseTotemEvent event) {
+        if (diedThisTick(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** A body hit alive — brought back since it died — dies again, even within the same tick. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onHitAlive(LivingIncomingDamageEvent event) {
+        DIED.remove(event.getEntity());
+    }
+
+    private static boolean diedThisTick(LivingEntity body) {
+        if (body.level().isClientSide()) {
+            return false;
+        }
+        Integer tick = DIED.get(body);
+        return tick != null && tick == body.getServer().getTickCount();
+    }
 
     /**
      * The last to hear of the death, so that a death another mod refuses — a revive, a second life — is no death here: a
@@ -50,9 +86,10 @@ public final class BodyDeaths {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent event) {
         LivingEntity body = event.getEntity();
-        if (body.level().isClientSide() || !TOLD.add(body)) {
+        if (body.level().isClientSide()) {
             return;
         }
+        DIED.put(body, body.getServer().getTickCount());
         // gathered first, as what one part does on hearing it may change the trees; one switched off or gone by
         // the time its turn comes is not told
         List<BodyDeath> parts = ESEntityRuntime.findAll(body, BodyDeath.class, new ArrayList<>());

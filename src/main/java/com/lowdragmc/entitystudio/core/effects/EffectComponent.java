@@ -297,8 +297,7 @@ public interface EffectComponent {
         /**
          * An effect writing an attribute's base directly — a plain modifier, not a damage event.
          *
-         * <p>For a {@code LivingEntity}, {@code es:health} is a view of Minecraft's health bar: a base set straight
-         * into the container is brought back in line with the body on the next tick. The body answers with
+         * <p>For a {@code LivingEntity}, {@code es:health} is a view of Minecraft's health bar. The body answers with
          * {@code setHealth}, not {@code hurt}: as in Unreal, a gameplay effect modifying Health just changes the
          * number — no damage source, no attacker, no red flash, no aggro. Damage is the meta attribute path.
          */

@@ -34,7 +34,17 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stat;
+import net.minecraft.stats.Stats;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -282,16 +292,19 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * A body that dies inside a hit — an effect taking the last of its health from the hit's own damage event — is told
-     * once, by the effect's instigator, though Minecraft's {@code hurt} goes on to call {@code die} again.
+     * A body that dies inside a hit — an effect taking the last of its health from the hit's own damage event — dies
+     * once, told by the effect's instigator, though Minecraft's {@code hurt} goes on to call {@code die} again; and the
+     * totem in its hand, which that {@code hurt} looks for first, does not bring it back.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aBodyKilledInsideAHitIsToldOnce(GameTestHelper helper) {
+    public static void aBodyKilledInsideAHitDiesOnce(GameTestHelper helper) {
         buildFloor(helper);
         Executions.register(DRAIN_ALL, (context, output) -> output.add(AttributeSets.HEALTH, -1000f));
         Fixture f = body(helper, 1, 1, true);
         Fixture killer = body(helper, 5, 5, false);
+        f.pig.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        f.pig.setDropChance(EquipmentSlot.MAINHAND, 0f);
         EffectContext context = EffectContext.from(killer.pig, killer.pig).withAbility("estest:death_curse");
         EffectSpec spec = killer.system.makeOutgoingSpec(
                 EffectDef.builder("estest:death_drain_execution")
@@ -308,21 +321,136 @@ public class BodyDeathGameTest {
             }
         };
 
-        NeoForge.EVENT_BUS.addListener(drain);
+        Deaths deaths = new Deaths(f.pig);
         try {
+            NeoForge.EVENT_BUS.addListener(drain);
             f.pig.hurt(f.pig.damageSources().generic(), 1f);
         } finally {
             NeoForge.EVENT_BUS.unregister(drain);
+            deaths.stop();
         }
 
         assertTrue(helper, "drained from the hit's own event", drained[0]);
-        assertTrue(helper, "the body is dead", f.pig.isDeadOrDying());
+        assertEq(helper, "the hit's own die came", 1, deaths.refused);
+        assertEq(helper, "⭐ one death, for every mod", 1, deaths.through);
         assertEq(helper, "⭐ told once", 1, heard.size());
         assertTrue(
                 helper,
                 "by the effect's instigator, the first to kill it",
                 heard.get(0).instigator() == killer.pig);
+        assertTrue(helper, "⭐ still dead: the totem did not bring it back", f.pig.isDeadOrDying());
+        assertTrue(helper, "nor was it used", f.pig.getMainHandItem().is(Items.TOTEM_OF_UNDYING));
         helper.succeed();
+    }
+
+    /**
+     * A player killed inside a hit dies once too: Minecraft's own check that a body dies once is not a player's, so the
+     * hit's {@code die} would say it died, drop its experience and count the death a second time.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPlayerKilledInsideAHitDiesOnce(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setGameMode(GameType.SURVIVAL);
+            Stat<ResourceLocation> deathStat = Stats.CUSTOM.get(Stats.DEATHS);
+            int before = player.getStats().getValue(deathStat);
+            boolean[] killed = {false};
+            Consumer<LivingDamageEvent.Post> kill = event -> {
+                if (event.getEntity() == player && !killed[0]) {
+                    killed[0] = true;
+                    player.setHealth(0f);
+                    player.die(player.damageSources().magic());
+                }
+            };
+
+            Deaths deaths = new Deaths(player);
+            try {
+                NeoForge.EVENT_BUS.addListener(kill);
+                player.hurt(player.damageSources().fellOutOfWorld(), 1f);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(kill);
+                deaths.stop();
+            }
+
+            assertTrue(helper, "killed from the hit's own event", killed[0]);
+            assertEq(helper, "the hit's own die came", 1, deaths.refused);
+            assertEq(helper, "⭐ one death", 1, deaths.through);
+            assertEq(helper, "⭐ counted once", before + 1, player.getStats().getValue(deathStat));
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A body brought back after it died — as a player is, its health set above nothing — and killed again within the
+     * same tick dies again: only the hit it died inside is refused its second death.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyBroughtBackAndKilledAgainDiesAgain(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setGameMode(GameType.SURVIVAL);
+            Deaths deaths = new Deaths(player);
+            try {
+                player.hurt(player.damageSources().fellOutOfWorld(), 1000f);
+                player.setHealth(20f);
+                player.invulnerableTime = 0;
+                player.hurt(player.damageSources().fellOutOfWorld(), 1000f);
+            } finally {
+                deaths.stop();
+            }
+            assertEq(helper, "⭐ both deaths went through", 2, deaths.through);
+            assertEq(helper, "none refused", 0, deaths.refused);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** A totem saves a body from the hit that would kill it as it always has: only one already dead is refused it. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTotemStillSavesABodyFromAHit(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        f.pig.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TOTEM_OF_UNDYING));
+        Deaths deaths = new Deaths(f.pig);
+        try {
+            f.pig.hurt(f.pig.damageSources().generic(), 1000f);
+        } finally {
+            deaths.stop();
+        }
+        assertTrue(helper, "⭐ saved", !f.pig.isDeadOrDying());
+        assertTrue(helper, "by the totem, used up", f.pig.getMainHandItem().isEmpty());
+        assertEq(helper, "no death", 0, deaths.through + deaths.refused);
+        helper.succeed();
+    }
+
+    /** {@code body}'s deaths as the last to hear of one sees them, from now until {@link #stop}. */
+    private static final class Deaths {
+        int through;
+        int refused;
+        private final Consumer<LivingDeathEvent> listener;
+
+        Deaths(LivingEntity body) {
+            listener = event -> {
+                if (event.getEntity() == body) {
+                    if (event.isCanceled()) {
+                        refused++;
+                    } else {
+                        through++;
+                    }
+                }
+            };
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, true, LivingDeathEvent.class, listener);
+        }
+
+        void stop() {
+            NeoForge.EVENT_BUS.unregister(listener);
+        }
     }
 
     /**

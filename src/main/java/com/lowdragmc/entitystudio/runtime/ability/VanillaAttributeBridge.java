@@ -554,10 +554,9 @@ public final class VanillaAttributeBridge {
     public static void reconcileHunger(AbilitySystemComponent system, Player player) {
         var attributes = system.attributes();
         FoodData food = player.getFoodData();
-        if (attributes.has(AttributeSets.FOOD)
-                && (int) Math.floor(attributes.base(AttributeSets.FOOD)) != food.getFoodLevel()) {
+        if (attributes.has(AttributeSets.FOOD) && notWhole(attributes.base(AttributeSets.FOOD), food.getFoodLevel())) {
             attributes.setBase(AttributeSets.FOOD, food.getFoodLevel());
-            if (system.isAuthority() && (int) Math.floor(attributes.base(AttributeSets.FOOD)) != food.getFoodLevel()) {
+            if (system.isAuthority() && notWhole(attributes.base(AttributeSets.FOOD), food.getFoodLevel())) {
                 system.writeHunger(player, AttributeSets.FOOD);
             }
         }
@@ -568,6 +567,11 @@ public final class VanillaAttributeBridge {
                 system.writeHunger(player, AttributeSets.SATURATION);
             }
         }
+    }
+
+    /** Whether {@code level} is not the whole points of {@code ours}, which a NaN has none of. */
+    private static boolean notWhole(float ours, int level) {
+        return Float.isNaN(ours) || (int) Math.floor(ours) != level;
     }
 
     /** Minecraft's ceiling as everybody but us makes it: ours taken off, read, and put back. */
