@@ -37,6 +37,7 @@ import java.util.Locale;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -505,11 +506,15 @@ public final class FlyingNavigationGameTest {
         Flyer flyer = Flyer.at(helper, 4, high, 16, 0.6f);
         Vec3 goal = helper.absoluteVec(new Vec3(124.5, high, 16.5));
         BlockPos ahead = helper.absolutePos(new BlockPos(96, high, 16));
+        // the rows either side too: the way round the block can go a block across into one, and a body in a chunk
+        // only loaded, not forced, stops ticking
         List<ChunkPos> forced = new ArrayList<>();
-        for (int x = helper.absolutePos(BlockPos.ZERO).getX() >> 4; x <= (int) goal.x >> 4; x++) {
-            ChunkPos chunk = new ChunkPos(x, ahead.getZ() >> 4);
-            if (helper.getLevel().setChunkForced(chunk.x, chunk.z, true)) {
-                forced.add(chunk);
+        int row = ahead.getZ() >> 4;
+        for (int x = helper.absolutePos(BlockPos.ZERO).getX() >> 4; x <= Mth.floor(goal.x) >> 4; x++) {
+            for (int z = row - 1; z <= row + 1; z++) {
+                if (helper.getLevel().setChunkForced(x, z, true)) {
+                    forced.add(new ChunkPos(x, z));
+                }
             }
         }
         NavigationSystem system = NavigationSystem.of(helper.getLevel());
