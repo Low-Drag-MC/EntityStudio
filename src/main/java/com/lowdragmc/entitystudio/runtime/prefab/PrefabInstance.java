@@ -998,8 +998,8 @@ public final class PrefabInstance {
     }
 
     /**
-     * This tree is finished with: its listeners hear it end ({@link PrefabEvents}), then every component is told it
-     * has stopped running, then that it is gone.
+     * This tree is finished with: its listeners hear it end, if it had begun play, and destroyed, if that is why
+     * ({@link PrefabEvents}); then every component is told it has stopped running, then that it is gone.
      *
      * <p>Called by whoever owned it: {@code ESEntityRuntime} when a mount is removed or repointed,
      * {@code ESLevelRuntime} when the entity despawns or the level unloads, {@code LocalPrefabs} for a placed tree, the
@@ -1077,7 +1077,10 @@ public final class PrefabInstance {
     @Nullable
     private MulticastDelegate<PrefabInstance> afterDestroyed;
 
-    /** Hears this tree leave play and why ({@link PrefabEvents#ON_END_PLAY}). Nothing, once it has begun ending. */
+    /**
+     * Hears this tree leave play and why ({@link PrefabEvents#ON_END_PLAY}): only once it has begun play, a tree taken
+     * away before then never having been in it. Nothing, once it has begun ending.
+     */
     public Subscription onEndPlay(Consumer<? super PrefabEvents.Ended> listener) {
         if (endingFor != null) {
             return Subscription.NONE;

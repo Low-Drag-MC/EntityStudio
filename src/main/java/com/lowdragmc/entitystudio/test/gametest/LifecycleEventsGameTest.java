@@ -138,8 +138,11 @@ public final class LifecycleEventsGameTest {
     public static void anUnloadedChunkEndsItWithoutDestroyingIt(GameTestHelper helper) {
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
-        Epitaph epitaph = mounted(helper, pig, FIRST).root().getComponent(Epitaph.class);
+        PrefabInstance tree = mounted(helper, pig, FIRST);
+        Epitaph epitaph = tree.root().getComponent(Epitaph.class);
         List<String> told = listen(pig, epitaph);
+        tree.onEndPlay(ended -> told.add("tree end_play " + ended.reason()));
+        tree.onDestroyed(destroyed -> told.add("tree destroyed"));
 
         pig.setPos(pig.getX(), pig.getY(), pig.getZ() + 4096.0);
         pig.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
@@ -148,8 +151,9 @@ public final class LifecycleEventsGameTest {
 
         assertEq(
                 helper,
-                "the sweep ends it as removed from the world, and nothing says destroyed",
-                "[end_play REMOVED_FROM_WORLD [enable], released body ENTITY_ENDED [enable]]",
+                "the sweep ends it and its tree as removed from the world, and nothing says destroyed",
+                "[end_play REMOVED_FROM_WORLD [enable], released body ENTITY_ENDED [enable], "
+                        + "tree end_play REMOVED_FROM_WORLD]",
                 told.toString());
         helper.succeed();
     }
@@ -509,6 +513,64 @@ public final class LifecycleEventsGameTest {
                         + "end_play estest:lifecycle_second DESTROYED, destroyed estest:lifecycle_second]",
                 told.toString());
         helper.succeed();
+    }
+
+    /**
+     * A tree taken away before it began play is not told it ends, never having been in play — Unreal's
+     * {@code RouteEndPlay} calls {@code EndPlay} only on an actor that has begun — but destroyed, it is told so, as
+     * Unreal's {@code Destroyed} is whatever. Unloaded before it began, it is told nothing. Its entity is told its own
+     * end either way.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeTakenAwayBeforeItBeganIsToldOnlyThatItWasDestroyed(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig killed = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance first = builtNotBegun(helper, killed);
+        Epitaph epitaph = first.root().getComponent(Epitaph.class);
+        List<String> told = listen(killed, null);
+        first.onEndPlay(ended -> told.add("tree end_play " + ended.reason()));
+        first.onDestroyed(destroyed -> told.add("tree destroyed"));
+        killed.remove(Entity.RemovalReason.KILLED);
+        assertEq(
+                helper,
+                "killed before its first tick: the entity's end, and the tree only destroyed",
+                "[end_play DESTROYED, destroyed, released body ENTITY_ENDED, tree destroyed]",
+                told.toString());
+        assertEq(helper, "the tree ran, and stopped", "[enable, disable, destroy]", epitaph.events.toString());
+
+        Pig unloaded = pig(helper, new BlockPos(3, 2, 1));
+        PrefabInstance second = builtNotBegun(helper, unloaded);
+        List<String> quiet = new ArrayList<>();
+        second.onEndPlay(ended -> quiet.add("tree end_play " + ended.reason()));
+        second.onDestroyed(destroyed -> quiet.add("tree destroyed"));
+        unloaded.setPos(unloaded.getX(), unloaded.getY(), unloaded.getZ() + 4096.0);
+        unloaded.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        ESLevelRuntime.prune(helper.getLevel());
+        assertTrue(helper, "its chunk gone before it began: the tree went", second.isDestroyed());
+        assertEq(helper, "and was told nothing", "[]", quiet.toString());
+
+        ESObject root = new ESObject("by hand");
+        PrefabInstance placed = PrefabInstance.placedIn(
+                        helper.getLevel(), helper.absoluteVec(new Vec3(1, 2, 3)), new Quaternionf())
+                .adopt(root);
+        List<String> byHand = new ArrayList<>();
+        placed.onEndPlay(ended -> byHand.add("end_play " + ended.reason()));
+        placed.onDestroyed(destroyed -> byHand.add("destroyed"));
+        placed.destroy();
+        assertEq(
+                helper, "one placed by hand and never put into play: destroyed only", "[destroyed]", byHand.toString());
+        helper.succeed();
+    }
+
+    /** {@code entity} carrying the first prefab, built and not ticked, so not in play. */
+    private static PrefabInstance builtNotBegun(GameTestHelper helper, Entity entity) {
+        serve();
+        IESEntity.of(entity).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        ESLevelRuntime.buildNow(entity);
+        PrefabInstance tree = ESEntityRuntime.instance(entity, MOUNT);
+        assertTrue(helper, "the tree built and not in play", tree != null && !tree.hasBegunPlay());
+        return tree;
     }
 
     /**
