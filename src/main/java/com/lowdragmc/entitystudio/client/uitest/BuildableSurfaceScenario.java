@@ -22,16 +22,22 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.lang.reflect.Field;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Queue;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.particle.FallingDustParticle;
+import net.minecraft.client.particle.Particle;
+import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -231,6 +237,16 @@ public class BuildableSurfaceScenario implements UIScenario {
         s.timeoutMs(20_000).waitUntil("the slab is a surface on this client", ctx -> {
             var level = ctx.mc().level;
             return level != null && EsUiTest.studioEntity(ctx) != null && BuildableSurfaces.count(level) > 0;
+        });
+        s.check("sand and suspicious sand on its top let no dust fall, as on a block; over the air they do", ctx -> {
+            BlockPos onTop = ctx.<BlockPos>get(SITE).offset(0, 1, -4);
+            BlockPos overAir = ctx.<BlockPos>get(SITE).offset(2, 1, 0);
+            for (Block block : new Block[] {Blocks.SAND, Blocks.SUSPICIOUS_SAND}) {
+                if (dust(ctx, block, overAir) == 0 || dust(ctx, block, onTop) != 0) {
+                    return false;
+                }
+            }
+            return true;
         });
         s.step("show the GUI, and watch the outlines the game draws", ctx -> {
             ctx.mc().options.hideGui = false;
@@ -749,6 +765,32 @@ public class BuildableSurfaceScenario implements UIScenario {
     }
 
     /** Eight tenths of a block, turned about two axes, its middle six tenths over where it stands. */
+    /**
+     * The falling dust {@code block}'s display tick would let fall under it at {@code pos}, over the same rolls each
+     * time: vanilla's one in sixteen, so 160 ticks let some fall wherever it is free underneath.
+     */
+    @SuppressWarnings("unchecked")
+    private static int dust(TestContext ctx, Block block, BlockPos pos) {
+        Queue<Particle> added;
+        try {
+            Field field = ParticleEngine.class.getDeclaredField("particlesToAdd");
+            field.setAccessible(true);
+            added = (Queue<Particle>) field.get(ctx.mc().particleEngine);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        int before = (int)
+                added.stream().filter(FallingDustParticle.class::isInstance).count();
+        RandomSource random = RandomSource.create(1);
+        for (int i = 0; i < 160; i++) {
+            block.animateTick(block.defaultBlockState(), ctx.mc().level, pos, random);
+        }
+        return (int) added.stream()
+                        .filter(FallingDustParticle.class::isInstance)
+                        .count()
+                - before;
+    }
+
     private static ESObject crate() {
         ESObject root = new ESObject("TurnedCrate");
         ColliderComponent collider = new ColliderComponent();

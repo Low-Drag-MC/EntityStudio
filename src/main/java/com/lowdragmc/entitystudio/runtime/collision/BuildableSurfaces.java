@@ -463,10 +463,11 @@ public final class BuildableSurfaces {
     }
 
     /**
-     * Whether the cell under {@code pos} is as solid as a fluid between two sources asks, to become one itself: its top
-     * a surface's, as a block's ({@code FlowingFluid.getNewLiquid}).
+     * Whether the top of the cell under {@code pos} is a surface's, which vanilla asks of that cell's block alone: water
+     * between two sources becoming one ({@code FlowingFluid.getNewLiquid}), sand or an anvil staying where it is put or
+     * landing as a block rather than an item ({@code FallingBlock.isFree}).
      */
-    public static boolean floorsSource(Level level, BlockPos pos, BlockState below) {
+    public static boolean floors(Level level, BlockPos pos, BlockState below) {
         return supports(level, pos.below(), Direction.UP, SupportType.CENTER, below);
     }
 

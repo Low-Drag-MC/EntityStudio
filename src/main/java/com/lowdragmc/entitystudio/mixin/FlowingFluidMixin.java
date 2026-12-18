@@ -46,7 +46,6 @@ public abstract class FlowingFluidMixin {
             Operation<Boolean> original,
             @Local(argsOnly = true) Level level,
             @Local(argsOnly = true) BlockPos pos) {
-        return original.call(below)
-                || BuildableSurfaces.anywhere() && BuildableSurfaces.floorsSource(level, pos, below);
+        return original.call(below) || BuildableSurfaces.anywhere() && BuildableSurfaces.floors(level, pos, below);
     }
 }

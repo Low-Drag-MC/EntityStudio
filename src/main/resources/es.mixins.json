@@ -19,6 +19,8 @@
     "EntityStorageSandboxMixin",
     "EntityTypeAccessor",
     "ExplosionMixin",
+    "FallingBlockEntityMixin",
+    "FallingBlockSupportMixin",
     "FlowingFluidMixin",
     "ItemFrameMixin",
     "ItemLookMixin",

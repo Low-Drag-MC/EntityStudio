@@ -28,12 +28,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Arrow;
@@ -708,6 +710,88 @@ public final class BuildableSurfaceGameTest {
                 })
                 .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(thick[0].collider())))
                 .thenExecute(() -> assertTrue(helper, "a vine under it", survives(helper, hanging, UNDER)))
+                .thenSucceed();
+    }
+
+    /**
+     * Sand put on it stays; sand and an anvil dropped on it land as blocks, not items; suspicious sand stays. Its
+     * entity gone, after the grace they fall to the floor.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_falling", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aFallingBlockStaysOnASurfaceAndFallsWhenItGoes(GameTestHelper helper) {
+        if (!ready(helper)) {
+            return;
+        }
+        Placed slab = place(helper, SLAB, SLAB_AT);
+        long grace = SurfaceSupports.GRACE;
+        BlockPos sandAbove = new BlockPos(4, 9, 4);
+        BlockPos sandLanded = new BlockPos(4, 4, 4);
+        BlockPos anvilAbove = new BlockPos(2, 9, 2);
+        BlockPos anvilLanded = new BlockPos(2, 4, 2);
+        BlockPos suspicious = new BlockPos(2, 4, 4);
+        AABB round = new AABB(helper.absolutePos(SLAB_AT)).inflate(8);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(slab.collider())))
+                .thenExecute(() -> {
+                    helper.setBlock(ON_TOP, Blocks.SAND);
+                    helper.setBlock(sandAbove, Blocks.SAND);
+                    helper.setBlock(anvilAbove, Blocks.ANVIL);
+                    helper.setBlock(suspicious, Blocks.SUSPICIOUS_SAND);
+                })
+                .thenExecuteAfter(
+                        5,
+                        () -> assertTrue(
+                                helper,
+                                "the ones dropped are falling",
+                                !helper.getLevel()
+                                        .getEntitiesOfClass(FallingBlockEntity.class, round)
+                                        .isEmpty()))
+                .thenExecuteAfter(55, () -> {
+                    assertTrue(
+                            helper,
+                            "sand put on it stays: " + at(helper, ON_TOP),
+                            at(helper, ON_TOP).is(Blocks.SAND));
+                    assertTrue(
+                            helper,
+                            "sand dropped on it lands as a block: " + at(helper, sandLanded),
+                            at(helper, sandLanded).is(Blocks.SAND)
+                                    && at(helper, sandAbove).isAir());
+                    assertTrue(
+                            helper,
+                            "an anvil too (chipped or not, as a landing may): " + at(helper, anvilLanded),
+                            at(helper, anvilLanded).is(BlockTags.ANVIL)
+                                    && at(helper, anvilAbove).isAir());
+                    assertTrue(
+                            helper,
+                            "suspicious sand stays: " + at(helper, suspicious),
+                            at(helper, suspicious).is(Blocks.SUSPICIOUS_SAND));
+                    assertTrue(
+                            helper,
+                            "nothing is falling or an item",
+                            helper.getLevel()
+                                            .getEntitiesOfClass(FallingBlockEntity.class, round)
+                                            .isEmpty()
+                                    && helper.getLevel()
+                                            .getEntitiesOfClass(ItemEntity.class, round)
+                                            .isEmpty());
+                    slab.body().discard();
+                })
+                .thenExecuteAfter((int) grace + 40, () -> {
+                    assertTrue(
+                            helper,
+                            "gone, the sand put on it falls to the floor: " + at(helper, UNDER),
+                            at(helper, ON_TOP).isAir() && at(helper, UNDER).is(Blocks.SAND));
+                    assertTrue(
+                            helper,
+                            "and the sand and the anvil that landed",
+                            at(helper, sandLanded.below(2)).is(Blocks.SAND)
+                                    && at(helper, anvilLanded.below(2)).is(BlockTags.ANVIL));
+                    assertTrue(
+                            helper,
+                            "and the suspicious sand: " + at(helper, suspicious),
+                            !at(helper, suspicious).is(Blocks.SUSPICIOUS_SAND));
+                })
                 .thenSucceed();
     }
 
