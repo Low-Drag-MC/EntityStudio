@@ -2461,14 +2461,13 @@ public final class ScriptContextGameTest {
 
         assertEq(helper, "one Begin Play so far", 1f, ((Number) runner.variable("begins")).floatValue(), EPS);
         component.setEnabled(true);
-        assertEq(
-                helper,
-                "switching it on does not begin play until the tick that runs it",
-                "ended",
-                runner.variable("phase"));
+        // doc 90 §7.10: begun as it is switched on, not on its next tick (a component registered on an actor that
+        // has begun play begins there and then)
+        assertEq(helper, "switching it on begins play there and then", "begun", runner.variable("phase"));
+        assertEq(helper, "once more", 2f, ((Number) runner.variable("begins")).floatValue(), EPS);
         ESLevelRuntime.tick(entity);
-        assertEq(helper, "on which it began play again", 2f, ((Number) runner.variable("begins")).floatValue(), EPS);
-        assertEq(helper, "and ticked", 6f, ticksOf(component), EPS);
+        assertEq(helper, "and not again on its tick", 2f, ((Number) runner.variable("begins")).floatValue(), EPS);
+        assertEq(helper, "which ticked it", 6f, ticksOf(component), EPS);
         helper.succeed();
     }
 

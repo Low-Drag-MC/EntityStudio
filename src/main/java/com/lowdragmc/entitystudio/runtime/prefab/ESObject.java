@@ -799,7 +799,14 @@ public class ESObject implements ESTarget, Destroyable {
      */
     private void refreshActiveSubtree() {
         // the parent's answer, so the recursion ANDs in each object's flag instead of walking to the root per object
-        refreshActiveSubtree(tree != null && (parent == null || parent.isActiveInTree()), false);
+        PrefabInstance owning = tree;
+        if (owning == null || !hasComponentsInSubtree()) {
+            refreshActiveSubtree(false, false);
+            return;
+        }
+        boolean parentActive = parent == null || parent.isActiveInTree();
+        // what starts in the walk begins once the whole branch runs
+        owning.startTogether(() -> refreshActiveSubtree(parentActive, false));
     }
 
     /** @param leaving the subtree is leaving its tree, not being switched off: see {@link ESComponent#onDeactivated} */

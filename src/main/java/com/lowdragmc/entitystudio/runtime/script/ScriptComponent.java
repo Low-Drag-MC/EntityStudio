@@ -606,13 +606,12 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     /**
      * Subscribes the event entries, as Unreal binds a Blueprint's component-bound events as the actor is constructed,
-     * before anything can fire them. The mover ticks ahead of the script in the tree's first tick, and the landing it
-     * reports there is an impact the script hears; switched back on, a script hears the very next input.
+     * before anything can fire them.
      *
-     * <p>{@code Begin Play} is not delivered from here but from the first {@link #updateTick} after the component
-     * started running. {@code onEnable} fires while the entity's runtime is still building the tree, before the
-     * runtime has registered it, so a remote call made from {@code Begin Play} at this moment has no rpc slot to be
-     * addressed by and is dropped on the client. Unreal orders it the same way: {@code BeginPlay} runs after the
+     * <p>{@code Begin Play} is not run from here but from {@link #onBeginPlay}, which follows before anything of the
+     * tree ticks: {@code onEnable} fires while the entity's runtime is still building the tree, before the runtime has
+     * registered it, so a remote call made from {@code Begin Play} at this moment would have no rpc slot to be
+     * addressed by and be dropped on the client. Unreal orders it the same way: {@code BeginPlay} runs after the
      * actor's components are registered, not during.
      */
     @Override
@@ -681,9 +680,10 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * Every simulation tick, on both sides. {@code Begin Play} is delivered from here, on the first tick the component
-     * runs on ({@link #onEnable} says why not earlier), or on the first tick the asset resolves when it resolved late;
-     * a script with no {@code Tick} entry then costs one empty check per tick.
+     * Every simulation tick, on both sides. A script with no {@code Tick} entry costs one empty check per tick.
+     *
+     * <p>{@code Begin Play} has normally run by now ({@link #onBeginPlay}, or the asset resolving late in
+     * {@link #runner()}); it is still run here, before the {@code Tick} entry, for a tree nothing put into play.
      */
     @Override
     public void updateTick(float deltaSeconds) {
@@ -702,7 +702,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         // actor's properties are all received: a notify reading another component's replicated state sees this
         // message's, not the one before, whichever slot came first
         tellArrived();
-        beginNow();
+        beginNow(false);
         if (active != null && !tick.isEmpty()) {
             active.execute(context(deltaSeconds, null), tick);
         }
@@ -738,29 +738,53 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     /**
-     * A spawned prefab begins the moment it is spawned, as Unreal's actor, whose {@code BeginPlay} runs inside
-     * {@code SpawnActor}, so it is listening before whatever spawned it tells it anything: one put in the level by
-     * itself, and one a spawn put on a body of its own, whose slots the spawn builds first
-     * ({@code StudioEntities.spawn}). Any other tree on an entity begins on its first tick ({@link #onEnable} says
-     * why).
+     * {@code Begin Play}, when the component begins play ({@link ESComponent#onBeginPlay}): a spawned prefab the moment
+     * it is spawned, as Unreal's actor, whose {@code BeginPlay} runs inside {@code SpawnActor}, so it is listening
+     * before whatever spawned it tells it anything; any other tree on an entity in its first tick, before any of its
+     * components ticks, so a mover's first landing or the first input reach a script that has begun; a
+     * script switched back on there and then. After every other component's own Begin Play ({@link #beginsPlayLast}).
      */
     @Override
     public void onBeginPlay() {
         if (runsHere()) {
-            runner();
             beginNow();
         }
     }
 
+    /** The actor blueprint of its prefab: its {@code Begin Play} follows the components', as Unreal's does. */
+    @Override
+    protected boolean beginsPlayLast() {
+        return true;
+    }
+
+    /** Inside {@link #beginNow}: a graph resolved there is begun by it, not again from {@link #runner()}. */
+    private boolean beginning;
+
     /**
-     * Subscribes, then {@code Begin Play} if it is owed, then what was already under way. Subscribing first:
-     * a {@code Play Montage} in {@code Begin Play} fires started on the spot, and a listener attached afterwards
-     * would miss it.
+     * Resolves, subscribes, then {@code Begin Play} if it is owed, then what was already under way. Resolving first,
+     * so a graph replaced since is the one subscribed and begun; subscribing before {@code Begin Play}: a
+     * {@code Play Montage} in it fires started on the spot, and a listener attached afterwards would miss it.
      */
     private void beginNow() {
-        events.refresh(owner);
-        beginIfDue();
-        events.tellOwed();
+        beginNow(true);
+    }
+
+    /** @param resolve whether to resolve first; false for a caller that just has */
+    private void beginNow(boolean resolve) {
+        if (beginning) {
+            return;
+        }
+        beginning = true;
+        try {
+            if (resolve) {
+                runner();
+            }
+            events.refresh(owner);
+            beginIfDue();
+            events.tellOwed();
+        } finally {
+            beginning = false;
+        }
     }
 
     // ---- the tasks its graph started (doc 47 §13.4): Play Montage's, as Unreal's PlayMontageCallbackProxy ----
@@ -1295,47 +1319,66 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     // ---- the runner ----
 
-    /** The runner, resolved or re-resolved. Null when there is no script this side can read. */
+    /**
+     * The runner, resolved or re-resolved. Null when there is no script this side can read.
+     *
+     * <p>A graph resolved anew while the component is in play (the script replaced or saved over, or arriving late)
+     * begins here, where that is noticed, its predecessor's {@code End Play} just run, so no entry of it runs before
+     * its {@code Begin Play}. Asked again from inside that (the outgoing {@code End Play} reading the script), it
+     * answers the graph being replaced rather than resolving a second time.
+     */
     @Nullable
     public EsScriptRunner runner() {
         String ref = script.ref();
         if (ref.isEmpty()) {
-            if (runner != null) {
+            if (runner != null && !resolving) {
                 drop();
             }
             return null;
         }
-        if (owner == null || owner.tree() == null) {
+        if (owner == null || owner.tree() == null || resolving) {
             return runner; // not on a tree yet: whatever was last resolved, or nothing
         }
         CompoundTag tag = assets().get(ESAssetKinds.SCRIPT, ref);
         // identity, not equality: the library hands out a new tag when an asset is saved over, which is how a
         // component notices an edit without diffing anything (AnimationBlueprintComponent does the same on its IR)
         if (!ref.equals(resolvedScript) || tag != resolvedTag) {
-            retireRunner(EndPlayReason.REPLACED);
-            resolvedScript = ref;
-            resolvedTag = tag;
-            runner = EsScriptRunner.of(tag);
-            runnerEpoch++;
-            index(runner);
-            if (runner != null) {
-                // the chains a Delay, a task or a bound event will resume read their entry's outputs
-                runner.retainExecOutputsWhile(
-                        () -> !latentActions.isEmpty() || !tasks.isEmpty() || !boundEvents.isEmpty());
-                boundEvents.open();
-                runner.onVariableSet(this::variableSet);
-                applyOverrides(runner);
-                if (!pendingVariables.isEmpty()) {
-                    Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);
-                    pendingVariables.clear();
-                    pending.forEach(this::setVariable);
+            resolving = true;
+            try {
+                retireRunner(EndPlayReason.REPLACED);
+                resolvedScript = ref;
+                resolvedTag = tag;
+                runner = EsScriptRunner.of(tag);
+                runnerEpoch++;
+                index(runner);
+                if (runner != null) {
+                    // the chains a Delay, a task or a bound event will resume read their entry's outputs
+                    runner.retainExecOutputsWhile(
+                            () -> !latentActions.isEmpty() || !tasks.isEmpty() || !boundEvents.isEmpty());
+                    boundEvents.open();
+                    runner.onVariableSet(this::variableSet);
+                    applyOverrides(runner);
+                    if (!pendingVariables.isEmpty()) {
+                        Map<String, Object> pending = new LinkedHashMap<>(pendingVariables);
+                        pendingVariables.clear();
+                        pending.forEach(this::setVariable);
+                    }
+                    // after the overrides: what the server sent is newer than what the prefab says
+                    replicated.applyToNewRunner(runner, root());
                 }
-                // after the overrides: what the server sent is newer than what the prefab says
-                replicated.applyToNewRunner(runner, root());
+            } finally {
+                resolving = false;
+            }
+            // not while its own onBeginPlay is still to come (it is starting in a walk under way), which begins it
+            if (runner != null && hasBegunPlay() && isActive() && runsHere()) {
+                beginNow(false);
             }
         }
         return runner;
     }
+
+    /** Inside {@link #runner()}'s resolving: what it is asked meanwhile is answered from what is there. */
+    private boolean resolving;
 
     private void drop() {
         retireRunner(EndPlayReason.REPLACED);

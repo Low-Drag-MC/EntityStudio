@@ -115,7 +115,7 @@ public final class EntityLifecycle {
     /**
      * One of the entity's mounts has its tree built on this machine: put on, pointed at another prefab, or built again
      * after a reload. Told once the tick's building is done, so the entity's other mounts are built too. The new
-     * tree's scripts have not begun yet; they begin on its first tick.
+     * tree's scripts have not begun yet; they begin straight after, before anything of the tree ticks.
      */
     public static final ESEvent<Entity, MountBuilt> ON_MOUNT_BUILT = ESEvent.builder(
                     "es:entity/mount_built", "es.event.entity.mount_built", Entity.class, MountBuilt.class)

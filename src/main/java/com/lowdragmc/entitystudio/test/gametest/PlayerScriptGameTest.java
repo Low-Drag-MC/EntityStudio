@@ -24,10 +24,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
+import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.VariableKind;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -1546,6 +1549,92 @@ public final class PlayerScriptGameTest {
         } finally {
             uninstallSource();
         }
+    }
+
+    /**
+     * A script switched back on has begun again before the next input reaches it, and still hears that input on the
+     * very next tick: {@code Begin Play} runs as it is switched on, not on its next tick, which comes after the frame
+     * the input is handled on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptSwitchedBackOnHasBegunBeforeTheNextInput(GameTestHelper helper) {
+        installSource();
+        try {
+            ESGameTestHelpers.buildFloor(helper);
+            StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
+            installServer(new ScriptResolver(generationScript()));
+            IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+            ESLevelRuntime.tick(entity);
+            var script = ESEntityRuntime.find(entity, ScriptComponent.class);
+            if (script == null || script.runner() == null) {
+                helper.fail("the tree did not build");
+                return;
+            }
+            EsScriptRunner runner = script.runner();
+            assertEq(helper, "it began once", 1f, floatOf(runner.variable("generation")), 1e-4f);
+
+            script.setEnabled(false);
+            script.setEnabled(true);
+            say(JUMP, InputValue.of(true), true);
+            ESGameTestHelpers.frameThenTick(entity);
+            assertTrue(
+                    helper,
+                    "switched back on, it heard Jump on the very next tick",
+                    floatOf(runner.variable("heard")) >= 1f);
+            assertEq(
+                    helper,
+                    "and its Begin Play had run again before it did",
+                    2f,
+                    floatOf(runner.variable("seenGeneration")),
+                    1e-4f);
+            helper.succeed();
+        } finally {
+            uninstallSource();
+        }
+    }
+
+    /** Begin Play → generation += 1; Jump → seenGeneration = generation → heard += 1. */
+    private static CompoundTag generationScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        var generation =
+                (VariableDeclarationModelBase) model.createVariable("generation", float.class, 0f, VariableKind.LOCAL);
+        var heard = (VariableDeclarationModelBase) model.createVariable("heard", float.class, 0f, VariableKind.LOCAL);
+        model.createVariable("seenGeneration", float.class, 0f, VariableKind.LOCAL);
+
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        GraphAuthoring.wire(model, begin, "next", incremented(model, generation, "generation", 300, 0), "trigger");
+
+        NodeModel jumpEvent = event(model, JUMP, 400);
+        NodeModel seen = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(300, 400));
+        GraphAuthoring.setOption(seen, "varName", "seenGeneration");
+        model.createWire(
+                GraphAuthoring.port(seen, "value", true),
+                model.createVariableNode(generation, new Vector2f(150, 500), null, null)
+                        .getOutputPort());
+        GraphAuthoring.wire(model, jumpEvent, "triggered", seen, "trigger");
+        GraphAuthoring.wire(model, seen, "next", incremented(model, heard, "heard", 600, 400), "trigger");
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code variable = variable + 1}, as a Set Var node to chain. */
+    private static NodeModel incremented(
+            CustomGraphModelImpl model, VariableDeclarationModelBase variable, String name, float x, float y) {
+        NodeModel add = GraphAuthoring.addNode(model, AddNode.class, new Vector2f(x - 100, y + 100));
+        model.createWire(
+                GraphAuthoring.port(add, PortIds.in(1), true),
+                model.createVariableNode(variable, new Vector2f(x - 200, y + 100), null, null)
+                        .getOutputPort());
+        GraphAuthoring.setInputConstant(add, PortIds.in(2), 1f);
+        NodeModel set = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(x, y));
+        GraphAuthoring.setOption(set, "varName", name);
+        GraphAuthoring.wire(model, add, "out", set, "value");
+        return set;
+    }
+
+    private static float floatOf(@Nullable Object value) {
+        return value instanceof Number number ? number.floatValue() : Float.NaN;
     }
 
     /**

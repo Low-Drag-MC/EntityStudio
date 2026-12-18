@@ -43,6 +43,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -177,6 +178,26 @@ public final class StateTreeComponentGameTest {
             AIControllerComponent handed = context.getExternalData(controller);
             heard(context, "controller " + (handed != null && handed.hostEntity() == context.getOwner()));
             return StateTreeRunStatus.RUNNING;
+        }
+    }
+
+    /** Writes down every run status its object's state tree tells, from before the tree starts. */
+    public static final class RunStatuses extends ESComponent {
+        static final String TYPE = "estest:state_tree_run_statuses";
+
+        final List<StateTreeRunStatus> told = new ArrayList<>();
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void onEnable() {
+            StateTreeComponent tree = owner().getComponent(StateTreeComponent.class);
+            if (tree != null) {
+                tree.onStateTreeRunStatusChanged().add(changed -> told.add(changed.runStatus()));
+            }
         }
     }
 
@@ -1373,10 +1394,11 @@ public final class StateTreeComponentGameTest {
         a.addTask(new StopsItsTree());
         record(data, a, "A");
         CompoundTag asset = StateTreeCodec.write(data);
-        StateTreeComponent component = body(helper, 2, library(() -> asset));
-        // started as the body was given it; its first tick is the next
-        List<StateTreeRunStatus> statuses = new ArrayList<>();
-        component.onStateTreeRunStatusChanged().add(changed -> statuses.add(changed.runStatus()));
+        ESComponents.register(RunStatuses.TYPE, RunStatuses::new);
+        // started at its Begin Play and ticked in the same tick, the one the body was given it on (doc 90 §7.10), so
+        // what it is told is heard from before it starts
+        StateTreeComponent component = body(helper, 2, library(() -> asset), c -> {}, () -> List.of(new RunStatuses()));
+        List<StateTreeRunStatus> statuses = component.owner().getComponent(RunStatuses.class).told;
         helper.startSequence()
                 .thenWaitUntil(() -> helper.assertFalse(component.isRunning(), "stopped by its task"))
                 .thenExecute(() -> {
@@ -1384,7 +1406,8 @@ public final class StateTreeComponentGameTest {
                             heard(owner(component)).equals(List.of("enter A 1", "stop", "exit A", "exit stopper")),
                             "asked to stop in its tick, then left: " + heard(owner(component)));
                     helper.assertTrue(
-                            statuses.equals(List.of(StateTreeRunStatus.STOPPED)), "Stopped told once: " + statuses);
+                            statuses.equals(List.of(StateTreeRunStatus.RUNNING, StateTreeRunStatus.STOPPED)),
+                            "started, then Stopped told once: " + statuses);
                     helper.assertFalse(component.isTickEnabled(), "and not ticking");
                 })
                 .thenSucceed();

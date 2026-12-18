@@ -425,7 +425,12 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
             if (activated != null) {
                 activated.broadcast(this);
             }
+            PrefabInstance tree = tree();
+            if (tree != null) {
+                tree.started(this);
+            }
         } else {
+            playBegun = false;
             EndPlayReason was = stopping;
             stopping = leaving ? leavingFor() : EndPlayReason.DISABLED;
             try {
@@ -521,15 +526,46 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     public void onEnable() {}
 
     /**
-     * The tree has been put into play — Unreal's {@code BeginPlay}, delivered by {@link PrefabInstance#beginPlay()}
-     * once whatever spawned it has set what it was spawned with.
+     * This component has begun play — Unreal's {@code BeginPlay}. Once each time it starts running in a tree that is in
+     * play, after {@link #onEnable()}, and before it ticks:
      *
-     * <p>A prefab spawned into the world — placed by itself, or on a body of its own ({@code StudioEntities.spawn}) —
-     * gets it the moment it is spawned, as an actor spawned in Unreal does. Any other tree on an entity, a client's
-     * copy of a spawned body included, does not: its scripts begin on their first tick, after the entity's runtime has
-     * numbered its remote calls — see {@code ScriptComponent}.
+     * <ul>
+     *   <li>its tree is put into play ({@link PrefabInstance#beginPlay()}): a prefab spawned into the world the moment
+     *       it is spawned, once what it was spawned with is set; any other tree on an entity in its first tick, once the
+     *       entity's runtime has numbered its state and remote calls and before any of its components ticks;
+     *   <li>it starts running in a tree already in play — switched on, its object or an ancestor switched on, added, its
+     *       branch moved in — once the whole walk that started it is over, so a branch is running as a whole when its
+     *       components begin, as Unreal's component registered on an actor that has begun play begins there and then.
+     * </ul>
+     *
+     * <p>Every component's before those that {@link #beginsPlayLast() begin last}, as Unreal's components begin before
+     * the actor's blueprint does. Not in an editor's document, which is never put into play.
      */
     public void onBeginPlay() {}
+
+    /**
+     * Whether {@link #onBeginPlay()} comes after every other component's that begins with it: true for a script, the
+     * actor blueprint of its prefab, whose {@code ReceiveBeginPlay} Unreal runs after its components' {@code BeginPlay}.
+     */
+    protected boolean beginsPlayLast() {
+        return false;
+    }
+
+    /** Whether {@link #onBeginPlay()} has been delivered since this component last started running. */
+    public final boolean hasBegunPlay() {
+        return playBegun;
+    }
+
+    private boolean playBegun;
+
+    /** {@link #onBeginPlay()}, once for this run, while it still runs in {@code tree}. Called by {@link PrefabInstance}. */
+    final void beginPlayIfDue(PrefabInstance tree) {
+        if (playBegun || !notifiedActive || tree() != tree) {
+            return;
+        }
+        playBegun = true;
+        onBeginPlay();
+    }
 
     /**
      * This component has stopped running — switched off, its object or an ancestor switched off, detached from the

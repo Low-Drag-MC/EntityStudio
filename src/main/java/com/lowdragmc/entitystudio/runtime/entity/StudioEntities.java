@@ -127,7 +127,8 @@ public final class StudioEntities {
             beforeBeginPlay.accept(tree);
         }
         // into play before the spawn returns, as Unreal's PostActorConstruction dispatches BeginPlay. A client's copy
-        // begins on its first tick once it has arrived, as Unreal's does after its initial properties
+        // begins in its first tick once it has arrived, before any of it ticks, as Unreal's does after its initial
+        // properties
         tree.beginPlay();
         return true;
     }

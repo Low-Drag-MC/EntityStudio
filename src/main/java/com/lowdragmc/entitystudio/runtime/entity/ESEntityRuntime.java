@@ -634,9 +634,9 @@ public final class ESEntityRuntime {
         if (ticking.isStale(tickOrder)) {
             rebuildTicking(mounts, tickOrder);
         }
-        // the slots too: Begin Play runs in a tree's first tick, and a remote call made there needs its slot. The
-        // refresh a component's own table makes during the build (ScriptComponent.onEnable) comes before this runtime
-        // has registered the tree
+        // the slots too: a new tree's Begin Play, below, may make remote calls, and they need slots. The refresh a
+        // component's own table makes during the build (ScriptComponent.onEnable) comes before this runtime has
+        // registered the tree
         if (shape != builtShape) {
             builtShape = shape;
             rebuildSlots(mounts);
@@ -646,6 +646,12 @@ public final class ESEntityRuntime {
         // sees the world as the components will
         for (PrefabInstance tree : instances.values()) {
             tree.timers().tick(ESUpdateList.TICK_SECONDS);
+        }
+        // after the timers: a wait a new tree's Begin Play starts counts from the next tick, as Unreal's timer manager
+        // never counts the frame a timer was set in (FTimerManager::Tick activates pending timers after it fires)
+        if (notInPlay) {
+            notInPlay = false;
+            beginPlayOfNewTrees(mounts);
         }
         int componentTicks = ticking.runTick();
 
@@ -659,6 +665,27 @@ public final class ESEntityRuntime {
             resyncCooldown--;
         }
         return componentTicks;
+    }
+
+    /** Whether {@link #build} made a tree that may not have been put into play yet. */
+    private boolean notInPlay;
+
+    /**
+     * Puts the trees built and not yet in play into play, in declared mount order: once their slots are numbered and
+     * the entity's listeners told they were built, after the timers and before any component of any of them ticks, as
+     * Unreal's actor begins play before its components' tick functions are even registered. So nothing a component
+     * raises in the first tick (a mover's landing, an input) reaches a script before its Begin Play.
+     */
+    private void beginPlayOfNewTrees(ESMounts mounts) {
+        for (ESMount mount : mounts.mounts()) {
+            PrefabInstance tree = instances.get(mount.id());
+            if (tree != null && !tree.hasBegunPlay()) {
+                tree.beginPlay();
+                if (entity.isRemoved()) {
+                    return; // ended by a Begin Play, and released as it went
+                }
+            }
+        }
     }
 
     /**
@@ -833,6 +860,7 @@ public final class ESEntityRuntime {
             instances.put(mount.id(), tree);
             instancesChanged();
             treesChanged = true;
+            notInPlay = true;
             if (!entity.level().isClientSide()) {
                 // from now on the body saves what its trees hold, whatever kind of entity it is
                 entity.getData(ESAttachments.STATE);
@@ -871,8 +899,9 @@ public final class ESEntityRuntime {
 
     /**
      * Tells the entity's listeners which mounts {@link #build} built: after the whole pass and the slots, so a listener
-     * finds the entity's other mounts there too, and a remote call into the new tree has its slot (the reason Begin
-     * Play waits for the tree's first tick). By identity, as one told before may have taken the next off.
+     * finds the entity's other mounts there too and a remote call into the new tree has its slot; before the new tree's
+     * Begin Play, so a listener may set it up first, as a spawn's {@code beforeBeginPlay} does. By identity, as one told
+     * before may have taken the next off.
      */
     private void tellBuilt(@Nullable List<ESMount> built) {
         if (built == null) {
@@ -1347,6 +1376,17 @@ public final class ESEntityRuntime {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         if (mounts != null) {
             rebuildRpcSlots(mounts);
+        }
+    }
+
+    /**
+     * {@link #refreshRpcSlots} when the trees changed shape since the slots were last built: for a Begin Play between
+     * the tick's rebuilds (a branch moved in mid-tick), whose remote calls need a slot now. The whole slot tables still
+     * follow at the tick's next rebuild.
+     */
+    public void refreshRpcSlotsIfReshaped() {
+        if (shapeEpoch() != builtShape) {
+            refreshRpcSlots();
         }
     }
 

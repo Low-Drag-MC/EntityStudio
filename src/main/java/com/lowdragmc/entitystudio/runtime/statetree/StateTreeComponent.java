@@ -70,9 +70,10 @@ import org.jetbrains.annotations.Nullable;
  * {@link #runsOnClients} on, on every machine that has the body, each its own copy — Unreal's plain component. A copy that
  * does not run never ticks.
  *
- * <p>When it starts: Unreal starts it at Begin Play ({@code bStartLogicAutomatically}) and ticks it from the next frame. A
- * tree mounted on a body has no Begin Play here ({@link ESComponent#onBeginPlay}), so it begins on its first tick instead,
- * and is ticked from the one after — the same order. A tree put in the level or spawned begins at once.
+ * <p>When it starts: at its Begin Play ({@link ESComponent#onBeginPlay}), as Unreal starts it there
+ * ({@code bStartLogicAutomatically}) — a tree put in the level or spawned at once, one mounted on a body in its first
+ * tick before anything of it ticks, one switched back on there and then — and it is ticked from then on as it asks. A
+ * tree nothing put into play begins on its first tick instead.
  *
  * <p>A save over its asset: the tree running is stopped and the new one started, as a script saved over is
  * ({@code ScriptComponent}): the instance data belongs to the tree it was made for. Noticed when the component next ticks —
@@ -194,7 +195,7 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         setTickEnabled(runsHere());
     }
 
-    /** A tree put in the level or spawned begins at once — Unreal's Begin Play. */
+    /** Unreal's Begin Play. */
     @Override
     public void onBeginPlay() {
         if (runsHere() && !begun) {
@@ -241,8 +242,8 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     }
 
     /**
-     * Unreal's {@code TickComponent} — after the first, which is its Begin Play (see the class comment): the tree ticked
-     * with the time since it last was, and the next tick scheduled by what the tree wants.
+     * Unreal's {@code TickComponent}: the tree ticked with the time since it last was, and the next tick scheduled by
+     * what the tree wants. On a tree nothing put into play, the first is its Begin Play instead (see the class comment).
      */
     @Override
     public void updateTick(float deltaSeconds) {

@@ -790,6 +790,11 @@ public final class PrefabInstance {
                     + "ticking it here would run every component of it twice this tick");
         }
         timers.tick(ESUpdateList.TICK_SECONDS); // before the components, as Unreal's timer manager is
+        if (!begunPlay && !editor && level() != null) {
+            // a tree in the world nothing put into play yet (one driven by hand) begins before anything of it ticks,
+            // after the timers as an entity's new tree does (ESEntityRuntime.sync)
+            beginPlay();
+        }
         return ensure(ticking).runTick();
     }
 
@@ -832,24 +837,109 @@ public final class PrefabInstance {
 
     private boolean begunPlay;
 
+    /** Components that started running after the tree was put into play, owed their Begin Play ({@link #started}). */
+    private List<ESComponent> owedBeginPlay = List.of();
+
+    /** How deep in walks that start components this tree is: their Begin Play waits for the outermost to end. */
+    private int startingTogether;
+
     /**
      * Puts the tree into play — Unreal's {@code DispatchBeginPlay}: every running component's
      * {@link ESComponent#onBeginPlay()}, once. What spawns a prefab ({@code LocalPrefabs},
      * {@code StudioEntities.spawn}) calls it after setting what the prefab was spawned with, as Unreal's
-     * {@code FinishSpawning} does after the spawn pins.
+     * {@code FinishSpawning} does after the spawn pins; an entity's runtime calls it for any other tree it carries in the
+     * tree's first tick, after the timers and before anything of the tree ticks.
      */
     public void beginPlay() {
         if (begunPlay || endingFor != null) {
             return;
         }
         begunPlay = true;
+        List<ESComponent> running = new ArrayList<>();
         root.forEachInSubtree(object -> {
-            for (ESComponent component : List.copyOf(object.components())) {
+            for (ESComponent component : object.components()) {
                 if (component.isActive()) {
-                    component.onBeginPlay();
+                    running.add(component);
                 }
             }
         });
+        startingTogether++;
+        try {
+            tellBeginPlay(running);
+        } finally {
+            startingTogether--;
+        }
+        tellOwedBeginPlay();
+    }
+
+    /** Whether {@link #beginPlay()} has run. */
+    public boolean hasBegunPlay() {
+        return begunPlay;
+    }
+
+    /**
+     * A component of this tree started running: once the tree is in play, it begins too, there and then, or when the
+     * walk under way that started it (a branch moved in, an object switched on) is over.
+     */
+    void started(ESComponent component) {
+        if (!begunPlay || endingFor != null) {
+            return;
+        }
+        if (owedBeginPlay.isEmpty()) {
+            owedBeginPlay = new ArrayList<>(2);
+        }
+        owedBeginPlay.add(component);
+        if (startingTogether == 0) {
+            tellOwedBeginPlay();
+        }
+    }
+
+    /**
+     * Runs {@code walk}, which starts components of this tree, holding their Begin Play until it is over: a branch's
+     * components all run before any of them begins, as an actor's are all registered before it begins play.
+     */
+    void startTogether(Runnable walk) {
+        startingTogether++;
+        try {
+            walk.run();
+        } finally {
+            startingTogether--;
+        }
+        if (startingTogether == 0) {
+            tellOwedBeginPlay();
+        }
+    }
+
+    private void tellOwedBeginPlay() {
+        while (!owedBeginPlay.isEmpty() && endingFor == null) {
+            List<ESComponent> owed = owedBeginPlay;
+            owedBeginPlay = List.of();
+            // numbered as the tree now is: a branch moved in mid-tick is not in the slots the tick started with, and a
+            // remote call from its Begin Play would have nothing to be addressed by
+            if (entity != null) {
+                entity.refreshRpcSlotsIfReshaped();
+            }
+            startingTogether++;
+            try {
+                tellBeginPlay(owed);
+            } finally {
+                startingTogether--;
+            }
+        }
+    }
+
+    /** Every component's Begin Play, then those that begin last, each only while it still runs here. */
+    private void tellBeginPlay(List<ESComponent> components) {
+        for (ESComponent component : components) {
+            if (!component.beginsPlayLast()) {
+                component.beginPlayIfDue(this);
+            }
+        }
+        for (ESComponent component : components) {
+            if (component.beginsPlayLast()) {
+                component.beginPlayIfDue(this);
+            }
+        }
     }
 
     /** Collects the list again if the tree has changed shape since it was built. */
