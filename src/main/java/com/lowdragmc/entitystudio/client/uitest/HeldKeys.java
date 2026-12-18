@@ -5,10 +5,14 @@ import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
 
 /**
  * <b>A movement key, held down, for as long as it is installed.</b>
@@ -136,6 +140,11 @@ public final class HeldKeys {
         press(player, new Held(1f, 0f), FORWARD, KeySpec.raw(inputConstantsName));
     }
 
+    /** W and space held, and a raw key with them — a move pressed walking and jumping. */
+    public static void forwardJumpAnd(LocalPlayer player, String inputConstantsName) {
+        press(player, new Held(1f, 0f, true, false), FORWARD, JUMP, KeySpec.raw(inputConstantsName));
+    }
+
     /** A raw key, for an action bound outside the options screen — the example's prone, say. */
     public static void raw(String inputConstantsName) {
         ClientKeys.hold(KeySpec.raw(inputConstantsName), 1f);
@@ -196,8 +205,36 @@ public final class HeldKeys {
                 .step(label + " :press again and hold", ctx -> forward(ctx.mc().player));
     }
 
+    /**
+     * <b>Keys that go down in one frame</b>: {@code press} runs as the next frame starts, before that frame's keys are
+     * read, with no tick between. A step runs after a frame, and a tick may come before the next one reads the keys, so
+     * keys pressed in a step may reach the game's walk a tick before the press is read — what a scenario about two keys
+     * pressed in the same frame must not have. Waits until {@link #release}.
+     */
+    public static void atNextFrame(Runnable press) {
+        Consumer<RenderFrameEvent.Pre> once = new Consumer<>() {
+            private boolean done;
+
+            @Override
+            public void accept(RenderFrameEvent.Pre event) {
+                if (!done) {
+                    done = true;
+                    press.run();
+                }
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, RenderFrameEvent.Pre.class, once);
+        AT_NEXT_FRAME.add(once);
+    }
+
+    private static final List<Consumer<RenderFrameEvent.Pre>> AT_NEXT_FRAME = new ArrayList<>();
+
     /** Hands the keyboard back to the person at the machine. Safe when nothing was held. */
     public static void release(LocalPlayer player) {
+        for (Consumer<RenderFrameEvent.Pre> once : AT_NEXT_FRAME) {
+            NeoForge.EVENT_BUS.unregister(once);
+        }
+        AT_NEXT_FRAME.clear();
         player.input = new KeyboardInput(Minecraft.getInstance().options);
         ClientKeys.clearOverrides();
     }

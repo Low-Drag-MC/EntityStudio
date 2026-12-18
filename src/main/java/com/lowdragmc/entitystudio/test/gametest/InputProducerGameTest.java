@@ -13,8 +13,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -34,6 +36,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * The pull: a mover asks its tree what to do, immediately before it does it.
@@ -673,6 +676,75 @@ public final class InputProducerGameTest {
                 "and it comes back as itself, not as the base component",
                 reloaded.getComponent(FacesTheCamera.class) != null);
         helper.succeed();
+    }
+
+    /**
+     * A move a key starts finds the push that frame's keys made (doc 94, gap 14): the steered body's handlers run ahead
+     * of the frame's presses ({@link PlayerInputComponent#handleKeysFirst}), and the mover's pending input is what they
+     * wrote, before any tick takes it. The frame pass runs them no second time; a frame it skipped costs the next one
+     * nothing; a locked walk is pending nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPressFindsThePushItsOwnFramesKeysMade(GameTestHelper helper) {
+        StudioEntity entity = spawnWithPlayerInput(helper);
+        MovementComponent mover = ESEntityRuntime.mover(entity);
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        if (mover == null || input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        assertTrue(helper, "set up: steered here", input.steeredHere());
+        float yaw = input.controlYaw();
+        float[] keys = {1f, 0f}; // forward, left
+        int[] runs = {0};
+        try (Subscription handler = PlayerInputComponent.ON_INPUT_ACTION.listen(input, in -> {
+            runs[0]++;
+            in.intent().move(keys[0], keys[1]);
+        })) {
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            input.updateFrame(0.05f);
+            assertEq(helper, "the frame's handlers ran, and not again in the frame pass", 1, runs[0]);
+            assertPush(helper, "forward", push(1f, 0f, yaw), mover.getPendingInputVector());
+
+            keys[0] = 0f;
+            keys[1] = 1f; // the key held turns to left, the frame a move is pressed
+            assertPush(
+                    helper, "set up: before them, the last frame's", push(1f, 0f, yaw), mover.getPendingInputVector());
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertPush(helper, "⭐ after them, this frame's", push(0f, 1f, yaw), mover.getPendingInputVector());
+            assertPush(
+                    helper,
+                    "⭐ and the script node reads the same",
+                    push(0f, 1f, yaw),
+                    ActorLibrary.getPendingMovementInputVector(entity));
+            input.updateFrame(0.05f);
+            assertEq(helper, "once a frame", 2, runs[0]);
+
+            mover.inputLocks().lock(CharacterIntentBlock.MOVE, true);
+            assertPush(helper, "⭐ a locked walk is pending nothing", new Vector3f(), mover.getPendingInputVector());
+            mover.inputLocks().lock(CharacterIntentBlock.MOVE, false);
+
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05); // a frame whose pass skipped the tree
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertEq(helper, "⭐ a frame its pass skipped costs the next one nothing", 4, runs[0]);
+            input.updateFrame(0.05f);
+            assertEq(helper, "and that one's pass runs them no second time", 4, runs[0]);
+        }
+        helper.succeed();
+    }
+
+    /** A forward and left push at {@code yaw}, in the world, as the mover reads one. */
+    private static Vector3f push(float forward, float left, float yaw) {
+        CharacterIntentBlock block = new CharacterIntentBlock();
+        block.forward = forward;
+        block.strafe = left;
+        block.yaw = yaw;
+        return block.worldPush(new Vector3f());
+    }
+
+    private static void assertPush(GameTestHelper helper, String label, Vector3f expected, Vector3f actual) {
+        assertTrue(helper, label + ": " + expected + " expected, " + actual, expected.distance(actual) < 1e-4f);
     }
 
     /** A body with a mover and the real player input component, and nothing else. */

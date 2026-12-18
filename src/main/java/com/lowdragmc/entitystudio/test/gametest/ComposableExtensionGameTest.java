@@ -873,6 +873,75 @@ public final class ComposableExtensionGameTest {
     }
 
     /**
+     * Two weapons giving one attribute set share it (doc 94, gap 9): worn together, the body has the set's attributes
+     * once; either taken off, in either order, the other still holds them at the value they had — stamina spent stays
+     * spent, a new weapon worn meanwhile changes nothing — and the last taken off takes them. Worn again, they start
+     * from the set's defaults: what has to outlive every weapon belongs on the body.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void weaponsGivingOneSetShareItsValuesUntilTheLastGoes(GameTestHelper helper) {
+        String stamina = "estest:cx_shared_stamina";
+        String staminaSet = "estest:cx_shared_stamina_set";
+        AttributeSets.register(AttributeSetDef.of(staminaSet, AttributeDef.atLeast(stamina, 100f, 0f)));
+        ResourceLocation blade = id("cx_shared_blade");
+        ResourceLocation bow = id("cx_shared_bow");
+        for (ResourceLocation weapon : List.of(blade, bow)) {
+            Prefabs.unregister(weapon);
+            Prefabs.register(weapon, () -> {
+                ESObject root = new ESObject("Weapon");
+                root.addComponent(new AbilityGrantComponent()).setAttributeSetRefs(List.of(staminaSet));
+                return root;
+            });
+        }
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("blade", blade, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(
+                    helper,
+                    "the blade gives it",
+                    asc != null && asc.attributes().has(stamina));
+            asc.attributes().setBase(stamina, 40f);
+
+            es.addESMount(new ESMount("bow", bow, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            assertEq(helper, "⭐ the bow worn as well changes nothing", 40f, asc.attribute(stamina), EPS);
+            assertEq(helper, "the set given once", List.of(staminaSet), asc.grantedAttributeSets());
+
+            es.removeESMount("blade");
+            ESLevelRuntime.tick(host);
+            assertTrue(
+                    helper,
+                    "⭐ the blade taken off: the bow still holds it",
+                    asc.attributes().has(stamina));
+            assertEq(helper, "⭐ spent stays spent", 40f, asc.attribute(stamina), EPS);
+
+            es.addESMount(new ESMount("blade", blade, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            es.removeESMount("bow");
+            ESLevelRuntime.tick(host);
+            assertEq(helper, "⭐ the other way round, the same", 40f, asc.attribute(stamina), EPS);
+
+            es.removeESMount("blade");
+            ESLevelRuntime.tick(host);
+            assertTrue(
+                    helper, "⭐ the last taken off takes it", !asc.attributes().has(stamina));
+            es.addESMount(new ESMount("bow", bow, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            assertEq(helper, "⭐ worn again, it starts from the set's", 100f, asc.attribute(stamina), EPS);
+        } finally {
+            Prefabs.unregister(blade);
+            Prefabs.unregister(bow);
+        }
+        helper.succeed();
+    }
+
+    /**
      * An ability set's attribute sets come with it, before its effects — so its effect adding to the set's own
      * attribute finds it — and go with it, but for one the body had of its own. Given from code, the handles hold them.
      */

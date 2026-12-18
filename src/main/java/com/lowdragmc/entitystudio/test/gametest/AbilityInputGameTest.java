@@ -6,9 +6,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilityNetSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.ability.InstancingPolicy;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -27,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -47,6 +50,7 @@ public class AbilityInputGameTest {
 
     private static final String BATCH = "ability_input";
     private static final String CHARGE = "estest:input_charge";
+    private static final String START_OVER = "estest:input_start_over";
     private static final AtomicInteger PRESSES = new AtomicInteger();
     private static final AtomicInteger RELEASES = new AtomicInteger();
 
@@ -513,6 +517,90 @@ public class AbilityInputGameTest {
             driver.stopRiding();
             helper.getLevel().getServer().getPlayerList().remove(driver);
             boat.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A running ability's own input pressed again is a press its run hears, never a second start</b> (doc 94, gap
+     * 11) — Unreal's {@code AbilityLocalInputPressed} asks only whether it runs, so the retrigger switch is not read
+     * here, for a Per Actor ability or a Per Execution one. "Pressed again, start over" is the run's to ask for: it waits
+     * on the press and starts its ability again, and that start is what the switch is about — a Per Actor ability that
+     * retriggers ends the run and starts over on its one instance, a Per Execution one runs a second beside it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void pressedAgainARunHearsItAndStartsOverOnlyByStartingItself(GameTestHelper helper) {
+        for (InstancingPolicy policy :
+                List.of(InstancingPolicy.INSTANCED_PER_ACTOR, InstancingPolicy.INSTANCED_PER_EXECUTION)) {
+            AtomicInteger starts = new AtomicInteger();
+            AtomicInteger ends = new AtomicInteger();
+            AtomicInteger presses = new AtomicInteger();
+            boolean[] startsOver = {false};
+            AbilityDef def = GameplayAbilities.register(
+                    START_OVER,
+                    AbilitySettings.NONE.withNet(AbilityNetSettings.DEFAULT
+                            .withInstancingPolicy(policy)
+                            .withRetriggerInstancedAbility(true)),
+                    () -> new GameplayAbility() {
+                        @Override
+                        public void onActivate(AbilityActivation run) {
+                            starts.incrementAndGet();
+                            if (startsOver[0]) {
+                                WaitInputPressTask again = WaitInputPressTask.waitInputPress(run, false);
+                                again.onPress.add(pressed -> run.system()
+                                        .tryActivateAbility(run.spec().handle()));
+                                run.beginTask(again);
+                            }
+                        }
+
+                        @Override
+                        public void onInputPressed(AbilityActivation run) {
+                            presses.incrementAndGet();
+                        }
+
+                        @Override
+                        public void onEnd(AbilityActivation run, boolean cancelled) {
+                            ends.incrementAndGet();
+                        }
+                    });
+            String which = policy.name().toLowerCase(Locale.ROOT) + ": ";
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            int handle = body.grantAbility(def, 1, 6);
+
+            body.abilityLocalInputPressed(6);
+            body.abilityLocalInputReleased(6);
+            body.abilityLocalInputPressed(6);
+            assertEq(helper, which + "⭐ pressed again, it is not started again", 1, starts.get());
+            assertEq(helper, which + "nor ended", 0, ends.get());
+            assertEq(helper, which + "the run hears the press", 1, presses.get());
+            body.abilityLocalInputReleased(6);
+            body.cancelAbilityHandle(handle);
+
+            startsOver[0] = true;
+            starts.set(0);
+            ends.set(0);
+            body.abilityLocalInputPressed(6);
+            body.abilityLocalInputReleased(6);
+            body.abilityLocalInputPressed(6);
+            assertEq(helper, which + "⭐ waiting on its press, the run starts it again", 2, starts.get());
+            if (policy == InstancingPolicy.INSTANCED_PER_ACTOR) {
+                assertEq(helper, which + "⭐ a retrigger: the run it was ended", 1, ends.get());
+                assertEq(
+                        helper,
+                        which + "one run at a time",
+                        1,
+                        body.ability(handle).activeCount());
+            } else {
+                assertEq(helper, which + "⭐ the switch unread: the first goes on", 0, ends.get());
+                assertEq(
+                        helper,
+                        which + "beside the second",
+                        2,
+                        body.ability(handle).activeCount());
+            }
+            body.abilityLocalInputReleased(6);
+            body.cancelAbilityHandle(handle);
         }
         helper.succeed();
     }

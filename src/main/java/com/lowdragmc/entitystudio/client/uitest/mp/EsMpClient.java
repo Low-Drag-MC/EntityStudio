@@ -222,6 +222,19 @@ public final class EsMpClient {
         }
     }
 
+    /** Holds D. */
+    public static void holdRight(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.right(player);
+        }
+    }
+
+    /** {@code press} as the next frame starts, all its keys going down in that frame — see {@link HeldKeys#atNextFrame}. */
+    public static void atNextFrame(Runnable press) {
+        HeldKeys.atNextFrame(press);
+    }
+
     /** Holds W. */
     public static void holdForward(TestContext ctx) {
         LocalPlayer player = ctx.mc().player;
@@ -240,6 +253,14 @@ public final class EsMpClient {
         LocalPlayer player = ctx.mc().player;
         if (player != null) {
             HeldKeys.forwardAnd(player, inputConstantsName);
+        }
+    }
+
+    /** Holds W and space, and a raw key with them. */
+    public static void holdForwardJumpAnd(TestContext ctx, String inputConstantsName) {
+        LocalPlayer player = ctx.mc().player;
+        if (player != null) {
+            HeldKeys.forwardJumpAnd(player, inputConstantsName);
         }
     }
 

@@ -42,7 +42,7 @@ import org.jetbrains.annotations.Nullable;
  *   <li>B, its play allowing the turn, sets off along the view and goes where the view is turned to;
  *   <li>the dodges taken off mid-dash let the body go, and put on again dodge from the view;
  *   <li>Left Alt with a way held turns the body that way and dashes there, the view held still, and the body comes
- *       round to the view after.
+ *       round to the view after — the way pressed in the same frame as Left Alt too.
  * </ol>
  *
  * <p>Timed by ticks seen ({@link #SAMPLES}), not by time: a slow frame runs several ticks.
@@ -215,8 +215,9 @@ public class DodgeExampleScenario implements UIScenario {
         s.check("put on again: ⭐ the body turned to the view as it set off", ctx -> turnedToTheView());
         s.check("put on again: ⭐ the dash went where the view looks", ctx -> went(ctx, 0f, DodgeExample.Way.FORWARD));
 
-        anyWay(s, "any way, A", 0f, 1f, -90f);
-        anyWay(s, "any way, W and D", 1f, -1f, 45f);
+        anyWay(s, "any way, A", 0f, 1f, -90f, false);
+        anyWay(s, "any way, W and D", 1f, -1f, 45f, false);
+        anyWay(s, "any way, D in the same frame", 0f, -1f, 90f, true);
 
         s.teardown("let go of every key and stop watching", ctx -> {
             HeldKeys.release(ctx.mc().player);
@@ -262,14 +263,29 @@ public class DodgeExampleScenario implements UIScenario {
      * {@link HeldKeys#hold} has them), then Left Alt. The body is turned {@code fromView} degrees off the view and held
      * there, in play as well as drawn, and the dash goes that way while the view stays where it looks; over, the body
      * comes round to the view over a few ticks, not at once.
+     *
+     * <p>{@code together}: the way and Left Alt go down in one frame, before its keys are read and with no tick between
+     * — the frame's own keys set the way, not the last tick's walk, which had none.
      */
-    private static void anyWay(ScenarioBuilder s, String label, float forward, float strafe, float fromView) {
-        s.step(label + ": hold it, and watch", ctx -> {
-            HeldKeys.hold(ctx.mc().player, forward, strafe, false);
+    private static void anyWay(
+            ScenarioBuilder s, String label, float forward, float strafe, float fromView, boolean together) {
+        s.step(label + (together ? ": watch" : ": hold it, and watch"), ctx -> {
+            if (!together) {
+                HeldKeys.hold(ctx.mc().player, forward, strafe, false);
+            }
             watch(ctx);
         });
         s.timeoutMs(3_000).waitUntil(label + ": two ticks seen first", ctx -> SAMPLES.size() >= 2);
-        s.step(label + ": and press Left Alt", ctx -> HeldKeys.raw(DodgeExample.ANY_WAY_KEY));
+        if (together) {
+            s.step(
+                    label + ": press it and Left Alt in the next frame",
+                    ctx -> HeldKeys.atNextFrame(() -> {
+                        HeldKeys.hold(ctx.mc().player, forward, strafe, false);
+                        HeldKeys.raw(DodgeExample.ANY_WAY_KEY);
+                    }));
+        } else {
+            s.step(label + ": and press Left Alt", ctx -> HeldKeys.raw(DodgeExample.ANY_WAY_KEY));
+        }
         s.timeoutMs(5_000).waitUntil(label + ": ⭐ the dash carries the body", ctx -> carried(ctx.mc().player));
         s.step(label + ": let go", ctx -> HeldKeys.release(ctx.mc().player));
         s.timeoutMs(5_000).waitUntil(label + ": and is over", ctx -> !carried(ctx.mc().player));
