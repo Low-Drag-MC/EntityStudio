@@ -16,6 +16,10 @@ public final class UseCachedPoseNode extends AnimNode {
         this.cacheIndex = cacheIndex;
     }
 
+    public int cacheIndex() {
+        return cacheIndex;
+    }
+
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         instance.markCacheUse(cacheIndex, weight);

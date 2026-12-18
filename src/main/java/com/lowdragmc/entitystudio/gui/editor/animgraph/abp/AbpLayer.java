@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,8 +73,22 @@ public class AbpLayer {
         inputs.addAll(newInputs);
     }
 
-    /** What the compiler, and any blueprint linking to this one, compares. */
+    /**
+     * How this blueprint's implementation fades in and out when a call site switches to it or away (design doc 92):
+     * per implementation, so an interface's layer has its own too. Set through {@link AnimationBlueprint#setLayerBlend}.
+     */
+    public IRLayerBlend blend() {
+        return blend;
+    }
+
+    void setBlend(IRLayerBlend blend) {
+        this.blend = blend == null ? IRLayerBlend.NONE : blend;
+    }
+
+    private IRLayerBlend blend = IRLayerBlend.NONE;
+
+    /** What the compiler, and any blueprint linking to this one, compares — and the fades, which it does not. */
     public IRLayer signature() {
-        return new IRLayer(name, List.copyOf(inputs));
+        return new IRLayer(name, List.copyOf(inputs), blend);
     }
 }

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.InertialBlendEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
@@ -71,6 +72,8 @@ import org.joml.Vector2f;
  *   <li>The cape's bone moved off a chestplate as vanilla moves its cape (the cape itself is cloth, swung by the
  *       body's motion), and the elytra's wings turned against the chest as vanilla turns them.
  *   <li>The post-process layer.
+ *   <li>An Inertialization, where an overlay switching in or out fades if its layers set fade times; this blueprint's
+ *       own layers set none, so without such an overlay it passes the pose through.
  *   <li>The whole body faced as the Java update draws it.
  * </ol>
  *
@@ -191,10 +194,15 @@ public final class PlayerBlueprintAsset {
         NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 4150f);
         NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 4450f);
         NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 4750f, 0f);
+        // where an overlay that sets its layers' fade times is faded in and out (doc 92); with none set it passes the
+        // pose through. Before the facing, which turns the whole body every frame and must not lag behind
+        NodeModel inertialization =
+                addNode(model, InertialBlendEditorNodes.Inertialization.class, new Vector2f(5050f, 0f));
+        wire(model, postProcess, "pose", inertialization, "source");
         // last, about the feet: every turn above is in the body's own space and goes round with it
-        NodeModel facing = turn(model, postProcess, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 5050f);
+        NodeModel facing = turn(model, inertialization, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 5350f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(5350f, 0f));
+        output.setPosition(new Vector2f(5650f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");

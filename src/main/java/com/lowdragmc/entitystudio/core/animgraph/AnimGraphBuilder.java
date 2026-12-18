@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.core.animgraph;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.BindPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendRequestRouting;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.StateMachineNode;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -245,7 +247,24 @@ public final class AnimGraphBuilder {
     /** Declares a linkable animation layer. The body is a root registered under the same name. */
     public void layer(IRLayer layer) {
         layers.put(layer.name(), layer);
+        IRLayerBlend blend = layer.blend();
+        if (!blend.isNone()) {
+            layerBlends.put(
+                    layer.name(),
+                    new LayerBlend(
+                            blend.blendInTime(),
+                            transitionProfile(blend.blendInProfile()),
+                            blend.blendOutTime(),
+                            transitionProfile(blend.blendOutProfile())));
+        }
     }
+
+    /** A layer fade's profile slot, −1 for none; a slot only when one is named, as a blend list's. */
+    private int transitionProfile(String name) {
+        return name.isEmpty() ? -1 : profileSlot(BlendProfileSlot.named(name, BlendProfileSlot.Usage.TRANSITION));
+    }
+
+    private final Map<String, LayerBlend> layerBlends = new LinkedHashMap<>();
 
     public void rootMotionMode(RootMotionMode mode) {
         this.rootMotionMode = mode;
@@ -289,6 +308,7 @@ public final class AnimGraphBuilder {
         CompiledAnimGraph graph = new CompiledAnimGraph(
                 roots,
                 layers,
+                layerBlends,
                 syncGroupNames,
                 parameterTable(),
                 clipNames,
@@ -299,6 +319,7 @@ public final class AnimGraphBuilder {
                 new CompiledAnimGraph.DebugInfo(debugSlots, debugNodes, debugMachines),
                 rootMotionMode);
         checkStateSlots(graph);
+        BlendRequestRouting.route(graph);
         return graph;
     }
 

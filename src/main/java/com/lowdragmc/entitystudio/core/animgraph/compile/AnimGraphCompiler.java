@@ -718,6 +718,35 @@ public final class AnimGraphCompiler {
                                 blendListProfile(node, "blendProfile"),
                                 nextStateSlot());
                     }
+                    case NodeTypeIds.INERTIALIZATION -> {
+                        var settings = new InertializationSettings();
+                        SettingsOptions.read(node, "", settings);
+                        yield new InertializationNode(
+                                poseInput(index, node, "source", visited, building, true),
+                                blendListProfile(node, "defaultBlendProfile"),
+                                WarpBoneRow.names(node.stringOption("filteredBones", "")),
+                                CurveNameRow.names(node.stringOption("filteredCurves", "")),
+                                settings,
+                                nextStateSlot());
+                    }
+                    case NodeTypeIds.DEAD_BLENDING -> {
+                        var settings = new DeadBlendingSettings();
+                        SettingsOptions.read(node, "", settings);
+                        String problem = settings.defaultBlendMode == AlphaBlendOption.CUSTOM
+                                ? customCurveProblem(settings.defaultCustomBlendCurve)
+                                : null;
+                        if (problem != null) {
+                            report.warning(node.id(), "default blend mode is Custom but " + problem);
+                        }
+                        yield new DeadBlendingNode(
+                                poseInput(index, node, "source", visited, building, true),
+                                blendListProfile(node, "defaultBlendProfile"),
+                                WarpBoneRow.names(node.stringOption("filteredBones", "")),
+                                CurveNameRow.names(node.stringOption("filteredCurves", "")),
+                                CurveNameRow.names(node.stringOption("extrapolationFilteredCurves", "")),
+                                settings,
+                                nextStateSlot());
+                    }
                     case NodeTypeIds.USE_CACHED_POSE -> {
                         String name = node.stringOption("name", "");
                         Integer cacheIndex = currentBodyCaches.get(name);
@@ -1091,7 +1120,13 @@ public final class AnimGraphCompiler {
         }
         // absent on a graph saved before the option existed: Unreal's default, Override
         CurveBlendOption curveBlend = CurveBlendOption.parse(node.stringOption("curveBlendOption", ""));
-        return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, curveBlend, nextStateSlot());
+        // absent on a graph saved before they existed: the defaults, which are how the node always played
+        var settings = new LayeredBlendSettings();
+        SettingsOptions.read(node, "", settings);
+        if (settings.rootSpaceRotationBlend && !settings.meshSpaceRotationBlend) {
+            report.warning(node.id(), "root space rotation blend does nothing without mesh space rotation blend");
+        }
+        return new LayeredBlendPerBoneNode(base, layers, weights, maskIndices, curveBlend, settings, nextStateSlot());
     }
 
     /** A blend list's blend time when the IR carries none — Unreal's {@code AddPose}, {@code BlendTime.Add(0.1f)}. */

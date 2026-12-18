@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.core.animgraph.LayeredBlendSettings;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.CurveBlendOption;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
@@ -146,11 +147,47 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                         option -> EnumAccessor.getEnumDisplayKey(CurveBlendOption.parse(option))))
                 .showInInspectorOnly()
                 .build();
+        for (String field : settingsFields()) {
+            settings.defineOptions(context, field);
+        }
+        settings.category(
+                context,
+                "settingsCategory",
+                SETTINGS_CATEGORY,
+                () -> settings.group(SETTINGS_CATEGORY, false, SETTINGS_FIELDS));
+        settings.category(
+                context,
+                "performanceCategory",
+                SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
+                () -> settings.group(SkeletalControlEditorNode.PERFORMANCE_CATEGORY, true, PERFORMANCE_FIELDS));
+    }
+
+    private static final LayeredBlendSettings DEFAULTS = new LayeredBlendSettings();
+    public static final String SETTINGS_CATEGORY = "es.layered_blend.category.settings";
+    /** Unreal's Config category's flags, in its order. */
+    static final List<String> SETTINGS_FIELDS = List.of(
+            "meshSpaceRotationBlend",
+            "rootSpaceRotationBlend",
+            "meshSpaceScaleBlend",
+            "blendRootMotionBasedOnRootBone",
+            "updateBasePoseFirst");
+    /** The same row the skeletal controls' Performance category has. */
+    static final List<String> PERFORMANCE_FIELDS = List.of("lodThreshold");
+
+    private final SettingsRows settings = new SettingsRows(this, DEFAULTS);
+
+    /** Every {@link LayeredBlendSettings} field, in category order — for the guard test. */
+    public static List<String> settingsFields() {
+        List<String> fields = new ArrayList<>(SETTINGS_FIELDS);
+        fields.addAll(PERFORMANCE_FIELDS);
+        return fields;
     }
 
     @Override
     public List<String> exportedOptions() {
-        return List.of("curveBlendOption");
+        List<String> ids = new ArrayList<>(List.of("curveBlendOption"));
+        ids.addAll(settings.optionIds(settingsFields()));
+        return ids;
     }
 
     @Override

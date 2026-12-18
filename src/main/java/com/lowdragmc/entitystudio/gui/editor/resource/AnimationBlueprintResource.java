@@ -151,6 +151,10 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                     inputs.add(StringTag.valueOf(input));
                 }
                 layerTag.put("inputs", inputs);
+                // only when set, so a blueprint saved before layer fades existed stays byte-identical
+                if (!layer.blend().isNone()) {
+                    layerTag.put("blend", AnimGraphIRCodec.writeLayerBlend(layer.blend()));
+                }
                 layerTag.put("graph", layer.graph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
                 layers.add(layerTag);
             }
@@ -199,7 +203,11 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                 graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), graphTag);
             }
             graph.restoreFixedNodesAfterDeserialize();
-            blueprint.addLayer(new AbpLayer(layerTag.getString("name"), graph, inputs, false));
+            AbpLayer layer = new AbpLayer(layerTag.getString("name"), graph, inputs, false);
+            blueprint.addLayer(layer);
+            if (layerTag.contains("blend", Tag.TAG_COMPOUND)) {
+                blueprint.setLayerBlend(layer, AnimGraphIRCodec.readLayerBlend(layerTag.getCompound("blend")));
+            }
         }
         // each graph above was rebuilt before the tables its nodes type against (the Event Graph's blackboard, the
         // layer table) were complete; now that they are, let the nodes define themselves properly

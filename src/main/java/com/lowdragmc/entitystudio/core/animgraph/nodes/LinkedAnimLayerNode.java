@@ -4,7 +4,9 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.PosePool;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,9 +50,106 @@ public final class LinkedAnimLayerNode extends AnimNode {
         return layerName;
     }
 
+    /** Where this call site's blend requests go; set once when the graph is built ({@link BlendRequestRouting}). */
+    private InertializationRequester[] requestTargets = new InertializationRequester[0];
+
+    void setRequestTargets(InertializationRequester[] targets) {
+        this.requestTargets = targets.clone();
+    }
+
+    /** The nodes this call site's blend requests reach in its own graph; empty when they go to the caller. */
+    public List<InertializationRequester> requestTargets() {
+        return List.of(requestTargets);
+    }
+
     @Override
     protected Object createState(AnimGraphBinding binding) {
-        return new Link(inputs);
+        return new Link(this, inputs);
+    }
+
+    /**
+     * Records the blends a switch of implementation asks for, handed on at this call site's next update — Unreal's
+     * {@code FAnimNode_LinkedAnimGraph::RequestBlend} ({@code AnimNode_LinkedAnimGraph.cpp:487–516}). A later switch
+     * before that update replaces both, as there.
+     *
+     * @param out the old implementation's blend-out, or null when it set none
+     * @param in  the new implementation's blend-in, or null when it set none
+     */
+    public void requestBlend(
+            AnimGraphInstance instance, @Nullable InertializationRequest out, @Nullable InertializationRequest in) {
+        Link link = state(instance);
+        if (link != null) {
+            link.pendingOut = out;
+            link.pendingIn = in;
+        }
+    }
+
+    /** Whether a switch's blend is still waiting for this call site to update. */
+    public boolean hasPendingBlend(AnimGraphInstance instance) {
+        Link link = state(instance);
+        return link != null && (link.pendingOut != null || link.pendingIn != null);
+    }
+
+    /**
+     * Hands the pending requests on — Unreal's consumption at the end of {@code Update_AnyThread}
+     * ({@code AnimNode_LinkedAnimGraph.cpp:116–160}). With no node to answer them the switch stays a hard cut and the
+     * author is told once per blueprint and layer, under Unreal's own condition: not when either side asked for 0.
+     */
+    private void deliverPending(AnimGraphInstance instance, Link link) {
+        InertializationRequest out = link.pendingOut;
+        InertializationRequest in = link.pendingIn;
+        if (out == null && in == null) {
+            return;
+        }
+        link.pendingOut = null;
+        link.pendingIn = null;
+        boolean reached = false;
+        if (out != null) {
+            reached = deliver(this, instance, out);
+        }
+        if (in != null) {
+            reached |= deliver(this, instance, in);
+        }
+        if (!reached && (out == null || out.duration() != 0f) && (in == null || in.duration() != 0f)) {
+            Object who = instance.linkKey();
+            WarnOnce.warn(
+                    unansweredKey(who, layerName),
+                    "animation blueprint '{}': layer '{}' asks for a blend when its implementation changes, but no"
+                            + " Inertialization or Dead Blending node is downstream of the call site, so it cuts. Add"
+                            + " one after it, before the Output Pose",
+                    who == null ? "?" : who,
+                    layerName);
+        }
+    }
+
+    /** The {@link WarnOnce} key of "nothing answered this layer's blend", per blueprint and layer. */
+    public static String unansweredKey(@Nullable Object blueprint, String layerName) {
+        return "layer-blend-unanswered:" + blueprint + ":" + layerName;
+    }
+
+    /**
+     * To this call site's own nodes, or, with none, to whichever call site is running the graph this one is in: a call
+     * site inside a layer body has nothing below it in its own graph, and the caller's node is the one that sees the
+     * pose.
+     */
+    private static boolean deliver(
+            LinkedAnimLayerNode site, AnimGraphInstance instance, InertializationRequest request) {
+        Call outer = instance.layerCall();
+        while (true) {
+            if (site.requestTargets.length > 0) {
+                for (InertializationRequester target : site.requestTargets) {
+                    target.requestInertialization(instance, request);
+                }
+                return true;
+            }
+            if (outer == null || outer.caller == null) {
+                return false;
+            }
+            // up one call: the calls nest as a stack (callerCall), so this ends at the outermost one
+            site = outer.owner;
+            instance = outer.caller;
+            outer = outer.callerCall;
+        }
     }
 
     @Override
@@ -142,6 +241,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
             call.close();
             link.busy = false;
         }
+        // after the body, as Unreal does; the call is closed, so a forward reads this graph's own caller
+        deliverPending(instance, link);
     }
 
     @Override
@@ -201,9 +302,15 @@ public final class LinkedAnimLayerNode extends AnimNode {
 
         boolean busy;
         final Call call;
+        /** A switch's blends, waiting for this call site's next update — see {@link #requestBlend}. */
+        @Nullable
+        InertializationRequest pendingOut;
 
-        Link(AnimNode[] inputs) {
-            this.call = new Call(inputs);
+        @Nullable
+        InertializationRequest pendingIn;
+
+        Link(LinkedAnimLayerNode owner, AnimNode[] inputs) {
+            this.call = new Call(owner, inputs);
         }
     }
 
@@ -214,6 +321,9 @@ public final class LinkedAnimLayerNode extends AnimNode {
      * A layer that ignores an input, or blends it out, neither advances nor evaluates what feeds it.
      */
     public static final class Call {
+        /** The call site making this call: where a blend request from inside the body goes on to. */
+        private final LinkedAnimLayerNode owner;
+
         private final AnimNode[] inputs;
         /** Inputs the last update reached: advanced once however many Input Pose nodes read them, and evaluated. */
         final boolean[] reached;
@@ -226,7 +336,8 @@ public final class LinkedAnimLayerNode extends AnimNode {
         @Nullable
         private Call callerCall;
 
-        Call(AnimNode[] inputs) {
+        Call(LinkedAnimLayerNode owner, AnimNode[] inputs) {
+            this.owner = owner;
             this.inputs = inputs;
             this.reached = new boolean[inputs.length];
             this.poses = new LocalPose[inputs.length];

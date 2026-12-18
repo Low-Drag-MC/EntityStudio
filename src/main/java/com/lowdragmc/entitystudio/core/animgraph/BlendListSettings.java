@@ -9,9 +9,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  * per-pose blend times, which are pins, and its blend profile, which names a table on the skeleton. One table for Blend
  * Poses by Bool and by Int, as Unreal's base struct is one.
  *
- * <p>Not here: Unreal's {@code TransitionType} ({@code StandardBlend} / {@code Inertialization}). An inertialization
- * request needs an Inertialization node downstream to answer it, and there is none yet; every blend list here is a
- * standard blend.
+ * <p>Not here yet: Unreal's {@code TransitionType} ({@code StandardBlend} / {@code Inertialization}). The nodes that
+ * answer such a request exist (Inertialization, Dead Blending; design doc 92), but blend lists sending one is the next
+ * batch's (doc 92 §9); every blend list here is a standard blend.
  */
 public final class BlendListSettings {
 

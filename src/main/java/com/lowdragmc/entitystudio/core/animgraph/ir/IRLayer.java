@@ -15,11 +15,18 @@ import java.util.List;
  * @param inputs the input pose port names in order. The i-th name is the display label of the i-th pose pin on both
  *               the call site and the body's Input Pose node; the ports themselves are addressed positionally
  *               ({@code in0..inN}) so a rename is not a structural change to the graphs.
+ * @param blend  how this blueprint's implementation fades in and out when linked or unlinked; not part of the
+ *               signature
  */
-public record IRLayer(String name, List<String> inputs) {
+public record IRLayer(String name, List<String> inputs, IRLayerBlend blend) {
 
     public IRLayer {
         inputs = List.copyOf(inputs);
+        blend = blend == null ? IRLayerBlend.NONE : blend;
+    }
+
+    public IRLayer(String name, List<String> inputs) {
+        this(name, inputs, IRLayerBlend.NONE);
     }
 
     /** A layer with these input poses; one is by far the common shape (an upper-body override). */

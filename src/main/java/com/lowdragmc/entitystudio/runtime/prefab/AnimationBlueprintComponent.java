@@ -3343,6 +3343,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (base == null) {
             return false;
         }
+        // One run for the whole pass: back to Self and then every overlay again is a switch only where a call site ends
+        // up served by something else, and that is where the layers' blend times apply (design doc 92)
+        base.beginLinkChanges();
+        try {
+            return relinkLayers(base);
+        } finally {
+            base.endLinkChanges();
+        }
+    }
+
+    private boolean relinkLayers(AnimGraphInstance base) {
         List<String> refs = linkableLayerRefs();
         layerInstances.entrySet().removeIf(entry -> {
             if (refs.contains(entry.getKey())) {
@@ -3371,6 +3382,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 }
                 layerInstances.put(ref, impl);
             }
+            // keyed by reference: the same overlay rebuilt after a re-save, or as its document is edited, is no switch
+            impl.setLinkKey(ref);
             int linked;
             try {
                 linked = base.linkLayers(impl);

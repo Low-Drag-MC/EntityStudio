@@ -88,6 +88,35 @@ public final class CompiledAnimGraph {
             int maxExprRegs,
             DebugInfo debug,
             RootMotionMode rootMotionMode) {
+        this(
+                roots,
+                layers,
+                Map.of(),
+                syncGroupNames,
+                params,
+                clipNames,
+                profileSlots,
+                caches,
+                stateSlotCount,
+                maxExprRegs,
+                debug,
+                rootMotionMode);
+    }
+
+    public CompiledAnimGraph(
+            Map<String, AnimNode> roots,
+            Map<String, IRLayer> layers,
+            Map<String, LayerBlend> layerBlends,
+            String[] syncGroupNames,
+            ParameterTable params,
+            String[] clipNames,
+            BlendProfileSlot[] profileSlots,
+            CachedPoseDef[] caches,
+            int stateSlotCount,
+            int maxExprRegs,
+            DebugInfo debug,
+            RootMotionMode rootMotionMode) {
+        this.layerBlends = Map.copyOf(layerBlends);
         if (!roots.containsKey(MAIN_ROOT)) {
             throw new IllegalArgumentException("compiled graph must contain the '" + MAIN_ROOT + "' root");
         }
@@ -171,6 +200,17 @@ public final class CompiledAnimGraph {
     public IRLayer layer(String name) {
         return layers.get(name);
     }
+
+    /**
+     * How this blueprint's implementation of a layer fades when a call site switches to it or away from it;
+     * {@link LayerBlend#NONE} for a layer it does not declare or never gave a fade.
+     */
+    public LayerBlend layerBlend(String name) {
+        LayerBlend blend = layerBlends.get(name);
+        return blend == null ? LayerBlend.NONE : blend;
+    }
+
+    private final Map<String, LayerBlend> layerBlends;
 
     /** The input pose port names of a declared layer, or an empty list when there is no such layer. */
     public List<String> layerInputs(String name) {

@@ -4,13 +4,17 @@ import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AbpRig;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendProfileOptions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
@@ -42,11 +46,16 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -1076,6 +1085,8 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
                 group.addConfigurator(DetailsRows.readOnlyRow(
                         "es.abp.layer.from_interface",
                         () -> InspectorFields.assetName(ESAssetKinds.ANIM_LAYER_INTERFACE, from)));
+                // the fades are this implementation's own, so they stay editable here
+                group.addConfigurator(layerBlendRows(layer));
             }));
             return;
         }
@@ -1104,7 +1115,120 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
                     false);
             inputsRow.setTips(Component.translatable("es.abp.layer.inputs.tip"));
             group.addConfigurator(inputsRow);
+            group.addConfigurator(layerBlendRows(layer));
         }));
+    }
+
+    /** What a fade time starts at when its switch is first turned on. */
+    static final float DEFAULT_LAYER_BLEND_TIME = 0.2f;
+
+    /**
+     * How this blueprint's implementation of the layer fades in and out when a call site switches to it or away
+     * (design doc 92): a time for each side and a blend profile for each, picked off the preview rig.
+     */
+    private Configurator layerBlendRows(AbpLayer layer) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.abp.layer.blend", false);
+        group.setTips("es.abp.layer.blend.tips");
+        group.addConfigurator(layerBlendTime(layer, true));
+        group.addConfigurator(layerBlendProfile(layer, true));
+        group.addConfigurator(layerBlendTime(layer, false));
+        group.addConfigurator(layerBlendProfile(layer, false));
+        return group;
+    }
+
+    /**
+     * One side's time: a switch beside a number, the number shown while the switch is on. Off is unset, the other
+     * side's time decides — what a number alone could only say with a magic value nobody should have to type.
+     */
+    private Configurator layerBlendTime(AbpLayer layer, boolean in) {
+        String key = in ? "es.abp.layer.blend_in_time" : "es.abp.layer.blend_out_time";
+        Supplier<Float> time =
+                () -> in ? layer.blend().blendInTime() : layer.blend().blendOutTime();
+        NumberConfigurator row = new NumberConfigurator(
+                key,
+                () -> time.get() < 0f ? DEFAULT_LAYER_BLEND_TIME : time.get(),
+                value -> setLayerBlendTime(layer, in, Math.max(0f, value.floatValue())),
+                DEFAULT_LAYER_BLEND_TIME,
+                true);
+        row.setRange(0, 10).setWheel(0.05f).setType(ConfigNumber.Type.FLOAT);
+        row.setTips(key + ".tips");
+        String id = in ? "es_abp_layer_blend_in" : "es_abp_layer_blend_out";
+        row.textField.setId(id + "_time");
+
+        // grey like a read-only row's value, centred beside the name; in a narrow pane it rolls on hover, as the
+        // outliner's names do, rather than running under the switch
+        Label follow = new Label();
+        follow.setText(Component.translatable("es.abp.layer.blend_follow"));
+        follow.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
+                .adaptiveWidth(false)
+                .textWrap(TextWrap.HOVER_ROLL)
+                .textAlignVertical(Vertical.CENTER));
+        follow.setOverflowVisible(false);
+        follow.layout(layout -> {
+            layout.flex(1);
+            layout.minWidth(0);
+            layout.height(14);
+        });
+        int at = row.lineContainer.getChildren().indexOf(row.inlineContainer);
+        row.lineContainer.addChildAt(follow, at + 1);
+
+        Toggle toggle = new Toggle();
+        toggle.noText();
+        toggle.setId(id + "_set");
+        toggle.layout(layout -> {
+            layout.width(14);
+            layout.height(14);
+        });
+        toggle.style(style -> style.appendTooltips(
+                Component.translatable("es.abp.layer.blend_set"),
+                Component.translatable("es.abp.layer.blend_set.tips")));
+        boolean set = time.get() >= 0f;
+        toggle.setOn(set, false);
+        int before = row.lineContainer.getChildren().indexOf(row.tip);
+        if (before < 0) {
+            row.lineContainer.addChild(toggle);
+        } else {
+            row.lineContainer.addChildAt(toggle, before);
+        }
+        Consumer<Boolean> show = on -> {
+            row.inlineContainer.setDisplay(on);
+            follow.setDisplay(!on);
+        };
+        toggle.setOnToggleChanged(on -> {
+            // the row reads the layer back (forceUpdate), so it shows the time just set
+            setLayerBlendTime(layer, in, on ? DEFAULT_LAYER_BLEND_TIME : -1f);
+            show.accept(on);
+        });
+        show.accept(set);
+        return row;
+    }
+
+    private void setLayerBlendTime(AbpLayer layer, boolean in, float time) {
+        IRLayerBlend blend = layer.blend();
+        blueprint.setLayerBlend(
+                layer,
+                in
+                        ? blend.withBlendIn(time, blend.blendInProfile())
+                        : blend.withBlendOut(time, blend.blendOutProfile()));
+    }
+
+    private Configurator layerBlendProfile(AbpLayer layer, boolean in) {
+        String key = in ? "es.abp.layer.blend_in_profile" : "es.abp.layer.blend_out_profile";
+        var row = BlendProfileOptions.selector(
+                key,
+                AbpRig.of(blueprint),
+                () -> in ? layer.blend().blendInProfile() : layer.blend().blendOutProfile(),
+                name -> {
+                    IRLayerBlend blend = layer.blend();
+                    blueprint.setLayerBlend(
+                            layer,
+                            in
+                                    ? blend.withBlendIn(blend.blendInTime(), name)
+                                    : blend.withBlendOut(blend.blendOutTime(), name));
+                },
+                BlendProfileMode.TIME_FACTOR);
+        row.setTips(key + ".tips");
+        return row;
     }
 
     /**

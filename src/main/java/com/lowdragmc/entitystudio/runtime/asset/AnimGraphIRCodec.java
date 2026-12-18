@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.asset;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
@@ -111,6 +112,10 @@ public final class AnimGraphIRCodec {
                     inputs.add(StringTag.valueOf(input));
                 }
                 layerTag.put("inputs", inputs);
+                // only when set, so a layer without fades keeps a byte-identical segment
+                if (!layer.blend().isNone()) {
+                    layerTag.put("blend", writeLayerBlend(layer.blend()));
+                }
                 layers.add(layerTag);
             }
             tag.put("layers", layers);
@@ -173,7 +178,12 @@ public final class AnimGraphIRCodec {
             for (int c = 0; c < inputsTag.size(); c++) {
                 inputs.add(inputsTag.getString(c));
             }
-            layers.add(new IRLayer(layerTag.getString("name"), inputs));
+            layers.add(new IRLayer(
+                    layerTag.getString("name"),
+                    inputs,
+                    layerTag.contains("blend", Tag.TAG_COMPOUND)
+                            ? readLayerBlend(layerTag.getCompound("blend"))
+                            : IRLayerBlend.NONE));
         }
 
         CompoundTag nestedTag = tag.getCompound("nested");
@@ -190,6 +200,35 @@ public final class AnimGraphIRCodec {
                 nested,
                 RootMotionMode.parse(tag.getString("rootMotionMode")),
                 layers);
+    }
+
+    /**
+     * Each side only when set: an absent time reads back as unset. The editor's blueprint document stores a layer's
+     * fades with the same two calls.
+     */
+    public static CompoundTag writeLayerBlend(IRLayerBlend blend) {
+        CompoundTag tag = new CompoundTag();
+        if (blend.hasBlendIn()) {
+            tag.putFloat("inTime", blend.blendInTime());
+        }
+        if (!blend.blendInProfile().isEmpty()) {
+            tag.putString("inProfile", blend.blendInProfile());
+        }
+        if (blend.hasBlendOut()) {
+            tag.putFloat("outTime", blend.blendOutTime());
+        }
+        if (!blend.blendOutProfile().isEmpty()) {
+            tag.putString("outProfile", blend.blendOutProfile());
+        }
+        return tag;
+    }
+
+    public static IRLayerBlend readLayerBlend(CompoundTag tag) {
+        return new IRLayerBlend(
+                tag.contains("inTime", Tag.TAG_FLOAT) ? tag.getFloat("inTime") : -1f,
+                tag.getString("inProfile"),
+                tag.contains("outTime", Tag.TAG_FLOAT) ? tag.getFloat("outTime") : -1f,
+                tag.getString("outProfile"));
     }
 
     private static CompoundTag writeValueMap(Map<String, Object> values) {

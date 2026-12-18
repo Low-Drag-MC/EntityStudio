@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
@@ -817,6 +818,30 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         scaleTranslation(drivenRootMotion, factor);
     }
 
+    /**
+     * What the update has summed so far, both halves (what the warping nodes read, then what the owner takes), into
+     * the first eight of {@code dest} — the mark {@link #weighRootMotionSince} scales from.
+     */
+    public void markRootMotion(float[] dest) {
+        System.arraycopy(rootMotion, 0, dest, 0, 4);
+        System.arraycopy(drivenRootMotion, 0, dest, 4, 4);
+    }
+
+    /**
+     * Scales what was added since {@code mark} by {@code factor}, translation and yaw alike — Unreal's root motion
+     * weight modifier ({@code FractionalWeightAndRootMotion}), applied after the branch updated rather than handed down
+     * to it. A linked layer's root motion arrives when its frame closes, outside the mark, and is not scaled.
+     */
+    public void weighRootMotionSince(float[] mark, float factor) {
+        if (factor == 1f) {
+            return;
+        }
+        for (int i = 0; i < 4; i++) {
+            rootMotion[i] = mark[i] + (rootMotion[i] - mark[i]) * factor;
+            drivenRootMotion[i] = mark[i + 4] + (drivenRootMotion[i] - mark[i + 4]) * factor;
+        }
+    }
+
     private static void scaleTranslation(float[] motion, float factor) {
         motion[0] *= factor;
         motion[1] *= factor;
@@ -1208,18 +1233,125 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             }
         }
         int linked = 0;
-        for (LinkedAnimLayerNode node : layerCallSites()) {
-            if (impl == null) {
-                node.link(this, null);
-            } else if (node.link(this, impl)) {
-                linked++;
+        beginLinkChanges();
+        try {
+            for (LinkedAnimLayerNode node : layerCallSites()) {
+                if (impl == null) {
+                    node.link(this, null);
+                } else if (node.link(this, impl)) {
+                    linked++;
+                }
+            }
+            if (impl != null && linked > 0) {
+                adopt(impl);
+            }
+            refreshLinkedInstances();
+        } finally {
+            endLinkChanges();
+        }
+        return linked;
+    }
+
+    // ---- the blends a change of implementation asks for (design doc 92)
+
+    /**
+     * What this instance is, as an implementation of a layer: two instances with the same key are the same
+     * implementation, so a call site moving from one to the other is not a switch and asks for no blend. The host sets
+     * the asset reference here, so an overlay rebuilt after a re-save, or rebuilt as its document is edited, does not
+     * fade; Unreal re-links a reinstanced class without a blend too ({@code HandleObjectsReinstanced_Impl}). Unset, the
+     * instance itself is the key.
+     */
+    @Nullable
+    private Object linkKey;
+
+    private int linkChangeDepth;
+
+    @Nullable
+    private Object[] linkKeysBefore;
+
+    @Nullable
+    private InertializationRequest[] blendOutsBefore;
+
+    public void setLinkKey(@Nullable Object key) {
+        this.linkKey = key;
+    }
+
+    @Nullable
+    public Object linkKey() {
+        return linkKey;
+    }
+
+    /**
+     * Opens a run of link changes judged as one: only where a call site ends up served by a different implementation
+     * than when the run began does it ask for a blend, so unlinking everything and linking it back in one go (what a
+     * host re-applying its overlays does) asks for nothing where nothing changed. Unreal's
+     * {@code InitializeSelfLayer} skips its request for the same reason ({@code AnimNode_LinkedAnimLayer.cpp:116–121}).
+     * Nested runs count; {@link #linkLayers} is one by itself. Close every one with {@link #endLinkChanges}.
+     */
+    public void beginLinkChanges() {
+        if (linkChangeDepth++ > 0) {
+            return;
+        }
+        LinkedAnimLayerNode[] sites = layerCallSites();
+        Object[] keys = new Object[sites.length];
+        InertializationRequest[] outs = new InertializationRequest[sites.length];
+        for (int i = 0; i < sites.length; i++) {
+            AnimGraphInstance impl = sites[i].linkedImplementation(this);
+            keys[i] = implementationKey(impl);
+            // read now: the host may let go of the old implementation before the run ends
+            outs[i] = layerBlendRequest(impl, sites[i].layerName(), false);
+        }
+        linkKeysBefore = keys;
+        blendOutsBefore = outs;
+    }
+
+    /**
+     * Closes the run {@link #beginLinkChanges} opened and, for every call site whose implementation changed, records
+     * the old one's blend-out and the new one's blend-in on it — Unreal's {@code RequestBlend(PriorClass, NewClass)}.
+     */
+    public void endLinkChanges() {
+        if (linkChangeDepth == 0 || --linkChangeDepth > 0) {
+            return;
+        }
+        Object[] keys = linkKeysBefore;
+        InertializationRequest[] outs = blendOutsBefore;
+        linkKeysBefore = null;
+        blendOutsBefore = null;
+        if (keys == null || outs == null) {
+            return;
+        }
+        LinkedAnimLayerNode[] sites = layerCallSites();
+        for (int i = 0; i < sites.length; i++) {
+            AnimGraphInstance impl = sites[i].linkedImplementation(this);
+            if (Objects.equals(implementationKey(impl), keys[i])) {
+                continue;
+            }
+            InertializationRequest in = layerBlendRequest(impl, sites[i].layerName(), true);
+            if (outs[i] != null || in != null) {
+                sites[i].requestBlend(this, outs[i], in);
             }
         }
-        if (impl != null && linked > 0) {
-            adopt(impl);
+    }
+
+    /** Self is this blueprint's own implementation, so it is keyed as this instance is. */
+    private Object implementationKey(@Nullable AnimGraphInstance impl) {
+        AnimGraphInstance who = impl == null ? this : impl;
+        return who.linkKey != null ? who.linkKey : who;
+    }
+
+    /** One side of an implementation's fade for a layer, or null when it set none. */
+    @Nullable
+    private InertializationRequest layerBlendRequest(@Nullable AnimGraphInstance impl, String layer, boolean in) {
+        AnimGraphInstance who = impl == null ? this : impl;
+        LayerBlend blend = who.binding.graph().layerBlend(layer);
+        float time = in ? blend.blendInTime() : blend.blendOutTime();
+        if (time < 0f) {
+            return null;
         }
-        refreshLinkedInstances();
-        return linked;
+        int slot = in ? blend.blendInProfile() : blend.blendOutProfile();
+        return slot < 0
+                ? new InertializationRequest(time, null, null)
+                : new InertializationRequest(time, who.binding.profileWeights(slot), who.binding.profileMode(slot));
     }
 
     /** The implementation currently serving that layer, or {@code null} when it is our own. */

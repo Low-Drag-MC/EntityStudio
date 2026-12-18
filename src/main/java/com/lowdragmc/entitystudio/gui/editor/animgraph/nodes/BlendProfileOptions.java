@@ -43,9 +43,20 @@ public final class BlendProfileOptions {
             Supplier<String> get,
             Consumer<String> set,
             @Nullable BlendProfileMode wanted) {
+        return selector(label, previewSkeleton(node), get, set, wanted);
+    }
+
+    /** The same over a rig in hand — for a row that is not on a node (a layer's blend profiles). */
+    public static SelectorConfigurator<String> selector(
+            String label,
+            @Nullable Skeleton rig,
+            Supplier<String> get,
+            Consumer<String> set,
+            @Nullable BlendProfileMode wanted) {
         List<String> candidates = new ArrayList<>();
         candidates.add(NONE);
-        for (var entry : profilesOf(node).entrySet()) {
+        Map<String, BlendProfile> profiles = rig == null ? Map.of() : rig.profiles();
+        for (var entry : profiles.entrySet()) {
             if (wanted == null || entry.getValue().mode().isMask() == wanted.isMask()) {
                 candidates.add(entry.getKey());
             }
@@ -90,19 +101,9 @@ public final class BlendProfileOptions {
     }
 
     /**
-     * The tables of the rig this node's blueprint is authored against, or empty.
-     *
-     * <p>Found the way the preview panel finds its rig, so the dropdown and the viewport can never
-     * be looking at two different skeletons.
-     */
-    private static Map<String, BlendProfile> profilesOf(AnimEditorNode node) {
-        Skeleton skeleton = previewSkeleton(node);
-        return skeleton == null ? Map.of() : skeleton.profiles();
-    }
-
-    /**
-     * The rig behind a node's blueprint: {@link AbpRig#of}, the one answer to that question. Not a copy of the
-     * resolution: {@code AbpRig} exists because three copies had drifted apart.
+     * The rig behind a node's blueprint: {@link AbpRig#of}, the one answer to that question — found the way the
+     * preview panel finds its rig, so the dropdown and the viewport can never be looking at two different skeletons.
+     * Not a copy of the resolution: {@code AbpRig} exists because three copies had drifted apart.
      */
     @Nullable
     public static Skeleton previewSkeleton(AnimEditorNode node) {

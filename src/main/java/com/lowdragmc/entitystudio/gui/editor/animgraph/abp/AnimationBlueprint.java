@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.AnimLayerInterface;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
@@ -466,6 +467,20 @@ public class AnimationBlueprint {
      */
     public boolean setLayerInputs(AbpLayer layer, List<String> newInputs) {
         return interfaceOf(layer) == null && applyLayerInputs(layer, newInputs);
+    }
+
+    /**
+     * Sets how this blueprint's implementation of a layer fades in and out (design doc 92). Allowed on an interface's
+     * layer as well: the signature is the interface's, the fade is this implementation's own.
+     *
+     * @return false when nothing changed
+     */
+    public boolean setLayerBlend(AbpLayer layer, IRLayerBlend blend) {
+        if (!layers.contains(layer) || layer.blend().equals(blend)) {
+            return false;
+        }
+        layer.setBlend(blend);
+        return true;
     }
 
     private boolean applyLayerInputs(AbpLayer layer, List<String> newInputs) {

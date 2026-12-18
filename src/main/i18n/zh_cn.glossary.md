@@ -149,6 +149,11 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | Deg Sin / Cos / Tan / Asin / Acos / Atan / Atan 2 | Sin（度）… Atan2（度）（三角函数名不译，同旧 `es_sin`、KG `math_atan2`） |
 | Normalize Axis / Clamp Axis | 归一化轴 / 钳制轴（按本项目 normalize = 归一化、clamp = 钳制；关键词里留「角度回绕」） |
 | strafe | 横移 |
+| inertialization | 惯性化 |
+| dead blending | Dead Blending（节点名不译，同一句里再提也写原名） |
+| extrapolation / half life | 外推 / 半衰期 |
+| filtered bones / filtered curves / extrapolation filtered curves | 不参与的骨骼 / 不参与的曲线 / 不外推的曲线 |
+| mesh space / root space | 网格体空间 / 根空间 |
 
 ## 移动（Mover）
 

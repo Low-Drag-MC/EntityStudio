@@ -22,6 +22,23 @@ public final class WarpBoneRow {
         return SettingsRowCodec.parse(text, new WarpBoneRow());
     }
 
+    /** The non-blank bone names of a packed list ({@code ;}-separated rows). */
+    public static java.util.List<String> names(String packed) {
+        java.util.List<String> names = new java.util.ArrayList<>();
+        if (packed == null || packed.isBlank()) {
+            return names;
+        }
+        for (String part : packed.split(";")) {
+            if (!part.isBlank()) {
+                String name = parse(part.trim()).bone.name();
+                if (!name.isEmpty()) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
+    }
+
     public static String write(WarpBoneRow row) {
         return SettingsRowCodec.write(row);
     }
