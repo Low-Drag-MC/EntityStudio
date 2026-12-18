@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.runtime.asset;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
@@ -12,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
@@ -156,6 +161,56 @@ public class AnimGraphIRCodecTest {
         CompoundTag tag = AnimGraphIRCodec.write(graph);
         tag.getList("variables", 10).getCompound(0).remove("typeId");
         assertThrows(IllegalArgumentException.class, () -> AnimGraphIRCodec.read(tag));
+    }
+
+    /**
+     * A layer's fades (design doc 92 §3.4) come back as written, and a layer without any is written exactly as before
+     * they existed: no {@code blend} entry, so updating the mod leaves an exported graph byte for byte the same.
+     */
+    @Test
+    void layerFadesRoundTripAndAreAbsentWhenUnset() {
+        IRGraph body = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.LAYER,
+                List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of())),
+                List.of(),
+                List.of(),
+                Map.of());
+        IRLayer faded = new IRLayer("UpperBody", List.of("Base"), new IRLayerBlend(0.2f, "fastArm", 0.35f, ""));
+        IRLayer halfSet = new IRLayer("Hands", List.of(), new IRLayerBlend(-1f, "", 0f, "slow"));
+        IRLayer plain = IRLayer.of("Legs", "Base");
+        IRGraph root = new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                List.of(new IRNode(UUID.randomUUID(), "anim.output_pose", Map.of())),
+                List.of(),
+                List.of(),
+                Map.of(
+                        IRGraph.layerKey("UpperBody"),
+                        body,
+                        IRGraph.layerKey("Hands"),
+                        body,
+                        IRGraph.layerKey("Legs"),
+                        body),
+                RootMotionMode.DEFAULT,
+                List.of(faded, halfSet, plain));
+
+        CompoundTag tag = AnimGraphIRCodec.write(root);
+        IRGraph loaded = AnimGraphIRCodec.read(tag);
+        assertEquals(List.of(faded, halfSet, plain), loaded.layers());
+        assertEquals(faded.blend(), loaded.layers().get(0).blend(), "the record's equality includes the fades");
+        assertEquals(halfSet.blend(), loaded.layers().get(1).blend());
+        assertTrue(loaded.layers().get(2).blend().isNone());
+
+        ListTag layers = tag.getList("layers", Tag.TAG_COMPOUND);
+        assertFalse(layers.getCompound(2).contains("blend"), "nothing written for a layer without fades");
+        CompoundTag half = layers.getCompound(1).getCompound("blend");
+        assertFalse(half.contains("inTime"), "an unset side is left out, not written as -1");
+        assertEquals(0f, half.getFloat("outTime"));
+
+        // a graph saved before the fades existed: no blend entry at all reads as none
+        layers.getCompound(0).remove("blend");
+        assertTrue(AnimGraphIRCodec.read(tag).layers().get(0).blend().isNone());
     }
 
     @Test

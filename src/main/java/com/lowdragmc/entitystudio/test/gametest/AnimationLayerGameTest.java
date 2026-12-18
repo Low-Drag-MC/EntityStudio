@@ -5,7 +5,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.LayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
@@ -31,6 +33,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -148,6 +151,48 @@ public final class AnimationLayerGameTest {
         assertEq(helper, "layer is a linkable root", Set.of("UpperBody"), compiled.layerNames());
         AnimGraphInstance instance = instantiate(compiled, constX("aim", "spine", 4f, 1f, true));
         assertEq(helper, "the layer's pose comes out", 4f, spineX(instance, 0f), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * A layer's fades (design doc 92 §3.4) survive the asset round trip and reach the compiled graph, where the profile
+     * is resolved to a slot; a layer without fades is written exactly as before they existed, with no {@code blend}
+     * entry, and one saved before them reads back as none.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layerFadesSurviveTheAssetRoundTripAndReachTheGraph(GameTestHelper helper) {
+        AnimationBlueprint plain = buildLayeredBlueprint();
+        assertTrue(
+                helper,
+                "a new layer has no fades",
+                plain.layer("UpperBody").blend().isNone());
+        CompoundTag plainTag = AnimationBlueprintResource.INSTANCE.serializeBlueprint(plain);
+        ListTag plainLayers = plainTag.getList(AnimationBlueprint.LAYERS_TAG, Tag.TAG_COMPOUND);
+        assertTrue(helper, "and none are written", !plainLayers.getCompound(0).contains("blend"));
+        CompiledAnimGraph plainGraph = compile(helper, plain, "no fades");
+        assertTrue(helper, "nor compiled", plainGraph.layerBlend("UpperBody").equals(LayerBlend.NONE));
+
+        AnimationBlueprint faded = buildLayeredBlueprint();
+        IRLayerBlend blend = new IRLayerBlend(0.2f, "", 0.35f, "");
+        assertTrue(helper, "the fades are taken", faded.setLayerBlend(faded.layer("UpperBody"), blend));
+        CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(faded);
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+        assertEq(helper, "the fades survive", blend, loaded.layer("UpperBody").blend());
+        CompiledAnimGraph compiled = compile(helper, loaded, "fades");
+        LayerBlend compiledBlend = compiled.layerBlend("UpperBody");
+        assertEq(helper, "blend in time compiled", 0.2f, compiledBlend.blendInTime(), EPS);
+        assertEq(helper, "blend out time compiled", 0.35f, compiledBlend.blendOutTime(), EPS);
+        assertEq(helper, "no profile: no slot", -1, compiledBlend.blendInProfile());
+
+        stored.getList(AnimationBlueprint.LAYERS_TAG, Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .remove("blend");
+        AnimationBlueprint older = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+        assertTrue(
+                helper,
+                "a blueprint saved before the fades reads as none",
+                older.layer("UpperBody").blend().isNone());
         helper.succeed();
     }
 

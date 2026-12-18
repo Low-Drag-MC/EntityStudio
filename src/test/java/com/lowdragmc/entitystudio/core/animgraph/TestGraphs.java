@@ -141,7 +141,12 @@ public final class TestGraphs {
 
         /** Declares an animation layer and files its body under the layer's nested key. */
         void layer(String name, IRGraph body, String... inputs) {
-            layers.add(IRLayer.of(name, inputs));
+            layer(name, IRLayerBlend.NONE, body, inputs);
+        }
+
+        /** The same, with the fades this blueprint's implementation asks for when switched to or away from. */
+        void layer(String name, IRLayerBlend blend, IRGraph body, String... inputs) {
+            layers.add(new IRLayer(name, List.of(inputs), blend));
             nested.put(IRGraph.layerKey(name), body);
         }
 

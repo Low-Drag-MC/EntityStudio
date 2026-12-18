@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.*;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -763,7 +764,12 @@ public final class AnimGraphGameTest {
                 Map.entry("copyCurves", "the same"),
                 Map.entry("useMeshPose", "the same"),
                 Map.entry("rootBoneToCopy", "the same; and a bone, resolved when the source is"),
-                Map.entry("montagesFromMain", "decides which montage player the Slot reads, as its slot name does"));
+                Map.entry("montagesFromMain", "decides which montage player the Slot reads, as its slot name does"),
+                // Inertialization and Dead Blending: none of the four is a pin in Unreal either
+                Map.entry("defaultBlendProfile", "names a per-bone table expanded at bind time"),
+                Map.entry("filteredBones", "a list of bones, resolved at bind time"),
+                Map.entry("filteredCurves", "a list of curve names, looked up when the node is built"),
+                Map.entry("extrapolationFilteredCurves", "the same"));
 
         List<String> undecided = new ArrayList<>();
         int settings = 0;
@@ -933,6 +939,13 @@ public final class AnimGraphGameTest {
                 helper,
                 "animgraph registry has Orientation Warping",
                 AnimGraph.NODE_REGISTRY.getNodeClasses().contains(OrientationWarpingEditorNode.class));
+        assertTrue(
+                helper,
+                "animgraph registry has Inertialization and Dead Blending",
+                AnimGraph.NODE_REGISTRY.getNodeClasses().contains(InertialBlendEditorNodes.Inertialization.class)
+                        && AnimGraph.NODE_REGISTRY
+                                .getNodeClasses()
+                                .contains(InertialBlendEditorNodes.DeadBlending.class));
         assertTrue(
                 helper,
                 "rule registry has Result",
@@ -2267,6 +2280,194 @@ public final class AnimGraphGameTest {
                         helper,
                         type.getSimpleName() + " declares the option it exports: " + id,
                         node.getNodeOptionById(id) != null);
+            }
+        }
+        helper.succeed();
+    }
+
+    // ---- the transition nodes and the layered blend's settings (design doc 92)
+
+    /**
+     * Inertialization, Dead Blending and Layered Blend Per Bone's settings: every field named and explained, every
+     * field given a row (a field the editor forgets compiles to its default without a word), every category and list
+     * titled and explained, and the animation blueprint's layer fade rows too.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everyTransitionPropertyIsNamedAndExplained(GameTestHelper helper) {
+        Set<String> named = langKeys(helper);
+        assertTrue(helper, "the lang file was readable", named.size() > 100);
+        assertTableNamedAndExplained(helper, named, "InertializationSettings", InertializationSettings.class);
+        assertTableNamedAndExplained(helper, named, "DeadBlendingSettings", DeadBlendingSettings.class);
+        assertTableNamedAndExplained(helper, named, "LayeredBlendSettings", LayeredBlendSettings.class);
+        assertTableNamedAndExplained(helper, named, "CurveNameRow", CurveNameRow.class);
+        assertEveryFieldHasARow(
+                helper, InertializationSettings.class, InertialBlendEditorNodes.Inertialization.settingsFields());
+        assertEveryFieldHasARow(
+                helper, DeadBlendingSettings.class, InertialBlendEditorNodes.DeadBlending.settingsFields());
+        assertEveryFieldHasARow(helper, LayeredBlendSettings.class, LayeredBlendPerBoneEditorNode.settingsFields());
+        for (String key : List.of(
+                InertialBlendEditorNodes.Inertialization.PROFILE_CATEGORY,
+                InertialBlendEditorNodes.Inertialization.FILTER_CATEGORY,
+                InertialBlendEditorNodes.Inertialization.BLENDING_CATEGORY,
+                InertialBlendEditorNodes.DeadBlending.BLENDING_CATEGORY,
+                InertialBlendEditorNodes.DeadBlending.FILTER_CATEGORY,
+                InertialBlendEditorNodes.DeadBlending.EXTRAPOLATION_CATEGORY,
+                LayeredBlendPerBoneEditorNode.SETTINGS_CATEGORY,
+                "es.inertial_blend.default_blend_profile",
+                "es.inertial_blend.filtered_bones",
+                "es.inertial_blend.filtered_bone",
+                "es.inertial_blend.filtered_curves",
+                "es.inertial_blend.filtered_curve",
+                "es.inertial_blend.extrapolation_filtered_curves",
+                "es.abp.layer.blend",
+                "es.abp.layer.blend_in_time",
+                "es.abp.layer.blend_out_time",
+                "es.abp.layer.blend_in_profile",
+                "es.abp.layer.blend_out_profile",
+                "es.abp.layer.blend_set")) {
+            assertTrue(helper, key + " is named", named.contains(key));
+            assertTrue(helper, key + " is explained", named.contains(key + ".tips"));
+        }
+        assertTrue(helper, "the follow label is named", named.contains("es.abp.layer.blend_follow"));
+        for (String node : List.of("es.node.inertialization", "es.node.dead_blending")) {
+            assertTrue(helper, node + " is named", named.contains(node));
+            assertTrue(helper, node + " has a summary", named.contains("kg.node." + node + ".tooltip"));
+            assertTrue(helper, node + " says what its pin is", named.contains("kg.node." + node + ".in.source"));
+        }
+        helper.succeed();
+    }
+
+    /** The editor node's row list is the settings table's fields, no more and no fewer. */
+    private static void assertEveryFieldHasARow(GameTestHelper helper, Class<?> table, List<String> rows) {
+        Set<String> fields = new LinkedHashSet<>();
+        for (var field : table.getFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                    && field.getAnnotation(Configurable.class) != null) {
+                fields.add(field.getName());
+            }
+        }
+        assertEq(helper, table.getSimpleName() + " has a row per field", fields, new LinkedHashSet<>(rows));
+    }
+
+    /**
+     * Inertialization's and Dead Blending's options survive editor → NBT → IR → compiled node: the filter lists as
+     * rows, the profile by name, and the settings table (checked by what the compiled node does with a request).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void transitionNodeOptionsReachTheCompiledNode(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var model = graph.graphModel;
+        NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+        NodeModel seq = addNode(model, SequencePlayerEditorNode.class);
+        setOption(seq, "clip", "a");
+        NodeModel inertialization = addNode(model, InertialBlendEditorNodes.Inertialization.class);
+        setOption(inertialization, "resetOnBecomingRelevant", true);
+        setOption(inertialization, InertialBlendEditorNodes.DEFAULT_PROFILE, "fastArm");
+        WarpBoneRow arm = new WarpBoneRow();
+        arm.bone = BoneName.of("arm");
+        setOption(inertialization, InertialBlendEditorNodes.FILTERED_BONES, WarpBoneRow.write(arm));
+        NodeModel dead = addNode(model, InertialBlendEditorNodes.DeadBlending.class);
+        setOption(dead, "blendTimeMultiplier", 2f);
+        setOption(dead, "defaultBlendMode", "LINEAR");
+        setOption(dead, "extrapolationHalfLife", 0.5f);
+        CurveNameRow curve = new CurveNameRow();
+        curve.curve = "Grip";
+        setOption(dead, InertialBlendEditorNodes.EXTRAPOLATION_FILTERED_CURVES, CurveNameRow.write(curve));
+        wire(model, seq, "pose", inertialization, "source");
+        wire(model, inertialization, "pose", dead, "source");
+        wire(model, dead, "pose", output, "result");
+
+        var ir = AnimGraphFrontend.translate(blueprint(roundTrip(graph)));
+        IRNode inertia = null;
+        IRNode deadIr = null;
+        for (IRNode node : ir.nodes()) {
+            if (node.typeId().equals(NodeTypeIds.INERTIALIZATION)) {
+                inertia = node;
+            } else if (node.typeId().equals(NodeTypeIds.DEAD_BLENDING)) {
+                deadIr = node;
+            }
+        }
+        assertTrue(helper, "both nodes exported", inertia != null && deadIr != null);
+        assertTrue(helper, "the boolean arrived", inertia.boolOption("resetOnBecomingRelevant", false));
+        assertEq(helper, "the profile arrived by name", "fastArm", inertia.stringOption("defaultBlendProfile", ""));
+        assertEq(
+                helper,
+                "the bone row arrived",
+                List.of("arm"),
+                WarpBoneRow.names(inertia.stringOption("filteredBones", "")));
+        assertEq(
+                helper,
+                "the curve row arrived",
+                List.of("Grip"),
+                CurveNameRow.names(deadIr.stringOption("extrapolationFilteredCurves", "")));
+        assertEq(helper, "the multiplier arrived", 2f, deadIr.floatOption("blendTimeMultiplier", 1f), EPS);
+        assertEq(helper, "the enum arrived by name", "LINEAR", deadIr.stringOption("defaultBlendMode", ""));
+
+        CompiledAnimGraph compiled = AnimGraphCompiler.compile(ir).graph();
+        assertTrue(helper, "it compiles", compiled != null);
+        var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+        var deadNodes = instance.nodesOf(DeadBlendingNode.class);
+        assertEq(helper, "one Dead Blending node", 1, deadNodes.size());
+        assertEq(
+                helper,
+                "one Inertialization node",
+                1,
+                instance.nodesOf(InertializationNode.class).size());
+        LocalPose pose = new LocalPose(3);
+        instance.update(0.1f);
+        instance.evaluate(pose);
+        deadNodes.getFirst().requestInertialization(instance, new InertializationRequest(0.3f, null, null));
+        instance.update(0.05f);
+        instance.evaluate(pose);
+        assertEq(
+                helper,
+                "the multiplier is applied to a request",
+                0.6f,
+                deadNodes.getFirst().duration(instance),
+                EPS);
+        helper.succeed();
+    }
+
+    /** Layered Blend Per Bone's settings survive the same path to the compiled node; a fresh node has the defaults. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layeredBlendSettingsReachTheCompiledNode(GameTestHelper helper) {
+        for (boolean set : new boolean[] {false, true}) {
+            AnimGraph graph = new AnimGraph(true);
+            var model = graph.graphModel;
+            NodeModel output = findCustom(model, OutputPoseEditorNode.class);
+            NodeModel base = addNode(model, SequencePlayerEditorNode.class);
+            setOption(base, "clip", "a");
+            NodeModel layer = addNode(model, SequencePlayerEditorNode.class);
+            setOption(layer, "clip", "a");
+            NodeModel layered = addNode(model, LayeredBlendPerBoneEditorNode.class);
+            if (set) {
+                setOption(layered, "meshSpaceRotationBlend", true);
+                setOption(layered, "rootSpaceRotationBlend", true);
+                setOption(layered, "meshSpaceScaleBlend", true);
+                setOption(layered, "blendRootMotionBasedOnRootBone", true);
+                setOption(layered, "updateBasePoseFirst", false);
+                setOption(layered, "lodThreshold", 2);
+            }
+            wire(model, base, "pose", layered, "base");
+            wire(model, layer, "pose", layered, "blend0");
+            wire(model, layered, "pose", output, "result");
+            CompiledAnimGraph compiled = compile(helper, blueprint(roundTrip(graph)), "layered blend settings");
+            var instance = instantiate(compiled, constX("a", "spine", 1f, 1f, true));
+            var nodes = instance.nodesOf(LayeredBlendPerBoneNode.class);
+            assertEq(helper, "one layered blend", 1, nodes.size());
+            LayeredBlendSettings settings = nodes.getFirst().settings();
+            if (set) {
+                assertTrue(helper, "mesh space rotation arrived", settings.meshSpaceRotationBlend);
+                assertTrue(helper, "root space rotation arrived", settings.rootSpaceRotationBlend);
+                assertTrue(helper, "mesh space scale arrived", settings.meshSpaceScaleBlend);
+                assertTrue(helper, "root motion by the root bone arrived", settings.blendRootMotionBasedOnRootBone);
+                assertTrue(helper, "the update order arrived", !settings.updateBasePoseFirst);
+                assertEq(helper, "the LOD threshold arrived (an int)", 2, settings.lodThreshold);
+            } else {
+                assertTrue(helper, "a fresh node plays as the node always did", settings.isDefault());
             }
         }
         helper.succeed();

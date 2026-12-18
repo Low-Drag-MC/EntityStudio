@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.AnimLayerInterface;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayerBlend;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
@@ -1248,6 +1249,69 @@ public final class ComposableExtensionGameTest {
     }
 
     /**
+     * The built-in player answers an overlay's fade (design doc 92): its own layers set no fade time, so an overlay
+     * without one still cuts in as before; one with a Blend In Time fades in over that time at the Inertialization node
+     * after the post-process layer, and lands exactly on the cut's pose once it is over.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePlayerFadesAnOverlayInWhenItSetsATime(GameTestHelper helper) {
+        AnimationBlueprint built = PlayerBlueprintAsset.build();
+        for (AbpLayer layer : built.layers()) {
+            assertTrue(
+                    helper,
+                    "the player's own " + layer.name() + " sets no fade",
+                    layer.blend().isNone());
+        }
+        PlayerGraph player = playerGraph(helper, built);
+        int stand = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+        int spine = player.skeleton.indexOf("spine");
+        AnimGraphInstance cut = player.fresh(stand, false);
+        AnimGraphInstance faded = player.fresh(stand, false);
+        assertEq(
+                helper,
+                "one Inertialization in the player's graph",
+                1,
+                faded.nodesOf(com.lowdragmc.entitystudio.core.animgraph.nodes.InertializationNode.class)
+                        .size());
+        LocalPose cutPose = new LocalPose(player.skeleton.jointCount());
+        LocalPose fadedPose = new LocalPose(player.skeleton.jointCount());
+        cut.update(0f);
+        faded.update(0f);
+        for (int i = 0; i < 4; i++) {
+            cut.update(0.05f);
+            faded.update(0.05f);
+        }
+        cut.evaluate(cutPose);
+        faded.evaluate(fadedPose);
+        LocalPose before = new LocalPose(player.skeleton.jointCount());
+        before.copyFrom(cutPose);
+        assertTrue(helper, "the same before the switch", !differs(cutPose, fadedPose, spine));
+
+        cut.linkLayers(player.overlay(PlayerAnimLayers.UPPER_BODY_POSE, true, "estest:cx_whole_body"));
+        faded.linkLayers(player.overlay(
+                PlayerAnimLayers.UPPER_BODY_POSE,
+                true,
+                "estest:cx_whole_body",
+                IRLayerBlend.NONE.withBlendIn(0.2f, "")));
+        cut.update(0.05f);
+        faded.update(0.05f);
+        cut.evaluate(cutPose);
+        faded.evaluate(fadedPose);
+        assertTrue(helper, "⭐ without a time the spine is there at once", differs(before, cutPose, spine));
+        assertTrue(helper, "⭐ with one it is on its way", differs(cutPose, fadedPose, spine));
+        assertTrue(helper, "⭐ and has left where it was", differs(before, fadedPose, spine));
+        for (int i = 0; i < 4; i++) {
+            cut.update(0.05f);
+            faded.update(0.05f);
+        }
+        cut.evaluate(cutPose);
+        faded.evaluate(fadedPose);
+        assertTrue(helper, "⭐ after the 0.2 s the two agree", !differs(cutPose, fadedPose, spine));
+        helper.succeed();
+    }
+
+    /**
      * The update's weight for an arm's hold: the built-in hold is half of the arm, and only while the hand holds an
      * item; a hold an overlay implements is all of it, held or not. The layer that counts is the hand's: the main
      * hand's for the right arm, or for the left of a left-handed player.
@@ -1971,6 +2035,11 @@ public final class ComposableExtensionGameTest {
 
         /** An overlay implementing {@code layer} (with or without its input) by playing {@code clip}. */
         AnimGraphInstance overlay(String layer, boolean takesPose, String clip) {
+            return overlay(layer, takesPose, clip, IRLayerBlend.NONE);
+        }
+
+        /** The same, fading in and out as {@code blend} says when it is linked and unlinked. */
+        AnimGraphInstance overlay(String layer, boolean takesPose, String clip, IRLayerBlend blend) {
             List<IRNode> nodes = new ArrayList<>();
             List<IRWire> wires = new ArrayList<>();
             IRNode player = node(nodes, NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", clip));
@@ -1987,7 +2056,7 @@ public final class ComposableExtensionGameTest {
                     List.of(),
                     Map.of(IRGraph.layerKey(layer), body),
                     RootMotionMode.DEFAULT,
-                    List.of(new IRLayer(layer, takesPose ? List.of(PlayerAnimLayers.IN_POSE) : List.of())));
+                    List.of(new IRLayer(layer, takesPose ? List.of(PlayerAnimLayers.IN_POSE) : List.of(), blend)));
             CompileResult compiled = AnimGraphCompiler.compile(ir);
             if (!compiled.success()) {
                 throw new IllegalStateException(compiled.report().toString());
