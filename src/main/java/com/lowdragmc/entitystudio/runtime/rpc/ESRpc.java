@@ -125,7 +125,7 @@ public final class ESRpc {
                 if (message == null) {
                     return false;
                 }
-                PacketDistributor.sendToServer(new ESRpcPayload(message));
+                sendToServer(message);
                 return true;
             }
             case CLIENT -> {
@@ -177,6 +177,69 @@ public final class ESRpc {
             }
         }
         return false;
+    }
+
+    // ---- a client's calls made in one go ----
+
+    /** How deep this client is in {@link #batch} scopes; its server calls wait in {@link #BATCHED} while above 0. */
+    private static int batching;
+
+    private static final List<byte[]> BATCHED = new ArrayList<>();
+    private static int batchedBytes;
+
+    private static final Batch BATCH = ESRpc::endBatch;
+
+    /** A {@link #batch} scope; closing it sends what was held. */
+    public interface Batch extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    /**
+     * Holds this client's server calls until the scope closes, then sends them as one payload, which the server runs
+     * in one go, in the order they were made: what one press does — an ability started, and the facing it turns the
+     * body to — lands in one of the server's ticks, never split by one, and its watchers are told of it in one
+     * message. Scopes nest; the outermost sends. Calls made on the server, or to a client, are not held.
+     *
+     * @implNote Unreal sends everything a client called in a frame in that frame's packet, and its server reads a
+     *     client's packets before its world ticks, so one frame's calls always land in one server frame; the
+     *     ability system's own {@code FScopedServerAbilityRPCBatcher} folds an activation's calls into one besides.
+     */
+    public static Batch batch() {
+        batching++;
+        return BATCH;
+    }
+
+    private static void endBatch() {
+        if (batching <= 0) {
+            return;
+        }
+        batching--;
+        if (batching == 0) {
+            flushBatch();
+        }
+    }
+
+    private static void sendToServer(byte[] message) {
+        if (batching <= 0) {
+            PacketDistributor.sendToServer(new ESRpcPayload(message));
+            return;
+        }
+        if (BATCHED.size() >= ESRpcPayload.MAX_CALLS || batchedBytes + message.length > ESRpcPayload.MAX_MESSAGE) {
+            flushBatch();
+        }
+        BATCHED.add(message);
+        batchedBytes += message.length;
+    }
+
+    private static void flushBatch() {
+        if (BATCHED.isEmpty()) {
+            return;
+        }
+        ESRpcPayload payload = new ESRpcPayload(BATCHED);
+        BATCHED.clear();
+        batchedBytes = 0;
+        PacketDistributor.sendToServer(payload);
     }
 
     // ---- receiving ----

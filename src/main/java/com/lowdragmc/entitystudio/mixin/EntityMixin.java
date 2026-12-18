@@ -201,6 +201,22 @@ public abstract class EntityMixin implements IESEntity {
         entitystudio$bodyFacing = facing;
     }
 
+    /** See {@link IESEntity#esMoveWindows}. */
+    @Unique
+    @Nullable
+    private VanillaMoveWindows entitystudio$moveWindows;
+
+    @Override
+    @Nullable
+    public VanillaMoveWindows esMoveWindows() {
+        return entitystudio$moveWindows;
+    }
+
+    @Override
+    public void esSetMoveWindows(@Nullable VanillaMoveWindows windows) {
+        entitystudio$moveWindows = windows;
+    }
+
     /** See {@link IESEntity#esMovedBetweenTicks}. */
     @Unique
     @Nullable

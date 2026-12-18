@@ -89,6 +89,14 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
      */
     public static final VanillaRule HURT_SOUND =
             new VanillaRule("es:vanilla.hurt_sound", "es:vanilla_hurt_sound", 1f, 0f, Float.POSITIVE_INFINITY, true);
+    /**
+     * How much of Minecraft's own melee this body deals: a player's click (its sweep included) and a mob's blow. The one
+     * rule of the family about what the body does rather than what is done to it. At 0 the server refuses a player's
+     * click outright, as if it had not come — no hit, no shove, no sweep — and a mob's blow lands nothing. A weapon
+     * whose moves are abilities sets it for as long as it is held: an input context that switches the click off does
+     * so on the client only, and the server is the one that must not take it.
+     */
+    public static final VanillaRule MELEE = fraction("es:vanilla.melee", "es:vanilla_melee");
 
     /** The set every body granted these carries. */
     public static final String SET = "es:vanilla";
@@ -113,7 +121,8 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
                 HEALING,
                 DAMAGE_TAKEN,
                 HURT_COOLDOWN,
-                HURT_SOUND)) {
+                HURT_SOUND,
+                MELEE)) {
             register(rule);
         }
         builtInsRegistered = true;

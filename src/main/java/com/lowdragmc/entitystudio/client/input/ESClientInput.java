@@ -6,11 +6,14 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.*;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MoveInputVectors;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,7 +46,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>{@code RenderFrameEvent.Pre} ({@link #onRenderFrame}): measure the view, then
  *       {@linkplain ESInputRuntime#advance evaluate every active action}. Input is maintained at the display's rate,
  *       as Unreal's is, and that is its only rate: the author's handlers run on the frame too, and what they write is
- *       assembled into a request by {@code PlayerInputComponent} when the simulation asks.
+ *       assembled into a request by {@code PlayerInputComponent} when the simulation asks. The handlers of the body
+ *       steered here run first ({@code PlayerInputComponent.handleKeysFirst}), then the frame's presses go to the
+ *       ability system, as Unreal's abilities take their presses after every action's handler has run.
  * </ul>
  *
  * <p>No hook on {@code ClientTickEvent.Post}: one used to drain a per-action latch of what fired since the last tick,
@@ -105,6 +110,24 @@ public final class ESClientInput {
         // and what the editor may offer when somebody picks a key: a fact about this machine's keyboard, which
         // runtime may not ask about either
         KeyCatalogue.install(new ClientKeyCatalogue());
+        // and the movement keys as they are now, for a move a key starts in the same frame (MoveInputVectors.pending)
+        MoveInputVectors.installKeys(forwardLeft -> {
+            if (!Minecraft.getInstance().isSameThread()) {
+                return false;
+            }
+            forwardLeft.set(held(FORWARD) - held(BACK), held(LEFT) - held(RIGHT));
+            return true;
+        });
+    }
+
+    private static final KeySpec FORWARD = KeySpec.vanilla("key.forward");
+    private static final KeySpec BACK = KeySpec.vanilla("key.back");
+    private static final KeySpec LEFT = KeySpec.vanilla("key.left");
+    private static final KeySpec RIGHT = KeySpec.vanilla("key.right");
+
+    /** A movement key as Minecraft reads it: down or not. */
+    private static float held(KeySpec key) {
+        return ClientKeys.sample(key).value().magnitude() > 0.5f ? 1f : 0f;
     }
 
     /**
@@ -240,7 +263,12 @@ public final class ESClientInput {
         measureView();
         ClientLookDelta.tick();
         ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
-        tellInputTags(Minecraft.getInstance().player);
+        // the handlers first, the presses after: a move a key starts this frame goes by the push this frame's keys
+        // made. And what the presses tell the server goes up in one go, landing in one of its ticks
+        try (ESRpc.Batch ignored = ESRpc.batch()) {
+            PlayerInputComponent.handleKeysFirst(Minecraft.getInstance().player, ESFrameDriver::deltaFor);
+            tellInputTags(Minecraft.getInstance().player);
+        }
         // Cleared right after the one thing that reads it. The game zeroes its own mouse delta every frame whether
         // or not anybody used it; holding ours past the evaluation would let a frame with nothing bound count the
         // previous frame's motion twice.

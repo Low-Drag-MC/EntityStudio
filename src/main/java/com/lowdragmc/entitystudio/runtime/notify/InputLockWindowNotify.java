@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.movement.MoveWindows;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
@@ -20,6 +21,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -29,7 +31,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Locks the ticked fields on the body's mover ({@link MovementComponent#inputLocks()}) for the span: every request
  * its producers gather, a player's keys and an AI's path alike, has them taken out. Any field a block declared lockable
- * is offered, so another mod's button is lockable here with nothing written for it.
+ * is offered, so another mod's button is lockable here with nothing written for it. A body Minecraft moves — the
+ * built-in player, a mob — has the same locks and the same end on its own input ({@link MoveWindows}), for the fields
+ * that input has.
  *
  * <p>Move ends it after: ticked, the window passed in full arms its play, and from its end until the play is over the
  * first request that asks to move ends it ({@link MovementComponent#endOnMove}) — the ability playing it ends
@@ -79,7 +83,7 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     private record Resolved(String from, int generation, List<MoveInputField> fields) {}
 
     /** What one open window took, on what — so its end gives back exactly that. */
-    public record Open(MovementComponent mover, List<MoveInputField> locked) {}
+    public record Open(MoveWindows windows, List<MoveInputField> locked) {}
 
     public InputLockWindowNotify() {}
 
@@ -163,30 +167,33 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     @Override
     @Nullable
     public Open begin(NotifyContext ctx) {
-        MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
+        Entity body = MoveWindowHosts.entityOf(ctx.host());
+        MoveWindows windows = MoveWindows.of(body);
         List<MoveInputField> locking = fields();
-        if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
-            return null; // a preview, a body nothing moves, or one the window is not for: nothing to hold back
+        if (windows == null || !steeredBy.holds(body)) {
+            // a preview, a body nothing moves, a copy that does not move it, or one the window is not for: nothing to
+            // hold back
+            return null;
         }
         for (MoveInputField field : locking) {
-            mover.inputLocks().lock(field, true);
+            windows.inputLocks().lock(field, true);
         }
-        return new Open(mover, locking);
+        return new Open(windows, locking);
     }
 
-    /** Gives back on the mover that took it — not on whatever the host resolves to now. */
+    /** Gives back on the windows that took it — not on whatever the host resolves to now. */
     @Override
     public void end(NotifyContext ctx, @Nullable Open open) {
         if (open == null) {
             return;
         }
         for (MoveInputField field : open.locked()) {
-            open.mover().inputLocks().lock(field, false);
+            open.windows().inputLocks().lock(field, false);
         }
         MontagePlayer montages = ctx.montages();
         int play = ctx.montageInstanceId();
         if (endsOnMove && ctx.reachedEnd() && montages != null && play != 0) {
-            open.mover().endOnMove(new EndPlayOnMove(ctx.host(), montages, play));
+            open.windows().endOnMove(new EndPlayOnMove(ctx.host(), montages, play));
         }
     }
 

@@ -115,7 +115,7 @@ import org.joml.Vector3fc;
  */
 @ScriptClass(category = "es_movement")
 public abstract class MovementComponent extends ESComponent
-        implements MovementView, MoveIntent.MoveTarget, LayeredMoveQueue {
+        implements MovementView, MoveIntent.MoveTarget, LayeredMoveQueue, MoveWindows {
 
     /** Where a mode's authored numbers live inside {@code _additional}. */
     public static final String MODES_KEY = "modes";
@@ -1106,6 +1106,29 @@ public abstract class MovementComponent extends ESComponent
             keywords = {"requested move", "input vector"})
     public Vector3f getLastInputVector() {
         return requestedMove(new Vector3f());
+    }
+
+    /**
+     * Which way, and how hard, the body is being asked to move right now: world space, never longer than 1. On the
+     * machine whose keys steer it, this frame's push, before any tick has taken it — what a move started by a key
+     * pressed in the same frame goes by, a dodge toward the direction held with it. Nothing while its walk is locked.
+     * Anywhere else, the last input (Get Last Input Vector).
+     *
+     * @implNote Unreal's {@code GetPendingMovementInputVector}, which a locked input ({@code IsMoveInputIgnored}) adds
+     *     nothing to either.
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"pending input", "input this frame", "movement keys"})
+    public Vector3f getPendingInputVector() {
+        Vector3f out = new Vector3f();
+        List<InputProducerComponent> found = producers();
+        for (int i = 0; i < found.size(); i++) {
+            if (found.get(i).pendingPush(out, inputLocks)) {
+                return out;
+            }
+        }
+        return requestedMove(out);
     }
 
     /**

@@ -9,12 +9,16 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.combat.UnlivingTarget;
+import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.lang.ref.WeakReference;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -26,6 +30,7 @@ import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -125,6 +130,51 @@ public final class VanillaDamageBridge {
         if (BodyTags.has(event.getEntity(), EsGameplayTags.STATE_INVULNERABLE)) {
             event.setCanceled(true);
         }
+    }
+
+    /**
+     * A player's click, refused on the server when their {@link VanillaRule#MELEE} is at 0: before any of it happens,
+     * whatever it would strike — a living body, a boat, a frame, a crystal. Not an effect's gate on a thing
+     * ({@link UnlivingTarget.EffectAttack}): the effect is the body's own move, not Minecraft's melee.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onPlayerMelee(AttackEntityEvent event) {
+        Player player = event.getEntity();
+        if (!player.level().isClientSide()
+                && !(event instanceof UnlivingTarget.EffectAttack)
+                && !(factor(player, VanillaRule.MELEE) > 0f)) {
+            event.setCanceled(true);
+        }
+    }
+
+    /**
+     * Minecraft's own melee scaled by its striker's {@link VanillaRule#MELEE} — a player's click and its sweep, a mob's
+     * blow — and refused at 0. Before anything is told of the hit, so On Damage Incoming hears what lands.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onIncomingMelee(LivingIncomingDamageEvent event) {
+        LivingEntity striker = meleeStriker(event.getSource());
+        if (striker == null || striker.level().isClientSide()) {
+            return;
+        }
+        float factor = factor(striker, VanillaRule.MELEE);
+        if (!(factor > 0f)) {
+            event.setCanceled(true);
+        } else if (factor != 1f) {
+            event.setAmount(event.getAmount() * factor);
+        }
+    }
+
+    /** The body whose own melee, Minecraft's, this blow is, or null: a player's click, a mob's blow. */
+    @Nullable
+    public static LivingEntity meleeStriker(DamageSource source) {
+        LivingEntity striker = VanillaActions.strikerOf(source);
+        return striker != null
+                        && (source.is(DamageTypes.PLAYER_ATTACK)
+                                || source.is(DamageTypes.MOB_ATTACK)
+                                || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO))
+                ? striker
+                : null;
     }
 
     /**

@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.IntentFrames;
+import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
+import com.lowdragmc.entitystudio.core.movement.MoveInputType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.OrientationPolicy;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -23,10 +27,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.function.ToDoubleFunction;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A person's controls, and the scripts that say what they mean. Mounted on a player with a driving policy, it makes
@@ -463,17 +471,79 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
         if (!steeredHere()) {
             return;
         }
-        if (!steeredFrame.isEmpty()) {
-            inputFrame++;
-            own.beginFrame(controlYaw(), controlPitch());
-            frameDeltaSeconds = deltaSeconds;
-            steeredFrame.broadcast(this);
+        if (handledFirst) {
+            handledFirst = false;
+        } else {
+            runHandlers(deltaSeconds);
         }
         // after the handlers that asked for turns: one caller fixes the order, as Unreal's TickActor does
         ControllerComponent controller = controller();
         if (controller != null) {
             controller.updateRotation();
         }
+    }
+
+    private void runHandlers(float deltaSeconds) {
+        if (!steeredFrame.isEmpty()) {
+            inputFrame++;
+            own.beginFrame(controlYaw(), controlPitch());
+            frameDeltaSeconds = deltaSeconds;
+            steeredFrame.broadcast(this);
+        }
+    }
+
+    /** Whether this frame's handlers ran ahead of the frame pass ({@link #handleKeysFirst}). */
+    private transient boolean handledFirst;
+
+    /**
+     * Runs this frame's input handlers of whatever {@code player} steers — their body, or what they ride and steer —
+     * as soon as the keys are evaluated, ahead of the frame pass, so a move a key starts in the same frame
+     * ({@code AbilitySystemComponent.abilityInputTagPressed}) finds the push that frame's keys made
+     * ({@link #pendingPush}): Unreal's order, where Enhanced Input runs every action's handlers before the pawn's
+     * abilities take the frame's presses (Lyra's {@code ProcessAbilityInput}, in {@code PostProcessInput}). The frame
+     * pass's own {@link #updateFrame} then runs them no second time. Called once a frame, on the client.
+     */
+    public static void handleKeysFirst(@Nullable Entity player, ToDoubleFunction<Entity> deltaSeconds) {
+        for (Entity body = player; body != null; body = body.getVehicle()) {
+            for (PlayerInputComponent input : ESEntityRuntime.findAll(body, PlayerInputComponent.class, FIRST)) {
+                // not "unless already handled": a mark a frame pass never took (it skipped the tree that frame)
+                // must not cost the next frame its handlers
+                if (input.steeredHere()) {
+                    input.handledFirst = true;
+                    input.runHandlers((float) deltaSeconds.applyAsDouble(body));
+                }
+            }
+            FIRST.clear();
+        }
+    }
+
+    private static final List<PlayerInputComponent> FIRST = new ArrayList<>(1);
+
+    /**
+     * This frame's push, world space and never longer than 1, as the handlers wrote it; nothing when they asked for no
+     * walk, or the walk is locked. A velocity asked for is its direction.
+     */
+    @Override
+    public boolean pendingPush(Vector3f dest, MoveInputLocks locks) {
+        if (!steeredHere()) {
+            return false;
+        }
+        CharacterIntentBlock asked = own.current().peekCharacter();
+        if (asked == null) {
+            dest.zero();
+        } else if (asked.moveInputType == MoveInputType.VELOCITY) {
+            dest.set(asked.velocity);
+            if (locks.isLocked(CharacterIntentBlock.VELOCITY)) {
+                dest.zero();
+            } else if (dest.lengthSquared() > 1e-12f) {
+                dest.normalize();
+            }
+        } else if (locks.isLocked(CharacterIntentBlock.MOVE)) {
+            dest.zero();
+        } else {
+            MovementUtils.clampIntent(asked.worldPush(dest), dest);
+        }
+        return true;
     }
 
     /**

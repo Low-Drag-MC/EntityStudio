@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.HitEvents;
+import com.lowdragmc.entitystudio.runtime.combat.UnlivingTarget;
 import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -215,7 +216,8 @@ public final class VanillaHits {
     public static void onAttack(AttackEntityEvent event) {
         Player player = event.getEntity();
         Entity target = event.getTarget();
-        if (target == null) {
+        // an effect's gate is not a swing: the effect's hit is told by the effect
+        if (target == null || event instanceof UnlivingTarget.EffectAttack) {
             return;
         }
         Vec3 eye = player.getEyePosition();

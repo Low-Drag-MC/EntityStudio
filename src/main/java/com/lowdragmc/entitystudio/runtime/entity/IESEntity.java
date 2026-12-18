@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
+import com.lowdragmc.entitystudio.runtime.movement.VanillaMoveWindows;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
 import net.minecraft.core.Direction;
@@ -366,6 +367,18 @@ public interface IESEntity {
 
     /** See {@link #esBodyFacing}. */
     default void esSetBodyFacing(@Nullable BodyFacing facing) {}
+
+    /**
+     * The move windows of a body no mover of ours drives, on the copy that moves it, while any is open or armed; else
+     * null — asked as a player's keys are read and after a mob's AI step, so kept here rather than looked up.
+     */
+    @Nullable
+    default VanillaMoveWindows esMoveWindows() {
+        return null;
+    }
+
+    /** See {@link #esMoveWindows}. */
+    default void esSetMoveWindows(@Nullable VanillaMoveWindows windows) {}
 
     /** Once it has been moved between its ticks; read as every entity's tick starts, so a field, not a lookup. */
     @Nullable

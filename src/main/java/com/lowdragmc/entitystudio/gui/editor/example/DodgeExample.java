@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
+import com.lowdragmc.entitystudio.runtime.entity.ActorLibrary;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import org.joml.Vector3f;
 
 /**
  * Dodges worn beside the built-in player, which has no mover: vanilla's movement carries the body, and a dodge's
@@ -160,10 +162,12 @@ public final class DodgeExample {
         @Override
         public void onActivate(AbilityActivation run) {
             if (run.getAvatarActorFromActorInfo() instanceof LivingEntity body) {
-                // vanilla's own push from the keys: + forward, + left; none held dashes the way the view looks
-                float way = Orientation.yawOf(body.xxa, body.zza);
+                // the keys as they are now, a direction pressed in the same frame as the dash included; none held
+                // dashes the way the view looks
+                Vector3f way = ActorLibrary.getPendingMovementInputVector(body);
                 BodyFacing.setFollowsView(body, false);
-                BodyFacing.setActorYaw(body, body.getYRot() + way);
+                BodyFacing.setActorYaw(
+                        body, way.lengthSquared() > 1e-6f ? Orientation.yawOf(way.x, way.z) : body.getYRot());
             }
             play(run, montage, RootMotionTurn.MOVER_SETTING);
         }

@@ -117,10 +117,21 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
      * which also left-clicks the item in the player's hand.
      */
     private boolean playerMayAttack(Player player) {
-        if (NeoForge.EVENT_BUS.post(new AttackEntityEvent(player, body)).isCanceled() || !body.isAttackable()) {
+        if (NeoForge.EVENT_BUS.post(new EffectAttack(player, body)).isCanceled() || !body.isAttackable()) {
             return false;
         }
         return !(body instanceof BlockAttachedEntity hanging) || body.level().mayInteract(player, hanging.getPos());
+    }
+
+    /**
+     * The gate a player's effect asks of a thing, told apart from a click: what listens for a player's own melee (a
+     * protection mod) hears it as one, and what is about the click itself ({@code VanillaRule.MELEE}, a swing's hit
+     * on the thing) lets it by.
+     */
+    public static final class EffectAttack extends AttackEntityEvent {
+        public EffectAttack(Player player, Entity target) {
+            super(player, target);
+        }
     }
 
     @Override

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.movement.MoveInputVectors;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -26,7 +27,8 @@ import org.joml.Vector3f;
  * Unreal's {@code GetActorForwardVector} is: a mob's body, not where it glances; a player's view, levelled, while their
  * body turns with it.
  *
- * <p>And the actor's rotation itself: read, set, and whether a player's body turns with their view.
+ * <p>And the actor's rotation itself: read, set, and whether a player's body turns with their view; and which way it is
+ * asked to move, a pawn's input vectors.
  */
 @ScriptClass(category = "es_transformation")
 public final class ActorLibrary {
@@ -217,6 +219,46 @@ public final class ActorLibrary {
             return false;
         }
         return BodyFacing.setActorYaw(actor, Orientation.bodyYawOf(newRotation == null ? new Vector3f() : newRotation));
+    }
+
+    /**
+     * Which way, and how hard, the actor is being asked to move right now: world space, never longer than 1. On the
+     * machine whose keys steer it, the movement keys as they are this frame, before the body's next tick takes them —
+     * what a move started by a key pressed in the same frame goes by, a dodge toward the direction held with it.
+     * Nothing while its walk is locked. Anywhere else, Get Last Movement Input Vector.
+     *
+     * @param actor whose; unwired, this script's own body
+     * @return none with no actor
+     * @implNote Unreal's {@code GetPendingMovementInputVector}.
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"pending input", "input this frame", "movement keys", "direction held"})
+    public static Vector3f getPendingMovementInputVector(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+        if (actor == null) {
+            nobody("Get Pending Movement Input Vector");
+            return new Vector3f();
+        }
+        return MoveInputVectors.pending(actor, new Vector3f());
+    }
+
+    /**
+     * Which way, and how hard, the actor was asked to move on its last tick: world space, never longer than 1. Only
+     * the copy that moves the body has one — a player's own client, the server for anything else; elsewhere none.
+     *
+     * @param actor whose; unwired, this script's own body
+     * @return none with no actor
+     * @implNote Unreal's {@code GetLastMovementInputVector}.
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"last input", "requested move", "movement keys"})
+    public static Vector3f getLastMovementInputVector(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+        if (actor == null) {
+            nobody("Get Last Movement Input Vector");
+            return new Vector3f();
+        }
+        return MoveInputVectors.last(actor, new Vector3f());
     }
 
     /**

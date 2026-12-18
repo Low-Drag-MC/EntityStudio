@@ -8,7 +8,8 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
- * Registers the one rpc payload and hands each arrival to {@link ESRpc} on the side it arrived on.
+ * Registers the one rpc payload and hands each call an arrival carries to {@link ESRpc} on the side it arrived on, in
+ * order.
  *
  * <p>Bidirectional on purpose: a server call goes up, a client or multicast call comes down, and the message says
  * which; two payload types would be two codecs for one format. Handled on each side's main thread, NeoForge's
@@ -25,10 +26,12 @@ public final class ESRpcNetwork {
     }
 
     private static void receive(ESRpcPayload payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer sender) {
-            ESRpc.receiveOnServer(payload.message(), sender);
-        } else {
-            ESRpc.receiveOnClient(payload.message(), context.player().level());
+        for (byte[] message : payload.messages()) {
+            if (context.player() instanceof ServerPlayer sender) {
+                ESRpc.receiveOnServer(message, sender);
+            } else {
+                ESRpc.receiveOnClient(message, context.player().level());
+            }
         }
     }
 }

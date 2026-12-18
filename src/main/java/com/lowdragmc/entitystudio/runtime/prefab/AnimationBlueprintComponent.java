@@ -4025,7 +4025,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         "root_motion_yaw",
                         ESStateField.NET,
                         component -> component.rootMotionYaw,
-                        AnimationBlueprintComponent::setReplicatedRootMotionYaw);
+                        AnimationBlueprintComponent::readRootMotionYaw);
     }
 
     /** The authority's instance ids → this copy's, for the records that played them here. */
@@ -4121,15 +4121,32 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return level != null && level.isClientSide() && !predictsOwnMontages();
     }
 
+    /**
+     * The facing a message holds the body at goes on the timeline with the montages, where they are shown on it: a move
+     * that turns the body as it starts is seen turning on its montage's first tick, neither before nor after.
+     */
+    private void readRootMotionYaw(float yaw) {
+        if (showsMontagesOnTheTimeline()) {
+            rootMotionYawRead = yaw;
+            rootMotionYawWasRead = true;
+            return;
+        }
+        setReplicatedRootMotionYaw(yaw);
+    }
+
     @Override
     protected void onStateReceived(long frame) {
-        if (montagesRead != null) {
-            montagesDue.addLast(new DueMontages(frame, montagesRead));
+        if (montagesRead != null || rootMotionYawWasRead) {
+            montagesDue.addLast(new DueMontages(frame, montagesRead, rootMotionYawWasRead, rootMotionYawRead));
             montagesRead = null;
+            rootMotionYawWasRead = false;
         }
     }
 
-    /** Plays the montage records whose frame the timeline has reached — see {@link #showsMontagesOnTheTimeline}. */
+    /**
+     * Plays the montage records, and holds the facings, whose frame the timeline has reached — see
+     * {@link #showsMontagesOnTheTimeline}.
+     */
     private void playDueMontages() {
         if (montagesDue.isEmpty()) {
             return;
@@ -4143,17 +4160,27 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             montagesDue.pollFirst();
-            applyMontages(due.records());
+            if (due.records() != null) {
+                applyMontages(due.records());
+            }
+            if (due.hasYaw()) {
+                setReplicatedRootMotionYaw(due.yaw());
+            }
         }
     }
 
     /** What a message said about the montages, waiting for its frame to be filed under. */
     @Nullable
     private transient List<MontageReplication.Record> montagesRead;
-    /** Montage records waiting for the timeline to reach their frame, oldest first. */
+    /** The facing a message said, waiting with the montages; {@link #rootMotionYawWasRead} whether it said one. */
+    private transient float rootMotionYawRead = Float.NaN;
+
+    private transient boolean rootMotionYawWasRead;
+    /** Montage records and facings waiting for the timeline to reach their frame, oldest first. */
     private final transient ArrayDeque<DueMontages> montagesDue = new ArrayDeque<>(2);
 
-    private record DueMontages(long frame, List<MontageReplication.Record> records) {}
+    private record DueMontages(
+            long frame, @Nullable List<MontageReplication.Record> records, boolean hasYaw, float yaw) {}
 
     private void writeLayers(ESStateOut out) {
         List<String> refs = layerRefs();

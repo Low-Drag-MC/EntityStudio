@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.control;
 
+import com.lowdragmc.entitystudio.core.movement.MoveInputLocks;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import org.joml.Vector3f;
 
 /**
  * Something that decides what a mover should be asked to do — Unreal's {@code IMoverInputProducerInterface}. A
@@ -37,4 +39,16 @@ public abstract class InputProducerComponent extends ESComponent {
      * asking for forgets it here, or the body turns back to it when the override ends.
      */
     public void onOrientationOverridden() {}
+
+    /**
+     * The request this producer is making ahead of the tick, world space: what its frames have written since the last
+     * tick took them, its latest frame's push — Unreal's pending input vector, which a pawn's input adds to between its
+     * movement's ticks. Only a producer whose input comes between ticks has one: a player's keys, on the machine they
+     * steer from. Nothing for a field {@code locks} holds, as the tick's gather would take it out.
+     *
+     * @return whether it has one, written into {@code dest}; false leaves {@code dest} alone
+     */
+    public boolean pendingPush(Vector3f dest, MoveInputLocks locks) {
+        return false;
+    }
 }

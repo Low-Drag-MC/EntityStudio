@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import com.lowdragmc.entitystudio.runtime.combat.VanillaActions;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.movement.VanillaMoveWindows;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.control.JumpControl;
@@ -37,7 +38,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  *       (a spider's leap, a goat's long jump, a blaze rising). A push or a launch from outside lands outside this
  *       step and still moves it;</li>
  *   <li>a body that only may not attack: its AI runs whole, and what its goals set going that the step cannot take
- *       back otherwise is held back after it ({@link VanillaActions#holdBack} — a creeper's fuse).</li>
+ *       back otherwise is held back after it ({@link VanillaActions#holdBack} — a creeper's fuse);</li>
+ *   <li>a body an Input Lock Window holds from walking ({@link VanillaMoveWindows}): as one that may not move, but its
+ *       jump is left to the window's own fields, taken after the step.</li>
  * </ul>
  *
  * <p>The movement inputs ({@code zza}/{@code xxa}/{@code yya}/{@code jumping}) are emptied either way: a mob left with
@@ -54,7 +57,14 @@ public abstract class MobMixin {
     @Unique
     private boolean entitystudio$rooted;
 
-    /** The velocity a rooted step started with, given back at its tail. */
+    /**
+     * Whether this tick's AI step runs with only the walk held, by an Input Lock Window ({@link VanillaMoveWindows}):
+     * as rooted, but its jump is the window's to take, not the step's.
+     */
+    @Unique
+    private boolean entitystudio$walkHeld;
+
+    /** The velocity a rooted or walk-held step started with, given back at its tail. */
     @Unique
     private Vec3 entitystudio$rootedVelocity = Vec3.ZERO;
 
@@ -66,6 +76,7 @@ public abstract class MobMixin {
     private void entitystudio$suppressHostAi(CallbackInfo callback) {
         Mob self = (Mob) (Object) this;
         entitystudio$rooted = false;
+        entitystudio$walkHeld = false;
         entitystudio$disarmed = false;
         ESMounts mounts = self.getExistingDataOrNull(ESAttachments.MOUNTS);
         if (mounts != null && mounts.suppressesHostAi()) {
@@ -80,6 +91,12 @@ public abstract class MobMixin {
         boolean attackBlocked = (held & VanillaActions.ATTACK_BLOCKED) != 0;
         if ((held & VanillaActions.MOVEMENT_STOPPED) == 0) {
             entitystudio$disarmed = attackBlocked;
+            // an Input Lock Window on its walk holds the walk as the tag does: its goals run, its path and its move
+            // control do not
+            if (VanillaMoveWindows.holdsWalk(self)) {
+                entitystudio$walkHeld = true;
+                entitystudio$rootedVelocity = self.getDeltaMovement();
+            }
             return;
         }
         entitystudio$emptyInput(self);
@@ -96,14 +113,14 @@ public abstract class MobMixin {
             method = "serverAiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/ai/navigation/PathNavigation;tick()V"))
     private boolean entitystudio$navigateUnlessRooted(PathNavigation navigation) {
-        return !entitystudio$rooted;
+        return !entitystudio$rooted && !entitystudio$walkHeld;
     }
 
     @WrapWithCondition(
             method = "serverAiStep",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/ai/control/MoveControl;tick()V"))
     private boolean entitystudio$moveUnlessRooted(MoveControl control) {
-        return !entitystudio$rooted;
+        return !entitystudio$rooted && !entitystudio$walkHeld;
     }
 
     @WrapWithCondition(
@@ -125,6 +142,11 @@ public abstract class MobMixin {
             VanillaActions.holdBack(self);
             entitystudio$disarmed = false;
         }
+        if (entitystudio$walkHeld) {
+            self.setDeltaMovement(entitystudio$rootedVelocity);
+            entitystudio$walkHeld = false;
+        }
+        VanillaMoveWindows.afterMobStep(self);
     }
 
     @Unique
