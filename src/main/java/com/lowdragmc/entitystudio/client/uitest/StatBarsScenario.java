@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.client.bars.BarPainters;
 import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
+import com.lowdragmc.entitystudio.runtime.combat.BarLooks;
 import com.lowdragmc.entitystudio.runtime.combat.BarTemplates;
 import com.lowdragmc.entitystudio.runtime.combat.StatBarElement;
 import com.lowdragmc.entitystudio.runtime.combat.StatBars;
@@ -93,6 +94,7 @@ public class StatBarsScenario implements UIScenario {
     private static final String FULL = "es.stat_bars.full";
     private static final String NAMELESS = "es.stat_bars.nameless";
     private static final String HIDING = "es.stat_bars.hiding";
+    private static final String HEALTH_BAR = "es.stat_bars.health_bar";
     private static final String LAYERS = "es.stat_bars.layers";
 
     private record Config(
@@ -324,39 +326,22 @@ public class StatBarsScenario implements UIScenario {
                     return ratio > 0.6 && ratio < 0.8 && trail() < 20;
                 });
 
-        for (String preset : new String[] {
-            BarTemplates.HUD_WIDE,
-            BarTemplates.HUD_CELLS,
-            BarTemplates.HUD_LONG,
-            BarTemplates.HUD_ORBS,
-            BarTemplates.HUD_LINES,
-            BarTemplates.HUD_CROSSHAIR
-        }) {
-            // an arc round the crosshair is the smallest of them
-            int least = BarTemplates.HUD_CROSSHAIR.equals(preset) ? 60 : 300;
-            s.step("the UI: " + preset, ctx -> hud(ctx).setTemplate(AssetRef.of(preset)))
-                    .waitMs(400)
-                    .screenshot("stat_bars_" + preset.substring(preset.indexOf('/') + 1))
-                    .check("⭐ " + preset + " draws the health too, clear of the experience level", ctx -> {
-                        int drawn = red();
-                        // where vanilla writes the level, outlined: the columns leave it free, a row across starts
-                        // above
-                        int level = countIn(EsUiTest.screenSnapshot(), HEALTH_RED, new int[] {
-                            w() / 2 - 10, h() - 37, w() / 2 + 10, h() - 26
-                        });
-                        ctx.log(preset + " health red: " + drawn + ", where the level is written " + level);
-                        return drawn > least && level == 0;
-                    });
-        }
         s.server("whole again", sc -> sc.player().setHealth(sc.player().getMaxHealth()))
                 .waitUntil("whole here", ctx -> ctx.mc().player.getHealth() >= 20f)
                 .waitMs(800)
+                .step("the health bar set to hide when full, as in the editor", ctx -> {
+                    StatBarElement health = shownBar(ctx, StatBars.HEALTH.id());
+                    ctx.put(HEALTH_BAR, health);
+                    health.setHideWhenFull(true);
+                })
+                .waitMs(300)
                 .check(
-                        "⭐ an arc hidden while full is gone",
-                        ctx -> red() < 20 && shownBar(ctx, StatBars.HEALTH.id()) == null);
-
-        s.step("the columns again", ctx -> hud(ctx).setTemplate(AssetRef.of(BarTemplates.HUD_COLUMNS)))
-                .waitMs(400)
+                        "⭐ full, it is gone, the food bar still there",
+                        ctx -> red() < 20 && shownBar(ctx, StatBars.HEALTH.id()) == null && shownBars(ctx) == 1)
+                .step("shown when full again", ctx -> ctx.<StatBarElement>get(HEALTH_BAR)
+                        .setHideWhenFull(false))
+                .waitMs(300)
+                .check("back", ctx -> shownBar(ctx, StatBars.HEALTH.id()) != null && red() > 300)
                 .step("hide the GUI, as F1 does", ctx -> ctx.mc().options.hideGui = true)
                 .waitMs(300)
                 .check("⭐ the bars go with the rest of it", ctx -> red() < 20)
@@ -364,7 +349,10 @@ public class StatBarsScenario implements UIScenario {
                 .waitMs(300)
                 .check("⭐ and they are back", ctx -> red() > 300);
 
-        s.step("the UI: icons", ctx -> hud(ctx).setTemplate(AssetRef.of(BarTemplates.HUD_ICONS)))
+        s.step("the health and food bars set to icons, as in the editor", ctx -> {
+                    shownBar(ctx, StatBars.HEALTH.id()).setLook(BarLooks.ICONS);
+                    shownBar(ctx, StatBars.FOOD.id()).setLook(BarLooks.ICONS);
+                })
                 .waitMs(400)
                 .screenshot("stat_bars_icons")
                 .step("look at them", ctx -> ctx.put(ICONS, EsUiTest.screenSnapshot()))
@@ -481,16 +469,12 @@ public class StatBarsScenario implements UIScenario {
                         "es mount @e[type=minecraft:villager,limit=1,sort=nearest] bars " + BarPrefabs.WORLD
                                 + " additive"));
         s.timeoutMs(10_000).waitUntil("its World Bars is here", ctx -> worldBars(ctx) != null);
-        s.step("segmented", ctx -> worldBars(ctx).setTemplate(AssetRef.of(BarTemplates.WORLD_SEGMENTED)))
-                .waitMs(400)
-                .screenshot("world_bars_segmented")
-                .check("⭐ a body that asks for bars has them with every body off", ctx -> {
-                    ctx.log("drawn " + WorldBars.drawnCount() + ", health red " + red());
-                    return WorldBars.drawnCount() == 1 && red() > 100;
-                });
+        s.waitMs(400).check("⭐ a body that asks for bars has them with every body off", ctx -> {
+            ctx.log("drawn " + WorldBars.drawnCount() + ", health red " + red());
+            return WorldBars.drawnCount() == 1 && red() > 100;
+        });
 
-        s.step("plain", ctx -> worldBars(ctx).setTemplate(AssetRef.of(BarTemplates.WORLD_PLAIN)))
-                .server("the villager whole", sc -> {
+        s.server("the villager whole", sc -> {
                     Villager villager = sc.get(VILLAGER);
                     villager.setHealth(villager.getMaxHealth());
                 })

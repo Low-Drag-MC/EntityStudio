@@ -126,9 +126,8 @@ public final class ESClientConfig {
                         "off, only a body whose prefab has a World Bars component does.")
                 .define("worldBarsOnEveryBody", false);
         WORLD_BARS_STYLE = builder.comment(
-                        "The UI of the bars over a body without a World Bars component: es:world_bars/plain,",
-                        "es:world_bars/segmented, es:world_bars/hearts, es:world_bars/line, es:world_bars/posture,",
-                        "es:world_bars/number, or any UI of the library or another mod. One nobody has is plain.")
+                        "The UI of the bars over a body without a World Bars component: es:world_bars/plain, or any",
+                        "UI of the library or another mod. One nobody has is plain.")
                 .define("worldBarsStyle", BarTemplates.WORLD_PLAIN);
         WORLD_BARS_DISTANCE = builder.comment("How far away, in blocks, a body's bars still show.")
                 .defineInRange("worldBarsDistance", 32, 4, 128);

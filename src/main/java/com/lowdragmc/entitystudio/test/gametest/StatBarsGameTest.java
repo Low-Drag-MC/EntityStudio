@@ -53,6 +53,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class StatBarsGameTest {
 
     private static final float EPS = 1e-4f;
+    /** A UI other than the default, named and never looked up. */
+    private static final String OTHER_UI = "estest:other_bars";
 
     private StatBarsGameTest() {}
 
@@ -261,12 +263,12 @@ public final class StatBarsGameTest {
     public static void worldBarsKeepsItsSettings(GameTestHelper helper) {
         WorldBarsComponent world = new WorldBarsComponent();
         world.setShown(false);
-        world.setTemplate(AssetRef.of(BarTemplates.WORLD_POSTURE));
+        world.setTemplate(AssetRef.of(OTHER_UI));
         world.setShowName(true);
         world.setHeight(2.5f);
         WorldBarsComponent back = (WorldBarsComponent) reload(world);
         check(!back.shown(), "not shown");
-        check(BarTemplates.WORLD_POSTURE.equals(back.template().ref()), "⭐ the UI");
+        check(OTHER_UI.equals(back.template().ref()), "⭐ the UI");
         check(back.showsName(), "the name shown");
         check(back.height() == 2.5f, "the height");
         helper.succeed();
