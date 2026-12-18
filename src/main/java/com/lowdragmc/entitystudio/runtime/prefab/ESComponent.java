@@ -1137,15 +1137,23 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     /**
      * What was last published, so "this component changed" can become "these two fields did". Server side only: a
      * client never publishes, so never allocates one. Remade if the schema was rebuilt underneath it, at the cost of
-     * one full resend.
+     * one full resend. Matched to the schema it was sized for rather than to the generation, which a block registering
+     * on another thread may move between the caller's reading the schema and this.
      */
     public final ESStateShadow stateShadow(ESStateSchema<ESComponent> schema) {
-        int generation = ESStateSchema.generation();
-        if (stateShadow == null || shadowGeneration != generation) {
+        if (!hasStateShadow(schema)) {
             stateShadow = schema.newShadow();
-            shadowGeneration = generation;
+            shadowSchema = schema;
         }
         return stateShadow;
+    }
+
+    /**
+     * Whether {@link #stateShadow} would hand back what was last published under {@code schema}, rather than be made
+     * new and know nothing.
+     */
+    public final boolean hasStateShadow(ESStateSchema<ESComponent> schema) {
+        return stateShadow != null && shadowSchema == schema;
     }
 
     /**
@@ -1207,7 +1215,8 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
     @Nullable
     private ESStateShadow stateShadow;
 
-    private int shadowGeneration = -1;
+    @Nullable
+    private ESStateSchema<ESComponent> shadowSchema;
 
     @Nullable
     private ESStateSchema<ESComponent> schema;

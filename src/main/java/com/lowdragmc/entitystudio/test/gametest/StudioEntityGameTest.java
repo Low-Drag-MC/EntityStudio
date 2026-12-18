@@ -610,53 +610,71 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * A change nobody declared is still found, on an entity that declares one every tick. The dirty flag makes the
-     * per-tick cost one boolean instead of four microseconds, and forgetting one is silent; the audit is the net under
-     * it. It used to run only for entities that had declared nothing, and a mover declares something every tick, so on
-     * anything that moves it never looked at the other components.
+     * A change nobody declared is still found, on an entity that declares one every tick — and only against what was
+     * published before. The dirty flag makes the per-tick cost one boolean instead of four microseconds, and forgetting
+     * one is silent; the audit is the net under it. It used to run only for entities that had declared nothing, and a
+     * mover declares something every tick, so on anything that moves it never looked at the other components. A
+     * component it meets with nothing to compare against — never published, or its shadow made new when a mover block
+     * registered late — is sent whole: reporting that named every field of every component on the entity.
+     *
+     * <p>Waited for, not timed: the audit comes round when {@code (entityId + gameTime) % 64 == 0}, and the id depends on
+     * what the rest of the suite spawned first.
      */
     @GameTest(template = "empty", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
     public static void aChangeNobodyDeclaredIsFoundAnyway(GameTestHelper helper) {
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
-        var mover = MoverPrefabs.give(entity);
-        assertTrue(helper, "the entity declares a change every tick, which is the hard case", mover != null);
-        var probe = new PrefabInstanceGameTest.StateProbe();
-        probe.value = "before";
-        var extra = new ESObject("probe");
-        extra.addComponent(probe);
-        var tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
-        tree.root().addChild(extra);
-        for (int i = 0; i < 6; i++) {
-            ESGameTestHelpers.tick(entity);
-            ESStateSync.flush(entity.level());
-        }
         assertTrue(
                 helper,
-                "the probe took a slot",
-                ESEntityRuntime.of(entity).replicating().contains(probe));
-
-        // changed behind the framework's back: no markStateDirty, which is the bug being simulated
-        probe.value = "after";
+                "the entity declares a change every tick, which is the hard case",
+                MoverPrefabs.give(entity) != null);
+        var tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        var probe = new PrefabInstanceGameTest.StateProbe();
+        probe.value = "first";
+        var extra = new ESObject("probe");
+        extra.addComponent(probe);
+        tree.root().addChild(extra);
+        // as a test checking the flag does: the audit is the first to look at it
         probe.clearStateDirty();
-
-        // Waited for, not timed. The audit fires on ticks where `(entityId + gameTime) % 64 == 0`, and
-        // the entity id depends on how many entities the rest of the suite spawned first, so a fixed
-        // delay (140 ticks, then 400) went red about one suite run in four as "expected 0, got 1".
-        // What is asserted is that the audit finds it eventually; the timeout is the only number left.
-        helper.succeedWhen(() -> {
-            // capturing reports nothing new only if something already published it — and the one
-            // thing that could have is the audit, because nobody declared this change
+        var log = new ClothGameTest.LogWatch();
+        String report = "state_probe on entity " + entity.getId() + " changed";
+        int[] ticks = {0};
+        boolean[] changed = {false};
+        Object[] changedUnder = {null};
+        helper.onEachTick(() -> {
+            if (ticks[0] < 0) {
+                return;
+            }
+            String failure = null;
             var schema = probe.stateSchema();
-            long unpublished = schema.capture(probe, schema.netMask(), probe.stateShadow(schema), new ESStateBytes());
-            // First, that there is still something to audit. A tree rebuilt under this test — by a
-            // level-wide reload running beside it — leaves the probe behind in the old one, and that
-            // read as "expected 0, got 1": a missed audit, which it never was.
-            assertTrue(
-                    helper,
-                    "the probe's tree was not rebuilt under it",
-                    ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) == tree);
-            assertEq(helper, "the audit found and published it", 0L, unpublished);
+            if (ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) != tree) {
+                failure = "the probe's tree was rebuilt under it";
+            } else if (!changed[0] && probe.hasStateShadow(schema)) {
+                if (log.errors(report) != 0) {
+                    failure = "the first look, with nothing to compare against, was reported";
+                } else {
+                    changed[0] = true;
+                }
+            } else if (changed[0] && changedUnder[0] != schema) {
+                // now one with something to compare against: still reported. Made again if a block registering
+                // beside this test remade the shadow, which then took the change as a first look
+                probe.value = probe.value + "+";
+                probe.clearStateDirty();
+                changedUnder[0] = schema;
+            } else if (changed[0] && log.errors(report) > 0) {
+                ticks[0] = -1;
+                log.close();
+                helper.succeed();
+                return;
+            } else if (++ticks[0] > 560) {
+                failure =
+                        changed[0] ? "an undeclared change was never reported" : "the audit never looked at the probe";
+            }
+            if (failure != null) {
+                ticks[0] = -1;
+                log.close();
+                helper.fail(failure);
+            }
         });
     }
 

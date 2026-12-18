@@ -1634,6 +1634,16 @@ public final class ClothGameTest {
             return count;
         }
 
+        int errors(String containing) {
+            int count = 0;
+            for (String error : errors) {
+                if (error.contains(containing)) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
         void assertNoErrors(GameTestHelper helper) {
             assertTrue(helper, "no error was logged while the cloth ran: " + errors, errors.isEmpty());
         }

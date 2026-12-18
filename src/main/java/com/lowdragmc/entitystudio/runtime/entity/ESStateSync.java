@@ -163,6 +163,9 @@ public final class ESStateSync {
             }
             component.settleState();
             ESStateSchema<ESComponent> schema = component.stateSchema();
+            // a shadow made new — the first, or after a mover block registered late — reads every field as changed:
+            // a full resend, not a change nobody declared
+            boolean compared = component.hasStateShadow(schema);
             ESStateShadow shadow = component.stateShadow(schema);
             long changed = schema.capture(component, component.watcherMask(schema), shadow, scratch);
             // only while somebody owns it: an unowned change stays unsent, and whoever comes to own
@@ -176,7 +179,7 @@ public final class ESStateSync {
             }
             any |= changed != 0L;
             anyOwned |= ownedChanged != 0L;
-            if (!componentDeclared && component.declaresEveryStateChange()) {
+            if (!componentDeclared && compared && component.declaresEveryStateChange()) {
                 // a missing markStateDirty. Reported, not just sent: the same omission makes every other change to that
                 // component late until the audit comes round
                 EntityStudio.LOGGER.error(
