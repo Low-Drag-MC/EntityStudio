@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.photon.client.PhotonParticleManager;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.fx.ParticleTickHost;
@@ -18,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -84,6 +86,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Nullable
     private AnchorPoses poses;
+
+    private final Vector3d poseOrigin = new Vector3d();
 
     /**
      * @param anchor   what the effect hangs from
@@ -195,6 +199,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
+        // what the frame is about to draw is posed on other threads until a reader waits for it; the anchor reads it
+        ESAnimParallel.await();
         if (runtime != null
                 && fxObject == runtime.root
                 && (drawDistances != null || perspective != null || hiddenHere)) {
@@ -220,8 +226,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     /**
      * Where the root was or will be at {@code partialTicks}, for a trail sampling faster than the tick: a frame's own
-     * pose exactly, and between two frames a blend of the two along the joints ({@link AnchorPoses}), so a fast swing
-     * leaves an arc rather than a line from frame to frame.
+     * pose, and between two frames a blend of the two along the joints ({@link AnchorPoses}), so a fast swing leaves an
+     * arc rather than a line from frame to frame. Not answered where the blend cannot tell which way a joint turned.
      *
      * <p>Answered only while the effect follows its anchor in full: one let go stays where it is, which the trail
      * already knows, and a part follow is a smoothing of no real pose. Nothing past the newest frame drawn: the tick
@@ -230,7 +236,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * newest pose there and picks up the arc from the next frame.
      *
      * <p>Asked between this executor's own frame callback and the next, from the tick or from the frame, and by a frame
-     * before the callback: what is drawn now is then kept first.
+     * before the callback: what is drawn now is then kept first, at the partial ticks Photon draws it with.
+     *
+     * <p>Worked out measured from the frame's own origin near the anchor and moved there in doubles, so far from the
+     * level's zero the answer is as precise as a float position there can be.
      */
     @Override
     public boolean sampleRootPose(IFXObject root, float partialTicks, Vector3f position, Quaternionf rotation) {
@@ -242,13 +251,15 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             poses = this.poses = new AnchorPoses();
         }
         if (FrameTime.tickInProgress() == FrameTime.NO_TICK) {
-            record(poses, ClientFrames.partialTicks());
+            record(poses, drawnPartialTicks());
         }
-        Matrix4f at = poses.at(clock(partialTicks));
+        Matrix4f at = poses.at(clock(partialTicks), poseOrigin);
         if (at == null) {
             return false;
         }
         FxAnchor.place(at, offset, this.rotation, position, rotation);
+        position.set((float) (poseOrigin.x + position.x), (float) (poseOrigin.y + position.y), (float)
+                (poseOrigin.z + position.z));
         return true;
     }
 
@@ -256,6 +267,15 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         // a frame's poses are being worked out on other threads until the first reader waits for them
         ESAnimParallel.await();
         poses.record(anchor, ESFrameDriver.drawnFrame(), clock(partialTicks), partialTicks);
+    }
+
+    /**
+     * The partial ticks this frame is drawn with where the effect plays: the frame's own, but a paused particle manager
+     * (an editor's preview) draws every frame at the tick.
+     */
+    private float drawnPartialTicks() {
+        ParticleTickHost host = runtime == null ? null : runtime.getHost();
+        return host instanceof PhotonParticleManager manager && !manager.isPlaying() ? 0f : ClientFrames.partialTicks();
     }
 
     /** {@code partialTicks} on the clock of the host the effect plays in: its tick count, then the part of a tick. */

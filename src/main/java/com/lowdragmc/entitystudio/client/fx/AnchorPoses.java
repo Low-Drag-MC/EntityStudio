@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.fx;
 import com.lowdragmc.entitystudio.core.util.TransformChain;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 
 /**
  * Where an anchor was the last few frames drawn, for a trail that samples between them (Photon's Fixed Rate and Frame
@@ -13,6 +14,9 @@ import org.joml.Matrix4f;
  * arc its arm makes. Nothing is invented past the newest frame: a moment there is not known, as the animation has not
  * got there, and is answered with nothing, so the trail keeps the newest pose it saw. Times are the effect host's
  * clock, in ticks.
+ *
+ * <p>Each frame is kept measured from its own origin, near the anchor then ({@link FxAnchor#chain}), and answered
+ * measured from it: the caller adds it back in doubles, so an answer far out is as precise as the frame's own matrix.
  */
 final class AnchorPoses {
 
@@ -72,11 +76,12 @@ final class AnchorPoses {
     }
 
     /**
-     * The anchor's matrix at {@code time}: a frame's own exactly, between two frames blended link by link. Null before
-     * the oldest frame kept, past the newest, and between two frames too far apart.
+     * The anchor's matrix at {@code time}, measured from {@code origin} (set here): a frame's own exactly, between two
+     * frames blended link by link. Null before the oldest frame kept, past the newest, between two frames too far
+     * apart, and where the two frames cannot be blended ({@link TransformChain#blend}).
      */
     @Nullable
-    Matrix4f at(double time) {
+    Matrix4f at(double time, Vector3d origin) {
         if (count == 0 || time > times[newest] + SAME_TIME) {
             return null;
         }
@@ -84,14 +89,16 @@ final class AnchorPoses {
         for (int k = 0; k < count; k++) {
             int slot = Math.floorMod(newest - k, CAPACITY);
             if (time >= times[slot] - SAME_TIME) {
+                TransformChain chain = chains[slot];
+                origin.set(chain.originX(), chain.originY(), chain.originZ());
                 if (time <= times[slot] + SAME_TIME) {
-                    return chains[slot].matrix(sampled);
+                    return chain.matrix(sampled);
                 }
                 double span = times[later] - times[slot];
                 if (span > MAX_SPAN) {
                     return null;
                 }
-                return chains[slot].blend(chains[later], (float) ((time - times[slot]) / span), sampled);
+                return chain.blend(chains[later], (float) ((time - times[slot]) / span), sampled);
             }
             later = slot;
         }

@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
-import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.entitystudio.core.util.Rotations;
@@ -715,20 +714,24 @@ public class ESObject implements ESTarget, Destroyable {
      * {@link PrefabInstance#hostToWorld(Matrix4f, float, double, double, double)}.
      */
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
-        // asked as of the tick, the whole of it as of the tick: the body where its tick put it and a part between
-        // ticks is somewhere neither is drawn nor was
-        boolean asOfTick = !(partialTicks < 1f) && ESTransform.beginAsOfTick();
-        Matrix4f local;
-        try {
-            local = transform.localToWorld();
-        } finally {
-            ESTransform.endAsOfTick(asOfTick);
-        }
+        Matrix4f local = treeMatrix(partialTicks);
         PrefabInstance owner = tree;
         return owner == null
                 ? dest.set(local)
                 : owner.hostToWorld(dest, partialTicks, originX, originY, originZ)
                         .mul(local);
+    }
+
+    /** The tree-space matrix {@link #levelMatrix} lifts into the level, as of {@code partialTicks}; not a copy. */
+    Matrix4f treeMatrix(float partialTicks) {
+        // asked as of the tick, the whole of it as of the tick: the body where its tick put it and a part between
+        // ticks is somewhere neither is drawn nor was
+        boolean asOfTick = !(partialTicks < 1f) && ESTransform.beginAsOfTick();
+        try {
+            return transform.localToWorld();
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
+        }
     }
 
     /** Where this object is in the level, in doubles — precise however far out the tree stands. */
@@ -751,34 +754,12 @@ public class ESObject implements ESTarget, Destroyable {
      * skeleton. What a trail sampled between two frames blends ({@link TransformChain}): a sword halfway between two
      * frames of a swing is where the arm halfway between them holds it, on the arc, not on the chord.
      *
-     * <p>The last matrix is {@code levelMatrix} itself, exactly.
+     * <p>Measured from where this object's tree stands ({@link PrefabInstance#levelOrigin(float, Vector3d)}), which
+     * keeps each link as precise far out as near the level's zero; the last matrix is
+     * {@link #levelMatrix(Matrix4f, float, double, double, double) levelMatrix} from that origin. Allocates nothing.
      */
     public TransformChain levelChain(TransformChain dest, float partialTicks) {
-        dest.clear();
-        appendLevelChain(dest, partialTicks, new Matrix4f(), 0);
-        return dest;
-    }
-
-    private void appendLevelChain(TransformChain dest, float partialTicks, Matrix4f scratch, int depth) {
-        IPoseSource source = transform.isDrivenByPose() ? transform.jointSource() : null;
-        ESObject rig = source == null ? null : source.poseRoot();
-        ESObject above = rig != null ? rig : attachTarget();
-        if (above == null) {
-            above = parent;
-        }
-        // the depth only stops a cycle of attachments; a real tree ends long before it
-        if (above != null && above != this && depth < TransformChain.MAX_LINKS) {
-            above.appendLevelChain(dest, partialTicks, scratch, depth + 1);
-            Skeleton skeleton = rig == null ? null : source.poseSkeleton();
-            ModelPose pose = rig == null ? null : source.modelPose();
-            if (skeleton != null && pose != null) {
-                Matrix4f rigLevel = dest.matrix(new Matrix4f());
-                PoseBoneLocator.pushAncestors(dest, rigLevel, skeleton, pose, transform.jointIndex(), scratch);
-            }
-        } else if (tree != null) {
-            dest.push(tree.hostToWorld(scratch, partialTicks), System.identityHashCode(tree));
-        }
-        dest.push(levelMatrix(scratch, partialTicks), System.identityHashCode(this));
+        return LevelChains.of(this, dest, partialTicks);
     }
 
     /** How this object is turned in the level — a fresh quaternion. */

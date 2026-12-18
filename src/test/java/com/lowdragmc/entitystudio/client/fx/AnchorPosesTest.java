@@ -17,8 +17,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.function.DoubleUnaryOperator;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4d;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +61,8 @@ class AnchorPosesTest {
         DoubleUnaryOperator yaw = t -> 0;
         /** The rig walking, in blocks a tick along x. */
         float walk;
+        /** The rig drawn mirrored along its own x, as a left-handed copy of a right-handed rig is. */
+        boolean mirrored;
 
         Arm() {
             rig.addChild(hand);
@@ -71,6 +76,7 @@ class AnchorPosesTest {
         Arm at(double time) {
             rig.transform().localPosition().set((float) (walk * time), 0f, 0f);
             rig.transform().localRotation().rotationY((float) yaw.applyAsDouble(time));
+            rig.transform().localScale(mirrored ? -1f : 1f, 1f, 1f);
             local.identity();
             local.setTranslation(1, 0f, 1.5f, 0f);
             setTurn(1, new Quaternionf().rotationX((float) shoulder.applyAsDouble(time)));
@@ -121,6 +127,18 @@ class AnchorPosesTest {
         return m.getTranslation(new Vector3f());
     }
 
+    /** {@link AnchorPoses#at}, moved from the frame's origin into the level, in doubles, as the executor moves it. */
+    @Nullable
+    private static Matrix4f at(AnchorPoses poses, double time) {
+        Vector3d origin = new Vector3d();
+        Matrix4f answer = poses.at(time, origin);
+        return answer == null ? null : inLevel(new Matrix4f(answer), origin.x, origin.y, origin.z);
+    }
+
+    private static Matrix4f inLevel(Matrix4f m, double x, double y, double z) {
+        return m.setTranslation((float) (x + m.m30()), (float) (y + m.m31()), (float) (z + m.m32()));
+    }
+
     /**
      * The worst miss of each answer over a run: against where the anchor is at the moment asked, and against the path
      * it takes between the two frames at all (the shape a trail draws, whatever the timing along it).
@@ -152,7 +170,7 @@ class AnchorPosesTest {
                 }
                 for (int i = 1; i < between; i++) {
                     double asking = time - FRAME + FRAME * i / between;
-                    Matrix4f answer = poses.at(asking);
+                    Matrix4f answer = at(poses, asking);
                     assertNotNull(answer, "between two frames kept");
                     arm.at(asking);
                     Vector3f truth = world(anchor);
@@ -233,6 +251,169 @@ class AnchorPosesTest {
         assertTrue(tip.blendedOffPath * 2 < tip.chordOffPath, tip.blendedOffPath + " vs " + tip.chordOffPath);
     }
 
+    /** A mirrored rig turning right round at a steady rate, the arm swinging on it: on the arc at every angle. */
+    @Test
+    void aMirroredRigTurningRoundIsOnItsArc() {
+        Arm arm = new Arm();
+        arm.mirrored = true;
+        arm.yaw = t -> 0.9 * t;
+        arm.shoulder = t -> 0.5 * t;
+        arm.elbow = t -> 0.4;
+        Misses tip = run(arm, arm.tip(), 14, 8);
+        System.out.printf(
+                "[AnchorPoses] a mirrored rig turning round at 30 fps: blade tip off by %.5f (the line %.4f)%n",
+                tip.blended, tip.chord);
+        assertTrue(tip.chord > 0.05f, "turning fast enough for the line to miss: " + tip.chord);
+        assertTrue(tip.blended < 1e-4f, "on its arc: " + tip.blended);
+    }
+
+    /**
+     * A prop spinning further than 120 degrees between two frames: which way it went cannot be told, and the short way
+     * round a blend would take is backwards past half a turn. Nothing between the frames is answered; the frames are.
+     */
+    @Test
+    void aSpinTooFastToTellWhichWayIsNotAnsweredBetweenFrames() {
+        Arm arm = new Arm();
+        arm.yaw = t -> 3.5 * t; // 133 degrees a frame at 30 fps
+        FxAnchor anchor = arm.tip();
+        AnchorPoses poses = new AnchorPoses();
+        int answeredBetween = 0;
+        long frame = 0;
+        for (double time = 0; time < 6; time += FRAME, frame++) {
+            arm.at(time);
+            assertTrue(poses.record(anchor, frame, time, 0.5f));
+            assertNotNull(at(poses, time), "the frame itself");
+            for (int i = 1; i < 8 && time > 0; i++) {
+                if (at(poses, time - FRAME + FRAME * i / 8) != null) {
+                    answeredBetween++;
+                }
+            }
+        }
+        assertEquals(0, answeredBetween, "nothing between frames a spin that fast");
+
+        // slower, 57 degrees a frame: on the arc again
+        Arm slower = new Arm();
+        slower.yaw = t -> 1.5 * t;
+        Misses tip = run(slower, slower.tip(), 6, 8);
+        assertTrue(tip.blended < 1e-4f, "a spin it can follow is followed: " + tip.blended);
+    }
+
+    /**
+     * An arm on a body far out, worked out in doubles: the body walking along x and turning, the shoulder swinging a
+     * radian a tick, the blade's tip the anchor. Its chain is measured from where the body is, as an object's is
+     * ({@code ESObject#levelChain}); with {@link #fromZero}, from the level's zero, as it was measured before. Its
+     * {@link #world} is a float matrix of where the tip is: the frame's own, what the effect is placed at.
+     */
+    private static final class FarArm implements FxAnchor {
+        final double out;
+        boolean fromZero;
+        double time;
+
+        FarArm(double out) {
+            this.out = out;
+        }
+
+        Matrix4d body(double t) {
+            return new Matrix4d().translation(out + 0.3 * t, 64.25, -out).rotateY(0.1 * t);
+        }
+
+        Matrix4d[] links(double t) {
+            Matrix4d body = body(t);
+            Matrix4d shoulder = new Matrix4d(body).translate(0, 1.5, 0).rotateX(1.0 * t);
+            Matrix4d elbow = new Matrix4d(shoulder).translate(0, 0, -UPPER_ARM).rotateX(0.4);
+            Matrix4d tip = new Matrix4d(elbow).translate(0, 0, -FOREARM - BLADE);
+            return new Matrix4d[] {body, shoulder, elbow, tip};
+        }
+
+        Vector3d truth(double t) {
+            return links(t)[3].getTranslation(new Vector3d());
+        }
+
+        @Override
+        public boolean world(Matrix4f dest, float partialTicks) {
+            dest.set(links(time)[3]);
+            return true;
+        }
+
+        @Override
+        public boolean chain(TransformChain dest, float partialTicks) {
+            Matrix4d[] links = links(time);
+            double x = fromZero ? 0 : links[0].m30();
+            double y = fromZero ? 0 : links[0].m31();
+            double z = fromZero ? 0 : links[0].m32();
+            dest.clear(x, y, z);
+            for (int i = 0; i < links.length; i++) {
+                Matrix4d m = new Matrix4d(links[i]);
+                dest.push(new Matrix4f(m.setTranslation(m.m30() - x, m.m31() - y, m.m32() - z)), i);
+            }
+            return true;
+        }
+
+        @Override
+        public boolean alive() {
+            return true;
+        }
+    }
+
+    /**
+     * The worst miss, against the truth in doubles, of each answer between frames: worked out (the origin added back in
+     * doubles) and as the executor hands it to Photon, a float position.
+     */
+    private static double[] farMiss(FarArm arm) {
+        AnchorPoses poses = new AnchorPoses();
+        double worked = 0, handed = 0;
+        long frame = 0;
+        Vector3d origin = new Vector3d();
+        for (double time = 0; time <= 8 + 1e-9; time += FRAME, frame++) {
+            arm.time = time;
+            assertTrue(poses.record(arm, frame, time, 0.5f));
+            for (int i = 1; i < 8 && time > 0; i++) {
+                double asking = time - FRAME + FRAME * i / 8;
+                Matrix4f answer = poses.at(asking, origin);
+                assertNotNull(answer);
+                Vector3d truth = arm.truth(asking);
+                Vector3d at = new Vector3d(answer.m30(), answer.m31(), answer.m32()).add(origin);
+                worked = Math.max(worked, truth.distance(at));
+                handed = Math.max(handed, truth.distance((float) at.x, (float) at.y, (float) at.z));
+            }
+        }
+        return new double[] {worked, handed};
+    }
+
+    /**
+     * Far from the level's zero a float holds a position only to its own step (a sixteenth of a block a million out).
+     * Measured from the body, an answer between frames is worked out to a hundredth of a millimetre however far out, and
+     * handed on as near the truth as a float position there can be — no worse than the frame's own matrix. Measured
+     * from zero, as it was, each link is the difference of two such floats and composing them rounds again.
+     */
+    @Test
+    void farFromTheOriginAnAnswerIsAsPreciseAsTheFramesOwnMatrix() {
+        for (double out : new double[] {1e4, 1e5, 1e6}) {
+            FarArm arm = new FarArm(out);
+            double[] ours = farMiss(arm);
+            arm.fromZero = true;
+            double[] fromZero = farMiss(arm);
+            double own = 0;
+            for (double time = 0; time <= 8; time += FRAME) {
+                arm.time = time;
+                Matrix4f drawn = new Matrix4f();
+                arm.world(drawn, 0.5f);
+                own = Math.max(own, arm.truth(time).distance(drawn.m30(), drawn.m31(), drawn.m32()));
+            }
+            // a float position's step there: half of it each way on each axis
+            float step = Math.ulp((float) out);
+            System.out.printf(
+                    "[AnchorPoses] %.0e blocks out, between frames: worked out off by %.6f (from zero %.5f), handed on"
+                            + " %.5f (from zero %.5f); the frame's own matrix %.5f; a float's step there %.5f%n",
+                    out, ours[0], fromZero[0], ours[1], fromZero[1], own, step);
+            assertTrue(ours[0] < 1e-4, out + ": worked out to " + ours[0]);
+            assertTrue(ours[1] <= step + 2e-4, out + ": handed on " + ours[1] + " against a float's step of " + step);
+            if (out >= 1e6) {
+                assertTrue(fromZero[0] > 0.01, "measured from zero it was not, or this tests nothing: " + fromZero[0]);
+            }
+        }
+    }
+
     @Test
     void aFramesOwnMomentIsExactlyThatFrame() {
         Arm arm = new Arm();
@@ -246,7 +427,7 @@ class AnchorPosesTest {
                 assertTrue(poses.record(anchor, frame, time, 0.5f));
                 Matrix4f drawn = new Matrix4f();
                 assertTrue(anchor.world(drawn, 0.5f));
-                assertEquals(drawn, poses.at(time), "the frame's own matrix, not a blend that lands near it");
+                assertEquals(drawn, at(poses, time), "the frame's own matrix, not a blend that lands near it");
             }
         }
     }
@@ -257,17 +438,17 @@ class AnchorPosesTest {
         arm.shoulder = t -> t;
         FxAnchor anchor = arm.bone();
         AnchorPoses poses = new AnchorPoses();
-        assertNull(poses.at(0), "nothing kept, nothing answered");
+        assertNull(at(poses, 0), "nothing kept, nothing answered");
         for (int frame = 0; frame < AnchorPoses.CAPACITY + 3; frame++) {
             arm.at(frame * FRAME);
             poses.record(anchor, frame, frame * FRAME, 0.5f);
         }
         double newest = (AnchorPoses.CAPACITY + 2) * FRAME;
         double oldest = 3 * FRAME;
-        assertNull(poses.at(newest + 0.01), "the moment a tick ends, which no frame has reached");
-        assertNull(poses.at(newest + 1), "nor further");
-        assertNotNull(poses.at(oldest), "the oldest frame kept");
-        assertNull(poses.at(oldest - 0.01), "before it: let the trail draw its own line");
+        assertNull(at(poses, newest + 0.01), "the moment a tick ends, which no frame has reached");
+        assertNull(at(poses, newest + 1), "nor further");
+        assertNotNull(at(poses, oldest), "the oldest frame kept");
+        assertNull(at(poses, oldest - 0.01), "before it: let the trail draw its own line");
     }
 
     /**
@@ -291,14 +472,14 @@ class AnchorPosesTest {
             arm.at(time);
             poses.record(anchor, frame, time, 0.5f);
             for (int i = 1; i <= 16 && time > 0; i++) {
-                Matrix4f answer = poses.at(time - FRAME + FRAME * i / 16);
+                Matrix4f answer = at(poses, time - FRAME + FRAME * i / 16);
                 assertNotNull(answer);
                 Vector3f at = answer.getTranslation(new Vector3f());
                 offCircle = Math.max(offCircle, Math.abs(at.distance(shoulder) - radius) + Math.abs(at.x));
                 // the shoulder turns about x from straight ahead (−z) towards up (+y)
                 furthest = Math.max(furthest, Math.atan2(at.y - shoulder.y, -at.z));
             }
-            assertNull(poses.at(time + 0.2), "nothing past the newest frame");
+            assertNull(at(poses, time + 0.2), "nothing past the newest frame");
         }
         double stoppedAt = 0.6 + 0.9 * (stop - 2);
         System.out.printf(
@@ -320,14 +501,14 @@ class AnchorPosesTest {
         assertTrue(poses.record(anchor, 7, 5.0, 0.5f));
         arm.at(2);
         assertTrue(poses.record(anchor, 7, 5.0, 0.5f), "the frame is kept");
-        assertEquals(first, poses.at(5.0), "the same frame asked again keeps what it drew first");
+        assertEquals(first, at(poses, 5.0), "the same frame asked again keeps what it drew first");
 
         // the same moment drawn by a later frame (the game paused): the later drawing stands
         Matrix4f later = new Matrix4f();
         anchor.world(later, 0.5f);
         assertTrue(poses.record(anchor, 8, 5.0, 0.5f));
-        assertEquals(later, poses.at(5.0));
-        assertNull(poses.at(4.9), "and it is one frame, not two at one moment");
+        assertEquals(later, at(poses, 5.0));
+        assertNull(at(poses, 4.9), "and it is one frame, not two at one moment");
     }
 
     @Test
@@ -340,11 +521,11 @@ class AnchorPosesTest {
         poses.record(anchor, 1, 10, 0.5f);
         arm.at(10.5);
         poses.record(anchor, 2, 10.5, 0.5f);
-        assertNotNull(poses.at(10.25));
+        assertNotNull(at(poses, 10.25));
         arm.at(3);
         poses.record(anchor, 3, 3, 0.5f);
-        assertNull(poses.at(10.25), "the frames of the old clock are gone");
-        assertNotNull(poses.at(3));
+        assertNull(at(poses, 10.25), "the frames of the old clock are gone");
+        assertNotNull(at(poses, 3));
     }
 
     @Test
@@ -357,9 +538,9 @@ class AnchorPosesTest {
         poses.record(anchor, 1, 0, 0.5f);
         arm.at(AnchorPoses.MAX_SPAN + 2);
         poses.record(anchor, 2, AnchorPoses.MAX_SPAN + 2, 0.5f);
-        assertNull(poses.at(5), "half a second and more between them: the body was out of sight");
-        assertNotNull(poses.at(0));
-        assertNotNull(poses.at(AnchorPoses.MAX_SPAN + 2));
+        assertNull(at(poses, 5), "half a second and more between them: the body was out of sight");
+        assertNotNull(at(poses, 0));
+        assertNotNull(at(poses, AnchorPoses.MAX_SPAN + 2));
     }
 
     @Test
@@ -377,7 +558,7 @@ class AnchorPosesTest {
             }
         };
         assertFalse(poses.record(nowhere, 1, 1, 0.5f));
-        assertNull(poses.at(1));
+        assertNull(at(poses, 1));
     }
 
     /**
@@ -406,7 +587,8 @@ class AnchorPosesTest {
             boolean somewhere = anchors[i].world(world, 0.5f);
             assertEquals(somewhere, anchors[i].chain(chain, 0.5f), "anchor " + i);
             if (somewhere) {
-                assertEquals(world, chain.matrix(new Matrix4f()), "anchor " + i + " ends where it is");
+                Matrix4f end = inLevel(chain.matrix(new Matrix4f()), chain.originX(), chain.originY(), chain.originZ());
+                assertEquals(world, end, "anchor " + i + " ends where it is");
                 assertEquals(links[i], chain.size(), "anchor " + i + "'s links");
             }
         }
@@ -434,7 +616,7 @@ class AnchorPosesTest {
                 recording += System.nanoTime() - started;
                 started = System.nanoTime();
                 for (int i = 1; i <= 3; i++) {
-                    if (poses.at(time + round * 1e6 - FRAME * i / 3) != null) {
+                    if (at(poses, time + round * 1e6 - FRAME * i / 3) != null) {
                         answered++;
                     }
                 }

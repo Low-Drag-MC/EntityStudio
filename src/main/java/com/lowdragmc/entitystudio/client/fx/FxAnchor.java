@@ -46,15 +46,17 @@ public interface FxAnchor {
     /**
      * {@link #world(Matrix4f, float)} kept as the links that make it — the body, then each object and joint down to the
      * anchor ({@link TransformChain}) — so two frames of it blend link by link, on the arc a swing makes rather than the
-     * chord across it. Its last matrix is what {@code world} answers. An anchor that knows no more answers one link.
+     * chord across it. Measured from an origin near the anchor ({@link TransformChain#clear(double, double, double)}):
+     * the last matrix moved by the origin is what {@code world} answers. An anchor that knows no more answers one link,
+     * measured from where it is.
      */
     default boolean chain(TransformChain dest, float partialTicks) {
-        Matrix4f world = new Matrix4f();
+        Matrix4f world = dest.scratch();
         if (!world(world, partialTicks)) {
             return false;
         }
-        dest.clear();
-        dest.push(world, 0L);
+        dest.clear(world.m30(), world.m31(), world.m32());
+        dest.push(world.setTranslation(0f, 0f, 0f), 0L);
         return true;
     }
 

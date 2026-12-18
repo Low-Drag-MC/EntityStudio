@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import org.joml.Matrix4f;
-import org.joml.Matrix4fc;
 
 /**
  * Where a joint of a posed skeleton is in the world: what a notify that attaches a sound or an effect to a bone asks
@@ -68,7 +67,10 @@ public final class PoseBoneLocator implements BoneLocator {
         return true;
     }
 
-    /** The rig's {@link ESObject#levelChain}, then each joint from the skeleton's root down to the bone. */
+    /**
+     * The rig's {@link ESObject#levelChain}, then each joint from the skeleton's root down to the bone, measured from
+     * where the rig's tree stands; the last matrix is {@code boneWorld}'s product from there. Allocates nothing.
+     */
     @Override
     public boolean boneChain(String bone, TransformChain dest, float partialTicks) {
         Skeleton skeleton = source.poseSkeleton();
@@ -81,30 +83,7 @@ public final class PoseBoneLocator implements BoneLocator {
         if (joint < 0 || joint >= pose.size()) {
             return false;
         }
-        rig.levelChain(dest, partialTicks);
-        Matrix4f rigLevel = dest.matrix(new Matrix4f());
-        Matrix4f scratch = new Matrix4f();
-        pushAncestors(dest, rigLevel, skeleton, pose, joint, scratch);
-        // the same product as boneWorld's, so the chain ends exactly where the bone is
-        dest.push(rigLevel.mul(pose.matrix(joint), scratch), jointKey(skeleton, joint));
+        LevelChains.ofJoint(rig, skeleton, pose, joint, dest, partialTicks);
         return true;
-    }
-
-    /** The joints above {@code joint}, root first, each where the level sees it; the joint itself is the caller's. */
-    static void pushAncestors(
-            TransformChain dest, Matrix4fc rigLevel, Skeleton skeleton, ModelPose pose, int joint, Matrix4f scratch) {
-        if (joint < 0 || joint >= skeleton.jointCount()) {
-            return;
-        }
-        int parent = skeleton.joint(joint).parent();
-        if (parent < 0 || parent >= pose.size()) {
-            return;
-        }
-        pushAncestors(dest, rigLevel, skeleton, pose, parent, scratch);
-        dest.push(rigLevel.mul(pose.matrix(parent), scratch), jointKey(skeleton, parent));
-    }
-
-    private static long jointKey(Skeleton skeleton, int joint) {
-        return System.identityHashCode(skeleton) * 31L + joint;
     }
 }
