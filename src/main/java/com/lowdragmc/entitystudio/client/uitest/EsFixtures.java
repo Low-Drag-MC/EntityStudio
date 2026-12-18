@@ -1028,7 +1028,7 @@ public final class EsFixtures {
 
     // ---- graph plumbing ----
 
-    private static NodeModel addState(AnimStateMachineGraphModel model, String name, Vector2f at) {
+    static NodeModel addState(AnimStateMachineGraphModel model, String name, Vector2f at) {
         AnimGraph body = new AnimGraph(true);
         model.addLocalSubgraph(body.graphModel);
         var state = model.createNodeWithType(

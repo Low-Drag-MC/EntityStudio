@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -33,11 +34,13 @@ public class SlotEditorNode extends AnimEditorNode {
         context.addOption("slotName", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.slot_name"))
                 .withDefaultValue(MontageSlotTrack.DEFAULT_SLOT)
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption(FROM_MAIN, TypeHandles.BOOL)
                 .withDisplayName(Component.translatable("es.node.option.montages_from_main"))
                 .withDefaultValue(false)
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
     }

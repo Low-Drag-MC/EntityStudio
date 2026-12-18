@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
@@ -126,6 +127,6 @@ public final class RowListConfigurator<T> extends ArrayConfiguratorGroup<T> {
                     field,
                     get.get());
         }
-        return editor.setTips(configurable.tips());
+        return ConfiguratorLayouts.fitName(editor.setTips(configurable.tips()));
     }
 }

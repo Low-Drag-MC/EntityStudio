@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunction;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeFunctions;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -225,8 +226,9 @@ public final class VectorEditorNodes {
             context.addOption("fn", TypeHandles.STRING)
                     .withDefaultValue("")
                     .withDisplayName(Component.translatable("es.node.option.fn"))
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                            functionPicker(() -> value.getValue() instanceof String fn ? fn : "", value::setValue))))
+                    .withConfigurable(FittedRows.of(
+                            (value, type) -> IConfigurable.create(group -> group.addConfigurator(functionPicker(
+                                    () -> value.getValue() instanceof String fn ? fn : "", value::setValue)))))
                     .showInInspectorOnly()
                     .build();
         }

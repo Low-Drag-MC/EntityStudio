@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -29,6 +30,7 @@ public final class CachedPoseEditorNodes {
             context.addOption("name", TypeHandles.STRING)
                     .withDefaultValue("Cache")
                     .withDisplayName(Component.translatable("es.node.option.cache_name"))
+                    .withConfigurable(FittedRows.STANDARD)
                     .showInInspectorOnly()
                     .build();
         }
@@ -63,6 +65,7 @@ public final class CachedPoseEditorNodes {
             context.addOption("name", TypeHandles.STRING)
                     .withDefaultValue("Cache")
                     .withDisplayName(Component.translatable("es.node.option.cache_name"))
+                    .withConfigurable(FittedRows.STANDARD)
                     .showInInspectorOnly()
                     .build();
         }

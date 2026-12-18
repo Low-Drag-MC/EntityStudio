@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
@@ -32,21 +33,25 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("duration", TypeHandles.FLOAT)
                 .withDefaultValue(0.2f)
                 .withDisplayName(Component.translatable("es.transition.duration"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("hasExitTime", TypeHandles.BOOL)
                 .withDefaultValue(false)
                 .withDisplayName(Component.translatable("es.transition.has_exit_time"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("exitTime", TypeHandles.FLOAT)
                 .withDefaultValue(0.9f)
                 .withDisplayName(Component.translatable("es.transition.exit_time"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("priority", TypeHandles.INT)
                 .withDefaultValue(0)
                 .withDisplayName(Component.translatable("es.transition.priority"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         // Unreal's UAnimStateTransitionNode::BlendMode. Stored by NAME: an enum ordinal would move if the list grew.
@@ -71,12 +76,14 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("disabled", TypeHandles.BOOL)
                 .withDefaultValue(false)
                 .withDisplayName(Component.translatable("es.transition.disabled"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         // Unreal's MinTimeBeforeReentry; negative = no such rule
         context.addOption("minTimeBeforeReentry", TypeHandles.FLOAT)
                 .withDefaultValue(-1f)
                 .withDisplayName(Component.translatable("es.transition.min_time_before_reentry"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         // Unreal's TransitionStart / TransitionEnd / TransitionInterrupt notifies: a name, fired at
@@ -84,16 +91,19 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("startNotify", TypeHandles.STRING)
                 .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.transition.start_notify"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("endNotify", TypeHandles.STRING)
                 .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.transition.end_notify"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("interruptNotify", TypeHandles.STRING)
                 .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.transition.interrupt_notify"))
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile): "Specifying this will make
@@ -102,13 +112,13 @@ public class RuleResultEditorNode extends AnimEditorNode {
         context.addOption("blendProfile", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.transition.blend_profile"))
                 .withDefaultValue("")
-                .withConfigurable((value, type) ->
+                .withConfigurable(FittedRows.of((value, type) ->
                         IConfigurable.create(group -> group.addConfigurator(BlendProfileOptions.selector(
                                 "",
                                 this,
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue,
-                                BlendProfileMode.TIME_FACTOR))))
+                                BlendProfileMode.TIME_FACTOR)))))
                 .showInInspectorOnly()
                 .build();
     }

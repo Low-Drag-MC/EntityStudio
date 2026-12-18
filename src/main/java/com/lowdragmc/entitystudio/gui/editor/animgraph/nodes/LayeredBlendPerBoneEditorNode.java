@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -107,15 +109,15 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                 .withDefaultValue("")
                 // No "Raw" text field beside the rows: with a bone field on every row it had nothing left to offer,
                 // and it was built once and never re-read the option, so every edit through the rows left it stale.
-                .withConfigurable((value, type) ->
-                        IConfigurable.create(group -> group.addConfigurator(new LayerListConfigurator(this))))
+                .withConfigurable((value, type) -> IConfigurable.create(
+                        group -> group.addConfigurator(ConfiguratorLayouts.fitName(new LayerListConfigurator(this)))))
                 .showInInspectorOnly()
                 .build();
         // the name on the option, which the Inspector labels the row with; none on the selector
         context.addOption("blendMode", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.blend_mode"))
                 .withDefaultValue(MODE_BRANCH_FILTER)
-                .withConfigurable(
+                .withConfigurable(FittedRows.of(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
                                 "",
                                 () -> value.getValue() instanceof String s && !s.isEmpty() ? s : MODE_BRANCH_FILTER,
@@ -127,7 +129,7 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                                                 MODE_BLEND_MASK.equals(mode)
                                                         ? "es.node.option.blend_mode.mask"
                                                         : "es.node.option.blend_mode.branch_filter")
-                                        .getString()))))
+                                        .getString())))))
                 .showInInspectorOnly()
                 .build();
         // Storage only: a layer's mask is edited on that layer's row, beside its bones, because

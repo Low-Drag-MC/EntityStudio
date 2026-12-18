@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -250,6 +251,7 @@ public final class BlendByEditorNodes {
             context.addOption("count", TypeHandles.INT)
                     .withDefaultValue(2)
                     .withDisplayName(Component.translatable("es.node.option.count"))
+                    .withConfigurable(FittedRows.STANDARD)
                     .showInInspectorOnly()
                     .build();
             defineBlendList(context);

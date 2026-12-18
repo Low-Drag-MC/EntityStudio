@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
@@ -25,17 +26,18 @@ public final class ChoiceOptions {
     public static IConfigurable build(
             Supplier<String> get, Consumer<String> set, List<String> choices, Function<String, String> label) {
         String fallback = choices.isEmpty() ? "" : choices.getFirst();
-        return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
-                "",
-                () -> {
-                    String value = get.get();
-                    return value == null || value.isEmpty() ? fallback : value;
-                },
-                set,
-                fallback,
-                true,
-                choices,
-                label)));
+        return IConfigurable.create(
+                group -> group.addConfigurator(ConfiguratorLayouts.fitName(new SelectorConfigurator<>(
+                        "",
+                        () -> {
+                            String value = get.get();
+                            return value == null || value.isEmpty() ? fallback : value;
+                        },
+                        set,
+                        fallback,
+                        true,
+                        choices,
+                        label))));
     }
 
     public static IConfigurable build(IFieldValueConfigurable value, Supplier<List<String>> choices) {
@@ -47,13 +49,14 @@ public final class ChoiceOptions {
             IFieldValueConfigurable value, Supplier<List<String>> choices, Function<String, String> label) {
         List<String> resolved = choices.get();
         String fallback = resolved.isEmpty() ? "" : resolved.getFirst();
-        return IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
-                "",
-                () -> value.getValue() instanceof String s ? s : fallback,
-                value::setValue,
-                fallback,
-                value.forceUpdate(),
-                resolved,
-                label)));
+        return IConfigurable.create(
+                group -> group.addConfigurator(ConfiguratorLayouts.fitName(new SelectorConfigurator<>(
+                        "",
+                        () -> value.getValue() instanceof String s ? s : fallback,
+                        value::setValue,
+                        fallback,
+                        value.forceUpdate(),
+                        resolved,
+                        label))));
     }
 }

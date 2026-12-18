@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -40,13 +41,13 @@ public class CopyPoseFromMeshEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.translatable("es.node.option.root_bone_to_copy"))
                 .withCodec(BoneName.CODEC)
                 .withDefaultValue(BoneName.EMPTY)
-                .withConfigurable(
+                .withConfigurable(FittedRows.of(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(new BoneNameConfigurator(
                                         "",
                                         () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
                                         name -> value.setValue(BoneName.of(name)),
                                         true)
-                                .checkAgainst(this::previewSkeleton))))
+                                .checkAgainst(this::previewSkeleton)))))
                 .showInInspectorOnly()
                 .build();
     }
@@ -55,6 +56,7 @@ public class CopyPoseFromMeshEditorNode extends AnimEditorNode {
         context.addOption(id, TypeHandles.BOOL)
                 .withDisplayName(Component.translatable(label))
                 .withDefaultValue(false)
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
     }

@@ -87,8 +87,8 @@ public class LayerListConfigurator extends ArrayConfiguratorGroup<Layer> {
                     name -> set.accept(get.get().withMask(name)),
                     BlendProfileMode.BLEND_MASK));
         } else {
-            row = new BranchFilterConfigurator(
-                    node, () -> get.get().bones(), bones -> set.accept(get.get().withBones(bones)));
+            row = ConfiguratorLayouts.fitNames(new BranchFilterConfigurator(
+                    node, () -> get.get().bones(), bones -> set.accept(get.get().withBones(bones))));
         }
         // Which layer this row is: without it a two-layer node draws two headers both reading "Bones". The number is
         // the row's own index, so a re-order renumbers it (the group rebuilds a row whose layer changed, which is

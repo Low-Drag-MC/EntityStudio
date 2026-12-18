@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.style.LayoutStyle;
 
 /**
  * Row layout tweaks for the blueprint editor's inspectors, which are narrow panes (the Details
@@ -10,6 +13,47 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 public final class ConfiguratorLayouts {
 
     private ConfiguratorLayouts() {}
+
+    /** What {@link #fitName} keeps for a value that is not a checkbox, in percent of the row. */
+    public static final float VALUE_SHARE = 40f;
+
+    /**
+     * A name at its own width while the row has room for it, and cut short, rolling on hover, when it has not, so the
+     * value, a pin switch and the help icon after it stay in the row however long the name. A value with a size of its
+     * own keeps it (a checkbox; number boxes that each keep a width; a group header's buttons), any other
+     * {@link #VALUE_SHARE} of the row. Rows whose names fit look as they did.
+     *
+     * <p>Without it the name takes its whole width and the value the rest, which for a long name is nothing: a
+     * checkbox squeezed to two pixels, three number boxes run out past the pane.
+     */
+    public static <T extends Configurator> T fitName(T configurator) {
+        configurator.label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        configurator.label.setOverflowVisible(false);
+        configurator.label.layout(layout -> {
+            layout.flexShrink(1);
+            layout.minWidth(0);
+        });
+        boolean sized = configurator instanceof BooleanConfigurator
+                || configurator instanceof ConfiguratorGroup
+                || configurator.inlineContainer.getChildren().stream().anyMatch(Configurator.class::isInstance);
+        if (sized) {
+            configurator.inlineContainer.layout(LayoutStyle::minWidthAuto);
+        } else {
+            configurator.inlineContainer.layout(layout -> layout.minWidthPercent(VALUE_SHARE));
+        }
+        return configurator;
+    }
+
+    /** {@link #fitName} for a row and, when it is a group, its header and every row under it. */
+    public static <T extends Configurator> T fitNames(T configurator) {
+        fitName(configurator);
+        if (configurator instanceof ConfiguratorGroup group) {
+            for (Configurator row : group.getConfigurators()) {
+                fitNames(row);
+            }
+        }
+        return configurator;
+    }
 
     /**
      * Lets a long row label share the row rather than squeezing the value widget out of it.

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -30,6 +31,7 @@ public class PoseSnapshotEditorNode extends AnimEditorNode {
         context.addOption(OPTION_SNAPSHOT_NAME, TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.snapshot_name"))
                 .withDefaultValue("")
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
     }

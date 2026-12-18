@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SyncRole;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
@@ -26,6 +27,7 @@ public final class SyncOptions {
         context.addOption("syncGroup", TypeHandles.STRING)
                 .withDisplayName(Component.translatable("es.node.option.sync_group"))
                 .withDefaultValue("")
+                .withConfigurable(FittedRows.STANDARD)
                 .showInInspectorOnly()
                 .build();
         context.addOption("syncRole", TypeHandles.STRING)

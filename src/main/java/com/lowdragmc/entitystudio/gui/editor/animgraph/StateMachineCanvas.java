@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RuleResultEditorNod
 import com.lowdragmc.entitystudio.gui.editor.canvas.BoxElement;
 import com.lowdragmc.entitystudio.gui.editor.canvas.BoxGraphCanvas;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -186,7 +187,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                 node instanceof StateNodeModel state
                         ? IConfigurable.create(father -> {
                             named.buildConfigurator(father);
-                            father.addConfigurator(stateNotifies(state));
+                            father.addConfigurator(ConfiguratorLayouts.fitNames(stateNotifies(state)));
                         })
                         : named);
     }
@@ -347,7 +348,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
                                 "es.transition.blend_curve", blendCurve::get, blendCurve::set);
                         editor.setId("es_transition_blend_curve");
                         editor.setTips("es.transition.blend_curve.tips");
-                        return editor;
+                        return ConfiguratorLayouts.fitName(editor);
                     });
             blendMode.selector.setId("es_transition_blend_mode");
             blendMode.setTips("es.transition.blend_mode.tips");
@@ -418,7 +419,7 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
             interruptNotify.textField.setId("es_transition_interrupt_notify");
             interruptNotify.setTips("es.transition.interrupt_notify.tips");
             group.addConfigurator(collapsed("es.transition.notifies", startNotify, endNotify, interruptNotify));
-            father.addConfigurator(group);
+            father.addConfigurator(ConfiguratorLayouts.fitNames(group));
         });
     }
 

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.FittedRows;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
@@ -35,6 +36,7 @@ public final class GetVariableEditorNodes {
             context.addOption("var", TypeHandles.STRING)
                     .withDefaultValue("")
                     .withDisplayName(Component.translatable("es.node.option.var"))
+                    .withConfigurable(FittedRows.STANDARD)
                     .showInInspectorOnly()
                     .build();
         }

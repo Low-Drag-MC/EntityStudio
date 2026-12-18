@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -146,7 +147,9 @@ public final class PinnableOptions {
             // off; without it the node never re-defines and the port the author just asked for does not appear.
             value.notifyValueChanged();
         });
-        rows.forEach(group::addConfigurator);
+        for (Configurator row : rows) {
+            group.addConfigurator(row instanceof ConfiguratorGroup ? row : ConfiguratorLayouts.fitName(row));
+        }
     }
 
     /**

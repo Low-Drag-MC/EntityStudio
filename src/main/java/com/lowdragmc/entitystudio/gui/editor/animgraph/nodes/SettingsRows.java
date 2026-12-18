@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BoneNameConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.EnumLabels;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.HeldCurve;
@@ -228,13 +229,13 @@ final class SettingsRows {
                 .withTooltips(Tooltips.of(tips))
                 .withCodec(BoneName.CODEC)
                 .withDefaultValue(BoneName.EMPTY)
-                .withConfigurable(
-                        (value, type) -> IConfigurable.create(group -> group.addConfigurator(new BoneNameConfigurator(
+                .withConfigurable((value, type) -> IConfigurable.create(
+                        group -> group.addConfigurator(ConfiguratorLayouts.fitName(new BoneNameConfigurator(
                                         "",
                                         () -> value.getValue() instanceof BoneName bone ? bone.name() : "",
                                         name -> value.setValue(BoneName.of(name)),
                                         true)
-                                .checkAgainst(node::previewSkeleton))))
+                                .checkAgainst(node::previewSkeleton)))))
                 .showInInspectorOnly()
                 .build();
     }
@@ -271,7 +272,8 @@ final class SettingsRows {
                 .withTooltips(Tooltips.of(label + ".tips"))
                 .withDefaultValue("")
                 .withoutSerialization()
-                .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(content.get())))
+                .withConfigurable((value, type) -> IConfigurable.create(
+                        group -> group.addConfigurator(ConfiguratorLayouts.fitNames(content.get()))))
                 .showInInspectorOnly()
                 .build();
     }
@@ -357,7 +359,7 @@ final class SettingsRows {
                             : () -> {
                                 Configurator under = curveRow(curve, held);
                                 under.setTips(configurableOf(curve).tips());
-                                return under;
+                                return ConfiguratorLayouts.fitName(under);
                             });
         } else if (type.isEnum()) {
             List<String> names = Arrays.stream(type.getEnumConstants())
@@ -387,6 +389,7 @@ final class SettingsRows {
         // Not optional: the first of these panels was reported as "no tips, so I have no idea what any of them do",
         // and a property whose @Configurable has none fails the guard test rather than shipping as a bare number.
         row.setTips(configurable.tips());
+        ConfiguratorLayouts.fitName(row);
         if (SettingsOptions.isPinnable(field)) {
             // re-defined, not set: pinning is what grows the port
             PinnableOptions.attachToggle(
