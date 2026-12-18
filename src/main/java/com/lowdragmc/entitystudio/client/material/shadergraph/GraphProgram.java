@@ -48,6 +48,7 @@ final class GraphProgram implements ShaderProgram.Generated {
             "kg_IModelViewMat",
             "kg_IViewMat",
             "kg_CameraBlockPos",
+            "kg_CameraBlockPosInt",
             "kg_CameraOffset");
 
     private final GraphShader shader;

@@ -14,7 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3fc;
+import org.joml.Vector3dc;
 
 /**
  * A playing of a sequence being set up ({@link Sequences#play}): who fills its slots, where it is laid out from, who
@@ -112,7 +112,7 @@ public final class SequencePlayback {
     @ScriptCallable(
             name = "setSequenceOriginAt",
             keywords = {"origin", "where", "place", "transform"})
-    public SequencePlayback originAt(Vector3fc position, float yaw) {
+    public SequencePlayback originAt(Vector3dc position, float yaw) {
         return origin(new Vec3(position.x(), position.y(), position.z()), yaw);
     }
 
@@ -154,7 +154,7 @@ public final class SequencePlayback {
     @ScriptCallable(
             name = "setSequenceRoleOriginAt",
             keywords = {"origin", "role", "relative", "offset", "where"})
-    public SequencePlayback roleOriginAt(String role, Vector3fc position, float yaw) {
+    public SequencePlayback roleOriginAt(String role, Vector3dc position, float yaw) {
         return roleOrigin(role, SequenceOrigin.at(new Vec3(position.x(), position.y(), position.z()), yaw));
     }
 

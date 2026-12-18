@@ -20,7 +20,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3fc;
+import org.joml.Vector3dc;
 
 /**
  * Perception from a script (doc 50 §6) — Unreal's static Blueprint functions:
@@ -53,7 +53,7 @@ public final class PerceptionLibrary {
             keywords = {"noise", "sound", "hear", "make noise"})
     public static void reportNoiseEvent(
             ScriptContext run,
-            Vector3fc noiseLocation,
+            Vector3dc noiseLocation,
             @ScriptPin(defaultValue = "1") float loudness,
             @Nullable Entity instigator,
             float maxRange,
@@ -101,7 +101,7 @@ public final class PerceptionLibrary {
             Entity noiseMaker,
             @ScriptPin(defaultValue = "1") float loudness,
             @Nullable Entity noiseInstigator,
-            Vector3fc noiseLocation,
+            Vector3dc noiseLocation,
             float maxRange,
             String tag) {
         if (noiseMaker == null || !(noiseMaker.level() instanceof ServerLevel server)) {
@@ -112,7 +112,7 @@ public final class PerceptionLibrary {
                 : noiseMaker instanceof Projectile projectile && projectile.getOwner() != null
                         ? projectile.getOwner()
                         : noiseMaker;
-        Vec3 at = noiseLocation.lengthSquared() == 0f
+        Vec3 at = noiseLocation.lengthSquared() == 0.0
                 ? noiseMaker.position()
                 : new Vec3(noiseLocation.x(), noiseLocation.y(), noiseLocation.z());
         reportNoiseEvent(server, at, loudness, instigator, maxRange, tag);
@@ -139,8 +139,8 @@ public final class PerceptionLibrary {
             Entity damagedActor,
             @Nullable Entity instigator,
             float damageAmount,
-            Vector3fc eventLocation,
-            Vector3fc hitLocation,
+            Vector3dc eventLocation,
+            Vector3dc hitLocation,
             String tag) {
         if (damagedActor == null || instigator == null || !(run.level() instanceof ServerLevel server)) {
             return;
@@ -178,7 +178,7 @@ public final class PerceptionLibrary {
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"touch", "bump", "contact"})
     public static void reportTouchEvent(
-            ScriptContext run, Entity touchReceiver, @Nullable Entity otherActor, Vector3fc location) {
+            ScriptContext run, Entity touchReceiver, @Nullable Entity otherActor, Vector3dc location) {
         if (touchReceiver == null || otherActor == null || !(run.level() instanceof ServerLevel server)) {
             return;
         }
@@ -215,7 +215,7 @@ public final class PerceptionLibrary {
             ScriptContext run,
             Entity broadcaster,
             @Nullable Entity enemy,
-            Vector3fc lastKnownLocation,
+            Vector3dc lastKnownLocation,
             @ScriptPin(defaultValue = "20") float eventRange,
             float informationAge,
             @ScriptPin(defaultValue = "1") float strength) {
@@ -295,7 +295,7 @@ public final class PerceptionLibrary {
             @ScriptPin(kind = "ai_sense") String sense,
             @Nullable Entity instigator,
             @Nullable Entity targetActor,
-            Vector3fc location,
+            Vector3dc location,
             @ScriptPin(defaultValue = "1") float strength,
             String tag) {
         if (sense == null || sense.isBlank() || !(run.level() instanceof ServerLevel server)) {
@@ -355,7 +355,7 @@ public final class PerceptionLibrary {
     }
 
     @Nullable
-    private static Vec3 placeOrNull(Vector3fc place) {
-        return place == null || place.lengthSquared() == 0f ? null : new Vec3(place.x(), place.y(), place.z());
+    private static Vec3 placeOrNull(Vector3dc place) {
+        return place == null || place.lengthSquared() == 0.0 ? null : new Vec3(place.x(), place.y(), place.z());
     }
 }

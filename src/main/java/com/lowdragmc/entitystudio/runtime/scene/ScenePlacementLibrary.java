@@ -19,8 +19,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
-import org.joml.Vector3fc;
 
 /**
  * A scene's placements, asked from a script (doc 65 §10.26, §10.27): the scenes put into the script's level, found by
@@ -58,8 +59,8 @@ public final class ScenePlacementLibrary {
     @ScriptClass(category = "es_scene")
     public record PlacementInfo(
             @ScriptProperty String scene,
-            @ScriptProperty Vector3f boxMin,
-            @ScriptProperty Vector3f boxMax,
+            @ScriptProperty Vector3d boxMin,
+            @ScriptProperty Vector3d boxMax,
             @ScriptProperty int number,
             @ScriptProperty boolean recorded) {}
 
@@ -76,7 +77,7 @@ public final class ScenePlacementLibrary {
     public record AnchorPoint(
             @ScriptProperty String name,
             @ScriptProperty List<String> tags,
-            @ScriptProperty Vector3f location,
+            @ScriptProperty Vector3d location,
             @ScriptProperty Vector3f rotation) {}
 
     /**
@@ -90,7 +91,7 @@ public final class ScenePlacementLibrary {
     @ScriptStruct
     @ScriptClass(category = "es_scene")
     public record FoundAnchor(
-            @ScriptProperty Vector3f location,
+            @ScriptProperty Vector3d location,
             @ScriptProperty Vector3f rotation,
             @ScriptProperty List<String> tags,
             @ScriptProperty boolean found) {}
@@ -123,7 +124,7 @@ public final class ScenePlacementLibrary {
     @ScriptCallable(
             pure = true,
             keywords = {"scene", "find", "where", "inside"})
-    public static List<ScenePlacement> findScenePlacementsAt(ScriptContext run, Vector3fc location) {
+    public static List<ScenePlacement> findScenePlacementsAt(ScriptContext run, Vector3dc location) {
         ScenePlacements placements = placementsOf(run);
         return placements == null
                 ? List.of()
@@ -157,13 +158,13 @@ public final class ScenePlacementLibrary {
     @ScriptPin(split = true)
     public static PlacementInfo getScenePlacementInfo(@Nullable ScenePlacement placement) {
         if (placement == null) {
-            return new PlacementInfo("", new Vector3f(), new Vector3f(), 0, false);
+            return new PlacementInfo("", new Vector3d(), new Vector3d(), 0, false);
         }
         BoundingBox box = placement.box();
         return new PlacementInfo(
                 placement.scene().toString(),
-                new Vector3f(box.minX(), box.minY(), box.minZ()),
-                new Vector3f(box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1),
+                new Vector3d(box.minX(), box.minY(), box.minZ()),
+                new Vector3d(box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1),
                 placement.id(),
                 placement.recorded());
     }
@@ -184,7 +185,7 @@ public final class ScenePlacementLibrary {
         Optional<ScenePlacement.Anchor> anchor =
                 placement == null || name == null ? Optional.empty() : placement.anchor(name);
         if (anchor.isEmpty()) {
-            return new FoundAnchor(new Vector3f(), new Vector3f(), List.of(), false);
+            return new FoundAnchor(new Vector3d(), new Vector3f(), List.of(), false);
         }
         AnchorPoint point = pointOf(anchor.get());
         return new FoundAnchor(point.location(), point.rotation(), point.tags(), true);
@@ -279,7 +280,7 @@ public final class ScenePlacementLibrary {
         return new AnchorPoint(
                 anchor.name(),
                 anchor.tags(),
-                new Vector3f((float) anchor.pos().x, (float) anchor.pos().y, (float) anchor.pos().z),
+                new Vector3d(anchor.pos().x, anchor.pos().y, anchor.pos().z),
                 // the anchor keeps Minecraft's yaw and pitch; a script gets a rotation (doc 84), so that fed to Set
                 // World Rotation or a spawn, a thing's front faces as the anchor does
                 ESTransform.degrees(Orientation.toRotation(anchor.yaw(), anchor.pitch(), 0f, new Quaternionf())));

@@ -17,9 +17,18 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2d;
+import org.joml.Vector2dc;
 import org.joml.Vector2f;
+import org.joml.Vector2fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.joml.Vector4d;
+import org.joml.Vector4dc;
 import org.joml.Vector4f;
+import org.joml.Vector4fc;
 import org.slf4j.Logger;
 
 /**
@@ -89,7 +98,7 @@ public final class RpcArgTypes {
             Vector2f.class,
             new Vector2f(),
             value -> new Vector2f((Vector2f) value),
-            null,
+            value -> value instanceof Vector2dc v ? new Vector2f((float) v.x(), (float) v.y()) : null,
             (out, value) -> {
                 Vector2f v = (Vector2f) value;
                 out.f32(v.x);
@@ -101,7 +110,7 @@ public final class RpcArgTypes {
             Vector3f.class,
             new Vector3f(),
             value -> new Vector3f((Vector3f) value),
-            null,
+            value -> value instanceof Vector3dc v ? new Vector3f((float) v.x(), (float) v.y(), (float) v.z()) : null,
             (out, value) -> {
                 Vector3f v = (Vector3f) value;
                 out.f32(v.x);
@@ -114,7 +123,9 @@ public final class RpcArgTypes {
             Vector4f.class,
             new Vector4f(),
             value -> new Vector4f((Vector4f) value),
-            null,
+            value -> value instanceof Vector4dc v
+                    ? new Vector4f((float) v.x(), (float) v.y(), (float) v.z(), (float) v.w())
+                    : null,
             (out, value) -> {
                 Vector4f v = (Vector4f) value;
                 out.f32(v.x);
@@ -123,6 +134,46 @@ public final class RpcArgTypes {
                 out.f32(v.w);
             },
             in -> new Vector4f(in.f32(), in.f32(), in.f32(), in.f32()));
+    // a place in the level: as a float it is a block or more out past sixteen million
+    public static final RpcArgType VEC2D = register(
+            "vec2d",
+            Vector2d.class,
+            new Vector2d(),
+            value -> new Vector2d((Vector2d) value),
+            value -> value instanceof Vector2fc v ? new Vector2d(v) : null,
+            (out, value) -> {
+                Vector2d v = (Vector2d) value;
+                out.f64(v.x);
+                out.f64(v.y);
+            },
+            in -> new Vector2d(in.f64(), in.f64()));
+    public static final RpcArgType VEC3D = register(
+            "vec3d",
+            Vector3d.class,
+            new Vector3d(),
+            value -> new Vector3d((Vector3d) value),
+            value -> value instanceof Vector3fc v ? new Vector3d(v) : null,
+            (out, value) -> {
+                Vector3d v = (Vector3d) value;
+                out.f64(v.x);
+                out.f64(v.y);
+                out.f64(v.z);
+            },
+            in -> new Vector3d(in.f64(), in.f64(), in.f64()));
+    public static final RpcArgType VEC4D = register(
+            "vec4d",
+            Vector4d.class,
+            new Vector4d(),
+            value -> new Vector4d((Vector4d) value),
+            value -> value instanceof Vector4fc v ? new Vector4d(v) : null,
+            (out, value) -> {
+                Vector4d v = (Vector4d) value;
+                out.f64(v.x);
+                out.f64(v.y);
+                out.f64(v.z);
+                out.f64(v.w);
+            },
+            in -> new Vector4d(in.f64(), in.f64(), in.f64(), in.f64()));
     /**
      * Anything named — a registry id, an asset reference, a tag — sent as its string. One that does not parse arrives
      * as {@code minecraft:empty} rather than throwing on the network thread, the rule the compound below follows.

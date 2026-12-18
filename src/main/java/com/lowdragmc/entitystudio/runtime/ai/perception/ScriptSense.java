@@ -19,7 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3fc;
+import org.joml.Vector3dc;
 
 /**
  * A sense written as a graph — Unreal's {@code UAISense_Blueprint}: an {@code es_sense} asset, made into a level's
@@ -228,8 +228,8 @@ public final class ScriptSense extends AISense {
             @Nullable AIPerceptionComponent listener,
             @Nullable Entity source,
             @ScriptPin(defaultValue = "1") float strength,
-            Vector3fc stimulusLocation,
-            Vector3fc receiverLocation,
+            Vector3dc stimulusLocation,
+            Vector3dc receiverLocation,
             String tag,
             @ScriptPin(defaultValue = "true") boolean successfullySensed) {
         PerceptionListener listening = listener == null || system == null ? null : system.listener(listener);
@@ -237,7 +237,7 @@ public final class ScriptSense extends AISense {
             return;
         }
         Vec3 at = new Vec3(stimulusLocation.x(), stimulusLocation.y(), stimulusLocation.z());
-        Vec3 from = receiverLocation.lengthSquared() == 0f
+        Vec3 from = receiverLocation.lengthSquared() == 0.0
                 ? listening.location()
                 : new Vec3(receiverLocation.x(), receiverLocation.y(), receiverLocation.z());
         system.registerStimulus(

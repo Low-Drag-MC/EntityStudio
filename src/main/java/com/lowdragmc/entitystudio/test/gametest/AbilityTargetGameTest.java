@@ -56,6 +56,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -662,8 +663,7 @@ public class AbilityTargetGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLaterNotifyWhoseTraceMissesMarksNobody(GameTestHelper helper) {
         buildFloor(helper);
-        // a constant pin is a float, a whole block apart up to fifteen million blocks out where a test runs: the line
-        // goes along a whole-block z, and the target stands across it
+        // the line goes along z 2, and the target stands across it
         Vec3 start = helper.absoluteVec(new Vec3(2.5, 2.5, 2));
         Vec3 end = helper.absoluteVec(new Vec3(7.5, 2.5, 2));
         Body caster = body(
@@ -707,8 +707,8 @@ public class AbilityTargetGameTest {
         addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
         NodeModel notify = addNode(model, EsAbilityGraphNodes.OnComboMoveNotify.class, new Vector2f(0, 200));
         NodeModel trace = addFunction(model, CollisionLibrary.class, "lineTraceByChannel", new Vector2f(200, 200));
-        setInputConstant(trace, "start", new Vector3f((float) start.x, (float) start.y, (float) start.z));
-        setInputConstant(trace, "end", new Vector3f((float) end.x, (float) end.y, (float) end.z));
+        setInputConstant(trace, "start", new Vector3d(start.x, start.y, start.z));
+        setInputConstant(trace, "end", new Vector3d(end.x, end.y, end.z));
         wire(model, notify, "next", trace, "trigger");
         NodeModel data = addFunction(
                 model, AbilitySystemLibrary.class, "abilityTargetDataFromHitResult", new Vector2f(400, 400));
@@ -743,7 +743,7 @@ public class AbilityTargetGameTest {
         setInputConstant(aim, spawned("radius"), 3f);
         wire(model, activate, "next", aim, "trigger");
         NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
-        setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
+        setInputConstant(where, "literalPosition", new Vector3d(centre.x, centre.y, centre.z));
         wire(model, where, MemberNodes.RESULT, aim, spawned("startLocation"));
         NodeModel later = addFunction(model, WaitGameplayEventTask.class, "waitGameplayEvent", new Vector2f(400, 0));
         setInputConstant(later, "eventTag", PING);
@@ -774,7 +774,7 @@ public class AbilityTargetGameTest {
         setInputConstant(wait, spawned("radius"), 3f);
         wire(model, activate, "next", wait, "trigger");
         NodeModel where = addFunction(model, AbilitySystemLibrary.class, "makeTargetingLocation", new Vector2f(0, 200));
-        setInputConstant(where, "literalPosition", new Vector3f((float) centre.x, (float) centre.y, (float) centre.z));
+        setInputConstant(where, "literalPosition", new Vector3d(centre.x, centre.y, centre.z));
         wire(model, where, MemberNodes.RESULT, wait, spawned("startLocation"));
         NodeModel mark =
                 addFunction(model, AbilityActivation.class, "applyGameplayEffectToTarget", new Vector2f(400, 0));

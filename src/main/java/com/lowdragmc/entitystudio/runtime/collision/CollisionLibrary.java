@@ -16,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3dc;
 import org.joml.Vector3fc;
 
 /**
@@ -87,8 +88,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults lineTraceByChannel(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
@@ -137,8 +138,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults lineTraceForObjects(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
@@ -190,8 +191,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults lineTraceByProfile(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
@@ -243,8 +244,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults sphereTraceByChannel(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
@@ -293,8 +294,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults sphereTraceForObjects(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
             @Nullable List<Entity> actorsToIgnore,
@@ -343,8 +344,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults sphereTraceByProfile(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
@@ -398,8 +399,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults boxTraceByChannel(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
@@ -450,8 +451,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults boxTraceForObjects(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
@@ -502,8 +503,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults boxTraceByProfile(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_profile") String profileName,
@@ -559,8 +560,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceByChannel(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.3") float radius,
             @ScriptPin(defaultValue = "0.5") float halfHeight,
             Vector3fc orientation,
@@ -613,8 +614,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceForObjects(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.3") float radius,
             @ScriptPin(defaultValue = "0.5") float halfHeight,
             Vector3fc orientation,
@@ -667,8 +668,8 @@ public final class CollisionLibrary {
     @ScriptPin(split = true)
     public static TraceResults capsuleTraceByProfile(
             ScriptContext run,
-            Vector3fc start,
-            Vector3fc end,
+            Vector3dc start,
+            Vector3dc end,
             @ScriptPin(defaultValue = "0.3") float radius,
             @ScriptPin(defaultValue = "0.5") float halfHeight,
             Vector3fc orientation,
@@ -724,7 +725,7 @@ public final class CollisionLibrary {
     public static OverlapResults sphereOverlapActors(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc spherePos,
+            Vector3dc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
             @Nullable List<Entity> actorsToIgnore,
@@ -776,7 +777,7 @@ public final class CollisionLibrary {
     public static OverlapResults sphereOverlapActorsByChannel(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc spherePos,
+            Vector3dc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.ATTACK_ID) String channel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
@@ -829,7 +830,7 @@ public final class CollisionLibrary {
     public static OverlapResults sphereOverlapActorsByProfile(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc spherePos,
+            Vector3dc spherePos,
             @ScriptPin(defaultValue = "3") float sphereRadius,
             @ScriptPin(kind = "collision_profile") String profileName,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
@@ -881,7 +882,7 @@ public final class CollisionLibrary {
     public static OverlapResults boxOverlapActors(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc boxPos,
+            Vector3dc boxPos,
             @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_object_types") String objectTypes,
@@ -931,7 +932,7 @@ public final class CollisionLibrary {
     public static OverlapResults boxOverlapActorsByChannel(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc boxPos,
+            Vector3dc boxPos,
             @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.ATTACK_ID) String channel,
@@ -982,7 +983,7 @@ public final class CollisionLibrary {
     public static OverlapResults boxOverlapActorsByProfile(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc boxPos,
+            Vector3dc boxPos,
             @ScriptPin(defaultValue = "1, 1, 1") Vector3fc boxExtent,
             Vector3fc orientation,
             @ScriptPin(kind = "collision_profile") String profileName,
@@ -1037,7 +1038,7 @@ public final class CollisionLibrary {
     public static OverlapResults capsuleOverlapActors(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc capsulePos,
+            Vector3dc capsulePos,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(defaultValue = "1") float halfHeight,
             Vector3fc orientation,
@@ -1090,7 +1091,7 @@ public final class CollisionLibrary {
     public static OverlapResults capsuleOverlapActorsByChannel(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc capsulePos,
+            Vector3dc capsulePos,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(defaultValue = "1") float halfHeight,
             Vector3fc orientation,
@@ -1144,7 +1145,7 @@ public final class CollisionLibrary {
     public static OverlapResults capsuleOverlapActorsByProfile(
             ScriptContext run,
             @ScriptPin(defaultToSelf = true) @Nullable ESObject around,
-            Vector3fc capsulePos,
+            Vector3dc capsulePos,
             @ScriptPin(defaultValue = "0.5") float radius,
             @ScriptPin(defaultValue = "1") float halfHeight,
             Vector3fc orientation,
@@ -1181,8 +1182,8 @@ public final class CollisionLibrary {
             String tag,
             @Nullable EsShape shape,
             Quaternionf rotation,
-            @Nullable Vector3fc start,
-            @Nullable Vector3fc end,
+            @Nullable Vector3dc start,
+            @Nullable Vector3dc end,
             CollisionQuery.Mode mode,
             @Nullable String filter,
             @Nullable String onlyObjectTypes,
@@ -1225,7 +1226,7 @@ public final class CollisionLibrary {
             EsShape shape,
             Quaternionf rotation,
             @Nullable ESObject around,
-            @Nullable Vector3fc at,
+            @Nullable Vector3dc at,
             CollisionQuery.Mode mode,
             @Nullable String filter,
             @Nullable String onlyObjectTypes,
@@ -1267,8 +1268,8 @@ public final class CollisionLibrary {
      * the world's origin is asked for a hair off it.
      */
     @Nullable
-    private static Vec3 centre(@Nullable ESObject around, @Nullable Vector3fc at) {
-        if (at != null && at.lengthSquared() > 0f) {
+    private static Vec3 centre(@Nullable ESObject around, @Nullable Vector3dc at) {
+        if (at != null && at.lengthSquared() > 0.0) {
             return new Vec3(at.x(), at.y(), at.z());
         }
         var tree = around == null ? null : around.tree();
@@ -1341,7 +1342,7 @@ public final class CollisionLibrary {
         return commaSeparated.isEmpty() ? new String[0] : commaSeparated.split("\\s*,\\s*");
     }
 
-    private static Vec3 vec(@Nullable Vector3fc value) {
+    private static Vec3 vec(@Nullable Vector3dc value) {
         return value == null ? Vec3.ZERO : new Vec3(value.x(), value.y(), value.z());
     }
 

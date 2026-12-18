@@ -54,6 +54,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -1583,7 +1584,7 @@ public final class ScriptContextGameTest {
      * Reads every world answer off the transform's getters, then writes one back through
      * {@code Set World Position} and reads the position again after it — a node of its own, pulled after the write.
      */
-    private static CompoundTag worldTransformScript() {
+    private static CompoundTag worldTransformScript(Vector3d writeTo) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel tick = GraphAuthoring.addNode(model, EsScriptNodes.Tick.class, new Vector2f(0, 0));
@@ -1604,7 +1605,7 @@ public final class ScriptContextGameTest {
         GraphAuthoring.wire(model, d, "next", e, "trigger");
 
         NodeModel put = GraphAuthoring.addFunction(model, ESTransform.class, "setWorldPosition", new Vector2f(1900, 0));
-        GraphAuthoring.setInputConstant(put, "position", new Vector3f(WRITE_TO));
+        GraphAuthoring.setInputConstant(put, "position", new Vector3d(writeTo));
         GraphAuthoring.wire(model, e, "next", put, "trigger");
         NodeModel f = setFrom(model, "moveOk", put, MemberNodes.RESULT, 2200, 0);
         GraphAuthoring.wire(model, put, "next", f, "trigger");
@@ -1619,8 +1620,8 @@ public final class ScriptContextGameTest {
         return GraphAuthoring.addFunction(model, ESTransform.class, name, new Vector2f(0, y));
     }
 
-    /** Where {@code Set World Position} is told to put the object, in the level. */
-    private static final Vector3f WRITE_TO = new Vector3f(7.5f, 3.25f, 11.5f);
+    /** Where {@code Set World Position} is told to put the object: this far from its body, in the level. */
+    private static final Vector3d WRITE_OFF = new Vector3d(0.37, 3.25, -0.81);
 
     /**
      * Every world answer is in the same space, and a world write lands where it was aimed.
@@ -1638,7 +1639,8 @@ public final class ScriptContextGameTest {
     public static void everyWorldAnswerIsInTheSameSpaceAndAWorldWriteLandsThere(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 2));
-        installServer(new Library(worldTransformScript()));
+        Vector3d writeTo = new Vector3d(entity.getX(), entity.getY(), entity.getZ()).add(WRITE_OFF);
+        installServer(new Library(worldTransformScript(writeTo)));
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
         ESLevelRuntime.tick(entity);
         EsScriptRunner runner = scriptOf(helper, entity).runner();
@@ -1678,19 +1680,15 @@ public final class ScriptContextGameTest {
                 1e-3f);
 
         assertTrue(helper, "the world write was accepted", Boolean.TRUE.equals(runner.variable("moveOk")));
-        // the tolerance is a float's resolution at this distance, not a fixed epsilon: GameTest structures can live
-        // seven million blocks out, where floats are half a block apart, and a world position on a pin is a float. A
-        // fixed 0.01 would assert that the test runs near spawn (PrefabInstance.hostToWorld answers the same problem
-        // with an origin-relative overload).
-        float grain = 4f * Math.ulp((float) Math.max(Math.abs(entity.getX()), Math.abs(entity.getZ())));
-        Vector3f landed = (Vector3f) runner.variable("worldPos");
+        // to the millimetre however far out the test stands: a world position on a pin is in doubles
+        Vector3d landed = (Vector3d) runner.variable("worldPos");
         assertEq(
                 helper,
-                "and it landed where it was aimed: " + landed + ", within " + grain + " of a float at "
+                "and it landed where it was aimed: " + landed + ", aimed at " + writeTo + " beside "
                         + entity.position(),
-                0f,
-                landed.distance(WRITE_TO),
-                Math.max(1e-2f, grain));
+                0.0,
+                landed.distance(writeTo),
+                1e-3);
 
         // the regression itself: nothing about the object changed, the body under it turned. Through the mover, not
         // setYRot: IESEntity.esOrientation asks the mover first, and yRot is only the fallback for an undriven body, so

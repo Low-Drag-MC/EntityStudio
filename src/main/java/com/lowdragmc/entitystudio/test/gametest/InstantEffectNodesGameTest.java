@@ -44,6 +44,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -188,7 +189,7 @@ public final class InstantEffectNodesGameTest {
         ESGameTestHelpers.tick(entity);
         ESGameTestHelpers.tick(entity);
         double wasX = entity.getX();
-        Vector3f to = new Vector3f((float) (wasX + 6), (float) entity.getY(), (float) entity.getZ());
+        Vector3d to = new Vector3d(wasX + 6, entity.getY(), entity.getZ());
         EsScriptRunner runner = run(entity, script("queueInstantMovementEffect", TeleportEffect.TYPE.id(), node -> {
             GraphAuthoring.setInputConstant(node, pin("targetLocation"), to);
             GraphAuthoring.setInputConstant(node, pin("useActorRotation"), false);
@@ -196,12 +197,11 @@ public final class InstantEffectNodesGameTest {
         }));
         assertEq(helper, "it was queued", true, runner.variable("queued"));
         ESGameTestHelpers.tick(entity);
-        // To where the pin said, which is a float: a GameTest stands ten million blocks out, where floats are a block
-        // apart. The graph's own precision, as it was for the function this node replaced.
+        // to where the pin said, to the millimetre however far out the test stands
         assertTrue(
                 helper,
                 "the body went where the pin said, got " + entity.getX() + " for " + to.x,
-                Math.abs(entity.getX() - to.x) < 0.5 && entity.getX() - wasX > 4);
+                Math.abs(entity.getX() - to.x) < 1e-3);
         assertTrue(
                 helper,
                 "and faces where it was told, got " + mover.state().yaw,
@@ -210,7 +210,7 @@ public final class InstantEffectNodesGameTest {
 
         // and a pin left alone reaches the effect as the kind's own default: Use Actor Rotation's true keeps the
         // facing; read as its type's false, the body would be turned to a Target Yaw of 0
-        Vector3f back = new Vector3f((float) wasX, to.y, to.z);
+        Vector3d back = new Vector3d(wasX, to.y, to.z);
         run(
                 entity,
                 script(
@@ -218,7 +218,7 @@ public final class InstantEffectNodesGameTest {
                         TeleportEffect.TYPE.id(),
                         node -> GraphAuthoring.setInputConstant(node, pin("targetLocation"), back)));
         ESGameTestHelpers.tick(entity);
-        assertTrue(helper, "sent back, it went", Math.abs(entity.getX() - back.x) < 0.5);
+        assertTrue(helper, "sent back, it went", Math.abs(entity.getX() - back.x) < 1e-3);
         assertTrue(
                 helper, "still facing where it was, got " + mover.state().yaw, Math.abs(mover.state().yaw - 90f) < 1f);
         helper.succeed();
@@ -274,7 +274,7 @@ public final class InstantEffectNodesGameTest {
     public static void aScheduledEffectLandsLaterThanTheNextTick(GameTestHelper helper) {
         StudioEntity entity = body(helper);
         double wasX = entity.getX();
-        Vector3f to = new Vector3f((float) (wasX + 4), (float) entity.getY(), (float) entity.getZ());
+        Vector3d to = new Vector3d(wasX + 4, entity.getY(), entity.getZ());
         EsScriptRunner runner = run(
                 entity,
                 script(
@@ -289,7 +289,7 @@ public final class InstantEffectNodesGameTest {
                         "not on the next tick, got " + (entity.getX() - wasX),
                         Math.abs(entity.getX() - wasX) < 0.5));
         helper.succeedWhen(() -> assertTrue(
-                helper, "but a few frames on, got " + (entity.getX() - wasX), Math.abs(entity.getX() - to.x) < 0.5));
+                helper, "but a few frames on, got " + (entity.getX() - wasX), Math.abs(entity.getX() - to.x) < 1e-3));
     }
 
     /** No kind picked, nothing queued, said once, rather than a node that silently does nothing. */
@@ -324,7 +324,7 @@ public final class InstantEffectNodesGameTest {
         MovementComponent mover = entity.movement();
         CustomGraphModelImpl model = new EsScriptGraph().graphModel;
         float[] y = {0f};
-        Vector3f to = new Vector3f(1f, 2f, 3f);
+        Vector3d to = new Vector3d(1, 2, 3);
         once(model, "noop", y, GraphAuthoring.addNode(model, NoopNode.class, new Vector2f()), "in");
         NodeModel teleport = effectNode(model, "queueInstantMovementEffect", TeleportEffect.TYPE.id(), new Vector2f());
         GraphAuthoring.setInputConstant(teleport, pin("targetLocation"), to);

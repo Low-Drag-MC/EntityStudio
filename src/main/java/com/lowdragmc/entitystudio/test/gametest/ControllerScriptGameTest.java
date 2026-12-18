@@ -336,8 +336,9 @@ public final class ControllerScriptGameTest {
                 }),
                 null);
 
-        // a block and a half: the centre travels as floats, which at a GameTest's far-out coordinates are a block
-        // apart — the script's own, two blocks off, is excluded by name whatever the radius
+        // a block and a half: the centre is typed into Nearest Entity, whose pin keeps a typed value as floats (a wire
+        // brings doubles), a block apart at a GameTest's far-out coordinates — the script's own, two blocks off, is
+        // excluded by name whatever the radius
         lookFor.accept(1.5);
         assertTrue(
                 helper,

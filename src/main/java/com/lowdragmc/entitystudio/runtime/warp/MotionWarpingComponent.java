@@ -106,7 +106,7 @@ public class MotionWarpingComponent extends ESComponent {
      * @implNote Unreal's {@code AddOrUpdateWarpTargetFromLocation}.
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromLocation")
-    public boolean addOrUpdateWarpTargetFromLocation(String name, Vector3f location) {
+    public boolean addOrUpdateWarpTargetFromLocation(String name, Vector3d location) {
         return addOrUpdateWarpTargetFromLocation(name, location.x, location.y, location.z);
     }
 
@@ -121,7 +121,7 @@ public class MotionWarpingComponent extends ESComponent {
      * rotation: a warp here turns the body about the vertical only.
      */
     @ScriptCallable(name = "addOrUpdateWarpTargetFromLocationAndYaw")
-    public boolean addOrUpdateWarpTargetFromLocationAndYaw(String name, Vector3f location, float yaw) {
+    public boolean addOrUpdateWarpTargetFromLocationAndYaw(String name, Vector3d location, float yaw) {
         return addOrUpdateWarpTargetFromLocationAndYaw(name, location.x, location.y, location.z, yaw);
     }
 

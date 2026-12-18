@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * Something reported to a sense written as a graph: one shape for every such sense — who, about whom, where, how
@@ -39,7 +39,7 @@ public record SenseEvent(
 
     /** Where it happened. */
     @ScriptProperty(name = "location")
-    public Vector3f locationVector() {
-        return new Vector3f((float) location.x, (float) location.y, (float) location.z);
+    public Vector3d locationVector() {
+        return new Vector3d(location.x, location.y, location.z);
     }
 }

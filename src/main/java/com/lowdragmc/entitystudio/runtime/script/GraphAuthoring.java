@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberStruct;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
+import com.lowdragmc.kilagraph.graph.type.Vectors;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.BlockNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
@@ -268,6 +269,12 @@ public final class GraphAuthoring {
         var constant = node.getInputConstantsById().get(portId);
         if (constant == null) {
             throw new IllegalStateException("No input constant for " + portId);
+        }
+        // a vector at the pin's other precision is the same value, as loading a graph saved before the pin changed
+        // takes it (KGGraphModel.adaptConstantValue)
+        Object converted = constant.getType() instanceof Class<?> type ? Vectors.convert(value, type) : null;
+        if (converted != null) {
+            value = converted;
         }
         if (!constant.trySetValue(value)) {
             throw new IllegalArgumentException("Input " + portId + " takes "

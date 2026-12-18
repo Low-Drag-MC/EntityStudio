@@ -44,6 +44,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -74,7 +75,7 @@ public final class CollisionNodesGameTest {
      * <p>The trace's ends are baked as <b>absolute</b> world coordinates, because a constant pin
      * cannot ask where the scene ended up; computed from the spawned victim, hence a graph per test.
      */
-    private static CompoundTag script(Vector3f traceFrom, Vector3f traceTo) {
+    private static CompoundTag script(Vector3d traceFrom, Vector3d traceTo) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -88,8 +89,8 @@ public final class CollisionNodesGameTest {
 
         NodeModel trace =
                 GraphAuthoring.addFunction(model, CollisionLibrary.class, "lineTraceForObjects", new Vector2f(900, 0));
-        GraphAuthoring.setInputConstant(trace, "start", new Vector3f(traceFrom));
-        GraphAuthoring.setInputConstant(trace, "end", new Vector3f(traceTo));
+        GraphAuthoring.setInputConstant(trace, "start", new Vector3d(traceFrom));
+        GraphAuthoring.setInputConstant(trace, "end", new Vector3d(traceTo));
         GraphAuthoring.setInputConstant(trace, "objectTypes", CollisionChannels.HURT_ID);
         // drawn, in this test's own colours — a colour pin is 0..1, as the picker edits it: the pins reaching the query
         // is asserted from the lines
@@ -166,14 +167,14 @@ public final class CollisionNodesGameTest {
             NodeModel previous,
             float x,
             String function,
-            Vector3f from,
-            Vector3f to,
+            Vector3d from,
+            Vector3d to,
             String metVar,
             @Nullable String hitVar,
             String... constants) {
         NodeModel trace = GraphAuthoring.addFunction(model, CollisionLibrary.class, function, new Vector2f(x, 300));
-        GraphAuthoring.setInputConstant(trace, "start", new Vector3f(from));
-        GraphAuthoring.setInputConstant(trace, "end", new Vector3f(to));
+        GraphAuthoring.setInputConstant(trace, "start", new Vector3d(from));
+        GraphAuthoring.setInputConstant(trace, "end", new Vector3d(to));
         for (int i = 0; i < constants.length; i += 2) {
             GraphAuthoring.setInputConstant(trace, constants[i], constants[i + 1]);
         }
@@ -216,7 +217,7 @@ public final class CollisionNodesGameTest {
     private static final int NODE_WAY_ON = 0xFF0C0B0A;
 
     /** The running script, the body it rides, which one test has to move, and where its trace went. */
-    private record Running(EsScriptRunner runner, Pig attacker, Vector3f traceFrom, Vector3f traceTo) {}
+    private record Running(EsScriptRunner runner, Pig attacker, Vector3d traceFrom, Vector3d traceTo) {}
 
     private static EsScriptRunner run(GameTestHelper helper, boolean withVictim) {
         return running(helper, withVictim).runner();
@@ -230,26 +231,24 @@ public final class CollisionNodesGameTest {
         CollisionProfiles.bootstrap();
         buildFloor(helper);
 
-        Vector3f traceFrom = new Vector3f();
-        Vector3f traceTo = new Vector3f();
+        Vector3d traceFrom = new Vector3d();
+        Vector3d traceTo = new Vector3d();
         if (withVictim) {
             Pig victim = pig(helper, new BlockPos(3, 2, 1));
-            // A generous volume because of Line Trace's one documented limit: its ends are float
-            // vector pins, and a game test's structures sit eleven million blocks out, where a float
-            // is half a block. This test is about the node reaching the query layer, so the target
-            // is sized for rounding not to flip the answer.
-            ColliderGameTest.mounted(helper, victim, c -> c.shape().radius = 2f);
+            ColliderGameTest.mounted(helper, victim, c -> c.shape().radius = 0.5f);
             ESGameTestHelpers.tick(victim);
             ESGameTestHelpers.tick(victim);
             // Straight down through the victim, not along the ground: game test scenes share one
             // level and a horizontal ray reaches the neighbouring test's bodies. Nothing is above.
-            traceFrom.set((float) victim.getX(), (float) victim.getY() + 5f, (float) victim.getZ());
-            traceTo.set((float) victim.getX(), (float) victim.getY() + 0.2f, (float) victim.getZ());
+            traceFrom.set(victim.getX(), victim.getY() + 5, victim.getZ());
+            traceTo.set(victim.getX(), victim.getY() + 0.2, victim.getZ());
         } else {
             // somewhere empty, and still vertical
-            traceFrom.set((float) helper.absolutePos(new BlockPos(1, 2, 5)).getX(), 40f, (float)
+            traceFrom.set(
+                    helper.absolutePos(new BlockPos(1, 2, 5)).getX(),
+                    40,
                     helper.absolutePos(new BlockPos(1, 2, 5)).getZ());
-            traceTo.set(traceFrom.x, 35f, traceFrom.z);
+            traceTo.set(traceFrom.x, 35, traceFrom.z);
         }
 
         Pig attacker = pig(helper, new BlockPos(1, 2, 1));
@@ -312,14 +311,13 @@ public final class CollisionNodesGameTest {
         assertTrue(
                 helper,
                 "by a trace from where it was asked: " + runner.variable("tracedStart"),
-                runner.variable("tracedStart") instanceof Vector3f start
-                        && start.distance(running.traceFrom()) < 1.0E-3f);
-        // Mostly up, not straight up: the trace's ends are floats eleven million blocks out, so it comes
-        // down up to half a block off the sphere's axis in x and z — cos 20.7° at the worst, on a radius of 2
+                runner.variable("tracedStart") instanceof Vector3d start
+                        && start.distance(running.traceFrom()) < 1.0E-3);
+        // straight down the sphere's axis, wherever the test stands
         assertTrue(
                 helper,
                 "whose top faces up: " + runner.variable("tracedImpactNormal"),
-                runner.variable("tracedImpactNormal") instanceof Vector3f up && up.y > 0.9f);
+                runner.variable("tracedImpactNormal") instanceof Vector3f up && up.y > 0.999f);
         assertEq(helper, "on no bone — the volume's object is bound to no joint", "", runner.variable("tracedBone"));
         assertTrue(helper, "and no block", runner.variable("tracedBlock") == null);
         assertTrue(
@@ -474,8 +472,7 @@ public final class CollisionNodesGameTest {
         NodeModel sphere = GraphAuthoring.addFunction(
                 model, CollisionLibrary.class, "sphereOverlapActorsByChannel", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(
-                sphere, "spherePos", new Vector3f((float) victim.getX(), (float) victim.getY() + 10.15f, (float)
-                        victim.getZ()));
+                sphere, "spherePos", new Vector3d(victim.getX(), victim.getY() + 10.15, victim.getZ()));
         GraphAuthoring.setInputConstant(sphere, "sphereRadius", 1.2f);
         GraphAuthoring.wire(model, tick, "next", sphere, "trigger");
         NodeModel actors = setFrom(model, "actors", sphere, "actors", 600, 0);

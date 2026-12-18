@@ -127,17 +127,15 @@ public final class PerceptionGameTest {
                         helper.assertTrue(both.told(ahead, AISenses.HEARING).size() == 1, "heard"))
                 .thenIdle(20)
                 .thenExecute(() -> {
-                    // a script's vector is float: millions of blocks out, as GameTest places its tests, a block or
-                    // so is all it tells apart — and the noise and the pig are ten apart
                     AIPerceptionComponent.PerceivedLocation youngest = both.perception.getPerceivedActorLocation(ahead);
                     helper.assertTrue(
                             youngest.known()
-                                    && distance(youngest, ahead.getBoundingBox().getCenter()) < 1,
+                                    && distance(youngest, ahead.getBoundingBox().getCenter()) < 1e-3,
                             "no dominant sense: where it is seen, seen again and again since the noise: " + youngest);
                     both.perception.setDominantSense(AISenses.HEARING);
                     AIPerceptionComponent.PerceivedLocation heard = both.perception.getPerceivedActorLocation(ahead);
                     helper.assertTrue(
-                            heard.known() && distance(heard, noise) < 1,
+                            heard.known() && distance(heard, noise) < 1e-3,
                             "hearing dominant, the noise still sensed: where it was heard: " + heard);
                     helper.assertFalse(
                             both.perception.getPerceivedActorLocation(behind).known(),

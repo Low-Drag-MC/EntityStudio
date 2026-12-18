@@ -82,6 +82,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -135,9 +136,9 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             "SUCCESS".equals(String.valueOf(body.var("success"))),
                             "On Success with Success: " + body.var("success") + ", On Fail " + body.var("fail"));
-                    // near enough, of a goal a script's float vector put within half a block of here
+                    // near enough: touching it, the body's own radius counted in
                     helper.assertTrue(
-                            body.entity.position().distanceTo(goal) < 1.5,
+                            body.entity.position().distanceTo(goal) < 0.6,
                             "and it is there: " + body.entity.position());
                     body.entity.discard();
                 })
@@ -180,8 +181,7 @@ public final class AINodesGameTest {
 
     /**
      * <b>A body already there succeeds a tenth of a second on</b>, as Unreal's: the move ended at once, and Then first.
-     * Sent to its own body: a place is a script's float vector, and where tests stand, millions of blocks out, half a
-     * block off any place.
+     * Sent to its own body.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)
@@ -368,7 +368,7 @@ public final class AINodesGameTest {
         NodeModel go = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, y));
         GraphAuthoring.setOption(go, "name", event);
         NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(300, y));
-        GraphAuthoring.setInputConstant(move, "destination", vec(goal));
+        GraphAuthoring.setInputConstant(move, "destination", point(goal));
         GraphAuthoring.wire(model, go, "next", move, "trigger");
         GraphAuthoring.wire(
                 model,
@@ -390,8 +390,7 @@ public final class AINodesGameTest {
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel go = go(model, targetParam);
         NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(
-                move, "destination", new Vector3f((float) goal.x, (float) goal.y, (float) goal.z));
+        GraphAuthoring.setInputConstant(move, "destination", new Vector3d(goal.x, goal.y, goal.z));
         if (targetParam != null) {
             GraphAuthoring.wire(model, go, EventParams.portId(0), move, "targetActor");
         }
@@ -432,7 +431,7 @@ public final class AINodesGameTest {
         NodeModel go = go(model, null);
         NodeModel move =
                 GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation", new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(move, "dest", new Vector3f((float) goal.x, (float) goal.y, (float) goal.z));
+        GraphAuthoring.setInputConstant(move, "dest", new Vector3d(goal.x, goal.y, goal.z));
         GraphAuthoring.wire(model, go, "next", move, "trigger");
         NodeModel asked = ESGameTestHelpers.setFrom(model, "asked", move, "result", 600, 0);
         GraphAuthoring.wire(model, move, "next", asked, "trigger");
@@ -494,7 +493,7 @@ public final class AINodesGameTest {
         NodeModel move =
                 GraphAuthoring.addFunction(model, AIHelperLibrary.class, "simpleMoveToLocation", new Vector2f(600, 0));
         GraphAuthoring.wire(model, controller, MemberNodes.RESULT, move, "controller");
-        GraphAuthoring.setInputConstant(move, "goal", vec(goal));
+        GraphAuthoring.setInputConstant(move, "goal", point(goal));
         GraphAuthoring.wire(model, setController, "next", move, "trigger");
         // "chase", handed a body: Simple Move To Actor after it
         NodeModel chase = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
@@ -594,10 +593,10 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     body.script.callCustomScriptEvent(GO, pig);
                     helper.assertTrue(body.var("focusActor") == pig, "Get Focus Actor: " + body.var("focusActor"));
-                    // a script's vectors are floats: millions of blocks out, where tests stand, half a block apart
+                    // a place on a script's wire is in doubles: millions of blocks out, where tests stand, it is exact
                     helper.assertTrue(
-                            body.var("focalPoint") instanceof Vector3f p
-                                    && new Vec3(p.x, p.y, p.z).distanceTo(pig.getEyePosition()) < 0.75,
+                            body.var("focalPoint") instanceof Vector3d p
+                                    && new Vec3(p.x, p.y, p.z).distanceTo(pig.getEyePosition()) < 1e-3,
                             "Get Focal Point is the pig's eyes: " + body.var("focalPoint"));
                     helper.assertTrue(
                             Boolean.FALSE.equals(body.var("validAfter")),
@@ -663,7 +662,7 @@ public final class AINodesGameTest {
         NodeModel go = go(model, null);
         NodeModel move =
                 GraphAuthoring.addFunction(model, AIControllerComponent.class, "moveToLocation", new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(move, "dest", vec(goal));
+        GraphAuthoring.setInputConstant(move, "dest", point(goal));
         GraphAuthoring.setInputConstant(move, "filterClass", noRails());
         GraphAuthoring.wire(model, go, "next", move, "trigger");
         NodeModel completed =
@@ -825,29 +824,29 @@ public final class AINodesGameTest {
         NodeModel go = go(model, null);
         NodeModel project = GraphAuthoring.addFunction(
                 model, NavigationLibrary.class, "projectPointToNavigation", new Vector2f(300, 200));
-        GraphAuthoring.setInputConstant(project, "point", vec(at(helper, 8.3, DECK + 2.2, 5.7)));
+        GraphAuthoring.setInputConstant(project, "point", point(at(helper, 8.3, DECK + 2.2, 5.7)));
         NodeModel setFound = ESGameTestHelpers.setFrom(model, "projectedFound", project, "found", 300, 0);
         GraphAuthoring.wire(model, go, "next", setFound, "trigger");
         NodeModel setProjected = ESGameTestHelpers.setFrom(model, "projected", project, "projectedLocation", 600, 0);
         GraphAuthoring.wire(model, setFound, "next", setProjected, "trigger");
         NodeModel length =
                 GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathLength", new Vector2f(900, 200));
-        GraphAuthoring.setInputConstant(length, "pathStart", vec(from));
-        GraphAuthoring.setInputConstant(length, "pathEnd", vec(to));
+        GraphAuthoring.setInputConstant(length, "pathStart", point(from));
+        GraphAuthoring.setInputConstant(length, "pathEnd", point(to));
         NodeModel setLength = ESGameTestHelpers.setFrom(model, "length", length, "pathLength", 900, 0);
         GraphAuthoring.wire(model, setProjected, "next", setLength, "trigger");
         NodeModel setLengthResult = ESGameTestHelpers.setFrom(model, "lengthResult", length, "result", 1200, 0);
         GraphAuthoring.wire(model, setLength, "next", setLengthResult, "trigger");
         NodeModel cost =
                 GraphAuthoring.addFunction(model, NavigationLibrary.class, "getPathCost", new Vector2f(1500, 200));
-        GraphAuthoring.setInputConstant(cost, "pathStart", vec(from));
-        GraphAuthoring.setInputConstant(cost, "pathEnd", vec(to));
+        GraphAuthoring.setInputConstant(cost, "pathStart", point(from));
+        GraphAuthoring.setInputConstant(cost, "pathEnd", point(to));
         NodeModel setCost = ESGameTestHelpers.setFrom(model, "cost", cost, "pathCost", 1500, 0);
         GraphAuthoring.wire(model, setLengthResult, "next", setCost, "trigger");
         NodeModel ray =
                 GraphAuthoring.addFunction(model, NavigationLibrary.class, "navigationRaycast", new Vector2f(1800, 0));
-        GraphAuthoring.setInputConstant(ray, "rayStart", vec(at(helper, 4.5, DECK + 1, 3.5)));
-        GraphAuthoring.setInputConstant(ray, "rayEnd", vec(at(helper, 20.5, DECK + 1, 3.5)));
+        GraphAuthoring.setInputConstant(ray, "rayStart", point(at(helper, 4.5, DECK + 1, 3.5)));
+        GraphAuthoring.setInputConstant(ray, "rayEnd", point(at(helper, 20.5, DECK + 1, 3.5)));
         GraphAuthoring.wire(model, setCost, "next", ray, "trigger");
         NodeModel setRayHit = ESGameTestHelpers.setFrom(model, "rayHit", ray, "hit", 2100, 0);
         GraphAuthoring.wire(model, ray, "next", setRayHit, "trigger");
@@ -855,7 +854,7 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, setRayHit, "next", setRayAt, "trigger");
         NodeModel random = GraphAuthoring.addFunction(
                 model, NavigationLibrary.class, "getRandomReachablePointInRadius", new Vector2f(2700, 0));
-        GraphAuthoring.setInputConstant(random, "origin", vec(from));
+        GraphAuthoring.setInputConstant(random, "origin", point(from));
         GraphAuthoring.setInputConstant(random, "radius", 4f);
         GraphAuthoring.wire(model, setRayAt, "next", random, "trigger");
         NodeModel setRandomFound = ESGameTestHelpers.setFrom(model, "randomFound", random, "found", 3000, 0);
@@ -870,7 +869,7 @@ public final class AINodesGameTest {
         Vec3 nowhere = at(helper, 8.5, DECK + 30, 5.5);
         NodeModel miss = GraphAuthoring.addFunction(
                 model, NavigationLibrary.class, "projectPointToNavigation", new Vector2f(3900, 200));
-        GraphAuthoring.setInputConstant(miss, "point", vec(nowhere));
+        GraphAuthoring.setInputConstant(miss, "point", point(nowhere));
         NodeModel setMissFound = ESGameTestHelpers.setFrom(model, "missFound", miss, "found", 3900, 0);
         GraphAuthoring.wire(model, setBuilding, "next", setMissFound, "trigger");
         NodeModel setMissAt = ESGameTestHelpers.setFrom(model, "missAt", miss, "projectedLocation", 4200, 0);
@@ -887,7 +886,7 @@ public final class AINodesGameTest {
                             Boolean.TRUE.equals(body.var("projectedFound")),
                             "a point above the deck is put" + " on it");
                     helper.assertTrue(
-                            body.var("projected") instanceof Vector3f p
+                            body.var("projected") instanceof Vector3d p
                                     && Math.abs(p.y
                                                     - (helper.absolutePos(BlockPos.ZERO)
                                                                     .getY()
@@ -898,31 +897,24 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             "SUCCESS".equals(String.valueOf(body.var("lengthResult"))),
                             "a way all the way: " + body.var("lengthResult"));
-                    // the two ends are a script's float vectors: half a block off, each, where tests stand
+                    // the two ends are where they were put, in doubles: no way is shorter than the straight line
                     double straight = from.distanceTo(to);
                     helper.assertTrue(
-                            body.var("length") instanceof Double l && l > straight - 1.5 && l < straight + 4,
+                            body.var("length") instanceof Double l && l > straight - 0.01 && l < straight + 4,
                             "as long as the straight line, near enough: " + body.var("length"));
                     helper.assertTrue(
                             body.var("cost") instanceof Double c && c > 0,
                             "and it costs something: " + body.var("cost"));
                     helper.assertTrue(Boolean.TRUE.equals(body.var("rayHit")), "the ray is stopped by the wall");
-                    // where it stopped, measured from here in doubles: the float a script holds is whole blocks out
-                    // there, half a block off at most — the last place before the wall's face at 15 is 14.5, the
-                    // ray's end 20.5 (compared in floats, it failed about one run in five)
+                    // where it stopped, measured from here: before the wall's face at 15, the ray's end 20.5
                     helper.assertTrue(
-                            body.var("rayAt") instanceof Vector3f r
-                                    && (double) r.x
-                                                    - helper.absolutePos(BlockPos.ZERO)
-                                                            .getX()
-                                            <= 15.0,
+                            body.var("rayAt") instanceof Vector3d r
+                                    && r.x - helper.absolutePos(BlockPos.ZERO).getX() <= 15.0,
                             "before it: " + body.var("rayAt"));
                     helper.assertTrue(Boolean.TRUE.equals(body.var("randomFound")), "a random point is found");
-                    // a script's vectors are floats: millions of blocks out, half a block off each way, the origin
-                    // handed in and the point handed back both
                     helper.assertTrue(
-                            body.var("random") instanceof Vector3f r
-                                    && Math.hypot(r.x - from.x, r.z - from.z) <= 4.0 + 1.5,
+                            body.var("random") instanceof Vector3d r
+                                    && Math.hypot(r.x - from.x, r.z - from.z) <= 4.0 + 1e-3,
                             "within its radius: " + body.var("random"));
                     helper.assertTrue(
                             Boolean.FALSE.equals(body.var("building")),
@@ -930,12 +922,11 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             Boolean.FALSE.equals(body.var("missFound")),
                             "nothing to stand on near a point high in the air");
-                    // the point given, as a script's float vector: half a block off at most this far out
                     helper.assertTrue(
-                            body.var("missAt") instanceof Vector3f m
-                                    && Math.abs(m.x - nowhere.x) <= 1.0
-                                    && Math.abs(m.y - nowhere.y) <= 1.0
-                                    && Math.abs(m.z - nowhere.z) <= 1.0,
+                            body.var("missAt") instanceof Vector3d m
+                                    && Math.abs(m.x - nowhere.x) <= 1e-6
+                                    && Math.abs(m.y - nowhere.y) <= 1e-6
+                                    && Math.abs(m.z - nowhere.z) <= 1e-6,
                             "and the point given is handed back, not zero: " + body.var("missAt"));
                     body.entity.discard();
                 })
@@ -959,8 +950,8 @@ public final class AINodesGameTest {
         NodeModel go = go(model, null);
         NodeModel find = GraphAuthoring.addFunction(
                 model, NavigationLibrary.class, "findPathToLocationSynchronously", new Vector2f(300, 0));
-        GraphAuthoring.setInputConstant(find, "pathStart", vec(from));
-        GraphAuthoring.setInputConstant(find, "pathEnd", vec(to));
+        GraphAuthoring.setInputConstant(find, "pathStart", point(from));
+        GraphAuthoring.setInputConstant(find, "pathEnd", point(to));
         GraphAuthoring.wire(model, go, "next", find, "trigger");
         NodeModel setPath = ESGameTestHelpers.setFrom(model, "path", find, MemberNodes.RESULT, 600, 0);
         GraphAuthoring.wire(model, find, "next", setPath, "trigger");
@@ -1030,12 +1021,10 @@ public final class AINodesGameTest {
                                     && Math.abs(l - path.getPathLength()) < 1.0E-6,
                             "and Get Path Length the new way's: " + body.var("lengthWhenTold") + " for "
                                     + path.getPathLength());
-                    // the way itself, not its points as a script's float vectors: where tests stand, those are whole
-                    // blocks apart
-                    var way = path.path();
+                    // its points as a script reads them
                     boolean round = false;
-                    for (int i = 0; way != null && i < way.size(); i++) {
-                        round |= way.z(i) > helper.absolutePos(BlockPos.ZERO).getZ() + 8.9;
+                    for (Vector3d point : path.pathPoints()) {
+                        round |= point.z > helper.absolutePos(BlockPos.ZERO).getZ() + 8.9;
                     }
                     helper.assertTrue(round, "the new way goes round the wall: " + path.pathPoints());
                     body.entity.discard();
@@ -1060,7 +1049,7 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToActorSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(body.entity.position()),
+                            point(body.entity.position()),
                             pig,
                             0.5f,
                             body.entity,
@@ -1074,8 +1063,8 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             heard.equals(List.of(NavPathEvent.UPDATED_DUE_TO_GOAL_MOVED)),
                             "found again because the goal moved: " + heard);
-                    List<Vector3f> points = path[0].pathPoints();
-                    Vector3f end = points.get(points.size() - 1);
+                    List<Vector3d> points = path[0].pathPoints();
+                    Vector3d end = points.get(points.size() - 1);
                     helper.assertTrue(
                             Math.hypot(end.x - pig.getX(), end.z - pig.getZ()) < 1.0,
                             "ending where the pig is now: " + end + " for " + pig.position());
@@ -1101,8 +1090,8 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToLocationSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(at(helper, 4.5, DECK + 1, 5.5)),
-                            vec(at(helper, 19.5, DECK + 1, 5.5)),
+                            point(at(helper, 4.5, DECK + 1, 5.5)),
+                            point(at(helper, 19.5, DECK + 1, 5.5)),
                             null,
                             "");
                     helper.assertTrue(path[0].isValid(), "a way all the way: " + path[0].getDebugString());
@@ -1154,8 +1143,8 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToLocationSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(at(helper, 10.5, DECK + 1, 4.5)),
-                            vec(at(helper, 19.5, DECK + 1, 4.5)),
+                            point(at(helper, 10.5, DECK + 1, 4.5)),
+                            point(at(helper, 19.5, DECK + 1, 4.5)),
                             null,
                             "");
                     helper.assertTrue(path[0].isValid(), "a way all the way: " + path[0].getDebugString());
@@ -1329,7 +1318,7 @@ public final class AINodesGameTest {
                     helper.assertTrue(current != null && current.isValid(), "the way being followed");
                     // every way here is straightened: Unreal's stub says false (§5.11 deviation 4)
                     helper.assertTrue(current.isStringPulled(), "and says it is string-pulled");
-                    List<Vector3f> points = AIHelperLibrary.getCurrentPathPoints(body.ai);
+                    List<Vector3d> points = AIHelperLibrary.getCurrentPathPoints(body.ai);
                     helper.assertTrue(
                             points.size() >= 2 && points.equals(current.pathPoints()),
                             "its points, the same: " + points);
@@ -1660,7 +1649,7 @@ public final class AINodesGameTest {
                 .thenExecute(() -> {
                     path[0] = NavigationLibrary.findPathToActorSynchronously(
                             ScriptContext.of(body.script.owner(), body.script, 0f, null),
-                            vec(body.entity.position()),
+                            point(body.entity.position()),
                             pig,
                             0.5f,
                             body.entity,
@@ -1831,7 +1820,7 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, missing, "onFailed", failed, "trigger");
         NodeModel place = GraphAuthoring.addFunction(model, PlaceSceneTask.class, "placeScene", new Vector2f(600, 0));
         GraphAuthoring.setInputConstant(place, "scene", scene.toString());
-        GraphAuthoring.setInputConstant(place, "location", new Vector3f(corner.getX(), corner.getY(), corner.getZ()));
+        GraphAuthoring.setInputConstant(place, "location", new Vector3d(corner.getX(), corner.getY(), corner.getZ()));
         GraphAuthoring.setInputConstant(place, "blocks", ScenePlacing.BlockMode.SKIP_AIR);
         GraphAuthoring.wire(model, missing, "next", place, "trigger");
         NodeModel placed = ESGameTestHelpers.setFrom(model, "placement", place, "placement", 900, 0);
@@ -1960,7 +1949,7 @@ public final class AINodesGameTest {
         NodeModel go = go(model, null);
         NodeModel place = GraphAuthoring.addFunction(model, PlaceSceneTask.class, "placeScene", new Vector2f(300, 0));
         GraphAuthoring.setInputConstant(place, "scene", scene.toString());
-        GraphAuthoring.setInputConstant(place, "location", new Vector3f(corner.getX(), corner.getY(), corner.getZ()));
+        GraphAuthoring.setInputConstant(place, "location", new Vector3d(corner.getX(), corner.getY(), corner.getZ()));
         GraphAuthoring.setInputConstant(place, "blocks", ScenePlacing.BlockMode.SKIP_AIR);
         GraphAuthoring.setInputConstant(place, "clearEntities", true);
         GraphAuthoring.setInputConstant(place, "keepRecord", false);
@@ -2009,7 +1998,7 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             Boolean.FALSE.equals(body.var("recorded")), "its info says so: " + body.var("recorded"));
                     helper.assertTrue(
-                            body.var("goal") instanceof Vector3f at && at.distance(vec(goal)) < 1e-3f,
+                            body.var("goal") instanceof Vector3d at && at.distance(point(goal)) < 1e-6,
                             "its anchor read: " + body.var("goal"));
                     helper.assertTrue(
                             body.var("spawned") instanceof List<?> list
@@ -2155,8 +2144,8 @@ public final class AINodesGameTest {
         return new Vec3(origin.getX() + x, origin.getY() + y, origin.getZ() + z);
     }
 
-    private static Vector3f vec(Vec3 v) {
-        return new Vector3f((float) v.x, (float) v.y, (float) v.z);
+    private static Vector3d point(Vec3 v) {
+        return new Vector3d(v.x, v.y, v.z);
     }
 
     /** The deck: stone at {@link #DECK} from ({@code x0}, {@code z0}) to ({@code x1}, {@code z1}). */

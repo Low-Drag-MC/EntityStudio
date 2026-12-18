@@ -56,8 +56,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 import org.joml.Vector4f;
 
 /**
@@ -79,6 +82,7 @@ public final class ScriptVariableReplicationGameTest {
 
     private static final String OVERFLOW_SCRIPT = "estest:repvar_overflow";
     private static final String FORMS_SCRIPT = "estest:repvar_forms";
+    private static final String DOUBLES_SCRIPT = "estest:repvar_doubles";
     private static final String MOUNT = "body";
     private static final float EPS = 1e-4f;
 
@@ -95,6 +99,7 @@ public final class ScriptVariableReplicationGameTest {
             scripts.put(INT_SCRIPT, script(Variant.INT_HEALTH));
             scripts.put(OVERFLOW_SCRIPT, overflowScript());
             scripts.put(FORMS_SCRIPT, formsScript());
+            scripts.put(DOUBLES_SCRIPT, doublesScript());
             template = new ESObject("Root");
             template.addChild(new ESObject("Elbow"));
             ScriptComponent component = new ScriptComponent();
@@ -746,6 +751,34 @@ public final class ScriptVariableReplicationGameTest {
     }
 
     /**
+     * <b>A double vector reaches the copy as its doubles</b>: a place twenty million blocks out, where a float is two
+     * blocks apart, arrives to the last digit.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDoubleVectorTravelsAsItsDoubles(GameTestHelper helper) {
+        Pair pair = pair(helper, DOUBLES_SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        EsScriptRunner runner = server.runner();
+        Vector3d far = new Vector3d(20_000_000.37, 64.25, -19_999_999.81);
+        runner.setVariable("Far", new Vector3d(far));
+        runner.setVariable("FarSize", new Vector2d(20_000_000.37, -0.125));
+        runner.setVariable("FarTint", new Vector4d(20_000_000.37, 1, 2, 3));
+        long moved = changed(server, server.stateSchema().allMask());
+        assertEq(helper, "each moved its own slot", 0b111L * watcherSlot(0), moved);
+        // a count, the layout's digest, the value's length, its form and twenty-four bytes of doubles
+        assertEq(helper, "a double Vector3 travels as its three doubles", 29, message(server, watcherSlot(0)).length);
+
+        send(server, copy, moved);
+        EsScriptRunner got = copy.runner();
+        assertEq(helper, "Far, to the last digit", far, got.variable("Far"));
+        assertEq(helper, "FarSize", new Vector2d(20_000_000.37, -0.125), got.variable("FarSize"));
+        assertEq(helper, "FarTint", new Vector4d(20_000_000.37, 1, 2, 3), got.variable("FarTint"));
+        helper.succeed();
+    }
+
+    /**
      * <b>Java reads a replicated variable whatever its scope, and hears it when the script's On Rep Notify would</b>:
      * Health is not exposed, so no script reaches it, but Java does. A listener hears a Set where it ran, and a copy's
      * the server's value on the tick after it arrived, once; closed, nothing more; it outlives the script resolving
@@ -876,6 +909,16 @@ public final class ScriptVariableReplicationGameTest {
         variable(model, "Spot", BlockPos.class, null, VariableReplication.WATCHERS);
         variable(model, "Tint", Vector4f.class, null, VariableReplication.WATCHERS);
         variable(model, "Turn", Quaternionf.class, null, VariableReplication.WATCHERS);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** One watched double vector of each width: Far, FarSize, FarTint. */
+    private static CompoundTag doublesScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        variable(model, "Far", Vector3d.class, null, VariableReplication.WATCHERS);
+        variable(model, "FarSize", Vector2d.class, null, VariableReplication.WATCHERS);
+        variable(model, "FarTint", Vector4d.class, null, VariableReplication.WATCHERS);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

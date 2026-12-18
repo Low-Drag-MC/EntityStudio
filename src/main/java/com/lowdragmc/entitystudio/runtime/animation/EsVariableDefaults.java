@@ -1,11 +1,15 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.kilagraph.graph.type.Vectors;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 import org.joml.Vector4f;
 
 /**
@@ -64,6 +68,9 @@ public final class EsVariableDefaults {
             case Vector2f vec -> copy(out, vec.x, vec.y);
             case Vector3f vec -> copy(out, vec.x, vec.y, vec.z);
             case Vector4f vec -> copy(out, vec.x, vec.y, vec.z, vec.w);
+            case Vector2d vec -> copy(out, (float) vec.x, (float) vec.y);
+            case Vector3d vec -> copy(out, (float) vec.x, (float) vec.y, (float) vec.z);
+            case Vector4d vec -> copy(out, (float) vec.x, (float) vec.y, (float) vec.z, (float) vec.w);
             default -> {
                 // A value of a shape nothing here knows how to flatten. The type said it was
                 // numeric, so the slots exist; leaving them at the type's own defaults is the only
@@ -124,12 +131,17 @@ public final class EsVariableDefaults {
      */
     private static Object pack(VariableDeclarationModelBase declaration, VarType type, float[] values) {
         if (type.width() > 1) {
-            return switch (type.width()) {
-                case 2 -> new Vector2f(values[0], values[1]);
-                case 3 -> new Vector3f(values[0], values[1], values[2]);
-                case 4 -> new Vector4f(values[0], values[1], values[2], values[3]);
-                default -> null; // a width nothing has a Java shape for keeps its declared default
-            };
+            Object packed =
+                    switch (type.width()) {
+                        case 2 -> new Vector2f(values[0], values[1]);
+                        case 3 -> new Vector3f(values[0], values[1], values[2]);
+                        case 4 -> new Vector4f(values[0], values[1], values[2], values[3]);
+                        default -> null; // a width nothing has a Java shape for keeps its declared default
+                    };
+            // a double vector declaration takes its own precision, or the constant would not encode
+            Object converted =
+                    declaration.getDataType() instanceof Class<?> declared ? Vectors.convert(packed, declared) : null;
+            return converted == null ? packed : converted;
         }
         java.lang.reflect.Type declared = declaration.getDataType();
         float value = values[0];

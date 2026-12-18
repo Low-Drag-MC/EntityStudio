@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.kilagraph.graph.type.Vectors;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -409,9 +410,14 @@ public final class ScriptVariableKinds {
                 return null;
             }
             Constant constant = TypeConstant.deserializeConstant(compound, ESRegistries.lookup());
-            if (constant == null
-                    || (declaration != null && !Objects.equals(declaration.getDataType(), constant.getType()))) {
+            if (constant == null) {
                 return null;
+            }
+            if (declaration != null && !Objects.equals(declaration.getDataType(), constant.getType())) {
+                // a vector saved before its declaration changed precision: the same value at the other one
+                return declaration.getDataType() instanceof Class<?> type
+                        ? Vectors.convert(constant.getValue(), type)
+                        : null;
             }
             return constant.getValue();
         }
@@ -540,13 +546,14 @@ public final class ScriptVariableKinds {
     }
 
     /**
-     * A number in the declared numeric type. A row hands over whatever it parsed, a Java caller whatever it had;
-     * LDLib2's constant would refuse to encode an {@code Integer} under a {@code float} declaration and the override
-     * would save without its value.
+     * A number in the declared numeric type, a vector at the declared precision. A row hands over whatever it parsed,
+     * a Java caller whatever it had; LDLib2's constant would refuse to encode an {@code Integer} under a {@code float}
+     * declaration and the override would save without its value.
      */
     static Object coerced(Type declared, Object value) {
         if (!(value instanceof Number number)) {
-            return value;
+            Object converted = declared instanceof Class<?> type ? Vectors.convert(value, type) : null;
+            return converted == null ? value : converted;
         }
         if (declared == float.class || declared == Float.class) {
             return number.floatValue();

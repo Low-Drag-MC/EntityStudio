@@ -34,7 +34,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * What a body perceives (doc 50 §6) — Unreal's {@code UAIPerceptionComponent}: a list of senses, each with its own
@@ -576,7 +576,7 @@ public class AIPerceptionComponent extends ESComponent {
      * @param known    whether it was
      */
     @ScriptStruct
-    public record PerceivedLocation(@ScriptProperty Vector3f location, @ScriptProperty boolean known) {}
+    public record PerceivedLocation(@ScriptProperty Vector3d location, @ScriptProperty boolean known) {}
 
     /**
      * Where {@code actor} was last perceived: the youngest stimulus, a sensed one before one that was not, and the
@@ -594,8 +594,8 @@ public class AIPerceptionComponent extends ESComponent {
         ActorPerceptionInfo info = actor == null || actor.isRemoved() ? null : perceptualData.get(actor);
         Vec3 at = info == null ? null : info.lastStimulusLocation();
         return at == null
-                ? new PerceivedLocation(new Vector3f(), false)
-                : new PerceivedLocation(new Vector3f((float) at.x, (float) at.y, (float) at.z), true);
+                ? new PerceivedLocation(new Vector3d(), false)
+                : new PerceivedLocation(new Vector3d(at.x, at.y, at.z), true);
     }
 
     /**

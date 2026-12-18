@@ -16,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -234,15 +235,15 @@ public record HitResult(
             boolean startPenetrating,
             float time,
             float distance,
-            Vector3f location,
-            Vector3f impactPoint,
+            Vector3d location,
+            Vector3d impactPoint,
             @ScriptPin(defaultValue = "0, 1, 0") Vector3f normal,
             @ScriptPin(defaultValue = "0, 1, 0") Vector3f impactNormal,
             @Nullable Entity actor,
             @Nullable ColliderComponent component,
             @Nullable BlockPos blockPos,
-            Vector3f traceStart,
-            Vector3f traceEnd,
+            Vector3d traceStart,
+            Vector3d traceEnd,
             @Nullable PhysicsBody physicsBody) {
         Entity met = actor != null ? actor : component != null ? component.host() : null;
         String type = component != null
@@ -318,13 +319,13 @@ public record HitResult(
 
     /** Where the travelling shape stopped; the contact point, for a ray. */
     @ScriptProperty(name = "location")
-    public Vector3f locationVector() {
+    public Vector3d locationVector() {
         return vector(location);
     }
 
     /** Where the two touched. The place for a spark. */
     @ScriptProperty(name = "impactPoint")
-    public Vector3f impactPointVector() {
+    public Vector3d impactPointVector() {
         return vector(impactPoint);
     }
 
@@ -336,21 +337,21 @@ public record HitResult(
 
     /** Where the query started. */
     @ScriptProperty(name = "traceStart")
-    public Vector3f traceStartVector() {
+    public Vector3d traceStartVector() {
         return vector(traceStart);
     }
 
     /** Where the query was going. */
     @ScriptProperty(name = "traceEnd")
-    public Vector3f traceEndVector() {
+    public Vector3d traceEndVector() {
         return vector(traceEnd);
     }
 
-    private static Vector3f vector(Vec3 v) {
-        return new Vector3f((float) v.x, (float) v.y, (float) v.z);
+    private static Vector3d vector(Vec3 v) {
+        return new Vector3d(v.x, v.y, v.z);
     }
 
-    private static Vec3 place(Vector3f v) {
+    private static Vec3 place(Vector3d v) {
         return new Vec3(v.x, v.y, v.z);
     }
 

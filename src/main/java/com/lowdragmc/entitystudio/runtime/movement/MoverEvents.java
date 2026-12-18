@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
+import org.joml.Vector3d;
 import org.joml.Vector3dc;
-import org.joml.Vector3f;
 
 /**
  * The mover's simulation, told to whoever listens (doc 90 §7) — Unreal's {@code UMoverComponent} delegates a blueprint
@@ -211,10 +211,9 @@ public final class MoverEvents {
                 .providedBy("es.event.provider.mover")
                 .side(ESEvent.Side.SIMULATING)
                 .locator(MovementComponent.DRIVING_MOVER)
-                .param("from", Vector3f.class, "es.event.param.from_location", t -> t.from()
-                        .get(new Vector3f()))
+                .param("from", Vector3d.class, "es.event.param.from_location", t -> new Vector3d(t.from()))
                 .param("fromYaw", Float.class, "es.event.param.from_yaw", Teleport::fromYaw)
-                .param("to", Vector3f.class, "es.event.param.to_location", t -> t.to().get(new Vector3f()))
+                .param("to", Vector3d.class, "es.event.param.to_location", t -> new Vector3d(t.to()))
                 .param("toYaw", Float.class, "es.event.param.to_yaw", Teleport::toYaw);
     }
 }

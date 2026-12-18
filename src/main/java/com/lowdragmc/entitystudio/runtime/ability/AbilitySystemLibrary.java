@@ -27,6 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -493,7 +494,7 @@ public final class AbilitySystemLibrary {
     @ScriptCallable(category = "es_target_data", pure = true)
     public static TargetingLocation makeTargetingLocation(
             @ScriptPin(defaultValue = "LITERAL") @Nullable TargetingLocation.Kind locationType,
-            @Nullable Vector3f literalPosition,
+            @Nullable Vector3d literalPosition,
             @Nullable Vector3f literalRotation,
             @Nullable Entity sourceActor,
             @Nullable ESObject sourceObject) {
@@ -667,8 +668,8 @@ public final class AbilitySystemLibrary {
      * @implNote The position half of Unreal's {@code GetTargetDataOrigin}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static Vector3f getTargetDataOrigin(@Nullable TargetDataHandle targetData, int index) {
-        return targetData == null ? new Vector3f() : point(targetData.origin(index));
+    public static Vector3d getTargetDataOrigin(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3d() : point(targetData.origin(index));
     }
 
     /**
@@ -703,8 +704,8 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code GetTargetDataEndPoint}.
      */
     @ScriptCallable(category = "es_target_data", pure = true)
-    public static Vector3f getTargetDataEndPoint(@Nullable TargetDataHandle targetData, int index) {
-        return targetData == null ? new Vector3f() : point(targetData.endPoint(index));
+    public static Vector3d getTargetDataEndPoint(@Nullable TargetDataHandle targetData, int index) {
+        return targetData == null ? new Vector3d() : point(targetData.endPoint(index));
     }
 
     /**
@@ -719,8 +720,8 @@ public final class AbilitySystemLibrary {
         return targetData == null ? new Vector3f() : ESTransform.degrees(targetData.endPointRotation(index));
     }
 
-    private static Vector3f point(Vec3 at) {
-        return new Vector3f((float) at.x, (float) at.y, (float) at.z);
+    private static Vector3d point(Vec3 at) {
+        return new Vector3d(at.x, at.y, at.z);
     }
 
     // ---- an effect's context ----
@@ -834,9 +835,9 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code EffectContextGetOrigin}.
      */
     @ScriptCallable(category = "es_effects", pure = true)
-    public static Vector3f effectContextGetOrigin(@Nullable EffectContext effectContext) {
+    public static Vector3d effectContextGetOrigin(@Nullable EffectContext effectContext) {
         Vec3 origin = orNone(effectContext).origin();
-        return origin == null ? new Vector3f() : point(origin);
+        return origin == null ? new Vector3d() : point(origin);
     }
 
     /**

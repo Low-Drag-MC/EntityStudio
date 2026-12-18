@@ -34,8 +34,11 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 import org.joml.Vector4f;
 
 /**
@@ -774,6 +777,10 @@ public final class EsEventNodes {
             case Vector4f v -> c < 4 ? v.get(c) : 0f;
             case Vector3f v -> c < 3 ? v.get(c) : 0f;
             case Vector2f v -> c < 2 ? v.get(c) : 0f;
+            // a double one narrows, as a double variable does (EsVarTypes)
+            case Vector4d v -> c < 4 ? (float) v.get(c) : 0f;
+            case Vector3d v -> c < 3 ? (float) v.get(c) : 0f;
+            case Vector2d v -> c < 2 ? (float) v.get(c) : 0f;
             case Number n -> c == 0 ? n.floatValue() : 0f;
             case null, default -> 0f;
         };

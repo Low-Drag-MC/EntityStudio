@@ -20,8 +20,8 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * AI MoveTo — Unreal's {@code UAIAsyncTaskBlueprintProxy} and its node ({@code K2Node_AIMoveTo}, doc 50 §5.11):
@@ -72,7 +72,7 @@ public final class AIMoveToTask implements ScriptTask {
     @Nullable
     private final Entity pawn;
 
-    private final Vector3f destination;
+    private final Vector3d destination;
 
     @Nullable
     private final Entity targetActor;
@@ -96,14 +96,14 @@ public final class AIMoveToTask implements ScriptTask {
             ScriptTaskHost host,
             @Nullable ScriptContext context,
             @Nullable Entity pawn,
-            Vector3fc destination,
+            Vector3dc destination,
             @Nullable Entity targetActor,
             float acceptanceRadius,
             boolean stopOnOverlap) {
         this.host = host;
         this.context = context;
         this.pawn = pawn;
-        this.destination = new Vector3f(destination);
+        this.destination = new Vector3d(destination);
         this.targetActor = targetActor;
         this.acceptanceRadius = acceptanceRadius;
         this.stopOnOverlap = stopOnOverlap;
@@ -131,7 +131,7 @@ public final class AIMoveToTask implements ScriptTask {
             @ScriptPin(hidden = true) ScriptTaskHost host,
             ScriptContext context,
             @ScriptPin(defaultToSelf = true) @Nullable Entity pawn,
-            Vector3fc destination,
+            Vector3dc destination,
             @Nullable Entity targetActor,
             @ScriptPin(defaultValue = "-1") float acceptanceRadius,
             @ScriptPin(defaultValue = "true") boolean stopOnOverlap) {

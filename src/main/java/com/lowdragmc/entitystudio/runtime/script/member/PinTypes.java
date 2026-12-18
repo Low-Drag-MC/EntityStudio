@@ -41,12 +41,16 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
+import org.joml.Vector2d;
+import org.joml.Vector2dc;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.joml.Vector4d;
+import org.joml.Vector4dc;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
 
@@ -188,17 +192,6 @@ public final class PinTypes {
         registerZero(GameplayTagQuery.class, () -> GameplayTagQuery.EMPTY);
         // requirements nobody wired ask nothing, as Unreal's default struct does
         registerZero(GameplayTagRequirements.class, GameplayTagRequirements::new);
-        // a position kept in doubles — a teleport's target — rides the graph's vector, which is floats: as accurate as
-        // anything a graph worked out, and copied both ways as every vector is
-        register(
-                Vector3d.class,
-                new PinType(
-                        KGTypeHandles.handleFor(Vector3f.class),
-                        value -> value instanceof Vector3dc exact
-                                ? new Vector3d(exact)
-                                : vectorOf(Vector3f.class, value) instanceof Vector3f v ? new Vector3d(v) : null,
-                        value -> ((Vector3dc) value).get(new Vector3f())));
-        registerZero(Vector3d.class, Vector3d::new);
         // a colour is Unreal's FLinearColor pin (doc 49), copied both ways as a struct is: an HDRColor can be changed.
         // Unwired and with no default it is FLinearColor's zero, transparent black
         register(
@@ -320,8 +313,9 @@ public final class PinTypes {
             throw new IllegalArgumentException("arrays are not pins — take or return a List");
         }
         if (type.getName().equals("net.minecraft.world.phys.Vec3")) {
-            throw new IllegalArgumentException("Vec3 is not a pin: graphs carry Vector3f (KilaGraph refuses Vec3 on "
-                    + "purpose, InfoContextNode) — take or return a Vector3f");
+            throw new IllegalArgumentException(
+                    "Vec3 is not a pin: graphs carry JOML vectors (KilaGraph refuses Vec3 on "
+                            + "purpose, InfoContextNode) — take or return a Vector3d for a position, a Vector3f otherwise");
         }
         if (isCollection(type)) {
             return new PinType(
@@ -347,7 +341,9 @@ public final class PinTypes {
             // copied both ways, as Unreal passes a struct by value: a member handing out its live vector (a
             // transform's own position) must not put that very object on a wire, where the next node could change it.
             // Into a read-only view (Vector3fc) — Unreal's const FVector& — the vector on the wire goes as it is: the
-            // member cannot change it through the view, and a per-frame read then allocates nothing
+            // member cannot change it through the view, and a per-frame read then allocates nothing.
+            // A Vector3d is a double pin (VEC3D): what a member keeps in doubles — a position in the level — reaches
+            // the graph whole, and a float vector wired in widens exactly (doc 91 §13.2)
             boolean view = vector != type;
             return new PinType(
                     KGTypeHandles.handleFor(vector),
@@ -410,6 +406,9 @@ public final class PinTypes {
             case Vector4fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), v.z(), v.w());
             case Vector3fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), v.z(), 1f);
             case Vector2fc v -> HDRColor.fromPremultiplied(v.x(), v.y(), 0f, 1f);
+            case Vector4dc v -> HDRColor.fromPremultiplied((float) v.x(), (float) v.y(), (float) v.z(), (float) v.w());
+            case Vector3dc v -> HDRColor.fromPremultiplied((float) v.x(), (float) v.y(), (float) v.z(), 1f);
+            case Vector2dc v -> HDRColor.fromPremultiplied((float) v.x(), (float) v.y(), 0f, 1f);
             case Number grey -> HDRColor.fromPremultiplied(grey.floatValue(), grey.floatValue(), grey.floatValue(), 1f);
             case String text ->
                 Colors.parse(text) instanceof Vector4f rgba ? HDRColor.fromPremultiplied(rgba) : HDRColor.white();
@@ -431,10 +430,7 @@ public final class PinTypes {
     }
 
     private static boolean isVector(TypeHandle handle) {
-        return KGTypeHandles.VECTOR.equals(handle)
-                || KGTypeHandles.VEC2.equals(handle)
-                || KGTypeHandles.VEC3.equals(handle)
-                || KGTypeHandles.VEC4.equals(handle);
+        return KGTypeHandles.isVector(handle);
     }
 
     /** An int colour pin's constant, picked with the plain colour picker — the HDR one would offer what an int drops. */
@@ -582,7 +578,42 @@ public final class PinTypes {
         if (type == Vector4f.class || type == Vector4fc.class) {
             return Vector4f.class;
         }
+        if (type == Vector3d.class || type == Vector3dc.class) {
+            return Vector3d.class;
+        }
+        if (type == Vector2d.class || type == Vector2dc.class) {
+            return Vector2d.class;
+        }
+        if (type == Vector4d.class || type == Vector4dc.class) {
+            return Vector4d.class;
+        }
         return type == Quaternionf.class || type == Quaternionfc.class ? Quaternionf.class : null;
+    }
+
+    private static boolean isDoubleVector(Class<?> type) {
+        return type == Vector2d.class || type == Vector3d.class || type == Vector4d.class;
+    }
+
+    private static boolean isDoubleValue(Object value) {
+        return value instanceof Vector2dc || value instanceof Vector3dc || value instanceof Vector4dc;
+    }
+
+    /** {@link #components(String)} read whole, for a double vector's default. */
+    @Nullable
+    private static double[] componentsD(String text) {
+        String[] parts = text.replace("(", "").replace(")", "").split(",");
+        if (parts.length < 2 || parts.length > 4) {
+            return null;
+        }
+        double[] c = {0d, 0d, 0d, 1d};
+        try {
+            for (int i = 0; i < parts.length; i++) {
+                c[i] = Double.parseDouble(parts[i].strip());
+            }
+        } catch (NumberFormatException e) {
+            return null;
+        }
+        return c;
     }
 
     /** {@code "1, 2, 3"} or {@code "(1,2,3)"} as four channels, the missing ones as a narrower vector's; null for anything else. */
@@ -615,24 +646,27 @@ public final class PinTypes {
                 case Vector3f v -> new Vector3f(v);
                 case Vector2f v -> new Vector2f(v);
                 case Vector4f v -> new Vector4f(v);
+                case Vector3d v -> new Vector3d(v);
+                case Vector2d v -> new Vector2d(v);
+                case Vector4d v -> new Vector4d(v);
                 case Quaternionf q -> new Quaternionf(q);
                 default -> throw new IllegalStateException("not a vector: " + type);
             };
         }
-        float[] c =
-                switch (value) {
-                    case Vector2f v -> new float[] {v.x, v.y, 0f, 1f};
-                    case Vector3f v -> new float[] {v.x, v.y, v.z, 1f};
-                    case Vector4f v -> new float[] {v.x, v.y, v.z, v.w};
-                    case Quaternionf q -> new float[] {q.x, q.y, q.z, q.w};
-                    // a colour wired into a vector: its red green blue, as Unreal's To Vector (LinearColor)
-                    case HDRColor color -> {
-                        Vector4f rgba = color.toVector4f();
-                        yield new float[] {rgba.x, rgba.y, rgba.z, 1f};
-                    }
-                    case String text -> components(text);
-                    default -> null;
-                };
+        if (isDoubleVector(type)) {
+            double[] d = isDoubleValue(value)
+                    ? doubleComponents(value)
+                    : value instanceof String text ? componentsD(text) : widened(floatComponents(value));
+            if (d == null) {
+                return null;
+            }
+            if (type == Vector2d.class) {
+                return new Vector2d(d[0], d[1]);
+            }
+            return type == Vector3d.class ? new Vector3d(d[0], d[1], d[2]) : new Vector4d(d[0], d[1], d[2], d[3]);
+        }
+        // a double arriving at a float member narrows, as a cast does
+        float[] c = isDoubleValue(value) ? narrowed(doubleComponents(value)) : floatComponents(value);
         if (c == null) {
             return null;
         }
@@ -646,6 +680,43 @@ public final class PinTypes {
             return new Vector4f(c[0], c[1], c[2], c[3]);
         }
         return new Quaternionf(c[0], c[1], c[2], c[3]);
+    }
+
+    /** A float vector's, a quaternion's, a colour's or a default's four channels; null for anything else. */
+    @Nullable
+    private static float[] floatComponents(Object value) {
+        return switch (value) {
+            case Vector2f v -> new float[] {v.x, v.y, 0f, 1f};
+            case Vector3f v -> new float[] {v.x, v.y, v.z, 1f};
+            case Vector4f v -> new float[] {v.x, v.y, v.z, v.w};
+            case Quaternionf q -> new float[] {q.x, q.y, q.z, q.w};
+            // a colour wired into a vector: its red green blue, as Unreal's To Vector (LinearColor)
+            case HDRColor color -> {
+                Vector4f rgba = color.toVector4f();
+                yield new float[] {rgba.x, rgba.y, rgba.z, 1f};
+            }
+            case String text -> components(text);
+            default -> null;
+        };
+    }
+
+    /** A double vector's four channels, the missing ones as a narrower vector's. */
+    private static double[] doubleComponents(Object value) {
+        return switch (value) {
+            case Vector2dc v -> new double[] {v.x(), v.y(), 0d, 1d};
+            case Vector3dc v -> new double[] {v.x(), v.y(), v.z(), 1d};
+            case Vector4dc v -> new double[] {v.x(), v.y(), v.z(), v.w()};
+            default -> throw new IllegalArgumentException("not a double vector: " + value);
+        };
+    }
+
+    @Nullable
+    private static double[] widened(@Nullable float[] c) {
+        return c == null ? null : new double[] {c[0], c[1], c[2], c[3]};
+    }
+
+    private static float[] narrowed(double[] d) {
+        return new float[] {(float) d[0], (float) d[1], (float) d[2], (float) d[3]};
     }
 
     static Class<?> box(Class<?> type) {
@@ -729,6 +800,15 @@ public final class PinTypes {
         if (type == Vector3f.class) {
             return new Vector3f();
         }
+        if (type == Vector3d.class) {
+            return new Vector3d();
+        }
+        if (type == Vector2d.class) {
+            return new Vector2d();
+        }
+        if (type == Vector4d.class) {
+            return new Vector4d();
+        }
         return type == Vector4f.class ? new Vector4f() : new Quaternionf();
     }
 
@@ -739,6 +819,12 @@ public final class PinTypes {
             new Vector3f(),
             Vector4fc.class,
             new Vector4f(),
+            Vector2dc.class,
+            new Vector2d(),
+            Vector3dc.class,
+            new Vector3d(),
+            Vector4dc.class,
+            new Vector4d(),
             Quaternionfc.class,
             new Quaternionf());
 }

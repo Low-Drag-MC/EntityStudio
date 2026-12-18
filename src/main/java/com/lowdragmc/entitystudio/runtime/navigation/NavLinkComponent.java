@@ -33,6 +33,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -51,7 +52,7 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
     public static final String TYPE = "nav_link";
 
     /** A body came to the smart link, bound for its other end. */
-    public record SmartLinkReached(Entity agent, Vector3f destination) {}
+    public record SmartLinkReached(Entity agent, Vector3d destination) {}
 
     /**
      * Smart Link Reached — Unreal's {@code ReceiveSmartLinkReached} / {@code OnSmartLinkReached}: a body following a path
@@ -71,9 +72,9 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             .param("agent", Entity.class, "es.event.param.agent", SmartLinkReached::agent)
             .param(
                     "destination",
-                    Vector3f.class,
+                    Vector3d.class,
                     "es.event.param.destination",
-                    reached -> new Vector3f(reached.destination()))
+                    reached -> new Vector3d(reached.destination()))
             .build();
 
     /** Its simple links — Unreal's {@code PointLinks}; one to begin with, as Unreal's proxy has. */
@@ -323,8 +324,7 @@ public class NavLinkComponent extends ESComponent implements NavLinkCustom {
             return false;
         }
         movingAgents.add(pathFollowing);
-        smartLinkReached.broadcast(
-                new SmartLinkReached(agent, new Vector3f((float) destX, (float) destY, (float) destZ)));
+        smartLinkReached.broadcast(new SmartLinkReached(agent, new Vector3d(destX, destY, destZ)));
         return true;
     }
 

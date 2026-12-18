@@ -20,7 +20,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3fc;
 
 /**
@@ -50,7 +51,7 @@ public final class NavigationLibrary {
      * @param found             whether there is one
      */
     @ScriptStruct
-    public record ProjectedPoint(@ScriptProperty Vector3f projectedLocation, @ScriptProperty boolean found) {}
+    public record ProjectedPoint(@ScriptProperty Vector3d projectedLocation, @ScriptProperty boolean found) {}
 
     /**
      * A random place, and whether one was found.
@@ -59,7 +60,7 @@ public final class NavigationLibrary {
      * @param found          whether one was
      */
     @ScriptStruct
-    public record RandomPoint(@ScriptProperty Vector3f randomLocation, @ScriptProperty boolean found) {}
+    public record RandomPoint(@ScriptProperty Vector3d randomLocation, @ScriptProperty boolean found) {}
 
     /**
      * Where a ray along the ground stopped, and whether it was stopped.
@@ -68,7 +69,7 @@ public final class NavigationLibrary {
      * @param hit         whether something stopped it
      */
     @ScriptStruct
-    public record RaycastHit(@ScriptProperty Vector3f hitLocation, @ScriptProperty boolean hit) {}
+    public record RaycastHit(@ScriptProperty Vector3d hitLocation, @ScriptProperty boolean hit) {}
 
     /**
      * How long a path is, and how the query went.
@@ -112,21 +113,21 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static ProjectedPoint projectPointToNavigation(
             ScriptContext run,
-            Vector3fc point,
+            Vector3dc point,
             @ScriptPin(kind = "nav_filter") String filterClass,
             Vector3fc queryExtent,
             @Nullable Entity querier) {
         NavigationSystem system = systemOf(run);
         if (system == null) {
-            return new ProjectedPoint(new Vector3f(point), false);
+            return new ProjectedPoint(new Vector3d(point), false);
         }
         boolean zero = queryExtent.x() == 0f && queryExtent.y() == 0f && queryExtent.z() == 0f;
         double across = zero ? DEFAULT_EXTENT_ACROSS : Math.max(queryExtent.x(), queryExtent.z());
         double up = zero ? DEFAULT_EXTENT_UP : queryExtent.y();
         NavLocation at = system.projectPoint(agentOf(querier), filterOf(filterClass), vec(point), across, up);
         return at == null
-                ? new ProjectedPoint(new Vector3f(point), false)
-                : new ProjectedPoint(new Vector3f((float) at.x(), (float) at.y(), (float) at.z()), true);
+                ? new ProjectedPoint(new Vector3d(point), false)
+                : new ProjectedPoint(new Vector3d(at.x(), at.y(), at.z()), true);
     }
 
     /**
@@ -145,19 +146,19 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static RandomPoint getRandomReachablePointInRadius(
             ScriptContext run,
-            Vector3fc origin,
+            Vector3dc origin,
             float radius,
             @ScriptPin(kind = "nav_filter") String filterClass,
             @Nullable Entity querier) {
         NavigationSystem system = systemOf(run);
         if (system == null || radius < 0f) {
-            return new RandomPoint(new Vector3f(origin), false);
+            return new RandomPoint(new Vector3d(origin), false);
         }
         NavLocation at = system.randomReachablePoint(
                 agentOf(querier), filterOf(filterClass), vec(origin), radius, ThreadLocalRandom.current());
         return at == null
-                ? new RandomPoint(new Vector3f(origin), false)
-                : new RandomPoint(new Vector3f((float) at.x(), (float) at.y(), (float) at.z()), true);
+                ? new RandomPoint(new Vector3d(origin), false)
+                : new RandomPoint(new Vector3d(at.x(), at.y(), at.z()), true);
     }
 
     /**
@@ -174,19 +175,19 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static RandomPoint getRandomLocationInNavigableRadius(
             ScriptContext run,
-            Vector3fc origin,
+            Vector3dc origin,
             float radius,
             @ScriptPin(kind = "nav_filter") String filterClass,
             @Nullable Entity querier) {
         NavigationSystem system = systemOf(run);
         if (system == null || radius < 0f) {
-            return new RandomPoint(new Vector3f(origin), false);
+            return new RandomPoint(new Vector3d(origin), false);
         }
         NavLocation at = system.randomPointInNavigableRadius(
                 agentOf(querier), filterOf(filterClass), vec(origin), radius, ThreadLocalRandom.current());
         return at == null
-                ? new RandomPoint(new Vector3f(origin), false)
-                : new RandomPoint(new Vector3f((float) at.x(), (float) at.y(), (float) at.z()), true);
+                ? new RandomPoint(new Vector3d(origin), false)
+                : new RandomPoint(new Vector3d(at.x(), at.y(), at.z()), true);
     }
 
     // ---- paths ----
@@ -205,8 +206,8 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static PathLength getPathLength(
             ScriptContext run,
-            Vector3fc pathStart,
-            Vector3fc pathEnd,
+            Vector3dc pathStart,
+            Vector3dc pathEnd,
             @ScriptPin(kind = "nav_filter") String filterClass,
             @Nullable Entity querier) {
         NavPathfinder.Result found = search(run, pathStart, pathEnd, filterClass, querier);
@@ -232,8 +233,8 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static PathCost getPathCost(
             ScriptContext run,
-            Vector3fc pathStart,
-            Vector3fc pathEnd,
+            Vector3dc pathStart,
+            Vector3dc pathEnd,
             @ScriptPin(kind = "nav_filter") String filterClass,
             @Nullable Entity querier) {
         NavPathfinder.Result found = search(run, pathStart, pathEnd, filterClass, querier);
@@ -259,8 +260,8 @@ public final class NavigationLibrary {
     @Nullable
     public static NavigationPath findPathToLocationSynchronously(
             ScriptContext run,
-            Vector3fc pathStart,
-            Vector3fc pathEnd,
+            Vector3dc pathStart,
+            Vector3dc pathEnd,
             @Nullable Entity pathfindingContext,
             @ScriptPin(kind = "nav_filter") String filterClass) {
         NavigationSystem system = systemOf(run);
@@ -286,7 +287,7 @@ public final class NavigationLibrary {
     @Nullable
     public static NavigationPath findPathToActorSynchronously(
             ScriptContext run,
-            Vector3fc pathStart,
+            Vector3dc pathStart,
             @Nullable Entity goalActor,
             @ScriptPin(defaultValue = "0.5") float tetherDistance,
             @Nullable Entity pathfindingContext,
@@ -319,19 +320,19 @@ public final class NavigationLibrary {
     @ScriptPin(split = true)
     public static RaycastHit navigationRaycast(
             ScriptContext run,
-            Vector3fc rayStart,
-            Vector3fc rayEnd,
+            Vector3dc rayStart,
+            Vector3dc rayEnd,
             @ScriptPin(kind = "nav_filter") String filterClass,
             @Nullable Entity querier) {
         NavigationSystem system = systemOf(run);
         if (system == null) {
-            return new RaycastHit(new Vector3f(rayStart), true);
+            return new RaycastHit(new Vector3d(rayStart), true);
         }
         NavPathSmoother.Raycast ray =
                 system.raycast(agentOf(querier), filterOf(filterClass), vec(rayStart), vec(rayEnd));
         return ray.hit()
-                ? new RaycastHit(new Vector3f((float) ray.x(), (float) ray.y(), (float) ray.z()), true)
-                : new RaycastHit(new Vector3f(rayEnd), false);
+                ? new RaycastHit(new Vector3d(ray.x(), ray.y(), ray.z()), true)
+                : new RaycastHit(new Vector3d(rayEnd), false);
     }
 
     // ---- building ----
@@ -417,7 +418,7 @@ public final class NavigationLibrary {
 
     @Nullable
     private static NavPathfinder.Result search(
-            ScriptContext run, Vector3fc from, Vector3fc to, String filterClass, @Nullable Entity querier) {
+            ScriptContext run, Vector3dc from, Vector3dc to, String filterClass, @Nullable Entity querier) {
         NavigationSystem system = systemOf(run);
         if (system == null) {
             return null;
@@ -433,7 +434,7 @@ public final class NavigationLibrary {
                 : NavigationQueryResult.FAIL;
     }
 
-    private static Vec3 vec(Vector3fc v) {
+    private static Vec3 vec(Vector3dc v) {
         return new Vec3(v.x(), v.y(), v.z());
     }
 }

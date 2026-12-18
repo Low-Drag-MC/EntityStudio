@@ -57,7 +57,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector2f;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * <b>A hit answered by a graph</b> — design doc 32 §3.4 end to end, headless: the window finds a
@@ -113,7 +113,7 @@ public final class CombatNodesGameTest {
      * with {@code Get Hit Parameter}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
-    private static CompoundTag script(Vector3f lungeFrom, Vector3f lungeTo) {
+    private static CompoundTag script(Vector3d lungeFrom, Vector3d lungeTo) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -196,8 +196,8 @@ public final class CombatNodesGameTest {
         GraphAuthoring.setOption(lungeEvent, "name", "lunge");
         NodeModel lunge =
                 GraphAuthoring.addFunction(model, CombatLibrary.class, "attackSweep", new Vector2f(300, 1000));
-        GraphAuthoring.setInputConstant(lunge, "from", new Vector3f(lungeFrom));
-        GraphAuthoring.setInputConstant(lunge, "to", new Vector3f(lungeTo));
+        GraphAuthoring.setInputConstant(lunge, "from", new Vector3d(lungeFrom));
+        GraphAuthoring.setInputConstant(lunge, "to", new Vector3d(lungeTo));
         GraphAuthoring.setInputConstant(lunge, "window", LUNGE);
         GraphAuthoring.wire(model, lungeEvent, "next", lunge, "trigger");
         NodeModel lungeHits = set(model, "lungeHits", count(model, lunge, 450, 1150), "size", 600, 1000);
@@ -297,9 +297,8 @@ public final class CombatNodesGameTest {
         Pig attacker = pig(helper, new BlockPos(2, 2, 4));
         Montage montage = slash(configure);
         // the lunge's ends: from over the attacker to over the far pig, in absolute coordinates
-        Vector3f lungeFrom =
-                new Vector3f((float) attacker.getX(), (float) attacker.getY() + 1f, (float) attacker.getZ());
-        Vector3f lungeTo = new Vector3f((float) far.getX(), (float) far.getY() + 1f, (float) far.getZ());
+        Vector3d lungeFrom = new Vector3d(attacker.getX(), attacker.getY() + 1, attacker.getZ());
+        Vector3d lungeTo = new Vector3d(far.getX(), far.getY() + 1, far.getZ());
         CompoundTag script = script(lungeFrom, lungeTo);
         var blueprint = giveBlueprint(
                 attacker,
@@ -796,12 +795,12 @@ public final class CombatNodesGameTest {
 
         // Both, which is the whole difference from the overlap: the near pig ON the way and the far
         // pig at the end. An overlap from the volume's own place can only ever reach the first.
-        // By membership, not by count: the segment's ends are float pins, a block apart in a scene
-        // placed eleven million blocks out, where the count once came back three.
         assertTrue(
                 helper,
-                "the sweep crossed the whole segment and met both: " + runner.variable("lungeEntities"),
+                "the sweep crossed the whole segment and met both, and nothing else: "
+                        + runner.variable("lungeEntities"),
                 runner.variable("lungeEntities") instanceof List<?> met
+                        && met.size() == 2
                         && met.contains(fight.victim())
                         && met.contains(fight.far()));
         assertEq(

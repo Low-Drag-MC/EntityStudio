@@ -14,8 +14,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 import org.joml.Vector4f;
 
 /**
@@ -32,7 +35,7 @@ import org.joml.Vector4f;
  *   <caption>The whole rule</caption>
  *   <tr><th>resolves to</th><th>lane</th></tr>
  *   <tr><td>{@code float double int long boolean}</td><td>float block, width 1</td></tr>
- *   <tr><td>{@code Vector2f Vector3f Vector4f}</td><td>float block, width 2 / 3 / 4</td></tr>
+ *   <tr><td>{@code Vector2f Vector3f Vector4f}, and the {@code d} ones</td><td>float block, width 2 / 3 / 4</td></tr>
  *   <tr><td>anything else</td><td>reference lane, width 0</td></tr>
  * </table>
  *
@@ -41,7 +44,7 @@ import org.joml.Vector4f;
  * reference variable the Event Graph can set and a pose node can read. Neither registers anything
  * here.
  *
- * <p>{@code double} and {@code long} narrow to a float slot, deliberately. The float block is what
+ * <p>{@code double}, {@code long} and a double vector narrow to float slots, deliberately. The float block is what
  * {@code ExprProgram} reads, and it is a float machine by design. The reference lane would keep
  * every digit and make the variable unusable in a transition rule or a blend weight — a worse
  * surprise than the narrowing, and one nothing could work around. The narrowing happens on the way
@@ -268,6 +271,10 @@ public final class EsVarTypes {
         }
         if (clazz == Vector4f.class) {
             return numeric(handle.getIdentification(), handle.getFriendlyName(), 4, handle.getTypeColor());
+        }
+        int doubleWidth = clazz == Vector2d.class ? 2 : clazz == Vector3d.class ? 3 : clazz == Vector4d.class ? 4 : 0;
+        if (doubleWidth > 0) {
+            return numeric(handle.getIdentification(), handle.getFriendlyName(), doubleWidth, handle.getTypeColor());
         }
         return VarType.reference(handle.getIdentification(), handle.getFriendlyName(), clazz, handle.getTypeColor());
     }

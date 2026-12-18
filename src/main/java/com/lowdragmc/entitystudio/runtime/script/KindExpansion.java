@@ -31,6 +31,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.joml.Vector4f;
@@ -338,8 +339,12 @@ public final class KindExpansion<T> implements PinExpansion<T> {
             argument.object = null;
             if (own instanceof Vector3f into && raw instanceof Vector3fc from) {
                 into.set(from);
+            } else if (own instanceof Vector3d into && raw instanceof Vector3dc from) {
+                into.set(from);
             } else if (own instanceof Vector3d into && raw instanceof Vector3fc from) {
                 into.set(from.x(), from.y(), from.z());
+            } else if (own instanceof Vector3f into && raw instanceof Vector3dc from) {
+                into.set((float) from.x(), (float) from.y(), (float) from.z());
             } else if (own instanceof Vector2f into && raw instanceof Vector2fc from) {
                 into.set(from);
             } else if (own instanceof Vector4f into && raw instanceof Vector4fc from) {

@@ -132,14 +132,11 @@ public final class ScriptSenseGameTest {
                             .findFirst()
                             .orElseThrow();
                     int at = told.indexOf(ping);
-                    // a script's vectors are floats: a GameTest stands millions of blocks out, where a float's
-                    // step is a block
-                    double step = 2 * Math.ulp((float) Math.max(Math.abs(where.x), Math.abs(where.z)));
                     helper.assertTrue(
                             about.get(at) == pig
                                     && REF.equals(ping.sense())
                                     && ping.strength() == 0.7f
-                                    && ping.stimulusLocation().distanceTo(where) <= step
+                                    && ping.stimulusLocation().distanceTo(where) <= 1e-6
                                     && ping.successfullySensed(),
                             "of the pig, by the sense, as reported: " + ping + " vs " + where);
                     helper.assertTrue(

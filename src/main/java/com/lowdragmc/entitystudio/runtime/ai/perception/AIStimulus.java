@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * One time a sense perceived something, or lost it: which sense, where, how strongly, how long ago, and whether it is
@@ -48,14 +48,14 @@ public record AIStimulus(
 
     /** Where the thing perceived was: where it was seen, where the noise was made, where the damage came from. */
     @ScriptProperty(name = "stimulusLocation")
-    public Vector3f stimulusLocationVector() {
-        return new Vector3f((float) stimulusLocation.x, (float) stimulusLocation.y, (float) stimulusLocation.z);
+    public Vector3d stimulusLocationVector() {
+        return new Vector3d(stimulusLocation.x, stimulusLocation.y, stimulusLocation.z);
     }
 
     /** Where the one perceiving was: its eyes; for damage, where it was hit. */
     @ScriptProperty(name = "receiverLocation")
-    public Vector3f receiverLocationVector() {
-        return new Vector3f((float) receiverLocation.x, (float) receiverLocation.y, (float) receiverLocation.z);
+    public Vector3d receiverLocationVector() {
+        return new Vector3d(receiverLocation.x, receiverLocation.y, receiverLocation.z);
     }
 
     /** Perceived — Unreal's constructor with {@code SensingSucceeded}. */

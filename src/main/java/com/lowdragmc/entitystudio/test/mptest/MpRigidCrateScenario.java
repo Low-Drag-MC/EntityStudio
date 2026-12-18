@@ -203,10 +203,10 @@ public class MpRigidCrateScenario implements MPScenario {
                                     Double.parseDouble(parts[0]),
                                     Double.parseDouble(parts[1]),
                                     Double.parseDouble(parts[2])));
-                    float objectOff = body.owner()
+                    double objectOff = body.owner()
                             .transform()
                             .levelPosition()
-                            .distance((float) entity.getX(), (float) entity.getY(), (float) entity.getZ());
+                            .distance(entity.getX(), entity.getY(), entity.getZ());
                     ctx.log("the crate is " + off + " off the server's, its root object " + objectOff
                             + " off its entity");
                     return off < 0.02 && objectOff < 0.02;

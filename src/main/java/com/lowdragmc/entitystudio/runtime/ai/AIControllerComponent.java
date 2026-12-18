@@ -43,8 +43,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * An AI steering a body — Unreal's {@code AAIController} (doc 50 §5.4, §5.5, §5.11): asks for moves, focuses on
@@ -423,7 +423,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             keywords = {"move", "go", "walk"})
     @ScriptPin(split = true)
     public MoveRequestResult moveToLocation(
-            Vector3fc dest,
+            Vector3dc dest,
             @ScriptPin(defaultValue = "-1") float acceptanceRadius,
             @ScriptPin(defaultValue = "true") boolean stopOnOverlap,
             @ScriptPin(defaultValue = "true") boolean usePathfinding,
@@ -496,9 +496,9 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * @implNote Unreal's {@code GetImmediateMoveDestination}.
      */
     @ScriptCallable(name = "getImmediateMoveDestination", pure = true, category = "es_ai/es_navigation")
-    public Vector3f immediateMoveDestination() {
+    public Vector3d immediateMoveDestination() {
         Vec3 at = getImmediateMoveDestination();
-        return at == null ? new Vector3f() : new Vector3f((float) at.x, (float) at.y, (float) at.z);
+        return at == null ? new Vector3d() : new Vector3d(at.x, at.y, at.z);
     }
 
     /**
@@ -610,12 +610,12 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      *           so its switch for them ({@code bAlternateChecks}) has no pin: it would change nothing.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_perception")
-    public boolean lineOfSightTo(@Nullable Entity other, Vector3fc viewPoint) {
+    public boolean lineOfSightTo(@Nullable Entity other, Vector3dc viewPoint) {
         Entity body = hostEntity();
         if (other == null || body == null || other.level() != body.level()) {
             return false;
         }
-        Vec3 eyes = viewPoint.lengthSquared() == 0f
+        Vec3 eyes = viewPoint.lengthSquared() == 0.0
                 ? body.getEyePosition()
                 : new Vec3(viewPoint.x(), viewPoint.y(), viewPoint.z());
         Vec3 middle = other.getBoundingBox().getCenter();
@@ -793,7 +793,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
             name = "setFocalPoint",
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"look at", "focus"})
-    public void setFocalPoint(Vector3fc fp) {
+    public void setFocalPoint(Vector3dc fp) {
         setFocalPoint(new Vec3(fp.x(), fp.y(), fp.z()), FOCUS_GAMEPLAY);
     }
 
@@ -855,7 +855,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * @implNote Unreal's {@code GetFocalPoint}.
      */
     @ScriptCallable(name = "getFocalPoint", pure = true)
-    public Vector3f focalPoint() {
+    public Vector3d focalPoint() {
         return toScript(getFocalPoint());
     }
 
@@ -867,7 +867,7 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
      * @implNote Unreal's {@code GetFocalPointOnActor}.
      */
     @ScriptCallable(pure = true)
-    public Vector3f getFocalPointOnActor(@Nullable Entity actor) {
+    public Vector3d getFocalPointOnActor(@Nullable Entity actor) {
         return toScript(actor == null ? null : pointOn(actor));
     }
 
@@ -888,10 +888,8 @@ public class AIControllerComponent extends ControllerComponent implements TeamAg
                 : actor.getBoundingBox().getCenter();
     }
 
-    private static Vector3f toScript(@Nullable Vec3 point) {
-        return point == null
-                ? new Vector3f(AIHelperLibrary.INVALID_LOCATION)
-                : new Vector3f((float) point.x, (float) point.y, (float) point.z);
+    private static Vector3d toScript(@Nullable Vec3 point) {
+        return point == null ? new Vector3d(AIHelperLibrary.INVALID_LOCATION) : new Vector3d(point.x, point.y, point.z);
     }
 
     private static int slot(int priority) {

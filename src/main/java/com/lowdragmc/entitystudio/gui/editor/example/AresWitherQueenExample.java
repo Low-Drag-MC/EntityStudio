@@ -210,6 +210,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -2488,7 +2489,7 @@ public final class AresWitherQueenExample {
 
         // put down: the keys go back, and the point is where she is carried
         VariableDeclarationModelBase aimPoint = (VariableDeclarationModelBase)
-                model.createVariable(AIM_POINT_VAR, Vector3f.class, new Vector3f(), VariableKind.LOCAL);
+                model.createVariable(AIM_POINT_VAR, Vector3d.class, new Vector3d(), VariableKind.LOCAL);
         NodeModel keysOff = addFunction(model, ScriptContext.class, "removeMappingContext", new Vector2f(1080, -1500));
         setInputConstant(keysOff, "mappingContext", aiming.targetingRef());
         wire(model, circle, "validData", keysOff, "trigger");

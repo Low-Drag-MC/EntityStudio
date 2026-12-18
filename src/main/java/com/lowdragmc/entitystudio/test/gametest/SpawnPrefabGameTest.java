@@ -54,6 +54,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -91,7 +92,7 @@ public final class SpawnPrefabGameTest {
     }
 
     /** {@code Begin Play → Spawn Prefab(thing, size = 5, at) → spawned = its root}. */
-    private static CompoundTag spawnerScript(Vector3f at) {
+    private static CompoundTag spawnerScript(Vector3d at) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
@@ -188,7 +189,8 @@ public final class SpawnPrefabGameTest {
                 1f,
                 SpawnParameters.of(THING, ESAssets.server()).get(0).classDefault());
 
-        Vector3f at = helper.absoluteVec(new Vec3(3.5, 2, 3.5)).toVector3f();
+        Vec3 place = helper.absoluteVec(new Vec3(3.5, 2, 3.5));
+        Vector3d at = new Vector3d(place.x, place.y, place.z);
         ESAssets.installServer(ESAssets.of(new Library(spawnerScript(at), thing)));
         StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
         IESEntity.of(entity).addESMount(new ESMount("spawner", SPAWNER, ESMountFlags.CONTROL_ONLY));

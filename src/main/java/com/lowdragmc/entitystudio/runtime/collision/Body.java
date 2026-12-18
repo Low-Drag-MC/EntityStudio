@@ -34,6 +34,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -619,7 +620,7 @@ public final class Body {
         }
         return builder.param("attacker", Entity.class, "es.event.param.attacker", Hit::attacker)
                 .param("part", String.class, "es.event.param.part", Hit::targetPartName)
-                .param("point", Vector3f.class, "es.event.param.point", hit -> toVector(hit.point()))
+                .param("point", Vector3d.class, "es.event.param.point", hit -> position(hit.point()))
                 .param("normal", Vector3f.class, "es.event.param.normal", hit -> new Vector3f(hit.normal()))
                 .param("blocked", Boolean.class, "es.event.param.blocked", Hit::blocked)
                 .param("first", Boolean.class, "es.event.param.first", Hit::firstHitOnTarget)
@@ -707,11 +708,11 @@ public final class Body {
                     (body, l) -> body.onPointDamage(l))
             .param(
                     "hitLocation",
-                    Vector3f.class,
+                    Vector3d.class,
                     "es.event.param.hit_location",
                     info -> info.hit() == null
-                            ? new Vector3f()
-                            : toVector(info.hit().impactPoint()))
+                            ? new Vector3d()
+                            : position(info.hit().impactPoint()))
             .param(
                     "hitNormal",
                     Vector3f.class,
@@ -735,11 +736,11 @@ public final class Body {
                     (body, l) -> body.onRadialDamage(l))
             .param(
                     "epicenter",
-                    Vector3f.class,
+                    Vector3d.class,
                     "es.event.param.epicenter",
                     info -> info.radial() == null
-                            ? new Vector3f()
-                            : toVector(info.radial().origin()))
+                            ? new Vector3d()
+                            : position(info.radial().origin()))
             .param("hitInfo", HitResult.class, "es.event.param.hit_info", DamageEvents.Info::hit)
             .build();
 
@@ -803,6 +804,11 @@ public final class Body {
                         .window())
                 .param("source", DamageSource.class, "es.event.param.damage_source", p -> info.apply(p)
                         .source());
+    }
+
+    /** A point in the level, whole: a float would step by blocks far from the origin (doc 91). */
+    private static Vector3d position(Vec3 v) {
+        return new Vector3d(v.x, v.y, v.z);
     }
 
     private static Vector3f toVector(Vec3 v) {

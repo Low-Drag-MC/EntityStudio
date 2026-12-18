@@ -14,10 +14,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.math.ITransform;
 import java.util.Arrays;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -236,9 +239,9 @@ public final class ESTransform implements ITransform, IConfigurable {
     // turned. Every level answer here comes off one matrix (levelMatrix), so position, rotation, scale and the three
     // axes cannot describe different spaces.
     //
-    // A level position is a float, whose resolution follows its magnitude: a ten-thousandth of a block near spawn,
-    // 6 cm a million blocks out, a whole block at eleven million (PrefabInstance.hostToWorld's limit). An offset from
-    // this object's own reading keeps its precision where a typed-in absolute coordinate does not.
+    // A level position is in doubles, as the level's own are: a float's resolution follows its magnitude, 6 cm a
+    // million blocks out and a whole block past sixteen million. The matrix below stays float, so the position is
+    // worked out from the tree's own origin (ESObject.levelPosition) rather than read off it.
 
     /** This object's matrix in the level — {@link ESObject#levelMatrix}, as of the last tick. A fresh matrix. */
     public Matrix4f levelMatrix() {
@@ -262,8 +265,9 @@ public final class ESTransform implements ITransform, IConfigurable {
             name = "getWorldPosition",
             pure = true,
             keywords = {"world location", "position"})
-    public Vector3f levelPosition() {
-        return levelMatrix().getTranslation(new Vector3f());
+    public Vector3d levelPosition() {
+        Vec3 at = owner.levelPosition();
+        return new Vector3d(at.x, at.y, at.z);
     }
 
     /**
@@ -342,11 +346,20 @@ public final class ESTransform implements ITransform, IConfigurable {
     @ScriptCallable(
             name = "setWorldPosition",
             keywords = {"world location", "position"})
-    public boolean setLevelPosition(Vector3f position, @ScriptPin(defaultValue = "false") boolean teleport) {
+    public boolean setLevelPosition(Vector3dc position, @ScriptPin(defaultValue = "false") boolean teleport) {
         if (isDrivenByPose()) {
             return false;
         }
-        Vector3f inTree = levelToTree().transformPosition(new Vector3f(position));
+        // undone from the tree's own origin, as levelPosition is worked out: the float matrix only ever holds what is
+        // near it
+        PrefabInstance tree = owner.tree();
+        Vec3 origin = tree == null ? Vec3.ZERO : tree.levelOrigin(1f);
+        Matrix4f toTree = tree == null
+                ? new Matrix4f()
+                : AffineInverse.invert(tree.hostToWorld(new Matrix4f(), 1f, origin.x, origin.y, origin.z));
+        Vector3f inTree = toTree.transformPosition(
+                new Vector3f((float) (position.x() - origin.x), (float) (position.y() - origin.y), (float)
+                        (position.z() - origin.z)));
         setWorldPosition(inTree.x, inTree.y, inTree.z);
         if (teleport) {
             teleported(POSITION);

@@ -12,6 +12,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -227,7 +228,7 @@ public final class ObjectTransformSmoothingGameTest {
                     1e-3f);
 
             tick(() -> object.transform().localPosition(0f, 0f, 0f));
-            tick(() -> object.transform().setLevelPosition(new Vector3f(30f, 0f, 0f), true));
+            tick(() -> object.transform().setLevelPosition(new Vector3d(30, 0, 0), true));
             assertX(helper, "placed in the level as a teleport, there at once", 30f, object, 0.5f);
             tick(() -> object.transform().setLevelRotationDegrees(new Vector3f(0f, 50f, 0f), false));
             tick(() -> object.transform().setLevelRotationDegrees(new Vector3f(0f, 90f, 0f), true));

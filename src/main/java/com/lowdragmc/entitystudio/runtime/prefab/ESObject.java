@@ -39,6 +39,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -972,7 +973,7 @@ public class ESObject implements ESTarget, Destroyable {
     public static ESObject spawnPrefab(
             ScriptContext context,
             @ScriptPin(name = "Class") PrefabClass<ESComponent> prefabClass,
-            Vector3f location,
+            Vector3d location,
             Vector3f rotation,
             boolean serverOnly,
             @Nullable Entity instigator,
@@ -1001,7 +1002,7 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
+     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3d, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
      * place and a rotation in the level, on a body living by {@link SpawnBody#AUTO}.
      *
      * @return its root; nothing when the class could not be spawned here
@@ -1018,7 +1019,7 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3f, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
+     * {@link #spawnPrefab(ScriptContext, PrefabClass, Vector3d, Vector3f, boolean, Entity, SpawnBody)} from Java, at a
      * place and a rotation in the level — what an ability task that spawns spawns with.
      *
      * @param body on the server, whether its body is living; a client's spawn has none

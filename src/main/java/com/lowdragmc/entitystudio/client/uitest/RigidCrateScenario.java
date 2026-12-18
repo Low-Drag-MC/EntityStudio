@@ -98,11 +98,8 @@ public class RigidCrateScenario implements UIScenario {
         s.check("its root object is where its entity is: drawn where the body is", ctx -> {
             StudioEntity crate = EsUiTest.nearestStudioEntity(ctx);
             Vector3d at = body(ctx).currentBody().position(new Vector3d());
-            float off = body(ctx)
-                    .owner()
-                    .transform()
-                    .levelPosition()
-                    .distance((float) crate.getX(), (float) crate.getY(), (float) crate.getZ());
+            double off =
+                    body(ctx).owner().transform().levelPosition().distance(crate.getX(), crate.getY(), crate.getZ());
             ctx.log("the barrel's entity at " + crate.position() + ", the copy at " + at + ", its object " + off
                     + " off");
             return crate.position().distanceToSqr(at.x, at.y, at.z) < 1e-4 && off < 0.02;

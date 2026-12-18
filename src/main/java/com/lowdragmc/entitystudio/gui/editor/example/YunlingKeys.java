@@ -201,7 +201,7 @@ public final class YunlingKeys {
         wire(model, serverSide, EventParams.portId(0), there, MemberNodes.VALUE);
         NodeModel moved = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 2400));
         setOption(moved, "name", FOLLOW);
-        InputExample.declare(moved, new EventParams.Param("at", KGTypeHandles.VEC3));
+        InputExample.declare(moved, new EventParams.Param("at", KGTypeHandles.VEC3D));
         NodeModel teleport = addFunction(
                 model, MovementComponent.class, "scheduleInstantMovementEffectAsAuthority", new Vector2f(320, 2400));
         setOption(teleport, EFFECT, TeleportEffect.TYPE.id());

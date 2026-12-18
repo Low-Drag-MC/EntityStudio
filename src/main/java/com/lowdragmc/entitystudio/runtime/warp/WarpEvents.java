@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.function.Function;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
-import org.joml.Vector3dc;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -84,7 +84,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
         public final Vector3f delta;
         public final float yawDeltaDeg;
         public final float dt;
-        public final Vector3f body;
+        public final Vector3d body;
         public final float bodyYaw;
         public boolean answered;
         public final Vector3f result = new Vector3f();
@@ -95,7 +95,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             this.delta = new Vector3f(delta[0], delta[1], delta[2]);
             this.yawDeltaDeg = ctx.yawDeltaDeg;
             this.dt = ctx.dt;
-            this.body = new Vector3f((float) ctx.body.x, (float) ctx.body.y, (float) ctx.body.z);
+            this.body = new Vector3d(ctx.body.x, ctx.body.y, ctx.body.z);
             this.bodyYaw = ctx.bodyYaw;
             this.result.set(this.delta);
             this.resultYawDeg = ctx.yawDeltaDeg;
@@ -322,7 +322,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             .param("delta", Vector3f.class, "es.event.param.delta", call -> new Vector3f(call.delta))
             .param("yaw", Float.class, "es.event.param.yaw", call -> call.yawDeltaDeg)
             .param("dt", Float.class, "es.event.param.dt", call -> call.dt)
-            .param("body", Vector3f.class, "es.event.param.body", call -> new Vector3f(call.body))
+            .param("body", Vector3d.class, "es.event.param.body", call -> new Vector3d(call.body))
             .param("bodyYaw", Float.class, "es.event.param.body_yaw", call -> call.bodyYaw)
             .build();
 
@@ -340,15 +340,11 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
             .delegate(events -> events.condition)
             .locator(ENTITY_MOVERS)
             .filter("event", "es.event.filter.warp_event", TypeHandles.STRING, (name, call) -> name.equals(call.event))
-            .param("owner", Vector3f.class, "es.event.param.owner", call -> vector(call.ctx.owner()))
+            .param("owner", Vector3d.class, "es.event.param.owner", call -> new Vector3d(call.ctx.owner()))
             .param("ownerYaw", Float.class, "es.event.param.owner_yaw", call -> call.ctx.ownerYaw())
-            .param("location", Vector3f.class, "es.event.param.location", call -> vector(call.ctx.location()))
+            .param("location", Vector3d.class, "es.event.param.location", call -> new Vector3d(call.ctx.location()))
             .param("locationYaw", Float.class, "es.event.param.location_yaw", call -> call.ctx.locationYaw())
             .param("distance", Float.class, "es.event.param.distance", call -> (float) Math.sqrt(
                     call.ctx.dx() * call.ctx.dx() + call.ctx.dy() * call.ctx.dy() + call.ctx.dz() * call.ctx.dz()))
             .build();
-
-    private static Vector3f vector(Vector3dc v) {
-        return new Vector3f((float) v.x(), (float) v.y(), (float) v.z());
-    }
 }

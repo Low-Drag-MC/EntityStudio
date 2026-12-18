@@ -34,6 +34,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -315,6 +317,7 @@ public final class SpawnParameters {
                 case Double number -> number.floatValue();
                 case Long number -> number.intValue();
                 case Vector3f vector -> new Vector3f(vector);
+                case Vector3d vector -> new Vector3d(vector);
                 case AssetRef ref -> ref.ref();
                 case ProfileName profile -> profile.id();
                 case GameplayTagContainer tags -> tags.write();
@@ -356,6 +359,13 @@ public final class SpawnParameters {
                 Vector3f own = (Vector3f) field.get(component);
                 if (own == null) {
                     field.set(component, new Vector3f(vector));
+                } else {
+                    own.set(vector);
+                }
+            } else if (type == Vector3d.class && value instanceof Vector3dc vector) {
+                Vector3d own = (Vector3d) field.get(component);
+                if (own == null) {
+                    field.set(component, new Vector3d(vector));
                 } else {
                     own.set(vector);
                 }

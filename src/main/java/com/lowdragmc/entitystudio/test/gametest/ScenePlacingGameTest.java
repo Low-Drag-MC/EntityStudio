@@ -116,7 +116,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * A scene put into a world, pasted into another scene, and played (doc 65 §10.20): where its blocks and objects go
@@ -1629,10 +1629,10 @@ public final class ScenePlacingGameTest {
         boolean[] placedAtANumber = {false};
         helper.startSequence()
                 .thenExecute(() -> {
-                    for (Vector3f at : List.of(
-                            new Vector3f(Float.NaN, -60, 2),
-                            new Vector3f(Float.POSITIVE_INFINITY, -60, 2),
-                            new Vector3f(2, -60, Float.NEGATIVE_INFINITY))) {
+                    for (Vector3d at : List.of(
+                            new Vector3d(Double.NaN, -60, 2),
+                            new Vector3d(Double.POSITIVE_INFINITY, -60, 2),
+                            new Vector3d(2, -60, Double.NEGATIVE_INFINITY))) {
                         String[] heard = {"nothing"};
                         PlaceSceneTask task = placeTask(world, scene, at);
                         task.onFailed.add(none -> heard[0] = "failed");
@@ -1641,7 +1641,7 @@ public final class ScenePlacingGameTest {
                         assertEq(helper, "On Failed at once at " + at, "failed", heard[0]);
                     }
                     assertTrue(helper, "nothing going in", !ScenePlacing.busy(world));
-                    PlaceSceneTask task = placeTask(world, scene, new Vector3f(2, -60, 2));
+                    PlaceSceneTask task = placeTask(world, scene, new Vector3d(2, -60, 2));
                     task.onPlaced.add(placed -> placedAtANumber[0] = true);
                     task.activate();
                 })
@@ -1655,7 +1655,7 @@ public final class ScenePlacingGameTest {
     }
 
     /** Place Scene of {@code scene} at {@code at} as a script in {@code level} runs it, keeping no record. */
-    private static PlaceSceneTask placeTask(ServerLevel level, ResourceLocation scene, Vector3f at) {
+    private static PlaceSceneTask placeTask(ServerLevel level, ResourceLocation scene, Vector3d at) {
         ScriptTaskHost host = new ScriptTaskHost() {
             @Override
             public boolean beginTask(ScriptTask task) {

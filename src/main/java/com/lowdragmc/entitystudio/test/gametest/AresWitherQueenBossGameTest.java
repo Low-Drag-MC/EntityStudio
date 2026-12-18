@@ -74,7 +74,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * The Wither Queen boss's brain ({@link AresWitherQueenBoss}, doc 52 §4.18.8, §4.19.10) as the example builds it —
@@ -469,9 +469,8 @@ public final class AresWitherQueenBossGameTest {
      * staggers her not: she holds what her moves hold. Stood 5° off, a move comes at once — not after the second she gives
      * a turn. Stood 20° off again, inside the 30° she picks at, the next ones come straight away, never turning.
      *
-     * <p>Three blocks off at 5°, ten million blocks out, where a position in a graph — a float — is a whole block: in a
-     * graph's own vectors the way to the player could be some twenty degrees out, past the ten she stops turning at. Get
-     * Horizontal Dot Product To works it out in doubles.
+     * <p>Three blocks off at 5°, ten million blocks out: Get Horizontal Dot Product To works it out in doubles, so the way
+     * to the player is the same there as near spawn.
      */
     @GameTest(template = "nav_area", batch = FACES, timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -726,12 +725,10 @@ public final class AresWitherQueenBossGameTest {
                         boss.started.subList(mark[0], boss.started.size()).contains(AresWitherQueenBoss.ULTIMATE),
                         "⭐ berserk: her ultimate comes — " + boss.started.subList(mark[0], boss.started.size())))
                 .thenExecute(() -> {
-                    Vector3f at = boss.aimedAt.getLast();
-                    // as her script reads a position — a float vector: a GameTest stands some twelve million blocks
-                    // out, where a float is good to a block
-                    Vector3f feet = new Vector3f((float) player.getX(), (float) player.getY(), (float) player.getZ());
+                    Vector3d at = boss.aimedAt.getLast();
+                    Vector3d feet = new Vector3d(player.getX(), player.getY(), player.getZ());
                     helper.assertTrue(
-                            at.distance(feet) < 0.1f, "⭐ sent to the player's feet: " + at + ", the player at " + feet);
+                            at.distance(feet) < 1e-3, "⭐ sent to the player's feet: " + at + ", the player at " + feet);
                     helper.assertTrue(
                             boss.started.stream().filter(TURN::equals).count() == 1,
                             "and no second turn: " + boss.started);
@@ -1721,7 +1718,7 @@ public final class AresWitherQueenBossGameTest {
             List<String> started,
             List<Long> ticks,
             List<String> cut,
-            List<Vector3f> aimedAt,
+            List<Vector3d> aimedAt,
             LongSupplier clock) {
 
         List<String> states() {
@@ -1796,7 +1793,7 @@ public final class AresWitherQueenBossGameTest {
         List<String> started = new ArrayList<>();
         List<Long> ticks = new ArrayList<>();
         List<String> cut = new ArrayList<>();
-        List<Vector3f> aimedAt = new ArrayList<>();
+        List<Vector3d> aimedAt = new ArrayList<>();
         // a combo's moves are told by its stand-in (ComboStandIn), not its ability's start and end
         abilities.onAbilityActivated(run -> {
             if (isCombo(run.spec().def().id())) {

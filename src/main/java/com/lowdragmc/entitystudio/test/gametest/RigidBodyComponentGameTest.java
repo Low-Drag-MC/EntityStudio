@@ -245,7 +245,7 @@ public final class RigidBodyComponentGameTest {
                                 && !rigidBody(holder).isRoot()));
         helper.runAfterDelay(60, () -> {
             RigidBodyComponent lid = rigidBody(holder);
-            float y = lid.owner().transform().levelPosition().y;
+            double y = lid.owner().transform().levelPosition().y;
             assertTrue(
                     helper, "the lid lies on the floor, its middle 0.3 up: " + y, Math.abs(y - (floor + 0.3)) < 0.05);
             assertTrue(

@@ -19,8 +19,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * Place Scene (doc 65 §10.26–§10.28): a scene put into the script's level, as {@code /es scene place} puts one, and a
@@ -62,7 +62,7 @@ public final class PlaceSceneTask implements ScriptTask {
     private final ScriptContext context;
 
     private final String scene;
-    private final Vector3f location;
+    private final Vector3d location;
     private final Rotation rotation;
     private final Mirror mirror;
     private final ScenePlacing.Options options;
@@ -72,14 +72,14 @@ public final class PlaceSceneTask implements ScriptTask {
             ScriptTaskHost host,
             @Nullable ScriptContext context,
             String scene,
-            Vector3fc location,
+            Vector3dc location,
             Rotation rotation,
             Mirror mirror,
             ScenePlacing.Options options) {
         this.host = host;
         this.context = context;
         this.scene = scene;
-        this.location = new Vector3f(location);
+        this.location = new Vector3d(location);
         this.rotation = rotation;
         this.mirror = mirror;
         this.options = options;
@@ -112,7 +112,7 @@ public final class PlaceSceneTask implements ScriptTask {
             @ScriptPin(hidden = true) ScriptTaskHost host,
             ScriptContext context,
             @ScriptPin(kind = "asset:" + ESAssetKinds.SCENE_ID) String scene,
-            Vector3fc location,
+            Vector3dc location,
             Rotation rotation,
             Mirror mirror,
             ScenePlacing.BlockMode blocks,

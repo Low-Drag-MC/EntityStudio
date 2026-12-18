@@ -25,6 +25,7 @@ import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
 /**
@@ -100,6 +101,9 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         boolean set =
                 switch (value) {
                     case Vector3f vector -> made.setParameter(name, vector.x, vector.y, vector.z);
+                    // a move graph's parameters are floats: a position wired in loses its fraction far out
+                    case Vector3dc vector ->
+                        made.setParameter(name, (float) vector.x(), (float) vector.y(), (float) vector.z());
                     case Number number -> made.setParameter(name, number.floatValue());
                     case Boolean flag -> made.setParameter(name, flag ? 1f : 0f);
                     // no declared pin type carries these: an untouched pin reads as its type's zero, never null

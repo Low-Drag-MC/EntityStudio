@@ -33,6 +33,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -249,7 +250,7 @@ public final class NavLinkGameTest {
                         Math.abs(walker.body.getX() - stoodAt[0]) < 0.3,
                         "it stands while the link has it: " + walker.body.position());
             } else if (since[0] == 20) {
-                Vector3f to = reached.getFirst().destination();
+                Vector3d to = reached.getFirst().destination();
                 walker.body.teleportTo(to.x, to.y, to.z);
                 link.resumePathFollowing(walker.body);
                 helper.assertFalse(link.hasMovingAgents(), "done with it");
@@ -269,7 +270,7 @@ public final class NavLinkGameTest {
                             reached.size() == 1 && reached.getFirst().agent() == walker.body,
                             "told once, of the body: " + reached);
                     Vec3 end = at(helper, 17.5, 2, 16.5);
-                    Vector3f to = reached.getFirst().destination();
+                    Vector3d to = reached.getFirst().destination();
                     helper.assertTrue(
                             Math.abs(to.x - end.x) < 0.6 && Math.abs(to.z - end.z) < 0.6,
                             "bound for the far end: " + to);

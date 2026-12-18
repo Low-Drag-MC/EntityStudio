@@ -34,8 +34,11 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector2d;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector4d;
 import org.joml.Vector4f;
 
 /**
@@ -77,6 +80,9 @@ final class ReplicatedScriptVariables {
     private static final int VECTOR4_FORM = 5;
     private static final int QUATERNION_FORM = 6;
     private static final int NBT_FORM = 7;
+    private static final int VECTOR2D_FORM = 8;
+    private static final int VECTOR3D_FORM = 9;
+    private static final int VECTOR4D_FORM = 10;
 
     /** What {@link #decode} answers for a value this side cannot read: the variable is left as it was. */
     private static final Object UNREADABLE = new Object();
@@ -494,7 +500,8 @@ final class ReplicatedScriptVariables {
 
     /**
      * What goes neither as a number nor as a text (an asset or a tag is a text): a form byte, then the value bare where
-     * the form is one of ours — an object or a component as uuids, a vector or a rotation as floats — and the kind's
+     * the form is one of ours — an object or a component as uuids, a vector or a rotation as floats (a double vector
+     * as doubles) — and the kind's
      * NBT otherwise. A reference then says whose tree it is in. Bare because these are sent each time they change and
      * the NBT spelled out the kind and its keys (seventy bytes for three floats); both ends know the type from the
      * layout.
@@ -515,7 +522,7 @@ final class ReplicatedScriptVariables {
                 out.varInt(COMPONENT_FORM);
                 uuid(out, ref.object());
                 uuid(out, ref.component());
-            } else if (kind != ScriptVariableKinds.DEFAULT || !floats(stored, out)) {
+            } else if (kind != ScriptVariableKinds.DEFAULT || !bare(stored, out)) {
                 out.varInt(NBT_FORM);
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 NbtIo.write(ScriptVariableKinds.wrap(kind, stored, declaration), new DataOutputStream(bytes));
@@ -567,7 +574,7 @@ final class ReplicatedScriptVariables {
         return true;
     }
 
-    private static boolean floats(Object value, ESStateBytes out) {
+    private static boolean bare(Object value, ESStateBytes out) {
         if (value instanceof Vector3f vector) {
             out.varInt(VECTOR3_FORM);
             out.f32(vector.x);
@@ -589,6 +596,21 @@ final class ReplicatedScriptVariables {
             out.f32(rotation.y);
             out.f32(rotation.z);
             out.f32(rotation.w);
+        } else if (value instanceof Vector3d vector) {
+            out.varInt(VECTOR3D_FORM);
+            out.f64(vector.x);
+            out.f64(vector.y);
+            out.f64(vector.z);
+        } else if (value instanceof Vector2d vector) {
+            out.varInt(VECTOR2D_FORM);
+            out.f64(vector.x);
+            out.f64(vector.y);
+        } else if (value instanceof Vector4d vector) {
+            out.varInt(VECTOR4D_FORM);
+            out.f64(vector.x);
+            out.f64(vector.y);
+            out.f64(vector.z);
+            out.f64(vector.w);
         } else {
             return false;
         }
@@ -666,6 +688,9 @@ final class ReplicatedScriptVariables {
             case VECTOR4_FORM -> declared(declaration, kind, new Vector4f(in.f32(), in.f32(), in.f32(), in.f32()));
             case QUATERNION_FORM ->
                 declared(declaration, kind, new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()));
+            case VECTOR2D_FORM -> declared(declaration, kind, new Vector2d(in.f64(), in.f64()));
+            case VECTOR3D_FORM -> declared(declaration, kind, new Vector3d(in.f64(), in.f64(), in.f64()));
+            case VECTOR4D_FORM -> declared(declaration, kind, new Vector4d(in.f64(), in.f64(), in.f64(), in.f64()));
             case NBT_FORM ->
                 ScriptVariableKinds.unwrap(
                         NbtIo.read(new DataInputStream(new ByteArrayInputStream(in.bytes()))), declaration);

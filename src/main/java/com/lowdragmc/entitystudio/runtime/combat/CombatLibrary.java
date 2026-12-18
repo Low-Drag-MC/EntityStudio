@@ -23,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -249,7 +250,7 @@ public final class CombatLibrary {
     public static List<Entity> applyRadialDamage(
             ScriptContext context,
             @ScriptPin(defaultValue = "5") float baseDamage,
-            @Nullable Vector3f origin,
+            @Nullable Vector3d origin,
             @ScriptPin(defaultValue = "4") float damageRadius,
             String damageType,
             @Nullable List<Entity> ignoreActors,
@@ -305,7 +306,7 @@ public final class CombatLibrary {
             ScriptContext context,
             @ScriptPin(defaultValue = "5") float baseDamage,
             float minimumDamage,
-            @Nullable Vector3f origin,
+            @Nullable Vector3d origin,
             @ScriptPin(defaultValue = "1") float damageInnerRadius,
             @ScriptPin(defaultValue = "4") float damageOuterRadius,
             @ScriptPin(defaultValue = "1") float damageFalloff,
@@ -342,8 +343,8 @@ public final class CombatLibrary {
      * the overlap functions read theirs; a tree put in the level by itself has no body, and stands where its object does.
      */
     @Nullable
-    private static Vec3 epicentre(ScriptContext context, @Nullable Vector3f origin) {
-        if (origin != null && origin.lengthSquared() > 0f) {
+    private static Vec3 epicentre(ScriptContext context, @Nullable Vector3d origin) {
+        if (origin != null && origin.lengthSquared() > 0.0) {
             return new Vec3(origin.x, origin.y, origin.z);
         }
         Entity self = context.hostEntity();
@@ -462,8 +463,8 @@ public final class CombatLibrary {
     public static List<HitResult> attackSweep(
             ScriptContext context,
             @Nullable ColliderComponent collider,
-            @Nullable Vector3f from,
-            @Nullable Vector3f to,
+            @Nullable Vector3d from,
+            @Nullable Vector3d to,
             @ScriptPin(kind = "collision_object_type", defaultValue = CollisionChannels.ATTACK_ID) String sourceChannel,
             String window,
             int maxHits,

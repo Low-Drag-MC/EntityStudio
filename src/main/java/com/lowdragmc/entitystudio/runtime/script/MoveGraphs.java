@@ -28,7 +28,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Layered moves written in Java, offered to {@code Queue Layered Move} beside the movement graphs an author drew and
@@ -79,7 +81,20 @@ public final class MoveGraphs {
         }
 
         default Vector3f vector(String name) {
-            return value(name) instanceof Vector3f vector ? new Vector3f(vector) : new Vector3f();
+            return switch (value(name)) {
+                case Vector3fc vector -> new Vector3f(vector);
+                case Vector3dc vector -> new Vector3f((float) vector.x(), (float) vector.y(), (float) vector.z());
+                case null, default -> new Vector3f();
+            };
+        }
+
+        /** A place in the level, read whole: a far one would lose its fraction as a float. */
+        default Vector3d position(String name) {
+            return switch (value(name)) {
+                case Vector3dc position -> new Vector3d(position);
+                case Vector3fc position -> new Vector3d(position);
+                case null, default -> new Vector3d();
+            };
         }
 
         default boolean flag(String name) {
@@ -167,12 +182,12 @@ public final class MoveGraphs {
                 MOVE_TO,
                 entry(
                         List.of(
-                                vector("Target Location"),
+                                position("Target Location"),
                                 number("Duration", 1f),
                                 flag("Restrict Speed To Expected", false)),
                         args -> {
                             MoveToMove move = MoveToMove.between(
-                                    startOf(args), target(args.vector("Target Location")), args.number("Duration"));
+                                    startOf(args), args.position("Target Location"), args.number("Duration"));
                             move.restrictSpeedToExpected = args.flag("Restrict Speed To Expected");
                             return move;
                         }));
@@ -181,7 +196,7 @@ public final class MoveGraphs {
                 entry(
                         List.of(
                                 entity("Location Actor"),
-                                vector("Target Location"),
+                                position("Target Location"),
                                 number("Duration", 1f),
                                 flag("Restrict Speed To Expected", false)),
                         args -> {
@@ -189,7 +204,7 @@ public final class MoveGraphs {
                             Entity actor = args.entity("Location Actor");
                             // where it starts moving to, and all it moves to without an actor to follow
                             Vector3d target = actor == null
-                                    ? target(args.vector("Target Location"))
+                                    ? args.position("Target Location")
                                     : new Vector3d(actor.getX(), actor.getY(), actor.getZ());
                             move.start.set(startOf(args));
                             move.target.set(target);
@@ -202,7 +217,7 @@ public final class MoveGraphs {
                 RADIAL_IMPULSE,
                 entry(
                         List.of(
-                                vector("Location"),
+                                position("Location"),
                                 entity("Location Actor"),
                                 number("Radius", 1f),
                                 number("Magnitude", 8.4f),
@@ -213,7 +228,7 @@ public final class MoveGraphs {
                                 number("Fixed World Pitch", 0f),
                                 number("Duration", 0f)),
                         args -> {
-                            Vector3f at = args.vector("Location");
+                            Vector3d at = args.position("Location");
                             RadialImpulseMove move = RadialImpulseMove.pushFrom(
                                     at.x, at.y, at.z, args.number("Radius"), args.number("Magnitude"));
                             Entity actor = args.entity("Location Actor");
@@ -303,8 +318,9 @@ public final class MoveGraphs {
                 move.duration = duration.floatValue();
             }
             move.finish.mode = arguments.choice(FINISH_VELOCITY_MODE, move.finish.mode);
-            if (arguments.value(FINISH_SET_VELOCITY) instanceof Vector3f velocity) {
-                move.finish.velocity.set(velocity);
+            if (arguments.value(FINISH_SET_VELOCITY) instanceof Vector3fc
+                    || arguments.value(FINISH_SET_VELOCITY) instanceof Vector3dc) {
+                move.finish.velocity.set(arguments.vector(FINISH_SET_VELOCITY));
             }
             if (arguments.value(FINISH_CLAMP_VELOCITY) instanceof Number clamp) {
                 move.finish.clamp = clamp.floatValue();
@@ -403,6 +419,10 @@ public final class MoveGraphs {
         return new EventParams.Param(name, KGTypeHandles.VEC3, new Vector3f());
     }
 
+    private static EventParams.Param position(String name) {
+        return new EventParams.Param(name, KGTypeHandles.VEC3D, new Vector3d());
+    }
+
     private static EventParams.Param flag(String name, boolean declared) {
         return new EventParams.Param(name, TypeHandles.BOOL, declared);
     }
@@ -425,9 +445,5 @@ public final class MoveGraphs {
     private static Vector3d startOf(Arguments args) {
         Entity body = args.body();
         return body == null ? new Vector3d() : new Vector3d(body.getX(), body.getY(), body.getZ());
-    }
-
-    private static Vector3d target(Vector3f at) {
-        return new Vector3d(at.x, at.y, at.z);
     }
 }

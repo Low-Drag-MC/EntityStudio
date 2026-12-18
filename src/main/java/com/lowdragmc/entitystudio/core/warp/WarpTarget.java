@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -257,8 +258,8 @@ public record WarpTarget(
 
     /** Where this target is right now, in the level — after its offsets; a following one as it was last read. */
     @ScriptCallable(name = "getWarpTargetLocation", pure = true)
-    public Vector3f location() {
-        return new Vector3f((float) x, (float) y, (float) z);
+    public Vector3d location() {
+        return new Vector3d(x, y, z);
     }
 
     /**

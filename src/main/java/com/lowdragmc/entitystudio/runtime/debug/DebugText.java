@@ -14,6 +14,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3dc;
 import org.joml.Vector3fc;
 
 /**
@@ -140,6 +141,9 @@ public final class DebugText {
             return entity(entity) + " #" + entity.getId();
         }
         if (value instanceof Vector3fc vector) {
+            return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
+        }
+        if (value instanceof Vector3dc vector) {
             return fixed(vector.x()) + ", " + fixed(vector.y()) + ", " + fixed(vector.z());
         }
         if (value instanceof Vec3 vector) {

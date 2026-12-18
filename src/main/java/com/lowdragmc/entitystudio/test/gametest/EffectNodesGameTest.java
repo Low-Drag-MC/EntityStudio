@@ -45,7 +45,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
-import org.joml.Vector3f;
+import org.joml.Vector3d;
 
 /**
  * <b>An effect reaching a body from a graph</b> — {@code Apply Effect} and {@code Get Attribute}
@@ -398,7 +398,7 @@ public class EffectNodesGameTest {
      *
      * The same radius on both, so the only thing that can make the two answers differ is the pin.
      */
-    private static CompoundTag overlapScript(Vector3f away, float radius) {
+    private static CompoundTag overlapScript(Vector3d away, float radius) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -413,7 +413,7 @@ public class EffectNodesGameTest {
         NodeModel there =
                 addFunction(model, CollisionLibrary.class, "sphereOverlapActorsByChannel", new Vector2f(800, 0));
         setInputConstant(there, "sphereRadius", radius);
-        setInputConstant(there, "spherePos", new Vector3f(away));
+        setInputConstant(there, "spherePos", new Vector3d(away));
         wire(model, setHere, "next", there, "trigger");
         NodeModel setThere = setFrom(model, "there", there, "actors", 1100, 0);
         wire(model, there, "next", setThere, "trigger");
@@ -437,7 +437,7 @@ public class EffectNodesGameTest {
         // something it must find and something it must not
         var beside = pig(helper, new BlockPos(2, 2, 1));
         var victim = pig(helper, new BlockPos(9, 2, 9));
-        Vector3f away = new Vector3f((float) victim.getX(), (float) victim.getY(), (float) victim.getZ());
+        Vector3d away = new Vector3d(victim.getX(), victim.getY(), victim.getZ());
 
         Fixture f = fixture(helper, overlapScript(away, 2f));
         ticks(f.pig, 4);

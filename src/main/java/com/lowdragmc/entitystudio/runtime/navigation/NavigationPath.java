@@ -23,8 +23,8 @@ import java.util.Locale;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector3f;
-import org.joml.Vector3fc;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 
 /**
  * A path a script holds — Unreal's {@code UNavigationPath} (doc 50 §5.11): what Find Path to Location / to Actor
@@ -249,14 +249,14 @@ public final class NavigationPath implements ESTarget {
 
     /** Its points, the way's corners in order, where the body's feet go — empty for no way. */
     @ScriptProperty
-    public List<Vector3f> pathPoints() {
+    public List<Vector3d> pathPoints() {
         NavPath at = path;
         if (at == null) {
             return List.of();
         }
-        List<Vector3f> points = new ArrayList<>(at.size());
+        List<Vector3d> points = new ArrayList<>(at.size());
         for (int i = 0; i < at.size(); i++) {
-            points.add(new Vector3f((float) at.x(i), (float) at.y(i), (float) at.z(i)));
+            points.add(new Vector3d(at.x(i), at.y(i), at.z(i)));
         }
         return points;
     }
@@ -320,7 +320,7 @@ public final class NavigationPath implements ESTarget {
      * @implNote Unreal's {@code GetLengthFromPosition}.
      */
     @ScriptCallable(pure = true)
-    public double getLengthFromPosition(Vector3fc position, int nextPathPointIndex) {
+    public double getLengthFromPosition(Vector3dc position, int nextPathPointIndex) {
         if (!isValid()) {
             return -1.0;
         }

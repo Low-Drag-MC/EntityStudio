@@ -19,6 +19,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -36,11 +38,12 @@ public final class AIHelperLibrary {
 
     /**
      * No place — Unreal's {@code FAISystem::InvalidLocation}, every component the largest float: what Get Focal Point
-     * hands back with nothing to look at, and what Is Valid AI Location says no to.
+     * hands back with nothing to look at, and what Is Valid AI Location says no to. A double vector, as every place a
+     * script holds is; a rotation's is {@link #INVALID_ROTATION}.
      */
-    public static final Vector3fc INVALID_LOCATION = new Vector3f(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE);
+    public static final Vector3dc INVALID_LOCATION = new Vector3d(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE);
     /** No rotation — Unreal's {@code FAISystem::InvalidRotation}, the same three largest floats. */
-    public static final Vector3fc INVALID_ROTATION = INVALID_LOCATION;
+    public static final Vector3fc INVALID_ROTATION = new Vector3f(Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE);
 
     private AIHelperLibrary() {}
 
@@ -95,7 +98,7 @@ public final class AIHelperLibrary {
             category = "es_ai/es_navigation",
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"move", "click to move"})
-    public static void simpleMoveToLocation(@Nullable ControllerComponent controller, Vector3fc goal) {
+    public static void simpleMoveToLocation(@Nullable ControllerComponent controller, Vector3dc goal) {
         AIControllerComponent ai = aiOf(controller, "Simple Move To Location");
         if (ai != null) {
             ai.moveToLocation(goal, -1f, true, true, true, false, "", true);
@@ -127,14 +130,14 @@ public final class AIHelperLibrary {
      * @implNote Unreal's {@code Get Current Path Points}.
      */
     @ScriptCallable(pure = true, category = "es_ai/es_navigation")
-    public static List<Vector3f> getCurrentPathPoints(@Nullable ControllerComponent controller) {
+    public static List<Vector3d> getCurrentPathPoints(@Nullable ControllerComponent controller) {
         NavPath path = pathOf(controller);
         if (path == null) {
             return List.of();
         }
-        List<Vector3f> points = new ArrayList<>(path.size());
+        List<Vector3d> points = new ArrayList<>(path.size());
         for (int i = 0; i < path.size(); i++) {
-            points.add(new Vector3f((float) path.x(i), (float) path.y(i), (float) path.z(i)));
+            points.add(new Vector3d(path.x(i), path.y(i), path.z(i)));
         }
         return points;
     }
@@ -187,7 +190,7 @@ public final class AIHelperLibrary {
      * @implNote Unreal's {@code Is Valid AI Location}.
      */
     @ScriptCallable(name = "isValidAILocation", pure = true)
-    public static boolean isValidAILocation(Vector3fc location) {
+    public static boolean isValidAILocation(Vector3dc location) {
         return Math.abs(location.x()) < Float.MAX_VALUE
                 && Math.abs(location.y()) < Float.MAX_VALUE
                 && Math.abs(location.z()) < Float.MAX_VALUE;
@@ -201,7 +204,9 @@ public final class AIHelperLibrary {
      */
     @ScriptCallable(name = "isValidAIDirection", pure = true)
     public static boolean isValidAIDirection(Vector3fc directionVector) {
-        return isValidAILocation(directionVector)
+        return Math.abs(directionVector.x()) < Float.MAX_VALUE
+                && Math.abs(directionVector.y()) < Float.MAX_VALUE
+                && Math.abs(directionVector.z()) < Float.MAX_VALUE
                 && (directionVector.x() != 0f || directionVector.y() != 0f || directionVector.z() != 0f);
     }
 
@@ -248,12 +253,12 @@ public final class AIHelperLibrary {
     }
 
     /** A script's vector as a place. */
-    static Vec3 vec(Vector3fc v) {
+    static Vec3 vec(Vector3dc v) {
         return new Vec3(v.x(), v.y(), v.z());
     }
 
     /** A request to {@code targetActor} if there is one, else to {@code destination} — as AI MoveTo has it. */
-    static MoveRequest requestFor(@Nullable Entity targetActor, Vector3fc destination) {
+    static MoveRequest requestFor(@Nullable Entity targetActor, Vector3dc destination) {
         return targetActor != null ? MoveRequest.toActor(targetActor) : MoveRequest.toLocation(vec(destination));
     }
 }

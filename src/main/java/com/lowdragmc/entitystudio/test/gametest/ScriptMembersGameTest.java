@@ -99,6 +99,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -1371,7 +1372,7 @@ public final class ScriptMembersGameTest {
             NodeModel made = chain.pure(HitResult.class, "makeHitResult");
             GraphAuthoring.setInputConstant(made, "blocking", true);
             GraphAuthoring.setInputConstant(made, "time", 0.25f);
-            GraphAuthoring.setInputConstant(made, "location", new Vector3f(1f, 2f, 3f));
+            GraphAuthoring.setInputConstant(made, "location", new Vector3d(1, 2, 3));
             GraphAuthoring.wire(chain.model, self, MemberNodes.RESULT, made, "actor");
             NodeModel apart = GraphAuthoring.addBreak(chain.model, HitResult.class, new Vector2f(chain.x, 400));
             GraphAuthoring.wire(chain.model, made, MemberNodes.RESULT, apart, MemberNodes.STRUCT);
@@ -1397,34 +1398,35 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "met as its own box", true, run.read("isBody"));
         assertEq(helper, "what was given went in and came out", true, run.read("blocking"));
         assertEq(helper, "the time too", 0.25f, run.read("time"));
-        assertEq(helper, "and the place", new Vector3f(1f, 2f, 3f), run.read("location"));
+        assertEq(helper, "and the place", new Vector3d(1, 2, 3), run.read("location"));
         assertEq(helper, "the normal nobody gave is up", new Vector3f(0f, 1f, 0f), run.read("normal"));
         assertTrue(helper, "and no volume was met", run.read("component") == null);
         assertTrue(helper, "the script never gave up", !run.runner().hasFailed());
 
         // the same Make from Java: a block, and a volume
         Vector3f zero = new Vector3f();
+        Vector3d origin = new Vector3d();
         HitResult block = HitResult.make(
                 true,
                 false,
                 1f,
                 0f,
-                zero,
-                zero,
+                origin,
+                origin,
                 new Vector3f(0f, 1f, 0f),
                 new Vector3f(-1f, 0f, 0f),
                 null,
                 null,
                 new BlockPos(4, 5, 6),
-                zero,
-                zero,
+                origin,
+                origin,
                 null);
         assertEq(helper, "a block's object type is the world's", CollisionChannels.WORLD_ID, block.objectType());
         assertEq(helper, "and its face is the one the impact normal leaves by", Direction.WEST, block.face());
         assertTrue(helper, "a block, not a body", block.isBlock() && !block.isBody());
         ColliderComponent blade = ColliderComponent.attackVolume(EsShape.sphere(1f));
-        HitResult volume =
-                HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, blade, null, zero, zero, null);
+        HitResult volume = HitResult.make(
+                true, false, 1f, 0f, origin, origin, zero, zero, null, blade, null, origin, origin, null);
         assertEq(helper, "a volume's object type is its own", CollisionChannels.ATTACK_ID, volume.objectType());
         assertTrue(helper, "and no face", volume.face() == null);
         // a volume given without an actor was met on its body, as a query's hit on one is — Unreal's handle takes the
@@ -1432,7 +1434,7 @@ public final class ScriptMembersGameTest {
         Pig victim = pig(helper, new BlockPos(3, 2, 1));
         ColliderComponent hurt = ColliderGameTest.mounted(helper, victim, collider -> {});
         HitResult onItsBody =
-                HitResult.make(true, false, 1f, 0f, zero, zero, zero, zero, null, hurt, null, zero, zero, null);
+                HitResult.make(true, false, 1f, 0f, origin, origin, zero, zero, null, hurt, null, origin, origin, null);
         assertTrue(
                 helper, "a volume on a body was met on that body: " + onItsBody.entity(), onItsBody.entity() == victim);
         assertEq(helper, "as the volume's kind of thing", hurt.objectType(), onItsBody.objectType());

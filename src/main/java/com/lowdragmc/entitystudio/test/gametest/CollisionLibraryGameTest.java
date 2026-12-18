@@ -28,6 +28,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -35,21 +36,21 @@ import org.joml.Vector3f;
  * work: which filter each family asks with, a shape's size and turn reaching the query, the overlaps' place, who is
  * left out. That a graph reaches them is {@code CollisionNodesGameTest}'s.
  *
- * <p>Turns are asserted through the overlaps, which stand on their object's place in doubles: a trace's ends are
- * vector pins, floats, a block apart where a game test is put, so the traces only ask a target too big to miss.
+ * <p>Turns are asserted through the overlaps; the traces go straight down through a target of an ordinary size, their
+ * ends in doubles as a position pin's are.
  *
  * <p>By membership throughout: a shape this size reaches the next scene's bodies now and then.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class CollisionLibraryGameTest {
 
-    private static final Vector3f HERE = new Vector3f();
+    private static final Vector3d HERE = new Vector3d();
 
     private CollisionLibraryGameTest() {}
 
     /**
      * The caster, with an attack volume on it lit for good, an ordinary pig two blocks along x, one six blocks along
-     * x, and one four blocks along z wearing a hurt volume big enough for a trace's float ends to meet it.
+     * x, and one four blocks along z wearing a hurt volume for the traces to meet.
      */
     private record Scene(
             Pig caster,
@@ -67,7 +68,7 @@ public final class CollisionLibraryGameTest {
         Pig near = pig(helper, new BlockPos(4, 2, 4));
         Pig far = pig(helper, new BlockPos(8, 2, 4));
         Pig marked = pig(helper, new BlockPos(2, 2, 8));
-        ColliderGameTest.mounted(helper, marked, volume -> volume.shape().radius = 1.5f);
+        ColliderGameTest.mounted(helper, marked, volume -> volume.shape().radius = 0.5f);
         Pig caster = pig(helper, new BlockPos(2, 2, 4));
         PrefabInstance tree = MoverPrefabs.giveBody(caster, () -> {
             ESObject root = new ESObject("body");
@@ -390,11 +391,10 @@ public final class CollisionLibraryGameTest {
     @PrefixGameTestTemplate(false)
     public static void everyTraceShapeMeetsWhatItsFamilyAsksFor(GameTestHelper helper) {
         Scene s = scene(helper);
-        Vector3f from =
-                new Vector3f((float) s.marked().getX(), (float) s.marked().getY() + 5f, (float)
-                        s.marked().getZ());
-        Vector3f to = new Vector3f((float) s.marked().getX(), (float) s.marked().getY() + 0.2f, (float)
-                s.marked().getZ());
+        Vector3d from = new Vector3d(
+                s.marked().getX(), s.marked().getY() + 5, s.marked().getZ());
+        Vector3d to = new Vector3d(
+                s.marked().getX(), s.marked().getY() + 0.2, s.marked().getZ());
         Vector3f half = new Vector3f(0.3f, 0.3f, 0.3f);
         Vector3f none = new Vector3f();
         String hurt = CollisionChannels.HURT_ID;
