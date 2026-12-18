@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.debug.DrawDebugTrace;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
@@ -301,21 +302,69 @@ public class ColliderComponent extends ESComponent {
         List<ColliderComponent> found = new ArrayList<>(2);
         ESObject from =
                 under == null || under.isEmpty() ? tree.root() : tree.root().findByName(under);
-        if (from == null) {
+        if (from != null) {
+            collect(from, canonical(objectTypes), found);
+        }
+        return found;
+    }
+
+    /**
+     * {@link #find}, and the same in every other prefab worn on {@code tree}'s entity — a weapon mounted beside the body
+     * that a montage on the body swings, a shield it raises. In each of them {@code under} is looked for by name too (a
+     * rig that follows the body has the body's bone names), and whatever of theirs hangs on {@code under} or below it
+     * here counts as below it: a dagger attached to the left hand is under {@code hand_l}, the one in the right is not.
+     * This prefab's own first, then the others in the entity's mount order; off an entity, this prefab's alone.
+     */
+    public static List<ColliderComponent> findWorn(
+            PrefabInstance tree, @Nullable String under, Collection<String> objectTypes) {
+        List<ColliderComponent> found = find(tree, under, objectTypes);
+        ESEntityRuntime entity = tree.entity();
+        if (entity == null) {
             return found;
         }
+        boolean named = under != null && !under.isEmpty();
+        ESObject here = named ? tree.root().findByName(under) : tree.root();
+        List<String> types = canonical(objectTypes);
+        for (PrefabInstance other : entity.all()) {
+            if (other == tree) {
+                continue;
+            }
+            ESObject from = named ? other.root().findByName(under) : other.root();
+            if (from != null) {
+                collect(from, types, found);
+            }
+            if (!named || here == null) {
+                continue; // unnamed, the whole of every prefab is in already
+            }
+            other.root().forEachInSubtree(object -> {
+                ESObject on = object.attachTarget();
+                if (on != null && on.isDescendantOf(here) && (from == null || !object.isDescendantOf(from))) {
+                    collect(object, types, found);
+                }
+            });
+        }
+        return found;
+    }
+
+    private static List<String> canonical(Collection<String> objectTypes) {
         List<String> types = new ArrayList<>(objectTypes.size());
         for (String type : objectTypes) {
             if (type != null && !type.isEmpty()) {
                 types.add(CollisionChannels.canonical(type));
             }
         }
+        return types;
+    }
+
+    /** The active volumes at and below {@code from} of one of {@code types} (any when empty), each once. */
+    private static void collect(ESObject from, List<String> types, List<ColliderComponent> into) {
         for (ColliderComponent volume : from.getComponentsInChildren(ColliderComponent.class, new ArrayList<>(4))) {
-            if (volume.isActive() && (types.isEmpty() || types.contains(volume.objectType()))) {
-                found.add(volume);
+            if (volume.isActive()
+                    && (types.isEmpty() || types.contains(volume.objectType()))
+                    && !into.contains(volume)) {
+                into.add(volume);
             }
         }
-        return found;
     }
 
     // ---- a volume no object carries: an attack window's own Shape (doc 41 §7.2) ----

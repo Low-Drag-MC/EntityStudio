@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
-import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.ArrayList;
@@ -35,7 +37,7 @@ import org.jetbrains.annotations.Nullable;
  * in {@code NotifyBegin} / {@code NotifyEnd}, and inherits the bug the lease is for — of two overlapping windows, the
  * first to end switches the volume off under the second.
  */
-public final class CollisionWindowNotify extends ConfiguredStateNotify<List<CollisionLease>> {
+public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Subscription>> {
 
     public static final String ID = "es:collision_window";
     public static final NotifyType<CollisionWindowNotify> TYPE =
@@ -51,7 +53,22 @@ public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Coll
     @Configurable(name = "es.notify.collision.object_types", tips = "es.notify.collision.object_types.tips")
     private List<ChannelName> objectTypes = new ArrayList<>();
 
+    /**
+     * Whether the volumes of the prefabs worn with this one count too — a shield mounted beside the body that a guard
+     * montage on the body raises ({@link ColliderComponent#findWorn}). This prefab alone by default, as before.
+     */
+    @Configurable(name = "es.notify.collision.scope", tips = "es.notify.collision.scope.tips")
+    private AttackNotify.VolumeScope scope = AttackNotify.VolumeScope.THIS_PREFAB;
+
     public CollisionWindowNotify() {}
+
+    public AttackNotify.VolumeScope scope() {
+        return scope;
+    }
+
+    public void setScope(@Nullable AttackNotify.VolumeScope scope) {
+        this.scope = scope == null ? AttackNotify.VolumeScope.THIS_PREFAB : scope;
+    }
 
     public CollisionWindowNotify(String under) {
         setUnder(under);
@@ -112,12 +129,14 @@ public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Coll
 
     @Override
     @Nullable
-    public List<CollisionLease> begin(NotifyContext ctx) {
+    public List<Subscription> begin(NotifyContext ctx) {
         PrefabInstance tree = ctx.host() instanceof ESObject owner ? owner.tree() : null;
         if (tree == null) {
             return null;
         }
-        List<ColliderComponent> volumes = ColliderComponent.find(tree, under.name(), objectTypes());
+        List<ColliderComponent> volumes = scope == AttackNotify.VolumeScope.WORN
+                ? ColliderComponent.findWorn(tree, under.name(), objectTypes())
+                : ColliderComponent.find(tree, under.name(), objectTypes());
         if (volumes.isEmpty()) {
             // said once per window and prefab: a window that lights nothing looks exactly like a shield
             // that does not work, and this is the only thing that can say why
@@ -130,19 +149,28 @@ public final class CollisionWindowNotify extends ConfiguredStateNotify<List<Coll
                     tree.prefabRef());
             return null;
         }
-        List<CollisionLease> leases = new ArrayList<>(volumes.size());
+        List<Subscription> held = new ArrayList<>(volumes.size() + 1);
+        List<AnimationBlueprintComponent> posers = new ArrayList<>(1);
         for (ColliderComponent volume : volumes) {
-            leases.add(volume.lease());
+            held.add(volume.lease()::close);
+            // a shield on the arm is somewhere on the server only while the body is posed there: held for the window,
+            // as an attack window holds its blade's (AttackWindow.hold)
+            AnimationBlueprintComponent poser =
+                    AnimationBlueprintComponent.serverPoserOf(PoseSourceComponent.poseCarrying(volume.owner()));
+            if (poser != null && !posers.contains(poser)) {
+                posers.add(poser);
+                held.add(poser.requestServerPose());
+            }
         }
-        return leases;
+        return held;
     }
 
     /** Gives back exactly what it borrowed — not whatever the name finds now. */
     @Override
-    public void end(NotifyContext ctx, @Nullable List<CollisionLease> leases) {
-        if (leases != null) {
-            for (CollisionLease lease : leases) {
-                lease.close();
+    public void end(NotifyContext ctx, @Nullable List<Subscription> held) {
+        if (held != null) {
+            for (Subscription each : held) {
+                each.close();
             }
         }
     }

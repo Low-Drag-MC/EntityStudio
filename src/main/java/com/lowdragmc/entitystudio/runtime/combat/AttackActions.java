@@ -40,6 +40,8 @@ import org.joml.Vector2f;
  *   <li>Event To Instigator / Event To Target — a gameplay event to the attacker's ability system and to the one hit
  *       (Unreal: {@code SendGameplayEventToActor}; an ability waits for it with {@code Wait Gameplay Event}, a hit
  *       reaction is triggered by it);</li>
+ *   <li>Cues — executed on the attacker at the hit's point (Unreal: {@code ExecuteGameplayCueWithParams On Owner} with
+ *       {@code MakeGameplayCueParametersFromHitResult}, as Lyra plays its impacts);</li>
  *   <li>More Actions — actions of the kinds Java registered ({@link AttackActionTypes}), run after all of the above
  *       (doc 41 §14);</li>
  *   <li>Also When Blocked — whether any of that happens for a hit a shield stopped.</li>
@@ -49,9 +51,11 @@ import org.joml.Vector2f;
  * "parameters handed down from a notify": numbers go by Set By Caller and categories by tag, and every consumer — an
  * execution, a calculation graph, an ability — already reads those two.
  *
- * <p>No Cue row yet (doc 41 §7.5 lists one). Meanwhile an effect's cue plays at the hit its spec's context carries only
- * when that hit blocked (a shield, a crate), as Unreal's {@code FindSpawnTransform} does; an ordinary blow's plays on
- * the body.
+ * <p>An effect's own cue plays at the hit its spec's context carries only when that hit blocked (a shield, a crate), as
+ * Unreal's {@code FindSpawnTransform} does, unless the effect's cue row is set to play at the hit
+ * ({@code EffectCue.atHit}). The Cues row here is for what belongs to the blow rather than to an effect — a spark, a
+ * clang — and plays whether or not anything was applied. It is the server's, as every action here is: the attacker's
+ * own screen sees it a round trip after the swing.
  */
 public final class AttackActions implements IConfigurable {
 
@@ -77,6 +81,13 @@ public final class AttackActions implements IConfigurable {
 
     @Configurable(name = "es.notify.attack.event_to_target", tips = "es.notify.attack.event_to_target.tips")
     public GameplayTag eventToTarget = GameplayTag.NONE;
+
+    /**
+     * Cues played where the hit landed — each executed once on the attacker, told the hit's point and the surface's
+     * normal there as its location, and the hit in its context.
+     */
+    @Configurable(name = "es.notify.attack.cues", tips = "es.notify.attack.cues.tips")
+    public GameplayTagContainer cues = new GameplayTagContainer();
 
     /** Drawn and saved by hand: each is its kind's id and its own fields. Run by {@link HitEvents}. */
     public List<AttackAction> more = new ArrayList<>();
@@ -152,6 +163,14 @@ public final class AttackActions implements IConfigurable {
         return this;
     }
 
+    /** Adds one of {@link #cues}. */
+    public AttackActions cue(GameplayTag tag) {
+        if (tag != null && tag.isValid()) {
+            cues.add(tag);
+        }
+        return this;
+    }
+
     /** Adds one of {@link #more}. */
     public AttackActions add(AttackAction action) {
         more.add(action);
@@ -196,6 +215,9 @@ public final class AttackActions implements IConfigurable {
         if (eventToTarget.isValid()) {
             tag.putString("eventToTarget", eventToTarget.name());
         }
+        if (!cues.isEmpty()) {
+            tag.putString("cues", cues.write());
+        }
         if (!more.isEmpty()) {
             ListTag list = new ListTag();
             for (AttackAction action : more) {
@@ -218,6 +240,7 @@ public final class AttackActions implements IConfigurable {
         attackTags = new GameplayTagContainer();
         eventToInstigator = GameplayTag.NONE;
         eventToTarget = GameplayTag.NONE;
+        cues = new GameplayTagContainer();
         more = new ArrayList<>();
         whenBlocked = false;
         if (tag == null) {
@@ -228,6 +251,7 @@ public final class AttackActions implements IConfigurable {
         attackTags = GameplayTagContainer.parse(tag.getString("attackTags"));
         eventToInstigator = tagOf(tag.getString("eventToInstigator"));
         eventToTarget = tagOf(tag.getString("eventToTarget"));
+        cues = GameplayTagContainer.parse(tag.getString("cues"));
         for (Tag row : tag.getList("more", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) row;
             more.add(AttackActionTypes.load(entry.getString("type"), entry.getCompound("data")));

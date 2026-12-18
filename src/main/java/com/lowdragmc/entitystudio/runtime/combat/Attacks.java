@@ -85,15 +85,60 @@ public final class Attacks {
          * object named {@code under} — the hand that holds the blade — or anywhere when {@code under} is empty.
          */
         public Attack volumes(String objectType, String under) {
+            String type = volumeType(objectType);
+            int before = sources.size();
+            for (PrefabInstance each : trees()) {
+                addVolumes(ColliderComponent.find(each, under, List.of(type)));
+            }
+            return saidIfNone(before, type, under);
+        }
+
+        /**
+         * {@link #volumes}, and the same in every other prefab the entity wears — a weapon mounted beside the body,
+         * which a montage on the body swings: {@code under} looked for by name in each, and whatever of theirs hangs on
+         * {@code under} here counted as below it ({@link ColliderComponent#findWorn}).
+         */
+        public Attack wornVolumes(String objectType, String under) {
+            String type = volumeType(objectType);
+            int before = sources.size();
+            if (tree == null) {
+                // an attack by the entity already swings every prefab it wears
+                return volumes(objectType, under);
+            }
+            addVolumes(ColliderComponent.findWorn(tree, under, List.of(type)));
+            return saidIfNone(before, type, under);
+        }
+
+        /**
+         * The volumes of the prefab the entity wears under the mount {@code mountId} — {@code "mainhand"},
+         * {@code "offhand"}: two copies of one weapon on two mounts, told apart by where they are worn.
+         */
+        public Attack volumesOn(String mountId, String objectType, String under) {
+            String type = volumeType(objectType);
+            int before = sources.size();
+            ESEntityRuntime runtime = tree != null || attacker == null ? null : ESEntityRuntime.of(attacker);
+            PrefabInstance worn =
+                    tree != null ? tree.beside(mountId) : runtime == null ? null : runtime.instance(mountId);
+            if (worn != null) {
+                addVolumes(ColliderComponent.find(worn, under, List.of(type)));
+            }
+            return saidIfNone(before, type, under);
+        }
+
+        private String volumeType(@Nullable String objectType) {
             String type = CollisionChannels.canonical(
                     objectType == null || objectType.isEmpty() ? CollisionChannels.ATTACK_ID : objectType);
             channel = type;
-            int before = sources.size();
-            for (PrefabInstance each : trees()) {
-                for (ColliderComponent collider : ColliderComponent.find(each, under, List.of(type))) {
-                    sources.add(new ColliderAttackSource(collider, name));
-                }
+            return type;
+        }
+
+        private void addVolumes(List<ColliderComponent> found) {
+            for (ColliderComponent collider : found) {
+                sources.add(new ColliderAttackSource(collider, name));
             }
+        }
+
+        private Attack saidIfNone(int before, String type, @Nullable String under) {
             if (sources.size() == before) {
                 // said once per attacker and attack, not per swing: an attack with nothing to swing looks exactly like
                 // one that does not work, and this is the only thing that can say why

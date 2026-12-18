@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayEventWire;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import java.util.Map;
@@ -16,6 +17,7 @@ import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 import org.joml.Vector3dc;
@@ -73,7 +75,8 @@ public record GameplayCueParameters(
 
     /**
      * For one cue of an effect — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}: the raw magnitude off what the
-     * effect did to the cue's attribute, the normalized one off its level.
+     * effect did to the cue's attribute, the normalized one off its level; and, for a cue {@linkplain EffectCue#atHit
+     * played at the hit}, the hit's point and normal as its location.
      */
     public static GameplayCueParameters of(
             EffectCue cue, int level, @Nullable EffectContext context, Map<String, Float> modified) {
@@ -81,12 +84,13 @@ public record GameplayCueParameters(
                 ? null
                 : modified.get(cue.magnitudeAttribute().id());
         EffectContext from = context == null ? EffectContext.NONE : context;
+        KeptHit hit = cue.atHit() ? from.hit() : null;
         return new GameplayCueParameters(
                 cue.normalizeLevel(level),
                 raw == null ? 0f : raw,
                 from,
-                null,
-                null,
+                hit == null ? null : vector(hit.impactPoint()),
+                hit == null ? null : new Vector3d(hit.impactNormal()),
                 level,
                 from.abilityLevel(),
                 null,
@@ -98,6 +102,29 @@ public record GameplayCueParameters(
     public static GameplayCueParameters of(@Nullable EffectContext context) {
         EffectContext from = context == null ? EffectContext.NONE : context;
         return new GameplayCueParameters(1f, 0f, from, null, null, 1, from.abilityLevel(), null, null, null);
+    }
+
+    /**
+     * For a cue played on its own where the context's hit landed — the hit's point and normal as its location, the
+     * context as it is; {@link #of(EffectContext)} when it carries no hit. An attack's Cues row.
+     */
+    public static GameplayCueParameters atHit(@Nullable EffectContext context) {
+        EffectContext from = context == null ? EffectContext.NONE : context;
+        KeptHit hit = from.hit();
+        if (hit == null) {
+            return of(from);
+        }
+        return new GameplayCueParameters(
+                1f,
+                0f,
+                from,
+                vector(hit.impactPoint()),
+                new Vector3d(hit.impactNormal()),
+                1,
+                from.abilityLevel(),
+                null,
+                null,
+                null);
     }
 
     /** For a cue played where something was hit — see {@code GameplayCueLibrary.makeGameplayCueParametersFromHitResult}. */
@@ -221,6 +248,10 @@ public record GameplayCueParameters(
                 attach,
                 null,
                 null);
+    }
+
+    private static Vector3d vector(Vec3 value) {
+        return new Vector3d(value.x, value.y, value.z);
     }
 
     private static ListTag vector(Vector3dc value) {

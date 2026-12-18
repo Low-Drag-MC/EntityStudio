@@ -45,8 +45,8 @@ public final class BonePlacement implements ColliderComponent.Placement {
         WarnOnce.warn(
                 "attack-no-bone-" + bone + "-" + window,
                 "attack window '{}' hangs its shape on bone '{}', which the pose here does not "
-                        + "have — a misspelling, or a server whose Server Pose Evaluation is "
-                        + "Never. The window cannot hit until it does.",
+                        + "have — a misspelling, or a pose nothing evaluates here (no animation blueprint "
+                        + "poses it, or its skeleton could not be read). The window cannot hit until it does.",
                 window,
                 bone);
         return false;

@@ -1851,6 +1851,13 @@ public class AbilitySystemComponent extends ESComponent
                 sendHitEvent(victim, actions.eventToTarget, hit, context);
             }
         }
+        if (!actions.cues.isEmpty()) {
+            // on the attacker, placed at the hit — Lyra's impacts, executed on the owner with the hit as their location
+            GameplayCueParameters atHit = GameplayCueParameters.atHit(context);
+            for (GameplayTag cue : actions.cues) {
+                executeGameplayCue(cue, atHit);
+            }
+        }
     }
 
     private void applyHitEffect(Hit hit, EffectEntry entry, EffectContext context) {

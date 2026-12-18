@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
@@ -130,9 +131,10 @@ public final class ColliderAttackSource implements AttackWindow.Source {
     }
 
     /**
-     * The one absence an author can fix and would never guess: a volume on a joint that nothing is posing here. On a
-     * server that is {@code ServerPoseEvaluation.NEVER}, the default — and the symptom is a window that never hits
-     * anything, with nothing else to say why.
+     * The one absence an author can fix and would never guess: a volume on a joint that nothing is posing here — the
+     * symptom is a window that never hits anything, with nothing else to say why. The window holds the server posing
+     * what moves it, so on a server this is a pose no animation blueprint drives (a single clip, a Follow Pose rig with
+     * no blueprint to follow) or a skeleton the server cannot read.
      */
     private void explainAbsence() {
         ESObject owner = collider.owner();
@@ -144,11 +146,18 @@ public final class ColliderAttackSource implements AttackWindow.Source {
         WarnOnce.warn(
                 "attack-unposed-" + owner.name() + "-" + window,
                 "attack window '{}' swings the collider on '{}', a joint nothing is posing here, "
-                        + "so it is out of the world and cannot hit. On a server this means the "
-                        + "animation blueprint's Server Pose Evaluation is Never; it needs to be "
-                        + "While Montage Playing.",
+                        + "so it is out of the world and cannot hit. On a server this means no animation "
+                        + "blueprint poses that rig (a single clip, or a Follow Pose rig with no blueprint to "
+                        + "follow), or its skeleton could not be read.",
                 window,
                 owner.name());
+    }
+
+    /** A Shape's pose, or the one whatever carries the collider is posed by — across to another mount's bones too. */
+    @Nullable
+    @Override
+    public IPoseSource pose() {
+        return bonePose != null ? bonePose : PoseSourceComponent.poseCarrying(collider.owner());
     }
 
     @Override

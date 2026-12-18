@@ -131,6 +131,9 @@ public final class EffectCodec {
                 if (cue.maxLevel() != 0f) {
                     each.putFloat("maxLevel", cue.maxLevel());
                 }
+                if (cue.atHit()) {
+                    each.putBoolean("atHit", true);
+                }
                 cues.add(each);
             }
             tag.put("cues", cues);
@@ -202,7 +205,9 @@ public final class EffectCodec {
                     readTags(each, "tags"),
                     AttributeRef.of(each.getString("magnitudeAttribute")),
                     each.getFloat("minLevel"),
-                    each.getFloat("maxLevel")));
+                    each.getFloat("maxLevel"),
+                    // missing on everything saved before the switch, which played on the body
+                    each.getBoolean("atHit")));
         }
         builder.requireModifierSuccessToTriggerCues(!tag.contains("requireModifierSuccessToTriggerCues")
                 || tag.getBoolean("requireModifierSuccessToTriggerCues"));

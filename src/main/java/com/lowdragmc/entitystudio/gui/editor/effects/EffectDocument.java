@@ -79,6 +79,7 @@ public class EffectDocument implements IConfigurable {
         public String magnitudeAttribute = "";
         public float minLevel;
         public float maxLevel;
+        public boolean atHit;
 
         public CueRow() {}
 
@@ -87,6 +88,7 @@ public class EffectDocument implements IConfigurable {
             this.magnitudeAttribute = cue.magnitudeAttribute().id();
             this.minLevel = cue.minLevel();
             this.maxLevel = cue.maxLevel();
+            this.atHit = cue.atHit();
         }
 
         public EffectCue toCue() {
@@ -94,7 +96,8 @@ public class EffectDocument implements IConfigurable {
                     GameplayTagContainer.of(tags.explicit()).immutable(),
                     AttributeRef.of(magnitudeAttribute),
                     minLevel,
-                    maxLevel);
+                    maxLevel,
+                    atHit);
         }
     }
 
@@ -604,6 +607,16 @@ public class EffectDocument implements IConfigurable {
                         0f,
                         true)
                 .setTips("es.effect.cue_max_level.tips"));
+        row.addConfigurators(new BooleanConfigurator(
+                        "es.effect.cue_at_hit",
+                        () -> get.get().atHit,
+                        value -> {
+                            get.get().atHit = value;
+                            set.accept(get.get());
+                        },
+                        false,
+                        true)
+                .setTips("es.effect.cue_at_hit.tips"));
         // a Burst cue plays when the effect executes, which a lasting effect with no period never does. Looked up
         // again only when the tags change: the library's cues are read here, not every frame
         String[] checked = {null};

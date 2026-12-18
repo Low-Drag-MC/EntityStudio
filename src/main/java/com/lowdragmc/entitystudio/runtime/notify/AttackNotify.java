@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
 import com.lowdragmc.entitystudio.core.notify.PlacedNotify;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReports;
 import com.lowdragmc.entitystudio.runtime.combat.AttackRules;
@@ -148,6 +149,35 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
          */
         @Configurable(name = "es.notify.attack.source_under", tips = "es.notify.attack.source_under.tips")
         public BoneName under = BoneName.EMPTY;
+
+        /**
+         * Whether the volumes of the prefabs worn with this one count too — a weapon mounted beside the body, which a
+         * montage on the body swings ({@link ColliderComponent#findWorn}). This prefab alone by default, as before the
+         * switch existed.
+         */
+        @Configurable(name = "es.notify.attack.source_scope", tips = "es.notify.attack.source_scope.tips")
+        public VolumeScope scope = VolumeScope.THIS_PREFAB;
+    }
+
+    /**
+     * Which prefabs a window's volumes are looked for in. Serialized by name, as {@link SourceMode} — see there.
+     */
+    public enum VolumeScope implements StringRepresentable {
+        /** The prefab the montage plays on. */
+        THIS_PREFAB("this_prefab"),
+        /** That prefab and every other one worn on the same entity. */
+        WORN("worn");
+
+        private final String id;
+
+        VolumeScope(String id) {
+            this.id = id;
+        }
+
+        @Override
+        public String getSerializedName() {
+            return id;
+        }
     }
 
     /**
@@ -246,6 +276,15 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
 
     public void setSourceUnder(String objectName) {
         volume.colliders.under = BoneName.of(objectName);
+    }
+
+    /** Which prefabs the swung volumes are looked for in, in Volumes mode. */
+    public VolumeScope sourceScope() {
+        return volume.colliders.scope;
+    }
+
+    public void setSourceScope(VolumeScope scope) {
+        volume.colliders.scope = scope == null ? VolumeScope.THIS_PREFAB : scope;
     }
 
     /** The only object types this swing may cut; empty for any. */
@@ -453,6 +492,8 @@ public final class AttackNotify extends ConfiguredStateNotify<AttackWindow> impl
         ShapeSource shape = volume.shape;
         if (volume.mode == SourceMode.SHAPE) {
             attack.shape(ctx.bones(), shape.bone.name(), shape.shape, shape.offset, shape.rotation, shape.profile.id());
+        } else if (volume.colliders.scope == VolumeScope.WORN) {
+            attack.wornVolumes(sourceChannel(), sourceUnder());
         } else {
             attack.volumes(sourceChannel(), sourceUnder());
         }

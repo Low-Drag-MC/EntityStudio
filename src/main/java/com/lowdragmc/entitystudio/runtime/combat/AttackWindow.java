@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.combat.HitLedger;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -11,6 +12,8 @@ import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.IPoseSource;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -110,6 +113,15 @@ public final class AttackWindow {
          * {@link #sampleBetween} needs need not keep it for a window that will never ask.
          */
         default void followPose(boolean on) {}
+
+        /**
+         * The pose that moves it — a joint's, or the one an inline shape's bone is of — or null for a source no pose
+         * moves. While the window holds it, the server poses whatever poses that ({@link #hold()}).
+         */
+        @Nullable
+        default IPoseSource pose() {
+            return null;
+        }
 
         /** The collider this source is, or null for an inline shape. */
         @Nullable
@@ -522,13 +534,24 @@ public final class AttackWindow {
     /**
      * Borrows the switch of every volume this window swings (doc 41 §4.3) — what {@link #begin()} does first; a caller
      * that sweeps with {@link #sweepBetween} and never begins calls it itself.
+     *
+     * <p>And holds the server posing whatever moves them ({@link AnimationBlueprintComponent#requestServerPose}): a
+     * blade on a hand is somewhere on the server only while the body is posed there, and a body set never to pose would
+     * otherwise swing nothing — and every hit its player's client reported would be refused for a blade the server
+     * never saw move. Asked here, the first sample already finds this tick's pose.
      */
     public void hold() {
         releaseLeases();
         for (int i = 0; i < sources.size(); i++) {
-            ColliderComponent volume = sources.get(i).source.collider();
+            AttackWindow.Source source = sources.get(i).source;
+            ColliderComponent volume = source.collider();
             if (volume != null) {
                 leases.add(volume.lease());
+            }
+            AnimationBlueprintComponent poser = AnimationBlueprintComponent.serverPoserOf(source.pose());
+            if (poser != null && !posers.contains(poser)) {
+                posers.add(poser);
+                poseHolds.add(poser.requestServerPose());
             }
         }
     }
@@ -576,9 +599,18 @@ public final class AttackWindow {
             leases.get(i).close();
         }
         leases.clear();
+        for (int i = 0; i < poseHolds.size(); i++) {
+            poseHolds.get(i).close();
+        }
+        poseHolds.clear();
+        posers.clear();
     }
 
     private final List<CollisionLease> leases = new ArrayList<>(1);
+    /** The blueprints held posing on the server for this window, one hold each — see {@link #hold()}. */
+    private final List<AnimationBlueprintComponent> posers = new ArrayList<>(1);
+
+    private final List<Subscription> poseHolds = new ArrayList<>(1);
 
     /** Unreal's {@code NotifyTick}: {@code seconds} of window time, and one sweep per source. */
     public void tick(float seconds) {
