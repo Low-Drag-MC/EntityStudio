@@ -15,6 +15,9 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The Inspector row that picks a mode's turn generator — Unreal's walking mode
@@ -28,8 +31,11 @@ import java.util.List;
  *
  * <p>The rows under the picker come from walking the chosen generator's own {@code @Configurable} fields, not a table
  * here, so a generator another mod registers gets its dials with no edit to this file.
+ *
+ * <p>Also the picker of the facing of a body vanilla moves ({@code PlayerFacingComponent}), which turns by the same
+ * kinds.
  */
-final class TurnGeneratorRows {
+public final class TurnGeneratorRows {
 
     /** What the picker shows for "no generator": the mode turns at the mover's own rate. */
     private static final String NONE = "";
@@ -37,24 +43,40 @@ final class TurnGeneratorRows {
     private TurnGeneratorRows() {}
 
     static void add(ConfiguratorGroup group, WalkingMode walking) {
+        add(group, walking::turnGenerator, walking::setTurnGenerator, "es.movement.turn.generator");
+    }
+
+    /**
+     * The picker for a generator held wherever {@code get} and {@code set} reach, under the row name {@code key} (its
+     * tips under {@code key + ".tip"}).
+     */
+    public static void add(
+            ConfiguratorGroup group,
+            Supplier<@Nullable TurnGenerator> get,
+            Consumer<@Nullable TurnGenerator> set,
+            String key) {
         List<String> choices = new ArrayList<>();
         choices.add(NONE);
         choices.addAll(TurnGenerators.ids());
 
         Configurator picker = new ConfiguratorSelectorConfigurator<>(
-                "es.movement.turn.generator",
+                key,
                 () -> {
-                    TurnGenerator active = walking.turnGenerator();
+                    TurnGenerator active = get.get();
                     return active == null ? NONE : active.id();
                 },
-                chosen -> choose(walking, chosen),
+                chosen -> choose(get, set, chosen),
                 NONE,
                 true,
                 choices,
                 TurnGeneratorRows::label,
-                (chosen, rows) -> dials(walking, rows));
-        picker.setTips("es.movement.turn.generator.tip");
+                (chosen, rows) -> dials(get.get(), rows));
+        picker.setTips(key + ".tip");
         group.addConfigurator(picker);
+    }
+
+    static void choose(WalkingMode walking, String chosen) {
+        choose(walking::turnGenerator, walking::setTurnGenerator, chosen);
     }
 
     /**
@@ -64,21 +86,20 @@ final class TurnGeneratorRows {
      *
      * <p>Package-visible and separate from the lambda so it can be tested.
      */
-    static void choose(WalkingMode walking, String chosen) {
-        TurnGenerator active = walking.turnGenerator();
+    static void choose(Supplier<@Nullable TurnGenerator> get, Consumer<@Nullable TurnGenerator> set, String chosen) {
+        TurnGenerator active = get.get();
         String now = active == null ? NONE : active.id();
         if (now.equals(chosen)) {
             return;
         }
-        walking.setTurnGenerator(chosen == null || chosen.equals(NONE) ? null : TurnGenerators.create(chosen));
+        set.accept(chosen == null || chosen.equals(NONE) ? null : TurnGenerators.create(chosen));
     }
 
     /**
      * The chosen generator's own dials. Read from the live generator, not the {@code chosen} id, so the rows are bound
-     * to the object the mode holds; a fresh instance of the kind would draw the right numbers and edit a throwaway.
+     * to the object the holder holds; a fresh instance of the kind would draw the right numbers and edit a throwaway.
      */
-    private static void dials(WalkingMode walking, ConfiguratorGroup rows) {
-        TurnGenerator active = walking.turnGenerator();
+    private static void dials(@Nullable TurnGenerator active, ConfiguratorGroup rows) {
         if (active instanceof GraphTurnGenerator drawn) {
             graphDials(drawn, rows);
         } else if (active != null) {

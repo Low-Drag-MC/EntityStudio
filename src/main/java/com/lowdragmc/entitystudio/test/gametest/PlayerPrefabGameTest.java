@@ -119,7 +119,7 @@ public final class PlayerPrefabGameTest {
     private static final int SPEAR = VanillaPlayerAnimUpdate.ArmAction.SPEAR.ordinal();
     private static final int SPYGLASS = VanillaPlayerAnimUpdate.ArmAction.SPYGLASS.ordinal();
 
-    private static final AnimBlueprintSource UPDATE_ONLY = new AnimBlueprintSource() {
+    static final AnimBlueprintSource UPDATE_ONLY = new AnimBlueprintSource() {
         @Override
         public CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride) {
             AnimGraphBuilder builder = new AnimGraphBuilder();
@@ -782,7 +782,7 @@ public final class PlayerPrefabGameTest {
     }
 
     /** The blueprint that only runs the update, on {@code tree}'s body. */
-    private static AnimGraphInstance updateOnly(PrefabInstance tree) {
+    static AnimGraphInstance updateOnly(PrefabInstance tree) {
         AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
         animator.setBlueprintSource(UPDATE_ONLY);
         animator.resolveNow();
@@ -1552,7 +1552,7 @@ public final class PlayerPrefabGameTest {
                 got.distance(want) < 0.01f);
     }
 
-    private static Vector3f vector(AnimGraphInstance instance, String variable) {
+    static Vector3f vector(AnimGraphInstance instance, String variable) {
         int slot = instance.paramIndex(variable);
         return new Vector3f(instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2));
     }
@@ -1597,7 +1597,7 @@ public final class PlayerPrefabGameTest {
         }
     }
 
-    private static void turnedTo(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {
+    static void turnedTo(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {
         float turned = bodyTurn(instance);
         assertTrue(helper, what + " (" + turned + ", for " + want + ")", Math.abs(turned - want) < 0.01f);
     }
@@ -1634,7 +1634,7 @@ public final class PlayerPrefabGameTest {
      * What the pose graph's last update left in the turn's curves: its clip at {@code weight}, having turned
      * {@code yaw} degrees, {@code phase} of the way through its turn.
      */
-    private static void turnCurves(AnimGraphInstance instance, float weight, float yaw, float phase) {
+    static void turnCurves(AnimGraphInstance instance, float weight, float yaw, float phase) {
         setCurve(instance, VanillaPlayerAnimUpdate.TURN_WEIGHT_CURVE, weight);
         setCurve(instance, VanillaPlayerAnimUpdate.TURN_YAW_CURVE, yaw * weight);
         setCurve(instance, VanillaPlayerAnimUpdate.TURN_PHASE_CURVE, phase * weight);
@@ -1675,14 +1675,14 @@ public final class PlayerPrefabGameTest {
     }
 
     /** {@code n} drawn frames within one tick. */
-    private static void frames(AnimGraphInstance instance, int n) {
+    static void frames(AnimGraphInstance instance, int n) {
         for (int i = 0; i < n; i++) {
             instance.runEventGraphs(0.05f);
         }
     }
 
     /** The head turned {@code yaw} degrees, which is right of a body facing south by as much. */
-    private static void headAt(ServerPlayer player, float yaw) {
+    static void headAt(ServerPlayer player, float yaw) {
         player.setYHeadRot(yaw);
         player.yHeadRotO = yaw;
     }
@@ -1698,7 +1698,7 @@ public final class PlayerPrefabGameTest {
      * turned as vanilla turns it ({@code LivingEntity.tick}, kept in {@code vanilla}), then one drawn frame. Returns the
      * body's facing as drawn.
      */
-    private static float step(ServerPlayer player, AnimGraphInstance instance, float view, float off, float[] vanilla) {
+    static float step(ServerPlayer player, AnimGraphInstance instance, float view, float off, float[] vanilla) {
         float travel = view + off;
         player.xo = player.getX();
         player.yo = player.getY();
@@ -1722,7 +1722,7 @@ public final class PlayerPrefabGameTest {
     }
 
     /** The drawn body's turn from vanilla's, degrees, positive to the right ({@code BodyTurn} is a turn about +Y). */
-    private static float bodyTurn(AnimGraphInstance instance) {
+    static float bodyTurn(AnimGraphInstance instance) {
         return -instance.getParam(instance.paramIndex(VanillaPlayerAnimUpdate.BODY_TURN) + 1);
     }
 
@@ -1741,7 +1741,7 @@ public final class PlayerPrefabGameTest {
     }
 
     /** One Event Graph step, then the state it chose. */
-    private static int base(AnimGraphInstance instance) {
+    static int base(AnimGraphInstance instance) {
         instance.runEventGraphs(0.05f);
         return Math.round(param(instance, "Base"));
     }

@@ -110,6 +110,9 @@ public final class PlayerPrefab {
         // into, so two mods never each bring their own. Its default sets give the player the standard attributes, and
         // vanilla goes through them unchanged until something moves them (VanillaRule)
         root.addComponent(new AbilitySystemComponent());
+        // which way the body faces and how it turns (doc 89): vanilla's rule as drawn here by default, for a weapon or
+        // a skill to switch to facing the walk or the view
+        root.addComponent(new PlayerFacingComponent());
         // wide arms until a wearer's skin says otherwise: with no wearer (the editor's previews, a template being
         // edited) both pairs would be drawn, one inside the other
         for (String name : List.of("arms_slim", "layer_sleeve_r_slim", "layer_sleeve_l_slim")) {

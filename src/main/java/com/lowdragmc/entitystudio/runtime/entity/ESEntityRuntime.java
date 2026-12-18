@@ -131,6 +131,42 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * {@link #findCached}'s answers by type, in the shape they were found in. Replaced whole, never changed: an
+     * Animation Blueprint on a worker may ask while the render thread does.
+     */
+    private record CachedFinds(int shape, Map<Class<?>, ESComponent> byType) {}
+
+    private volatile CachedFinds cachedFinds = new CachedFinds(Integer.MIN_VALUE, Map.of());
+
+    /**
+     * {@link #find}, for a component asked for every tick or frame: the answer is kept while the entity's shape stays
+     * ({@link #shapeEpoch}) and the component runs, as {@code MovementComponent.refreshWarpSources} keeps its own. An
+     * absence is not kept, so a component switched on is found the next time it is asked for; but while the kept one
+     * runs, a higher-ranked one switched on later in the same shape is not looked for.
+     */
+    @Nullable
+    public <T extends ESComponent> T findCached(Class<T> type) {
+        int shape = shapeEpoch();
+        CachedFinds cached = cachedFinds;
+        Map<Class<?>, ESComponent> byType = cached.shape() == shape ? cached.byType() : Map.of();
+        ESComponent kept = byType.get(type);
+        if (kept != null && kept.isActive()) {
+            return type.cast(kept);
+        }
+        T found = find(type);
+        if (found != null || kept != null || byType != cached.byType()) {
+            Map<Class<?>, ESComponent> next = new IdentityHashMap<>(byType);
+            if (found != null) {
+                next.put(type, found);
+            } else {
+                next.remove(type);
+            }
+            cachedFinds = new CachedFinds(shape, next);
+        }
+        return found;
+    }
+
+    /**
      * The same ranking, over the components {@code wanted} accepts. Here rather than at the call site because the
      * ranking is all {@link #find} adds, and a caller filtering afterwards loses it: a script node picking a component by
      * type id once walked {@link #findAll}, which does not rank.
@@ -475,6 +511,12 @@ public final class ESEntityRuntime {
     public static <T> T find(Entity entity, Class<T> type) {
         ESEntityRuntime runtime = of(entity);
         return runtime == null ? null : runtime.find(type);
+    }
+
+    @Nullable
+    public static <T extends ESComponent> T findCached(Entity entity, Class<T> type) {
+        ESEntityRuntime runtime = of(entity);
+        return runtime == null ? null : runtime.findCached(type);
     }
 
     public static <T> List<T> findAll(Entity entity, Class<T> type, List<T> into) {

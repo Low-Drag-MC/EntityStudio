@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.player.PlayerFacing;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
@@ -228,10 +229,11 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
 
     /**
      * Publishes the play's facing while its turn holds the body, else lets the body go — unless its own facing holds
-     * it, which publishes at the end of the tick ({@link BodyFacing#afterTick}), so a tick sends one word.
+     * it, or a Turn Window turns it under the play, which publishes at the end of the tick
+     * ({@link BodyFacing#afterTick}), so a tick sends one word.
      */
     private void publish(boolean holds, float played) {
-        if (BodyFacing.played(body, holds, played) && !holds) {
+        if (BodyFacing.played(body, holds, played)) {
             return;
         }
         blueprint.publishRootMotionYaw(body, holds ? played : Float.NaN);
@@ -240,9 +242,11 @@ public final class VanillaLayeredMoves implements LayeredMoveQueue {
     /** One tick of the moves, into {@link #layered}: whether any contributed. */
     private boolean run() {
         // held, the body's angle is that facing, or where a sequence's key or the editor put the body since; a body
-        // only coming round to the view faces it already
+        // only coming round to the view faces it already; a player's body set to face its walk faces where it is
         boolean held = !Float.isNaN(IESEntity.of(body).esRootMotionYaw());
-        facing = body instanceof Player && (!held || BodyFacing.fading(body)) ? body.getYRot() : body.yBodyRot;
+        facing = body instanceof Player && !PlayerFacing.turnsBody(body) && (!held || BodyFacing.fading(body))
+                ? body.getYRot()
+                : body.yBodyRot;
         env.tags.external(fallsUnderGravity() ? FALLS : GameplayTagContainer.EMPTY);
         env.position.set(body.getX(), body.getY(), body.getZ());
         var owner = blueprint.owner();

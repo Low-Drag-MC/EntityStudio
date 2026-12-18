@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
@@ -164,6 +165,12 @@ public final class ESCommonComponents {
         // rather than the host's class (doc 28 §3). Does not tick: the mover reads it after its own simulation and the
         // size event when the entity refreshes.
         shipped(ESComponentType.of(BodyShapeComponent.TYPE, BodyShapeComponent::new)
+                .category(ESComponentType.MOVEMENT)
+                .disallowMultiple());
+        // Which way a player's body faces when vanilla moves it (doc 89): what player_input and the walking mode's
+        // turn say for a body a mover drives. Does not tick: the player's own client turns the body at the end of the
+        // entity's own tick (LivingEntityMixin), and every other copy holds it where that client says.
+        shipped(ESComponentType.of(PlayerFacingComponent.TYPE, PlayerFacingComponent::new)
                 .category(ESComponentType.MOVEMENT)
                 .disallowMultiple());
         // A query volume, any number of them (doc 28 §2). Ticks on both sides after the pose it follows, and never

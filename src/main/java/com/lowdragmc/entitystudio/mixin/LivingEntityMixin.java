@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.movement.VanillaLayeredMoves;
+import com.lowdragmc.entitystudio.runtime.player.PlayerFacing;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -238,7 +239,9 @@ public abstract class LivingEntityMixin {
      * <p>A body no mover drives is held the same way to the facing its layered moves turn it to, on every copy: the one
      * moving it published that facing ({@link IESEntity#esRootMotionYaw}), and {@code tickHeadTurn} would turn it
      * toward its travel instead. Its layered moves see their tick out here too ({@link VanillaLayeredMoves#afterTick}),
-     * and then a player's body facing a way of its own publishes the tick's hold ({@link BodyFacing#afterTick}).
+     * and then a player's body facing a way of its own publishes the tick's hold ({@link BodyFacing#afterTick}) — its
+     * own because it is switched off the view, a Turn Window holds it, or its facing settings turn it
+     * ({@link PlayerFacing#endOfTick}, doc 89).
      */
     @Inject(method = "tick", at = @At("TAIL"))
     private void entitystudio$endOfTheTick(CallbackInfo callback) {
@@ -249,6 +252,7 @@ public abstract class LivingEntityMixin {
         if (moves != null) {
             moves.afterTick();
         }
+        PlayerFacing.endOfTick(self);
         if (body.esBodyFacing() != null) {
             BodyFacing.afterTick(self);
         }

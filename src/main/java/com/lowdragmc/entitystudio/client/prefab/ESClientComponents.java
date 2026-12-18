@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -109,6 +110,7 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(InventoryRendererComponent.TYPE), new ItemStackTexture(Items.CHEST));
         ComponentIcons.register(ESComponents.of(BlockRendererComponent.TYPE), new ItemStackTexture(Items.STONE));
         ComponentIcons.register(ESComponents.of(PlayerSkinComponent.TYPE), new ItemStackTexture(Items.PLAYER_HEAD));
+        ComponentIcons.register(ESComponents.of(PlayerFacingComponent.TYPE), new ItemStackTexture(Items.COMPASS));
         ComponentIcons.register(ESComponents.of(CameraComponent.TYPE), Icons.CAMERA);
         // no glyph in Icons says "a light" either
         ComponentIcons.register(ESComponents.of(LightComponent.TYPE), new ItemStackTexture(Items.LANTERN));

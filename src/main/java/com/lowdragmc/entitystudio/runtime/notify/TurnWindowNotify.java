@@ -6,11 +6,13 @@ import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyKind;
 import com.lowdragmc.entitystudio.core.notify.NotifyType;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -21,7 +23,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>A {@link TurnOverride} pushed on the body's mover for the span ({@link MovementComponent#pushTurnOverride}): the
  * facing goes into each request as it is gathered and the rate beside it, so the server and every replay turn the
  * body as the client did. Under a montage's root motion the turn goes on — {@link TurnMode#LOCKED} excepted, which
- * leaves the facing to the clip.
+ * leaves the facing to the clip. A player vanilla moves takes it on their body's own facing instead
+ * ({@link BodyFacing#pushTurnOverride}): their client turns the body and every other copy holds it where it says.
  *
  * <p>Windows nest: the last one opened is the one in force, and a {@link TurnMode#DEFAULT} window inside another is
  * a span of the body's own rules. {@link SteeredBy} picks the bodies it holds: a montage a player wears and a boss
@@ -54,8 +57,11 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     @Configurable(name = "es.notify.window.steered_by", tips = "es.notify.window.steered_by.tips")
     private SteeredBy steeredBy = SteeredBy.ANYONE;
 
-    /** What one open window pushed, on what — so its end takes back exactly that. */
-    public record Open(MovementComponent mover, TurnOverride override) {}
+    /**
+     * What one open window pushed, on what — so its end takes back exactly that: on a mover, or on a player's body
+     * vanilla moves ({@code body}, {@link BodyFacing#pushTurnOverride}).
+     */
+    public record Open(@Nullable MovementComponent mover, @Nullable Entity body, TurnOverride override) {}
 
     public TurnWindowNotify() {}
 
@@ -139,20 +145,30 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     @Override
     @Nullable
     public Open begin(NotifyContext ctx) {
-        MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
-        if (mover == null || !steeredBy.holds(MoveWindowHosts.entityOf(ctx.host()))) {
-            return null; // a preview, a body nothing moves, or one the window is not for
+        Entity body = MoveWindowHosts.entityOf(ctx.host());
+        if (body == null || !steeredBy.holds(body)) {
+            return null; // a preview, or a body the window is not for
         }
         TurnOverride override = override();
-        mover.pushTurnOverride(override);
-        return new Open(mover, override);
+        MovementComponent mover = MoveWindowHosts.moverOf(ctx.host());
+        if (mover != null) {
+            mover.pushTurnOverride(override);
+            return new Open(mover, null, override);
+        }
+        // a player vanilla moves (doc 89 §3.6); anything else nothing of ours turns
+        return BodyFacing.pushTurnOverride(body, override) ? new Open(null, body, override) : null;
     }
 
-    /** Takes back on the mover it pushed on — not on whatever the host resolves to now. */
+    /** Takes back on what it pushed on — not on whatever the host resolves to now. */
     @Override
     public void end(NotifyContext ctx, @Nullable Open open) {
-        if (open != null) {
+        if (open == null) {
+            return;
+        }
+        if (open.mover() != null) {
             open.mover().popTurnOverride(open.override());
+        } else if (open.body() != null) {
+            BodyFacing.popTurnOverride(open.body(), open.override());
         }
     }
 }

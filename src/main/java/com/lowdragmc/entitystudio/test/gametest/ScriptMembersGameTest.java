@@ -791,6 +791,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent.class,
             com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent.class,
             com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent.class,
+            com.lowdragmc.entitystudio.runtime.player.PlayerFacingComponent.class,
             com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent.class,
             // movement bases (doc 58)
             com.lowdragmc.entitystudio.core.movement.MovementBase.class,
