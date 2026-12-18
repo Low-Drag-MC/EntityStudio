@@ -8,8 +8,11 @@ import com.lowdragmc.minebox3d.mc.LevelThreads;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
@@ -20,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3dc;
 import org.joml.Vector3f;
 
@@ -30,10 +34,9 @@ import org.joml.Vector3f;
  * a bone is where the pose puts it, so a server that poses nothing has no such roofs.
  *
  * <p>Vanilla asks one thing of a column for its weather: its height map, the cell over the highest thing that stops
- * movement. Whether rain falls on a body, a fire goes out, snow settles, water freezes, lightning strikes, where the
- * rain is drawn to and splashes. A roof raises that to the cell over the roof, as a block put on it would go — the whole
- * number nearest it — and the rest is vanilla's own rules. The sun burning the undead asks sky light, which a model
- * does not block; {@code MobMixin} asks the roof as well.
+ * movement. A roof raises that to the cell over the roof, as a block put on it would go — the whole number nearest it —
+ * and the rest is vanilla's own rules. The sun burning the undead asks sky light, which a model does not block;
+ * {@code MobMixin} asks the roof as well.
  *
  * <p>A column's roof is where a ray straight down its middle first meets one, worked out when first asked and kept
  * until a roof over that column is put, moved, turned, changed or taken away. Each side keeps its own, from its own
@@ -41,7 +44,7 @@ import org.joml.Vector3f;
  */
 public final class WeatherRoofs {
 
-    /** Above a column no roof stands over. */
+    /** What {@link #above} answers for a column no roof stands over. */
     public static final int NONE = Integer.MIN_VALUE;
 
     private static final float UNKNOWN = Float.NaN;
@@ -50,18 +53,23 @@ public final class WeatherRoofs {
     private static final float MISSED = -Float.MAX_VALUE;
 
     /**
-     * In {@link #drawnTo}: a roof this little over a whole number counts as on it, so a float's error does not draw a
-     * grid-built roof's rain a block high.
+     * A roof this little over a whole number counts as on it, so a float's error does not draw a grid-built roof's rain
+     * a block high ({@link #drawnTo}) or put its edge over the next column.
      */
     private static final double ON_GRID = 1.0E-3;
 
     /**
-     * More chunks than this under one roof — a roof a thousand blocks across, a size typed wrong — and it is no roof:
-     * each put walks every chunk under it, and one far bigger would stop the game.
+     * More chunks than this under one roof — a roof a thousand blocks across, a size typed wrong — and it is no roof to
+     * the weather: each put walks every chunk under it, and one far bigger would stop the game. It still hides from
+     * sight, so {@link #anyIn} says a blast anywhere in its level may be covered.
      */
     private static final long WIDEST = 4096;
 
     private static final Map<Level, Index> INDEXES = new ConcurrentHashMap<>();
+
+    /** A tree torn down after its level puts nothing back: the table would hold the level for good. */
+    private static final Set<Level> UNLOADED =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /** Levels with a roof, on this machine: the first thing every question asks, and in a world without one the only. */
     private static final AtomicInteger LEVELS_IN_USE = new AtomicInteger();
@@ -76,11 +84,43 @@ public final class WeatherRoofs {
 
         final Long2ObjectOpenHashMap<Columns> chunks = new Long2ObjectOpenHashMap<>();
         int roofs;
+        /** Of {@link #roofs}, those over more than {@link #WIDEST} chunks: in no chunk's columns. */
+        int wide;
+
         boolean closed;
         boolean counted;
+        final Down down = new Down(this);
 
         Index(Level level) {
             this.level = level;
+        }
+    }
+
+    /** A ray down to the first of this level's roofs: one a level, as only its thread casts. */
+    private static final class Down implements CollisionBackend.CastSink {
+        private final Index index;
+        double met;
+
+        @Nullable
+        Vector3f normal;
+
+        Down(Index index) {
+            this.index = index;
+        }
+
+        @Override
+        public boolean hit(Object owner, Vector3d point, Vector3f normal, float fraction) {
+            if (owner instanceof ColliderComponent volume
+                    && volume.roofEntry() instanceof Entry entry
+                    && entry.index == index
+                    && !entry.wide) {
+                met = point.y;
+                if (this.normal != null) {
+                    this.normal.set(normal);
+                }
+                return true;
+            }
+            return false;
         }
     }
 
@@ -165,7 +205,6 @@ public final class WeatherRoofs {
         private final double z;
         private final Quaternionf turn;
         private final EsShape shape;
-        // the columns its box stands over
         private final int westmost;
         private final int northmost;
         private final int eastmost;
@@ -173,6 +212,7 @@ public final class WeatherRoofs {
 
         private final double bottom;
         private final double top;
+        final boolean wide;
 
         private Entry(Index index, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
             this.index = index;
@@ -183,12 +223,14 @@ public final class WeatherRoofs {
             this.turn = new Quaternionf(turn);
             this.shape = shape.copy();
             float[] box = BuildableSurfaces.Entry.turnedBox(shape, turn);
-            this.westmost = Mth.floor(x + box[0]);
-            this.northmost = Mth.floor(z + box[2]);
-            this.eastmost = Mth.floor(x + box[3]);
-            this.southmost = Mth.floor(z + box[5]);
+            // a grid-built roof's edge a float's error past a whole number is not over the next column: by an eave
+            this.westmost = Mth.floor(x + box[0] + ON_GRID);
+            this.northmost = Mth.floor(z + box[2] + ON_GRID);
+            this.eastmost = Mth.floor(x + box[3] - ON_GRID);
+            this.southmost = Mth.floor(z + box[5] - ON_GRID);
             this.bottom = y + box[1];
             this.top = y + box[4];
+            this.wide = chunks() > WIDEST;
         }
 
         private boolean same(Level level, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
@@ -206,6 +248,11 @@ public final class WeatherRoofs {
         }
 
         private void add() {
+            index.roofs++;
+            if (wide) {
+                index.wide++;
+                return;
+            }
             for (int cx = westmost >> 4; cx <= eastmost >> 4; cx++) {
                 for (int cz = northmost >> 4; cz <= southmost >> 4; cz++) {
                     Columns columns = index.chunks.computeIfAbsent(ChunkPos.asLong(cx, cz), key -> new Columns());
@@ -213,10 +260,14 @@ public final class WeatherRoofs {
                     columns.changed(this, cx, cz);
                 }
             }
-            index.roofs++;
         }
 
         private void take() {
+            index.roofs--;
+            if (wide) {
+                index.wide--;
+                return;
+            }
             for (int cx = westmost >> 4; cx <= eastmost >> 4; cx++) {
                 for (int cz = northmost >> 4; cz <= southmost >> 4; cz++) {
                     long key = ChunkPos.asLong(cx, cz);
@@ -232,7 +283,6 @@ public final class WeatherRoofs {
                     }
                 }
             }
-            index.roofs--;
         }
     }
 
@@ -250,15 +300,11 @@ public final class WeatherRoofs {
 
     /**
      * {@code volume} among its level's roofs where it was just put: the same entry when nothing about it changed, a new
-     * one otherwise, the columns under where it was and where it is now asked again. Null when it is no roof after all:
-     * its level gone, or too wide.
+     * one otherwise, the columns under where it was and where it is now asked again. Null when its level is gone.
      */
     @Nullable
     static Entry place(@Nullable Entry was, Level level, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
         if (was != null && was.index.closed) {
-            if (was.index.level == level) {
-                return null; // a tree torn down after its level: put back, the table would hold the level for good
-            }
             was = null;
         }
         if (was != null && was.same(level, owner, at, turn, shape)) {
@@ -267,19 +313,20 @@ public final class WeatherRoofs {
         if (!LevelThreads.isLevelThread(level)) {
             return was;
         }
+        if (UNLOADED.contains(level)) {
+            return null;
+        }
         Index index = INDEXES.computeIfAbsent(level, Index::new);
         Entry entry = new Entry(index, owner, at, turn, shape);
-        if (entry.chunks() > WIDEST) {
+        if (entry.wide) {
             WarnOnce.warn(
                     "weather-roof-too-wide",
                     "a collider over {} chunks is no roof to the weather (most {}): {}",
                     entry.chunks(),
                     WIDEST,
                     owner);
-            entry = null;
-        } else {
-            entry.add();
         }
+        entry.add();
         // after the new one is in: a roof moving by itself keeps its chunks' columns, not dropped and made again
         if (was != null) {
             remove(was);
@@ -319,6 +366,16 @@ public final class WeatherRoofs {
         }
         float height = columns.heights[(x & 15) | (z & 15) << 4];
         return height == MISSED ? Double.NEGATIVE_INFINITY : height;
+    }
+
+    /**
+     * Whether a roof's box stands over column {@code x}, {@code z} though a ray down its middle meets none: by an eave,
+     * where a point in it may be on a roof or off it.
+     */
+    public static boolean edgeAt(Level level, int x, int z) {
+        Index index = ours(level);
+        Columns columns = index == null ? null : measured(index, x, z);
+        return columns != null && columns.heights[(x & 15) | (z & 15) << 4] == MISSED;
     }
 
     /**
@@ -407,7 +464,7 @@ public final class WeatherRoofs {
     /**
      * Whether any roof may reach into {@code box}, by the chunks it stands over and how high and low they go. A roof is
      * every collider that hides from sight ({@link LineOfSight}), so a blast asks this before it asks each of its rays.
-     * True off the level's own thread, where the rays decide.
+     * True off the level's own thread, where the rays decide, and in a level with one too wide to be in the chunks.
      */
     public static boolean anyIn(Level level, AABB box) {
         if (LEVELS_IN_USE.get() == 0) {
@@ -417,7 +474,7 @@ public final class WeatherRoofs {
         if (index == null || index.closed) {
             return false;
         }
-        if (Thread.currentThread() != index.thread) {
+        if (Thread.currentThread() != index.thread || index.wide > 0) {
             return true;
         }
         int west = Mth.floor(box.minX) >> 4;
@@ -446,37 +503,19 @@ public final class WeatherRoofs {
             return Double.NEGATIVE_INFINITY;
         }
         LineOfSight.Masks masks = LineOfSight.masks();
-        double[] met = {Double.NEGATIVE_INFINITY};
-        world.castAll(
-                null,
-                x,
-                top,
-                z,
-                Collision.NO_TURN,
-                x,
-                bottom,
-                z,
-                masks.visibility(),
-                // a car's body is of the crates' object type; the level's own crates are not roofs, which the sink says
-                masks.objects(),
-                (owner, point, normal, fraction) -> {
-                    if (owner instanceof ColliderComponent volume
-                            && volume.roofEntry() != null
-                            && volume.roofEntry().index == index) {
-                        met[0] = point.y;
-                        if (normalOut != null) {
-                            normalOut.set(normal);
-                        }
-                        return true;
-                    }
-                    return false;
-                });
-        return met[0];
+        Down down = index.down;
+        down.met = Double.NEGATIVE_INFINITY;
+        down.normal = normalOut;
+        // a car's body is of the crates' object type; the level's own crates are not roofs, which the sink says
+        world.castAll(null, x, top, z, Collision.NO_TURN, x, bottom, z, masks.visibility(), masks.objects(), down);
+        down.normal = null;
+        return down.met;
     }
 
     // ---- the level's side ----
 
     public static void unload(Level level) {
+        UNLOADED.add(level);
         Index index = INDEXES.remove(level);
         if (index != null) {
             index.closed = true;

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.render.RoofSplashes;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
@@ -23,6 +24,7 @@ import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.WaterDropParticle;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.GameType;
@@ -33,13 +35,15 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
- * A model's roof to the rain, on the client (doc 83 §13): a player on a glass floor in the sky under a roof seven blocks
- * square whose top is four blocks over the glass, in the rain. The client knows the roof; under it is dry; the rain's
+ * A model's roof to the rain, on the client (doc 83 §13): a player on a glass floor in the sky under a roof about seven
+ * blocks square whose top is four blocks over the glass, in the rain. The client knows the roof; under it is dry; the rain's
  * columns end at its top (the drawing itself is for the screenshots); splashes land on the glass beside it and on its
- * top, the drops thrown up off its top come down on it, and none falls under it; once it is gone, the rain is
- * vanilla's.
+ * top, the drops thrown up off its top come down on it, and none falls under it. Drops made on its top one by one are
+ * ticked through each way off their face: into the open, an eave's column, another face's column, a steep face. Once
+ * it is gone, the rain is vanilla's.
  *
  * <pre>
  *   ./gradlew runClient -PldTest=es_weather_roof -PldTestHeadless
@@ -142,6 +146,63 @@ public class WeatherRoofScenario implements UIScenario {
         s.check("drops splashed up off its top come down on it", ctx -> ctx.<long[]>get(SPLASHES)[4] > 0);
         s.screenshot("10_under_the_roof");
 
+        s.check("past its east edge, a column its box stands over but no roof is at the middle of", ctx -> {
+            ClientLevel level = ctx.mc().level;
+            return WeatherRoofs.edgeAt(level, x(ctx) + 4, z(ctx))
+                    && !WeatherRoofs.edgeAt(level, x(ctx) + 3, z(ctx))
+                    && !WeatherRoofs.edgeAt(level, x(ctx) - 4, z(ctx));
+        });
+        s.check("a drop handed its face comes down on it and no further", ctx -> {
+            double top = top(ctx);
+            int landed = 0;
+            for (int i = 0; i < 12; i++) {
+                Particle drop = drop(ctx, 0.3, 0.3, UP, 0, 0.15, 0, 0);
+                for (int t = 0; t < 8 && drop.isAlive(); t++) {
+                    drop.tick();
+                    double y = drop.getBoundingBox().minY;
+                    if (y < top - ON) {
+                        return false;
+                    }
+                    landed += drop.isAlive() && y <= top + ON && t > 0 ? 1 : 0;
+                }
+                drop.remove();
+            }
+            return landed > 0;
+        });
+        s.check("one made with no face handed falls through the roof, as vanilla's", ctx -> {
+            Particle drop = drop(ctx, 0.5, 0.5, UP, 0, -0.1, 0, 0.25);
+            ticks(drop, 3);
+            boolean fell = drop.isAlive() && drop.getBoundingBox().minY < top(ctx) - 0.3;
+            drop.remove();
+            return fell;
+        });
+        s.check("one carried off the west edge into the open falls as vanilla's", ctx -> {
+            Particle drop = drop(ctx, -2.9, 0.5, UP, -0.3, 0, 0, 0);
+            ticks(drop, 4);
+            boolean fell = drop.isAlive() && drop.getBoundingBox().minY < top(ctx) - 0.2;
+            drop.remove();
+            return fell;
+        });
+        s.check("one carried off the east edge into the eave's column is gone", ctx -> {
+            Particle drop = drop(ctx, 3.9, 0.5, UP, 0.3, 0.2, 0, 0);
+            ticks(drop, 1);
+            return !drop.isAlive();
+        });
+        s.check("one carried into a column whose roof is off its face is gone; on its face, kept", ctx -> {
+            Particle off = drop(ctx, 0.9, 0.5, new Vector3f(0.3f, 0.954f, 0f).normalize(), 0.3, 0.2, 0, 0);
+            Particle on = drop(ctx, 0.9, 0.5, UP, 0.3, 0.2, 0, 0);
+            ticks(off, 1);
+            ticks(on, 1);
+            boolean kept = on.isAlive();
+            on.remove();
+            return !off.isAlive() && kept;
+        });
+        s.check("one back down on a steep face is gone, not landed", ctx -> {
+            Particle drop = drop(ctx, 0.5, 0.5, new Vector3f(0.94f, 0.34f, 0f).normalize(), 0, -0.1, 0, 0);
+            ticks(drop, 1);
+            return !drop.isAlive() && drop.getBoundingBox().minY < top(ctx) - 0.1;
+        });
+
         s.server("take the roof away", EsUiTest::discardAllSubjects);
         s.timeoutMs(10_000)
                 .waitUntil(
@@ -155,13 +216,16 @@ public class WeatherRoofScenario implements UIScenario {
         s.screenshot("20_the_roof_gone");
     }
 
-    /** Seven blocks square and one high, its top four blocks over where it stands. */
+    /**
+     * One block high, its top four blocks over where it stands; from the site's -3 to 4.4 east-west, -3 to 4 north-south:
+     * its east edge partway over column 4, an eave's column, the rest on whole numbers.
+     */
     private static ESObject roof() {
         ESObject root = new ESObject("WeatherRoof");
         ColliderComponent collider = new ColliderComponent();
         collider.shape().kind = EsShape.Kind.BOX;
-        collider.shape().halfExtents.set(3.5f, 0.5f, 3.5f);
-        collider.offset().set(0f, 3.5f, 0f);
+        collider.shape().halfExtents.set(3.7f, 0.5f, 3.5f);
+        collider.offset().set(0.2f, 3.5f, 0f);
         collider.setProfile(CollisionProfiles.BLOCK_ALL);
         root.addComponent(collider);
         return root;
@@ -190,8 +254,7 @@ public class WeatherRoofScenario implements UIScenario {
                 double x = (box.minX + box.maxX) / 2 - site.getX();
                 double y = box.minY - site.getY();
                 double z = (box.minZ + box.maxZ) / 2 - site.getZ();
-                // the roof stands over -3 to 4 of the site both ways, its top 5 over it
-                if (x < -3 || x > 4 || z < -3 || z > 4) {
+                if (x < -3 || x > 4.4 || z < -3 || z > 4) {
                     watched[1]++;
                 } else if (y >= 5 - ON) {
                     watched[3]++;
@@ -215,6 +278,41 @@ public class WeatherRoofScenario implements UIScenario {
             return (Map<?, Queue<Particle>>) field.get(engine);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static final Vector3f UP = new Vector3f(0f, 1f, 0f);
+
+    /** The roof's top. */
+    private static double top(TestContext ctx) {
+        return ctx.<BlockPos>get(SITE).getY() + 5.0;
+    }
+
+    /**
+     * A rain drop made on the roof's top at {@code x, z} from the site, as a splash there makes it, handed {@code face}
+     * there or ({@code handedOff} along x) somewhere else, and set off at {@code xd, yd, zd}.
+     */
+    private static Particle drop(
+            TestContext ctx, double x, double z, Vector3f face, double xd, double yd, double zd, double handedOff) {
+        BlockPos site = ctx.get(SITE);
+        double at = site.getX() + x, top = top(ctx), along = site.getZ() + z;
+        RoofSplashes.handing(at + handedOff, top, along, face);
+        Particle drop;
+        try {
+            drop = ctx.mc().particleEngine.createParticle(ParticleTypes.RAIN, at, top, along, 0, 0, 0);
+        } finally {
+            RoofSplashes.handed();
+        }
+        if (drop == null) {
+            throw new IllegalStateException("no rain drop made");
+        }
+        drop.setParticleSpeed(xd, yd, zd);
+        return drop;
+    }
+
+    private static void ticks(Particle drop, int count) {
+        for (int t = 0; t < count && drop.isAlive(); t++) {
+            drop.tick();
         }
     }
 

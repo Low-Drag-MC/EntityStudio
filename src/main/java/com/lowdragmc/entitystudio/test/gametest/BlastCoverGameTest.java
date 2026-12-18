@@ -226,45 +226,41 @@ public final class BlastCoverGameTest {
         List<String> names = new ArrayList<>();
         helper.startSequence()
                 .thenWaitUntil(() -> {
-                    for (ColliderComponent collider : colliders) {
-                        assertTrue(helper, collider.owner().name() + " is in the world", collider.isInWorld());
-                        CollisionMesh mesh = collider.placedShape().collisionMesh;
-                        assertTrue(
-                                helper,
-                                collider.owner().name() + "'s tree is built",
-                                mesh == null || TriangleTree.ready(mesh, Util.backgroundExecutor()) != null);
-                    }
+                    inTheWorld(helper, colliders);
                     assertTrue(helper, "the pig's own is in the world", own.isInWorld());
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    Random random = new Random(83_144L);
-                    for (ColliderComponent collider : colliders) {
-                        if (!collider.owner().name().equals("glass")) {
-                            eachShapeAsBox3D(helper, level, collider, random);
+                    try {
+                        Random random = new Random(83_144L);
+                        for (ColliderComponent collider : colliders) {
+                            if (!collider.owner().name().equals("glass")) {
+                                eachShapeAsBox3D(helper, level, collider, random);
+                            }
                         }
-                    }
-                    theCoverAsTheWorld(helper, level, around, null, looked, random, 500);
-                    // the crate alone left to hide anything
-                    theCoverAsTheWorld(helper, level, around, shapes, looked, random, 20);
-                    theCoverAsTheWorld(helper, level, around, null, zombie, random, 500);
-                    seenAsBefore(helper, level, around, zombie, random);
-                    seenAsBefore(helper, level, around, looked, random);
-                    kept[0] = LineOfSight.cover(level, around.inflate(2), null, looked);
-                    assertTrue(helper, "a cover kept", kept[0] != null);
-                    for (ColliderComponent collider : colliders) {
-                        if (!collider.owner().name().equals("glass")) {
-                            Vec3[] ray = through(collider);
-                            assertTrue(
-                                    helper,
-                                    collider.owner().name() + " hides a ray through it",
-                                    kept[0].hides(ray[0], ray[1], 1.0E-3));
-                            rays.add(ray);
-                            names.add(collider.owner().name());
+                        theCoverAsTheWorld(helper, level, around, null, looked, random, 500);
+                        // the crate alone left to hide anything
+                        theCoverAsTheWorld(helper, level, around, shapes, looked, random, 20);
+                        theCoverAsTheWorld(helper, level, around, null, zombie, random, 500);
+                        seenAsBefore(helper, level, around, zombie, random);
+                        seenAsBefore(helper, level, around, looked, random);
+                        kept[0] = LineOfSight.cover(level, around.inflate(2), null, looked);
+                        assertTrue(helper, "a cover kept", kept[0] != null);
+                        for (ColliderComponent collider : colliders) {
+                            if (!collider.owner().name().equals("glass")) {
+                                Vec3[] ray = through(collider);
+                                assertTrue(
+                                        helper,
+                                        collider.owner().name() + " hides a ray through it",
+                                        kept[0].hides(ray[0], ray[1], 1.0E-3));
+                                rays.add(ray);
+                                names.add(collider.owner().name());
+                            }
                         }
+                    } finally {
+                        shapes.discard();
+                        crate.destroy();
                     }
-                    shapes.discard();
-                    crate.destroy();
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
@@ -282,6 +278,82 @@ public final class BlastCoverGameTest {
                     }
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A volume made again — its size changed, its scale changed — is worked out as it is now, not as it was; and a ray
+     * from outside the box the cover was found in is asked of the world.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_remade", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aVolumeMadeAgainIsMetAsMadeAgain(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(4.5, 2.0, 4.5));
+        List<ColliderComponent> colliders = new ArrayList<>();
+        StudioEntity shapes = StudioEntities.spawn(
+                level, SHAPES, at, new Quaternionf().rotateY(0.5f), StudioEntities.Options.DEFAULT, tree -> tree.root()
+                        .getComponentsInChildren(ColliderComponent.class, colliders));
+        assertTrue(helper, "the shapes are in", shapes != null && colliders.size() == 8);
+        ColliderComponent box = named(colliders, "box");
+        ColliderComponent hull = named(colliders, "hull");
+        AABB around = AROUND.move(at);
+        Pig looked = ESGameTestHelpers.pig(helper, new BlockPos(9, 2, 9));
+        Random random = new Random(83_147L);
+        helper.startSequence()
+                .thenWaitUntil(() -> inTheWorld(helper, colliders))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    theCoverAsTheWorld(helper, level, around, null, looked, random, 500);
+                    box.shape().halfExtents.set(1.0f, 0.5f, 1.2f);
+                    hull.owner().transform().localScale(new Vector3f(2.2f, 1.6f, 1.8f));
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "made again",
+                        box.placedShape().halfExtents.x > 1.2f && box.isInWorld() && hull.isInWorld()))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    try {
+                        theCoverAsTheWorld(helper, level, around, null, looked, random, 500);
+                        LineOfSight.Cover cover = LineOfSight.cover(level, around, null, looked);
+                        Vec3[] ray = through(box);
+                        Vec3 from = ray[0].add(0, 30, 0);
+                        assertTrue(
+                                helper,
+                                "a ray from outside the box is asked",
+                                cover != null && cover.answer(from, ray[1], 1.0E-3) == LineOfSight.Cover.Answer.ASK);
+                        assertTrue(
+                                helper,
+                                "and answered as the world does",
+                                cover.hides(from, ray[1], 1.0E-3)
+                                        && !LineOfSight.nothingBetween(level, from, ray[1], null, looked, 1.0E-3));
+                    } finally {
+                        shapes.discard();
+                    }
+                })
+                .thenSucceed();
+    }
+
+    private static ColliderComponent named(List<ColliderComponent> colliders, String name) {
+        return colliders.stream()
+                .filter(c -> c.owner().name().equals(name))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static void inTheWorld(GameTestHelper helper, List<ColliderComponent> colliders) {
+        for (ColliderComponent collider : colliders) {
+            assertTrue(helper, collider.owner().name() + " is in the world", collider.isInWorld());
+            CollisionMesh mesh = collider.placedShape().collisionMesh;
+            assertTrue(
+                    helper,
+                    collider.owner().name() + "'s tree is built",
+                    mesh == null || TriangleTree.ready(mesh, Util.backgroundExecutor()) != null);
+        }
     }
 
     /** From a little way out in front of a collider — its local +z, a sheet's front — to just past its middle. */

@@ -174,7 +174,7 @@ public final class TriangleTree {
         if (nodes == 0) {
             return true;
         }
-        int[] stack = new int[64];
+        int[] stack = new int[STACK];
         int top = 0;
         stack[top++] = 0;
         while (top > 0) {
@@ -215,10 +215,26 @@ public final class TriangleTree {
      */
     public boolean ray(
             double ox, double oy, double oz, double dx, double dy, double dz, double before, boolean bothSides) {
+        return ray(ox, oy, oz, dx, dy, dz, before, bothSides, new int[STACK]);
+    }
+
+    /** A walk's stack, enough for any tree but a deep one, which grows its own copy. */
+    public static final int STACK = 64;
+
+    /** The same, {@code stack} the scratch its walk keeps: for a caller asking many rays on one thread. */
+    public boolean ray(
+            double ox,
+            double oy,
+            double oz,
+            double dx,
+            double dy,
+            double dz,
+            double before,
+            boolean bothSides,
+            int[] stack) {
         if (nodes == 0) {
             return false;
         }
-        int[] stack = new int[64];
         int top = 0;
         stack[top++] = 0;
         while (top > 0) {

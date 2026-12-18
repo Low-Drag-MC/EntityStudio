@@ -24,7 +24,7 @@ import org.joml.Vector3f;
  * space, the rig's scale, and which space that is.
  *
  * <ul>
- *   <li>{@link #measure} takes the rig's world matrix and the world's gravity, and {@link #sampleMotion} how that
+ *   <li>{@link #measure} takes the rig's matrix into the level and the world's gravity, and {@link #sampleMotion} how that
  *       matrix has moved. Everything they read comes from outside the rig, so they belong on the thread that owns
  *       those — the render thread here; Unreal's {@code FAnimNode_AnimDynamics::PreUpdate} does the same for the same
  *       reason.
@@ -84,10 +84,7 @@ public final class AnimDynamicsSim {
     private final Matrix4f lastRigToAnchor = new Matrix4f();
     /** Where in the level the matrices {@link #measure} was last handed are measured from. */
     private final Vector3d measuredFrom = new Vector3d();
-    /**
-     * World space's zero: its coordinates are the level's less this, kept within {@link #REBASE} of the rig, as a float
-     * far out is blocks off and a chain hanging in the level keeps its coordinates from frame to frame.
-     */
+    /** World space's zero: its coordinates are the level's less this, kept within {@link #REBASE} of the anchor. */
     private final Vector3d worldZero = new Vector3d();
 
     private ModelPose simPose;
@@ -187,10 +184,7 @@ public final class AnimDynamicsSim {
         measure(LEVEL_ZERO, rigToWorld, modelToActor, worldGravity, settings, wind);
     }
 
-    /**
-     * The same, the rig's matrix measured from {@code anchor} instead of the level's zero: a whole block near the rig,
-     * as a float a million blocks out is a sixteenth of a block, and one where game tests run a whole block.
-     */
+    /** The same, the rig's matrix measured from {@code anchor} instead of the level's zero: a whole block near the rig. */
     public void measure(
             Vector3dc anchor,
             Matrix4f rigToAnchor,
@@ -200,8 +194,7 @@ public final class AnimDynamicsSim {
             @Nullable WindQuery wind) {
         framesMeasured++;
         measuredFrom.set(anchor);
-        // set here and not in spaceToWorld: sampleMotion calls that with the tick's matrix, and apply steps in the
-        // frame's
+        // not in spaceToWorld: sampleMotion calls that with the tick's matrix, and apply steps in the frame's
         lastRigToAnchor.set(rigToAnchor);
 
         actorSpace.set(modelToActor);
@@ -267,9 +260,21 @@ public final class AnimDynamicsSim {
             if (!on) {
                 continue;
             }
-            simToWorld.transformPosition(body.position, scratchA);
-            query.windAt(
-                    measuredFrom.x + scratchA.x, measuredFrom.y + scratchA.y, measuredFrom.z + scratchA.z, windSample);
+            if (settings.simulationSpace == AnimPhysSimSpaceType.World) {
+                // not through simToWorld's float offset from the anchor: large until apply rebases, after a long trip
+                query.windAt(
+                        worldZero.x + body.position.x,
+                        worldZero.y + body.position.y,
+                        worldZero.z + body.position.z,
+                        windSample);
+            } else {
+                simToWorld.transformPosition(body.position, scratchA);
+                query.windAt(
+                        measuredFrom.x + scratchA.x,
+                        measuredFrom.y + scratchA.y,
+                        measuredFrom.z + scratchA.z,
+                        windSample);
+            }
             scratchB.set(windSample.directionX, windSample.directionY, windSample.directionZ)
                     .div(spaceScale);
             scratchQ.transformInverse(scratchB, scratchB).mul(windSample.speed * WIND_UNIT_SCALE * settings.windScale);
@@ -382,14 +387,6 @@ public final class AnimDynamicsSim {
         externalAcceleration.zero();
         angularVelocity.zero();
         angularAcceleration.zero();
-        spaceToWorld(rigToAnchor, modelToActor, settings, scratchMatrix);
-        scratchMatrix.getTranslation(scratchA);
-        Rotations.of(scratchMatrix, scratchQ);
-        normalise(scratchQ);
-        float scale = uniformScale(scratchMatrix);
-        if (!(scale > 1.0E-4f)) {
-            scale = 1f;
-        }
         if (settings.simulationSpace == AnimPhysSimSpaceType.World) {
             // the space is the level and does not move; an authored spin is all there is
             if (settings.simSpaceAngularAlpha > 0f) {
@@ -398,6 +395,14 @@ public final class AnimDynamicsSim {
             hasPrevious = false;
             noteSample(deltaSeconds);
             return;
+        }
+        spaceToWorld(rigToAnchor, modelToActor, settings, scratchMatrix);
+        scratchMatrix.getTranslation(scratchA);
+        Rotations.of(scratchMatrix, scratchQ);
+        normalise(scratchQ);
+        float scale = uniformScale(scratchMatrix);
+        if (!(scale > 1.0E-4f)) {
+            scale = 1f;
         }
         if (!hasPrevious) {
             hasPrevious = true;
@@ -589,10 +594,10 @@ public final class AnimDynamicsSim {
      * inverse for the next frame's measurement.
      */
     private ModelPose intoSimulationSpace(
-            Skeleton skeleton, ModelPose model, AnimDynamicsSettings settings, boolean jumped) {
+            Skeleton skeleton, ModelPose model, AnimDynamicsSettings settings, boolean carried) {
         switch (settings.simulationSpace) {
             case World -> {
-                followRig(jumped);
+                followRig(carried);
                 modelToSim
                         .set(lastRigToAnchor)
                         .translateLocal(
@@ -624,18 +629,18 @@ public final class AnimDynamicsSim {
 
     /**
      * Moves World space's zero to where the rig's matrix is measured from, once that is over {@link #REBASE} from it or
-     * the rig jumped. A jump's carry takes the bodies over from the space before by itself; otherwise they are moved
-     * back by as much, keeping their place in the level.
+     * the bodies are carried. A carry takes them over from the space before by itself; otherwise they are moved back
+     * by as much, keeping their place in the level.
      */
-    private void followRig(boolean jumped) {
+    private void followRig(boolean carried) {
         double dx = measuredFrom.x - worldZero.x;
         double dy = measuredFrom.y - worldZero.y;
         double dz = measuredFrom.z - worldZero.z;
-        if (!jumped && Math.abs(dx) <= REBASE && Math.abs(dy) <= REBASE && Math.abs(dz) <= REBASE) {
+        if (!carried && Math.abs(dx) <= REBASE && Math.abs(dy) <= REBASE && Math.abs(dz) <= REBASE) {
             return;
         }
         worldZero.set(measuredFrom);
-        if (jumped || !chain.isBuilt()) {
+        if (carried || !chain.isBuilt()) {
             return;
         }
         spaceMove.translation((float) -dx, (float) -dy, (float) -dz);
@@ -645,10 +650,9 @@ public final class AnimDynamicsSim {
         }
     }
 
-    /** The level's own zero, for matrices measured from it: a test's, a preview's in no level. */
     private static final Vector3dc LEVEL_ZERO = new Vector3d();
 
-    /** Blocks along any axis the rig may get from World space's zero before it is moved: a float is good to 2e-6 there. */
+    /** Blocks along any axis the anchor may get from World space's zero before it is moved: a float is good to 2e-6 there. */
     private static final double REBASE = 16.0;
 
     /** The rig root's matrix into its prefab, as {@link #measure} last saw it — the Actor space. */

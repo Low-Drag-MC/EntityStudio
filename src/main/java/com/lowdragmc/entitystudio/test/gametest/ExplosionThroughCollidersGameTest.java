@@ -172,7 +172,8 @@ public final class ExplosionThroughCollidersGameTest {
 
     /**
      * A part is its owner: a blast reaching a body's exposed part goes through the body's own colliders, the part's
-     * among them, as it reaches the body. Rays from the part's far side cross its own sphere.
+     * among them, as it reaches the body. Rays from the part's far side cross its own sphere; a pig behind it is
+     * shielded by the same sphere.
      */
     @GameTest(template = "empty", batch = BATCH + "_part", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -188,16 +189,23 @@ public final class ExplosionThroughCollidersGameTest {
             collider.setProfile(CollisionProfiles.BLOCK_ALL);
         });
         Vec3 blast = pig.position().add(-3.0, 1.0, 0.0);
+        Pig behind = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(6, 2, 4));
         helper.startSequence()
                 .thenWaitUntil(() -> {
                     ESGameTestHelpers.tick(pig);
                     assertTrue(helper, "the part is out", part(helper, pig) != null);
                 })
                 .thenExecute(() -> {
-                    float seen = Explosion.getSeenPercent(blast, part(helper, pig));
-                    assertTrue(helper, "all of the part seen, " + seen, seen == 1f);
-                    assertTrue(helper, "and of its owner", Explosion.getSeenPercent(blast, pig) == 1f);
-                    pig.discard();
+                    try {
+                        float seen = Explosion.getSeenPercent(blast, part(helper, pig));
+                        assertTrue(helper, "all of the part seen, " + seen, seen == 1f);
+                        assertTrue(helper, "and of its owner", Explosion.getSeenPercent(blast, pig) == 1f);
+                        float past = Explosion.getSeenPercent(blast, behind);
+                        assertTrue(helper, "what is behind it shielded, " + past, past < 1f);
+                    } finally {
+                        pig.discard();
+                        behind.discard();
+                    }
                 })
                 .thenSucceed();
     }

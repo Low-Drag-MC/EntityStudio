@@ -82,8 +82,8 @@ public final class LineOfSight {
 
     /**
      * What hides from sight, other than {@code looker} and {@code looked}, inside {@code box}: for a caller asking many
-     * rays that all stay in it, found once; null when nothing does. In a level with no physics the roofs' chunks answer
-     * that first ({@link WeatherRoofs#anyIn}: the same colliders); otherwise, or near a roof, one overlap of the box.
+     * rays that all stay in it, found once; null when nothing does. With no roof near ({@link WeatherRoofs#anyIn}: the
+     * same colliders) and no crate that could hide, null at once; otherwise one overlap of the box.
      */
     @Nullable
     public static Cover cover(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
@@ -191,32 +191,49 @@ public final class LineOfSight {
             this.askEveryRay = askEveryRay;
         }
 
-        /**
-         * What {@link LineOfSight#nothingBetween} denies. A ray leaving the box the cover was found in — a mod that moved
-         * a blast's points — is asked of the world.
-         */
+        /** What {@link LineOfSight#nothingBetween} denies. */
         public boolean hides(Vec3 from, Vec3 to, double slack) {
+            return switch (answer(from, to, slack)) {
+                case HIDDEN -> true;
+                case CLEAR -> false;
+                case ASK -> worldHides(from, to, slack);
+            };
+        }
+
+        /**
+         * What the pieces here say of a ray without the world. A ray leaving the box the cover was found in — a mod
+         * that moved a blast's points — is to be asked of it.
+         */
+        public Answer answer(Vec3 from, Vec3 to, double slack) {
             double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
             double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (length < 1.0E-6) {
-                return false;
+                return Answer.CLEAR;
             }
             double before = (length - slack) / length;
             if (before <= 0) {
-                return false;
+                return Answer.CLEAR;
             }
             if (!inBox(from) || !inBox(to)) {
-                return hiddenBetween(level, from, to, length, looker, looked, null, slack);
+                return Answer.ASK;
             }
             for (RayShape.Placed piece : pieces) {
                 if (piece.meets(from.x, from.y, from.z, dx, dy, dz, before)) {
-                    return true;
+                    return Answer.HIDDEN;
                 }
             }
-            if (askEveryRay || comesNear(from, dx, dy, dz, before)) {
-                return hiddenBetween(level, from, to, length, looker, looked, null, slack);
-            }
-            return false;
+            return askEveryRay || comesNear(from, dx, dy, dz, before) ? Answer.ASK : Answer.CLEAR;
+        }
+
+        /** The world's answer, for an {@link Answer#ASK}. */
+        public boolean worldHides(Vec3 from, Vec3 to, double slack) {
+            return hiddenBetween(level, from, to, from.distanceTo(to), looker, looked, null, slack);
+        }
+
+        public enum Answer {
+            HIDDEN,
+            CLEAR,
+            ASK
         }
 
         private boolean inBox(Vec3 point) {

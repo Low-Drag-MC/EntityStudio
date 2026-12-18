@@ -18,6 +18,16 @@ import org.joml.Vector3d;
  */
 public abstract sealed class RayShape {
 
+    /** A sphere round the shape in its own frame: a ray passing outside it is turned away before the shape is asked. */
+    final double boundX, boundY, boundZ, boundRadius;
+
+    RayShape(double boundX, double boundY, double boundZ, double boundRadius) {
+        this.boundX = boundX;
+        this.boundY = boundY;
+        this.boundZ = boundZ;
+        this.boundRadius = boundRadius;
+    }
+
     /**
      * Whether the ray from {@code o} along {@code d} meets the shape at a fraction of {@code d} under {@code before}
      * (at most 1).
@@ -76,6 +86,8 @@ public abstract sealed class RayShape {
         private final double x, y, z;
         /** Level to shape: the turn's inverse, row by row */
         private final double m00, m01, m02, m10, m11, m12, m20, m21, m22;
+        /** The shape's bounding sphere in the level, its radius squared a hair wide */
+        private final double boundX, boundY, boundZ, reach;
 
         private Placed(RayShape shape, double x, double y, double z, Quaternionf turn) {
             this.shape = shape;
@@ -92,9 +104,19 @@ public abstract sealed class RayShape {
             m20 = 2 * (qx * qz - qw * qy);
             m21 = 2 * (qy * qz + qw * qx);
             m22 = 1 - 2 * (qx * qx + qy * qy);
+            double bx = shape.boundX, by = shape.boundY, bz = shape.boundZ;
+            boundX = x + m00 * bx + m10 * by + m20 * bz;
+            boundY = y + m01 * bx + m11 * by + m21 * bz;
+            boundZ = z + m02 * bx + m12 * by + m22 * bz;
+            reach = sq(shape.boundRadius + 1.0E-6);
         }
 
         public boolean meets(double ox, double oy, double oz, double dx, double dy, double dz, double before) {
+            double cx = boundX - ox, cy = boundY - oy, cz = boundZ - oz;
+            double along = Math.clamp((cx * dx + cy * dy + cz * dz) / (dx * dx + dy * dy + dz * dz), 0, before);
+            if (sq(cx - along * dx) + sq(cy - along * dy) + sq(cz - along * dz) > reach) {
+                return false;
+            }
             double sx = ox - x, sy = oy - y, sz = oz - z;
             return shape.meets(
                     m00 * sx + m01 * sy + m02 * sz,
@@ -111,6 +133,7 @@ public abstract sealed class RayShape {
         private final double cx, cy, cz, radius;
 
         public Sphere(double cx, double cy, double cz, double radius) {
+            super(cx, cy, cz, radius);
             this.cx = cx;
             this.cy = cy;
             this.cz = cz;
@@ -130,6 +153,11 @@ public abstract sealed class RayShape {
         private final double ax, ay, az, bx, by, bz, radius;
 
         public Capsule(double ax, double ay, double az, double bx, double by, double bz, double radius) {
+            super(
+                    (ax + bx) / 2,
+                    (ay + by) / 2,
+                    (az + bz) / 2,
+                    Math.sqrt(sq(bx - ax) + sq(by - ay) + sq(bz - az)) / 2 + radius);
             this.ax = ax;
             this.ay = ay;
             this.az = az;
@@ -183,7 +211,12 @@ public abstract sealed class RayShape {
         private final Placed frame;
 
         Moved(RayShape shape, double cx, double cy, double cz, Quaternionf turn) {
-            this.frame = new Placed(shape, cx, cy, cz, turn);
+            this(new Placed(shape, cx, cy, cz, turn), shape.boundRadius);
+        }
+
+        private Moved(Placed frame, double radius) {
+            super(frame.boundX, frame.boundY, frame.boundZ, radius);
+            this.frame = frame;
         }
 
         @Override
@@ -197,6 +230,7 @@ public abstract sealed class RayShape {
         private final double hx, hy, hz;
 
         public Box(double hx, double hy, double hz) {
+            super(0, 0, 0, Math.sqrt(hx * hx + hy * hy + hz * hz));
             this.hx = hx;
             this.hy = hy;
             this.hz = hz;
@@ -230,7 +264,8 @@ public abstract sealed class RayShape {
     public static final class Hull extends RayShape {
         private final double[] planes;
 
-        Hull(double[] planes) {
+        Hull(double[] planes, double[] bound) {
+            super(bound[0], bound[1], bound[2], bound[3]);
             this.planes = planes;
         }
 
@@ -267,7 +302,31 @@ public abstract sealed class RayShape {
                     made++;
                 }
             }
-            return made < 4 ? null : new Hull(Arrays.copyOf(planes, made * 4));
+            return made < 4 ? null : new Hull(Arrays.copyOf(planes, made * 4), around(v));
+        }
+
+        /** The sphere round the box round {@code points}: centre and radius. */
+        private static double[] around(float[] points) {
+            double[] box = {
+                Double.POSITIVE_INFINITY,
+                Double.POSITIVE_INFINITY,
+                Double.POSITIVE_INFINITY,
+                Double.NEGATIVE_INFINITY,
+                Double.NEGATIVE_INFINITY,
+                Double.NEGATIVE_INFINITY
+            };
+            for (int i = 0; i + 2 < points.length; i += 3) {
+                for (int k = 0; k < 3; k++) {
+                    box[k] = Math.min(box[k], points[i + k]);
+                    box[k + 3] = Math.max(box[k + 3], points[i + k]);
+                }
+            }
+            return new double[] {
+                (box[0] + box[3]) / 2,
+                (box[1] + box[4]) / 2,
+                (box[2] + box[5]) / 2,
+                Math.sqrt(sq(box[3] - box[0]) + sq(box[4] - box[1]) + sq(box[5] - box[2])) / 2
+            };
         }
 
         /** A face of several triangles is one plane to clip by. */
@@ -318,7 +377,18 @@ public abstract sealed class RayShape {
         @Nullable
         private TriangleTree tree;
 
+        /** The tree's walk, kept: one collider's, asked only on its level's thread. */
+        private final int[] stack = new int[TriangleTree.STACK];
+
         public Mesh(CollisionMesh triangles, double sx, double sy, double sz, boolean twoSided) {
+            super(
+                    (triangles.minX() + triangles.maxX()) / 2 * sx,
+                    (triangles.minY() + triangles.maxY()) / 2 * sy,
+                    (triangles.minZ() + triangles.maxZ()) / 2 * sz,
+                    Math.sqrt(sq((triangles.maxX() - triangles.minX()) * sx)
+                                    + sq((triangles.maxY() - triangles.minY()) * sy)
+                                    + sq((triangles.maxZ() - triangles.minZ()) * sz))
+                            / 2);
             this.triangles = triangles;
             this.sx = sx;
             this.sy = sy;
@@ -338,7 +408,8 @@ public abstract sealed class RayShape {
         public boolean meets(double ox, double oy, double oz, double dx, double dy, double dz, double before) {
             TriangleTree built = tree;
             // two-sided is Box3D's mesh with each triangle again turned round: either side meets
-            return built != null && built.ray(ox / sx, oy / sy, oz / sz, dx / sx, dy / sy, dz / sz, before, twoSided);
+            return built != null
+                    && built.ray(ox / sx, oy / sy, oz / sz, dx / sx, dy / sy, dz / sz, before, twoSided, stack);
         }
     }
 

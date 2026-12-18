@@ -21,6 +21,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -557,6 +558,18 @@ public final class PrefabInstance {
             return host.getPosition(partialTicks);
         }
         return placedLevel != null ? placedPosition : Vec3.ZERO;
+    }
+
+    /** The same, allocating nothing. */
+    public Vector3d levelOrigin(float partialTicks, Vector3d dest) {
+        Entity host = this.host;
+        if (host != null) {
+            return dest.set(
+                    Mth.lerp(partialTicks, host.xo, host.getX()),
+                    Mth.lerp(partialTicks, host.yo, host.getY()),
+                    Mth.lerp(partialTicks, host.zo, host.getZ()));
+        }
+        return placedLevel != null ? dest.set(placedPosition.x, placedPosition.y, placedPosition.z) : dest.zero();
     }
 
     /** How a placed tree is turned — a copy. */

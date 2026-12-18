@@ -34,7 +34,7 @@ public abstract class WaterDropParticleMixin extends TextureSheetParticle {
 
     @Inject(method = "<init>", at = @At("TAIL"))
     private void entitystudio$takeTheRoof(ClientLevel level, double x, double y, double z, CallbackInfo ci) {
-        entitystudio$roof = RoofSplashes.take();
+        entitystudio$roof = RoofSplashes.take(x, y, z);
     }
 
     /**
@@ -45,8 +45,9 @@ public abstract class WaterDropParticleMixin extends TextureSheetParticle {
     private static final double ANOTHER_FACE = 0.1;
 
     /**
-     * Into a column whose middle no roof is over, it is off the roof and falls as vanilla's; into one whose roof is
-     * another face's, it is gone. Both read the columns' cache, which casts a ray only the first time a column is asked.
+     * Into a column no roof is over, it is off the roof and falls as vanilla's; into one whose roof is another face's, or
+     * by an eave where it may be on the roof or off it, it is gone: falling there, it would pass through the roof's edge
+     * into the dry under it. All read the columns' cache, which casts a ray only the first time a column is asked.
      */
     @WrapOperation(
             method = "tick",
@@ -63,7 +64,11 @@ public abstract class WaterDropParticleMixin extends TextureSheetParticle {
         if (blockX != Mth.floor(xo) || blockZ != Mth.floor(zo)) {
             double column = WeatherRoofs.roofAt(level, blockX, blockZ);
             if (!(column > Double.NEGATIVE_INFINITY)) {
-                entitystudio$roof = null;
+                if (WeatherRoofs.edgeAt(level, blockX, blockZ)) {
+                    remove();
+                } else {
+                    entitystudio$roof = null;
+                }
                 return;
             }
             if (Math.abs(column - roof.heightAt(blockX + 0.5, blockZ + 0.5)) > ANOTHER_FACE) {

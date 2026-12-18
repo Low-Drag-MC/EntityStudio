@@ -903,12 +903,12 @@ class AnimDynamicsSimTest {
 
     // ---- far from the level's zero ----
 
-    /** Near the level's zero, and where game tests run, where a float is a whole block wide. */
     private static final double[] HOME = {1.5, -58.0, 1.5};
 
+    /** Where game tests run, where a float is a whole block wide. */
     private static final double[] FAR = {13_372_983.5, -58.0, 8_059_118.5};
 
-    /** A whole block near {@code at}, as the blueprint measures the rig from. */
+    /** A whole block near the point, as the blueprint measures the rig from. */
     private static Vector3d anchorNear(double x, double y, double z) {
         return new Vector3d(Math.floor(x), Math.floor(y), Math.floor(z));
     }
@@ -922,84 +922,94 @@ class AnimDynamicsSimTest {
 
     /**
      * A World-space chain hung for a second at {@code place}, then walked forty blocks along x at three blocks a second,
-     * the rig handed in from a whole block near it or ({@code anchored} false) from the level's zero: its tip as it
-     * hung and as it trails at the end, in the rig's own space.
+     * the rig handed in from a whole block near it or ({@code anchored} false) from the level's zero: its tip every
+     * frame, in the rig's own space.
      */
     private Vector3f[] hangAndWalk(double[] place, boolean anchored) {
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         settings.simulationSpace = AnimPhysSimSpaceType.World;
         AnimDynamicsSim sim = new AnimDynamicsSim();
-        Vector3f hung = null;
-        for (int frame = 0; frame < 60 + 800; frame++) {
-            double x = place[0] + Math.max(0, frame - 60) * 0.05;
+        Vector3f[] tips = new Vector3f[HUNG + 800];
+        for (int frame = 0; frame < tips.length; frame++) {
+            double x = place[0] + Math.max(0, frame - HUNG) * 0.05;
             Vector3d anchor = anchored ? anchorNear(x, place[1], place[2]) : new Vector3d();
             sim.measure(anchor, rigAt(anchor, x, place[1], place[2]), IDENTITY, 32f, settings, null);
             frame(sim, settings, null);
-            if (frame == 59) {
-                hung = tip();
-            }
+            tips[frame] = tip();
         }
-        return new Vector3f[] {hung, tip()};
+        return tips;
     }
+
+    private static final int HUNG = 60;
 
     /**
      * Thirteen million blocks out a World-space chain hangs and trails a walking rig exactly as it does near the level's
-     * zero, its coordinates kept near the rig as it goes. Handed the rig's place whole in a float, as it once was, it
-     * is a block off there.
+     * zero, frame by frame through the two moves of its zero on the way. Handed the rig's place whole in a float, as it
+     * once was, it is a block off there.
      */
     @Test
     void farOutAWorldSpaceChainHangsAndTrailsAsNearTheZero() {
         Vector3f[] reference = hangAndWalk(HOME, false);
         Vector3f[] home = hangAndWalk(HOME, true);
         Vector3f[] far = hangAndWalk(FAR, true);
-        for (int i = 0; i < 2; i++) {
-            String when = i == 0 ? "hung" : "after the walk";
+        Vector3f last = reference[reference.length - 1];
+        assertTrue(last.distance(reference[HUNG - 1]) > 0.01f, "the walk drags the chain: " + last);
+        for (int frame = 0; frame < reference.length; frame++) {
             assertTrue(
-                    home[i].distance(reference[i]) < 1e-3f, when + " near the zero: " + home[i] + " " + reference[i]);
-            assertTrue(far[i].distance(reference[i]) < 1e-3f, when + " far out: " + far[i] + " " + reference[i]);
+                    home[frame].distance(reference[frame]) < 1e-3f,
+                    "frame " + frame + " near the zero: " + home[frame] + " " + reference[frame]);
+            assertTrue(
+                    far[frame].distance(reference[frame]) < 1e-3f,
+                    "frame " + frame + " far out: " + far[frame] + " " + reference[frame]);
         }
-        Vector3f[] whole = hangAndWalk(FAR, false);
+        Vector3f whole = hangAndWalk(FAR, false)[HUNG - 1];
         assertTrue(
-                whole[0].distance(reference[0]) > 0.01f,
-                "the place handed whole in a float is off far out, or this is not far enough to test: " + whole[0]);
+                whole.distance(reference[HUNG - 1]) > 0.01f,
+                "the place handed whole in a float is off far out, or this is not far enough to test: " + whole);
     }
 
     /**
-     * Teleported a long way far out, a World-space chain swinging under gravity is carried as it hung: a frame on, its
-     * tip is where its twin's, left in place, is. A chain not carried is past the reset distance and put back on the
-     * animation, which the twin, half a second into its fall, is well off.
+     * Teleported far out, a long way or a short one, a World-space chain swinging under gravity is carried as it hung:
+     * a frame on, its tip is where its twin's, left in place, is. Not carried, a long jump is past the reset distance
+     * and puts the chain back on the animation, which the twin, half a second into its fall, is well off; a short one
+     * leaves it blocks from the rig.
      */
     @Test
-    void farOutALongTeleportCarriesAWorldSpaceChainAsItHung() {
-        AnimDynamicsSettings settings = new AnimDynamicsSettings();
-        settings.simulationSpace = AnimPhysSimSpaceType.World;
-        AnimDynamicsSim[] sims = {new AnimDynamicsSim(), new AnimDynamicsSim()};
-        Vector3f[] tips = new Vector3f[2];
-        for (int s = 0; s < 2; s++) {
-            Vector3d anchor = anchorNear(FAR[0], FAR[1], FAR[2]);
-            Matrix4f rig = rigAt(anchor, FAR[0], FAR[1], FAR[2]);
-            for (int i = 0; i < 30; i++) {
+    void farOutATeleportCarriesAWorldSpaceChainAsItHung() {
+        double[][] jumps = {{5000.25, -3000.75}, {3.25, 0.5}};
+        for (double[] jump : jumps) {
+            AnimDynamicsSettings settings = new AnimDynamicsSettings();
+            settings.simulationSpace = AnimPhysSimSpaceType.World;
+            AnimDynamicsSim[] sims = {new AnimDynamicsSim(), new AnimDynamicsSim()};
+            Vector3f[] tips = new Vector3f[2];
+            for (int s = 0; s < 2; s++) {
+                Vector3d anchor = anchorNear(FAR[0], FAR[1], FAR[2]);
+                Matrix4f rig = rigAt(anchor, FAR[0], FAR[1], FAR[2]);
+                for (int i = 0; i < 30; i++) {
+                    sims[s].measure(anchor, rig, IDENTITY, 32f, settings, null);
+                    frame(sims[s], settings, null);
+                }
+                if (s == 1) {
+                    anchor = anchorNear(FAR[0] + jump[0], FAR[1], FAR[2] + jump[1]);
+                    rig = rigAt(anchor, FAR[0] + jump[0], FAR[1], FAR[2] + jump[1]);
+                    sims[s].teleport();
+                }
                 sims[s].measure(anchor, rig, IDENTITY, 32f, settings, null);
                 frame(sims[s], settings, null);
+                tips[s] = tip();
             }
-            if (s == 1) {
-                anchor = anchorNear(FAR[0] + 5000.25, FAR[1], FAR[2] - 3000.75);
-                rig = rigAt(anchor, FAR[0] + 5000.25, FAR[1], FAR[2] - 3000.75);
-                sims[s].teleport();
-            }
-            sims[s].measure(anchor, rig, IDENTITY, 32f, settings, null);
-            frame(sims[s], settings, null);
-            tips[s] = tip();
+            String by = "jumped " + jump[0] + ", " + jump[1] + ": ";
+            assertTrue(tips[0].distance(animatedTip()) > 0.1f, by + "the twin swings off the animation: " + tips[0]);
+            assertTrue(tips[1].distance(tips[0]) < 1e-3f, by + "carried as it hung: " + tips[1] + " " + tips[0]);
+            assertEquals(1, sims[1].builds(), by + "carried, not rebuilt");
         }
-        assertTrue(tips[0].distance(animatedTip()) > 0.1f, "the twin swings off the animation: " + tips[0]);
-        assertTrue(tips[1].distance(tips[0]) < 1e-3f, "carried as it hung: " + tips[1] + " against " + tips[0]);
-        assertEquals(1, sims[1].builds(), "carried, not rebuilt");
     }
 
     /**
      * Far out, a chain measuring its rig's travel feels a steady two blocks a second as that, its samples' anchors a
-     * block apart now and then: Component space, the velocity scale at one, pushes back at two blocks per second
-     * squared, near the zero and far out alike.
+     * block apart now and then and the frames' anchors (a frame between ticks) crossing blocks on other ticks:
+     * Component space, the velocity scale at one, pushes back at two blocks per second squared, near the zero and far
+     * out alike.
      */
     @Test
     void farOutTheRigsTravelIsMeasuredAsNearTheZero() {
@@ -1012,9 +1022,11 @@ class AnimDynamicsSimTest {
             AnimDynamicsSim sim = new AnimDynamicsSim();
             for (int tick = 0; tick < 40; tick++) {
                 double x = places[p][0] + tick * 0.1;
+                double drawnX = x + 0.07;
+                Vector3d drawn = anchorNear(drawnX, places[p][1], places[p][2]);
+                sim.measure(drawn, rigAt(drawn, drawnX, places[p][1], places[p][2]), IDENTITY, 9.8f, settings, null);
                 Vector3d anchor = anchorNear(x, places[p][1], places[p][2]);
                 Matrix4f rig = rigAt(anchor, x, places[p][1], places[p][2]);
-                sim.measure(anchor, rig, IDENTITY, 9.8f, settings, null);
                 sim.sampleMotion(anchor, rig, IDENTITY, 1f / 20f, settings);
                 if (tick == 3) {
                     sim.resetPeaks();
@@ -1027,33 +1039,58 @@ class AnimDynamicsSimTest {
         assertEquals(2f, peaks[1], 0.01f, "far out");
     }
 
-    /** Far out each body is asked about the wind where it hangs in the level, not where its float would put it. */
+    /**
+     * Far out each body is asked about the wind where it hangs in the level, not where its float would put it: the rig
+     * walked eight blocks first, so World space's zero is behind it, and every point asked is within the chain's length
+     * of the rig. Asked again after a long trip with no step, it is still where it hangs.
+     */
     @Test
     void farOutEachBodyIsAskedAboutTheWindWhereItHangs() {
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         settings.simulationSpace = AnimPhysSimSpaceType.World;
         settings.enableWind = true;
         AnimDynamicsSim sim = new AnimDynamicsSim();
-        Vector3d anchor = anchorNear(FAR[0], FAR[1], FAR[2]);
-        Matrix4f rig = rigAt(anchor, FAR[0], FAR[1], FAR[2]);
         WindQuery breeze = steadyWind(0f, 0f, 1f, 2f);
-        for (int i = 0; i < 30; i++) {
+        double x = FAR[0];
+        Vector3d anchor = null;
+        Matrix4f rig = null;
+        for (int i = 0; i < 190; i++) {
+            x = FAR[0] + Math.max(0, i - 30) * 0.05;
+            anchor = anchorNear(x, FAR[1], FAR[2]);
+            rig = rigAt(anchor, x, FAR[1], FAR[2]);
             sim.measure(anchor, rig, IDENTITY, 9.8f, settings, breeze);
             frame(sim, settings, null);
         }
         List<Vector3d> asked = new java.util.ArrayList<>();
-        sim.measure(anchor, rig, IDENTITY, 9.8f, settings, (x, y, z, out) -> {
-            asked.add(new Vector3d(x, y, z));
+        sim.measure(anchor, rig, IDENTITY, 9.8f, settings, (px, py, pz, out) -> {
+            asked.add(new Vector3d(px, py, pz));
             out.begin().finish();
         });
         AnimDynamicsChain chain = sim.chain();
         assertEquals(chain.bodyCount(), asked.size(), "once a body");
+        Vector3d rigInLevel = new Vector3d(x, FAR[1], FAR[2]);
         for (int i = 0; i < chain.bodyCount(); i++) {
             Vector3f inRig = sim.simToModel().transformPosition(new Vector3f(chain.body(i).position));
             Vector3f fromAnchor = rig.transformPosition(inRig);
             Vector3d expected = new Vector3d(anchor).add(fromAnchor.x, fromAnchor.y, fromAnchor.z);
             assertTrue(
                     asked.get(i).distance(expected) < 1e-3, "body " + i + " asked at " + asked.get(i) + " " + expected);
+            assertTrue(
+                    asked.get(i).distance(rigInLevel) < 1.5,
+                    "body " + i + " asked at " + asked.get(i) + ", the rig at " + rigInLevel);
+        }
+        // the rig two million blocks on with no step since — the node switched off on the way: the bodies are still
+        // where they hung, and asked there
+        List<Vector3d> carried = new java.util.ArrayList<>();
+        Vector3d away = anchorNear(x + 2_000_000.0, FAR[1], FAR[2]);
+        sim.measure(away, rigAt(away, x + 2_000_000.0, FAR[1], FAR[2]), IDENTITY, 9.8f, settings, (px, py, pz, out) -> {
+            carried.add(new Vector3d(px, py, pz));
+            out.begin().finish();
+        });
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            assertTrue(
+                    carried.get(i).distance(asked.get(i)) < 1e-3,
+                    "body " + i + " asked at " + carried.get(i) + ", hanging at " + asked.get(i));
         }
     }
 }

@@ -96,8 +96,7 @@ public final class AnimDynamicsOutlines {
         // (AnimationBlueprintComponent.preUpdateAnimDynamics): the host's place in the world at this
         // frame's partial tick, then the rig's place inside its prefab. Built here rather than read off
         // the component, which holds the last frame the chain stepped in; a drawing a frame behind its
-        // body is exactly the artefact this view is for finding. Measured from the camera: far out a float
-        // of the level's is blocks off.
+        // body is exactly the artefact this view is for finding.
         tree.hostToWorld(modelToWorld, partialTicks, camera.x, camera.y, camera.z);
         modelToWorld.mul(rig.transform().localToWorld());
 
@@ -112,7 +111,7 @@ public final class AnimDynamicsOutlines {
             for (float[] line : ChainOutline.edges(chain, sim.simToModel())) {
                 modelToWorld.transformPosition(from.set(line[0], line[1], line[2]));
                 modelToWorld.transformPosition(to.set(line[3], line[4], line[5]));
-                ColliderOutlines.segment(buffer, pose, new Vector3f(from), new Vector3f(to), CHAIN);
+                ColliderOutlines.segment(buffer, pose, from, to, CHAIN);
             }
         }
     }

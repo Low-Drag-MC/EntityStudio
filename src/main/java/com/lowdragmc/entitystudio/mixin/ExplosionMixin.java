@@ -13,6 +13,7 @@ import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,6 +33,14 @@ public abstract class ExplosionMixin {
     @Unique
     private static final ThreadLocal<Entity> entitystudio$blasting = new ThreadLocal<>();
 
+    /** The cover for the body asked about now on this thread; null with nothing there. */
+    @Unique
+    private static final ThreadLocal<LineOfSight.Cover> entitystudio$cover = new ThreadLocal<>();
+
+    /** A hair short of the middle, not sight's tenth of a block: a creeper standing on a thin floor is that close. */
+    @Unique
+    private static final double SLACK = 1.0E-3;
+
     @Shadow
     @Nullable
     public abstract Entity getDirectSourceEntity();
@@ -48,13 +57,6 @@ public abstract class ExplosionMixin {
         }
     }
 
-    /**
-     * What hides from sight in the box round the body asked about now on this thread and the blast — the dragon's own
-     * colliders hiding nothing for its head, as a part is its owner; null with nothing there.
-     */
-    @Unique
-    private static final ThreadLocal<LineOfSight.Cover> entitystudio$cover = new ThreadLocal<>();
-
     /** Once per body, not per ray: with nothing that hides in the box round it and the blast, each ray is vanilla's. */
     @WrapMethod(method = "getSeenPercent")
     private static float entitystudio$wallsNear(Vec3 middle, Entity struck, Operation<Float> original) {
@@ -70,7 +72,10 @@ public abstract class ExplosionMixin {
         }
     }
 
-    /** The colliders before the blocks: a ray one of them stops needs no walk through the blocks. */
+    /**
+     * The colliders' shapes before the blocks: a ray one of them stops needs no walk through the blocks. The world after
+     * them, for a ray the shapes cannot answer: a ray the blocks stop needs no query.
+     */
     @WrapOperation(
             method = "getSeenPercent",
             at =
@@ -81,11 +86,27 @@ public abstract class ExplosionMixin {
     private static BlockHitResult entitystudio$notThroughColliders(
             Level level, ClipContext ray, Operation<BlockHitResult> original) {
         LineOfSight.Cover cover = entitystudio$cover.get();
-        // a hair short of the middle, not sight's tenth of a block: a creeper standing on a thin floor is that close
-        if (cover != null && cover.hides(ray.getFrom(), ray.getTo(), 1.0E-3)) {
-            // not a miss is all getSeenPercent counts
-            return new BlockHitResult(ray.getTo(), Direction.UP, BlockPos.containing(ray.getTo()), false);
+        if (cover == null) {
+            return original.call(level, ray);
         }
-        return original.call(level, ray);
+        Vec3 from = ray.getFrom();
+        Vec3 to = ray.getTo();
+        LineOfSight.Cover.Answer answer = cover.answer(from, to, SLACK);
+        if (answer == LineOfSight.Cover.Answer.HIDDEN) {
+            return entitystudio$stopped(to);
+        }
+        BlockHitResult blocks = original.call(level, ray);
+        if (answer == LineOfSight.Cover.Answer.ASK
+                && blocks.getType() == HitResult.Type.MISS
+                && cover.worldHides(from, to, SLACK)) {
+            return entitystudio$stopped(to);
+        }
+        return blocks;
+    }
+
+    /** Not a miss is all getSeenPercent counts. */
+    @Unique
+    private static BlockHitResult entitystudio$stopped(Vec3 to) {
+        return new BlockHitResult(to, Direction.UP, BlockPos.containing(to), false);
     }
 }

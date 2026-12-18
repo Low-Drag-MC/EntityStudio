@@ -176,9 +176,9 @@ class AnimDynamicsCostTest {
         System.out.printf(
                 "[anim dynamics] whole node frame %s, %d bones, 3 spheres, 1 plane: %d ns/frame, %d bytes/1000 frames%n",
                 where, BONES, each, allocated);
+        // under the smallest object a frame (16 bytes), above the few hundred bytes of noise
         assertTrue(
-                allocated < 64_000,
-                "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
+                allocated < 8_000, "a thousand frames allocated " + allocated + " bytes, which is an object a frame");
     }
 
     private void frame(

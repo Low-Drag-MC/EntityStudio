@@ -170,12 +170,12 @@ public final class AnimDynamicsNode extends AnimNode {
      * per frame, before it is evaluated. A frame without it still evaluates, measuring no travel and no turn (a rig
      * standing still) rather than flinging the chain across the map with a stale matrix.
      *
-     * @param anchor       where in the level {@code rigToAnchor} is measured from: a whole block near the rig, as a
-     *     float far out is blocks off
+     * @param anchor       where in the level {@code rigToAnchor} is measured from: a whole block near the rig
      * @param rigToAnchor  the rig root's full matrix into the level, entity and all, less {@code anchor}
      * @param modelToActor the rig root's matrix into its prefab — Unreal's Actor space
      * @param gravity      blocks per second squared, positive
-     * @param wind         the level's wind for a chain that feels it (Unreal's {@code bEnableWind}); null in no level
+     * @param wind         the level's wind for a chain that feels it (Unreal's {@code bEnableWind}), or an editor
+     *     preview's own; null for none
      */
     public void preUpdate(
             AnimGraphInstance instance,

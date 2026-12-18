@@ -122,6 +122,63 @@ class RayShapeTest {
         assertTrue(met > RAYS / 100 && met < RAYS - RAYS / 100, "met " + met);
     }
 
+    /**
+     * Where it stands, every kind of shape answers each ray as the shape itself does in its own frame: a ray its sphere
+     * turns away before the shape is asked would have missed the shape too — off the shape's own centre, along a tilted
+     * capsule, a box moved and turned inside its frame, a hull away from its points' zero.
+     */
+    @Test
+    void aRayTheBoundingSphereTurnsAwayMissesTheShapeToo() {
+        Quaternionf inner = new Quaternionf().rotateXYZ(-0.4f, 1.1f, 0.2f);
+        RayShape hull = RayShape.Hull.of(
+                new float[] {1.5f, 0.2f, -0.6f, 2.6f, 0.1f, -0.4f, 2.1f, 1.3f, -0.5f, 1.8f, 0.6f, 0.4f, 2.4f, 0.9f, 0.3f
+                });
+        RayShape[] shapes = {
+            new RayShape.Sphere(0.9, -0.4, 0.6, 0.7),
+            new RayShape.Capsule(-1.2, -0.3, 0.4, 0.8, 1.1, -0.5, 0.35),
+            new RayShape.Box(0.5, 1.5, 0.25),
+            RayShape.of(new Geometry.Box(0.4f, 0.9f, 0.3f, 1.5f, -0.5f, 0.7f, inner.x, inner.y, inner.z, inner.w)),
+            hull
+        };
+        Quaternionf turn = new Quaternionf().rotateXYZ(0.9f, 0.3f, -0.6f);
+        Quaterniond exact = new Quaterniond(turn.x, turn.y, turn.z, turn.w);
+        Vector3d at = new Vector3d(1.0E6 + 0.3, 70.25, -2.0E6 + 0.7);
+        Random random = new Random(1_486L);
+        for (RayShape shape : shapes) {
+            assertNotNull(shape);
+            RayShape.Placed placed = RayShape.at(shape, at, turn);
+            Vector3d bound = exact.transform(new Vector3d(shape.boundX, shape.boundY, shape.boundZ))
+                    .add(at);
+            double reach = shape.boundRadius * 1.3;
+            int met = 0;
+            for (int i = 0; i < RAYS; i++) {
+                Vector3d o = new Vector3d(at)
+                        .add(random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4);
+                // every other one aimed about the bounding sphere, through it and just past it
+                Vector3d d = i % 2 == 0
+                        ? new Vector3d(
+                                random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4, random.nextDouble() * 8 - 4)
+                        : new Vector3d(bound)
+                                .add(
+                                        (random.nextDouble() * 2 - 1) * reach,
+                                        (random.nextDouble() * 2 - 1) * reach,
+                                        (random.nextDouble() * 2 - 1) * reach)
+                                .sub(o)
+                                .mul(1.3);
+                double before = random.nextDouble();
+                Vector3d localO = exact.transformInverse(new Vector3d(o).sub(at));
+                Vector3d localD = exact.transformInverse(new Vector3d(d));
+                boolean expected = shape.meets(localO.x, localO.y, localO.z, localD.x, localD.y, localD.z, before);
+                assertEquals(
+                        expected,
+                        placed.meets(o.x, o.y, o.z, d.x, d.y, d.z, before),
+                        shape.getClass().getSimpleName() + ", ray " + i);
+                met += expected ? 1 : 0;
+            }
+            assertTrue(met > RAYS / 50 && met < RAYS / 2, shape.getClass().getSimpleName() + " met " + met);
+        }
+    }
+
     @Test
     void aRayStartingInsideMeetsAtOnce() {
         RayShape[] shapes = {

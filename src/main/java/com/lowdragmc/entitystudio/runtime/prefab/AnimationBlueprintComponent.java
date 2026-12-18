@@ -4316,14 +4316,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         float gravity = gravityOf(tree);
         // the level's wind, for the chains that feel it; in an editor's preview, the preview's own wind if it has one
         WindQuery wind = tree == null || tree.level() == null ? previewWind() : WindSources.query(tree.level());
-        // the chains' copy, measured from a whole block near the rig as the rigid bodies' is: a chain hanging in the
-        // level keeps its coordinates from frame to frame, and far out a float is blocks off
+        // measured from a whole block near the host, as the rigid bodies' is
         if (tree == null || tree.level() == null) {
             animDynamicsAnchor.zero();
             animDynamicsAnchored.set(animDynamicsMatrix);
         } else {
-            Vec3 origin = tree.levelOrigin(FrameTime.partialTicks());
-            animDynamicsAnchor.set(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
+            tree.levelOrigin(FrameTime.partialTicks(), animDynamicsAnchor).floor();
             tree.hostToWorld(
                             animDynamicsAnchored,
                             FrameTime.partialTicks(),
@@ -4364,8 +4362,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (elapsed <= 0) {
             return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
-        Vec3 at = tree.levelOrigin(1f);
-        animDynamicsTickAnchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
+        tree.levelOrigin(1f, animDynamicsTickAnchor).floor();
         tree.hostToWorld(
                         animDynamicsTickMatrix,
                         1f,
@@ -4467,8 +4464,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean sample;
         double sampleTime;
         if (inLevel) {
-            Vec3 origin = tree.levelOrigin(FrameTime.partialTicks());
-            rigidBodyAnchor.set(Math.floor(origin.x), Math.floor(origin.y), Math.floor(origin.z));
+            tree.levelOrigin(FrameTime.partialTicks(), rigidBodyAnchor).floor();
             tree.hostToWorld(
                             rigidBodyMatrix,
                             FrameTime.partialTicks(),

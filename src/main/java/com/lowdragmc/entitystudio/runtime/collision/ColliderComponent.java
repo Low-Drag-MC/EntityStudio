@@ -2174,7 +2174,7 @@ public class ColliderComponent extends ESComponent {
         }
         ensureVolume(level);
         writeTransform();
-        // a blast reads the roofs' table before it casts into the world: the two must agree
+        // a blast's gate reads the roofs' table: it has to agree with where the volume now is
         syncRoof(level);
     }
 

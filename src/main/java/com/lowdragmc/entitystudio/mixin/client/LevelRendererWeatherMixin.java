@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.util.Mth;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.levelgen.Heightmap;
 import org.joml.Vector3f;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
@@ -81,10 +83,9 @@ public abstract class LevelRendererWeatherMixin {
             original.call(level, particle, x, y, z, xSpeed, ySpeed, zSpeed);
             return;
         }
-        Vector3f normal = new Vector3f();
+        Vector3f normal = entitystudio$normal;
         double roof = WeatherRoofs.surfaceAt(level, x, z, normal);
-        if (!(roof > Double.NEGATIVE_INFINITY)
-                || roof < level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ)) {
+        if (!(roof > Double.NEGATIVE_INFINITY) || roof < entitystudio$groundAt(level, x, z, blockX, blockZ)) {
             return;
         }
         RoofSplashes.handing(x, roof, z, normal);
@@ -93,5 +94,21 @@ public abstract class LevelRendererWeatherMixin {
         } finally {
             RoofSplashes.handed();
         }
+    }
+
+    @Unique
+    private static final Vector3f entitystudio$normal = new Vector3f();
+
+    @Unique
+    private static final BlockPos.MutableBlockPos entitystudio$top = new BlockPos.MutableBlockPos();
+
+    /** The top of the highest block at a point, as vanilla's splash finds it: a slab's half, not the cell over it. */
+    @Unique
+    private static double entitystudio$groundAt(ClientLevel level, double x, double z, int blockX, int blockZ) {
+        int over = level.getHeight(Heightmap.Types.MOTION_BLOCKING, blockX, blockZ);
+        BlockPos at = entitystudio$top.set(blockX, over - 1, blockZ);
+        double shape =
+                level.getBlockState(at).getCollisionShape(level, at).max(Direction.Axis.Y, x - blockX, z - blockZ);
+        return over - 1 + Math.max(shape, level.getFluidState(at).getHeight(level, at));
     }
 }

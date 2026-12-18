@@ -16,7 +16,14 @@ public final class RoofSplashes {
     /** Where a splash's drop was put and the plane of the roof's face there. */
     public record Face(double x, double y, double z, double slopeX, double slopeZ, boolean steep) {
 
-        /** The plane's height at {@code x}, {@code z}. */
+        /** The face met at {@code x, y, z}, {@code normal} out of it. */
+        public static Face of(double x, double y, double z, Vector3f normal) {
+            return normal.y >= STEEPEST
+                    ? new Face(x, y, z, -normal.x / normal.y, -normal.z / normal.y, false)
+                    : new Face(x, y, z, 0, 0, true);
+        }
+
+        /** The plane's height at {@code atX}, {@code atZ}. */
         public double heightAt(double atX, double atZ) {
             return y + slopeX * (atX - x) + slopeZ * (atZ - z);
         }
@@ -27,23 +34,26 @@ public final class RoofSplashes {
 
     private RoofSplashes() {}
 
-    /** For the drop made next, until {@link #handed}. */
+    /** For the drop made next at the same point, until {@link #handed}. */
     public static void handing(double x, double y, double z, Vector3f normal) {
-        boolean steep = !(normal.y >= STEEPEST);
-        pending = steep
-                ? new Face(x, y, z, 0, 0, true)
-                : new Face(x, y, z, -normal.x / normal.y, -normal.z / normal.y, false);
+        pending = Face.of(x, y, z, normal);
     }
 
-    /** No drop was made, or it took the face. */
+    /** Clears what {@link #handing} left, taken or not. */
     public static void handed() {
         pending = null;
     }
 
-    /** The face for a drop made now, once. */
+    /**
+     * The face for a drop made now at {@code x, y, z}, once: none for another particle made inside the splash's call (a
+     * mod's own drop).
+     */
     @Nullable
-    public static Face take() {
+    public static Face take(double x, double y, double z) {
         Face face = pending;
+        if (face == null || face.x() != x || face.y() != y || face.z() != z) {
+            return null;
+        }
         pending = null;
         return face;
     }

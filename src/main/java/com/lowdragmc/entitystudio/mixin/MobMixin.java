@@ -25,6 +25,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * <p>Stale movement inputs ({@code zza}/{@code xxa}/{@code yya}/{@code jumping}) and any active vanilla navigation
  * path are cleared on suppression so a mob whose movement is not driven by an EntityStudio mover does not keep
  * coasting on the last tick's vanilla input.
+ *
+ * <p>And keeps the sun off the undead under a model's roof.
  */
 @Mixin(Mob.class)
 public abstract class MobMixin {

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.addNode;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.blueprint;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
@@ -36,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -256,9 +258,65 @@ public final class ObjectTeleportGameTest {
                 pig.discard();
             }
         }
-        // most of the two blocks, as near the level's zero: a float of the place here is a block wide
+        // most of the two blocks
         assertTrue(helper, "untold, the chain is dragged after the rig: its tip " + off[0] + " off", off[0] > 1.5f);
         assertTrue(helper, "⭐ teleported, it is carried as it hung: " + off[1] + " off", off[1] < 0.02f);
+        helper.succeed();
+    }
+
+    /**
+     * A Component-space chain on an object walking two blocks a second where game tests run, three frames drawn in
+     * each tick: the travel the blueprint measures once a tick, from the tick's place, pushes back at two blocks per
+     * second squared as it does near the level's zero, though the frames' places and the ticks' cross blocks on
+     * different frames.
+     */
+    @GameTest(template = "empty", batch = "es_object_walk_chain")
+    @PrefixGameTestTemplate(false)
+    public static void aChainOnAWalkingObjectFarOutFeelsItsTravel(GameTestHelper helper) {
+        buildFloor(helper);
+        ESAssets library = ESAssets.builder()
+                .put(ESAssetKinds.SKELETON, "s", ClothWindScriptGameTest.tail())
+                .put(ESAssetKinds.CLIP, "a", constX("a", "root", 0f, 1f, true))
+                .build();
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        float[] along = {1f};
+        FrameTime.install(() -> along[0]);
+        try {
+            assertTrue(
+                    helper,
+                    "game tests run far out, or this tests nothing: " + pig.position(),
+                    Math.max(Math.abs(pig.getX()), Math.abs(pig.getZ())) > 1_000_000);
+            AnimationBlueprintComponent chain = giveBlueprint(pig, chain("Component", 1f), library);
+            assertTrue(
+                    helper,
+                    "the blueprint built with its chain",
+                    chain != null
+                            && chain.instance() != null
+                            && chain.instance().animDynamicsNodes().size() == 1);
+            chain.setUpdateRateOptimization(false);
+            var sim = chain.instance().animDynamicsNodes().getFirst().sim(chain.instance());
+            double x = pig.getX();
+            for (int tick = 0; tick < 40; tick++) {
+                pig.xo = x;
+                pig.yo = pig.getY();
+                pig.zo = pig.getZ();
+                x += 0.1;
+                pig.setPos(x, pig.getY(), pig.getZ());
+                pig.tickCount++;
+                if (tick == 3) {
+                    sim.resetPeaks();
+                }
+                for (int frame = 1; frame <= 3; frame++) {
+                    along[0] = frame / 3f;
+                    ClothWindScriptGameTest.frames(chain, 1);
+                }
+            }
+            assertTrue(helper, "sampled once a tick: " + sim.motionSamples(), sim.motionSamples() >= 38);
+            assertEq(helper, "the travel's push", 2f, sim.peakExternalAcceleration(), 0.02f);
+        } finally {
+            FrameTime.install(null);
+            pig.discard();
+        }
         helper.succeed();
     }
 
@@ -291,6 +349,11 @@ public final class ObjectTeleportGameTest {
 
     /** Clip {@code a}, then an Anim Dynamics chain from {@code tail1} to {@code tail3} simulating in World space. */
     private static AnimationBlueprint worldChain() {
+        return chain("World", 0f);
+    }
+
+    /** The same chain simulating in {@code space}, the travel's velocity felt at {@code velocityScale}. */
+    private static AnimationBlueprint chain(String space, float velocityScale) {
         AnimGraph main = new AnimGraph(true);
         var model = main.graphModel;
         NodeModel output = findCustom(model, OutputPoseEditorNode.class);
@@ -299,7 +362,8 @@ public final class ObjectTeleportGameTest {
         NodeModel chain = addNode(model, AnimDynamicsEditorNode.class);
         setOption(chain, "rootBone", BoneName.of("tail1"));
         setOption(chain, "tipBone", BoneName.of("tail3"));
-        setOption(chain, "simulationSpace", "World");
+        setOption(chain, "simulationSpace", space);
+        setOption(chain, "componentLinearVelScale", velocityScale);
         AnimPhysBodyDefinition body = new AnimPhysBodyDefinition();
         body.coneAngle = 180f;
         body.sphereCollisionRadius = 0.02f;

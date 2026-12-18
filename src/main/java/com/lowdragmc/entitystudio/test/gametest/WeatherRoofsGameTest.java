@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
 import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -41,6 +42,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -65,6 +67,9 @@ public final class WeatherRoofsGameTest {
     private static final String LIGHTNING = RAIN + "_lightning";
     private static final String NO_ENTITY = RAIN + "_no_entity";
     private static final String SUN = "es_weather_sun";
+    private static final String TOO_WIDE_BATCH = "es_weather_roofs_too_wide";
+
+    private static Entity tooWide;
 
     /** Four blocks square and half a block thick, its top three blocks over where it stands. */
     private static final ResourceLocation ROOF = ResourceLocation.fromNamespaceAndPath("estest", "weather_roof");
@@ -83,6 +88,13 @@ public final class WeatherRoofsGameTest {
 
     /** A block wide and eight long along z, half a block thick, its top three blocks over where it stands. */
     private static final ResourceLocation LONG = ResourceLocation.fromNamespaceAndPath("estest", "weather_long_roof");
+
+    /** Twenty-one blocks square, its top three blocks over where it stands: over two or three chunks each way. */
+    private static final ResourceLocation ACROSS = ResourceLocation.fromNamespaceAndPath("estest", "weather_across");
+
+    /** Thirteen hundred blocks square, sixty over where it stands: a size typed wrong. */
+    private static final ResourceLocation TOO_WIDE =
+            ResourceLocation.fromNamespaceAndPath("estest", "weather_too_wide");
 
     /** Where the roof stands: over columns 2 to 5 both ways, its top at y 5. */
     private static final Vec3 OVER = new Vec3(4.0, 2.0, 4.0);
@@ -114,6 +126,8 @@ public final class WeatherRoofsGameTest {
             return root;
         });
         Prefabs.register(LONG, () -> box("long", CollisionProfiles.BLOCK_ALL, 0.5f, 0.25f, 4f, 0f, 2.75f, 0f));
+        Prefabs.register(ACROSS, () -> box("across", CollisionProfiles.BLOCK_ALL, 10.5f, 0.25f, 10.5f, 0f, 2.75f, 0f));
+        Prefabs.register(TOO_WIDE, () -> box("too_wide", CollisionProfiles.BLOCK_ALL, 650f, 0.25f, 650f, 0f, 60f, 0f));
     }
 
     private static ESObject box(String name, String profile, float hx, float hy, float hz, float x, float y, float z) {
@@ -198,6 +212,15 @@ public final class WeatherRoofsGameTest {
         level.setDayTime(timeBefore);
     }
 
+    // over the next batches' tests too if a failure left it
+    @AfterBatch(batch = TOO_WIDE_BATCH)
+    public static void takeTheTooWideAway(ServerLevel level) {
+        if (tooWide != null) {
+            tooWide.discard();
+            tooWide = null;
+        }
+    }
+
     private static void clear(ServerLevel level) {
         level.setWeatherParameters(6000, 0, false, false);
         level.setRainLevel(0f);
@@ -233,6 +256,24 @@ public final class WeatherRoofsGameTest {
                             WeatherRoofs.above(level, under.getX(), under.getZ()) == onTop.getY());
                     assertTrue(helper, "the pig under it is dry", !sheltered.isInWaterOrRain());
                     assertTrue(helper, "the one beside it wet", wet.isInWaterOrRain());
+                    assertTrue(helper, "its own entity is dry too", !body.isInWaterOrRain());
+                    BlockPos east = helper.absolutePos(new BlockPos(6, 0, 3));
+                    BlockPos west = helper.absolutePos(new BlockPos(1, 0, 3));
+                    assertTrue(
+                            helper,
+                            "its box ends on whole numbers, 2 and 6: no eave's column past either",
+                            !WeatherRoofs.edgeAt(level, east.getX(), east.getZ())
+                                    && !WeatherRoofs.edgeAt(level, west.getX(), west.getZ())
+                                    && WeatherRoofs.above(level, east.getX(), east.getZ()) == WeatherRoofs.NONE);
+                    AABB round = new AABB(helper.absoluteVec(MIDDLE), helper.absoluteVec(MIDDLE))
+                            .move(0, 3, 0)
+                            .inflate(1);
+                    assertTrue(
+                            helper,
+                            "a roof may be in a box round it, not in one over its top nor one two chunks off",
+                            WeatherRoofs.anyIn(level, round)
+                                    && !WeatherRoofs.anyIn(level, round.move(0, 4, 0))
+                                    && !WeatherRoofs.anyIn(level, round.move(40, 0, 0)));
                     roof.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
                 })
                 .thenWaitUntil(() ->
@@ -653,8 +694,7 @@ public final class WeatherRoofsGameTest {
                                     if (near > Double.NEGATIVE_INFINITY
                                             && !Double.isNaN(near)
                                             && (nearFirst >= nearSecond) == (first >= second)) {
-                                        RoofSplashes.handing(px, asked, pz, normal);
-                                        RoofSplashes.Face face = RoofSplashes.take();
+                                        RoofSplashes.Face face = RoofSplashes.Face.of(px, asked, pz, normal);
                                         planeOff =
                                                 Math.max(planeOff, Math.abs(face.heightAt(px + 0.3, pz + 0.3) - near));
                                         alongThePlane++;
@@ -793,6 +833,107 @@ public final class WeatherRoofsGameTest {
                     crate.destroy();
                     roof.host().discard();
                 })
+                .thenSucceed();
+    }
+
+    /**
+     * A roof over two or three chunks each way: every column under it answers for it and none past it, on both sides of
+     * each chunk's border; moved a block east, the same where it is now.
+     */
+    @GameTest(template = "empty", batch = "es_weather_roofs_across", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRoofOverSeveralChunksAnswersInEachOfThem(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        Entity body = spawn(helper, ACROSS, MIDDLE, new Quaternionf()).get(0).host();
+        int top = helper.absolutePos(BlockPos.ZERO).getY() + 5;
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it is in", above(helper, 4, 4) == top))
+                .thenExecute(() -> {
+                    // from -6.0 to 15.0 both ways, on whole numbers: no eave's column
+                    coveredOver(helper, -6, 14, -6, 14, top, Integer.MIN_VALUE);
+                    body.setPos(body.getX() + 0.7, body.getY(), body.getZ());
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "moved east: its west column open", above(helper, -6, 4) == WeatherRoofs.NONE))
+                .thenExecute(() -> {
+                    // from -5.3 to 15.7: column -6 an eave's, its middle past the edge; 15's under it
+                    coveredOver(helper, -5, 15, -6, 14, top, -6);
+                    body.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Columns {@code fromX} to {@code toX} by {@code fromZ} to {@code toZ} under a roof at {@code top}, two round them
+     * not; column {@code eaveX} along them the only eave's.
+     */
+    private static void coveredOver(GameTestHelper helper, int fromX, int toX, int fromZ, int toZ, int top, int eaveX) {
+        int bordersX = 0, bordersZ = 0;
+        for (int x = fromX - 2; x <= toX + 2; x++) {
+            for (int z = fromZ - 2; z <= toZ + 2; z++) {
+                boolean under = x >= fromX && x <= toX && z >= fromZ && z <= toZ;
+                boolean eave = x == eaveX && z >= fromZ && z <= toZ;
+                BlockPos column = helper.absolutePos(new BlockPos(x, 0, z));
+                int above = above(helper, x, z);
+                assertTrue(
+                        helper,
+                        "column " + x + ", " + z + ": " + (under ? "under it" : eave ? "an eave's" : "past it") + ", "
+                                + above,
+                        above == (under ? top : WeatherRoofs.NONE)
+                                && WeatherRoofs.edgeAt(helper.getLevel(), column.getX(), column.getZ()) == eave);
+            }
+        }
+        for (int x = fromX + 1; x <= toX; x++) {
+            bordersX += (helper.absolutePos(new BlockPos(x, 0, 0)).getX() & 15) == 0 ? 1 : 0;
+        }
+        for (int z = fromZ + 1; z <= toZ; z++) {
+            bordersZ += (helper.absolutePos(new BlockPos(0, 0, z)).getZ() & 15) == 0 ? 1 : 0;
+        }
+        assertTrue(helper, "a chunk's border under it each way", bordersX > 0 && bordersZ > 0);
+    }
+
+    /**
+     * A collider too wide to be a roof — over thousands of chunks, a size typed wrong — keeps nothing off. It still hides
+     * from sight, so a blast anywhere in its level looks for it, and one under it meets it.
+     */
+    @GameTest(template = "empty", batch = TOO_WIDE_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aColliderTooWideIsNoRoofButStillHides(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        BlockPos under = helper.absolutePos(new BlockPos(3, 2, 3));
+        Vec3 from = Vec3.atCenterOf(under);
+        Vec3 up = from.add(0, 70, 0);
+        AABB far = new AABB(from, from).move(500, 0, 500).inflate(1);
+        ColliderComponent wide = roof(helper, TOO_WIDE);
+        tooWide = wide.host();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it is in the world", wide.isInWorld()))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    try {
+                        assertTrue(
+                                helper,
+                                "no roof to the weather",
+                                !WeatherRoofs.covers(level, under) && above(helper, 3, 3) == WeatherRoofs.NONE);
+                        assertTrue(helper, "a blast far off may be covered", WeatherRoofs.anyIn(level, far));
+                        LineOfSight.Cover cover = LineOfSight.cover(level, new AABB(from, up).inflate(0.5), null, null);
+                        assertTrue(
+                                helper,
+                                "and one under it is",
+                                cover != null && cover.hides(from, up, LineOfSight.SLACK));
+                    } finally {
+                        wide.host().discard();
+                    }
+                })
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "gone, a blast far off looks for nothing", !WeatherRoofs.anyIn(level, far)))
                 .thenSucceed();
     }
 
