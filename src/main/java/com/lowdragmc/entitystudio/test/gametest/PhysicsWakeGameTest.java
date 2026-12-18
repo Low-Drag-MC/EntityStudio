@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.Subscription;
@@ -523,6 +524,11 @@ public final class PhysicsWakeGameTest {
         ESGameTestHelpers.buildFloor(helper);
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(model);
+        for (PhysicsBody body : asset.bodies) {
+            // UE's damping (0.01, 0): an arm fallen to swing in its shoulder swung past the 600 ticks now and then,
+            // the rest of the body long still; these tests are about the telling, not how long a ragdoll takes to rest
+            body.angularDamping = 1f;
+        }
         ESAssets library = ESAssets.builder()
                 .source(AssetSource.of(
                         ESAssetKinds.CLIP,

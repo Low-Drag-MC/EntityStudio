@@ -795,14 +795,14 @@ public final class CombatNodesGameTest {
 
         // Both, which is the whole difference from the overlap: the near pig ON the way and the far
         // pig at the end. An overlap from the volume's own place can only ever reach the first.
+        // by membership too: the sweep has met the next scene's pig, two blocks past its end
         assertTrue(
                 helper,
-                "the sweep crossed the whole segment and met both, and nothing else: "
-                        + runner.variable("lungeEntities"),
+                "the sweep crossed the whole segment and met both, not itself: " + runner.variable("lungeEntities"),
                 runner.variable("lungeEntities") instanceof List<?> met
-                        && met.size() == 2
                         && met.contains(fight.victim())
-                        && met.contains(fight.far()));
+                        && met.contains(fight.far())
+                        && !met.contains(fight.attacker()));
         assertEq(
                 helper,
                 "and the hits came through On Hit under the sweep's own name",

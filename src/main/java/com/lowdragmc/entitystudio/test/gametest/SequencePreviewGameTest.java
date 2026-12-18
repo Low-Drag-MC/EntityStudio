@@ -743,9 +743,10 @@ public final class SequencePreviewGameTest {
                     Entity heroIn = preview[0].getEntity(hero.getUUID());
                     Entity bossIn = preview[0].getEntity(boss.getUUID());
                     Entity pigIn = preview[0].getEntity(pig.getUUID());
+                    // what plays it named: this failed now and then, with no more said (2026-12-15, -19)
                     assertTrue(
                             helper,
-                            "the scene's armor stand plays the hero",
+                            "the scene's armor stand plays the hero: " + shown[0].entity("hero") + " for " + heroIn,
                             heroIn != null && shown[0].entity("hero") == heroIn);
                     assertTrue(
                             helper,

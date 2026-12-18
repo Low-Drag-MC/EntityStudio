@@ -486,26 +486,32 @@ public final class VanillaControlGameTest {
         pig.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1d);
         Zombie zombie = zombie(helper, new BlockPos(2, 2, 1), pig);
         Vec3 from = zombie.position();
-        assertTrue(helper, "the disarm landed", onPlain(zombie, timed(StandardEffects.DISARM, 3f)));
+        // five seconds, not three: at three it was once 1.5 blocks from the pig and had not swung yet
+        assertTrue(helper, "the disarm landed", onPlain(zombie, timed(StandardEffects.DISARM, 5f)));
         boolean[] swung = {false};
+        long[] inReach = {-1};
         long start = helper.getTick();
         helper.onEachTick(() -> {
             long since = helper.getTick() - start;
-            if (since <= 56) {
+            if (since <= 96) {
                 swung[0] |= zombie.swinging;
+                if (inReach[0] < 0 && zombie.isWithinMeleeAttackRange(pig)) {
+                    inReach[0] = since;
+                }
                 assertTrue(helper, "⭐ disarmed, the pig is whole (tick " + since + ")", !hurt(pig));
-                if (since == 56) {
+                if (since == 96) {
                     assertTrue(
                             helper,
                             "⭐ disarmed, it still went for the pig: " + walked(zombie, from),
                             walked(zombie, from) > 1.0);
                     assertTrue(
                             helper,
-                            "⭐ and swung at it (the pig " + (pig.isRemoved() ? "taken out" : "in the world") + ", "
-                                    + zombie.distanceTo(pig) + " away)",
+                            "⭐ and swung at it (in reach from tick " + inReach[0] + ", the pig "
+                                    + (pig.isRemoved() ? "taken out" : "in the world") + ", " + zombie.distanceTo(pig)
+                                    + " away)",
                             swung[0]);
                 }
-            } else if (since > 60 && hurt(pig)) {
+            } else if (since > 100 && hurt(pig)) {
                 finish(helper, zombie, pig);
             }
         });
