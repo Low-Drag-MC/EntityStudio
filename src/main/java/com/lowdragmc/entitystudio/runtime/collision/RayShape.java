@@ -86,8 +86,8 @@ public abstract sealed class RayShape {
         private final double x, y, z;
         /** Level to shape: the turn's inverse, row by row */
         private final double m00, m01, m02, m10, m11, m12, m20, m21, m22;
-        /** The shape's bounding sphere in the level, its radius squared a hair wide */
-        private final double boundX, boundY, boundZ, reach;
+        /** The shape's bounding sphere in the level, its radius a hair wide */
+        private final double boundX, boundY, boundZ, radius, reach;
 
         private Placed(RayShape shape, double x, double y, double z, Quaternionf turn) {
             this.shape = shape;
@@ -108,7 +108,24 @@ public abstract sealed class RayShape {
             boundX = x + m00 * bx + m10 * by + m20 * bz;
             boundY = y + m01 * bx + m11 * by + m21 * bz;
             boundZ = z + m02 * bx + m12 * by + m22 * bz;
-            reach = sq(shape.boundRadius + 1.0E-6);
+            radius = shape.boundRadius + 1.0E-6;
+            reach = radius * radius;
+        }
+
+        double boundX() {
+            return boundX;
+        }
+
+        double boundY() {
+            return boundY;
+        }
+
+        double boundZ() {
+            return boundZ;
+        }
+
+        double boundRadius() {
+            return radius;
         }
 
         public boolean meets(double ox, double oy, double oz, double dx, double dy, double dz, double before) {
@@ -238,25 +255,8 @@ public abstract sealed class RayShape {
 
         @Override
         public boolean meets(double ox, double oy, double oz, double dx, double dy, double dz, double before) {
-            double near = 0, far = before;
-            for (int axis = 0; axis < 3; axis++) {
-                double o = axis == 0 ? ox : axis == 1 ? oy : oz;
-                double d = axis == 0 ? dx : axis == 1 ? dy : dz;
-                double h = axis == 0 ? hx : axis == 1 ? hy : hz;
-                if (d == 0) {
-                    if (o < -h || o > h) {
-                        return false;
-                    }
-                    continue;
-                }
-                double t0 = (-h - o) / d, t1 = (h - o) / d;
-                near = Math.max(near, Math.min(t0, t1));
-                far = Math.min(far, Math.max(t0, t1));
-                if (near > far) {
-                    return false;
-                }
-            }
-            return near < before;
+            double near = TriangleTree.entersBox(-hx, -hy, -hz, hx, hy, hz, ox, oy, oz, dx, dy, dz, before);
+            return near >= 0 && near < before;
         }
     }
 

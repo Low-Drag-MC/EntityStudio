@@ -19,14 +19,20 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleEngine;
 import net.minecraft.client.particle.WaterDropParticle;
+import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.sounds.SoundEventListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
@@ -42,8 +48,8 @@ import org.joml.Vector3f;
  * blocks square whose top is four blocks over the glass, in the rain. The client knows the roof; under it is dry; the rain's
  * columns end at its top (the drawing itself is for the screenshots); splashes land on the glass beside it and on its
  * top, the drops thrown up off its top come down on it, and none falls under it. Drops made on its top one by one are
- * ticked through each way off their face: into the open, an eave's column, another face's column, a steep face. Once
- * it is gone, the rain is vanilla's.
+ * ticked through each way off their face: into the open, an eave's column, another face's column, a steep face. The
+ * rain heard from its top is muffled. Once it is gone, the rain is vanilla's, seen and heard.
  *
  * <pre>
  *   ./gradlew runClient -PldTest=es_weather_roof -PldTestHeadless
@@ -202,6 +208,10 @@ public class WeatherRoofScenario implements UIScenario {
             ticks(drop, 1);
             return !drop.isAlive() && drop.getBoundingBox().minY < top(ctx) - 0.1;
         });
+        s.check("the rain heard from its top is muffled, as under a block's", ctx -> {
+            int[] heard = rainHeard(ctx);
+            return heard[1] > 0 && heard[2] == heard[1];
+        });
 
         s.server("take the roof away", EsUiTest::discardAllSubjects);
         s.timeoutMs(10_000)
@@ -212,6 +222,10 @@ public class WeatherRoofScenario implements UIScenario {
             ClientLevel level = ctx.mc().level;
             int vanilla = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x(ctx), z(ctx));
             return WeatherRoofs.drawnTo(level, x(ctx), z(ctx), vanilla) == vanilla;
+        });
+        s.check("and heard as in the open, never muffled", ctx -> {
+            int[] heard = rainHeard(ctx);
+            return heard[0] > 0 && heard[1] == 0;
         });
         s.screenshot("20_the_roof_gone");
     }
@@ -268,6 +282,46 @@ public class WeatherRoofScenario implements UIScenario {
                 }
             }
         }
+    }
+
+    /**
+     * The rain's sounds over 200 of vanilla's ticks of it, each its own draw of columns: as in the open to {@code [0]},
+     * muffled to {@code [1]}, and to {@code [2]} those of them from the roof's top. A tick's sound comes from the last
+     * column it splashed; muffled when that is over the camera and so is the camera's column's top.
+     */
+    private static int[] rainHeard(TestContext ctx) {
+        Minecraft mc = ctx.mc();
+        int top = ctx.<BlockPos>get(SITE).getY() + 4;
+        int[] heard = new int[3];
+        SoundEventListener listener = (sound, events, range) -> {
+            if (sound.getLocation().equals(SoundEvents.WEATHER_RAIN.getLocation())) {
+                heard[0]++;
+            } else if (sound.getLocation().equals(SoundEvents.WEATHER_RAIN_ABOVE.getLocation())) {
+                heard[1]++;
+                heard[2] += Mth.floor(sound.getY()) == top ? 1 : 0;
+            }
+        };
+        try {
+            Field ticks = LevelRenderer.class.getDeclaredField("ticks");
+            ticks.setAccessible(true);
+            int was = ticks.getInt(mc.levelRenderer);
+            mc.getSoundManager().addListener(listener);
+            try {
+                for (int i = 1; i <= 200; i++) {
+                    ticks.setInt(mc.levelRenderer, was + i);
+                    mc.levelRenderer.tickRain(mc.gameRenderer.getMainCamera());
+                }
+            } finally {
+                ticks.setInt(mc.levelRenderer, was);
+                mc.getSoundManager().removeListener(listener);
+                // a burst of them all at once, not to be heard
+                mc.getSoundManager().stop(SoundEvents.WEATHER_RAIN.getLocation(), SoundSource.WEATHER);
+                mc.getSoundManager().stop(SoundEvents.WEATHER_RAIN_ABOVE.getLocation(), SoundSource.WEATHER);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        return heard;
     }
 
     @SuppressWarnings("unchecked")

@@ -57,14 +57,17 @@ public abstract class ExplosionMixin {
         }
     }
 
-    /** Once per body, not per ray: with nothing that hides in the box round it and the blast, each ray is vanilla's. */
+    /**
+     * Once per body, not per ray: with nothing that hides between it and the blast — the hull of its points and the
+     * blast's middle — each ray is vanilla's.
+     */
     @WrapMethod(method = "getSeenPercent")
     private static float entitystudio$wallsNear(Vec3 middle, Entity struck, Operation<Float> original) {
         LineOfSight.Cover outer = entitystudio$cover.get();
         // vanilla's points on a body narrower than half a block stand off its +x and +z sides
-        AABB reach = struck.getBoundingBox().minmax(new AABB(middle, middle)).inflate(0.5);
-        entitystudio$cover.set(
-                LineOfSight.cover(struck.level(), reach, entitystudio$blasting.get(), Body.ownerOf(struck)));
+        AABB points = struck.getBoundingBox().inflate(0.5);
+        entitystudio$cover.set(LineOfSight.coverToward(
+                struck.level(), points, middle, entitystudio$blasting.get(), Body.ownerOf(struck)));
         try {
             return original.call(middle, struck);
         } finally {

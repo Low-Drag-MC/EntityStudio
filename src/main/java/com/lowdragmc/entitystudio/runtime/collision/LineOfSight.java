@@ -4,7 +4,7 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
-import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.TriangleTree;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.minebox3d.mc.LevelThreads;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
@@ -87,6 +87,28 @@ public final class LineOfSight {
      */
     @Nullable
     public static Cover cover(Level level, AABB box, @Nullable Entity looker, @Nullable Entity looked) {
+        return cover(level, box, null, null, looker, looked);
+    }
+
+    /**
+     * The same for rays that all run from a point in {@code from} to {@code apex} — a blast's, from each point of a body
+     * to its middle: of what is in the box round both, only what may stand between them is kept. Any other ray is asked
+     * of the world.
+     */
+    @Nullable
+    public static Cover coverToward(
+            Level level, AABB from, Vec3 apex, @Nullable Entity looker, @Nullable Entity looked) {
+        return cover(level, from.minmax(new AABB(apex, apex)), from, apex, looker, looked);
+    }
+
+    @Nullable
+    private static Cover cover(
+            Level level,
+            AABB box,
+            @Nullable AABB from,
+            @Nullable Vec3 apex,
+            @Nullable Entity looker,
+            @Nullable Entity looked) {
         boolean crates = cratesHide();
         if (!WeatherRoofs.anyIn(level, box)
                 && !(crates && CollisionWorld.backend().hasRigidBodies(level))) {
@@ -100,33 +122,80 @@ public final class LineOfSight {
             return null;
         }
         Masks masks = masks();
-        Vec3 middle = box.getCenter();
-        EsShape shape =
-                EsShape.box((float) (box.getXsize() / 2), (float) (box.getYsize() / 2), (float) (box.getZsize() / 2));
         List<RayShape.Placed> pieces = new ArrayList<>(4);
         List<double[]> near = List.of();
-        for (Object owner : world.overlap(
-                shape,
-                middle,
-                Collision.NO_TURN,
-                masks.visibility,
-                crates ? masks.objects : masks.objects & ~masks.crates)) {
+        boolean any = false;
+        // the broad phase's candidates only: each is worked out here, and a shape test per candidate cost more than
+        // the rays of a small body
+        for (Object owner :
+                world.overlapBounds(box, masks.visibility, crates ? masks.objects : masks.objects & ~masks.crates)) {
             if (!hides(owner, crates, looker, looked, null)) {
                 continue;
             }
+            any = true;
             RayShape.Placed piece = owner instanceof ColliderComponent volume ? volume.placedRayShape() : null;
             double[] around = owner instanceof PhysicsBody crate ? aroundShapes(crate) : null;
             if (piece != null) {
-                pieces.add(piece);
+                double r = piece.boundRadius();
+                if (from == null
+                        || mayStandBetween(
+                                from,
+                                apex,
+                                piece.boundX() - r,
+                                piece.boundY() - r,
+                                piece.boundZ() - r,
+                                piece.boundX() + r,
+                                piece.boundY() + r,
+                                piece.boundZ() + r)) {
+                    pieces.add(piece);
+                }
             } else if (around != null) {
-                near = near.isEmpty() ? new ArrayList<>(2) : near;
-                near.add(around);
+                if (from == null
+                        || mayStandBetween(
+                                from, apex, around[0], around[1], around[2], around[3], around[4], around[5])) {
+                    near = near.isEmpty() ? new ArrayList<>(2) : near;
+                    near.add(around);
+                }
             } else {
                 // a mesh whose tree is still being built, or no shape here to ask: the world, for every ray
-                return new Cover(level, box, looker, looked, List.of(), List.of(), true);
+                return new Cover(level, box, from, apex, looker, looked, List.of(), List.of(), true);
             }
         }
-        return pieces.isEmpty() && near.isEmpty() ? null : new Cover(level, box, looker, looked, pieces, near, false);
+        // kept with nothing left between: a ray off the way from and apex is still asked of the world
+        return any ? new Cover(level, box, from, apex, looker, looked, pieces, near, false) : null;
+    }
+
+    /**
+     * Whether a box may meet a segment from a point in {@code from} to {@code apex}, which together sweep the hull of
+     * both: that hull's slice at {@code t} (0 at the apex, 1 at {@code from}) is {@code from} shrunk toward the apex, so
+     * axis by axis the box overlaps it for an interval of {@code t}; the three must share one.
+     */
+    static boolean mayStandBetween(
+            AABB from, Vec3 apex, double minX, double minY, double minZ, double maxX, double maxY, double maxZ) {
+        double lo = 0, hi = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            double a = axis == 0 ? apex.x : axis == 1 ? apex.y : apex.z;
+            double fromLo = axis == 0 ? from.minX : axis == 1 ? from.minY : from.minZ;
+            double fromHi = axis == 0 ? from.maxX : axis == 1 ? from.maxY : from.maxZ;
+            double boxLo = axis == 0 ? minX : axis == 1 ? minY : minZ;
+            double boxHi = axis == 0 ? maxX : axis == 1 ? maxY : maxZ;
+            // the slice's low side under the box's high, and its high side over the box's low: k t <= m each
+            for (int side = 0; side < 2; side++) {
+                double k = side == 0 ? fromLo - a : a - fromHi;
+                double m = side == 0 ? boxHi - a : a - boxLo;
+                if (k > 0) {
+                    hi = Math.min(hi, m / k);
+                } else if (k < 0) {
+                    lo = Math.max(lo, m / k);
+                } else if (m < 0) {
+                    return false;
+                }
+            }
+            if (lo > hi) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The box round a crate's shapes, six doubles; null when it has none. */
@@ -162,6 +231,13 @@ public final class LineOfSight {
         private final Level level;
         private final AABB box;
 
+        /** With {@link #apex}, the only rays it answers: from a point in this to the apex ({@link #coverToward}) */
+        @Nullable
+        private final AABB from;
+
+        @Nullable
+        private final Vec3 apex;
+
         @Nullable
         private final Entity looker;
 
@@ -177,6 +253,8 @@ public final class LineOfSight {
         private Cover(
                 Level level,
                 AABB box,
+                @Nullable AABB from,
+                @Nullable Vec3 apex,
                 @Nullable Entity looker,
                 @Nullable Entity looked,
                 List<RayShape.Placed> pieces,
@@ -184,6 +262,8 @@ public final class LineOfSight {
                 boolean askEveryRay) {
             this.level = level;
             this.box = box;
+            this.from = from;
+            this.apex = apex;
             this.looker = looker;
             this.looked = looked;
             this.pieces = pieces;
@@ -201,8 +281,8 @@ public final class LineOfSight {
         }
 
         /**
-         * What the pieces here say of a ray without the world. A ray leaving the box the cover was found in — a mod
-         * that moved a blast's points — is to be asked of it.
+         * What the pieces here say of a ray without the world. A ray leaving the box the cover was found in, or not
+         * from {@link #from} to the apex it was found for — a mod that moved a blast's points — is to be asked of it.
          */
         public Answer answer(Vec3 from, Vec3 to, double slack) {
             double dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
@@ -214,7 +294,7 @@ public final class LineOfSight {
             if (before <= 0) {
                 return Answer.CLEAR;
             }
-            if (!inBox(from) || !inBox(to)) {
+            if (apex != null ? !to.equals(apex) || !inside(this.from, from) : !inside(box, from) || !inside(box, to)) {
                 return Answer.ASK;
             }
             for (RayShape.Placed piece : pieces) {
@@ -236,7 +316,7 @@ public final class LineOfSight {
             ASK
         }
 
-        private boolean inBox(Vec3 point) {
+        private static boolean inside(AABB box, Vec3 point) {
             return point.x >= box.minX
                     && point.x <= box.maxX
                     && point.y >= box.minY
@@ -246,36 +326,15 @@ public final class LineOfSight {
         }
 
         private boolean comesNear(Vec3 from, double dx, double dy, double dz, double before) {
-            for (double[] box : near) {
-                if (segmentMeetsBox(box, from.x, from.y, from.z, dx, dy, dz, before)) {
+            for (double[] b : near) {
+                if (TriangleTree.entersBox(
+                                b[0], b[1], b[2], b[3], b[4], b[5], from.x, from.y, from.z, dx, dy, dz, before)
+                        >= 0) {
                     return true;
                 }
             }
             return false;
         }
-    }
-
-    private static boolean segmentMeetsBox(
-            double[] box, double ox, double oy, double oz, double dx, double dy, double dz, double before) {
-        double near = 0, far = before;
-        for (int axis = 0; axis < 3; axis++) {
-            double o = axis == 0 ? ox : axis == 1 ? oy : oz;
-            double d = axis == 0 ? dx : axis == 1 ? dy : dz;
-            double lo = box[axis], hi = box[3 + axis];
-            if (d == 0) {
-                if (o < lo || o > hi) {
-                    return false;
-                }
-                continue;
-            }
-            double t0 = (lo - o) / d, t1 = (hi - o) / d;
-            near = Math.max(near, Math.min(t0, t1));
-            far = Math.min(far, Math.max(t0, t1));
-            if (near > far) {
-                return false;
-            }
-        }
-        return true;
     }
 
     private static boolean hiddenBetween(

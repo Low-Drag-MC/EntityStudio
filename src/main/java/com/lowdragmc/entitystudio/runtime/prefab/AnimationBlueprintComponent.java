@@ -104,7 +104,6 @@ import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -4316,20 +4315,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         float gravity = gravityOf(tree);
         // the level's wind, for the chains that feel it; in an editor's preview, the preview's own wind if it has one
         WindQuery wind = tree == null || tree.level() == null ? previewWind() : WindSources.query(tree.level());
-        // measured from a whole block near the host, as the rigid bodies' is
         if (tree == null || tree.level() == null) {
             animDynamicsAnchor.zero();
             animDynamicsAnchored.set(animDynamicsMatrix);
         } else {
-            tree.levelOrigin(FrameTime.partialTicks(), animDynamicsAnchor).floor();
-            tree.hostToWorld(
-                            animDynamicsAnchored,
-                            FrameTime.partialTicks(),
-                            animDynamicsAnchor.x,
-                            animDynamicsAnchor.y,
-                            animDynamicsAnchor.z,
-                            hostTurn)
-                    .mul(animDynamicsModelToActor);
+            anchorRig(
+                    tree, FrameTime.partialTicks(), animDynamicsModelToActor, animDynamicsAnchor, animDynamicsAnchored);
         }
         if (host == null) {
             for (var chain : instance.animDynamicsNodes()) {
@@ -4362,15 +4353,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (elapsed <= 0) {
             return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
-        tree.levelOrigin(1f, animDynamicsTickAnchor).floor();
-        tree.hostToWorld(
-                        animDynamicsTickMatrix,
-                        1f,
-                        animDynamicsTickAnchor.x,
-                        animDynamicsTickAnchor.y,
-                        animDynamicsTickAnchor.z,
-                        hostTurn)
-                .mul(animDynamicsTickModelToActor);
+        anchorRig(tree, 1f, animDynamicsTickModelToActor, animDynamicsTickAnchor, animDynamicsTickMatrix);
         for (var chain : instance.animDynamicsNodes()) {
             chain.sampleMotion(
                     instance,
@@ -4379,6 +4362,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     animDynamicsTickModelToActor,
                     elapsed * TICK_SECONDS);
         }
+    }
+
+    /**
+     * The rig in the level as of {@code partialTicks}, measured from a whole block near its host — a float far out is
+     * a block wide — for the chains and the rigid bodies alike.
+     */
+    private void anchorRig(
+            PrefabInstance tree, float partialTicks, Matrix4f modelToActor, Vector3d anchor, Matrix4f rigToAnchor) {
+        tree.levelOrigin(partialTicks, anchor).floor();
+        tree.hostToWorld(rigToAnchor, partialTicks, anchor.x, anchor.y, anchor.z, hostTurn)
+                .mul(modelToActor);
     }
 
     /**
@@ -4464,15 +4458,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean sample;
         double sampleTime;
         if (inLevel) {
-            tree.levelOrigin(FrameTime.partialTicks(), rigidBodyAnchor).floor();
-            tree.hostToWorld(
-                            rigidBodyMatrix,
-                            FrameTime.partialTicks(),
-                            rigidBodyAnchor.x,
-                            rigidBodyAnchor.y,
-                            rigidBodyAnchor.z,
-                            hostTurn)
-                    .mul(animDynamicsModelToActor);
+            anchorRig(tree, FrameTime.partialTicks(), animDynamicsModelToActor, rigidBodyAnchor, rigidBodyMatrix);
             rigidBodyTime = FrameTime.worldSeconds();
             // an entity moves per tick: its place at the tick, once; a tree standing by itself moves when moved
             sample = host == null || host.tickCount != rigidBodySampledTick;
@@ -4487,21 +4473,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean jumped = false;
         if (sample && host != null && inLevel) {
             rigidBodySampledTick = host.tickCount;
-            Vec3 at = tree.levelOrigin(1f);
-            rigidBodySampleAnchor.set(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z));
-            tree.hostToWorld(
-                            rigidBodySampleMatrix,
-                            1f,
-                            rigidBodySampleAnchor.x,
-                            rigidBodySampleAnchor.y,
-                            rigidBodySampleAnchor.z,
-                            hostTurn)
-                    .mul(animDynamicsTickModelToActor);
+            Vector3d at = tree.levelOrigin(1f, rigidBodySampleAt);
             // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
             // move further than a dash is one
-            jumped = rigidBodyLastSample != null
-                    && rigidBodyLastSample.distanceToSqr(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
-            rigidBodyLastSample = at;
+            jumped =
+                    rigidBodySampled && rigidBodyLastSample.distanceSquared(at) > TELEPORT_DISTANCE * TELEPORT_DISTANCE;
+            rigidBodyLastSample.set(at);
+            rigidBodySampled = true;
+            anchorRig(tree, 1f, animDynamicsTickModelToActor, rigidBodySampleAnchor, rigidBodySampleMatrix);
         } else {
             rigidBodySampleAnchor.set(rigidBodyAnchor);
             rigidBodySampleMatrix.set(rigidBodyMatrix);
@@ -4780,8 +4759,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** The host mover's teleport count as last seen; MIN_VALUE before it has been */
     private transient int rigidBodyTeleports = Integer.MIN_VALUE;
 
-    @Nullable
-    private transient Vec3 rigidBodyLastSample;
+    private final transient Vector3d rigidBodyLastSample = new Vector3d();
+    private final transient Vector3d rigidBodySampleAt = new Vector3d();
+    /** {@link #rigidBodyLastSample} holds a sample */
+    private transient boolean rigidBodySampled;
     /** By asset object, its physical materials by reference */
     private final transient Map<PhysicsAsset, Map<String, PhysicalMaterial>> rigidBodyMaterials =
             new IdentityHashMap<>();

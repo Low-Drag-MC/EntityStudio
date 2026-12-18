@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -302,6 +303,32 @@ public final class CollisionWorld {
         long started = System.nanoTime();
         try {
             return world.overlap(shape, x, y, z, rotation, queryChannel, targetMask);
+        } finally {
+            stats.queries++;
+            stats.queryNanos += System.nanoTime() - started;
+        }
+    }
+
+    /**
+     * Every volume whose bounds may reach into the box, no shape tested: candidates for a caller that works each one out
+     * itself ({@link LineOfSight}'s cover), cheaper than {@link #overlap} by the tests it skips.
+     */
+    public List<Object> overlapBounds(AABB box, long queryChannel, long targetMask) {
+        if (closed || !onOurThread("overlapping a box")) {
+            return List.of();
+        }
+        if (!Double.isFinite(box.minX)
+                || !Double.isFinite(box.minY)
+                || !Double.isFinite(box.minZ)
+                || !Double.isFinite(box.maxX)
+                || !Double.isFinite(box.maxY)
+                || !Double.isFinite(box.maxZ)) {
+            return List.of();
+        }
+        long started = System.nanoTime();
+        try {
+            return world.overlapBounds(
+                    box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ, queryChannel, targetMask);
         } finally {
             stats.queries++;
             stats.queryNanos += System.nanoTime() - started;

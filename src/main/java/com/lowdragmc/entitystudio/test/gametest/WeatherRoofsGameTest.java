@@ -20,6 +20,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyDef;
@@ -30,17 +34,28 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.commands.FillBiomeCommand;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -53,9 +68,9 @@ import org.joml.Vector3f;
 
 /**
  * A model's roof to the weather (doc 83 §13): no rain under it, on what is under it or in a cauldron there, rain on
- * top of it; no lightning looking for what is under it; no sun burning the undead under it. A roof is what blocks
- * {@code es:visibility} on an entity, a car's body included. A batch that needs rain or noon sets it, and clears it
- * after.
+ * top of it; no snow settling or water freezing under it; no lightning looking for what is under it; no sun burning the
+ * undead under it. A roof is what blocks {@code es:visibility} on an entity, a car's body included. A level's roofs go
+ * with it. A batch that needs rain, snow or noon sets it, and clears it after.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class WeatherRoofsGameTest {
@@ -68,8 +83,22 @@ public final class WeatherRoofsGameTest {
     private static final String NO_ENTITY = RAIN + "_no_entity";
     private static final String SUN = "es_weather_sun";
     private static final String TOO_WIDE_BATCH = "es_weather_roofs_too_wide";
+    private static final String SNOW = "es_weather_snow";
+    private static final String SANDBOX = "es_weather_roofs_sandbox";
+
+    /**
+     * A sandbox closes once its chunk system is idle, and that work is on worker threads, by the clock — while a
+     * GameTest server does not sleep between ticks.
+     */
+    private static final int CLOSE_TICKS = 20_000;
 
     private static Entity tooWide;
+
+    /** The biome and blocks the snow's test changed, put back; null once done. */
+    private static Runnable thaw;
+
+    private static final List<SandboxLevel> opened = new ArrayList<>();
+    private static ServerPlayer sandboxOwner;
 
     /** Four blocks square and half a block thick, its top three blocks over where it stands. */
     private static final ResourceLocation ROOF = ResourceLocation.fromNamespaceAndPath("estest", "weather_roof");
@@ -221,6 +250,35 @@ public final class WeatherRoofsGameTest {
         }
     }
 
+    @BeforeBatch(batch = SNOW)
+    public static void snow(ServerLevel level) {
+        startRaining(level);
+    }
+
+    @AfterBatch(batch = SNOW)
+    public static void stopTheSnow(ServerLevel level) {
+        clear(level);
+        if (thaw != null) {
+            thaw.run();
+            thaw = null;
+        }
+    }
+
+    // a failed test's sandboxes, and the player that owns them
+    @AfterBatch(batch = SANDBOX)
+    public static void closeTheSandboxes(ServerLevel level) {
+        for (SandboxLevel sandbox : opened) {
+            if (!sandbox.isClosing()) {
+                Sandboxes.close(sandbox);
+            }
+        }
+        opened.clear();
+        if (sandboxOwner != null) {
+            level.getServer().getPlayerList().remove(sandboxOwner);
+            sandboxOwner = null;
+        }
+    }
+
     private static void clear(ServerLevel level) {
         level.setWeatherParameters(6000, 0, false, false);
         level.setRainLevel(0f);
@@ -326,6 +384,117 @@ public final class WeatherRoofsGameTest {
                     roof.host().discard();
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * Where it snows, no snow settles under the roof and the water there does not freeze; beside it both do, and under
+     * it once it lets sight through. The test's ground is made snowy plains, and put back after.
+     */
+    @GameTest(template = "empty", batch = SNOW, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRoofKeepsTheSnowAndTheFrostOffWhatIsUnderIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        ServerLevel level = helper.getLevel();
+        List<BlockPos> changed = new ArrayList<>();
+        // a quarter of a chunk past the test each way: a block's biome may be read from the quarter next to its own
+        Runnable biomeBack = snowy(
+                level, helper.absolutePos(new BlockPos(-5, -4, -5)), helper.absolutePos(new BlockPos(12, 12, 11)));
+        thaw = () -> {
+            biomeBack.run();
+            changed.forEach(pos -> level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState()));
+        };
+        // a pool of one, walled in on the floor, under the roof and beside it
+        for (BlockPos pool : List.of(new BlockPos(3, 2, 3), new BlockPos(7, 2, 3))) {
+            for (BlockPos wall : List.of(pool.east(), pool.west(), pool.north(), pool.south())) {
+                helper.setBlock(wall, Blocks.STONE);
+                changed.add(helper.absolutePos(wall));
+            }
+            helper.setBlock(pool, Blocks.WATER);
+        }
+        BlockPos waterUnder = helper.absolutePos(new BlockPos(3, 2, 3));
+        BlockPos waterBeside = helper.absolutePos(new BlockPos(7, 2, 3));
+        BlockPos floorUnder = helper.absolutePos(new BlockPos(5, 2, 5));
+        BlockPos floorBeside = helper.absolutePos(new BlockPos(7, 2, 6));
+        changed.addAll(List.of(waterUnder, waterBeside, floorUnder, floorBeside));
+        ColliderComponent roof = roof(helper, ROOF);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the roof is over the pool and the floor",
+                        WeatherRoofs.covers(level, waterUnder) && WeatherRoofs.covers(level, floorUnder)))
+                .thenExecute(() -> {
+                    for (BlockPos column : List.of(waterUnder, waterBeside, floorUnder, floorBeside)) {
+                        level.tickPrecipitation(column);
+                    }
+                    assertTrue(
+                            helper,
+                            "snow beside it",
+                            level.getBlockState(floorBeside).is(Blocks.SNOW));
+                    assertTrue(
+                            helper,
+                            "the pool beside it froze",
+                            level.getBlockState(waterBeside).is(Blocks.ICE));
+                    assertTrue(
+                            helper,
+                            "no snow under it",
+                            level.getBlockState(floorUnder).isAir());
+                    assertTrue(
+                            helper,
+                            "the pool under it did not freeze",
+                            level.getBlockState(waterUnder).is(Blocks.WATER));
+                    roof.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "one that lets sight through is no roof", !WeatherRoofs.covers(level, floorUnder)))
+                .thenExecute(() -> {
+                    try {
+                        level.tickPrecipitation(waterUnder);
+                        level.tickPrecipitation(floorUnder);
+                        assertTrue(
+                                helper,
+                                "then snow there",
+                                level.getBlockState(floorUnder).is(Blocks.SNOW));
+                        assertTrue(
+                                helper,
+                                "and the pool froze",
+                                level.getBlockState(waterUnder).is(Blocks.ICE));
+                    } finally {
+                        roof.host().discard();
+                        thaw.run();
+                        thaw = null;
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /** Snowy plains from {@code from} to {@code to}; what puts each quarter of a chunk in it back as it was. */
+    private static Runnable snowy(ServerLevel level, BlockPos from, BlockPos to) {
+        List<Runnable> back = new ArrayList<>();
+        for (int x = QuartPos.fromBlock(Math.min(from.getX(), to.getX()));
+                x <= QuartPos.fromBlock(Math.max(from.getX(), to.getX()));
+                x++) {
+            for (int y = QuartPos.fromBlock(Math.min(from.getY(), to.getY()));
+                    y <= QuartPos.fromBlock(Math.max(from.getY(), to.getY()));
+                    y++) {
+                for (int z = QuartPos.fromBlock(Math.min(from.getZ(), to.getZ()));
+                        z <= QuartPos.fromBlock(Math.max(from.getZ(), to.getZ()));
+                        z++) {
+                    Holder<Biome> was = level.getNoiseBiome(x, y, z);
+                    BlockPos quarter = new BlockPos(QuartPos.toBlock(x), QuartPos.toBlock(y), QuartPos.toBlock(z));
+                    back.add(() -> FillBiomeCommand.fill(level, quarter, quarter, was));
+                }
+            }
+        }
+        Holder<Biome> snowy =
+                level.registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(Biomes.SNOWY_PLAINS);
+        FillBiomeCommand.fill(level, from, to, snowy).ifRight(failure -> {
+            throw new IllegalStateException(failure);
+        });
+        return () -> back.forEach(Runnable::run);
     }
 
     /** A car's body is a shape of a rigid body, of the crates' object type: a roof all the same. */
@@ -848,51 +1017,154 @@ public final class WeatherRoofsGameTest {
             return;
         }
         Entity body = spawn(helper, ACROSS, MIDDLE, new Quaternionf()).get(0).host();
-        int top = helper.absolutePos(BlockPos.ZERO).getY() + 5;
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        int top = origin.getY() + 5;
+        Level level = helper.getLevel();
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "it is in", above(helper, 4, 4) == top))
                 .thenExecute(() -> {
                     // from -6.0 to 15.0 both ways, on whole numbers: no eave's column
-                    coveredOver(helper, -6, 14, -6, 14, top, Integer.MIN_VALUE);
+                    coveredOver(helper, level, origin, -6, 14, -6, 14, top, Integer.MIN_VALUE);
                     body.setPos(body.getX() + 0.7, body.getY(), body.getZ());
                 })
                 .thenWaitUntil(() -> assertTrue(
                         helper, "moved east: its west column open", above(helper, -6, 4) == WeatherRoofs.NONE))
                 .thenExecute(() -> {
                     // from -5.3 to 15.7: column -6 an eave's, its middle past the edge; 15's under it
-                    coveredOver(helper, -5, 15, -6, 14, top, -6);
+                    coveredOver(helper, level, origin, -5, 15, -6, 14, top, -6);
                     body.discard();
                 })
                 .thenSucceed();
     }
 
     /**
-     * Columns {@code fromX} to {@code toX} by {@code fromZ} to {@code toZ} under a roof at {@code top}, two round them
-     * not; column {@code eaveX} along them the only eave's.
+     * Columns {@code fromX} to {@code toX} by {@code fromZ} to {@code toZ} from {@code origin} under a roof at
+     * {@code top}, two round them not; column {@code eaveX} along them the only eave's.
      */
-    private static void coveredOver(GameTestHelper helper, int fromX, int toX, int fromZ, int toZ, int top, int eaveX) {
+    private static void coveredOver(
+            GameTestHelper helper,
+            Level level,
+            BlockPos origin,
+            int fromX,
+            int toX,
+            int fromZ,
+            int toZ,
+            int top,
+            int eaveX) {
         int bordersX = 0, bordersZ = 0;
         for (int x = fromX - 2; x <= toX + 2; x++) {
             for (int z = fromZ - 2; z <= toZ + 2; z++) {
                 boolean under = x >= fromX && x <= toX && z >= fromZ && z <= toZ;
                 boolean eave = x == eaveX && z >= fromZ && z <= toZ;
-                BlockPos column = helper.absolutePos(new BlockPos(x, 0, z));
-                int above = above(helper, x, z);
+                int above = WeatherRoofs.above(level, origin.getX() + x, origin.getZ() + z);
                 assertTrue(
                         helper,
                         "column " + x + ", " + z + ": " + (under ? "under it" : eave ? "an eave's" : "past it") + ", "
                                 + above,
                         above == (under ? top : WeatherRoofs.NONE)
-                                && WeatherRoofs.edgeAt(helper.getLevel(), column.getX(), column.getZ()) == eave);
+                                && WeatherRoofs.edgeAt(level, origin.getX() + x, origin.getZ() + z) == eave);
             }
         }
         for (int x = fromX + 1; x <= toX; x++) {
-            bordersX += (helper.absolutePos(new BlockPos(x, 0, 0)).getX() & 15) == 0 ? 1 : 0;
+            bordersX += ((origin.getX() + x) & 15) == 0 ? 1 : 0;
         }
         for (int z = fromZ + 1; z <= toZ; z++) {
-            bordersZ += (helper.absolutePos(new BlockPos(0, 0, z)).getZ() & 15) == 0 ? 1 : 0;
+            bordersZ += ((origin.getZ() + z) & 15) == 0 ? 1 : 0;
         }
         assertTrue(helper, "a chunk's border under it each way", bordersX > 0 && bordersZ > 0);
+    }
+
+    /**
+     * Roofs in a level made and unloaded while the server runs — a sandbox — over the world's middle, where columns and
+     * chunks go negative: every column under the roof answers, and an eave's on the negative side; moved, the same.
+     * Unloaded, the level's roofs go with it; one made again under its name has its own.
+     */
+    @GameTest(template = "empty", batch = SANDBOX, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void roofsOverALevelsMiddleGoWithTheLevel(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        MinecraftServer server = helper.getLevel().getServer();
+        sandboxOwner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel first = sandbox(server);
+        ResourceKey<Level> key = first.dimension();
+        // the stage's start, (0.5, -60, 0.5): the roof from -10 to 11 both ways, its top at -57
+        int top = Mth.floor(first.start().y) + 3;
+        AABB round = new AABB(first.start(), first.start()).inflate(4);
+        Entity body = roofIn(helper, first);
+        SandboxLevel[] again = new SandboxLevel[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "it is in", WeatherRoofs.above(first, 0, 0) == top))
+                .thenExecute(() -> {
+                    // chunks -1 and 0 each way, on whole numbers: no eave's column
+                    coveredOver(helper, first, BlockPos.ZERO, -10, 10, -10, 10, top, Integer.MIN_VALUE);
+                    body.setPos(body.getX() - 0.7, body.getY(), body.getZ());
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "moved west: its east column open",
+                        WeatherRoofs.above(first, 10, 0) == WeatherRoofs.NONE))
+                .thenExecute(() -> {
+                    // from -10.7 to 10.3: column -11 under it, its middle -10.5; 10 an eave's
+                    coveredOver(helper, first, BlockPos.ZERO, -11, 9, -10, 10, top, 10);
+                    forced(first, false);
+                    Sandboxes.close(first);
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "unloaded", server.getLevel(key) == null))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "its roofs gone with it",
+                            WeatherRoofs.above(first, 0, 0) == WeatherRoofs.NONE && !WeatherRoofs.anyIn(first, round));
+                    again[0] = sandbox(server);
+                    assertTrue(
+                            helper,
+                            "one made again under its name",
+                            again[0].dimension().equals(key) && again[0] != first);
+                    roofIn(helper, again[0]);
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "with a roof of its own", WeatherRoofs.above(again[0], 0, 0) == top))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "the one before it still has none",
+                            WeatherRoofs.above(first, 0, 0) == WeatherRoofs.NONE);
+                    forced(again[0], false);
+                    Sandboxes.close(again[0]);
+                    server.getPlayerList().remove(sandboxOwner);
+                    sandboxOwner = null;
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "it unloaded too", server.getLevel(key) == null))
+                .thenExecute(opened::clear)
+                .thenSucceed();
+    }
+
+    private static SandboxLevel sandbox(MinecraftServer server) {
+        SandboxLevel sandbox = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, sandboxOwner);
+        opened.add(sandbox);
+        // nobody stands in it: forced, the roof's entity ticks, moved into chunk -1 too; one only loaded does not
+        forced(sandbox, true);
+        sandbox.getChunk(0, 0);
+        return sandbox;
+    }
+
+    private static void forced(SandboxLevel sandbox, boolean forced) {
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 0; z++) {
+                sandbox.setChunkForced(x, z, forced);
+            }
+        }
+    }
+
+    /** {@link #ACROSS} at the sandbox's start. */
+    private static Entity roofIn(GameTestHelper helper, SandboxLevel sandbox) {
+        StudioEntity body = StudioEntities.spawn(
+                sandbox, ACROSS, sandbox.start(), new Quaternionf(), StudioEntities.Options.DEFAULT, null);
+        assertTrue(helper, "the roof is in", body != null);
+        return body;
     }
 
     /**

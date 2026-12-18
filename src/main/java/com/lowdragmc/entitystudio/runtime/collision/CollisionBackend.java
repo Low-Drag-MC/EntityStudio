@@ -88,6 +88,20 @@ public interface CollisionBackend {
                 EsShape shape, double x, double y, double z, Quaternionf rotation, long queryChannel, long targetMask);
 
         /**
+         * Everything whose bounds may reach into the box: the broad phase's candidates, no shape tested, some not
+         * touching it at all — for a caller that works each one out itself. Filtered as {@link #overlap}.
+         */
+        List<Object> overlapBounds(
+                double minX,
+                double minY,
+                double minZ,
+                double maxX,
+                double maxY,
+                double maxZ,
+                long queryChannel,
+                long targetMask);
+
+        /**
          * Casts from {@code origin} along {@code translation} and reports every volume in the way, nearest first,
          * letting the caller decide per hit whether the cast stops there. Filtered as {@link #overlap}.
          *

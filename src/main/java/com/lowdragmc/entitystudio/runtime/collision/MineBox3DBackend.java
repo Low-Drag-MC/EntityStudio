@@ -305,6 +305,28 @@ public final class MineBox3DBackend implements CollisionBackend {
             }
             int count = world.overlapShape(
                     geometry, x, y, z, unit(rotation, turn), filter(queryChannel, targetMask), overlaps);
+            return overlapped(count, targetMask);
+        }
+
+        @Override
+        public List<Object> overlapBounds(
+                double minX,
+                double minY,
+                double minZ,
+                double maxX,
+                double maxY,
+                double maxZ,
+                long queryChannel,
+                long targetMask) {
+            if (!usable()) {
+                return List.of();
+            }
+            int count =
+                    world.overlapAABB(minX, minY, minZ, maxX, maxY, maxZ, filter(queryChannel, targetMask), overlaps);
+            return overlapped(count, targetMask);
+        }
+
+        private List<Object> overlapped(int count, long targetMask) {
             boolean bodies = (targetMask & physicsBodyBit()) != 0L;
             List<Object> found = new ArrayList<>(Math.min(count, 4));
             for (int i = 0; i < count; i++) {

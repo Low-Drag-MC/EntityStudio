@@ -262,16 +262,54 @@ public final class TriangleTree {
     }
 
     private boolean boxMeets(int b, double ox, double oy, double oz, double dx, double dy, double dz, double before) {
+        // a hair wider: a triangle lying on the box's face is met on it
+        double padX = 1.0E-6 * (1 + Math.abs(box[b]) + Math.abs(box[b + 3]));
+        double padY = 1.0E-6 * (1 + Math.abs(box[b + 1]) + Math.abs(box[b + 4]));
+        double padZ = 1.0E-6 * (1 + Math.abs(box[b + 2]) + Math.abs(box[b + 5]));
+        return entersBox(
+                        box[b] - padX,
+                        box[b + 1] - padY,
+                        box[b + 2] - padZ,
+                        box[b + 3] + padX,
+                        box[b + 4] + padY,
+                        box[b + 5] + padZ,
+                        ox,
+                        oy,
+                        oz,
+                        dx,
+                        dy,
+                        dz,
+                        before)
+                >= 0;
+    }
+
+    /**
+     * Where the segment {@code o + t d}, {@code t} in [0, {@code before}], first is in the box: 0 when it starts in it;
+     * negative when it never is.
+     */
+    public static double entersBox(
+            double minX,
+            double minY,
+            double minZ,
+            double maxX,
+            double maxY,
+            double maxZ,
+            double ox,
+            double oy,
+            double oz,
+            double dx,
+            double dy,
+            double dz,
+            double before) {
         double near = 0, far = before;
         for (int axis = 0; axis < 3; axis++) {
             double o = axis == 0 ? ox : axis == 1 ? oy : oz;
             double d = axis == 0 ? dx : axis == 1 ? dy : dz;
-            // a hair wider: a triangle lying on the box's face is met on it
-            double pad = 1.0E-6 * (1 + Math.abs(box[b + axis]) + Math.abs(box[b + 3 + axis]));
-            double lo = box[b + axis] - pad, hi = box[b + 3 + axis] + pad;
+            double lo = axis == 0 ? minX : axis == 1 ? minY : minZ;
+            double hi = axis == 0 ? maxX : axis == 1 ? maxY : maxZ;
             if (d == 0) {
                 if (o < lo || o > hi) {
-                    return false;
+                    return -1;
                 }
                 continue;
             }
@@ -279,10 +317,10 @@ public final class TriangleTree {
             near = Math.max(near, Math.min(t0, t1));
             far = Math.min(far, Math.max(t0, t1));
             if (near > far) {
-                return false;
+                return -1;
             }
         }
-        return true;
+        return near;
     }
 
     private boolean triangleMeets(

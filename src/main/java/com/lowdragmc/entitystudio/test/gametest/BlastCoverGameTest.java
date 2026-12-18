@@ -60,9 +60,10 @@ import org.joml.Vector3f;
 /**
  * A blast's rays met by the colliders worked out in Java (doc 83 §14.4) answer as the collision world does: each shape
  * kind, turned and scaled, against Box3D's own ray cast; the whole cover — with a crate, a collider sight goes through
- * and the struck body's own — against the world's; a blast's seen share against vanilla's loop asking the blocks and
- * then the world, as it did before. A cover kept past the shapes leaving the world still hides the rays through them:
- * it worked them out, it did not ask.
+ * and the struck body's own — against the world's, and so a cover toward a blast's middle; a blast's seen share against
+ * vanilla's loop asking the blocks and then the world, as it did before. A cover kept past the shapes leaving the world
+ * still hides the rays through them: it worked them out, it did not ask. One made while a mesh's tree is being built
+ * asks the world.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class BlastCoverGameTest {
@@ -76,6 +77,11 @@ public final class BlastCoverGameTest {
     private static final String BOX_MESH = "estest:blast_cover_box";
     /** An open sheet 2 by 1.4 in its own XY plane, facing +Z. */
     private static final String SHEET = "estest:blast_cover_sheet";
+    /** {@link #BOX_MESH}'s box under a name of its own: no other test has asked for its tree. */
+    private static final String BUILDING_MESH = "estest:blast_cover_building";
+
+    private static final ResourceLocation BUILDING =
+            ResourceLocation.fromNamespaceAndPath("estest", "blast_cover_building");
 
     /** Where the shapes stand round their entity, relative to it: what the rays are asked across. */
     private static final AABB AROUND = new AABB(-3.5, -0.5, -3.5, 3.5, 4.5, 4);
@@ -92,7 +98,7 @@ public final class BlastCoverGameTest {
 
     static {
         ESAssets.registerSource(AssetSource.of(ESAssetKinds.COLLISION_MESH, ref -> switch (ref) {
-            case BOX_MESH -> box(0.5f, 0.4f, 0.7f);
+            case BOX_MESH, BUILDING_MESH -> box(0.5f, 0.4f, 0.7f);
             case SHEET ->
                 CollisionMesh.of(
                         new float[] {-1f, -0.7f, 0, 1f, -0.7f, 0, 1f, 0.7f, 0, -1f, 0.7f, 0},
@@ -138,6 +144,14 @@ public final class BlastCoverGameTest {
                 c.shape().kind = EsShape.Kind.BOX;
                 c.shape().halfExtents.set(0.5f, 0.5f, 0.5f);
                 c.setResponse(CollisionChannels.VISIBILITY_ID, ChannelResponse.IGNORE);
+            });
+            return root;
+        });
+        Prefabs.register(BUILDING, () -> {
+            ESObject root = new ESObject("building");
+            piece(root, "mesh", 0, 1.5f, 0, 0, 0, 0, new Vector3f(1f), c -> {
+                c.shape().kind = EsShape.Kind.MESH;
+                c.shape().mesh = AssetRef.of(BUILDING_MESH);
             });
             return root;
         });
@@ -242,6 +256,7 @@ public final class BlastCoverGameTest {
                         // the crate alone left to hide anything
                         theCoverAsTheWorld(helper, level, around, shapes, looked, random, 20);
                         theCoverAsTheWorld(helper, level, around, null, zombie, random, 500);
+                        theCoverTowardAsTheWorld(helper, level, around, looked, random);
                         seenAsBefore(helper, level, around, zombie, random);
                         seenAsBefore(helper, level, around, looked, random);
                         kept[0] = LineOfSight.cover(level, around.inflate(2), null, looked);
@@ -333,6 +348,78 @@ public final class BlastCoverGameTest {
                                         && !LineOfSight.nothingBetween(level, from, ray[1], null, looked, 1.0E-3));
                     } finally {
                         shapes.discard();
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A mesh whose tree is still being built has nothing worked out to answer with: every ray in the box is asked of the
+     * world, through it or not. Built, it answers of its own. Its build is held here, where the background thread would
+     * have run it.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_building", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aMeshWhoseTreeIsBeingBuiltIsAskedOfTheWorld(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        ServerLevel level = helper.getLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(4.5, 2.0, 4.5));
+        ColliderComponent[] mesh = new ColliderComponent[1];
+        StudioEntity body = StudioEntities.spawn(
+                level,
+                BUILDING,
+                at,
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT,
+                tree -> mesh[0] = tree.root().getComponentInChildren(ColliderComponent.class));
+        assertTrue(helper, "it is in", body != null && mesh[0] != null);
+        AABB around = AROUND.move(at);
+        List<Runnable> held = new ArrayList<>();
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "its volume is in the world", mesh[0].isInWorld()))
+                .thenExecute(() -> {
+                    try {
+                        CollisionMesh triangles = mesh[0].placedShape().collisionMesh;
+                        assertTrue(
+                                helper,
+                                "nothing asked for its tree before",
+                                triangles != null
+                                        && TriangleTree.ready(triangles, held::add) == null
+                                        && held.size() == 1);
+                        Vec3[] through = through(mesh[0]);
+                        Vec3 over = new Vec3(0, 2.5, 0);
+                        Vec3[] past = {through[0].add(over), through[1].add(over)};
+                        LineOfSight.Cover building = LineOfSight.cover(level, around, null, null);
+                        assertTrue(helper, "a cover while it is built", building != null);
+                        assertTrue(
+                                helper,
+                                "a ray through it asked of the world, which says hidden",
+                                building.answer(through[0], through[1], 1.0E-3) == LineOfSight.Cover.Answer.ASK
+                                        && building.hides(through[0], through[1], 1.0E-3));
+                        assertTrue(
+                                helper,
+                                "one over it asked too, and clear",
+                                building.answer(past[0], past[1], 1.0E-3) == LineOfSight.Cover.Answer.ASK
+                                        && !building.hides(past[0], past[1], 1.0E-3));
+                        held.removeFirst().run();
+                        assertTrue(helper, "built", TriangleTree.ready(triangles, Util.backgroundExecutor()) != null);
+                        LineOfSight.Cover built = LineOfSight.cover(level, around, null, null);
+                        assertTrue(
+                                helper,
+                                "then the one through it worked out hidden",
+                                built != null
+                                        && built.answer(through[0], through[1], 1.0E-3)
+                                                == LineOfSight.Cover.Answer.HIDDEN);
+                        assertTrue(
+                                helper,
+                                "and the one over it clear, unasked",
+                                built.answer(past[0], past[1], 1.0E-3) == LineOfSight.Cover.Answer.CLEAR);
+                    } finally {
+                        held.forEach(Runnable::run);
+                        body.discard();
                     }
                 })
                 .thenSucceed();
@@ -471,6 +558,57 @@ public final class BlastCoverGameTest {
                 helper,
                 who + ": hidden " + hidden + ", seen " + seen + ", on an edge " + unsure,
                 hidden > leastHidden && seen > 500 && unsure <= 12);
+    }
+
+    /**
+     * Covers for a body's points toward a blast's middle, each box and middle about {@code around}, against the world
+     * ray by ray: what they leave out as off the way between never stood in it. A ray to another end is asked.
+     */
+    private static void theCoverTowardAsTheWorld(
+            GameTestHelper helper, ServerLevel level, AABB around, Entity looked, Random random) {
+        int hidden = 0, seen = 0, unsure = 0;
+        for (int i = 0; i < 300; i++) {
+            Vec3 corner = inside(around, random);
+            AABB points = new AABB(corner, corner)
+                    .expandTowards(
+                            0.3 + random.nextDouble(), 0.5 + random.nextDouble() * 1.5, 0.3 + random.nextDouble());
+            Vec3 apex = inside(around, random);
+            LineOfSight.Cover cover = LineOfSight.coverToward(level, points, apex, null, looked);
+            for (int k = 0; k < 20; k++) {
+                Vec3 from = inside(points, random);
+                boolean ours = cover != null && cover.hides(from, apex, 1.0E-3);
+                boolean world = !LineOfSight.nothingBetween(level, from, apex, null, looked, 1.0E-3);
+                if (ours != world) {
+                    boolean edge = false;
+                    for (int n = 0; n < 6 && !edge && cover != null; n++) {
+                        Vec3 nudge = new Vec3(n % 3 == 0 ? 1 : 0, n % 3 == 1 ? 1 : 0, n % 3 == 2 ? 1 : 0)
+                                .scale(n < 3 ? 1.0E-4 : -1.0E-4);
+                        edge = cover.hides(from.add(nudge), apex, 1.0E-3) != ours;
+                    }
+                    assertTrue(
+                            helper,
+                            "toward " + apex + ": ray " + i + "." + k + " from " + from + ": ours " + ours
+                                    + ", the world " + world,
+                            edge);
+                    unsure++;
+                } else if (ours) {
+                    hidden++;
+                } else {
+                    seen++;
+                }
+            }
+            if (cover != null) {
+                Vec3 from = inside(points, random);
+                assertTrue(
+                        helper,
+                        "a ray to another end is asked",
+                        cover.answer(from, apex.add(0.25, 0, 0), 1.0E-3) == LineOfSight.Cover.Answer.ASK);
+            }
+        }
+        assertTrue(
+                helper,
+                "toward a middle: hidden " + hidden + ", seen " + seen + ", on an edge " + unsure,
+                hidden > 300 && seen > 1000 && unsure <= 12);
     }
 
     /**

@@ -71,6 +71,19 @@ public final class NoCollisionBackend implements CollisionBackend {
         }
 
         @Override
+        public List<Object> overlapBounds(
+                double minX,
+                double minY,
+                double minZ,
+                double maxX,
+                double maxY,
+                double maxZ,
+                long queryChannel,
+                long targetMask) {
+            return List.of();
+        }
+
+        @Override
         public void castAll(
                 @Nullable EsShape shape,
                 double ox,
