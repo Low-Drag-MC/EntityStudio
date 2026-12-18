@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.notify;
 
+import com.lowdragmc.entitystudio.core.util.TransformChain;
 import org.joml.Matrix4f;
 
 /**
@@ -50,6 +51,21 @@ public interface BoneLocator {
         dest.m30(dest.m30() - (float) originX);
         dest.m31(dest.m31() - (float) originY);
         dest.m32(dest.m32() - (float) originZ);
+        return true;
+    }
+
+    /**
+     * {@link #boneWorld(String, Matrix4f, float)} kept as the links that make it — the body, then each joint down to the
+     * bone ({@link TransformChain}) — for a caller that blends two frames of it link by link: a trail sampled between
+     * frames. A locator that knows no more than the bone's matrix answers it as one link.
+     */
+    default boolean boneChain(String bone, TransformChain dest, float partialTicks) {
+        Matrix4f world = new Matrix4f();
+        if (!boneWorld(bone, world, partialTicks)) {
+            return false;
+        }
+        dest.clear();
+        dest.push(world, 0L);
         return true;
     }
 

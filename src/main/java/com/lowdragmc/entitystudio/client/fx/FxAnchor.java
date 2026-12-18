@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.core.util.Rotations;
+import com.lowdragmc.entitystudio.core.util.TransformChain;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -40,6 +41,21 @@ public interface FxAnchor {
     /** {@link #world(Matrix4f, float)} at the tick itself. */
     default boolean world(Matrix4f dest) {
         return world(dest, 1f);
+    }
+
+    /**
+     * {@link #world(Matrix4f, float)} kept as the links that make it — the body, then each object and joint down to the
+     * anchor ({@link TransformChain}) — so two frames of it blend link by link, on the arc a swing makes rather than the
+     * chord across it. Its last matrix is what {@code world} answers. An anchor that knows no more answers one link.
+     */
+    default boolean chain(TransformChain dest, float partialTicks) {
+        Matrix4f world = new Matrix4f();
+        if (!world(world, partialTicks)) {
+            return false;
+        }
+        dest.clear();
+        dest.push(world, 0L);
+        return true;
     }
 
     /**

@@ -5,9 +5,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.entitystudio.core.util.Rotations;
+import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -741,6 +743,42 @@ public class ESObject implements ESTarget, Destroyable {
     /** {@link #levelPosition(float)} as of the last tick — what a server, which has no frames, always asks. */
     public Vec3 levelPosition() {
         return levelPosition(1f);
+    }
+
+    /**
+     * {@link #levelMatrix(Matrix4f, float)} kept as the links that make it: where the tree is, each object down to this
+     * one (through the target of an attachment across mounts), and above a bone an animation drives, each joint of its
+     * skeleton. What a trail sampled between two frames blends ({@link TransformChain}): a sword halfway between two
+     * frames of a swing is where the arm halfway between them holds it, on the arc, not on the chord.
+     *
+     * <p>The last matrix is {@code levelMatrix} itself, exactly.
+     */
+    public TransformChain levelChain(TransformChain dest, float partialTicks) {
+        dest.clear();
+        appendLevelChain(dest, partialTicks, new Matrix4f(), 0);
+        return dest;
+    }
+
+    private void appendLevelChain(TransformChain dest, float partialTicks, Matrix4f scratch, int depth) {
+        IPoseSource source = transform.isDrivenByPose() ? transform.jointSource() : null;
+        ESObject rig = source == null ? null : source.poseRoot();
+        ESObject above = rig != null ? rig : attachTarget();
+        if (above == null) {
+            above = parent;
+        }
+        // the depth only stops a cycle of attachments; a real tree ends long before it
+        if (above != null && above != this && depth < TransformChain.MAX_LINKS) {
+            above.appendLevelChain(dest, partialTicks, scratch, depth + 1);
+            Skeleton skeleton = rig == null ? null : source.poseSkeleton();
+            ModelPose pose = rig == null ? null : source.modelPose();
+            if (skeleton != null && pose != null) {
+                Matrix4f rigLevel = dest.matrix(new Matrix4f());
+                PoseBoneLocator.pushAncestors(dest, rigLevel, skeleton, pose, transform.jointIndex(), scratch);
+            }
+        } else if (tree != null) {
+            dest.push(tree.hostToWorld(scratch, partialTicks), System.identityHashCode(tree));
+        }
+        dest.push(levelMatrix(scratch, partialTicks), System.identityHashCode(this));
     }
 
     /** How this object is turned in the level — a fresh quaternion. */
