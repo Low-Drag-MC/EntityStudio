@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer.EventType;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.warp.WarpModifier;
 import com.lowdragmc.entitystudio.gui.editor.example.*;
 import com.lowdragmc.entitystudio.gui.editor.montage.MontageProviderContainer;
@@ -1014,7 +1015,7 @@ public class AresWitherQueenScenario implements UIScenario {
             // one
             // goes to a move on cooldown — so it does not start at all, rather than start and find nothing to play
             g.check("⭐ her client did not even start the skill key's combo for it", ctx -> {
-                ctx.<Runnable>get(STOP_LISTENING).run();
+                ctx.<Subscription>get(STOP_LISTENING).close();
                 List<String> begun = ctx.get(REFUSED);
                 ctx.log("started: " + begun);
                 return begun.isEmpty();
@@ -1615,7 +1616,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("the swing, then the dodge", ctx -> started(ctx, List.of("Light1", AresWitherQueenExample.DODGE)));
             // refused as it was pressed — still in the blow — and out all the same with no second press: it waited
             g.check("⭐ having waited on this client for the recovery", ctx -> {
-                ctx.<Runnable>get(STOP_LISTENING).run();
+                ctx.<Subscription>get(STOP_LISTENING).close();
                 return !ctx.<List<AbilitySystemComponent.AbilityFailed>>get(REFUSED)
                         .isEmpty();
             });

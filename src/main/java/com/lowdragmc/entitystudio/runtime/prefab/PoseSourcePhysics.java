@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsWake;
 import com.lowdragmc.entitystudio.runtime.physics.RadialPushes;
 import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.mc.entity.StepUpOn;
@@ -102,6 +103,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
         /** A joint's plasticity moved its drive's target — UE's {@code OnPlasticDeformation}; after the tick's steps. */
         default void plasticDeformation(int constraintIndex, String jointName) {}
+
+        /** Where the bodies' waking and sleeping is told ({@link PhysicsWake}); null for nowhere. */
+        @Nullable
+        default PhysicsWake.Watch wakeWatch() {
+            return null;
+        }
 
         /** The entity these bodies are the body of — never met by them (doc 56 §20.9) — or null, as in an editor. */
         @Nullable
@@ -2144,19 +2151,33 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         running.afterStep(
                 joint -> brokenJoints.add(running.jointSource(joint)),
                 joint -> deformedJoints.add(running.jointSource(joint)));
-        if (brokenJoints.isEmpty() && deformedJoints.isEmpty()) {
-            return;
+        if (!brokenJoints.isEmpty() || !deformedJoints.isEmpty()) {
+            // told once the step's work is done: a listener may take the bodies away (its entity removed)
+            List<PhysicsConstraint> told = List.copyOf(brokenJoints);
+            List<PhysicsConstraint> bent = List.copyOf(deformedJoints);
+            brokenJoints.clear();
+            deformedJoints.clear();
+            for (PhysicsConstraint source : told) {
+                host.constraintBroken(assetIndexOf(source), jointName(source));
+            }
+            for (PhysicsConstraint source : bent) {
+                host.plasticDeformation(assetIndexOf(source), jointName(source));
+            }
+            if (instance != running) {
+                return; // a listener took the bodies away: nothing left to look at
+            }
         }
-        // told once the step's work is done: a listener may take the bodies away (its entity removed)
-        List<PhysicsConstraint> told = List.copyOf(brokenJoints);
-        List<PhysicsConstraint> bent = List.copyOf(deformedJoints);
-        brokenJoints.clear();
-        deformedJoints.clear();
-        for (PhysicsConstraint source : told) {
-            host.constraintBroken(assetIndexOf(source), jointName(source));
-        }
-        for (PhysicsConstraint source : bent) {
-            host.plasticDeformation(assetIndexOf(source), jointName(source));
+        PhysicsWake.Watch wakes = host.wakeWatch();
+        if (wakes != null && wakes.wantsLook()) {
+            wakes.look(
+                    running.bodyCount(),
+                    i -> running.isLive(i)
+                                    && running.isSimulating(i)
+                                    && !running.isDisabled(i)
+                                    && PhysicsWake.counts(running.body(i))
+                            ? running.body(i)
+                            : null,
+                    i -> running.bodySource(i).bone);
         }
     }
 

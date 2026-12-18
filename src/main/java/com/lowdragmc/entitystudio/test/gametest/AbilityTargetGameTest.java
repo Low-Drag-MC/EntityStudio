@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.*;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEventTask;
@@ -446,7 +447,7 @@ public class AbilityTargetGameTest {
         ticks(2, body.pig);
         int handle = body.system.grantAbility(GameplayAssets.get(ESAssetKinds.ABILITY, body.system, ABILITY_REF), 1);
         List<String> heard = new ArrayList<>();
-        Runnable stop =
+        Subscription stop =
                 body.system.onAbilityCommitted(run -> heard.add(run.spec().def().id()));
         float stamina = body.system.attribute(AttributeSets.STAMINA);
 
@@ -475,7 +476,7 @@ public class AbilityTargetGameTest {
                 "and Commit Ability Cost refuses — nothing spent",
                 !body.system.commitAbilityCost(handle, true) && body.system.attribute(AttributeSets.STAMINA) == 2f);
         assertEq(helper, "⚠️ having told the listeners first, as Unreal does", 3, heard.size());
-        stop.run();
+        stop.close();
         gone(body);
         helper.succeed();
     }

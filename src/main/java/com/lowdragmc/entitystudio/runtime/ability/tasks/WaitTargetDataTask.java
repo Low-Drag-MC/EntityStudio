@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -104,7 +105,7 @@ public final class WaitTargetDataTask implements AbilityTask {
     @Nullable
     private GameplayAbilityTargetActor targetActor;
 
-    private final List<Runnable> unbind = new ArrayList<>(4);
+    private final List<Subscription> unbind = new ArrayList<>(4);
     private boolean waitingOnPlayer;
     private boolean ended;
 
@@ -445,7 +446,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         }
         ended = true;
         waitingOnPlayer = false;
-        unbind.forEach(Runnable::run);
+        unbind.forEach(Subscription::close);
         unbind.clear();
         if (targetActor != null) {
             targetActor.destroy();

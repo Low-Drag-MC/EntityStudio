@@ -12,28 +12,37 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setInpu
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.wire;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
-import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle.EndPlayReason;
+import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle.MountChange;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle.MountReleaseReason;
+import com.lowdragmc.entitystudio.runtime.entity.EntityRiding;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.event.ESEvents;
+import com.lowdragmc.entitystudio.runtime.movement.MoverEvents;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsWake;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ComponentEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabEvents;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptEnums;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerEvents;
 import com.lowdragmc.entitystudio.test.gametest.ComponentSwitchGameTest.Epitaph;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.AddNode;
 import com.lowdragmc.kilagraph.graph.core.PortIds;
@@ -52,8 +61,10 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
 
 /**
@@ -70,6 +81,9 @@ public final class LifecycleEventsGameTest {
 
     /** Its own batch: it unloads the level it runs in ({@code EntityLifecycleGameTest.ALONE} says why). */
     private static final String ALONE = "es_lifecycle_events_unload";
+
+    /** Its own batch: a reload takes every carried tree in the level, the other tests' too. */
+    private static final String RELOAD = "es_lifecycle_events_reload";
 
     private static final ResourceLocation FIRST = ResourceLocation.fromNamespaceAndPath("estest", "lifecycle_first");
     private static final ResourceLocation SECOND = ResourceLocation.fromNamespaceAndPath("estest", "lifecycle_second");
@@ -354,6 +368,7 @@ public final class LifecycleEventsGameTest {
                 MountReleaseReason.ENTITY_ENDED,
                 runner.variable("releasedReason"));
         assertEq(helper, "but not that its tree's components stopped", 1f, floatOf(runner.variable("deactivated")));
+        assertEq(helper, "its own End Play said destroyed", EndPlayReason.DESTROYED, runner.variable("stopReason"));
         helper.succeed();
     }
 
@@ -372,6 +387,420 @@ public final class LifecycleEventsGameTest {
         assertEq(helper, "it heard the end", EndPlayReason.REMOVED_FROM_WORLD, runner.variable("endReason"));
         assertEq(helper, "not destroyed", 0f, floatOf(runner.variable("destroyed")));
         assertEq(helper, "its mount released", MountReleaseReason.ENTITY_ENDED, runner.variable("releasedReason"));
+        assertEq(
+                helper,
+                "its prefab ended for the entity's reason",
+                EndPlayReason.REMOVED_FROM_WORLD,
+                runner.variable("prefabEndReason"));
+        assertEq(helper, "and was not destroyed either", 0f, floatOf(runner.variable("prefabDestroyed")));
+        assertEq(
+                helper,
+                "its own End Play said the same",
+                EndPlayReason.REMOVED_FROM_WORLD,
+                runner.variable("stopReason"));
+        helper.succeed();
+    }
+
+    /**
+     * A script's End Play says why it stopped: switched off is DISABLED; given another script (here none) is
+     * REPLACED; its component taken off its object is DESTROYED. Each after a Begin Play, as End Play needs one.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void endPlayTellsAScriptWhyItStopped(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance tree = scripted(helper, pig);
+        ScriptComponent script = tree.root().getComponent(ScriptComponent.class);
+        EsScriptRunner first = script.runner();
+
+        script.setEnabled(false);
+        assertEq(helper, "switched off", EndPlayReason.DISABLED, first.variable("stopReason"));
+        assertEq(helper, "which is not its prefab ending", null, first.variable("prefabEndReason"));
+
+        script.setEnabled(true);
+        ticks(pig, 3);
+        assertTrue(helper, "switched on, the same graph began again", script.runner() == first);
+        script.setScriptRef("");
+        ESGameTestHelpers.tick(pig);
+        assertEq(helper, "given no script", EndPlayReason.REPLACED, first.variable("stopReason"));
+
+        script.setScriptRef(SCRIPT_REF);
+        ticks(pig, 3);
+        EsScriptRunner second = script.runner();
+        assertTrue(helper, "given its script back, a new graph began", second != null && second != first);
+        tree.root().removeComponent(script);
+        assertEq(helper, "taken off its object", EndPlayReason.DESTROYED, second.variable("stopReason"));
+        assertTrue(helper, "and its tree is still up", !tree.isDestroyed() && tree.endingFor() == null);
+        helper.succeed();
+    }
+
+    // ---- the prefab's own ----
+
+    /**
+     * The entity killed: its own end, destroyed and mount released first, then its tree's end and destroyed — every
+     * one of them while the tree still runs — and only then does the tree stop. A script on it hears its prefab end
+     * and be destroyed, and its End Play says destroyed.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeIsToldItEndsAfterItsEntityAndBeforeItStops(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance tree = scripted(helper, pig);
+        EsScriptRunner runner = tree.root().getComponent(ScriptComponent.class).runner();
+        Epitaph epitaph = tree.root().getComponent(Epitaph.class);
+        List<String> told = listen(pig, epitaph);
+        tree.onEndPlay(ended -> told.add("tree end_play " + ended.reason() + " " + ended.prefab() + " "
+                + (ended.root() == tree.root()) + " " + epitaph.events));
+        tree.onDestroyed(destroyed -> told.add("tree destroyed " + epitaph.events));
+
+        pig.remove(Entity.RemovalReason.KILLED);
+
+        assertEq(
+                helper,
+                "the entity's first, then the tree's, the tree running through all of them",
+                "[end_play DESTROYED [enable], destroyed [enable], released body ENTITY_ENDED [enable], "
+                        + "tree end_play DESTROYED estest:lifecycle_scripted true [enable], tree destroyed [enable]]",
+                told.toString());
+        assertEq(helper, "then it stopped", "[enable, disable, destroy]", epitaph.events.toString());
+        assertEq(
+                helper,
+                "a script on it heard its prefab end",
+                EndPlayReason.DESTROYED,
+                runner.variable("prefabEndReason"));
+        assertEq(helper, "and be destroyed", 1f, floatOf(runner.variable("prefabDestroyed")));
+        assertEq(helper, "and its End Play said so", EndPlayReason.DESTROYED, runner.variable("stopReason"));
+        helper.succeed();
+    }
+
+    /** Its mount pointed at another prefab, then taken off: each tree that goes is destroyed, not merely ended. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeWhoseMountIsRepointedOrTakenOffIsDestroyed(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance first = mounted(helper, pig, FIRST);
+        List<String> told = new ArrayList<>();
+        first.onEndPlay(ended -> told.add("end_play " + ended.prefab() + " " + ended.reason()));
+        first.onDestroyed(destroyed -> told.add("destroyed " + destroyed.prefab()));
+
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, SECOND, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        PrefabInstance second = ESEntityRuntime.instance(pig, MOUNT);
+        assertTrue(helper, "the new tree is up", second != null && second != first);
+        second.onEndPlay(ended -> told.add("end_play " + ended.prefab() + " " + ended.reason()));
+        second.onDestroyed(destroyed -> told.add("destroyed " + destroyed.prefab()));
+
+        IESEntity.of(pig).removeESMount(MOUNT);
+        ESLevelRuntime.tick(pig);
+
+        assertEq(
+                helper,
+                "repointed, then taken off: both destroyed",
+                "[end_play estest:lifecycle_first DESTROYED, destroyed estest:lifecycle_first, "
+                        + "end_play estest:lifecycle_second DESTROYED, destroyed estest:lifecycle_second]",
+                told.toString());
+        helper.succeed();
+    }
+
+    /**
+     * A tree placed by itself, no entity under it: thrown away, it is told its end and that it was destroyed, once,
+     * however many times it is thrown away. One listening after that hears nothing and holds nothing; one waiting
+     * for it to be gone runs at once.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPlacedTreeIsToldItsEndOnce(GameTestHelper helper) {
+        serve();
+        ESObject root = new ESObject("placed");
+        Epitaph epitaph = new Epitaph();
+        root.addComponent(epitaph);
+        PrefabInstance placed = LocalPrefabs.spawn(
+                helper.getLevel(), root, helper.absoluteVec(new Vec3(1, 2, 1)), new Quaternionf(), null);
+        List<String> told = new ArrayList<>();
+        placed.onEndPlay(
+                ended -> told.add("end_play '" + ended.prefab() + "' " + ended.reason() + " " + epitaph.events));
+        placed.onDestroyed(destroyed -> told.add("destroyed " + epitaph.events));
+
+        LocalPrefabs.destroy(placed);
+        LocalPrefabs.destroy(placed);
+        placed.destroy();
+
+        assertEq(
+                helper,
+                "once, while it still ran; no prefab behind it",
+                "[end_play '' DESTROYED [enable], destroyed [enable]]",
+                told.toString());
+        assertEq(helper, "then it stopped, once", "[enable, disable, destroy]", epitaph.events.toString());
+        List<String> late = new ArrayList<>();
+        assertTrue(
+                helper,
+                "a listener after the end holds nothing",
+                placed.onEndPlay(ended -> late.add("end")) == Subscription.NONE
+                        && placed.onDestroyed(destroyed -> late.add("destroyed")) == Subscription.NONE);
+        placed.afterDestroyed(() -> late.add("after"));
+        assertEq(helper, "and only what waits for it to be gone runs, at once", "[after]", late.toString());
+        helper.succeed();
+    }
+
+    /**
+     * A listener that throws the tree away again from inside its own end: nothing is told twice, and the tree stops
+     * once. One that stops listening from inside is not told what follows.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeThrownAwayFromItsOwnEndIsToldOnce(GameTestHelper helper) {
+        serve();
+        ESObject root = new ESObject("placed");
+        Epitaph epitaph = new Epitaph();
+        root.addComponent(epitaph);
+        PrefabInstance placed = LocalPrefabs.spawn(
+                helper.getLevel(), root, helper.absoluteVec(new Vec3(3, 2, 1)), new Quaternionf(), null);
+        List<String> told = new ArrayList<>();
+        Subscription[] quitter = new Subscription[1];
+        placed.onEndPlay(ended -> {
+            told.add("end_play " + ended.reason());
+            LocalPrefabs.destroy(placed);
+            placed.destroy();
+            quitter[0].close();
+        });
+        quitter[0] = placed.onDestroyed(destroyed -> told.add("quitter destroyed"));
+        placed.onDestroyed(destroyed -> told.add("destroyed"));
+
+        LocalPrefabs.destroy(placed);
+
+        assertEq(
+                helper,
+                "each told once; the one that stopped listening not at all",
+                "[end_play DESTROYED, destroyed]",
+                told.toString());
+        assertEq(helper, "and the tree stopped once", "[enable, disable, destroy]", epitaph.events.toString());
+        assertTrue(
+                helper,
+                "and is no longer placed",
+                !LocalPrefabs.in(helper.getLevel()).contains(placed));
+        helper.succeed();
+    }
+
+    // ---- what the entity carries ----
+
+    /**
+     * Put on, pointed at another prefab, taken off: each told as a change of what it carries, before the tree is
+     * built or released for it — so a listener sees the change before the trees move.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aMountChangeIsToldBeforeItsTreeMoves(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        serve();
+        List<String> told = new ArrayList<>();
+        Body.of(pig)
+                .onMountChanged(changed -> told.add(changed.change() + " " + changed.mount() + " '" + changed.prefab()
+                        + "' '" + changed.previous() + "' " + (ESEntityRuntime.instance(pig, MOUNT) != null)));
+        Body.of(pig).onMountBuilt(built -> told.add("built " + built.prefab()));
+        Body.of(pig).onMountReleased(released -> told.add("released " + released.reason()));
+        List<String> elsewhere = new ArrayList<>();
+        EntityLifecycle.ON_MOUNT_CHANGED.listen(pig, Map.of("mount", "mainhand"), changed -> elsewhere.add("heard"));
+
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, SECOND, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        IESEntity.of(pig).removeESMount(MOUNT);
+        ESLevelRuntime.tick(pig);
+
+        assertEq(
+                helper,
+                "each change, then the trees for it",
+                "[ADDED body 'estest:lifecycle_first' '' false, built estest:lifecycle_first, "
+                        + "CHANGED body 'estest:lifecycle_second' 'estest:lifecycle_first' true, released REPLACED, "
+                        + "built estest:lifecycle_second, "
+                        + "REMOVED body '' 'estest:lifecycle_second' true, released UNMOUNTED]",
+                told.toString());
+        assertEq(helper, "a filter on another mount heard none of it", "[]", elsewhere.toString());
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "and nothing is told again", 7, told.size());
+        helper.succeed();
+    }
+
+    /**
+     * Not a change: what it already carried when the listener came, and a change undone before the tick saw it.
+     * A listener that throws the entity away as it hears a change leaves nothing built and nothing behind.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aMountChangeIsOnlyWhatTheTickSawChange(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance first = mounted(helper, pig, FIRST);
+        List<String> told = new ArrayList<>();
+        Subscription listening =
+                Body.of(pig).onMountChanged(changed -> told.add(changed.change().toString()));
+
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "what it carried when the listener came is not a change", "[]", told.toString());
+
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, SECOND, ESMountFlags.NONE));
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "pointed away and back before the tick: nothing", "[]", told.toString());
+        assertTrue(helper, "and the tree was left standing", ESEntityRuntime.instance(pig, MOUNT) == first);
+
+        listening.close();
+        IESEntity.of(pig).addESMount(new ESMount(ARM, SECOND, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "no longer listening, not told", "[]", told.toString());
+
+        Pig other = pig(helper, new BlockPos(3, 2, 1));
+        serve();
+        List<String> otherTold = new ArrayList<>();
+        Body.of(other).onMountChanged(changed -> {
+            otherTold.add(changed.change().toString());
+            other.discard();
+        });
+        Body.of(other).onMountBuilt(built -> otherTold.add("built"));
+        IESEntity.of(other).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        ESLevelRuntime.tick(other);
+        assertEq(helper, "thrown away as it heard: nothing built after", "[ADDED]", otherTold.toString());
+        assertTrue(helper, "and it keeps no runtime", ESEntityRuntime.of(other) == null);
+        helper.succeed();
+    }
+
+    /**
+     * Each listener is told from what the entity carried as it joined: one joining after a change still untold is not
+     * told it — those listening already are, as it joins. A listener answering a change with another has that told
+     * too before anything is built; one throwing the entity away hears nothing more of the change.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aMountChangeIsToldFromWhenEachListenerJoined(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        serve();
+        List<String> first = new ArrayList<>();
+        Body.of(pig).onMountChanged(changed -> first.add(changed.change() + " " + changed.mount()));
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        List<String> second = new ArrayList<>();
+        Body.of(pig)
+                .onMountChanged(changed -> second.add(changed.change() + " " + changed.mount() + " "
+                        + (ESEntityRuntime.instance(pig, changed.mount()) != null)));
+        assertEq(helper, "the first told as the second joined", "[ADDED body]", first.toString());
+        assertTrue(helper, "before anything was built", ESEntityRuntime.instance(pig, MOUNT) == null);
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "the tick tells it to neither again", "[ADDED body]", first.toString());
+        assertEq(helper, "the second joined after it", "[]", second.toString());
+        assertTrue(helper, "and the tree is built", ESEntityRuntime.instance(pig, MOUNT) != null);
+
+        Subscription answering = Body.of(pig).onMountChanged(changed -> {
+            if (changed.change() == MountChange.REMOVED) {
+                IESEntity.of(pig).addESMount(new ESMount(ARM, SECOND, ESMountFlags.NONE));
+            }
+        });
+        IESEntity.of(pig).removeESMount(MOUNT);
+        ESLevelRuntime.tick(pig);
+        answering.close();
+        assertEq(
+                helper,
+                "a change answered with another: both told in that tick, before the tree for the answer",
+                "[REMOVED body true, ADDED arm false]",
+                second.toString());
+        assertTrue(helper, "then built", ESEntityRuntime.instance(pig, ARM) != null);
+
+        Pig other = pig(helper, new BlockPos(3, 2, 1));
+        IESEntity.of(other).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        IESEntity.of(other).addESMount(new ESMount(ARM, SECOND, ESMountFlags.NONE));
+        ESLevelRuntime.tick(other);
+        List<String> otherTold = new ArrayList<>();
+        Body.of(other).onMountChanged(changed -> {
+            otherTold.add(changed.change() + " " + changed.mount());
+            other.discard();
+        });
+        IESEntity.of(other).removeESMount(MOUNT);
+        IESEntity.of(other).removeESMount(ARM);
+        ESLevelRuntime.tick(other);
+        assertEq(helper, "thrown away at the first: told no more", 1, otherTold.size());
+        assertTrue(helper, "and it keeps no runtime", ESEntityRuntime.of(other) == null);
+        helper.succeed();
+    }
+
+    /**
+     * A listener answering every change with another, on and on: four rounds are told in a tick, and what the fourth
+     * answer changed is told on the next — so listeners answering each other cannot hold a tick for ever. Each change
+     * is told once, in order, and everything is built.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void mountChangesAnsweredOnAndOnAreToldFourRoundsATick(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        serve();
+        List<String> told = new ArrayList<>();
+        Body.of(pig).onMountChanged(changed -> {
+            told.add(changed.change() + " " + changed.mount());
+            int next = Integer.parseInt(changed.mount().substring("chain".length())) + 1;
+            if (next <= 5) {
+                IESEntity.of(pig).addESMount(new ESMount("chain" + next, SECOND, ESMountFlags.NONE));
+            }
+        });
+
+        IESEntity.of(pig).addESMount(new ESMount("chain0", SECOND, ESMountFlags.NONE));
+        ESLevelRuntime.tick(pig);
+        assertEq(
+                helper,
+                "four rounds told in the tick",
+                "[ADDED chain0, ADDED chain1, ADDED chain2, ADDED chain3]",
+                told.toString());
+        ESLevelRuntime.tick(pig);
+        assertEq(
+                helper,
+                "the rest on the next",
+                "[ADDED chain0, ADDED chain1, ADDED chain2, ADDED chain3, ADDED chain4, ADDED chain5]",
+                told.toString());
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "and nothing again", 6, told.size());
+        for (int i = 0; i <= 5; i++) {
+            assertTrue(helper, "chain" + i + " built", ESEntityRuntime.instance(pig, "chain" + i) != null);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Built at once for a spawn ({@code ESLevelRuntime.buildNow}): a change still untold is told first, before the
+     * build, as a tick would, and not again by the tick after. A listener throwing the entity away as it hears leaves
+     * nothing built.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void buildingAtOnceTellsAnUntoldMountChangeFirst(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        serve();
+        List<String> told = new ArrayList<>();
+        Body.of(pig)
+                .onMountChanged(changed -> told.add(changed.change() + " " + changed.mount() + " "
+                        + (ESEntityRuntime.instance(pig, changed.mount()) != null)));
+        Body.of(pig).onMountBuilt(built -> told.add("built " + built.mount()));
+
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        assertTrue(helper, "built at once", ESLevelRuntime.buildNow(pig) != null);
+        assertTrue(helper, "the tree is up", ESEntityRuntime.instance(pig, MOUNT) != null);
+        assertEq(helper, "the change told before the build", "[ADDED body false, built body]", told.toString());
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "and not again by the tick", 2, told.size());
+
+        Pig other = pig(helper, new BlockPos(3, 2, 1));
+        List<String> otherTold = new ArrayList<>();
+        Body.of(other).onMountChanged(changed -> {
+            otherTold.add(changed.change().toString());
+            other.discard();
+        });
+        Body.of(other).onMountBuilt(built -> otherTold.add("built"));
+        IESEntity.of(other).addESMount(new ESMount(MOUNT, FIRST, ESMountFlags.NONE));
+        assertTrue(helper, "thrown away as it heard: nothing built", ESLevelRuntime.buildNow(other) == null);
+        assertEq(helper, "told the change alone", "[ADDED]", otherTold.toString());
+        assertTrue(helper, "and it keeps no runtime", ESEntityRuntime.of(other) == null);
         helper.succeed();
     }
 
@@ -391,6 +820,14 @@ public final class LifecycleEventsGameTest {
         Pig bare = pig(helper, new BlockPos(3, 2, 1));
         List<String> bareTold = listen(bare, null);
         EsScriptRunner runner = begun(helper, pig(helper, new BlockPos(5, 2, 1)));
+        ESObject root = new ESObject("placed");
+        Epitaph placedEpitaph = new Epitaph();
+        root.addComponent(placedEpitaph);
+        PrefabInstance placed = LocalPrefabs.spawn(
+                helper.getLevel(), root, helper.absoluteVec(new Vec3(7, 2, 1)), new Quaternionf(), null);
+        List<String> placedTold = new ArrayList<>();
+        placed.onEndPlay(ended -> placedTold.add("end_play " + ended.reason() + " " + placedEpitaph.events));
+        placed.onDestroyed(destroyed -> placedTold.add("destroyed"));
 
         ESLevelRuntime.unload(helper.getLevel());
 
@@ -401,6 +838,49 @@ public final class LifecycleEventsGameTest {
                 carryingTold.toString());
         assertEq(helper, "one carrying nothing too", "[end_play LEVEL_TRANSITION]", bareTold.toString());
         assertEq(helper, "and a script on one heard it", EndPlayReason.LEVEL_TRANSITION, runner.variable("endReason"));
+        assertEq(helper, "its prefab too", EndPlayReason.LEVEL_TRANSITION, runner.variable("prefabEndReason"));
+        assertEq(helper, "and its End Play", EndPlayReason.LEVEL_TRANSITION, runner.variable("stopReason"));
+        assertEq(
+                helper,
+                "a tree placed by itself ends with the level, not destroyed",
+                "[end_play LEVEL_TRANSITION [enable]]",
+                placedTold.toString());
+        helper.succeed();
+    }
+
+    /**
+     * The prefabs reloaded: every carried tree ends as replaced, built again from the library, and none of them is
+     * destroyed; a script on one hears it end as replaced. Its own batch, as a reload takes every tree in the level.
+     */
+    @GameTest(template = "empty", batch = RELOAD)
+    @PrefixGameTestTemplate(false)
+    public static void reloadingThePrefabsReplacesTheTreesWithoutDestroyingThem(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        PrefabInstance tree = scripted(helper, pig);
+        EsScriptRunner runner = tree.root().getComponent(ScriptComponent.class).runner();
+        List<String> told = new ArrayList<>();
+        Body.of(pig).onMountReleased(released -> told.add("released " + released.reason()));
+        tree.onEndPlay(ended -> told.add("end_play " + ended.reason()));
+        tree.onDestroyed(destroyed -> told.add("destroyed"));
+
+        ESLevelRuntime.reloadPrefabs(helper.getLevel());
+
+        assertEq(
+                helper,
+                "released as reloaded, ended as replaced",
+                "[released RELOADED, end_play REPLACED]",
+                told.toString());
+        assertEq(
+                helper,
+                "the script heard its prefab replaced",
+                EndPlayReason.REPLACED,
+                runner.variable("prefabEndReason"));
+        assertEq(helper, "and not destroyed", 0f, floatOf(runner.variable("prefabDestroyed")));
+        assertEq(helper, "its End Play said replaced", EndPlayReason.REPLACED, runner.variable("stopReason"));
+        ESLevelRuntime.tick(pig);
+        PrefabInstance rebuilt = ESEntityRuntime.instance(pig, MOUNT);
+        assertTrue(helper, "and the next tick built it again", rebuilt != null && rebuilt != tree);
         helper.succeed();
     }
 
@@ -415,8 +895,31 @@ public final class LifecycleEventsGameTest {
                 EntityLifecycle.ON_DESTROYED,
                 EntityLifecycle.ON_MOUNT_BUILT,
                 EntityLifecycle.ON_MOUNT_RELEASED,
+                EntityLifecycle.ON_MOUNT_CHANGED,
                 ComponentEvents.ON_COMPONENT_ACTIVATED,
-                ComponentEvents.ON_COMPONENT_DEACTIVATED)) {
+                ComponentEvents.ON_COMPONENT_DEACTIVATED,
+                PrefabEvents.ON_END_PLAY,
+                PrefabEvents.ON_DESTROYED,
+                EntityRiding.ON_PASSENGER_ADDED,
+                EntityRiding.ON_PASSENGER_REMOVED,
+                EntityRiding.ON_STARTED_RIDING,
+                EntityRiding.ON_STOPPED_RIDING,
+                EntityRiding.ON_DRIVER_CHANGED,
+                SequencePlayerEvents.ON_PLAY,
+                SequencePlayerEvents.ON_PAUSE,
+                SequencePlayerEvents.ON_STOP,
+                SequencePlayerEvents.ON_FINISHED,
+                SequencePlayerEvents.ON_EVENT,
+                MoverEvents.ON_PRE_SIMULATION_TICK,
+                MoverEvents.ON_POST_SIMULATION_TICK,
+                MoverEvents.ON_MOVEMENT_MODE_CHANGED,
+                MoverEvents.ON_SIMULATION_ROLLBACK,
+                MoverEvents.ON_TELEPORT_SUCCEEDED,
+                MoverEvents.ON_TELEPORT_FAILED,
+                MoverEvents.ON_TRANSITION_TRIGGERED,
+                MoverEvents.ON_POST_FINALIZE,
+                PhysicsWake.ON_COMPONENT_WAKE,
+                PhysicsWake.ON_COMPONENT_SLEEP)) {
             assertTrue(helper, event.id() + " is registered", ESEvents.byId(event.id()) == event);
         }
         List<Class<?>> offered = new ArrayList<>();
@@ -427,8 +930,10 @@ public final class LifecycleEventsGameTest {
         }
         assertTrue(
                 helper,
-                "a script's enum pickers offer both reasons",
-                offered.contains(EndPlayReason.class) && offered.contains(MountReleaseReason.class));
+                "a script's enum pickers offer every reason and kind of change",
+                offered.contains(EndPlayReason.class)
+                        && offered.contains(MountReleaseReason.class)
+                        && offered.contains(MountChange.class));
         helper.succeed();
     }
 
@@ -451,13 +956,27 @@ public final class LifecycleEventsGameTest {
 
     /** {@code entity} carrying the scripted prefab, ticked until its script has begun. */
     private static EsScriptRunner begun(GameTestHelper helper, Entity entity) {
-        ScriptComponent script = mounted(helper, entity, SCRIPTED).root().getComponent(ScriptComponent.class);
-        for (int i = 0; i < 3; i++) {
+        return scripted(helper, entity)
+                .root()
+                .getComponent(ScriptComponent.class)
+                .runner();
+    }
+
+    /** The scripted prefab's tree on {@code entity}, ticked until its script has begun. */
+    private static PrefabInstance scripted(GameTestHelper helper, Entity entity) {
+        PrefabInstance tree = mounted(helper, entity, SCRIPTED);
+        ticks(entity, 3);
+        assertTrue(
+                helper,
+                "the script resolved and began",
+                tree.root().getComponent(ScriptComponent.class).runner() != null);
+        return tree;
+    }
+
+    private static void ticks(Entity entity, int count) {
+        for (int i = 0; i < count; i++) {
             ESGameTestHelpers.tick(entity);
         }
-        EsScriptRunner runner = script.runner();
-        assertTrue(helper, "the script resolved and began", runner != null);
-        return runner;
     }
 
     private static PrefabInstance mounted(GameTestHelper helper, Entity entity, ResourceLocation prefab) {
@@ -516,6 +1035,9 @@ public final class LifecycleEventsGameTest {
      * Event(On End Play)                              → endReason = reason
      * Event(On Destroyed)                             → destroyed += 1
      * Event(On Mount Released)                        → releasedReason = reason
+     * Event(On Prefab End Play)                       → prefabEndReason = reason
+     * Event(On Prefab Destroyed)                      → prefabDestroyed += 1
+     * End Play                                        → stopReason = reason
      * </pre>
      */
     private static CompoundTag script() {
@@ -541,6 +1063,20 @@ public final class LifecycleEventsGameTest {
 
         NodeModel released = addEvent(model, EntityLifecycle.ON_MOUNT_RELEASED, new Vector2f(0, 1200));
         wire(model, released, "next", setFrom(model, "releasedReason", released, "reason", 400, 1200), "trigger");
+
+        NodeModel prefabEnded = addEvent(model, PrefabEvents.ON_END_PLAY, new Vector2f(0, 1800));
+        wire(
+                model,
+                prefabEnded,
+                "next",
+                setFrom(model, "prefabEndReason", prefabEnded, "reason", 400, 1800),
+                "trigger");
+
+        NodeModel prefabDestroyed = addEvent(model, PrefabEvents.ON_DESTROYED, new Vector2f(0, 2100));
+        wire(model, prefabDestroyed, "next", increment(model, "prefabDestroyed", 400, 2100), "trigger");
+
+        NodeModel endPlay = addNode(model, EsScriptNodes.EndPlay.class, new Vector2f(0, 2400));
+        wire(model, endPlay, "next", setFrom(model, "stopReason", endPlay, "reason", 400, 2400), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

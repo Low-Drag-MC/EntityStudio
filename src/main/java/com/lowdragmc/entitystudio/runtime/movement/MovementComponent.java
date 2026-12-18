@@ -91,6 +91,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
+import org.joml.Vector3dc;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -150,6 +151,7 @@ public abstract class MovementComponent extends ESComponent
 
     {
         env.modeChanged = this::movementModeChanged;
+        env.transitionTriggered = this::transitionTriggered;
     }
 
     /**
@@ -2475,6 +2477,18 @@ public abstract class MovementComponent extends ESComponent
                 }
 
                 @Override
+                public void teleported(boolean succeeded, Vector3dc from, float fromYaw, Vector3dc to, float toYaw) {
+                    MulticastDelegate<MoverEvents.Teleport> told =
+                            succeeded ? teleportSucceededDelegate : teleportFailedDelegate;
+                    if (!told.isEmpty()) {
+                        keepForRound(
+                                told,
+                                new MoverEvents.Teleport(
+                                        MovementComponent.this, new Vector3d(from), fromYaw, new Vector3d(to), toYaw));
+                    }
+                }
+
+                @Override
                 public void fitAfterTurn(Vector3fc was) {
                     if (aimed != null && aimed.fitAfterTurn(was, state.up(new Vector3f()))) {
                         // where the solver starts from, as after a teleport
@@ -3552,12 +3566,37 @@ public abstract class MovementComponent extends ESComponent
     void rollBackTo(MoveSnapshot snapshot, Entity entity, int newPendingFrame) {
         // what had started and not yet been told it ended, as the state being thrown away had it
         state.modifiers.startedInto(startedBeforeRollback);
+        int thrownAway = lastSimFrame;
         snapshot.restore(this, entity);
         leftAt(entity); // put here on purpose: not "moved by something else" to the next tick
         state.modifiers.rolledBack(startedBeforeRollback, modifierContext());
         startedBeforeRollback.clear();
         notifySimulationRollback(newPendingFrame);
+        noteRollbackForScripts(newPendingFrame, thrownAway);
     }
+
+    /**
+     * Keeps the rollback for the next settled round ({@link MoverEvents#ON_SIMULATION_ROLLBACK}): told once however
+     * many times the round rolled back — a physics rerun rolls back on several frames of one run — as from the
+     * earliest frame replayed to the latest thrown away.
+     */
+    private void noteRollbackForScripts(int firstReplayed, int thrownAway) {
+        if (rollbackDelegate.isEmpty()) {
+            return;
+        }
+        if (rollbackPending) {
+            rollbackFirstReplayed = Math.min(rollbackFirstReplayed, firstReplayed);
+            rollbackExpunged = Math.max(rollbackExpunged, thrownAway);
+        } else {
+            rollbackPending = true;
+            rollbackFirstReplayed = firstReplayed;
+            rollbackExpunged = thrownAway;
+        }
+    }
+
+    private transient boolean rollbackPending;
+    private transient int rollbackFirstReplayed;
+    private transient int rollbackExpunged;
 
     private final List<MovementModifier> startedBeforeRollback = new ArrayList<>(2);
 
@@ -3816,7 +3855,7 @@ public abstract class MovementComponent extends ESComponent
         if (rolledBackSinceDispatch) {
             // what the rollback changed is a round of its own, marked so: the tick about to run is news, and a jump
             // pressed on the tick a correction lands is not a taken-back one
-            dispatchTagChanges();
+            dispatchSettled(false);
         }
         MoveIntent intent = gatherAndApply();
         tickMovement();
@@ -4519,12 +4558,17 @@ public abstract class MovementComponent extends ESComponent
         renderPitchO = state.pitch;
         renderRollO = state.roll;
         drawClock++;
+        if (rolledBackSinceDispatch) {
+            // a correction since the last round is a round of its own, as tickPredicted has it, on every copy: what
+            // the tick about to run changes is not the correction's doing
+            dispatchSettled(false);
+        }
         if (ridingThisTick) {
             // a follow from before it got on is no move of the ride's, nor of the next walk off it
             MovedBetweenTicks.takeMoved(entity);
             takeTheRidingPose(entity);
             markStateDirty();
-            dispatchTagChanges();
+            dispatchSettled(true);
             return;
         }
         if (role == MovementRole.AUTONOMOUS && MovementHolds.isHeld(entity)) {
@@ -4578,9 +4622,10 @@ public abstract class MovementComponent extends ESComponent
         // the solver may have changed anything in the state and knows nothing of components, so this says "look at
         // me" and the schema works out what moved, rather than a hand-written comparison of the replicated fields
         markStateDirty();
-        // the tick's tag changes, once, last, as Unreal's FinalizeFrame applies the frame first: a listener reads the
-        // settled stance and flags, and a jump it pulses is next tick's rather than cleared a moment ago
-        dispatchTagChanges();
+        // the tick's tag changes and the rest, once, last, as Unreal's FinalizeFrame applies the frame first: a
+        // listener reads the settled stance and flags, and a jump it pulses is next tick's rather than cleared a
+        // moment ago
+        dispatchSettled(true);
     }
 
     /**
@@ -5818,12 +5863,18 @@ public abstract class MovementComponent extends ESComponent
         // last frame's until this one has finished
         env.rollbackBlackboard.beginSimulationFrame(input.tick);
         lastSimFrame = input.tick;
+        // a frame over ground not yet arrived runs nothing (solveFrame): told neither before nor after
+        boolean runs = env.groundLoaded;
         simulating = true;
         try {
             solveFrame(input, executor);
         } finally {
             simulating = false;
             env.rollbackBlackboard.endSimulationFrame();
+        }
+        if (runs && !postSimulationDelegate.isEmpty()) {
+            postSimulationDelegate.broadcast(
+                    new MoverEvents.SimulationTick(this, input.tick, input.dt, env.resimulating));
         }
     }
 
@@ -5906,11 +5957,12 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** Binds to {@link #onPreSimulationTick} — Unreal's {@code OnPreSimulationTick} is a multicast delegate. */
-    public void addPreSimulationListener(PreSimulationListener listener) {
+    public Subscription addPreSimulationListener(PreSimulationListener listener) {
         Objects.requireNonNull(listener, "listener");
         if (!preSimulationListeners.contains(listener)) {
             preSimulationListeners.add(listener);
         }
+        return () -> removePreSimulationListener(listener);
     }
 
     public void removePreSimulationListener(PreSimulationListener listener) {
@@ -5934,11 +5986,12 @@ public abstract class MovementComponent extends ESComponent
     }
 
     /** Binds to {@link #onMovementModeChanged} — Unreal's is a multicast delegate. */
-    public void addMovementModeChangedListener(MovementModeChangedListener listener) {
+    public Subscription addMovementModeChangedListener(MovementModeChangedListener listener) {
         Objects.requireNonNull(listener, "listener");
         if (!modeChangedListeners.contains(listener)) {
             modeChangedListeners.add(listener);
         }
+        return () -> removeMovementModeChangedListener(listener);
     }
 
     public void removeMovementModeChangedListener(MovementModeChangedListener listener) {
@@ -6161,7 +6214,7 @@ public abstract class MovementComponent extends ESComponent
      * mount. Looked for again when the entity's mounts change, when it starts or stops riding, and when the one it had
      * stops running.
      */
-    private static final ESEvent.Locator<MovementComponent> DRIVING_MOVER = new ESEvent.Locator<>() {
+    static final ESEvent.Locator<MovementComponent> DRIVING_MOVER = new ESEvent.Locator<>() {
         @Override
         public void locate(ESObject listener, String objectName, List<MovementComponent> into) {
             MovementComponent mover = drivingMoverOf(listener);
@@ -6229,8 +6282,7 @@ public abstract class MovementComponent extends ESComponent
                             }
                         }
                     };
-                    mover.addGameplayTagListener(adapted);
-                    return () -> mover.removeGameplayTagListener(adapted);
+                    return mover.addGameplayTagListener(adapted);
                 })
                 .locator(DRIVING_MOVER)
                 .filter("tag", "es.node.option.tag_filter", EsTagTypeHandles.TAG, (filter, change) -> {
@@ -6335,7 +6387,7 @@ public abstract class MovementComponent extends ESComponent
         return basedMovementDelegate.add(listener);
     }
 
-    public void addGameplayTagListener(GameplayTagListener listener) {
+    public Subscription addGameplayTagListener(GameplayTagListener listener) {
         Objects.requireNonNull(listener, "listener");
         if (!tagListeners.contains(listener)) {
             if (tagListeners.isEmpty()) {
@@ -6343,10 +6395,10 @@ public abstract class MovementComponent extends ESComponent
                 dispatchedTags.clear();
                 modes();
                 env.tags.collect(state, dispatchedTags);
-                rolledBackSinceDispatch = false;
             }
             tagListeners.add(listener);
         }
+        return () -> removeGameplayTagListener(listener);
     }
 
     public void removeGameplayTagListener(GameplayTagListener listener) {
@@ -6378,6 +6430,141 @@ public abstract class MovementComponent extends ESComponent
 
     private MoverEventContext externalEvent() {
         return new MoverEventContext(lastSimFrame, false);
+    }
+
+    // ---- the settled round (MoverEvents, doc 90 §7) ----
+
+    final transient MulticastDelegate<MoverEvents.SimulationTick> preSimulationDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.SimulationTick> postSimulationDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.ModeChanged> modeChangedDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.Rollback> rollbackDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.Teleport> teleportSucceededDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.Teleport> teleportFailedDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.TransitionTriggered> transitionDelegate = new MulticastDelegate<>();
+    final transient MulticastDelegate<MoverEvents.Finalized> finalizeDelegate = new MulticastDelegate<>();
+
+    /** What happened inside the simulation, kept for the round: told there in the order it happened. */
+    private record Edge<T>(MulticastDelegate<T> to, T payload) {
+        void tell() {
+            to.broadcast(payload);
+        }
+    }
+
+    /** Null until something is kept: most movers are never listened to this way. */
+    @Nullable
+    private transient List<Edge<?>> edges;
+
+    /** The mode the listeners of {@link MoverEvents#ON_MOVEMENT_MODE_CHANGED} were last told of; empty for none yet. */
+    private transient String dispatchedMode = "";
+
+    /**
+     * Keeps something the simulation did for the round, unless this is a replay: a correction's ticks were told when
+     * they first ran. Raised inside the solver's loops, where a handler that queues a move would edit the list being
+     * walked (see {@code WarpEvents}), so never told there.
+     */
+    private <T> void keepForRound(MulticastDelegate<T> to, T payload) {
+        if (replaying || to.isEmpty()) {
+            return;
+        }
+        if (edges == null) {
+            edges = new ArrayList<>(2);
+        }
+        edges.add(new Edge<>(to, payload));
+    }
+
+    private void transitionTriggered(MoveTransition transition, String from, String to) {
+        if (!transitionDelegate.isEmpty()) {
+            keepForRound(transitionDelegate, new MoverEvents.TransitionTriggered(this, transition.id(), from, to));
+        }
+    }
+
+    /**
+     * Everything the tick settled, told once its tick has — Unreal's {@code FinalizeFrame} and the simulation events it
+     * dispatches: a rollback, what happened inside the simulation in its order (teleports, transitions), the mode, the
+     * tags, then the frame finished with. Nothing is worked out for a mover nobody listens to.
+     *
+     * @param finalized whether a tick has run, rather than a correction's own round before it
+     */
+    private void dispatchSettled(boolean finalized) {
+        boolean rolledBack = rolledBackSinceDispatch;
+        if (rollbackPending) {
+            rollbackPending = false;
+            rollbackDelegate.broadcast(new MoverEvents.Rollback(this, rollbackFirstReplayed, rollbackExpunged));
+        }
+        List<Edge<?>> kept = edges;
+        if (kept != null && !kept.isEmpty()) {
+            // taken first: what a listener does may keep more, for the next round
+            edges = null;
+            for (Edge<?> edge : kept) {
+                edge.tell();
+            }
+        }
+        dispatchModeChange(rolledBack);
+        dispatchTagChanges();
+        // read by both above; the tags' own clearing is skipped when nobody listens to them
+        rolledBackSinceDispatch = false;
+        if (finalized && !finalizeDelegate.isEmpty()) {
+            finalizeDelegate.broadcast(new MoverEvents.Finalized(this));
+        }
+    }
+
+    private void dispatchModeChange(boolean rolledBack) {
+        if (modeChangedDelegate.isEmpty()) {
+            return;
+        }
+        String now = state.modeId == null ? "" : state.modeId;
+        String was = dispatchedMode;
+        if (now.equals(was)) {
+            return;
+        }
+        dispatchedMode = now;
+        // the first mode a body is given is where it starts, not a change
+        if (!was.isEmpty()) {
+            modeChangedDelegate.broadcast(new MoverEvents.ModeChanged(this, was, now, rolledBack));
+        }
+    }
+
+    /** {@link MoverEvents#ON_PRE_SIMULATION_TICK} from Java. */
+    public Subscription onPreSimulation(Consumer<? super MoverEvents.SimulationTick> listener) {
+        return preSimulationDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_POST_SIMULATION_TICK} from Java. */
+    public Subscription onPostSimulation(Consumer<? super MoverEvents.SimulationTick> listener) {
+        return postSimulationDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_MOVEMENT_MODE_CHANGED} from Java: changes from the mode the body is in now. */
+    public Subscription onModeChanged(Consumer<? super MoverEvents.ModeChanged> listener) {
+        if (modeChangedDelegate.isEmpty()) {
+            dispatchedMode = state.modeId == null ? "" : state.modeId;
+        }
+        return modeChangedDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_SIMULATION_ROLLBACK} from Java. */
+    public Subscription onRollback(Consumer<? super MoverEvents.Rollback> listener) {
+        return rollbackDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_TELEPORT_SUCCEEDED} from Java. */
+    public Subscription onTeleportSucceeded(Consumer<? super MoverEvents.Teleport> listener) {
+        return teleportSucceededDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_TELEPORT_FAILED} from Java. */
+    public Subscription onTeleportFailed(Consumer<? super MoverEvents.Teleport> listener) {
+        return teleportFailedDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_TRANSITION_TRIGGERED} from Java. */
+    public Subscription onTransitionTriggered(Consumer<? super MoverEvents.TransitionTriggered> listener) {
+        return transitionDelegate.add(listener);
+    }
+
+    /** {@link MoverEvents#ON_POST_FINALIZE} from Java. */
+    public Subscription onPostFinalize(Consumer<? super MoverEvents.Finalized> listener) {
+        return finalizeDelegate.add(listener);
     }
 
     /**
@@ -6434,6 +6621,10 @@ public abstract class MovementComponent extends ESComponent
             onPreSimulationTick(input);
             for (int i = 0; i < preSimulationListeners.size(); i++) {
                 preSimulationListeners.get(i).onPreSimulationTick(this, input);
+            }
+            if (!preSimulationDelegate.isEmpty()) {
+                preSimulationDelegate.broadcast(
+                        new MoverEvents.SimulationTick(this, input.tick, input.dt, env.resimulating));
             }
         } finally {
             inPreSimulation = false;

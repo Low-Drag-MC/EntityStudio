@@ -185,7 +185,7 @@ public final class PreviewRig {
             trees.forEach(PrefabInstance::destroy);
             return null;
         }
-        driven.onDestroyed(() -> trees.forEach(PrefabInstance::destroy));
+        driven.afterDestroyed(() -> trees.forEach(PrefabInstance::destroy));
         ESObject root = driven.root();
         PoseSourceComponent poseSource = firstPoseSource(root);
         String own = skeletonRefOf(poseSource);

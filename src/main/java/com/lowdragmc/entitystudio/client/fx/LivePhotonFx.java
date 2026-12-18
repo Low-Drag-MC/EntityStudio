@@ -64,7 +64,7 @@ public final class LivePhotonFx {
             found = new LivePhotonFx();
             BY_TREE.put(tree, found);
             LivePhotonFx registered = found;
-            tree.onDestroyed(() -> {
+            tree.afterDestroyed(() -> {
                 registered.stopAll(true);
                 BY_TREE.remove(tree);
             });

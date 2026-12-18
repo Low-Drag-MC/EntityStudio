@@ -13,4 +13,22 @@ public interface Subscription extends AutoCloseable {
 
     /** A subscription to nothing, for a caller that had nothing to subscribe to. */
     Subscription NONE = () -> {};
+
+    /**
+     * {@code remove} run on the first close only: for a listener kept in a plain list, where removing it again would
+     * take out another registration of the same listener.
+     */
+    static Subscription once(Runnable remove) {
+        return new Subscription() {
+            private boolean closed;
+
+            @Override
+            public void close() {
+                if (!closed) {
+                    closed = true;
+                    remove.run();
+                }
+            }
+        };
+    }
 }

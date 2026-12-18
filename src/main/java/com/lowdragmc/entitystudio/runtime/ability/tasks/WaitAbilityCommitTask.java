@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
@@ -47,7 +48,7 @@ public final class WaitAbilityCommitTask implements AbilityTask {
     private final boolean triggerOnce;
 
     @Nullable
-    private Runnable listening;
+    private Subscription listening;
 
     private boolean answered;
 
@@ -130,7 +131,7 @@ public final class WaitAbilityCommitTask implements AbilityTask {
     @Override
     public void cancel() {
         if (listening != null) {
-            listening.run();
+            listening.close();
             listening = null;
         }
     }

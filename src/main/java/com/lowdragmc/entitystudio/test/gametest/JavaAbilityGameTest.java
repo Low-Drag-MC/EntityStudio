@@ -2560,16 +2560,16 @@ public class JavaAbilityGameTest {
         var pressed = GenericReplicatedEvent.INPUT_PRESSED;
         List<String> told = new ArrayList<>();
         // the last added is told first, as Unreal's native broadcast goes (TMulticastDelegateBase::Broadcast)
-        Runnable second = f.system.addReplicatedEventListener(pressed, 1, key, () -> told.add("second press"));
+        Subscription second = f.system.addReplicatedEventListener(pressed, 1, key, () -> told.add("second press"));
         f.system.addReplicatedEventListener(pressed, 1, key, () -> {
             told.add("first press");
-            second.run();
+            second.close();
         });
         f.system.invokeReplicatedEvent(pressed, 1, key, key);
-        Runnable secondCancel = f.system.addTargetDataCancelledListener(1, key, () -> told.add("second cancel"));
+        Subscription secondCancel = f.system.addTargetDataCancelledListener(1, key, () -> told.add("second cancel"));
         f.system.addTargetDataCancelledListener(1, key, () -> {
             told.add("first cancel");
-            secondCancel.run();
+            secondCancel.close();
         });
         f.system.cancelAbilityTargetData(1, key);
         assertEq(helper, "⭐ neither listener taken out was told after", List.of("first press", "first cancel"), told);
@@ -2586,17 +2586,17 @@ public class JavaAbilityGameTest {
     public static void aConfirmWaiterTakenBackByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         Fixture f = body(helper);
         List<String> told = new ArrayList<>();
-        Runnable[] second = new Runnable[1];
+        Subscription[] second = new Subscription[1];
         f.system.addGenericLocalConfirmCallback(() -> {
             told.add("first confirm");
-            second[0].run();
+            second[0].close();
         });
         second[0] = f.system.addGenericLocalConfirmCallback(() -> told.add("second confirm"));
         f.system.localInputConfirm();
-        Runnable[] secondCancel = new Runnable[1];
+        Subscription[] secondCancel = new Subscription[1];
         f.system.addGenericLocalCancelCallback(() -> {
             told.add("first cancel");
-            secondCancel[0].run();
+            secondCancel[0].close();
         });
         secondCancel[0] = f.system.addGenericLocalCancelCallback(() -> told.add("second cancel"));
         f.system.localInputCancel();
@@ -2611,10 +2611,10 @@ public class JavaAbilityGameTest {
         Fixture f = body(helper, COMMITTER);
         int handle = handle(f, COMMITTER);
         List<String> told = new ArrayList<>();
-        Runnable second = f.system.onAbilityCommitted(spec -> told.add("second"));
+        Subscription second = f.system.onAbilityCommitted(spec -> told.add("second"));
         f.system.onAbilityCommitted(spec -> {
             told.add("first");
-            second.run();
+            second.close();
         });
         assertTrue(
                 helper,
@@ -2782,10 +2782,10 @@ public class JavaAbilityGameTest {
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(handle));
         AbilityActivation run = owner.activation(handle);
         List<String> told = new ArrayList<>();
-        Runnable second = run.onConfirm(() -> told.add("second"));
+        Subscription second = run.onConfirm(() -> told.add("second"));
         run.onConfirm(() -> {
             told.add("first");
-            second.run();
+            second.close();
         });
         owner.clientActivateAbilitySucceed(handle, run.activationKey(), null);
         assertEq(helper, "⭐ the listener taken back was not told after", List.of("first"), told);
@@ -2807,57 +2807,58 @@ public class JavaAbilityGameTest {
         var aimed = GameplayTag.of("event.java.aimed");
         var pressed = GenericReplicatedEvent.INPUT_PRESSED;
         List<String> told = new ArrayList<>();
-        List<Runnable> taken = new ArrayList<>();
+        List<Subscription> taken = new ArrayList<>();
 
         // the data arriving, then told again on asking, alone and with everything else
         // each time the last added is told first, as Unreal's native broadcast goes, and takes the other out
         for (String path : List.of("set", "set again", "set with all")) {
-            Runnable second = f.system.addTargetDataSetListener(handle, key, (d, t) -> told.add(path + " second"));
+            Subscription second = f.system.addTargetDataSetListener(handle, key, (d, t) -> told.add(path + " second"));
             taken.add(second);
             taken.add(f.system.addTargetDataSetListener(handle, key, (d, t) -> {
                 told.add(path + " first");
-                second.run();
+                second.close();
             }));
             switch (path) {
                 case "set" -> f.system.serverSetReplicatedTargetData(handle, key, data, aimed, key);
                 case "set again" -> f.system.callReplicatedTargetDataDelegatesIfSet(handle, key);
                 default -> f.system.callAllReplicatedDelegatesIfSet(handle, key);
             }
-            taken.forEach(Runnable::run);
+            taken.forEach(Subscription::close);
             taken.clear();
         }
         // its cancel, then told again on asking, alone and with everything else
         for (String path : List.of("cancel", "cancel again", "cancel with all")) {
-            Runnable second = f.system.addTargetDataCancelledListener(handle, key, () -> told.add(path + " second"));
+            Subscription second =
+                    f.system.addTargetDataCancelledListener(handle, key, () -> told.add(path + " second"));
             taken.add(second);
             taken.add(f.system.addTargetDataCancelledListener(handle, key, () -> {
                 told.add(path + " first");
-                second.run();
+                second.close();
             }));
             switch (path) {
                 case "cancel" -> f.system.serverSetReplicatedTargetDataCancelled(handle, key, key);
                 case "cancel again" -> f.system.callReplicatedTargetDataDelegatesIfSet(handle, key);
                 default -> f.system.callAllReplicatedDelegatesIfSet(handle, key);
             }
-            taken.forEach(Runnable::run);
+            taken.forEach(Subscription::close);
             taken.clear();
         }
         // a signal, told again on asking — and once more with everything else
         f.system.invokeReplicatedEvent(pressed, handle, key, key);
         for (String path : List.of("signal again", "signal with all")) {
-            Runnable second =
+            Subscription second =
                     f.system.addReplicatedEventListener(pressed, handle, key, () -> told.add(path + " second"));
             taken.add(second);
             taken.add(f.system.addReplicatedEventListener(pressed, handle, key, () -> {
                 told.add(path + " first");
-                second.run();
+                second.close();
             }));
             if (path.equals("signal again")) {
                 f.system.callReplicatedEventDelegateIfSet(pressed, handle, key);
             } else {
                 f.system.callAllReplicatedDelegatesIfSet(handle, key);
             }
-            taken.forEach(Runnable::run);
+            taken.forEach(Subscription::close);
             taken.clear();
         }
         assertEq(

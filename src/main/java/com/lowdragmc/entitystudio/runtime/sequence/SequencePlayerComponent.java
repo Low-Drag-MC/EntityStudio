@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -25,6 +27,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -138,6 +141,14 @@ public class SequencePlayerComponent extends ESComponent {
     /** Played to its end with rounds to go: begun again on the next tick, not inside the playback's own tick. */
     private transient boolean again;
 
+    /**
+     * Inside {@code playback.start()}, where its first frame's events and its director's Begin Play are told before
+     * what it starts is known: a stop asked for there waits for it.
+     */
+    private transient boolean starting;
+
+    private transient boolean stopAsked;
+
     /** Whether it has decided, on the server, whether to play of its own accord. */
     private transient boolean begun;
 
@@ -162,7 +173,11 @@ public class SequencePlayerComponent extends ESComponent {
         }
         if (again) {
             again = false;
-            startRound(level);
+            SequencePlayer before = playing;
+            if (startRound(level) == null && before != null) {
+                // no round followed after all (its sequence or body gone): the one before was the last
+                tell(stopped, new SequencePlayerEvents.Playback(this, before));
+            }
         }
         if (begun) {
             return;
@@ -241,14 +256,23 @@ public class SequencePlayerComponent extends ESComponent {
      * Plays the sequence from its start, laid out and cast as set, stopping what it played before. The rounds set
      * are played one after another.
      *
-     * @return what plays; null with no sequence to play, or on a client
+     * @return what plays; null with no sequence to play, on a client, or while it is being switched off or starting a
+     *     round
      */
     @Nullable
     @ScriptCallable(
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"cutscene", "cinematic", "sequence", "start"})
     public SequencePlayer play() {
+        if (stopReason() != null || starting) {
+            // a listener told of its stop starts nothing nobody would stop; one told of a round's first frame would
+            // start a second playback under the one being started
+            return null;
+        }
         stop();
+        if (playing != null) {
+            return playing; // a listener told of the stop played it again: that is what plays
+        }
         round = 0;
         return level() instanceof ServerLevel level ? startRound(level) : null;
     }
@@ -258,11 +282,22 @@ public class SequencePlayerComponent extends ESComponent {
             side = ScriptSide.AUTHORITY_ONLY,
             keywords = {"cutscene", "cinematic", "sequence"})
     public void stop() {
+        if (starting) {
+            stopAsked = true;
+            return;
+        }
+        boolean betweenRounds = again;
         again = false;
         SequencePlayer was = playing;
         playing = null;
-        if (was != null && !was.isFinished()) {
+        if (was == null) {
+            return;
+        }
+        if (!was.isFinished()) {
             was.stop();
+        } else if (betweenRounds) {
+            // the round before played out with another to follow, so its end went untold: nothing plays to stop
+            tell(stopped, new SequencePlayerEvents.Playback(this, was));
         }
     }
 
@@ -273,10 +308,10 @@ public class SequencePlayerComponent extends ESComponent {
         return playing == null || playing.isFinished() ? null : playing;
     }
 
-    /** Whether it plays its sequence now. */
+    /** Whether it plays its sequence now; between two of its rounds too. */
     @ScriptCallable(pure = true)
     public boolean isPlaying() {
-        return getPlayback() != null;
+        return starting || again || getPlayback() != null;
     }
 
     @Nullable
@@ -302,6 +337,10 @@ public class SequencePlayerComponent extends ESComponent {
                 }
             }
         }
+        // what it plays is known once started; one stopped as it starts (its director's Begin Play) is told after
+        SequencePlayer[] started = {null};
+        playback.onEvent(
+                event -> tell(said, new SequencePlayerEvents.Said(this, event.player(), event.name(), event.entity())));
         playback.onFinished(completed -> {
             if (completed && !isDestroyed()) {
                 // counted when endless too: a round after the first is what reuses the first's origins
@@ -312,18 +351,132 @@ public class SequencePlayerComponent extends ESComponent {
                     again = true;
                 }
             }
+            if (started[0] != null) {
+                roundOver(started[0], completed);
+            }
         });
         if (round > 0) {
             // round again from where the first round began, as the editor's preview loops: measured from where each
             // stands now, a step back would be a step further every round
             firstRound.forEach(playback::roleOrigin);
         }
-        playing = playback.start();
-        if (round == 0) {
-            firstRound = ownOrigins(playing);
+        boolean first = round == 0;
+        SequencePlayer begun;
+        starting = true;
+        try {
+            begun = playback.start();
+        } finally {
+            starting = false;
         }
-        return playing;
+        boolean stopNow = stopAsked;
+        stopAsked = false;
+        playing = begun;
+        if (first) {
+            firstRound = ownOrigins(begun);
+        }
+        if (begun != null) {
+            // over as it began, its end yet untold; one a Play listener ends is told its end as it ends
+            boolean endedAsItBegan = begun.isFinished();
+            boolean another = again;
+            started[0] = begun;
+            if (first) {
+                tell(played, new SequencePlayerEvents.Playback(this, begun));
+            }
+            if (endedAsItBegan) {
+                // a Play listener's stop between the rounds told its end already
+                if (!another || again) {
+                    roundOver(begun, begun.hasPlayedOut());
+                }
+            } else if (!begun.isFinished()) {
+                begun.onPaused(
+                        paused -> tell(paused ? pausedPlay : played, new SequencePlayerEvents.Playback(this, begun)));
+                if (begun.isPaused()) {
+                    tell(pausedPlay, new SequencePlayerEvents.Playback(this, begun));
+                }
+            }
+        }
+        // asked for as it started; a Play listener's play() since is the later word
+        if (stopNow && playing == begun) {
+            stop();
+        }
+        // a Play listener that played it again: that is what plays
+        return playing != null && playing != begun ? playing : begun;
     }
+
+    /** A round over: told as the whole playback's end unless another round follows it. */
+    private void roundOver(SequencePlayer ended, boolean completed) {
+        if (completed && again) {
+            return;
+        }
+        SequencePlayerEvents.Playback over = new SequencePlayerEvents.Playback(this, ended);
+        tell(stopped, over);
+        if (completed) {
+            tell(finished, over);
+        }
+    }
+
+    // ---- events (doc 90 §7) ----
+
+    private static <T> void tell(@Nullable MulticastDelegate<T> delegate, T payload) {
+        if (delegate != null) {
+            delegate.broadcast(payload);
+        }
+    }
+
+    /** Hears it start its sequence, or what it plays let go on after a pause ({@link SequencePlayerEvents#ON_PLAY}). */
+    public Subscription onPlay(Consumer<? super SequencePlayerEvents.Playback> listener) {
+        if (played == null) {
+            played = new MulticastDelegate<>();
+        }
+        return played.add(listener);
+    }
+
+    /** Hears what it plays held ({@link SequencePlayerEvents#ON_PAUSE}). */
+    public Subscription onPause(Consumer<? super SequencePlayerEvents.Playback> listener) {
+        if (pausedPlay == null) {
+            pausedPlay = new MulticastDelegate<>();
+        }
+        return pausedPlay.add(listener);
+    }
+
+    /** Hears what it played end, stopped or played out ({@link SequencePlayerEvents#ON_STOP}). */
+    public Subscription onStop(Consumer<? super SequencePlayerEvents.Playback> listener) {
+        if (stopped == null) {
+            stopped = new MulticastDelegate<>();
+        }
+        return stopped.add(listener);
+    }
+
+    /** Hears what it played played out, every round of it ({@link SequencePlayerEvents#ON_FINISHED}). */
+    public Subscription onFinished(Consumer<? super SequencePlayerEvents.Playback> listener) {
+        if (finished == null) {
+            finished = new MulticastDelegate<>();
+        }
+        return finished.add(listener);
+    }
+
+    /** Hears what its sequence says from an event track ({@link SequencePlayerEvents#ON_EVENT}). */
+    public Subscription onSequenceEvent(Consumer<? super SequencePlayerEvents.Said> listener) {
+        if (said == null) {
+            said = new MulticastDelegate<>();
+        }
+        return said.add(listener);
+    }
+
+    @Nullable
+    private transient MulticastDelegate<SequencePlayerEvents.Playback> played;
+
+    @Nullable
+    private transient MulticastDelegate<SequencePlayerEvents.Playback> pausedPlay;
+
+    @Nullable
+    private transient MulticastDelegate<SequencePlayerEvents.Playback> stopped;
+
+    @Nullable
+    private transient MulticastDelegate<SequencePlayerEvents.Playback> finished;
+
+    @Nullable
+    private transient MulticastDelegate<SequencePlayerEvents.Said> said;
 
     /** Each role's own origin as the first round took it (doc 69 §34), by role name. */
     private transient Map<String, SequenceOrigin> firstRound = Map.of();

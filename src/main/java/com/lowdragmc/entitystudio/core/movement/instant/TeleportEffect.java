@@ -62,9 +62,13 @@ public final class TeleportEffect extends InstantMoveEffect {
 
     @Override
     public boolean apply(MoveState state, Context context) {
+        Vector3d from = new Vector3d(state.locationX(), state.locationY(), state.locationZ());
+        float fromYaw = state.yaw;
+        float toYaw = useActorRotation ? fromYaw : targetYaw;
         // The facing is written only if the body moved: a teleport that found no spot has not happened, and turning
         // the body anyway would be a half-applied effect, the shape this channel exists to avoid.
         if (!context.teleportTo(targetLocation.x, targetLocation.y, targetLocation.z)) {
+            context.teleported(false, from, fromYaw, targetLocation, toYaw);
             return false;
         }
         if (!useActorRotation) {
@@ -72,6 +76,7 @@ public final class TeleportEffect extends InstantMoveEffect {
             // replicates; the entity's alone would be undone by the first tick that turned the body toward its movement
             state.yaw = targetYaw;
         }
+        context.teleported(true, from, fromYaw, targetLocation, toYaw);
         return true;
     }
 

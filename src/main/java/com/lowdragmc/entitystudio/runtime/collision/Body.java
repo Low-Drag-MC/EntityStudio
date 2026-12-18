@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
+import com.lowdragmc.entitystudio.runtime.entity.EntityRiding;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -316,6 +317,46 @@ public final class Body {
     /** One of this entity's mounts is about to have its tree released on this machine. */
     public Subscription onMountReleased(Consumer<EntityLifecycle.MountReleased> listener) {
         return events().mountReleased.add(listener);
+    }
+
+    /**
+     * One of this entity's mounts was put on, changed or taken off, on this machine — told before its tree is built or
+     * released. Changes from what it carries now.
+     */
+    public Subscription onMountChanged(Consumer<EntityLifecycle.MountChanged> listener) {
+        // watched first: a change not yet told goes to those already listening, not to this one
+        EntityLifecycle.watchMounts(entity);
+        return events().mountChanged.add(listener);
+    }
+
+    /** Something got on this entity ({@link EntityRiding#ON_PASSENGER_ADDED}). */
+    public Subscription onPassengerAdded(Consumer<EntityRiding.Passenger> listener) {
+        EntityRiding.watch(entity);
+        return events().passengerAdded.add(listener);
+    }
+
+    /** Something got off this entity ({@link EntityRiding#ON_PASSENGER_REMOVED}). */
+    public Subscription onPassengerRemoved(Consumer<EntityRiding.Passenger> listener) {
+        EntityRiding.watch(entity);
+        return events().passengerRemoved.add(listener);
+    }
+
+    /** This entity got on something ({@link EntityRiding#ON_STARTED_RIDING}). */
+    public Subscription onStartedRiding(Consumer<EntityRiding.Riding> listener) {
+        EntityRiding.watch(entity);
+        return events().startedRiding.add(listener);
+    }
+
+    /** This entity got off what it rode ({@link EntityRiding#ON_STOPPED_RIDING}). */
+    public Subscription onStoppedRiding(Consumer<EntityRiding.Riding> listener) {
+        EntityRiding.watch(entity);
+        return events().stoppedRiding.add(listener);
+    }
+
+    /** The entity driving this one changed ({@link EntityRiding#ON_DRIVER_CHANGED}). */
+    public Subscription onDriverChanged(Consumer<EntityRiding.DriverChanged> listener) {
+        EntityRiding.watch(entity);
+        return events().driverChanged.add(listener);
     }
 
     private BodyEvents events() {

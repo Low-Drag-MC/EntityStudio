@@ -289,6 +289,7 @@ public final class PhysicsBody {
     public void wakeRigidBody() {
         if (pushes()) {
             body.setAwake(true);
+            PhysicsWake.onPurpose(body);
         }
     }
 
@@ -297,6 +298,7 @@ public final class PhysicsBody {
     public void putRigidBodyToSleep() {
         if (pushes()) {
             body.setAwake(false);
+            PhysicsWake.onPurpose(body);
         }
     }
 

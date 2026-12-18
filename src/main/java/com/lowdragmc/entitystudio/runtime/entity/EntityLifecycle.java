@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
@@ -32,24 +33,6 @@ import org.jetbrains.annotations.Nullable;
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class EntityLifecycle {
 
-    /**
-     * Why an entity left play.
-     *
-     * @implNote Unreal's {@code EEndPlayReason}, value for value.
-     */
-    public enum EndPlayReason {
-        /** Killed or thrown away; on a client, taken away by the server, or out of its sight. */
-        DESTROYED,
-        /** Moved to another dimension, or its dimension went away; on a client, the player changed dimension. */
-        LEVEL_TRANSITION,
-        /** A simulation or a scene being edited ended. */
-        END_PLAY_IN_EDITOR,
-        /** Its chunk unloaded, or it left with a player logging out: saved, and back when the chunk is. */
-        REMOVED_FROM_WORLD,
-        /** The server is stopping; on a client, the player left the world. */
-        QUIT
-    }
-
     /** Why a mount's tree was released. */
     public enum MountReleaseReason {
         /** The mount was taken off. */
@@ -62,8 +45,24 @@ public final class EntityLifecycle {
         RELOADED
     }
 
+    /** How one mount's declaration changed. */
+    public enum MountChange {
+        /** Put on. */
+        ADDED,
+        /** Pointed at another prefab, or its values (flags, overrides) changed. */
+        CHANGED,
+        /** Taken off. */
+        REMOVED
+    }
+
     /** One entity leaving play. */
     public record EndPlay(Entity entity, EndPlayReason reason) {}
+
+    /**
+     * One mount's declaration changed: {@code prefab} is what it names now, empty once removed; {@code previous} what
+     * it named, empty when just added.
+     */
+    public record MountChanged(Entity entity, String mount, String prefab, String previous, MountChange change) {}
 
     /** One entity destroyed. */
     public record Destroyed(Entity entity) {}
@@ -158,6 +157,33 @@ public final class EntityLifecycle {
             .build();
 
     /**
+     * One of the entity's mounts was put on, changed or taken off — the declaration, on this machine: the server as it
+     * is written, a client as it arrives. Told on the entity's next tick, before any tree is built or released for it,
+     * once per mount that differs from what was last told: a change undone within the tick is not told.
+     *
+     * <p>What the entity carried when the listening started is not told.
+     */
+    public static final ESEvent<Entity, MountChanged> ON_MOUNT_CHANGED = ESEvent.builder(
+                    "es:entity/mount_changed", "es.event.entity.mount_changed", Entity.class, MountChanged.class)
+            .docs("es.event.entity.mount_changed")
+            .category("es.event.category.lifecycle")
+            .providedBy("es.event.provider.entity")
+            .side(ESEvent.Side.BOTH)
+            .subscriber((entity, listener) -> Body.of(entity).onMountChanged(listener::accept))
+            .locator(ESEventLocators.hostEntity())
+            .param("entity", Entity.class, "es.event.param.entity", MountChanged::entity)
+            .param("mount", String.class, "es.event.param.mount", MountChanged::mount)
+            .param("prefab", String.class, "es.event.param.prefab", MountChanged::prefab)
+            .param("previous", String.class, "es.event.param.previous_prefab", MountChanged::previous)
+            .param("change", MountChange.class, "es.event.param.mount_change", MountChanged::change)
+            .filter(
+                    "mount",
+                    "es.event.filter.mount",
+                    TypeHandles.STRING,
+                    (mount, changed) -> mount.equals(changed.mount()))
+            .build();
+
+    /**
      * Set from {@code ServerStoppingEvent}: every end on the server from then on is the game ending. Static, as the
      * server is one per process; reset as the next one starts.
      */
@@ -201,6 +227,43 @@ public final class EntityLifecycle {
         if (events != null) {
             String prefab = mount == null ? "" : mount.prefab().toString();
             events.mountReleased.broadcast(new MountReleased(entity, mountId, prefab, tree.root(), reason));
+        }
+    }
+
+    /**
+     * Tells {@code entity}'s listeners how its mounts went from {@code was} to {@code now}: the ones gone or changed in
+     * {@code was}'s order, then the new ones in {@code now}'s.
+     */
+    static void mountsChanged(Entity entity, ESMounts was, ESMounts now) {
+        BodyEvents events = Body.events(entity);
+        if (events == null || events.mountChanged.isEmpty()) {
+            return;
+        }
+        for (ESMount before : was.mounts()) {
+            if (entity.isRemoved()) {
+                return; // ended by a listener: told its end, its trees released, nothing more to change
+            }
+            ESMount after = now.find(before.id());
+            if (after == null) {
+                events.mountChanged.broadcast(new MountChanged(
+                        entity, before.id(), "", before.prefab().toString(), MountChange.REMOVED));
+            } else if (!after.equals(before)) {
+                events.mountChanged.broadcast(new MountChanged(
+                        entity,
+                        after.id(),
+                        after.prefab().toString(),
+                        before.prefab().toString(),
+                        MountChange.CHANGED));
+            }
+        }
+        for (ESMount after : now.mounts()) {
+            if (entity.isRemoved()) {
+                return;
+            }
+            if (was.find(after.id()) == null) {
+                events.mountChanged.broadcast(
+                        new MountChanged(entity, after.id(), after.prefab().toString(), "", MountChange.ADDED));
+            }
         }
     }
 
@@ -258,6 +321,16 @@ public final class EntityLifecycle {
     }
 
     /**
+     * Keeps an eye on {@code entity}'s mounts while somebody listens for them to change, from what it carries now: a
+     * client's change arrives as a whole new list, and a look on its tick is the one place every way in shows.
+     */
+    public static void watchMounts(Entity entity) {
+        if (!entity.isRemoved()) {
+            ESLevelRuntime.watchMounts(entity);
+        }
+    }
+
+    /**
      * A player moved to another dimension is the same object, removed and put back: in play again, so its next end is
      * told too, and watched where it is now. Any other entity crosses as a new copy, which nobody listens to yet.
      */
@@ -271,6 +344,13 @@ public final class EntityLifecycle {
         events.endPlayTold = false;
         if (!events.endPlay.isEmpty() || !events.destroyed.isEmpty()) {
             ESLevelRuntime.watch(entity);
+        }
+        if (!events.mountChanged.isEmpty()) {
+            // from what it carries as it arrives, which is not a change
+            ESLevelRuntime.watchMounts(entity);
+        }
+        if (EntityRiding.listens(events)) {
+            EntityRiding.watch(entity);
         }
     }
 

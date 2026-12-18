@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
@@ -259,7 +260,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+    public Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         GameplayTagCountContainer.Registration registration =
                 tags.addListener(tag, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> {
                     if (gathered != null) {

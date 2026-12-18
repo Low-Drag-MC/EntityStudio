@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
@@ -800,7 +801,7 @@ public final class ESEntityRuntime {
             }
             if (had != null) {
                 // repointed at a different prefab, or its values changed
-                release(mount.id(), EntityLifecycle.MountReleaseReason.REPLACED);
+                release(mount.id(), EntityLifecycle.MountReleaseReason.REPLACED, EndPlayReason.DESTROYED);
                 if (entity.isRemoved()) {
                     return null;
                 }
@@ -903,7 +904,7 @@ public final class ESEntityRuntime {
         boolean dropped = false;
         for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             if (mounts.find(id) == null) {
-                release(id, EntityLifecycle.MountReleaseReason.UNMOUNTED);
+                release(id, EntityLifecycle.MountReleaseReason.UNMOUNTED, EndPlayReason.DESTROYED);
                 dropped = true;
             }
         }
@@ -1159,14 +1160,16 @@ public final class ESEntityRuntime {
      * Drops one tree, telling it first. Every removal path goes through here. Its entity's listeners hear of it (doc 90)
      * once it is out of the entity and before it is destroyed: still running, and told once — a listener that ends the
      * entity there releases the rest, not this one again.
+     *
+     * @param treeReason why the tree itself ends, which its own listeners and components hear
      */
-    private void release(String mountId, EntityLifecycle.MountReleaseReason reason) {
+    private void release(String mountId, EntityLifecycle.MountReleaseReason reason, EndPlayReason treeReason) {
         PrefabInstance instance = instances.remove(mountId);
         ESMount builtAs = builtFrom.remove(mountId);
         if (instance != null) {
             instancesChanged();
             EntityLifecycle.mountReleased(entity, mountId, builtAs, instance, reason);
-            instance.destroy();
+            instance.destroy(treeReason);
         }
     }
 
@@ -1186,18 +1189,23 @@ public final class ESEntityRuntime {
         return releasingAll;
     }
 
-    /** Everything this entity was carrying, dropped — despawn, or the level going away. */
-    void releaseAll() {
-        releaseAll(EntityLifecycle.MountReleaseReason.ENTITY_ENDED);
+    /** Everything this entity was carrying, dropped as it left play — despawn, or the level going away — and why. */
+    void releaseAll(EndPlayReason entityEnded) {
+        holdState();
+        releaseTrees(EntityLifecycle.MountReleaseReason.ENTITY_ENDED, entityEnded);
     }
 
     /** The same, its last mount taken off, which ends the runtime without the entity ending. */
-    void releaseAll(EntityLifecycle.MountReleaseReason reason) {
+    void releaseUnmounted() {
+        holdState();
+        releaseTrees(EntityLifecycle.MountReleaseReason.UNMOUNTED, EndPlayReason.DESTROYED);
+    }
+
+    private void holdState() {
         if (!entity.level().isClientSide()) {
             // the body may still be saved, or copied onto a respawn, once its trees are gone
             MountStates.holdAsTheyAre(entity, this);
         }
-        releaseTrees(reason);
     }
 
     /**
@@ -1206,14 +1214,14 @@ public final class ESEntityRuntime {
      * while it is simulated would show no change (doc 63 §5.5).
      */
     void releaseForReload() {
-        releaseTrees(EntityLifecycle.MountReleaseReason.RELOADED);
+        releaseTrees(EntityLifecycle.MountReleaseReason.RELOADED, EndPlayReason.REPLACED);
     }
 
-    private void releaseTrees(EntityLifecycle.MountReleaseReason reason) {
+    private void releaseTrees(EntityLifecycle.MountReleaseReason reason, EndPlayReason treeReason) {
         releasingAll = true;
         try {
             for (String id : instances.keySet().toArray(EMPTY_IDS)) {
-                release(id, reason);
+                release(id, reason, treeReason);
             }
         } finally {
             releasingAll = false;

@@ -288,6 +288,20 @@ public final class MoveEnv {
     }
 
     /**
+     * Told of every transition that fires, as it does inside the tick and before the mode it names is entered —
+     * Unreal's {@code OnMovementTransitionTriggered}. On the same terms as {@link #modeChanged}: set by the owning
+     * component, left alone by {@link #reset()}, not carried by {@link #copyFrom}.
+     */
+    @Nullable
+    public TransitionListener transitionTriggered;
+
+    /** See {@link #transitionTriggered}. */
+    @FunctionalInterface
+    public interface TransitionListener {
+        void triggered(MoveTransition transition, String from, String to);
+    }
+
+    /**
      * What tags the body holds — asked by what the simulation does by tag: a root motion move keeping gravity in a
      * mode that says so, falling not landing while landing is disabled. The solver binds its mode table as each step
      * begins; the component hands in the tags added from outside. Carried by {@link #copyFrom}, so a prediction asks

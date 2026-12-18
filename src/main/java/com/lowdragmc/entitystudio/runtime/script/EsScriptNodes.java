@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.rpc.RpcArgHandles;
@@ -91,15 +92,24 @@ public final class EsScriptNodes {
         }
     }
 
-    /** Runs once when the component stops running — Unreal's {@code EndPlay}. Pairs with {@link BeginPlay}. */
+    /**
+     * Runs once when the component stops running — Unreal's {@code EndPlay}. Pairs with {@link BeginPlay}: also when
+     * the component is switched off or its script replaced, which {@code reason} tells apart.
+     */
     @NodeAttribute(name = "es_end_play", group = GROUP, graphTypes = EsScriptGraph.class)
     public static class EndPlay extends AnnotatedNode implements ScriptHostedEntry {
 
         @ExecOutputPort
         public ExecutionFlow next;
+        /** Why it stopped. */
+        @OutputPort
+        public EndPlayReason reason;
 
         @Override
         public void execute(ExecContext ctx) {
+            ScriptContext context = EsScriptEnv.contextOf(ctx);
+            EndPlayReason why = context == null ? null : context.extra(EndPlayReason.class);
+            ctx.setOutput("reason", why == null ? EndPlayReason.DESTROYED : why);
             ctx.flow("next");
         }
     }

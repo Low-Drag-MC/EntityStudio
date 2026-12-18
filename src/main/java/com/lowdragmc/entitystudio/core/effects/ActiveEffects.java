@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.*;
 import java.util.function.Function;
@@ -56,7 +57,7 @@ public final class ActiveEffects {
      * What each effect with tag requirements, or modifier rows asking the target for tags, listens on, to stop as it
      * comes off — see {@link #watchTags}.
      */
-    private final Map<ActiveEffect, List<Runnable>> tagWatches = new IdentityHashMap<>(0);
+    private final Map<ActiveEffect, List<Subscription>> tagWatches = new IdentityHashMap<>(0);
     /** The effects being asked again right now — see {@link #reconsider}. */
     private final Set<ActiveEffect> reconsidering = Collections.newSetFromMap(new IdentityHashMap<>(0));
     /** The effects whose rows are being asked again right now — see {@link #requalify}. */
@@ -1006,7 +1007,7 @@ public final class ActiveEffects {
         if (tags.isEmpty() && rowTags.isEmpty()) {
             return;
         }
-        List<Runnable> stops = new ArrayList<>(tags.size() + rowTags.size());
+        List<Subscription> stops = new ArrayList<>(tags.size() + rowTags.size());
         for (GameplayTag tag : tags) {
             stops.add(target.onTagNewOrRemoved(tag, () -> reconsider(effect)));
         }
@@ -1090,9 +1091,9 @@ public final class ActiveEffects {
     /** No longer heard — Unreal's unbinding as the effect comes off ({@code OnGameplayEffectRemoved}). */
     private void unwatchTags(ActiveEffect effect) {
         owedTagCheck.remove(effect);
-        List<Runnable> stops = tagWatches.remove(effect);
+        List<Subscription> stops = tagWatches.remove(effect);
         if (stops != null) {
-            stops.forEach(Runnable::run);
+            stops.forEach(Subscription::close);
         }
     }
 

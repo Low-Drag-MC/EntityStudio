@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3dc;
 import org.joml.Vector3fc;
 
 /**
@@ -80,6 +81,13 @@ public abstract class InstantMoveEffect {
          * leaves it.
          */
         default void fitAfterTurn(Vector3fc was) {}
+
+        /**
+         * A teleport effect tried to put the body somewhere, and whether it did — what Unreal's
+         * {@code FTeleportEffect} emits as {@code FTeleportSucceededEventData} / {@code FTeleportFailedEventData}.
+         * {@code to} is where it was asked to go, not the spot found clear of blocks.
+         */
+        default void teleported(boolean succeeded, Vector3dc from, float fromYaw, Vector3dc to, float toYaw) {}
 
         /**
          * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id did not change —

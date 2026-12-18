@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.*;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -457,7 +458,7 @@ public final class AbilityActivationApiGameTest {
             int turnsDownHandle = system.grantAbility(turnsDown, 1);
             int pickyHandle = system.grantAbility(picky, 1);
             List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
-            Runnable stop = system.onAbilityFailed(told::add);
+            Subscription stop = system.onAbilityFailed(told::add);
 
             system.attributes().setBase(AttributeSets.STAMINA, 2f);
             assertTrue(helper, "it cannot pay", !system.tryActivateAbility(costlyHandle));
@@ -505,7 +506,7 @@ public final class AbilityActivationApiGameTest {
                     told.get(3).failureReason().explicit());
             system.setUserAbilityActivationInhibited(false);
 
-            stop.run();
+            stop.close();
             system.tryActivateAbility(costlyHandle);
             assertEq(helper, "one taken out hears nothing more", 4, told.size());
             Picky.sayNo = true;

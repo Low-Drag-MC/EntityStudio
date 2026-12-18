@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.ability.target;
 
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -89,13 +90,13 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
 
     private final List<Consumer<TargetDataHandle>> targetDataReady = new ArrayList<>(1);
     private final List<Consumer<TargetDataHandle>> canceled = new ArrayList<>(1);
-    private final List<Runnable> localBindings = new ArrayList<>(2);
+    private final List<Subscription> localBindings = new ArrayList<>(2);
 
     @Nullable
-    private Runnable replicatedConfirmBinding;
+    private Subscription replicatedConfirmBinding;
 
     @Nullable
-    private Runnable replicatedCancelBinding;
+    private Subscription replicatedCancelBinding;
 
     private boolean boundLocally;
     private boolean boundRemotely;
@@ -219,7 +220,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
      */
     public void confirmTargeting() {
         if (replicatedConfirmBinding != null) {
-            replicatedConfirmBinding.run();
+            replicatedConfirmBinding.close();
             replicatedConfirmBinding = null;
         }
         if (mayConfirm()) {
@@ -308,7 +309,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
      */
     public void cancelTargeting() {
         if (replicatedCancelBinding != null) {
-            replicatedCancelBinding.run();
+            replicatedCancelBinding.close();
             replicatedCancelBinding = null;
         }
         Throwable thrown = null;
@@ -421,15 +422,15 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     }
 
     /** Hears the data this actor produces — Unreal's {@code TargetDataReadyDelegate}. */
-    public Runnable onTargetDataReady(Consumer<TargetDataHandle> listener) {
+    public Subscription onTargetDataReady(Consumer<TargetDataHandle> listener) {
         targetDataReady.add(listener);
-        return () -> targetDataReady.remove(listener);
+        return Subscription.once(() -> targetDataReady.remove(listener));
     }
 
     /** Hears it cancelled — Unreal's {@code CanceledDelegate}. */
-    public Runnable onCanceled(Consumer<TargetDataHandle> listener) {
+    public Subscription onCanceled(Consumer<TargetDataHandle> listener) {
         canceled.add(listener);
-        return () -> canceled.remove(listener);
+        return Subscription.once(() -> canceled.remove(listener));
     }
 
     protected void broadcastTargetDataReady(TargetDataHandle data) {
@@ -515,14 +516,14 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
             return;
         }
         destroyed = true;
-        localBindings.forEach(Runnable::run);
+        localBindings.forEach(Subscription::close);
         localBindings.clear();
         if (replicatedConfirmBinding != null) {
-            replicatedConfirmBinding.run();
+            replicatedConfirmBinding.close();
             replicatedConfirmBinding = null;
         }
         if (replicatedCancelBinding != null) {
-            replicatedCancelBinding.run();
+            replicatedCancelBinding.close();
             replicatedCancelBinding = null;
         }
         if (owningAbility != null) {

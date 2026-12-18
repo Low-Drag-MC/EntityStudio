@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagAssetInterface;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
@@ -590,7 +591,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * <p>Not Unreal's: one added while the confirm tells is kept for its run, where Unreal's {@code Clear} after the
      * broadcast drops it — and with it the confirm wait of a Per Actor run started again inside the broadcast.
      */
-    public Runnable onConfirm(Runnable listener) {
+    public Subscription onConfirm(Runnable listener) {
         return AbilitySystemComponent.waitOn(confirmListeners, listener);
     }
 

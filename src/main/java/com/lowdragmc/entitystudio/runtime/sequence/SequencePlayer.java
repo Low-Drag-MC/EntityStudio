@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -425,6 +427,7 @@ public final class SequencePlayer {
             status = Status.PAUSED;
             pausedChanged();
             Sequences.changed(this);
+            tellPaused(true);
         }
     }
 
@@ -435,6 +438,14 @@ public final class SequencePlayer {
             status = Status.PLAYING;
             pausedChanged();
             Sequences.changed(this);
+            tellPaused(false);
+        }
+    }
+
+    private void tellPaused(boolean paused) {
+        MulticastDelegate<Boolean> told = pauseListeners;
+        if (told != null) {
+            told.broadcast(paused);
         }
     }
 
@@ -498,28 +509,50 @@ public final class SequencePlayer {
         return !level.isClientSide();
     }
 
-    public SequencePlayer onEvent(String name, Consumer<SequenceEvent> listener) {
-        listeners.computeIfAbsent(name, key -> new ArrayList<>()).add(listener);
-        return this;
+    /** Hears every event of that name it says, from now on. */
+    public Subscription onEvent(String name, Consumer<SequenceEvent> listener) {
+        return added(listeners.computeIfAbsent(name, key -> new ArrayList<>()), listener);
     }
 
-    public SequencePlayer onEvent(Consumer<SequenceEvent> listener) {
-        everyEvent.add(listener);
-        return this;
+    /** Hears every event it says, from now on. */
+    public Subscription onEvent(Consumer<SequenceEvent> listener) {
+        return added(everyEvent, listener);
     }
 
     /** Told when it is over: true for a sequence played to its end, false for one stopped before it. */
-    public SequencePlayer onFinished(Consumer<Boolean> listener) {
-        finished.add(listener);
-        return this;
+    public Subscription onFinished(Consumer<Boolean> listener) {
+        return added(finished, listener);
     }
 
-    public void stopHearing(Consumer<SequenceEvent> listener) {
+    /**
+     * Told when the server holds it (true) or lets it go on (false) — {@link #pause()}, {@link #resume()}; not when it
+     * starts held, which {@link #isPaused()} answers.
+     *
+     * @implNote Unreal's {@code OnPause}; its {@code OnPlay} for a resume is the listener's, told false.
+     */
+    public Subscription onPaused(Consumer<Boolean> listener) {
+        MulticastDelegate<Boolean> made = pauseListeners;
+        if (made == null) {
+            pauseListeners = made = new MulticastDelegate<>();
+        }
+        return made.add(listener);
+    }
+
+    @Nullable
+    private MulticastDelegate<Boolean> pauseListeners;
+
+    private static <T> Subscription added(List<T> to, T listener) {
+        to.add(listener);
+        return Subscription.once(() -> to.remove(listener));
+    }
+
+    /** Takes off a listener {@link SequencePlayback#start(Consumer, Consumer)} put on for one start. */
+    void stopHearing(Consumer<SequenceEvent> listener) {
         everyEvent.remove(listener);
         listeners.values().forEach(named -> named.remove(listener));
     }
 
-    public void stopAwaiting(Consumer<Boolean> listener) {
+    void stopAwaiting(Consumer<Boolean> listener) {
         finished.remove(listener);
     }
 

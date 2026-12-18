@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsWake;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -59,7 +60,8 @@ import org.joml.Vector3fc;
  * <p>{@link #rootBone} finds nothing at runtime. It exists so the inspector can show what the rig is, and so
  * {@link #rebindByName()} has somewhere to look when a tree was built by hand rather than by an import.
  */
-public abstract class PoseSourceComponent extends ESComponent implements IPoseSource, PoseSourcePhysics.Host {
+public abstract class PoseSourceComponent extends ESComponent
+        implements IPoseSource, PoseSourcePhysics.Host, PhysicsWake.Source {
 
     @Configurable(name = "es.animation.root_bone")
     private ESObjectRef rootBone = new ESObjectRef();
@@ -208,6 +210,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             .build();
 
     private final transient MulticastDelegate<ConstraintBroken> constraintBroken = new MulticastDelegate<>();
+
+    /** Its bodies' waking and sleeping, bone by bone ({@link PhysicsWake}). */
+    private final transient PhysicsWake.Watch wakeWatch = new PhysicsWake.Watch(this);
+
+    @Override
+    public PhysicsWake.Watch wakeWatch() {
+        return wakeWatch;
+    }
 
     /** What a joint that stays bent hands over — Unreal's {@code FPlasticDeformationEventSignature}, and its joint name. */
     public record PlasticDeformation(int constraintIndex, String jointName) {}
@@ -1439,6 +1449,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.wakeAllRigidBodies();
+            wakeWatch.quiet(); // on purpose: not told, as in Unreal
         }
     }
 
@@ -1452,6 +1463,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.putAllRigidBodiesToSleep();
+            wakeWatch.quiet();
         }
     }
 
@@ -1466,6 +1478,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.wakeRigidBody(none(boneName));
+            wakeWatch.quiet();
         }
     }
 
@@ -1480,6 +1493,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         PoseSourcePhysics p = physicsInLevel();
         if (p != null) {
             p.putRigidBodyToSleep(none(boneName));
+            wakeWatch.quiet();
         }
     }
 

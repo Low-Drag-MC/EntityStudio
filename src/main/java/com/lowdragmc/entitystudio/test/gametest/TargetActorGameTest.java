@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -1027,10 +1028,10 @@ public final class TargetActorGameTest {
     public static void anActorsListenerTakenOutByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         List<String> told = new ArrayList<>();
         Gate actor = new Gate();
-        Runnable[] second = new Runnable[1];
+        Subscription[] second = new Subscription[1];
         actor.onCanceled(data -> {
             told.add("first");
-            second[0].run();
+            second[0].close();
         });
         second[0] = actor.onCanceled(data -> told.add("second"));
         actor.cancelTargeting();

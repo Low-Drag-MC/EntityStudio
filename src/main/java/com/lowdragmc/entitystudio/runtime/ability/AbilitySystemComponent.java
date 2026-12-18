@@ -62,6 +62,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
@@ -1223,7 +1224,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /** What an effect's tag requirement re-asks on: {@code tag} coming or going, told once the change is whole. */
     @Override
-    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+    public Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         TagRegistration registration =
                 addTagListener(tag, EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
         return () -> removeTagListener(registration);
@@ -5608,9 +5609,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** Adds {@code listener} and hands back what takes that one out again — by identity, as it is told. */
-    private static <T> Runnable listen(List<T> listeners, T listener) {
+    private static <T> Subscription listen(List<T> listeners, T listener) {
         listeners.add(listener);
-        return () -> takeOut(listeners, listener);
+        return Subscription.once(() -> takeOut(listeners, listener));
     }
 
     /**
@@ -5618,7 +5619,7 @@ public class AbilitySystemComponent extends ESComponent
      * {@code NotifyAbilityActivated} from {@code PreActivate}: once its owned tags are on, before what it blocks and
      * cancels and before its body runs; on every copy that runs it, predictions included.
      */
-    public Runnable onAbilityActivated(Consumer<AbilityActivation> listener) {
+    public Subscription onAbilityActivated(Consumer<AbilityActivation> listener) {
         return listen(activatedListeners, listener);
     }
 
@@ -5627,7 +5628,7 @@ public class AbilitySystemComponent extends ESComponent
      * {@code NotifyAbilityCommit}: a whole {@link #commitAbility}, or a partial one that asked to be told (before it
      * checks, so even when the body could not pay).
      */
-    public Runnable onAbilityCommitted(Consumer<AbilityActivation> listener) {
+    public Subscription onAbilityCommitted(Consumer<AbilityActivation> listener) {
         return listen(committedListeners, listener);
     }
 
@@ -5635,12 +5636,12 @@ public class AbilitySystemComponent extends ESComponent
      * Hears every run that ends on this body — Unreal's {@code AbilityEndedCallbacks}, told by {@code NotifyAbilityEnded}:
      * last of its end. Not a run whose grant was taken away from inside its end, nor one never told it was activated.
      */
-    public Runnable onAbilityEnded(Consumer<AbilityActivation> listener) {
+    public Subscription onAbilityEnded(Consumer<AbilityActivation> listener) {
         return listen(endedListeners, listener);
     }
 
     /** The same, with whether it was cancelled — Unreal's {@code OnAbilityEnded}, told right after. */
-    public Runnable onAbilityEndedWithData(Consumer<AbilityEndedData> listener) {
+    public Subscription onAbilityEndedWithData(Consumer<AbilityEndedData> listener) {
         return listen(endedWithDataListeners, listener);
     }
 
@@ -5649,7 +5650,7 @@ public class AbilitySystemComponent extends ESComponent
      * — see {@link #internalTryActivateAbility}. Told where it was refused: a client whose request the server refuses
      * hears only that the run it predicted is over.
      */
-    public Runnable onAbilityFailed(Consumer<AbilityFailed> listener) {
+    public Subscription onAbilityFailed(Consumer<AbilityFailed> listener) {
         return listen(failedListeners, listener);
     }
 
@@ -5657,7 +5658,7 @@ public class AbilitySystemComponent extends ESComponent
      * Hears a grant change on the authority — Unreal's {@code AbilitySpecDirtiedCallbacks}, told by
      * {@code MarkAbilitySpecDirty} on the authority alone.
      */
-    public Runnable onAbilitySpecDirtied(Consumer<AbilitySpec> listener) {
+    public Subscription onAbilitySpecDirtied(Consumer<AbilitySpec> listener) {
         return listen(specDirtiedListeners, listener);
     }
 
@@ -5665,7 +5666,7 @@ public class AbilitySystemComponent extends ESComponent
      * Hears a run become cancellable or not — Unreal's {@code HandleChangeAbilityCanBeCanceled}, an empty virtual a
      * project overrides, as a listener.
      */
-    public Runnable onAbilityCanBeCanceledChanged(CanBeCanceledListener listener) {
+    public Subscription onAbilityCanBeCanceledChanged(CanBeCanceledListener listener) {
         return listen(canBeCanceledListeners, listener);
     }
 
@@ -9997,7 +9998,7 @@ public class AbilitySystemComponent extends ESComponent
     private final Map<CacheKey, AbilityReplicatedDataCache> abilityTargetDataMap = new HashMap<>(0);
 
     /** What {@link #callOrAddReplicatedDelegate} did: ran it at once, or registered it (and how to take it back). */
-    public record Registration(boolean calledNow, Runnable remove) {}
+    public record Registration(boolean calledNow, Subscription remove) {}
 
     private AbilityReplicatedDataCache findOrAdd(int handle, PredictionKey key) {
         return abilityTargetDataMap.computeIfAbsent(new CacheKey(handle, key), k -> new AbilityReplicatedDataCache());
@@ -10063,27 +10064,27 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** Hears the run's target data arrive — Unreal's {@code AbilityTargetDataSetDelegate}. */
-    public Runnable addTargetDataSetListener(
+    public Subscription addTargetDataSetListener(
             int handle, PredictionKey key, BiConsumer<TargetDataHandle, GameplayTag> listener) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         cache.targetSetListeners.add(listener);
-        return () -> cache.targetSetListeners.remove(listener);
+        return Subscription.once(() -> cache.targetSetListeners.remove(listener));
     }
 
     /** Hears the run's targeting cancelled — Unreal's {@code AbilityTargetDataCancelledDelegate}. */
-    public Runnable addTargetDataCancelledListener(int handle, PredictionKey key, Runnable listener) {
+    public Subscription addTargetDataCancelledListener(int handle, PredictionKey key, Runnable listener) {
         AbilityReplicatedDataCache cache = findOrAdd(handle, key);
         cache.targetCancelledListeners.add(listener);
-        return () -> cache.targetCancelledListeners.remove(listener);
+        return Subscription.once(() -> cache.targetCancelledListeners.remove(listener));
     }
 
     /** Hears one signal about the run — Unreal's {@code AbilityReplicatedEventDelegate}. */
-    public Runnable addReplicatedEventListener(
+    public Subscription addReplicatedEventListener(
             GenericReplicatedEvent type, int handle, PredictionKey key, Runnable listener) {
         AbilityReplicatedDataCache.ReplicatedEvent event =
                 findOrAdd(handle, key).event(type);
         event.listeners.add(listener);
-        return () -> event.listeners.remove(listener);
+        return Subscription.once(() -> event.listeners.remove(listener));
     }
 
     /**
@@ -10160,10 +10161,11 @@ public class AbilitySystemComponent extends ESComponent
             try (ScopedPredictionWindow ignored = ScopedPredictionWindow.server(this, cache.predictionKey, false)) {
                 listener.run();
             }
-            return new Registration(true, () -> {});
+            return new Registration(true, Subscription.NONE);
         }
         cache.event(type).listeners.add(listener);
-        return new Registration(false, () -> cache.event(type).listeners.remove(listener));
+        return new Registration(
+                false, Subscription.once(() -> cache.event(type).listeners.remove(listener)));
     }
 
     /**
@@ -10383,12 +10385,12 @@ public class AbilitySystemComponent extends ESComponent
      * Hears the player's next confirm — Unreal's {@code GenericLocalConfirmCallbacks}: once, then it is
      * forgotten ({@link #localInputConfirm} clears the list before telling it).
      */
-    public Runnable addGenericLocalConfirmCallback(Runnable callback) {
+    public Subscription addGenericLocalConfirmCallback(Runnable callback) {
         return waitOn(genericLocalConfirmCallbacks, callback);
     }
 
     /** The cancel half — Unreal's {@code GenericLocalCancelCallbacks}. */
-    public Runnable addGenericLocalCancelCallback(Runnable callback) {
+    public Subscription addGenericLocalCancelCallback(Runnable callback) {
         return waitOn(genericLocalCancelCallbacks, callback);
     }
 
@@ -10398,7 +10400,7 @@ public class AbilitySystemComponent extends ESComponent
      * delegate calls only what is still bound. The run's own confirm ({@code AbilityActivation.onConfirm}) waits the
      * same way.
      */
-    static Runnable waitOn(List<Runnable> waiting, Runnable callback) {
+    static Subscription waitOn(List<Runnable> waiting, Runnable callback) {
         boolean[] taken = {false};
         Runnable told = () -> {
             if (!taken[0]) {

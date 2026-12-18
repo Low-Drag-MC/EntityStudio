@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import java.util.List;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
@@ -111,7 +112,7 @@ public interface EffectComponent {
          * {@code changed} told each time its count, its children's included, goes from nothing or to nothing, until the
          * returned handle is run. What a tag requirement is asked again on, as its tags move.
          */
-        Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed);
+        Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed);
 
         /** Holds a tag for as long as something is on this body — a grant, a block. */
         void addTag(GameplayTag tag, int count);

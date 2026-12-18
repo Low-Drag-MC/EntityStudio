@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -41,7 +42,7 @@ public final class WaitConfirmCancelTask implements AbilityTask {
     public final MulticastDelegate<Void> onCancel = new MulticastDelegate<>();
 
     private final AbilityActivation run;
-    private final List<Runnable> unbind = new ArrayList<>(2);
+    private final List<Subscription> unbind = new ArrayList<>(2);
     private boolean waitingOnPlayer;
     private boolean localBound;
     private boolean done;
@@ -141,7 +142,7 @@ public final class WaitConfirmCancelTask implements AbilityTask {
     /** Unreal's {@code OnDestroy}: the player's buttons and the server's waits are let go. */
     @Override
     public void cancel() {
-        unbind.forEach(Runnable::run);
+        unbind.forEach(Subscription::close);
         unbind.clear();
         waitingOnPlayer = false;
         if (localBound) {

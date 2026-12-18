@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -40,7 +41,7 @@ public final class WaitInputReleaseTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final boolean testAlreadyReleased;
-    private final List<Runnable> unbind = new ArrayList<>(1);
+    private final List<Subscription> unbind = new ArrayList<>(1);
     private double startTime;
     private boolean waitingOnPlayer;
     private boolean done;
@@ -113,7 +114,7 @@ public final class WaitInputReleaseTask implements AbilityTask {
 
     @Override
     public void cancel() {
-        unbind.forEach(Runnable::run);
+        unbind.forEach(Subscription::close);
         unbind.clear();
         waitingOnPlayer = false;
     }

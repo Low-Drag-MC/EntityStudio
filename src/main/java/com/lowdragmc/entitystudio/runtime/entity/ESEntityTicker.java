@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import net.minecraft.world.entity.Entity;
@@ -115,8 +116,9 @@ public final class ESEntityTicker {
         OverlapLedger.endEverythingWith(entity);
         if (entity.isRemoved()) {
             // told before its trees go, so a script on one hears it (doc 90)
-            EntityLifecycle.ended(entity, EntityLifecycle.reasonFor(entity));
-            ESLevelRuntime.forget(event.getLevel(), entity.getId());
+            EndPlayReason reason = EntityLifecycle.reasonFor(entity);
+            EntityLifecycle.ended(entity, reason);
+            ESLevelRuntime.forget(event.getLevel(), entity.getId(), reason);
         } else {
             // untracked and alive: its trees stay, but its volumes leave the world, or a trigger would find one where
             // it was. Back when it ticks again: the prefab's, and a swing's own Shape, which no tree holds
@@ -148,6 +150,9 @@ public final class ESEntityTicker {
         // the other half of onEntityLeaveLevel, not a fallback: ends the entities of an unloading chunk, which reach
         // that event still alive. See ESLevelRuntime.prune
         ESLevelRuntime.prune(event.getLevel());
+        // who got on and off what this tick, every entity having moved; after the gone have ended, so the scripts of
+        // one unloaded with its chunk hear none of it, as those of one killed do (doc 90 §7)
+        EntityRiding.tick(event.getLevel());
         // what changed surfaces held, looked at again once everything this tick has been put where it goes
         BuildableSurfaces.tick(event.getLevel());
     }

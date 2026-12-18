@@ -462,6 +462,9 @@ public final class MoveSolver {
             }
             if (trigger) {
                 rule.onTrigger(state, running, next);
+                if (env.transitionTriggered != null) {
+                    env.transitionTriggered.triggered(rule, running, next);
+                }
             }
             return next;
         }

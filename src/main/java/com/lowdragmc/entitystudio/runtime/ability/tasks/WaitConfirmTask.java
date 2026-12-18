@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
 import org.jetbrains.annotations.Nullable;
@@ -26,7 +27,7 @@ public final class WaitConfirmTask implements AbilityTask {
     private final AbilityActivation run;
 
     @Nullable
-    private Runnable unbind;
+    private Subscription unbind;
 
     private boolean done;
 
@@ -67,7 +68,7 @@ public final class WaitConfirmTask implements AbilityTask {
     @Override
     public void cancel() {
         if (unbind != null) {
-            unbind.run();
+            unbind.close();
             unbind = null;
         }
     }

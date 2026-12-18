@@ -426,12 +426,41 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
                 activated.broadcast(this);
             }
         } else {
-            onDisable();
+            EndPlayReason was = stopping;
+            stopping = leaving ? leavingFor() : EndPlayReason.DISABLED;
+            try {
+                onDisable();
+            } finally {
+                stopping = was;
+            }
             if (deactivated != null && !leaving) {
                 deactivated.broadcast(this);
             }
         }
     }
+
+    /** A component leaving its tree goes with the tree's reason, or alone (removed, its branch taken out) for good. */
+    private EndPlayReason leavingFor() {
+        PrefabInstance tree = tree();
+        EndPlayReason ending = tree == null ? null : tree.endingFor();
+        return ending != null ? ending : EndPlayReason.DESTROYED;
+    }
+
+    /**
+     * Why this component is stopping, inside {@link #onDisable()}; null anywhere else. {@link EndPlayReason#DISABLED}
+     * when it, its object or an ancestor was switched off; otherwise its tree's reason
+     * ({@link PrefabInstance#endingFor()}), or {@link EndPlayReason#DESTROYED} when it alone left the tree.
+     *
+     * @implNote Unreal's {@code EndPlay(EEndPlayReason)} argument, read rather than passed so every override of
+     *     {@code onDisable} keeps its signature.
+     */
+    @Nullable
+    protected final EndPlayReason stopReason() {
+        return stopping;
+    }
+
+    @Nullable
+    private EndPlayReason stopping;
 
     /**
      * Hears this component start running, every time it does: added to a running tree, its tree built, switched on,

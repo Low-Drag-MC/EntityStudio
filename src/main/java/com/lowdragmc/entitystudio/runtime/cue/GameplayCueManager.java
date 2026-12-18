@@ -273,7 +273,7 @@ public final class GameplayCueManager {
                 return;
             }
         }
-        tree.onDestroyed(() -> {
+        tree.afterDestroyed(() -> {
             synchronized (INSTANCES) {
                 HOOKED.remove(body);
             }

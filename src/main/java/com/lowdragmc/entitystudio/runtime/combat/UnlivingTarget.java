@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import java.util.List;
 import net.minecraft.world.entity.Entity;
@@ -135,7 +136,7 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public Runnable onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
+    public Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         GameplayTagCountContainer.Registration registration = tags.addListener(
                 tag, GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (moved, now, was) -> changed.run());
         return () -> tags.removeListener(registration);

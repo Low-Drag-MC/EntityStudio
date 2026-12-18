@@ -87,7 +87,7 @@ import org.joml.Vector3fc;
  * entity, as a body that does not simulate.
  */
 @ScriptClass(category = "es_physics")
-public class RigidBodyComponent extends ESComponent implements PhysicsScene.Participant {
+public class RigidBodyComponent extends ESComponent implements PhysicsScene.Participant, PhysicsWake.Source {
 
     public static final String TYPE = "rigid_body";
     /** What a synced root body is named: how a client tells ours apart ({@link SyncedRigidBodies}) */
@@ -619,9 +619,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 && heldBy == null
                 && namingMover() == null) {
             followCopy(host, true);
-            return;
-        }
-        if (body != null
+        } else if (body != null
                 && body.isValid()
                 && drivesEntity()
                 && host != null
@@ -632,6 +630,10 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             host.setPos(at.x, at.y, at.z);
             MovedBetweenTicks.end(host);
             placedHost.set(at);
+        }
+        // after the entity is put where its body is: a listener reading where it is reads this tick's
+        if (wakeWatch.wantsLook()) {
+            wakeWatch.look(1, slot -> PhysicsWake.counts(currentBody()) ? currentBody() : null, slot -> "");
         }
     }
 
@@ -1714,22 +1716,33 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         return toward.mul(strength * scale / distance);
     }
 
-    /** Wakes it. */
+    /** Wakes it. Woken on purpose, so On Component Wake does not fire for it. */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void wakeRigidBody() {
         PhysicsBody woken = getPhysicsBody();
         if (woken != null) {
             woken.wakeRigidBody();
+            wakeWatch.quiet();
         }
     }
 
-    /** Puts it to sleep, still until something wakes it. */
+    /**
+     * Puts it to sleep, still until something wakes it. Put to sleep on purpose, so On Component Sleep does not fire.
+     */
     @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
     public void putRigidBodyToSleep() {
         PhysicsBody slept = getPhysicsBody();
         if (slept != null) {
             slept.putRigidBodyToSleep();
+            wakeWatch.quiet();
         }
+    }
+
+    private final transient PhysicsWake.Watch wakeWatch = new PhysicsWake.Watch(this);
+
+    @Override
+    public PhysicsWake.Watch wakeWatch() {
+        return wakeWatch;
     }
 
     /** Whether it is awake. A sleeping body moves only when something wakes it. */

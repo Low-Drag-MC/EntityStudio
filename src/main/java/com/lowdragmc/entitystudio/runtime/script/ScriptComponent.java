@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -629,7 +630,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         // changes no tree's shape, so a memo left standing would match on the way back and nothing would ever be
         // subscribed again
         events.unbind();
-        retireRunner();
+        EndPlayReason reason = stopReason();
+        retireRunner(reason == null ? EndPlayReason.DISABLED : reason);
     }
 
     /**
@@ -637,8 +639,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * cleared): its {@code End Play} runs if its {@code Begin Play} did, its latent plays are forgotten (their nodes
      * belong to it, and executing them on the next graph would at best do nothing and at worst disable the script),
      * and {@code Begin Play} is owed again to whatever graph comes next.
+     *
+     * @param reason what {@code End Play} hands its graph: the component's, or {@link EndPlayReason#REPLACED} for a
+     *     graph swapped out under a running component
      */
-    private void retireRunner() {
+    private void retireRunner(EndPlayReason reason) {
         forgetTasks();
         forgetLatentActions();
         // closed before End Play runs: what it binds would fire into a graph that has gone
@@ -651,7 +656,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
                 // left to take it back
                 retiring = true;
                 try {
-                    outgoing.execute(context(0f, null), endPlay);
+                    outgoing.execute(context(0f, reason), endPlay);
                 } finally {
                     retiring = false;
                 }
@@ -1307,7 +1312,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         // identity, not equality: the library hands out a new tag when an asset is saved over, which is how a
         // component notices an edit without diffing anything (AnimationBlueprintComponent does the same on its IR)
         if (!ref.equals(resolvedScript) || tag != resolvedTag) {
-            retireRunner();
+            retireRunner(EndPlayReason.REPLACED);
             resolvedScript = ref;
             resolvedTag = tag;
             runner = EsScriptRunner.of(tag);
@@ -1333,7 +1338,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     }
 
     private void drop() {
-        retireRunner();
+        retireRunner(EndPlayReason.REPLACED);
         runner = null;
         resolvedScript = "";
         resolvedTag = null;

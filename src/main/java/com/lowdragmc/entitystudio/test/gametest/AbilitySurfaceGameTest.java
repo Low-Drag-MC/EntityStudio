@@ -35,6 +35,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -1193,9 +1194,9 @@ public final class AbilitySurfaceGameTest {
                 1,
                 system.cancelAbilities(tags("test.surface.attack"), null, null));
         List<AbilitySpec> changed = new ArrayList<>();
-        Runnable unheard = system.onAbilitySpecDirtied(changed::add);
+        Subscription unheard = system.onAbilitySpecDirtied(changed::add);
         assertEq(helper, "nothing of those runs", 0, system.cancelAbilities(tags("test.surface.attack"), null, null));
-        unheard.run();
+        unheard.close();
         assertTrue(
                 helper,
                 "⭐ only running grants are looked at: an idle one is not even marked changed, as Unreal's "

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
+import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -11,6 +13,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -836,7 +839,7 @@ public final class PrefabInstance {
      * {@code FinishSpawning} does after the spawn pins.
      */
     public void beginPlay() {
-        if (begunPlay || destroyed) {
+        if (begunPlay || endingFor != null) {
             return;
         }
         begunPlay = true;
@@ -860,21 +863,35 @@ public final class PrefabInstance {
         return updates;
     }
 
+    /** {@link #destroy(EndPlayReason)} for the tree being thrown away for good. */
+    public void destroy() {
+        destroy(EndPlayReason.DESTROYED);
+    }
+
     /**
-     * This tree is finished with: every component is told it has stopped running, then that it is gone.
+     * This tree is finished with: its listeners hear it end ({@link PrefabEvents}), then every component is told it
+     * has stopped running, then that it is gone.
      *
      * <p>Called by whoever owned it: {@code ESEntityRuntime} when a mount is removed or repointed,
-     * {@code ESLevelRuntime} when the entity despawns or the level unloads, the editor when a document is closed. A
-     * tree used to be dropped by removing a map entry, which told nothing in it anything — a
-     * {@code PoseSourceComponent} on a despawned entity left its bones bound to a pose never evaluated again.
+     * {@code ESLevelRuntime} when the entity despawns or the level unloads, {@code LocalPrefabs} for a placed tree, the
+     * editor when a document is closed. A tree used to be dropped by removing a map entry, which told nothing in it
+     * anything — a {@code PoseSourceComponent} on a despawned entity left its bones bound to a pose never evaluated
+     * again.
      *
      * <p>Idempotent by a flag: two owners can both believe they are the last (the editor closes a document, then loads
-     * another over it), and a second {@code onDestroy} is not harmless — it is where a handle gets closed.
+     * another over it), and a second {@code onDestroy} is not harmless — it is where a handle gets closed. Set before
+     * the listeners are told, so one that destroys the tree again, or ends what carries it, is a no-op here.
+     *
+     * @param reason why, which the tree's listeners and every component stopping ({@link ESComponent#stopReason()})
+     *     hear
      */
-    public void destroy() {
-        if (destroyed) {
+    public void destroy(EndPlayReason reason) {
+        if (endingFor != null) {
             return;
         }
+        endingFor = reason;
+        // while everything still stands and runs, as an entity's end is told before its trees go (doc 90)
+        PrefabEvents.ended(this, reason);
         destroyed = true;
         entity = null;
         ticking.clear();
@@ -884,13 +901,14 @@ public final class PrefabInstance {
         root.destroySubtree();
         // then whoever attached themselves from outside — after the components, so a component's release runs while
         // what it released into is still standing
-        List<Runnable> listeners = destroyListeners;
-        destroyListeners = null;
-        if (listeners != null) {
-            for (Runnable listener : listeners) {
-                listener.run();
-            }
+        MulticastDelegate<PrefabInstance> after = afterDestroyed;
+        afterDestroyed = null;
+        if (after != null) {
+            after.broadcast(this);
         }
+        // nobody hears a tree that has gone, and nothing it was told keeps a listener alive
+        endPlayListeners = null;
+        destroyedListeners = null;
     }
 
     /** Whether {@link #destroy()} has run — after which nothing in the tree is to be trusted. */
@@ -899,23 +917,66 @@ public final class PrefabInstance {
     }
 
     /**
+     * Why this tree is ending, from the moment {@link #destroy(EndPlayReason)} is called: null while it runs. Read by
+     * a component stopping as the tree goes.
+     */
+    @Nullable
+    public EndPlayReason endingFor() {
+        return endingFor;
+    }
+
+    @Nullable
+    private EndPlayReason endingFor;
+
+    /**
      * Runs {@code action} once when this tree is destroyed, after its components have been told — for what stands
      * beside a tree rather than in it (a client-side registry keyed on the tree, a handle in another system). Runs at
      * once if the tree is already destroyed, so a late registration cannot outlive it.
      */
-    public void onDestroyed(Runnable action) {
+    public Subscription afterDestroyed(Runnable action) {
         if (destroyed) {
             action.run();
-            return;
+            return Subscription.NONE;
         }
-        if (destroyListeners == null) {
-            destroyListeners = new ArrayList<>(2);
+        MulticastDelegate<PrefabInstance> made = afterDestroyed;
+        if (made == null) {
+            afterDestroyed = made = new MulticastDelegate<>();
         }
-        destroyListeners.add(action);
+        return made.add(tree -> action.run());
     }
 
     @Nullable
-    private List<Runnable> destroyListeners;
+    private MulticastDelegate<PrefabInstance> afterDestroyed;
+
+    /** Hears this tree leave play and why ({@link PrefabEvents#ON_END_PLAY}). Nothing, once it has begun ending. */
+    public Subscription onEndPlay(Consumer<? super PrefabEvents.Ended> listener) {
+        if (endingFor != null) {
+            return Subscription.NONE;
+        }
+        MulticastDelegate<PrefabEvents.Ended> made = endPlayListeners;
+        if (made == null) {
+            endPlayListeners = made = new MulticastDelegate<>();
+        }
+        return made.add(listener);
+    }
+
+    /** Hears this tree destroyed for good ({@link PrefabEvents#ON_DESTROYED}). Nothing, once it has begun ending. */
+    public Subscription onDestroyed(Consumer<? super PrefabEvents.Destroyed> listener) {
+        if (endingFor != null) {
+            return Subscription.NONE;
+        }
+        MulticastDelegate<PrefabEvents.Destroyed> made = destroyedListeners;
+        if (made == null) {
+            destroyedListeners = made = new MulticastDelegate<>();
+        }
+        return made.add(listener);
+    }
+
+    @Nullable
+    MulticastDelegate<PrefabEvents.Ended> endPlayListeners;
+
+    @Nullable
+    MulticastDelegate<PrefabEvents.Destroyed> destroyedListeners;
 
     @Override
     public String toString() {

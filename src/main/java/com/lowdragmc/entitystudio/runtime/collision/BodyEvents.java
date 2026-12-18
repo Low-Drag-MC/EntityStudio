@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
+import com.lowdragmc.entitystudio.runtime.entity.EntityRiding;
 import net.neoforged.bus.api.Event;
 import net.neoforged.neoforge.common.NeoForge;
 
@@ -47,6 +48,17 @@ public final class BodyEvents {
     public final MulticastDelegate<EntityLifecycle.Destroyed> destroyed = new MulticastDelegate<>();
     public final MulticastDelegate<EntityLifecycle.MountBuilt> mountBuilt = new MulticastDelegate<>();
     public final MulticastDelegate<EntityLifecycle.MountReleased> mountReleased = new MulticastDelegate<>();
+    public final MulticastDelegate<EntityLifecycle.MountChanged> mountChanged = new MulticastDelegate<>();
+
+    /** Riding ({@link EntityRiding}): this entity as the vehicle. */
+    public final MulticastDelegate<EntityRiding.Passenger> passengerAdded = new MulticastDelegate<>();
+
+    public final MulticastDelegate<EntityRiding.Passenger> passengerRemoved = new MulticastDelegate<>();
+    public final MulticastDelegate<EntityRiding.DriverChanged> driverChanged = new MulticastDelegate<>();
+    /** This entity as the rider. */
+    public final MulticastDelegate<EntityRiding.Riding> startedRiding = new MulticastDelegate<>();
+
+    public final MulticastDelegate<EntityRiding.Riding> stoppedRiding = new MulticastDelegate<>();
 
     /** Whether {@link #endPlay} has been told: an entity ends once, whichever way is first to say so. */
     public boolean endPlayTold;

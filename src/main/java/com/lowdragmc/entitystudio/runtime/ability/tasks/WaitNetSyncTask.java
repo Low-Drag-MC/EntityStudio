@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityTask;
@@ -55,7 +56,7 @@ public final class WaitNetSyncTask implements AbilityTask {
 
     private final AbilityActivation run;
     private final SyncType type;
-    private final List<Runnable> unbind = new ArrayList<>(1);
+    private final List<Subscription> unbind = new ArrayList<>(1);
 
     @Nullable
     private GenericReplicatedEvent listening;
@@ -145,7 +146,7 @@ public final class WaitNetSyncTask implements AbilityTask {
 
     @Override
     public void cancel() {
-        unbind.forEach(Runnable::run);
+        unbind.forEach(Subscription::close);
         unbind.clear();
         waitingOnPlayer = false;
     }

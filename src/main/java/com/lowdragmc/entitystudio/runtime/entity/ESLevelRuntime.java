@@ -1,13 +1,17 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
+import com.lowdragmc.entitystudio.runtime.collision.Body;
+import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
 import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
+import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -90,6 +94,18 @@ public final class ESLevelRuntime {
     @Nullable
     private ReferenceOpenHashSet<Entity> watched;
 
+    /**
+     * Entities somebody listens to for their mounts changing ({@link EntityLifecycle#ON_MOUNT_CHANGED}), each with the
+     * mounts its listeners were last told of. Null until the first: every entity's tick asks, so nobody listening has
+     * to cost one field read.
+     */
+    @Nullable
+    private Reference2ObjectOpenHashMap<Entity, ESMounts> mountsTold;
+
+    /** Entities somebody listens to for their riding ({@link EntityRiding}). Null until the first. */
+    @Nullable
+    EntityRiding.Watch riding;
+
     private ESLevelRuntime(Level level) {
         this.level = level;
     }
@@ -104,6 +120,52 @@ public final class ESLevelRuntime {
             runtime.watched = new ReferenceOpenHashSet<>();
         }
         runtime.watched.add(entity);
+    }
+
+    /**
+     * {@link EntityLifecycle#watchMounts}: from what it carries now. One watched already with a change its tick has
+     * yet to tell has it told now, to those listening already, so a listener about to join takes what it carries as
+     * it joins for where it starts from, as the first did.
+     */
+    static void watchMounts(Entity entity) {
+        ESLevelRuntime runtime = of(entity.level());
+        if (runtime.mountsTold == null) {
+            runtime.mountsTold = new Reference2ObjectOpenHashMap<>();
+        } else {
+            runtime.tellMountChanges(entity, entity.getExistingDataOrNull(ESAttachments.MOUNTS));
+        }
+        runtime.mountsTold.computeIfAbsent(entity, (Entity watched) -> mountsOf(watched));
+    }
+
+    private static ESMounts mountsOf(Entity entity) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts == null ? ESMounts.EMPTY : mounts;
+    }
+
+    /**
+     * Tells {@code entity}'s listeners how its mounts changed since they were last told, if it is watched and they
+     * did. Forgets it once nobody listens.
+     *
+     * @return whether anything was told — a listener may have changed the mounts again, or ended the entity
+     */
+    private boolean tellMountChanges(Entity entity, @Nullable ESMounts mounts) {
+        Reference2ObjectOpenHashMap<Entity, ESMounts> told = mountsTold;
+        ESMounts was = told.get(entity);
+        if (was == null) {
+            return false;
+        }
+        ESMounts now = mounts == null ? ESMounts.EMPTY : mounts;
+        if (now == was || now.equals(was)) {
+            return false;
+        }
+        told.put(entity, now);
+        BodyEvents events = Body.events(entity);
+        if (events == null || events.mountChanged.isEmpty()) {
+            told.remove(entity);
+            return false;
+        }
+        EntityLifecycle.mountsChanged(entity, was, now);
+        return true;
     }
 
     // ---- whose bodies an entity's moves pass through ----
@@ -219,6 +281,16 @@ public final class ESLevelRuntime {
         ESLevelRuntime runtime = of(entity.level());
         // getExistingDataOrNull, not getData: the latter writes and syncs on a miss (see IESEntity)
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        // before anything is built or released for the change (doc 90 §7); a listener changing them again has that told
+        // too before the build, up to a few rounds of listeners answering each other
+        for (int round = 0;
+                runtime.mountsTold != null && round < 4 && runtime.tellMountChanges(entity, mounts);
+                round++) {
+            if (entity.isRemoved() || entity.level() != runtime.level) {
+                return null; // ended or sent away by a listener, and released as it went
+            }
+            mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        }
         if (mounts == null || mounts.isEmpty()) {
             ESEntityRuntime existing = runtime.entities.get(entity.getId());
             if (existing == null) {
@@ -229,7 +301,7 @@ public final class ESLevelRuntime {
                 return existing;
             }
             // it used to carry something and no longer does, and its trees are told: taken off, not ended
-            existing.releaseAll(EntityLifecycle.MountReleaseReason.UNMOUNTED);
+            existing.releaseUnmounted();
             runtime.entities.remove(entity.getId());
             return null;
         }
@@ -255,8 +327,18 @@ public final class ESLevelRuntime {
         if (entity.isRemoved() || mounts == null || mounts.isEmpty()) {
             return null;
         }
+        ESLevelRuntime runtime = of(entity.level());
+        // told before the build, as a tick would
+        for (int round = 0;
+                runtime.mountsTold != null && round < 4 && runtime.tellMountChanges(entity, mounts);
+                round++) {
+            mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+            if (entity.isRemoved() || entity.level() != runtime.level || mounts == null || mounts.isEmpty()) {
+                return null;
+            }
+        }
         ESEntityRuntime forEntity =
-                of(entity.level()).entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+                runtime.entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
         forEntity.buildForSpawn(mounts);
         return forEntity;
     }
@@ -289,14 +371,14 @@ public final class ESLevelRuntime {
      * <p>Half of the story: a chunk unloading untracks its entities before removing them and never reaches here;
      * {@link #prune} ends those, and explains the split.
      */
-    public static void forget(Level level, int entityId) {
+    public static void forget(Level level, int entityId, EndPlayReason reason) {
         ESLevelRuntime runtime = existing(level);
         if (runtime == null) {
             return; // a level that never carried anything; every entity in the world hits this
         }
         ESEntityRuntime entityRuntime = runtime.entities.remove(entityId);
         if (entityRuntime != null) {
-            entityRuntime.releaseAll();
+            entityRuntime.releaseAll(reason);
         }
     }
 
@@ -397,12 +479,20 @@ public final class ESLevelRuntime {
         if (ended != null) {
             for (ESEntityRuntime entityRuntime : ended) {
                 Entity entity = entityRuntime.entity();
-                EntityLifecycle.ended(entity, EntityLifecycle.reasonFor(entity));
+                EndPlayReason reason = EntityLifecycle.reasonFor(entity);
+                EntityLifecycle.ended(entity, reason);
                 runtime.entities.remove(entity.getId(), entityRuntime);
-                entityRuntime.releaseAll();
+                entityRuntime.releaseAll(reason);
             }
         }
         runtime.pruneWatched();
+        if (runtime.mountsTold != null) {
+            // gone, or moved on to another level and watched there
+            runtime.mountsTold.keySet().removeIf(entity -> entity.isRemoved() || entity.level() != level);
+            if (runtime.mountsTold.isEmpty()) {
+                runtime.mountsTold = null;
+            }
+        }
     }
 
     /**
@@ -451,7 +541,7 @@ public final class ESLevelRuntime {
         // every entity left still in it ends with the level: why is the level's (the game ending, a simulation, a
         // dimension change), and nothing is destroyed. Told while the level still answers, as an entity removed on its
         // own is, so a listener finds what it reaches through the entity; over copies, as one told may build or watch
-        EntityLifecycle.EndPlayReason reason = EntityLifecycle.reasonForLevel(level);
+        EndPlayReason reason = EntityLifecycle.reasonForLevel(level);
         for (ESEntityRuntime entityRuntime : List.copyOf(runtime.entities.values())) {
             EntityLifecycle.ended(entityRuntime.entity(), reason);
         }
@@ -464,14 +554,16 @@ public final class ESLevelRuntime {
             }
             runtime.watched = null;
         }
+        runtime.mountsTold = null;
+        runtime.riding = null;
         LEVELS.remove(level);
         // no defensive copy: releaseAll drops that runtime's own mounts and never touches this map
         for (ESEntityRuntime entityRuntime : runtime.entities.values()) {
-            entityRuntime.releaseAll();
+            entityRuntime.releaseAll(reason);
         }
         runtime.entities.clear();
         for (PrefabInstance instance : List.copyOf(runtime.placed)) {
-            instance.destroy();
+            instance.destroy(reason);
         }
         runtime.placed.clear();
         // its sources took themselves off as their trees came down; whatever was left is the level's alone
