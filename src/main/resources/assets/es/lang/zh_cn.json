@@ -15036,7 +15036,6 @@
   "es.member.com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.spawnFX.in.fx": "Photon 特效，namespace:path",
   "es.pin.attachTo": "附着到",
   "es.member.com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.spawnFX.in.attachTo": "要把它挂在哪个对象上",
-  "es.pin.bone": "骨骼",
   "es.member.com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.spawnFX.in.bone": "身体的一根骨骼，按名称指定；留空则挂在对象本身上",
   "es.pin.offset": "偏移",
   "es.member.com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks.spawnFX.in.offset": "相对对象或骨骼的位置",
