@@ -173,7 +173,7 @@ public final class VanillaControlGameTest {
     @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
     public static void aStunnedZombieNeitherWalksNorStrikes(GameTestHelper helper) {
         buildFloor(helper);
-        Pig pig = prey(helper, new BlockPos(2, 2, 6));
+        Pig pig = prey(helper, new BlockPos(2, 2, 5));
         Zombie zombie = zombie(helper, new BlockPos(2, 2, 1), pig);
         Vec3 from = zombie.position();
         assertTrue(helper, "the stun landed", onPlain(zombie, timed(StandardEffects.STUN, 2f)));
@@ -189,7 +189,7 @@ public final class VanillaControlGameTest {
         helper.runAfterDelay(100, () -> {
             assertTrue(
                     helper, "the stun over, it went for the pig: " + walked(zombie, from), walked(zombie, from) > 1.0);
-            helper.succeed();
+            finish(helper, zombie, pig);
         });
     }
 
@@ -197,14 +197,14 @@ public final class VanillaControlGameTest {
      * A rooted zombie whose pig is out of reach stays put until the root is gone, then goes for it — its goal ran all
      * along, the path kept and unwalked.
      *
-     * <p>Every body in this file stands at x 2..4: GameTest lays the next test out five blocks past this one's bounds
-     * and clears blocks and entities a few blocks around its own ({@code StructureUtils.clearSpaceForStructure}); a
-     * zombie put at x 6 once never walked at all.
+     * <p>Every body in this file stands at x 2..4 and z up to 5: GameTest lays the next test out five blocks past this
+     * one's bounds, the next row six, and a test that passes takes every entity within a block of its own bounds out
+     * of the world. A zombie put at x 6 once never walked at all.
      */
     @GameTest(template = "empty", timeoutTicks = 200, batch = BATCH)
     public static void aRootedZombieStaysPutTillTheRootIsGone(GameTestHelper helper) {
         buildFloor(helper);
-        Pig pig = prey(helper, new BlockPos(2, 2, 6));
+        Pig pig = prey(helper, new BlockPos(2, 2, 5));
         Zombie zombie = zombie(helper, new BlockPos(2, 2, 1), pig);
         Vec3 from = zombie.position();
         assertTrue(helper, "the root landed", onPlain(zombie, timed(StandardEffects.ROOT, 2f)));
@@ -217,7 +217,7 @@ public final class VanillaControlGameTest {
         helper.runAfterDelay(100, () -> {
             assertTrue(
                     helper, "the root gone, it went for the pig: " + walked(zombie, from), walked(zombie, from) > 1.0);
-            helper.succeed();
+            finish(helper, zombie, pig);
         });
     }
 
@@ -253,7 +253,7 @@ public final class VanillaControlGameTest {
                     helper,
                     "⭐ rooted, the pig in reach struck a blow a second: " + blows[0] + " in 70 ticks",
                     blows[0] >= 2 && blows[0] <= 4);
-            helper.succeed();
+            finish(helper, zombie, pig);
         });
     }
 
@@ -283,7 +283,7 @@ public final class VanillaControlGameTest {
             }
             assertTrue(helper, "the free one hopped: " + rose[1], rose[1] > 0.3);
             assertTrue(helper, "⭐ the rooted one did not: " + rose[0], rose[0] < 0.05);
-            helper.succeed();
+            finish(helper, rooted, free);
         });
     }
 
@@ -333,7 +333,7 @@ public final class VanillaControlGameTest {
 
     private static void letsTheBowDown(GameTestHelper helper, String control) {
         buildFloor(helper);
-        Pig pig = prey(helper, new BlockPos(2, 2, 6));
+        Pig pig = prey(helper, new BlockPos(2, 2, 5));
         Skeleton skeleton = hunter(helper, EntityType.SKELETON, new BlockPos(2, 2, 1), pig);
         skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
         long[] staggeredAt = {-1};
@@ -359,7 +359,7 @@ public final class VanillaControlGameTest {
                         "⭐ under " + control + ", no arrow flew (tick " + since + ")",
                         arrows(helper, skeleton) == 0);
             } else if (arrows(helper, skeleton) > 0) {
-                helper.succeed();
+                finish(helper, skeleton, pig);
             }
         });
     }
@@ -384,6 +384,18 @@ public final class VanillaControlGameTest {
         List<? extends Projectile> flying = flying(helper, Projectile.class, owner);
         flying.forEach(Entity::discard);
         return flying.size();
+    }
+
+    /**
+     * Passed, with what it put in the world taken out again, and what they let fly. These tests stand six blocks apart
+     * on floors wider than that: a skeleton left shooting once drove its pig into the next test's rooted zombie.
+     */
+    private static void finish(GameTestHelper helper, Entity... bodies) {
+        for (Entity body : bodies) {
+            takeBack(helper, body);
+            body.discard();
+        }
+        helper.succeed();
     }
 
     /** A creeper swelling at a pig is stunned: its fuse goes back to nothing and stays there while the stun lasts. */
@@ -460,7 +472,7 @@ public final class VanillaControlGameTest {
         assertTrue(helper, "⭐ the stunned zombie's blow refused", !stunned.doHurtTarget(pigs[0]) && !hurt(pigs[0]));
         assertTrue(helper, "⭐ the rooted zombie's blow landed", rooted.doHurtTarget(pigs[1]) && hurt(pigs[1]));
         assertTrue(helper, "the free zombie's blow landed", free.doHurtTarget(pigs[2]) && hurt(pigs[2]));
-        helper.succeed();
+        finish(helper, stunned, rooted, free, pigs[0], pigs[1], pigs[2]);
     }
 
     /**
@@ -470,7 +482,7 @@ public final class VanillaControlGameTest {
     @GameTest(template = "empty", timeoutTicks = 240, batch = BATCH)
     public static void aDisarmedZombieFollowsButItsBlowsDoNotLand(GameTestHelper helper) {
         buildFloor(helper);
-        Pig pig = withPlayerHealth(prey(helper, new BlockPos(2, 2, 6)));
+        Pig pig = withPlayerHealth(prey(helper, new BlockPos(2, 2, 5)));
         pig.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1d);
         Zombie zombie = zombie(helper, new BlockPos(2, 2, 1), pig);
         Vec3 from = zombie.position();
@@ -487,10 +499,14 @@ public final class VanillaControlGameTest {
                             helper,
                             "⭐ disarmed, it still went for the pig: " + walked(zombie, from),
                             walked(zombie, from) > 1.0);
-                    assertTrue(helper, "⭐ and swung at it", swung[0]);
+                    assertTrue(
+                            helper,
+                            "⭐ and swung at it (the pig " + (pig.isRemoved() ? "taken out" : "in the world") + ", "
+                                    + zombie.distanceTo(pig) + " away)",
+                            swung[0]);
                 }
             } else if (since > 60 && hurt(pig)) {
-                helper.succeed();
+                finish(helper, zombie, pig);
             }
         });
     }
@@ -502,12 +518,13 @@ public final class VanillaControlGameTest {
     @GameTest(template = "empty", timeoutTicks = 20, batch = BATCH)
     public static void whatADisarmedMobLetsFlyDoesNotComeIntoTheWorld(GameTestHelper helper) {
         buildFloor(helper);
-        Pig pig = prey(helper, new BlockPos(3, 2, 6));
+        Pig pig = prey(helper, new BlockPos(3, 2, 5));
         Skeleton disarmed = hunter(helper, EntityType.SKELETON, new BlockPos(2, 2, 1), pig);
         Skeleton free = hunter(helper, EntityType.SKELETON, new BlockPos(4, 2, 1), pig);
         for (Skeleton skeleton : new Skeleton[] {disarmed, free}) {
-            skeleton.goalSelector.removeAllGoals(goal -> true);
+            // the bow before the goals go: a skeleton handed one takes up its bow goal again
             skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            skeleton.goalSelector.removeAllGoals(goal -> true);
         }
         assertTrue(helper, "the disarm landed", onPlain(disarmed, timed(StandardEffects.DISARM, 5f)));
 
@@ -528,7 +545,7 @@ public final class VanillaControlGameTest {
         assertTrue(helper, "⭐ what the disarmed one drops still falls", level.addFreshEntity(drop));
         called.discard();
         drop.discard();
-        helper.succeed();
+        finish(helper, disarmed, free, pig);
     }
 
     /**
@@ -555,7 +572,7 @@ public final class VanillaControlGameTest {
         assertTrue(helper, "⭐ its thorns land", hurt(pigs[1]));
         assertTrue(helper, "the free zombie's beam lands", hurt(pigs[2]));
         assertTrue(helper, "⭐ its explosion lands", hurt(pigs[3]));
-        helper.succeed();
+        finish(helper, disarmed, free, pigs[0], pigs[1], pigs[2], pigs[3]);
     }
 
     /**
@@ -568,7 +585,7 @@ public final class VanillaControlGameTest {
     public static void aMobsOwnBlowIsAHit(GameTestHelper helper) {
         buildFloor(helper);
         Pig struck = withPlayerHealth(prey(helper, new BlockPos(3, 2, 4)));
-        Pig spared = withPlayerHealth(prey(helper, new BlockPos(2, 2, 6)));
+        Pig spared = withPlayerHealth(prey(helper, new BlockPos(2, 2, 5)));
         Zombie zombie = zombie(helper, new BlockPos(3, 2, 2), null);
         Zombie disarmed = zombie(helper, new BlockPos(4, 2, 2), null);
         assertTrue(helper, "the disarm landed", onPlain(disarmed, timed(StandardEffects.DISARM, 5f)));
@@ -627,7 +644,7 @@ public final class VanillaControlGameTest {
             assertTrue(helper, "⭐ thorns, an explosion, a disarmed blow: none a hit", taken.size() == 3);
             assertTrue(helper, "the thorns and the explosion landed", hurt(spared));
         }
-        helper.succeed();
+        finish(helper, zombie, disarmed, struck, spared);
     }
 
     /**
@@ -1014,32 +1031,39 @@ public final class VanillaControlGameTest {
     // ---- Minecraft's states as tags ----
 
     /**
-     * A body with an ability system set on fire, then poisoned, holds {@code state.burning} and {@code state.poisoned}
-     * — in the layer that goes to its clients — and lets each go when Minecraft's state ends.
+     * A body with an ability system set on fire, poisoned and withered holds {@code state.burning},
+     * {@code state.poisoned} and {@code state.withered} — in the layer that goes to its clients — and lets each go when
+     * Minecraft's state ends.
      */
     @GameTest(template = "empty", timeoutTicks = 60, batch = BATCH)
-    public static void fireAndPoisonAreStatesOnABodyWithAnAbilitySystem(GameTestHelper helper) {
+    public static void fireAPoisonAndAWitherAreStatesOnABodyWithAnAbilitySystem(GameTestHelper helper) {
         buildFloor(helper);
         Pig pig = withPlayerHealth(prey(helper, new BlockPos(2, 2, 2)));
         AbilitySystemComponent system = system(pig);
         assertTrue(helper, "not burning to begin with", !system.hasTag(EsGameplayTags.STATE_BURNING));
+        assertTrue(helper, "nor withered", !system.hasTag(EsGameplayTags.STATE_WITHERED));
         pig.setRemainingFireTicks(200);
         pig.addEffect(new MobEffectInstance(MobEffects.POISON, 200));
+        pig.addEffect(new MobEffectInstance(MobEffects.WITHER, 200));
         helper.runAfterDelay(3, () -> {
             assertTrue(helper, "⭐ on fire, burning", system.hasTag(EsGameplayTags.STATE_BURNING));
             assertTrue(helper, "⭐ poisoned", system.hasTag(EsGameplayTags.STATE_POISONED));
+            assertTrue(helper, "⭐ withered", system.hasTag(EsGameplayTags.STATE_WITHERED));
             assertTrue(
                     helper,
-                    "⭐ both in the layer its clients get",
+                    "⭐ all three in the layer its clients get",
                     system.replicatedTags().hasTag(EsGameplayTags.STATE_BURNING)
-                            && system.replicatedTags().hasTag(EsGameplayTags.STATE_POISONED));
+                            && system.replicatedTags().hasTag(EsGameplayTags.STATE_POISONED)
+                            && system.replicatedTags().hasTag(EsGameplayTags.STATE_WITHERED));
             pig.clearFire();
             pig.removeEffect(MobEffects.POISON);
+            pig.removeEffect(MobEffects.WITHER);
         });
         helper.runAfterDelay(6, () -> {
             assertTrue(helper, "⭐ put out, no longer burning", !system.hasTag(EsGameplayTags.STATE_BURNING));
             assertTrue(helper, "⭐ cured, no longer poisoned", !system.hasTag(EsGameplayTags.STATE_POISONED));
-            helper.succeed();
+            assertTrue(helper, "⭐ nor withered", !system.hasTag(EsGameplayTags.STATE_WITHERED));
+            finish(helper, pig);
         });
     }
 
@@ -1057,7 +1081,7 @@ public final class VanillaControlGameTest {
         PlainBodyTarget hit = PlainBodyTarget.of(zombie, null);
         assertTrue(helper, "⭐ on fire, burning", hit != null && hit.ownedTags().hasTag(EsGameplayTags.STATE_BURNING));
         zombie.clearFire();
-        helper.succeed();
+        finish(helper, zombie);
     }
 
     // ---- an effect's shove ----
@@ -1079,7 +1103,7 @@ public final class VanillaControlGameTest {
         assertTrue(helper, "the shove landed on the zombie", onPlain(zombie, shove));
         assertTrue(helper, "⭐ the body with a system marked", pig.hurtMarked);
         assertTrue(helper, "⭐ the zombie marked", zombie.hurtMarked);
-        helper.succeed();
+        finish(helper, pig, zombie);
     }
 
     /** As {@link #anEffectsShoveMarksWhatItPushes}, on the body it matters for: a player, whose client moves them. */

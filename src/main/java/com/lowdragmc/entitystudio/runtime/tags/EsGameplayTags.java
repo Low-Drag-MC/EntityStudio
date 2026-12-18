@@ -193,6 +193,8 @@ public final class EsGameplayTags {
     public static final GameplayTag STATE_BURNING = tag("state.burning", "Burning");
     /** Held too while the body has Minecraft's poison ({@code VanillaStates}). */
     public static final GameplayTag STATE_POISONED = tag("state.poisoned", "Poisoned");
+    /** Held while the body has Minecraft's wither, and only then ({@code VanillaStates}): es:wither is that wither. */
+    public static final GameplayTag STATE_WITHERED = tag("state.withered", "Withered");
 
     public static final GameplayTag STATE_FROZEN = tag("state.frozen", "Frozen");
 

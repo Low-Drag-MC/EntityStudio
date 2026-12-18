@@ -7477,9 +7477,7 @@ public class AbilitySystemComponent extends ESComponent
             // what takes the resistance to 1 follows another mod's modifiers; and off on a body that died holding it
             VanillaAttributeBridge.reconcileFirm(this, living);
         }
-        if (isAuthority() && hostEntity() instanceof LivingEntity living) {
-            vanillaStates.reconcile(living, this::holdVanillaState);
-        }
+        reconcileVanillaStates();
     }
 
     /**
@@ -7787,10 +7785,18 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** The vanilla effects the effects on this body hold — see {@link VanillaMobEffectHolds}. */
-    private final VanillaMobEffectHolds vanillaMobEffects = new VanillaMobEffectHolds(this::hostEntity);
+    private final VanillaMobEffectHolds vanillaMobEffects =
+            new VanillaMobEffectHolds(this::hostEntity, this::reconcileVanillaStates);
 
     /** Which of Minecraft's own states of the body it holds as replicated tags — see {@link VanillaStates}. */
     private final VanillaStates.Held vanillaStates = new VanillaStates.Held();
+
+    /** Every tick, and at once as an effect here changes vanilla's: {@code es:wither}'s withered as it lands. */
+    private void reconcileVanillaStates() {
+        if (isAuthority() && hostEntity() instanceof LivingEntity living) {
+            vanillaStates.reconcile(living, this::holdVanillaState);
+        }
+    }
 
     private void holdVanillaState(GameplayTag tag, boolean held) {
         if (held) {

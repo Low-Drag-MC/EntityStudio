@@ -72,6 +72,12 @@ public final class StandardEffects {
     public static final String BURNING = "es:burning";
     public static final String POISON = "es:poison";
     /**
+     * Minecraft's own wither, at its first level, for {@code data.duration} (10 seconds unsaid, a wither skeleton's
+     * blow): its bites and {@code state.withered} are Minecraft's, so a bite names no applier for the kill; milk takes
+     * the wither off and leaves this effect, as it leaves every one of ours (doc 87 §8-5).
+     */
+    public static final String WITHER = "es:wither";
+    /**
      * The damage types burning and poison bite with, data in {@code data/es/damage_type}: neither reduced by armour
      * ({@code minecraft:bypasses_armor}), and burning a fire ({@code minecraft:is_fire}), which fire resistance refuses.
      */
@@ -236,6 +242,16 @@ public final class StandardEffects {
                 BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE, BURNING_DAMAGE_TYPE));
         GameplayEffects.register(overTime(
                 POISON, 6f, EsGameplayTags.STATE_POISONED, EsGameplayTags.EFFECT_DAMAGE_POISON, POISON_DAMAGE_TYPE));
+        GameplayEffects.register(EffectDef.builder(WITHER)
+                .lasting(duration(10f))
+                .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:wither", 0))
+                .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .build());
 
         GameplayEffects.register(state(INVULNERABLE, 1f, EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.EFFECT_BUFF)
                 .build());

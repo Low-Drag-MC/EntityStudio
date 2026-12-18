@@ -84,7 +84,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         this.body = body;
         this.attacker = attacker;
         this.parked = parked;
-        this.vanillaMobEffects = new VanillaMobEffectHolds(() -> body);
+        this.vanillaMobEffects = new VanillaMobEffectHolds(() -> body, this::reconcileVanillaStates);
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
         reseed();
@@ -121,6 +121,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         seed(AttributeSets.ARMOR_TOUGHNESS, read(AttributeSets.ARMOR_TOUGHNESS));
         seed(AttributeSets.ATTACK_POWER, read(AttributeSets.ATTACK_POWER));
         seed(AttributeSets.KNOCKBACK_RESISTANCE, read(AttributeSets.KNOCKBACK_RESISTANCE));
+        reconcileVanillaStates();
+    }
+
+    private void reconcileVanillaStates() {
         vanillaStates.reconcile(body, (tag, held) -> tags.updateCount(tag, held ? 1 : -1));
     }
 

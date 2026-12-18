@@ -61,12 +61,16 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.monster.WitherSkeleton;
+import net.neoforged.neoforge.common.EffectCures;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -96,13 +100,16 @@ public final class StandardEffectsGameTest {
 
     private static Body body(GameTestHelper helper, BlockPos at) {
         buildFloor(helper);
-        var pig = withPlayerHealth(pig(helper, at));
+        return systemOn(withPlayerHealth(pig(helper, at)));
+    }
+
+    private static Body systemOn(LivingEntity living) {
         var component = giveBlueprintUnresolved(
-                pig,
+                living,
                 montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
                 root -> root.addComponent(ESGameTestHelpers.withStamina(new AbilitySystemComponent())));
-        return new Body(pig, component.owner().getComponent(AbilitySystemComponent.class));
+        return new Body(living, component.owner().getComponent(AbilitySystemComponent.class));
     }
 
     private static Body body(GameTestHelper helper) {
@@ -334,7 +341,7 @@ public final class StandardEffectsGameTest {
     @PrefixGameTestTemplate(false)
     public static void poiseComesBackAfterItsDelayWhileItsRegenerationIsOn(GameTestHelper helper) {
         Body body = poised(helper, new BlockPos(3, 2, 3));
-        Body without = poised(helper, new BlockPos(6, 2, 6));
+        Body without = poised(helper, new BlockPos(0, 2, 0));
         assertTrue(helper, "the regeneration on", apply(body, StandardEffects.POISE_REGEN) > 0);
         apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 30f);
         apply(without, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 30f);
@@ -395,7 +402,7 @@ public final class StandardEffectsGameTest {
     @PrefixGameTestTemplate(false)
     public static void manaIsSpentByItsCostAndComesBackAfterItsDelay(GameTestHelper helper) {
         Body body = bodyWith(helper, new BlockPos(3, 2, 3), AttributeSets.MANA_SET);
-        Body without = body(helper, new BlockPos(6, 2, 6));
+        Body without = body(helper, new BlockPos(0, 2, 0));
         assertTrue(helper, "the regeneration on", apply(body, StandardEffects.MANA_REGEN) > 0);
         apply(body, StandardEffects.MANA_COST, EsGameplayTags.DATA_COST, 30f);
         assertEq(helper, "⭐ thirty spent", 70f, body.system.attribute(AttributeSets.MANA), EPS);
@@ -636,10 +643,11 @@ public final class StandardEffectsGameTest {
     @GameTest(template = "empty", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
     public static void superArmourIsNeitherShovedNorThrownButTakesTheDamage(GameTestHelper helper) {
+        // within x, z 0..4: a test beside this one that passes takes the bodies past that out of the world
         Body armoured = body(helper, new BlockPos(2, 2, 2));
-        Body open = body(helper, new BlockPos(5, 2, 5));
-        Pig plainArmoured = pig(helper, new BlockPos(2, 2, 5));
-        Pig plainOpen = pig(helper, new BlockPos(5, 2, 2));
+        Body open = body(helper, new BlockPos(4, 2, 4));
+        Pig plainArmoured = pig(helper, new BlockPos(1, 2, 4));
+        Pig plainOpen = pig(helper, new BlockPos(4, 2, 0));
         apply(armoured, StandardEffects.SUPER_ARMOR);
         assertTrue(
                 helper,
@@ -975,6 +983,277 @@ public final class StandardEffectsGameTest {
         });
     }
 
+    /**
+     * The built-in wither is Minecraft's: its wither I, for ten seconds when nobody says, {@code state.withered} from
+     * that, and Minecraft's wither bites, naming no applier. Given again, its ten seconds start over.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void theBuiltInWitherIsMinecraftsOwn(GameTestHelper helper) {
+        Body body = body(helper);
+        LivingEntity living = (LivingEntity) body.entity;
+        Pig applier = pig(helper, new BlockPos(4, 2, 4));
+        int handle = body.system.applyEffect(
+                new EffectSpec(standard(StandardEffects.WITHER), 1, EffectContext.from(applier, applier), null), 0);
+        assertTrue(helper, "it landed", handle > 0);
+        MobEffectInstance wither = living.getEffect(MobEffects.WITHER);
+        assertTrue(helper, "⭐ Minecraft's wither on it", wither != null);
+        assertEq(helper, "⭐ at its first level", 0, wither.getAmplifier());
+        assertTrue(helper, "⭐ for ten seconds: " + wither.getDuration(), Math.abs(wither.getDuration() - 200) <= 1);
+        assertTrue(helper, "⭐ withered as it lands", body.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        // the bites are dealt as the body ticks, from the next tick on
+        List<DamageSource> bites = new ArrayList<>();
+        Consumer<LivingDamageEvent.Post> listener = event -> {
+            if (event.getEntity() == living) {
+                bites.add(event.getSource());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        helper.runAfterDelay(20, () -> {
+            assertTrue(helper, "still withered", body.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            MobEffectInstance running = living.getEffect(MobEffects.WITHER);
+            assertTrue(helper, "a second gone", running != null && running.getDuration() < 190);
+            body.system.applyEffect(
+                    new EffectSpec(standard(StandardEffects.WITHER), 1, EffectContext.from(applier, applier), null), 0);
+            MobEffectInstance again = living.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ given again, ten seconds again: " + (again == null ? "none" : again.getDuration()),
+                    again != null && again.getDuration() >= 195);
+        });
+        helper.runAfterDelay(70, () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            List<DamageSource> withering =
+                    bites.stream().filter(bite -> bite.is(DamageTypes.WITHER)).toList();
+            assertTrue(helper, "⭐ Minecraft's wither bit: " + bites, !withering.isEmpty());
+            assertTrue(helper, "⭐ naming no applier", withering.stream().allMatch(bite -> bite.getEntity() == null));
+            assertTrue(
+                    helper,
+                    "⭐ and nothing was dealt in the applier's name",
+                    bites.stream().noneMatch(bite -> bite.getEntity() == applier));
+            done(helper, living, applier);
+        });
+    }
+
+    /**
+     * A wither of three seconds is Minecraft's for three; a cleanse takes it off and the tag with it at once. A stronger
+     * wither of Minecraft's own beside it is Minecraft's to keep — the cleanse takes what the effect gave and nothing
+     * else.
+     */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void aCleanseTakesTheWitherTheEffectGave(GameTestHelper helper) {
+        Body given = body(helper, new BlockPos(1, 2, 1));
+        Body potion = body(helper, new BlockPos(3, 2, 4));
+        LivingEntity givenBody = (LivingEntity) given.entity;
+        LivingEntity potionBody = (LivingEntity) potion.entity;
+        apply(given, StandardEffects.WITHER, EsGameplayTags.DATA_DURATION, 3f);
+        MobEffectInstance three = givenBody.getEffect(MobEffects.WITHER);
+        assertTrue(
+                helper, "⭐ three seconds: " + shown(three), three != null && Math.abs(three.getDuration() - 60) <= 1);
+        assertTrue(helper, "withered", given.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        potionBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 400, 1));
+        apply(potion, StandardEffects.WITHER);
+        helper.runAfterDelay(3, () -> {
+            apply(given, StandardEffects.CLEANSE);
+            apply(potion, StandardEffects.CLEANSE);
+            assertTrue(helper, "⭐ the wither gone", !givenBody.hasEffect(MobEffects.WITHER));
+            assertTrue(
+                    helper, "⭐ and withered no longer, at once", !given.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            assertTrue(helper, "the effect cleansed from the potion's body too", !withering(potion));
+            MobEffectInstance kept = potionBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the potion's wither II kept, for what it had left: " + shown(kept),
+                    kept != null && kept.getAmplifier() == 1 && Math.abs(kept.getDuration() - 397) <= 3);
+            assertTrue(helper, "⭐ still withered by the potion", potion.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            done(helper, givenBody, potionBody);
+        });
+    }
+
+    /**
+     * A wither the body has from elsewhere goes on when the built-in one ends, for what it had left: one given before
+     * it, one longer given after it, one shorter given after it. The built-in one's own time does not come back after
+     * the shorter.
+     */
+    @GameTest(template = "empty", timeoutTicks = 140)
+    @PrefixGameTestTemplate(false)
+    public static void aWitherFromElsewhereGoesOnWhenTheBuiltInOneEnds(GameTestHelper helper) {
+        Body before = body(helper, new BlockPos(1, 2, 1));
+        Body longer = body(helper, new BlockPos(4, 2, 4));
+        Body shorter = body(helper, new BlockPos(4, 2, 1));
+        LivingEntity beforeBody = (LivingEntity) before.entity;
+        LivingEntity longerBody = (LivingEntity) longer.entity;
+        LivingEntity shorterBody = (LivingEntity) shorter.entity;
+        beforeBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 200));
+        apply(before, StandardEffects.WITHER, EsGameplayTags.DATA_DURATION, 2f);
+        apply(longer, StandardEffects.WITHER);
+        longerBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 400));
+        apply(shorter, StandardEffects.WITHER);
+        shorterBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 100));
+        helper.runAfterDelay(10, () -> {
+            apply(longer, StandardEffects.CLEANSE);
+            apply(shorter, StandardEffects.CLEANSE);
+            MobEffectInstance kept = longerBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the longer one kept, for what it had left: " + shown(kept),
+                    kept != null && kept.getAmplifier() == 0 && Math.abs(kept.getDuration() - 390) <= 3);
+            MobEffectInstance back = shorterBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the shorter one given back, for what it had left: " + shown(back),
+                    back != null && back.getAmplifier() == 0 && Math.abs(back.getDuration() - 90) <= 3);
+            assertTrue(
+                    helper,
+                    "both still withered",
+                    longer.system.hasTag(EsGameplayTags.STATE_WITHERED)
+                            && shorter.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        });
+        helper.runAfterDelay(50, () -> {
+            assertTrue(helper, "the built-in two seconds over", !withering(before));
+            MobEffectInstance on = beforeBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the one it had before goes on: " + shown(on),
+                    on != null && on.getAmplifier() == 0 && Math.abs(on.getDuration() - 150) <= 3);
+            assertTrue(helper, "⭐ still withered", before.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        });
+        helper.runAfterDelay(110, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ the shorter one's time up, and nothing of the built-in one's after it: "
+                            + shown(shorterBody.getEffect(MobEffects.WITHER)),
+                    !shorterBody.hasEffect(MobEffects.WITHER));
+            assertTrue(helper, "nor withered", !shorter.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            done(helper, beforeBody, longerBody, shorterBody);
+        });
+    }
+
+    /**
+     * A stronger, shorter wither from elsewhere over the built-in one hides it, as Minecraft has it. Cleansed, the
+     * stronger is left for what it had and nothing comes after it. Not cleansed, the built-in one is there again when
+     * the stronger runs out, till its own time is up, and nothing after that.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void aStrongerWitherFromElsewhereHidesTheBuiltInOne(GameTestHelper helper) {
+        Body cleansed = body(helper, new BlockPos(1, 2, 1));
+        Body waited = body(helper, new BlockPos(4, 2, 4));
+        LivingEntity cleansedBody = (LivingEntity) cleansed.entity;
+        LivingEntity waitedBody = (LivingEntity) waited.entity;
+        apply(cleansed, StandardEffects.WITHER);
+        cleansedBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 60, 1));
+        apply(waited, StandardEffects.WITHER, EsGameplayTags.DATA_DURATION, 4f);
+        waitedBody.addEffect(new MobEffectInstance(MobEffects.WITHER, 40, 1));
+        MobEffectInstance over = waitedBody.getEffect(MobEffects.WITHER);
+        assertTrue(helper, "the stronger one on top: " + shown(over), over != null && over.getAmplifier() == 1);
+        helper.runAfterDelay(5, () -> {
+            apply(cleansed, StandardEffects.CLEANSE);
+            MobEffectInstance kept = cleansedBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the stronger one kept, for what it had left: " + shown(kept),
+                    kept != null && kept.getAmplifier() == 1 && Math.abs(kept.getDuration() - 55) <= 3);
+        });
+        helper.runAfterDelay(55, () -> {
+            MobEffectInstance under = waitedBody.getEffect(MobEffects.WITHER);
+            assertTrue(
+                    helper,
+                    "⭐ the stronger one out, the built-in one there again: " + shown(under),
+                    under != null && under.getAmplifier() == 0);
+            assertTrue(helper, "still withered", waited.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        });
+        helper.runAfterDelay(95, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ cleansed: nothing after the stronger one: " + shown(cleansedBody.getEffect(MobEffects.WITHER)),
+                    !cleansedBody.hasEffect(MobEffects.WITHER));
+            assertTrue(helper, "nor withered", !cleansed.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            assertTrue(helper, "the built-in four seconds over", !withering(waited));
+            assertTrue(
+                    helper,
+                    "⭐ not cleansed: nothing after the built-in one: " + shown(waitedBody.getEffect(MobEffects.WITHER)),
+                    !waitedBody.hasEffect(MobEffects.WITHER));
+            assertTrue(helper, "nor withered", !waited.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            done(helper, cleansedBody, waitedBody);
+        });
+    }
+
+    /**
+     * Milk takes Minecraft's wither off, and state.withered with it, and leaves the built-in wither, as it leaves every
+     * effect here. Given again, the wither is back.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void milkTakesTheWitherAndLeavesTheBuiltInOne(GameTestHelper helper) {
+        Body body = body(helper);
+        LivingEntity living = (LivingEntity) body.entity;
+        apply(body, StandardEffects.WITHER);
+        assertTrue(helper, "withered", body.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        living.removeEffectsCuredBy(EffectCures.MILK);
+        assertTrue(helper, "⭐ milk took the wither off", !living.hasEffect(MobEffects.WITHER));
+        helper.runAfterDelay(2, () -> {
+            assertTrue(helper, "⭐ withered no longer", !body.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            assertTrue(helper, "⭐ the built-in one still on", withering(body));
+            apply(body, StandardEffects.WITHER);
+            assertTrue(helper, "⭐ given again, the wither is back", living.hasEffect(MobEffects.WITHER));
+            assertTrue(helper, "⭐ and withered at once", body.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            done(helper, living);
+        });
+    }
+
+    /**
+     * On a body Minecraft does not let wither — a wither skeleton — the built-in wither lands and does nothing: no
+     * wither and no state.withered. On a pig without an ability system it is Minecraft's wither, withered at once.
+     */
+    @GameTest(template = "empty", timeoutTicks = 40)
+    @PrefixGameTestTemplate(false)
+    public static void theBuiltInWitherOnABodyMinecraftDoesNotWither(GameTestHelper helper) {
+        buildFloor(helper);
+        WitherSkeleton skeleton = helper.spawn(EntityType.WITHER_SKELETON, new BlockPos(1, 2, 1));
+        skeleton.goalSelector.removeAllGoals(goal -> true);
+        skeleton.targetSelector.removeAllGoals(goal -> true);
+        Body immune = systemOn(skeleton);
+        Pig plain = pig(helper, new BlockPos(4, 2, 4));
+        assertTrue(helper, "it landed on the skeleton", apply(immune, StandardEffects.WITHER) > 0);
+        assertTrue(helper, "⭐ no wither on it", !skeleton.hasEffect(MobEffects.WITHER));
+        assertTrue(helper, "⭐ nor withered", !immune.system.hasTag(EsGameplayTags.STATE_WITHERED));
+        assertTrue(
+                helper,
+                "it landed on the plain pig",
+                PlainBodyTarget.of(plain, null).apply(EffectSpec.of(standard(StandardEffects.WITHER)), 0));
+        assertTrue(helper, "⭐ Minecraft's wither on the plain pig", plain.hasEffect(MobEffects.WITHER));
+        assertTrue(helper, "⭐ withered as it lands", PlainBodyEffects.hasTag(plain, EsGameplayTags.STATE_WITHERED));
+        helper.runAfterDelay(5, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ the skeleton still not withered",
+                    !skeleton.hasEffect(MobEffects.WITHER) && !immune.system.hasTag(EsGameplayTags.STATE_WITHERED));
+            assertTrue(helper, "the plain pig still", PlainBodyEffects.hasTag(plain, EsGameplayTags.STATE_WITHERED));
+            done(helper, skeleton, plain);
+        });
+    }
+
+    /** Whether the built-in wither is still on {@code body}. */
+    private static boolean withering(Body body) {
+        return !body.system
+                .getActiveEffects(EffectQuery.ofDefinition(StandardEffects.WITHER))
+                .isEmpty();
+    }
+
+    private static String shown(@Nullable MobEffectInstance instance) {
+        return instance == null ? "none" : "level " + instance.getAmplifier() + " for " + instance.getDuration();
+    }
+
+    /** Passed, with its bodies taken out: a wither left on one goes on biting it after the test, to its death. */
+    private static void done(GameTestHelper helper, Entity... bodies) {
+        for (Entity body : bodies) {
+            body.discard();
+        }
+        helper.succeed();
+    }
+
     /** The built-in costs carry {@code effect.cost}, as the built-in cooldown carries {@code effect.cooldown}. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -1063,7 +1342,7 @@ public final class StandardEffectsGameTest {
     @PrefixGameTestTemplate(false)
     public static void invulnerableIsNeitherShovedNorThrown(GameTestHelper helper) {
         Body guarded = body(helper, new BlockPos(2, 2, 2));
-        Body open = body(helper, new BlockPos(5, 2, 5));
+        Body open = body(helper, new BlockPos(4, 2, 4));
         apply(guarded, StandardEffects.INVULNERABLE);
         assertTrue(helper, "invulnerable", guarded.system.hasTag(EsGameplayTags.STATE_INVULNERABLE));
         assertTrue(helper, "⭐ the standard shove refused", apply(guarded, StandardEffects.KNOCKBACK) < 0);
@@ -1235,6 +1514,10 @@ public final class StandardEffectsGameTest {
         EffectParameters.Reads knockback = EffectParameters.of(StandardEffects.KNOCKBACK, library);
         assertEq(helper, "⭐ a knockback reads its strength", List.of(EsGameplayTags.DATA_KNOCKBACK), knockback.tags());
         assertTrue(helper, "which has a default", !knockback.needs(EsGameplayTags.DATA_KNOCKBACK));
+
+        EffectParameters.Reads wither = EffectParameters.of(StandardEffects.WITHER, library);
+        assertEq(helper, "⭐ a wither reads its duration", List.of(EsGameplayTags.DATA_DURATION), wither.tags());
+        assertTrue(helper, "which has a default", !wither.needs(EsGameplayTags.DATA_DURATION));
 
         EffectParameters.Reads healing = EffectParameters.of(StandardEffects.HEALING, library);
         assertTrue(

@@ -14,8 +14,9 @@ import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Minecraft's own states of a body, held as the standard tags that name them: on fire is {@code state.burning}, poisoned
- * is {@code state.poisoned} — however it got there, lava or a potion as much as one of our effects. So whatever reads
- * the tag (an effect's requirement, a script, a reaction) answers a body set alight by vanilla as one set alight by us.
+ * is {@code state.poisoned}, withered is {@code state.withered} — however it got there, lava or a potion as much as one
+ * of our effects. So whatever reads the tag (an effect's requirement, a script, a reaction) answers a body set alight by
+ * vanilla as one set alight by us.
  *
  * <p>A table, open to other mods: {@link #register} adds a state, from a predicate or a vanilla effect. Read on the
  * server, every tick of the body ({@link Held#reconcile}) — a predicate is a field or a map lookup, and there are a
@@ -39,6 +40,7 @@ public final class VanillaStates {
     static {
         register(EsGameplayTags.STATE_BURNING, LivingEntity::isOnFire);
         register(EsGameplayTags.STATE_POISONED, MobEffects.POISON);
+        register(EsGameplayTags.STATE_WITHERED, MobEffects.WITHER);
     }
 
     private VanillaStates() {}
