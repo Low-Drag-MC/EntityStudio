@@ -132,7 +132,7 @@ public final class FxPropertyTypes {
             return null;
         }
         for (IFXObject candidate : fx.getFxData().objects()) {
-            if (object.equals(candidate.name()) && candidate instanceof FXObject fxObject) {
+            if (object.equals(candidate.getName()) && candidate instanceof FXObject fxObject) {
                 return fxObject;
             }
         }

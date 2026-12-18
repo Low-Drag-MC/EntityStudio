@@ -561,7 +561,7 @@ public class SequenceScenario implements UIScenario {
             if (fx != null) {
                 for (IFXObject object : fx.getFxData().objects()) {
                     if (object instanceof IParticleEmitter) {
-                        drivenObject = object.name();
+                        drivenObject = object.getName();
                         break;
                     }
                 }

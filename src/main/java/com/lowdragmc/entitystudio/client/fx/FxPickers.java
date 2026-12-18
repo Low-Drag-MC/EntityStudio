@@ -174,7 +174,8 @@ public final class FxPickers {
         }
         List<String> names = new ArrayList<>();
         for (IFXObject object : fx.getFxData().objects()) {
-            names.add(object.name());
+            // the name the author gave it, the one a playing FX is searched by; name() is its type's
+            names.add(object.getName());
         }
         return names;
     }
