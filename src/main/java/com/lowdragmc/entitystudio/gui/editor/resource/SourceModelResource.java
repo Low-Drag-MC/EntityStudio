@@ -2,16 +2,20 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.importer.CombineMeshes;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportIssue;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportReport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedClips;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.importer.SourceClipRows;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceClipSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
@@ -152,7 +156,8 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     /**
      * Shows the selected source's import settings in the editor's inspector, and re-imports when one changes (why
-     * they need a UI at all: {@link ImportSettingsEditor}).
+     * they need a UI at all: {@link ImportSettingsEditor}); below them, the clips its record keeps a setting for
+     * ({@link SourceClipRows}).
      *
      * <p>Writing the resource back is what makes it stick, and {@code ensureParsed} then sees a settings hash the
      * cache does not match and re-imports. Both are needed: the record alone is a setting the derived data disagrees
@@ -188,7 +193,8 @@ public class SourceModelResource extends Resource<SourceModel> {
         // Held in a one-element array rather than read back through the provider: an edit replaces the record, and
         // the rows have to see the one they just produced, not the one still on disk if a write is refused.
         SourceModel[] current = {selected};
-        IConfigurable settings = ImportSettingsEditor.of(
+        Map<ImportedKind, List<String>> contents = SourceCache.contentsOf(selected);
+        IConfigurable rows = ImportSettingsEditor.of(
                 () -> current[0].settings(),
                 changed -> {
                     boolean otherAssets = changed.makesOtherAssetsThan(current[0].settings());
@@ -205,8 +211,39 @@ public class SourceModelResource extends Resource<SourceModel> {
                         relist.run();
                     }
                 },
-                SourceCache.contentsOf(selected),
+                contents,
                 SourceCache.meshGroupsOf(selected));
+        // a model without clips, that nobody set any on, has nothing to list
+        boolean clipRows =
+                !contents.getOrDefault(ImportedKind.ANIMATION, List.of()).isEmpty()
+                        || !selected.clips().isEmpty();
+        IConfigurable settings = !clipRows
+                ? rows
+                : IConfigurable.create(group -> {
+                    rows.buildConfigurator(group);
+                    SourceClipRows.add(
+                            group,
+                            () -> {
+                                SourceModel onDisk = provider.getResource(path);
+                                return onDisk != null && onDisk.uuid().equals(current[0].uuid())
+                                        ? onDisk.clips()
+                                        : current[0].clips();
+                            },
+                            clip -> ImportedClips.fileOf(current[0], clip).isFile(),
+                            clip -> {
+                                SourceModel onDisk = provider.getResource(path);
+                                if (onDisk != null
+                                        && onDisk.uuid().equals(current[0].uuid())
+                                        && ImportedClips.forget(
+                                                new ImportedClips.Owner(provider, path, onDisk, clip))) {
+                                    ClipEditorView open = ClipProviderContainer.openView(
+                                            new FilePath(ImportedClips.fileOf(onDisk, clip)));
+                                    if (open != null) {
+                                        open.takeWrittenImportFlags(false, false);
+                                    }
+                                }
+                            });
+                });
         editor.inspectorView.clear();
         // a mod's source, or one whose cache a mod ships: settings changed there would never be imported
         editor.inspectorView.inspect(settings).setActive(provider.canEdit(path) && !SourceCache.isReadOnly(selected));

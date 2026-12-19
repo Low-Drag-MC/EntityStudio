@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -190,6 +191,109 @@ public final class ImportedClipRootMotionGameTest {
             AssetLookup.invalidate();
             ClipResource.INSTANCE.getResourceInstance().clearCache();
         }
+    }
+
+    /**
+     * Forgetting what a source keeps for a clip (the Inspector's Remove): for a name the import no longer writes, only
+     * the record changes and no file is made; for an imported clip, its file is the import's own again, and the library
+     * hands it out off. What is kept for other clips stays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void forgettingAClipsSettingTakesItOutOfTheRecordAndTheClip(GameTestHelper helper) {
+        SourceCache.init();
+        SourceClipSettings.ClipFlags on = new SourceClipSettings.ClipFlags(true, false);
+        SourceClipSettings.ClipFlags locked = new SourceClipSettings.ClipFlags(true, true);
+        SourceModel imported = SourceModel.create("es_probe_forget.gltf");
+        imported = imported.withClips(
+                imported.clips().with(CLIP, on).with("gone", locked).with("stay", on));
+        IResourceProvider<SourceModel> records = ResourceFolders.library(SourceModelResource.INSTANCE);
+        IResourcePath recordPath = null;
+        File cache = SourceCache.cacheDir(imported);
+        try {
+            assertTrue(helper, "the library keeps source records", records != null);
+            recordPath = records.createSubPath("es_probe_forget");
+            assertTrue(helper, "the source's record is written", records.addResource(recordPath, imported));
+            Clip glide = ESGameTestHelpers.rootMotionClip(CLIP, GLIDE).withRootMotionEnabled(false);
+            File asImportedFile = cached(cache, "as_imported");
+            ImportedKind.ANIMATION.write(asImportedFile, glide);
+            CompoundTag asImported = NbtFiles.read(asImportedFile.toPath());
+            Files.delete(asImportedFile.toPath());
+            File clipFile = cached(cache, CLIP);
+            ImportedKind.ANIMATION.write(clipFile, glide.withRootMotionEnabled(true));
+            File stayFile = cached(cache, "stay");
+            ImportedKind.ANIMATION.write(
+                    stayFile, constX("stay", "root", 0f, 1f, true).withRootMotionEnabled(true));
+            AssetLookup.invalidate();
+            byte[] stayBefore = Files.readAllBytes(stayFile.toPath());
+
+            assertTrue(
+                    helper,
+                    "a clip's file is where the import writes it",
+                    ImportedClips.fileOf(imported, CLIP).equals(clipFile));
+            File goneFile = ImportedClips.fileOf(imported, "gone");
+            assertTrue(helper, "control: the import wrote no clip called gone", !goneFile.exists());
+            assertTrue(
+                    helper,
+                    "control: the library hands the clip out on",
+                    loaded(clipFile).enableRootMotion());
+
+            // a name the import no longer writes
+            assertTrue(
+                    helper,
+                    "gone forgotten",
+                    ImportedClips.forget(new ImportedClips.Owner(records, recordPath, stored(recordPath), "gone")));
+            SourceModel afterGone = stored(recordPath);
+            assertTrue(
+                    helper,
+                    "the record keeps the other two, got " + afterGone.clips(),
+                    afterGone.clips().byClip().keySet().equals(Set.of(CLIP, "stay"))
+                            && afterGone.clips().flags(CLIP).equals(on));
+            assertTrue(helper, "and no file was made for it", !goneFile.exists());
+            assertTrue(
+                    helper,
+                    "the import settings as they were",
+                    afterGone.settings().equals(imported.settings()));
+
+            // an imported clip
+            assertTrue(
+                    helper,
+                    "the glide forgotten",
+                    ImportedClips.forget(new ImportedClips.Owner(records, recordPath, afterGone, CLIP)));
+            SourceModel afterGlide = stored(recordPath);
+            assertTrue(
+                    helper,
+                    "the record keeps only stay, got " + afterGlide.clips(),
+                    afterGlide.clips().byClip().keySet().equals(Set.of("stay")));
+            assertTrue(
+                    helper,
+                    "the clip's file is the import's own again",
+                    asImported.equals(NbtFiles.read(clipFile.toPath())));
+            Clip off = loaded(clipFile);
+            assertTrue(helper, "the library hands it out off", !off.enableRootMotion() && !off.forceRootLock());
+            assertTrue(
+                    helper,
+                    "the other clip's file untouched",
+                    Arrays.equals(stayBefore, Files.readAllBytes(stayFile.toPath())));
+            helper.succeed();
+        } catch (IOException e) {
+            helper.fail("io: " + e);
+        } finally {
+            if (recordPath != null && records != null) {
+                records.removeResource(recordPath);
+            }
+            SourceCache.remove(imported);
+            AssetLookup.invalidate();
+            ClipResource.INSTANCE.getResourceInstance().clearCache();
+        }
+    }
+
+    private static SourceModel stored(IResourcePath recordPath) {
+        SourceModel stored = AssetLookup.findByRef(SourceModelResource.INSTANCE, recordPath.getPathWithType());
+        if (stored == null) {
+            throw new IllegalStateException("the record is not in the library");
+        }
+        return stored;
     }
 
     /**

@@ -63,7 +63,7 @@ public class ImportedClipRootMotionScenario implements UIScenario {
     private static final String AS_IMPORTED = "es.icrm_as_imported";
     private static final String CACHE_BEFORE = "es.icrm_cache_before";
     private static final String PREVIEW = "es.icrm_preview";
-    private static final String CLIP_NAME = "glide";
+    static final String CLIP_NAME = "glide";
     /** Blocks the root joint travels along the file's +z over the clip's one second. */
     private static final float GLIDE = 3f;
 
@@ -384,7 +384,7 @@ public class ImportedClipRootMotionScenario implements UIScenario {
      * the origin to {@link #GLIDE} along +z in a second. {@code revision} pads the file, so each revision is a new
      * file to the cache with the same scene in it.
      */
-    private static void writeModel(File file, int revision) throws IOException {
+    static void writeModel(File file, int revision) throws IOException {
         ByteBuffer buffer = ByteBuffer.allocate(264).order(ByteOrder.LITTLE_ENDIAN);
         buffer.putFloat(0).putFloat(0).putFloat(0);
         buffer.putFloat(1).putFloat(0).putFloat(0);

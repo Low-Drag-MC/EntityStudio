@@ -61,6 +61,13 @@ public final class ImportedClips {
         return null;
     }
 
+    /** Where an import of {@code source} writes its clip called {@code clip}: no file there when it wrote none. */
+    public static File fileOf(SourceModel source, String clip) {
+        return new File(
+                new File(SourceCache.cacheDir(source), ImportedKind.ANIMATION.folder),
+                clip + ImportedKind.ANIMATION.extension());
+    }
+
     /**
      * Sets the clip's Enable Root Motion and Force Root Lock.
      *
@@ -69,34 +76,57 @@ public final class ImportedClips {
      */
     public static boolean setRootMotion(File clipFile, boolean enableRootMotion, boolean forceRootLock) {
         Owner owner = ownerOf(clipFile);
-        if (owner == null || !owner.canEdit()) {
-            EntityStudio.LOGGER.error("[es] {} is not a clip of an import that can be written", clipFile);
+        if (owner == null) {
+            EntityStudio.LOGGER.error("[es] {} is not a clip of an import", clipFile);
+            return false;
+        }
+        return set(owner, clipFile, new SourceClipSettings.ClipFlags(enableRootMotion, forceRootLock));
+    }
+
+    /**
+     * Forgets what was set on the owner's clip: its record keeps nothing for it, and the clip, when the import wrote
+     * one, has both off, as an import of a source that kept nothing writes it. A name the import no longer writes (the
+     * clip was renamed or taken out of the file, or is left out of the import) is otherwise kept for good, and laid
+     * over any clip of that name that comes back.
+     *
+     * @return false when it could not be, as for {@link #setRootMotion}
+     */
+    public static boolean forget(Owner owner) {
+        File clipFile = fileOf(owner.source(), owner.clip());
+        return set(owner, clipFile.isFile() ? clipFile : null, SourceClipSettings.ClipFlags.NONE);
+    }
+
+    /** The record, then {@code clipFile} when there is one; the record put back if the file cannot be written. */
+    private static boolean set(Owner owner, @Nullable File clipFile, SourceClipSettings.ClipFlags flags) {
+        if (!owner.canEdit()) {
+            EntityStudio.LOGGER.error("[es] the source of clip {} cannot be written", owner.clip());
             return false;
         }
         SourceModel before = owner.source();
-        SourceClipSettings.ClipFlags flags = new SourceClipSettings.ClipFlags(enableRootMotion, forceRootLock);
         if (!owner.provider()
                 .addResource(owner.path(), before.withClips(before.clips().with(owner.clip(), flags)))) {
-            EntityStudio.LOGGER.error("[es] could not write the source of {}", clipFile);
+            EntityStudio.LOGGER.error("[es] could not write the source of clip {}", owner.clip());
             return false;
         }
-        try {
-            CompoundTag file = NbtFiles.read(clipFile.toPath());
-            if (file == null || !file.contains("data", Tag.TAG_COMPOUND)) {
-                throw new IllegalStateException("not a clip file");
+        if (clipFile != null) {
+            try {
+                CompoundTag file = NbtFiles.read(clipFile.toPath());
+                if (file == null || !file.contains("data", Tag.TAG_COMPOUND)) {
+                    throw new IllegalStateException("not a clip file");
+                }
+                CompoundTag data = file.getCompound("data");
+                // as the clip's codec writes them: present only when on
+                putFlag(data, "enableRootMotion", flags.enableRootMotion());
+                putFlag(data, "forceRootLock", flags.forceRootLock());
+                NbtFiles.writeReplacing(file, clipFile.toPath(), false);
+            } catch (Exception e) {
+                EntityStudio.LOGGER.error("[es] could not write {}", clipFile, e);
+                owner.provider().addResource(owner.path(), before);
+                return false;
             }
-            CompoundTag data = file.getCompound("data");
-            // as the clip's codec writes them: present only when on
-            putFlag(data, "enableRootMotion", enableRootMotion);
-            putFlag(data, "forceRootLock", forceRootLock);
-            NbtFiles.writeReplacing(file, clipFile.toPath(), false);
-        } catch (Exception e) {
-            EntityStudio.LOGGER.error("[es] could not write {}", clipFile, e);
-            owner.provider().addResource(owner.path(), before);
-            return false;
+            // the library memoises clips by path, and would go on handing out the one from before
+            ClipResource.INSTANCE.getResourceInstance().clearCache();
         }
-        // the library memoises clips by path, and would go on handing out the one from before
-        ClipResource.INSTANCE.getResourceInstance().clearCache();
         AssetLookup.invalidate();
         return true;
     }

@@ -438,6 +438,21 @@ public class ClipEditorView extends View implements TimelineHost {
         linkBar.refresh();
     }
 
+    /**
+     * A clip of an import's two flags as something else just wrote them (its source's Inspector forgetting them), taken
+     * in as saved: the tab would otherwise go on showing them as they were. Not over unsaved changes of its own, which
+     * its Save keeps over what was written.
+     */
+    public void takeWrittenImportFlags(boolean enableRootMotion, boolean forceRootLock) {
+        if (!state.importFlagsWritable || isDirty()) {
+            return;
+        }
+        state.document.setEnableRootMotion(enableRootMotion);
+        state.document.setForceRootLock(forceRootLock);
+        markSaved();
+        state.notifyReloaded();
+    }
+
     public ClipLinkBar linkBar() {
         return linkBar;
     }
