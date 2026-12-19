@@ -1422,6 +1422,66 @@ public final class PhysicsBackendGameTest {
         });
     }
 
+    /**
+     * Its client held, no frame of it runs, and the steps stop its body: what they leave goes to whoever watches it
+     * then, not when the sync's audit comes round, which also reported it as a missing {@code markStateDirty()}. Held
+     * over two audits.
+     */
+    @GameTest(template = "empty", batch = "es_physics_frames_held", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void whatTheStepsLeaveOfAHeldBodyIsDeclared(GameTestHelper helper) {
+        RigidBaseGameTest.area(helper, 7, 14);
+        StudioEntity walker = walker(helper, 3.5, 2.0, 1.5);
+        CharacterMovementComponent mover = walker.movement();
+        var log = new ClothGameTest.LogWatch();
+        String report = mover.type() + " on entity " + walker.getId() + " changed";
+        ServerPrediction[] prediction = new ServerPrediction[1];
+        int[] sent = {0};
+        int[] tick = {0};
+        float[] walking = {0f};
+        helper.onEachTick(() -> {
+            if (tick[0] < 0) {
+                return;
+            }
+            if (prediction[0] == null) {
+                if (standing(walker, mover)) {
+                    prediction[0] = mover.prediction();
+                    send(prediction[0], walker, sent, 2, null);
+                }
+                return;
+            }
+            ServerPrediction p = prediction[0];
+            int t = ++tick[0];
+            if (t <= 10) {
+                send(p, walker, sent, 1, null);
+                walking[0] = mover.state().velocity.length();
+                return;
+            }
+            // its last frame named again each tick, as a held client's requests do
+            receive(p, walker, List.of(walking(sent[0] - 1)), null);
+            float speed = mover.state().velocity.length();
+            String failure = null;
+            if (log.errors(report) != 0) {
+                failure = "what the steps left was reported as a missing markStateDirty()";
+            } else if (t > 14 && p.frameRanAt(helper.getLevel().getGameTime()) != ServerPrediction.NONE_HEARD) {
+                failure = "a frame ran while its client was held";
+            } else if (t == 20 && !(walking[0] > 0.5f && speed < walking[0] * 0.1f)) {
+                failure = "the steps did not stop it: " + walking[0] + " to " + speed;
+            } else if (t > 14 + 2 * 64 + 8) {
+                tick[0] = -1;
+                log.close();
+                finish(helper, walker, 7, 14);
+                return;
+            }
+            if (failure != null) {
+                tick[0] = -1;
+                log.close();
+                RigidBaseGameTest.forceChunks(helper, 7, 14, false);
+                helper.fail(failure);
+            }
+        });
+    }
+
     // ---- the stage ----
 
     private static LevelPhysics physics(GameTestHelper helper) {

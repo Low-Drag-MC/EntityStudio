@@ -30,6 +30,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -669,6 +670,61 @@ public final class StudioEntityGameTest {
             } else if (++ticks[0] > 560) {
                 failure =
                         changed[0] ? "an undeclared change was never reported" : "the audit never looked at the probe";
+            }
+            if (failure != null) {
+                ticks[0] = -1;
+                log.close();
+                helper.fail(failure);
+            }
+        });
+    }
+
+    /**
+     * A switched-off mover is not reported for where something else took the body: nothing declares that move, the
+     * location going out when the audit comes round, which is that path working rather than a missing call. Held over
+     * two audits that compare against a published location, each tick the body somewhere new.
+     */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffMoverIsNotReportedForWhereTheBodyWent(GameTestHelper helper) {
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        var mover = MoverPrefabs.give(entity);
+        assertTrue(helper, "the mover is attached", mover != null);
+        mover.setEnabled(false);
+        var tree = ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT);
+        var log = new ClothGameTest.LogWatch();
+        String report = mover.type() + " on entity " + entity.getId() + " changed";
+        Vec3 start = helper.absoluteVec(new Vec3(1.5, 2, 1.5));
+        int[] ticks = {0};
+        int[] comparedFor = {-1};
+        Object[] shadowUnder = {null};
+        helper.onEachTick(() -> {
+            if (ticks[0] < 0) {
+                return;
+            }
+            entity.setPos(start.x + 0.005 * ++ticks[0], start.y, start.z);
+            var schema = mover.stateSchema();
+            if (!mover.hasStateShadow(schema)) {
+                comparedFor[0] = -1;
+            } else if (shadowUnder[0] != schema) {
+                // a schema remade by a block registering beside this test starts a new shadow, a first look again
+                shadowUnder[0] = schema;
+                comparedFor[0] = 0;
+            } else {
+                comparedFor[0]++;
+            }
+            String failure = null;
+            if (ESEntityRuntime.instance(entity, MoverPrefabs.MOUNT) != tree || mover.isActive()) {
+                failure = "the mover was rebuilt or switched back on";
+            } else if (log.errors(report) != 0) {
+                failure = "where the body went was reported as a missing markStateDirty()";
+            } else if (comparedFor[0] > 2 * 64 + 8) {
+                ticks[0] = -1;
+                log.close();
+                helper.succeed();
+                return;
+            } else if (ticks[0] > 560) {
+                failure = "the audit never held a published location long enough";
             }
             if (failure != null) {
                 ticks[0] = -1;

@@ -562,6 +562,16 @@ public abstract class MovementComponent extends ESComponent
         syncLocationFromWorld();
     }
 
+    /**
+     * Switched off, the body is vanilla's and nothing declares where it went: the location is read off the world as it
+     * is sent, and goes out when the audit comes round. Nothing of a switched-off mover is reported, so a setter missing
+     * its declaration goes unnoticed while it is off.
+     */
+    @Override
+    public boolean declaresEveryStateChange() {
+        return isActive();
+    }
+
     /** What a client asked this mover to do and is not simulated yet. Server side, made when something arrives. */
     @Nullable
     private ServerPrediction prediction;
@@ -4396,6 +4406,9 @@ public abstract class MovementComponent extends ESComponent
             if (betweenTicks) {
                 // after the state has the new place too: what seats its passengers may read either
                 MovedBetweenTicks.end(entity);
+                // written after this tick's sync, and the next tick may run no frame to declare it (a driving client
+                // held while the world round it arrives)
+                markStateDirty();
             }
         }
     }

@@ -47,6 +47,7 @@ import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -1600,12 +1601,16 @@ public final class ClothGameTest {
      */
     static final class LogWatch implements AutoCloseable {
 
+        /** Log4j tells appenders apart by name: a second watch of the same name open at once would hear nothing. */
+        private static final AtomicInteger OPENED = new AtomicInteger();
+
         private final List<String> errors = new CopyOnWriteArrayList<>();
         private final List<String> warnings = new CopyOnWriteArrayList<>();
         private final AbstractAppender appender;
 
         LogWatch() {
-            appender = new AbstractAppender("EsClothLogWatch", null, null, true, Property.EMPTY_ARRAY) {
+            String name = "EsLogWatch" + OPENED.incrementAndGet();
+            appender = new AbstractAppender(name, null, null, true, Property.EMPTY_ARRAY) {
                 @Override
                 public void append(LogEvent event) {
                     String message = event.getMessage().getFormattedMessage();
