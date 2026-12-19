@@ -456,6 +456,64 @@ class MontageReplicationTest {
         assertTrue(watched.isStopped(), "a watcher follows the authority's stop");
     }
 
+    /**
+     * A play the authority started that this copy — the one holding the controls — stopped ahead of it (a walk ended
+     * it, and the authority was told) is kept from the records the authority wrote before it heard: once gone it is not
+     * played again. The authority's own stop lets it go.
+     */
+    @Test
+    void aPlayStoppedHereAheadOfTheAuthorityIsNotPlayedAgainByItsOlderRecords() {
+        int id = authority.play(montage, REF, 1f, 0f, true);
+        replicate(true);
+        assertEquals(1, copy.instances().size(), "set up: the authority's play reached this copy");
+        copy.stop(0f, montage);
+        for (int step = 0; step < 4 && !copy.instances().isEmpty(); step++) {
+            copy.advance(0.05f);
+        }
+        assertTrue(copy.instances().isEmpty(), "set up: stopped here, and gone");
+
+        MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
+        ahead.add(id, 0);
+        authority.advance(0.05f);
+        replicateHolding(ahead);
+        assertTrue(copy.instances().isEmpty(), "the authority's older record played it again: " + copy.instances());
+        assertFalse(ahead.isEmpty(), "and it is still held: the authority has not stopped it yet");
+
+        // the control: without the hold, the same record plays it again
+        replicateHolding(null);
+        assertEquals(1, copy.instances().size(), "control: without the hold the older record plays it again");
+
+        authority.stopInstance(id, 0f);
+        replicateHolding(ahead);
+        assertTrue(ahead.isEmpty(), "let go once the authority stopped it too");
+    }
+
+    /** One that is still fading out here is not blended back in by an older record's links either. */
+    @Test
+    void aPlayFadingHereAheadOfTheAuthorityIsNotBlendedBackIn() {
+        int id = authority.play(montage, REF, 1f, 0f, true);
+        replicate(true);
+        MontageInstance local = copy.instances().get(0);
+        copy.stopInstance(local.instanceId(), 0.3f);
+        MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
+        ahead.add(id, 0);
+
+        authority.advance(0.1f);
+        authority.setNextSection("B", "A", montage); // a link this copy does not have yet
+        replicateHolding(ahead);
+        assertEquals(0f, local.blend().desiredValue(), EPS, "still fading out");
+        assertEquals(-1, local.nextSectionIndex(1), "and the older record's link was not taken");
+
+        // the control: without the hold, the record's link blends it back in
+        replicateHolding(null);
+        assertEquals(1f, local.blend().desiredValue(), EPS, "control: without the hold it is blended back in");
+    }
+
+    private void replicateHolding(MontageReplication.StoppedAhead ahead) {
+        MontageReplication.apply(
+                records(), copy, ref -> REF.equals(ref) ? montage : null, mapping, missing::add, true, ahead);
+    }
+
     @Test
     void aStoppedRecordStopsOverTheAuthoritysBlendAndAnUnlistedInstanceOverItsOwn() {
         int first = authority.play(montage, REF, 1f, 0f, true);

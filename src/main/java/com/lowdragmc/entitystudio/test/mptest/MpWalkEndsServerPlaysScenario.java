@@ -90,7 +90,11 @@ public class MpWalkEndsServerPlaysScenario implements MPScenario {
     private static final String GLOBAL = "ldlib2/resources/global/";
     private static final String CLIP_FILE = "MpWalkOutStill.es_animation.nbt";
     private static final String MONTAGE_FILE = "MpWalkOutSwing.es_montage.nbt";
-    private static final float SECONDS = 4f;
+    /**
+     * The swing's length: far past every wait below, so a swing that ends by running out never passes for one a walk
+     * ended (at 4 s the server's wait outlasted it, and a server that ignored the client passed).
+     */
+    private static final float SECONDS = 20f;
     /** The window, which locks nothing: from 0.2 s to 0.6 s. */
     private static final float OPENS = 0.2f;
 

@@ -156,7 +156,8 @@ public class MpServerPressedComboScenario implements MPScenario {
             system(sc).removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
         });
         s.client(EsMpStage.DRIVER, "⭐ the driver's client", b -> b.timeoutMs(5_000)
-                .waitUntil("lets it go too", ctx -> !held(AbilitySystems.of(driver(ctx)))));
+                .waitUntil(
+                        "lets it go too, though the input was blocked", ctx -> !held(AbilitySystems.of(driver(ctx)))));
 
         s.server("the server presses it again, and holds it", sc -> system(sc).abilityInputTagPressed(INPUT));
         s.client(EsMpStage.DRIVER, "the driver's client holds it", b -> b.timeoutMs(5_000)
@@ -166,8 +167,8 @@ public class MpServerPressedComboScenario implements MPScenario {
             system(sc).abilityInputTagReleased(INPUT);
         });
         s.client(EsMpStage.DRIVER, "⭐ the driver's client", b -> b.timeoutMs(5_000)
-                .waitUntil(
-                        "lets it go too", ctx -> !AbilitySystems.of(driver(ctx)).isInputTagHeld(INPUT)));
+                .waitUntil("lets it go too, though its grant is gone", ctx -> !AbilitySystems.of(driver(ctx))
+                        .isInputTagHeld(INPUT)));
 
         s.teardownServer("undress the driver", sc -> {
             EsMpStage.unmount(sc, KIT_MOUNT);
