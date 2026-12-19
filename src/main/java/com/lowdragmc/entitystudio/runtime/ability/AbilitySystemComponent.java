@@ -9465,11 +9465,6 @@ public class AbilitySystemComponent extends ESComponent
     static final String SERVER_COMBO_WENT_ON = "server_combo_went_on";
     /** Ours: the server would not go on with it — the client's run told, and what it predicted under the key taken back. */
     static final String CLIENT_COMBO_REJECTED = "client_combo_rejected";
-    /**
-     * Ours: an input the server pressed for a combo its player's client decides, taken there as that player's own
-     * ({@link #clientComboInput}).
-     */
-    static final String CLIENT_COMBO_INPUT = "client_combo_input";
 
     /** How many acknowledgements the owner's client is shown at once — Unreal's {@code KeyRingBufferSize}. */
     public static final int KEY_RING = 32;
@@ -10693,18 +10688,8 @@ public class AbilitySystemComponent extends ESComponent
             }
             spec.setInputPressed(true);
             try {
-                boolean players = comboInputIsThePlayers(spec);
-                // one sent to the player is told to its runs there, as a press made there is — and reaches this side's
-                // as that one does
-                if (spec.isActive() && !players) {
+                if (spec.isActive()) {
                     tellInputPressed(spec);
-                }
-                if (players) {
-                    sendComboInput(spec.handle(), press, true);
-                    sentComboInputs
-                            .computeIfAbsent(inputTag, sent -> new LinkedHashSet<>(1))
-                            .add(spec.handle());
-                } else if (spec.isActive()) {
                     pressGoingCombo(spec, press);
                 } else {
                     startByInput(spec, press);
@@ -10737,7 +10722,6 @@ public class AbilitySystemComponent extends ESComponent
         ComboPress release = downAt == null || hasTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED)
                 ? null
                 : ComboPress.release(inputTag, (float) (worldTimeSeconds() - downAt));
-        Set<Integer> sent = sentComboInputs.remove(inputTag);
         Throwable thrown = null;
         for (AbilitySpec spec : List.copyOf(abilities)) {
             if (!answersTo(spec, inputTag)) {
@@ -10745,45 +10729,20 @@ public class AbilitySystemComponent extends ESComponent
             }
             spec.setInputPressed(false);
             try {
-                boolean sentPress = sent != null && sent.remove(spec.handle());
-                if (spec.isActive() && !sentPress) {
-                    tellInputReleased(spec);
-                }
-                if (sentPress) {
-                    // the player's client holds it: let go there whatever happened since — blocked, or no longer the
-                    // player's — and its combo told only as a press made there would be
-                    boolean tells = release != null && comboInputIsThePlayers(spec);
-                    sendComboInput(spec.handle(), tells ? release : ComboPress.release(inputTag, 0f), tells);
-                    continue;
-                }
-                if (release == null || comboInputIsThePlayers(spec)) {
-                    // nor a combo told of a press it never saw: this one was pressed before it was the player's
-                    continue;
-                }
                 if (spec.isActive()) {
-                    pressGoingCombo(spec, release);
-                } else if (spec.def().settings().hasComboGraph()) {
+                    tellInputReleased(spec);
+                    if (release != null) {
+                        pressGoingCombo(spec, release);
+                    }
+                } else if (release != null && spec.def().settings().hasComboGraph()) {
                     startByInput(spec, release);
                 }
             } catch (Exception | LinkageError e) {
                 thrown = Thrown.first(thrown, e);
             }
         }
-        if (sent != null) {
-            // grants taken away since, or no longer answering to it: the client's table lets go all the same
-            for (int handle : sent) {
-                sendComboInput(handle, ComboPress.release(inputTag, 0f), false);
-            }
-        }
         Thrown.handOn(thrown);
     }
-
-    /**
-     * The input tags pressed here and sent to the player's client for its combos ({@link #sendComboInput}), each with
-     * the grants it was sent for: its release goes the same way, whatever happened in between, or the client's table
-     * would hold it down for good — and a later tap there would count as a long hold.
-     */
-    private final Map<GameplayTag, Set<Integer>> sentComboInputs = new LinkedHashMap<>(0);
 
     /**
      * Whether {@code inputTag} is down now, as this side was told ({@link #abilityInputTagPressed}).
@@ -10803,13 +10762,6 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private void forgetHeldInputs() {
-        // and the player's client, of those it was sent: it would hold them down for good
-        for (Map.Entry<GameplayTag, Set<Integer>> sent : sentComboInputs.entrySet()) {
-            for (int handle : sent.getValue()) {
-                sendComboInput(handle, ComboPress.release(sent.getKey(), 0f), false);
-            }
-        }
-        sentComboInputs.clear();
         if (heldInputs.isEmpty()) {
             return;
         }
@@ -10822,83 +10774,6 @@ public class AbilitySystemComponent extends ESComponent
         }
         heldInputs.clear();
         heldInputList = List.of();
-    }
-
-    /**
-     * Whether an input pressed here for {@code spec}'s combo is its player's to act on: the server pressing for a body its
-     * player steers from a client, a combo that starts where that player is. That client decides where the combo goes,
-     * so only there can a press start it or take it on ({@link #sendComboInput}).
-     */
-    private boolean comboInputIsThePlayers(AbilitySpec spec) {
-        if (!spec.def().settings().hasComboGraph() || !isAuthority() || isLocallyControlled()) {
-            return false;
-        }
-        return switch (spec.def().settings().net().executionPolicy()) {
-            case LOCAL_ONLY, LOCAL_PREDICTED -> true;
-            case SERVER_ONLY, SERVER_INITIATED -> false;
-        };
-    }
-
-    /**
-     * Sends an input the server pressed for {@code spec}'s combo to its player's client, which takes it as its own
-     * press: a combo not going starts there from the entry link it takes, one going goes on there, and the server
-     * follows as it does a press made on that client.
-     *
-     * @implNote Unreal's {@code AbilityLocalInputPressed}, called on the server for a body a client steers, sends the
-     *     start to that client ({@code ClientTryActivateAbility}); a combo also needs the input itself, which picks the
-     *     link, so the input is sent, and the moves after it go there too.
-     */
-    private void sendComboInput(int handle, ComboPress input, boolean tellsCombo) {
-        rpc(
-                CLIENT_COMBO_INPUT,
-                handle,
-                input.input().name(),
-                input.timing().ordinal(),
-                input.heldSeconds(),
-                input.exact(),
-                tellsCombo);
-    }
-
-    /**
-     * An input the server pressed for one of this client's combos ({@link #sendComboInput}): held or let go here as
-     * this client's own — its hold and release links see it, the grant is marked held or not and a running one told, so
-     * a Wait Input Release here waits as it would for a key — and the combo started or taken on with it, unless
-     * {@code tellsCombo} says the server only lets go of what it sent (input blocked since, the grant taken away).
-     */
-    private void clientComboInput(int handle, ComboPress input, boolean tellsCombo) {
-        if (input.input().isNone()) {
-            return;
-        }
-        boolean released = input.timing() == ComboTiming.RELEASE;
-        if (released) {
-            if (heldInputs.remove(input.input()) != null) {
-                heldInputList = List.copyOf(heldInputs.keySet());
-            }
-        } else if (heldInputs.putIfAbsent(input.input(), worldTimeSeconds()) == null) {
-            heldInputList = List.copyOf(heldInputs.keySet());
-        }
-        AbilitySpec spec = ability(handle);
-        if (spec == null) {
-            return; // its grant gone: the table was all there was to put right
-        }
-        spec.setInputPressed(!released);
-        try {
-            if (spec.isActive()) {
-                if (released) {
-                    tellInputReleased(spec);
-                } else {
-                    tellInputPressed(spec);
-                }
-            }
-            if (tellsCombo
-                    && spec.def().settings().hasComboGraph()
-                    && !pressGoingCombo(spec, input)
-                    && !spec.isActive()) {
-                startByInput(spec, input);
-            }
-        } catch (Exception | LinkageError e) {
-            remoteStartThrew(handle, "the server", e);
-        }
     }
 
     /**
@@ -11259,19 +11134,6 @@ public class AbilitySystemComponent extends ESComponent
                         RpcArgs.of(RpcArgTypes.INT, RpcArgTypes.INT, RpcArgTypes.BOOL, RpcArgTypes.INT),
                         (self, args, call) ->
                                 self.clientComboRejected((Integer) args[0], key(args[1], args[2]), (Integer) args[3]))
-                .client(
-                        CLIENT_COMBO_INPUT,
-                        RpcArgs.of(
-                                RpcArgTypes.INT,
-                                RpcArgTypes.STRING,
-                                RpcArgTypes.INT,
-                                RpcArgTypes.FLOAT,
-                                RpcArgTypes.BOOL,
-                                RpcArgTypes.BOOL),
-                        (self, args, call) -> self.clientComboInput(
-                                (Integer) args[0],
-                                new ComboPress(tagArg(args[1]), timingArg(args[2]), (Float) args[3], (Boolean) args[4]),
-                                (Boolean) args[5]))
                 .server(
                         SERVER_SET_REPLICATED_TARGET_DATA,
                         RpcArgs.of(
