@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -168,7 +169,8 @@ public final class SnowSwordInput {
      * [Jump] / [Sprint] / [Toggle Fly] / [Sneak] Triggered ─► Set Movement Input
      * [Look] Triggered   ─► Add Control Rotation
      * [Block] Completed  ─► Release Input Tag(input.block.held)
-     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input Tag(input.block.held)
+     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Branch(Triggered Seconds > 0.1)
+     *                       ─yes─► Press Input Tag(input.block.held)
      * </pre>
      *
      * <p>No montage in it, no RPC, no state: everything a move does is its ability's. Nor any press of a move: each
@@ -179,6 +181,11 @@ public final class SnowSwordInput {
      * raises it again. On an input tag of its own ({@link SnowSwordMoves#BLOCK_HELD_INPUT}), pressed here rather than
      * by the action, whose block goes straight into the loop: the opening is the parry, and a parry is "a blow within a
      * quarter second of pressing", not of a block coming back.
+     *
+     * <p>⚠️ Not on the frame the key goes down. A frame's handlers run before its presses reach the abilities (the
+     * dash reads the push this frame's keys made), so on that frame the press's own block has not started and nothing
+     * is acting yet: raised here too, the held block went up first and the pressed one queued behind it. A tenth of a
+     * second is past any frame's length and well short of any move a held key waits out.
      */
     private static CompoundTag script(String block) {
         EsScriptGraph graph = new EsScriptGraph();
@@ -213,9 +220,16 @@ public final class SnowSwordInput {
         NodeModel free = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");
         wire(model, busy, MemberNodes.RESULT, free, "cond");
-        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(800, y + 280));
+        NodeModel heldOn = GraphAuthoring.addNode(model, GreaterThanNode.class, new Vector2f(560, y + 560));
+        wire(model, held, "triggeredSeconds", heldOn, "a");
+        setInputConstant(heldOn, "b", 0.1f);
+        NodeModel notThePress = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(800, y + 280));
+        wire(model, free, "falseExec", notThePress, "in");
+        wire(model, heldOn, "out", notThePress, "cond");
+        NodeModel again =
+                addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(1040, y + 280));
         setInputConstant(again, "inputTag", SnowSwordMoves.BLOCK_HELD_INPUT);
-        wire(model, free, "falseExec", again, "trigger");
+        wire(model, notThePress, "trueExec", again, "trigger");
 
         // the walk is four-way and the run forward only: running, the body faces where it goes
         InputExample.faceTravelWhileSprinting(model, y + 600);
