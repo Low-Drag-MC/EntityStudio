@@ -239,9 +239,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return updateRateOptimization ? super.sizeBracket(tree) : 0;
     }
 
-    /** Takes effect on the next server tick; turning it off hands the bones back at once. */
+    /**
+     * Takes effect on the next server tick. Turned off, the bones stay bound and unposed, so a volume on one leaves the
+     * world rather than standing at the reference pose.
+     */
     public void setServerPoseEvaluation(ServerPoseEvaluation value) {
-        this.serverPoseEvaluation = value;
+        this.serverPoseEvaluation = value == null ? ServerPoseEvaluation.NEVER : value;
     }
 
     public boolean isParallelPoseGraph() {
@@ -482,10 +485,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         serverPoseValid = true;
     }
 
+    /**
+     * No pose on the server. The bones stay bound ({@link PoseSourceComponent#onEnable}): bound and unposed, a volume on
+     * one leaves the world. Handing them back here put a blade's volume at the body's origin as an ordinary object
+     * once posing was switched off — the next swing hit whatever stood at the attacker's feet.
+     */
     private void dropServerPose() {
-        if (serverRig != null) {
-            releaseBones();
-        }
         serverRig = null;
         serverRigKey = "";
         serverLocalPose = null;

@@ -1015,6 +1015,47 @@ public final class AttackWindowGameTest {
     }
 
     /**
+     * The same absence arrived at mid-swing: a body posed for its montage and switched to never posing keeps its bones
+     * bound, so the open window's blade leaves the world. Handed back, the blade stood at the reference pose as an
+     * ordinary volume, and the rest of the window swung it through whatever stood at the body's middle.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBodySwitchedToNeverPosingMidSwingTakesItsBladeOutOfTheWorld(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        Scene scene = scene(helper, notify -> {});
+        Attacker attacker = scene.attacker();
+        int id = attacker.animation().montages().play(scene.montage(), MONTAGE_REF, 1f, 0f, true);
+        assertTrue(helper, "the montage started", id > 0);
+        // the window is 0.2–0.4 s: six ticks in, it is open and the server poses the swing
+        for (int i = 0; i < 6; i++) {
+            tick(attacker.pig());
+        }
+        assertTrue(helper, "posed on the server", attacker.animation().serverPoseJointCount() > 0);
+        assertTrue(
+                helper,
+                "the open window's blade is in the world",
+                attacker.hand().isInWorld());
+
+        attacker.animation().setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
+        tick(attacker.pig());
+
+        assertEq(helper, "no pose on the server", -1, attacker.animation().serverPoseJointCount());
+        assertTrue(
+                helper,
+                "the hand is still bound to its joint",
+                attacker.handObject().transform().isBoundToJoint());
+        assertTrue(
+                helper,
+                "so the blade left the world rather than standing at the reference pose",
+                !attacker.hand().isInWorld());
+        helper.succeed();
+    }
+
+    /**
      * A source of Java's own swings as a volume does (doc 41 §14): a bolt's head, a sphere a mod
      * moves itself, carried down through a pig in one tick and swept between the two places it reported.
      */
