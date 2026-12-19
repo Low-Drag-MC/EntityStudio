@@ -36,6 +36,7 @@ public final class VanillaMoveWindowsGameTest {
     private static final String LOCK = "estest:vmw_lock";
     private static final String WALK_ONLY = "estest:vmw_walk_only";
     private static final String WALK_OUT = "estest:vmw_walk_out";
+    private static final String END_ONLY = "estest:vmw_end_only";
 
     private static Montage montage(String name, float length, NotifyEvent... windows) {
         return ESGameTestHelpers.montageOf(
@@ -62,6 +63,9 @@ public final class VanillaMoveWindowsGameTest {
             "walk_out",
             3f,
             NotifyEvent.state(1, 0.1f, 0.3f, 0, new InputLockWindowNotify(List.of(CharacterIntentBlock.MOVE), true)));
+    /** Nothing locked, from 0.1 s for 0.3 s, and then a request to walk ends the montage. */
+    private static final Montage END_ONLY_MONTAGE =
+            montage("end_only", 3f, NotifyEvent.state(1, 0.1f, 0.3f, 0, new InputLockWindowNotify(List.of(), true)));
 
     /**
      * Where the pig stands and walks to: clear of the barriers GameTest rings the structure with at x, z = ±1, two high.
@@ -83,6 +87,7 @@ public final class VanillaMoveWindowsGameTest {
                     case LOCK -> LOCK_MONTAGE;
                     case WALK_ONLY -> WALK_ONLY_MONTAGE;
                     case WALK_OUT -> WALK_OUT_MONTAGE;
+                    case END_ONLY -> END_ONLY_MONTAGE;
                     default -> null;
                 });
     }
@@ -224,11 +229,6 @@ public final class VanillaMoveWindowsGameTest {
         until(helper, mob, "the window closed", () -> !mob.locked(true), 20, false, false);
         ticks(mob, 4, false, false);
         assertTrue(helper, "⭐ standing, it plays on", mob.playing());
-        assertEq(
-                helper,
-                "with the end waiting",
-                1,
-                VanillaMoveWindows.existing(mob.pig()).armedEnds());
         ticks(mob, 2, true, false);
         assertTrue(helper, "⭐ asked to walk, the montage ends", !mob.playing());
 
@@ -236,6 +236,27 @@ public final class VanillaMoveWindowsGameTest {
         until(helper, mob, "the window opened again", () -> mob.locked(true), 10, false, false);
         ticks(mob, 2, true, false);
         assertTrue(helper, "⭐ inside the window the walk ends nothing", mob.playing() && mob.locked(true));
+        helper.succeed();
+    }
+
+    /**
+     * A window that locks nothing and only ends its montage on a request to move (doc 94 §12, review item 2): it holds
+     * nothing while open, so the body lets its windows go meanwhile, and the end it arms as it closes still comes when
+     * the AI asks to walk. Once it was armed on windows let go of, which nothing asked again: the montage never ended.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWindowLockingNothingStillEndsTheMontageOnAWalk(GameTestHelper helper) {
+        Mob mob = mob(helper);
+        mob.blueprint().montages().play(END_ONLY_MONTAGE, END_ONLY, 1f, 0f, true);
+        ticks(mob, 3, true, false); // 0.15 s, inside the window
+        assertTrue(helper, "⭐ inside the window the walk ends nothing", mob.playing());
+        ticks(mob, 12, false, false); // 0.75 s, past it
+        assertTrue(helper, "⭐ standing past it, it plays on", mob.playing());
+        ticks(mob, 2, true, false);
+        assertTrue(helper, "⭐ asked to walk, the montage ends", !mob.playing());
+        ticks(mob, 1, false, false);
+        assertTrue(helper, "and the body lets the windows go", VanillaMoveWindows.existing(mob.pig()) == null);
         helper.succeed();
     }
 }

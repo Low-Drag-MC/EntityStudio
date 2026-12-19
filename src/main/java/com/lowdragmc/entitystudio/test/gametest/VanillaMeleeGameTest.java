@@ -28,6 +28,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Bee;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
@@ -99,6 +100,26 @@ public final class VanillaMeleeGameTest {
                 "⭐ nor its effect",
                 lost(pig, () -> striker.applySpecToTargets(TargetDataHandle.fromActor(pig), spec(striker, 4f), null))
                         > 1f);
+        helper.succeed();
+    }
+
+    /** A bee's sting is its melee too, though Minecraft gives it a damage type of its own. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBeesStingIsScaledByItsMeleeDial(GameTestHelper helper) {
+        buildFloor(helper);
+        Bee bee = helper.spawn(EntityType.BEE, new BlockPos(3, 2, 1));
+        bee.setNoAi(true);
+        AbilitySystemComponent striker = withAbilitySystem(bee);
+        Pig pig = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
+        frameThenTick(bee);
+
+        float whole = lost(pig, () -> bee.doHurtTarget(pig));
+        assertTrue(helper, "set up: its sting lands", whole > 1f);
+        dial(striker, 0.5f);
+        assertEq(helper, "⭐ at 0.5 half of it", whole * 0.5f, lost(pig, () -> bee.doHurtTarget(pig)), EPS);
+        dial(striker, 0f);
+        assertEq(helper, "⭐ at 0 none of it", 0f, lost(pig, () -> bee.doHurtTarget(pig)), EPS);
         helper.succeed();
     }
 

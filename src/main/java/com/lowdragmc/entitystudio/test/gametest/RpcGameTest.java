@@ -130,6 +130,7 @@ public final class RpcGameTest {
                                 CALLS.add("ping:" + args[0] + ":" + (call.local() ? "local" : "remote"));
                             },
                             (self, args, call) -> self.allow)
+                    .server("note", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("note:" + args[0]))
                     .client("pong", RpcArgs.of(RpcArgTypes.STRING), (self, args, call) -> CALLS.add("pong:" + args[0]))
                     // the switch makes the handler itself throw, unlike a validator saying no: the first leaves the
                     // server having decided the event happened, the second having decided nothing
@@ -360,6 +361,46 @@ public final class RpcGameTest {
                     PingComponent.CALLS);
         } finally {
             // as in the drop test above: the mock player and anything held for these ids go with it
+            ESRpc.clearPending(false);
+            helper.getLevel().getServer().getPlayerList().remove(driver);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The calls of one payload run one by one: a call that cannot be read (a string whose length is negative, which
+     * only a forged message carries) is dropped, and the calls after it in the same payload still run, as they did when
+     * each call was its own packet.
+     */
+    @GameTest(template = "empty", batch = "esMockPlayer")
+    @PrefixGameTestTemplate(false)
+    public static void anUnreadableCallDoesNotTakeTheRestOfItsPayload(GameTestHelper helper) {
+        prepare(helper);
+        var driver = helper.makeMockServerPlayerInLevel();
+        try {
+            Boat boat = mountTree(helper.spawn(EntityType.BOAT, new BlockPos(2, 2, 2)), null);
+            assertTrue(helper, "the player got aboard", driver.startRiding(boat, true));
+            PingComponent ping = ESEntityRuntime.find(boat, PingComponent.class);
+            assertTrue(helper, "the tree built on the boat", ping != null);
+            ESEntityRuntime runtime = ESEntityRuntime.of(boat);
+
+            ESStateBytes forged = new ESStateBytes();
+            forged.varInt(boat.getId());
+            forged.i16(runtime.rpcShapeHash());
+            forged.varInt(runtime.rpcSlotOf(ping));
+            forged.varInt(ping.rpcSchema().indexOf("note"));
+            forged.varInt(-1);
+            byte[] before = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {1});
+            byte[] after = ESRpc.encode(ping, ping.rpcSchema().indexOf("ping"), new Object[] {2});
+            assertTrue(helper, "the calls encode", before != null && after != null);
+
+            ESRpc.receiveAll(List.of(before, forged.toByteArray(), after), driver);
+            assertEq(
+                    helper,
+                    "the forged call was dropped and both of its neighbours ran",
+                    List.of("ping:1:remote", "ping:2:remote"),
+                    PingComponent.CALLS);
+        } finally {
             ESRpc.clearPending(false);
             helper.getLevel().getServer().getPlayerList().remove(driver);
         }

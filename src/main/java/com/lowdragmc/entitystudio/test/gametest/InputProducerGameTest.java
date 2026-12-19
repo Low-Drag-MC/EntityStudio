@@ -679,14 +679,15 @@ public final class InputProducerGameTest {
     }
 
     /**
-     * A move a key starts finds the push that frame's keys made (doc 94, gap 14): the steered body's handlers run ahead
-     * of the frame's presses ({@link PlayerInputComponent#handleKeysFirst}), and the mover's pending input is what they
-     * wrote, before any tick takes it. The frame pass runs them no second time; a frame it skipped costs the next one
-     * nothing; a locked walk is pending nothing.
+     * A server's pending input is its last (doc 94 §12, review item 1): it has no frames, so what it is asked arrives
+     * with each tick's request. Once it answered nothing — the copy simulating the body read the frames a server never
+     * has. Whether a script listens, and even with a frame of handlers run on it, which nothing in a game does. The
+     * client's side, the frame's keys before any tick takes them, is {@code es_mp_pending_input} and
+     * {@code es_dodge_example}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPressFindsThePushItsOwnFramesKeysMade(GameTestHelper helper) {
+    public static void theServersPendingInputIsItsLast(GameTestHelper helper) {
         StudioEntity entity = spawnWithPlayerInput(helper);
         MovementComponent mover = ESEntityRuntime.mover(entity);
         PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
@@ -694,42 +695,85 @@ public final class InputProducerGameTest {
             helper.fail("the tree did not build");
             return;
         }
-        assertTrue(helper, "set up: steered here", input.steeredHere());
+        assertTrue(helper, "set up: the server's copy is the one simulating it", input.steeredHere());
         float yaw = input.controlYaw();
-        float[] keys = {1f, 0f}; // forward, left
+        input.externalIntent().move(1f, 0f);
+        ESGameTestHelpers.tick(entity);
+        assertPush(
+                helper, "set up: the last is what the tick was asked", push(1f, 0f, yaw), mover.getLastInputVector());
+        assertPush(
+                helper, "⭐ no script listening: pending is the last", push(1f, 0f, yaw), mover.getPendingInputVector());
+
+        try (Subscription handler = PlayerInputComponent.ON_INPUT_ACTION.listen(
+                input, in -> in.intent().move(0f, 1f))) {
+            input.externalIntent().move(1f, 0f);
+            ESGameTestHelpers.tick(entity);
+            assertPush(
+                    helper,
+                    "⭐ a script listening, whose frames a server never runs: pending is the last",
+                    push(1f, 0f, yaw),
+                    mover.getPendingInputVector());
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertPush(
+                    helper,
+                    "⭐ and still with a frame of them run here",
+                    push(1f, 0f, yaw),
+                    mover.getPendingInputVector());
+            assertPush(
+                    helper,
+                    "and the script node reads the same",
+                    push(1f, 0f, yaw),
+                    ActorLibrary.getPendingMovementInputVector(entity));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The frame's handlers run ahead of its presses once ({@link PlayerInputComponent#handleKeysFirst}), and the frame
+     * pass runs them no second time; a frame the pass skipped costs the next one nothing. A component the frame pass
+     * would not run (its frame switched off, or itself) runs none ahead of it either, and one added later is found.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theKeysAreHandledFirstOnceAFrame(GameTestHelper helper) {
+        StudioEntity entity = spawnWithPlayerInput(helper);
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        if (input == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
         int[] runs = {0};
-        try (Subscription handler = PlayerInputComponent.ON_INPUT_ACTION.listen(input, in -> {
-            runs[0]++;
-            in.intent().move(keys[0], keys[1]);
-        })) {
+        int[] laterRuns = {0};
+        PlayerInputComponent later = new PlayerInputComponent();
+        try (Subscription handler = PlayerInputComponent.ON_INPUT_ACTION.listen(input, in -> runs[0]++);
+                Subscription laterHandler = PlayerInputComponent.ON_INPUT_ACTION.listen(later, in -> laterRuns[0]++)) {
             PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
             input.updateFrame(0.05f);
             assertEq(helper, "the frame's handlers ran, and not again in the frame pass", 1, runs[0]);
-            assertPush(helper, "forward", push(1f, 0f, yaw), mover.getPendingInputVector());
-
-            keys[0] = 0f;
-            keys[1] = 1f; // the key held turns to left, the frame a move is pressed
-            assertPush(
-                    helper, "set up: before them, the last frame's", push(1f, 0f, yaw), mover.getPendingInputVector());
-            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
-            assertPush(helper, "⭐ after them, this frame's", push(0f, 1f, yaw), mover.getPendingInputVector());
-            assertPush(
-                    helper,
-                    "⭐ and the script node reads the same",
-                    push(0f, 1f, yaw),
-                    ActorLibrary.getPendingMovementInputVector(entity));
-            input.updateFrame(0.05f);
-            assertEq(helper, "once a frame", 2, runs[0]);
-
-            mover.inputLocks().lock(CharacterIntentBlock.MOVE, true);
-            assertPush(helper, "⭐ a locked walk is pending nothing", new Vector3f(), mover.getPendingInputVector());
-            mover.inputLocks().lock(CharacterIntentBlock.MOVE, false);
 
             PlayerInputComponent.handleKeysFirst(entity, body -> 0.05); // a frame whose pass skipped the tree
             PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
-            assertEq(helper, "⭐ a frame its pass skipped costs the next one nothing", 4, runs[0]);
+            assertEq(helper, "⭐ a frame its pass skipped costs the next one nothing", 3, runs[0]);
             input.updateFrame(0.05f);
-            assertEq(helper, "and that one's pass runs them no second time", 4, runs[0]);
+            assertEq(helper, "and that one's pass runs them no second time", 3, runs[0]);
+
+            input.setFrameEnabled(false);
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertEq(helper, "⭐ its frame switched off, none ahead of the pass either", 3, runs[0]);
+            input.setFrameEnabled(true);
+            input.setEnabled(false);
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertEq(helper, "⭐ nor switched off itself", 3, runs[0]);
+            input.setEnabled(true);
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertEq(helper, "and on again, they run", 4, runs[0]);
+
+            ESObject part = new ESObject("Later");
+            part.addComponent(later);
+            input.owner().addChild(part);
+            PlayerInputComponent.handleKeysFirst(entity, body -> 0.05);
+            assertEq(helper, "⭐ one added to the tree is found", 1, laterRuns[0]);
+            assertEq(helper, "beside the first", 5, runs[0]);
         }
         helper.succeed();
     }

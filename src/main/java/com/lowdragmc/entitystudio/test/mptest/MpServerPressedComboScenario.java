@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -46,6 +47,9 @@ import org.jetbrains.annotations.Nullable;
  *       its own, and the server runs the same move.</li>
  *   <li>The server presses it again during that move: the move after it follows on the driver's client and on the
  *       server, and the run ends with it.</li>
+ *   <li>Pressed and held, then let go while input is blocked: the driver's client lets go of it too (doc 94 §12,
+ *       review item 4) — once it held it down for good, and its next tap counted as a long hold.</li>
+ *   <li>Pressed and held, the grant taken away, then let go: the driver's client lets go all the same.</li>
  * </ol>
  */
 @LDLRegister(
@@ -143,6 +147,28 @@ public class MpServerPressedComboScenario implements MPScenario {
                 .waitUntil("here", ctx -> !combo(AbilitySystems.of(driver(ctx))).isActive()));
         s.serverWaitUntil("and on the server", sc -> !combo(system(sc)).isActive());
 
+        s.server("the server presses it, and holds it", sc -> system(sc).abilityInputTagPressed(INPUT));
+        s.client(EsMpStage.DRIVER, "the driver's client holds it", b -> b.timeoutMs(5_000)
+                .waitUntil("held here, its grant marked held", ctx -> held(AbilitySystems.of(driver(ctx)))));
+        s.server("input blocked, the server lets it go", sc -> {
+            system(sc).addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+            system(sc).abilityInputTagReleased(INPUT);
+            system(sc).removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        });
+        s.client(EsMpStage.DRIVER, "⭐ the driver's client", b -> b.timeoutMs(5_000)
+                .waitUntil("lets it go too", ctx -> !held(AbilitySystems.of(driver(ctx)))));
+
+        s.server("the server presses it again, and holds it", sc -> system(sc).abilityInputTagPressed(INPUT));
+        s.client(EsMpStage.DRIVER, "the driver's client holds it", b -> b.timeoutMs(5_000)
+                .waitUntil("held here", ctx -> held(AbilitySystems.of(driver(ctx)))));
+        s.server("the grant taken away, the server lets it go", sc -> {
+            system(sc).clearAbility(combo(system(sc)).handle());
+            system(sc).abilityInputTagReleased(INPUT);
+        });
+        s.client(EsMpStage.DRIVER, "⭐ the driver's client", b -> b.timeoutMs(5_000)
+                .waitUntil(
+                        "lets it go too", ctx -> !AbilitySystems.of(driver(ctx)).isInputTagHeld(INPUT)));
+
         s.teardownServer("undress the driver", sc -> {
             EsMpStage.unmount(sc, KIT_MOUNT);
             EsMpStage.unmount(sc, BODY);
@@ -197,6 +223,12 @@ public class MpServerPressedComboScenario implements MPScenario {
 
     private static AbilitySystemComponent system(ServerContext sc) {
         return AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+    }
+
+    /** Whether the combo's input is held on {@code system}: in its table, and its grant marked held. */
+    private static boolean held(@Nullable AbilitySystemComponent system) {
+        AbilitySpec spec = combo(system);
+        return spec != null && system.isInputTagHeld(INPUT) && spec.isInputPressed();
     }
 
     private static String move(@Nullable AbilitySystemComponent system) {
