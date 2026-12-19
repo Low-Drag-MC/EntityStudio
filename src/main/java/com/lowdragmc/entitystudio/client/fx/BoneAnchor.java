@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
-import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -69,18 +68,6 @@ public final class BoneAnchor implements FxAnchor {
             return true;
         }
         return false;
-    }
-
-    /** {@link #world}'s answer, in the same order, as the links that make it. */
-    @Override
-    public boolean chain(TransformChain dest, float partialTicks) {
-        if (!bone.isEmpty() && bones.boneChain(bone, dest, partialTicks)) {
-            return true;
-        }
-        if (body != null && ObjectAnchor.chainOf(body, dest, partialTicks)) {
-            return true;
-        }
-        return FxAnchor.super.chain(dest, partialTicks);
     }
 
     @Override

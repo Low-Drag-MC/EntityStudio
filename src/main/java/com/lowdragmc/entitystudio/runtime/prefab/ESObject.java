@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Destroyable;
 import com.lowdragmc.entitystudio.core.util.Rotations;
-import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -714,24 +713,20 @@ public class ESObject implements ESTarget, Destroyable {
      * {@link PrefabInstance#hostToWorld(Matrix4f, float, double, double, double)}.
      */
     public Matrix4f levelMatrix(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
-        Matrix4f local = treeMatrix(partialTicks);
+        // asked as of the tick, the whole of it as of the tick: the body where its tick put it and a part between
+        // ticks is somewhere neither is drawn nor was
+        boolean asOfTick = !(partialTicks < 1f) && ESTransform.beginAsOfTick();
+        Matrix4f local;
+        try {
+            local = transform.localToWorld();
+        } finally {
+            ESTransform.endAsOfTick(asOfTick);
+        }
         PrefabInstance owner = tree;
         return owner == null
                 ? dest.set(local)
                 : owner.hostToWorld(dest, partialTicks, originX, originY, originZ)
                         .mul(local);
-    }
-
-    /** The tree-space matrix {@link #levelMatrix} lifts into the level, as of {@code partialTicks}; not a copy. */
-    Matrix4f treeMatrix(float partialTicks) {
-        // asked as of the tick, the whole of it as of the tick: the body where its tick put it and a part between
-        // ticks is somewhere neither is drawn nor was
-        boolean asOfTick = !(partialTicks < 1f) && ESTransform.beginAsOfTick();
-        try {
-            return transform.localToWorld();
-        } finally {
-            ESTransform.endAsOfTick(asOfTick);
-        }
     }
 
     /** Where this object is in the level, in doubles — precise however far out the tree stands. */
@@ -746,20 +741,6 @@ public class ESObject implements ESTarget, Destroyable {
     /** {@link #levelPosition(float)} as of the last tick — what a server, which has no frames, always asks. */
     public Vec3 levelPosition() {
         return levelPosition(1f);
-    }
-
-    /**
-     * {@link #levelMatrix(Matrix4f, float)} kept as the links that make it: where the tree is, each object down to this
-     * one (through the target of an attachment across mounts), and above a bone an animation drives, each joint of its
-     * skeleton. What a trail sampled between two frames blends ({@link TransformChain}): a sword halfway between two
-     * frames of a swing is where the arm halfway between them holds it, on the arc, not on the chord.
-     *
-     * <p>Measured from where this object's tree stands ({@link PrefabInstance#levelOrigin(float, Vector3d)}), which
-     * keeps each link as precise far out as near the level's zero; the last matrix is
-     * {@link #levelMatrix(Matrix4f, float, double, double, double) levelMatrix} from that origin. Allocates nothing.
-     */
-    public TransformChain levelChain(TransformChain dest, float partialTicks) {
-        return LevelChains.of(this, dest, partialTicks);
     }
 
     /** How this object is turned in the level — a fresh quaternion. */

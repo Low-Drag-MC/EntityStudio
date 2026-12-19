@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.fx;
 
-import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.world.entity.Entity;
@@ -33,22 +32,8 @@ public final class ObjectAnchor implements FxAnchor {
     }
 
     @Override
-    public boolean chain(TransformChain dest, float partialTicks) {
-        return chainOf(object, dest, partialTicks);
-    }
-
-    @Override
     public boolean alive() {
         return treeAlive(object);
-    }
-
-    /** {@link #worldOf}, as the links that make it ({@link ESObject#levelChain}). */
-    static boolean chainOf(ESObject object, TransformChain dest, float partialTicks) {
-        if (object.tree() == null) {
-            return false;
-        }
-        object.levelChain(dest, partialTicks);
-        return true;
     }
 
     /**

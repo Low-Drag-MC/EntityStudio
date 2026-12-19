@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
-import com.lowdragmc.entitystudio.core.util.TransformChain;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import org.joml.Matrix4f;
 
@@ -64,26 +63,6 @@ public final class PoseBoneLocator implements BoneLocator {
         // the rig's own level matrix, then the joint under it: on an entity, in the level by itself, or a
         // preview's own space — one answer for all three
         rig.levelMatrix(dest, partialTicks, originX, originY, originZ).mul(pose.matrix(joint));
-        return true;
-    }
-
-    /**
-     * The rig's {@link ESObject#levelChain}, then each joint from the skeleton's root down to the bone, measured from
-     * where the rig's tree stands; the last matrix is {@code boneWorld}'s product from there. Allocates nothing.
-     */
-    @Override
-    public boolean boneChain(String bone, TransformChain dest, float partialTicks) {
-        Skeleton skeleton = source.poseSkeleton();
-        ModelPose pose = source.modelPose();
-        ESObject rig = source.poseRoot();
-        if (skeleton == null || pose == null || rig == null) {
-            return false;
-        }
-        int joint = skeleton.indexOf(bone);
-        if (joint < 0 || joint >= pose.size()) {
-            return false;
-        }
-        LevelChains.ofJoint(rig, skeleton, pose, joint, dest, partialTicks);
         return true;
     }
 }
