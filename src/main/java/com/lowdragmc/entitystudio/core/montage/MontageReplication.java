@@ -34,7 +34,8 @@ import org.jetbrains.annotations.Nullable;
  * ahead of the authority it asked — a section it jumped to, a link or a rate the ability system's
  * current-montage calls changed — is held against the records written before the authority was
  * asked ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld},
- * {@link MontageInstance#isRateHeld}).
+ * {@link MontageInstance#isRateHeld}), and so is a play it stopped ahead of the authority it told
+ * ({@link StoppedAhead}).
  */
 public final class MontageReplication {
 
@@ -42,6 +43,69 @@ public final class MontageReplication {
     public static final float POSITION_ERROR = 0.1f;
     /** Positions travel in thousandths of a second. */
     private static final float POSITION_UNIT = 1000f;
+
+    /**
+     * Plays a copy stopped ahead of the authority it told — a walk out of a swing, on the client whose keys make the
+     * walk ({@code PlayEndClaims}). Every record still listing one was written before the authority heard: applied, it
+     * blended the play back in, or played it again once it had blended out. Held until the authority says it stopped,
+     * or stops listing it. Named by the authority's instance id where the copy knows it, else by the key it predicted
+     * the play under.
+     */
+    public static final class StoppedAhead {
+
+        /** How many are held at most: one the authority never lists (a rejected prediction) is not kept for ever. */
+        private static final int MOST = 8;
+
+        private final Set<Integer> ids = new HashSet<>();
+        private final Set<Integer> keys = new HashSet<>();
+
+        /** A play stopped here: its authority id, 0 for not known yet; its prediction key, 0 for none. */
+        public void add(int authorityId, int predictionKey) {
+            if (ids.size() + keys.size() >= MOST) {
+                ids.clear();
+                keys.clear();
+            }
+            if (authorityId != 0) {
+                ids.add(authorityId);
+            } else if (predictionKey != 0) {
+                keys.add(predictionKey);
+            }
+        }
+
+        public boolean isEmpty() {
+            return ids.isEmpty() && keys.isEmpty();
+        }
+
+        public void clear() {
+            ids.clear();
+            keys.clear();
+        }
+
+        /** Whether {@code record} names one held; a record naming one by its key pins it to the record's id. */
+        private boolean holds(Record record) {
+            if (ids.contains(record.instanceId())) {
+                return true;
+            }
+            if (record.predictionKey() != 0 && keys.remove(record.predictionKey())) {
+                ids.add(record.instanceId());
+                return true;
+            }
+            return false;
+        }
+    }
+
+    /**
+     * {@link #apply(List, MontagePlayer, Function, Map, Consumer, boolean, StoppedAhead)} with nothing stopped ahead.
+     */
+    public static void apply(
+            List<Record> records,
+            MontagePlayer player,
+            Function<String, Montage> montages,
+            Map<Integer, Integer> mapping,
+            Consumer<String> missing,
+            boolean predictedHere) {
+        apply(records, player, montages, mapping, missing, predictedHere, null);
+    }
 
     /** One instance as the authority describes it. {@code next[i]} is section i's link, or -1. */
     public record Record(
@@ -125,6 +189,7 @@ public final class MontageReplication {
      *                      locally controlled owner. It decides what a record carrying a prediction
      *                      key means when its instance is not here: on the copy that minted the key it
      *                      is old news, and on any other copy it is a montage that must be played.
+     * @param stoppedAhead  the plays this copy stopped ahead of the authority, or null for none
      */
     public static void apply(
             List<Record> records,
@@ -132,10 +197,18 @@ public final class MontageReplication {
             Function<String, Montage> montages,
             Map<Integer, Integer> mapping,
             Consumer<String> missing,
-            boolean predictedHere) {
+            boolean predictedHere,
+            @Nullable StoppedAhead stoppedAhead) {
         Set<Integer> listed = new HashSet<>();
+        boolean anyAhead = stoppedAhead != null && !stoppedAhead.isEmpty();
         for (Record record : records) {
             listed.add(record.instanceId());
+            if (anyAhead && stoppedAhead.holds(record)) {
+                if (record.stopped()) {
+                    stoppedAhead.ids.remove(record.instanceId()); // the authority has stopped it too
+                }
+                continue;
+            }
             MontageInstance local = localFor(record, player, mapping);
             if (local == null) {
                 if (record.stopped()) {
@@ -235,6 +308,10 @@ public final class MontageReplication {
                 // Unreal's OnRep_ReplicatedAnimMontage skips it too ("we've already triggered them").
                 player.setPositionOf(id, record.position(), record.position() > local.position());
             }
+        }
+        if (anyAhead) {
+            // one the authority no longer lists has ended there as well
+            stoppedAhead.ids.retainAll(listed);
         }
         // what the authority stopped listing has ended there
         Iterator<Map.Entry<Integer, Integer>> known = mapping.entrySet().iterator();

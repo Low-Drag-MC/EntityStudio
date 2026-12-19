@@ -223,13 +223,17 @@ public final class ActorLibrary {
 
     /**
      * Which way, and how hard, the actor is being asked to move right now: world space, never longer than 1. On the
-     * machine whose keys steer it, the movement keys as they are this frame, before the body's next tick takes them —
+     * client whose keys steer it, the movement keys as they are this frame, before the body's next tick takes them —
      * what a move started by a key pressed in the same frame goes by, a dodge toward the direction held with it.
-     * Nothing while its walk is locked. Anywhere else, Get Last Movement Input Vector.
+     * Nothing while its walk is locked. Anywhere else, Get Last Movement Input Vector: on the server, a round trip
+     * behind the keys, or none for a player Minecraft moves. A move predicted on both ends that needs the direction
+     * reads it on the client and sends it to the server as target data, rather than reading it again there.
      *
      * @param actor whose; unwired, this script's own body
      * @return none with no actor
-     * @implNote Unreal's {@code GetPendingMovementInputVector}.
+     * @implNote Unreal's {@code GetPendingMovementInputVector}. Its pending vector ({@code ControlInputVector}) is
+     *     filled only where input handlers run, the owning client; a server's copy of a remote player has none, and a
+     *     predicted ability that needs the direction there gets it as replicated target data.
      */
     @ScriptCallable(
             pure = true,
@@ -244,7 +248,8 @@ public final class ActorLibrary {
 
     /**
      * Which way, and how hard, the actor was asked to move on its last tick: world space, never longer than 1. Only
-     * the copy that moves the body has one — a player's own client, the server for anything else; elsewhere none.
+     * the copy that moves the body has one — a player's own client, the server for anything else, and the server for
+     * a player its movement component moves, a round trip after the player's keys; elsewhere none.
      *
      * @param actor whose; unwired, this script's own body
      * @return none with no actor

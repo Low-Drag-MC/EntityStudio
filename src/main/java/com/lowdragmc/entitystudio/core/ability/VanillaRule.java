@@ -90,11 +90,16 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
     public static final VanillaRule HURT_SOUND =
             new VanillaRule("es:vanilla.hurt_sound", "es:vanilla_hurt_sound", 1f, 0f, Float.POSITIVE_INFINITY, true);
     /**
-     * How much of Minecraft's own melee this body deals: a player's click (its sweep included) and a mob's blow. The one
-     * rule of the family about what the body does rather than what is done to it. At 0 the server refuses a player's
-     * click outright, as if it had not come — no hit, no shove, no sweep — and a mob's blow lands nothing. A weapon
-     * whose moves are abilities sets it for as long as it is held: an input context that switches the click off does
-     * so on the client only, and the server is the one that must not take it.
+     * How much of Minecraft's own melee this body deals: a player's click (its sweep included) and a mob's blow (a
+     * bee's sting included). The one rule of the family about what the body does rather than what is done to it. At 0
+     * the server refuses a player's click outright, as if it had not come — no hit, no shove, no sweep — and a mob's
+     * blow lands nothing. A weapon whose moves are abilities sets it for as long as it is held: an input context that
+     * switches the click off does so on the client only, and the server is the one that must not take it.
+     *
+     * <p>Between 0 and 1 it scales the blow on a living body only. A boat, a minecart, an armour stand, an item frame
+     * or an end crystal is struck as in Minecraft at anything above 0: they take a click through their own
+     * {@code hurt} with no event that carries the amount (an armour stand's breaks on the second click whatever it is
+     * worth), and reaching it would take a mixin on each.
      */
     public static final VanillaRule MELEE = fraction("es:vanilla.melee", "es:vanilla_melee");
 

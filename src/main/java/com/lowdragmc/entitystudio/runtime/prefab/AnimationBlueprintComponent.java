@@ -67,6 +67,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.movement.*;
+import com.lowdragmc.entitystudio.runtime.notify.PlayEndClaims;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.preload.Preloaded;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -2733,6 +2734,46 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         putNotifyService(AttackReports.class, attackReports);
     }
 
+    /**
+     * The plays this copy stopped ahead of the server it told, which the server's records are kept off
+     * ({@link PlayEndClaims}).
+     */
+    private final transient MontageReplication.StoppedAhead montagesStoppedAhead =
+            new MontageReplication.StoppedAhead();
+
+    /**
+     * Where a walk out of a montage on a player's body Minecraft moves is told to the server and taken there (doc 94
+     * §12). Offered to every notify as a service, as {@link #attackReports} is.
+     */
+    private final transient PlayEndClaims playEndClaims = new PlayEndClaims(
+            montages, this::authorityIdOf, montagesStoppedAhead, this::sendPlayEndClaim, this::gameTime);
+
+    {
+        putNotifyService(PlayEndClaims.class, playEndClaims);
+    }
+
+    /** The server's instance id for a play here that a record of the server's played, or 0. */
+    private int authorityIdOf(int play) {
+        for (Map.Entry<Integer, Integer> entry : replicatedMontages.entrySet()) {
+            if (entry.getValue() == play) {
+                return entry.getKey();
+            }
+        }
+        return 0;
+    }
+
+    private void sendPlayEndClaim(String montage, int predictionKey, int authorityId) {
+        rpc(SERVER_END_PLAY_ON_MOVE, montage, predictionKey, authorityId);
+    }
+
+    private void receivePlayEndClaim(String montage, int predictionKey, int authorityId) {
+        var level = level();
+        if (level == null || level.isClientSide() || montage == null) {
+            return;
+        }
+        playEndClaims.receive(montage, predictionKey, authorityId);
+    }
+
     /** This component's reported windows — {@link #attackReports}. */
     public AttackReports attackReports() {
         return attackReports;
@@ -2777,6 +2818,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     static final String SERVER_ATTACK_REPORTS = "server_attack_reports";
     /** The facing a montage's root motion gives a body its own client moves — see {@link #publishRootMotionYaw}. */
     static final String SERVER_ROOT_MOTION_YAW = "server_root_motion_yaw";
+    /** A play the client's walk ended — see {@link PlayEndClaims}. */
+    static final String SERVER_END_PLAY_ON_MOVE = "server_end_play_on_move";
 
     private void sendAttackReports(AttackReports.Play play, String source, int notify, CompoundTag reports) {
         rpc(SERVER_ATTACK_REPORTS, play.montage(), play.key(), source, notify, reports);
@@ -2805,7 +2848,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 .server(
                         SERVER_ROOT_MOTION_YAW,
                         RpcArgs.of(RpcArgTypes.FLOAT),
-                        (self, args, call) -> self.setReplicatedRootMotionYaw((Float) args[0]));
+                        (self, args, call) -> self.setReplicatedRootMotionYaw((Float) args[0]))
+                .server(
+                        SERVER_END_PLAY_ON_MOVE,
+                        RpcArgs.of(RpcArgTypes.STRING, RpcArgTypes.INT, RpcArgTypes.INT),
+                        (self, args, call) ->
+                                self.receivePlayEndClaim((String) args[0], (Integer) args[1], (Integer) args[2]));
     }
 
     // ---- a body no mover drives (doc 80 §11.20) ----
@@ -3402,6 +3450,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         endTickNotifyStates();
         // a frame prepared before the switch-off must not be dispatched after a switch back on
         frameDispatchPending = false;
+        // nor the server's word on montages that are gone, nor walks out of them
+        montagesDue.clear();
+        montagesRead = null;
+        rootMotionYawWasRead = false;
+        playEndClaims.clear();
         retireEventGraphs();
         releaseNodes();
         overlaysChanged(this);
@@ -4102,7 +4155,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         "montage-rep-missing:" + ref,
                         "a replicated montage names '{}', which this side cannot resolve",
                         ref),
-                predictsOwnMontages());
+                predictsOwnMontages(),
+                montagesStoppedAhead);
     }
 
     /**
@@ -4140,8 +4194,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             montagesDue.addLast(new DueMontages(frame, montagesRead, rootMotionYawWasRead, rootMotionYawRead));
             montagesRead = null;
             rootMotionYawWasRead = false;
+            while (montagesDue.size() > MOST_MONTAGES_DUE) {
+                // a timeline that stopped reaching them (a body nothing ticks): played late rather than kept for ever
+                applyDue(montagesDue.pollFirst());
+            }
         }
     }
+
+    /** How many messages' montages wait for the timeline at most: two seconds of them, a message a tick. */
+    private static final int MOST_MONTAGES_DUE = 40;
 
     /**
      * Plays the montage records, and holds the facings, whose frame the timeline has reached — see
@@ -4160,12 +4221,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             montagesDue.pollFirst();
-            if (due.records() != null) {
-                applyMontages(due.records());
-            }
-            if (due.hasYaw()) {
-                setReplicatedRootMotionYaw(due.yaw());
-            }
+            applyDue(due);
+        }
+    }
+
+    private void applyDue(DueMontages due) {
+        if (due.records() != null) {
+            applyMontages(due.records());
+        }
+        if (due.hasYaw()) {
+            setReplicatedRootMotionYaw(due.yaw());
         }
     }
 

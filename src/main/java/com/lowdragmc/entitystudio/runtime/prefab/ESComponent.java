@@ -819,6 +819,10 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         this.frameEnabled = frameEnabled;
     }
 
+    public final boolean isFrameEnabled() {
+        return frameEnabled;
+    }
+
     /**
      * Run once every this many ticks — Unreal's {@code TickInterval}, in ticks rather than seconds because the
      * simulation is fixed-rate. For work that is checking something (has this asset been re-saved, has this reference

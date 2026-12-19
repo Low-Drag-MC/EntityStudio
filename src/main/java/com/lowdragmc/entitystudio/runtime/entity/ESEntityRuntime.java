@@ -276,6 +276,43 @@ public final class ESEntityRuntime {
     }
 
     /**
+     * Every component of {@code type} on this entity's trees, running or not, for a caller that asks every frame: the
+     * walk is kept while the entity's shape stays ({@link #shapeEpoch}) and no tree is rebuilt, and handed out whole —
+     * never changed, so a caller may walk it while what it calls changes the tree. Switched-off components are in it
+     * (switching one on changes no shape): the caller skips what is not {@link ESComponent#isActive}.
+     */
+    @SuppressWarnings("unchecked")
+    public <T extends ESComponent> List<T> findAllCached(Class<T> type) {
+        int shape = shapeEpoch();
+        CachedLists cached = cachedLists;
+        boolean current = cached.shape() == shape && cached.trees() == treesRebuilt;
+        List<?> kept = current ? cached.byType().get(type) : null;
+        if (kept != null) {
+            return (List<T>) kept;
+        }
+        List<T> found = new ArrayList<>(1);
+        for (PrefabInstance instance : instances.values()) {
+            instance.root().getComponentsInChildren(type, found);
+        }
+        Map<Class<?>, List<?>> next = current ? new IdentityHashMap<>(cached.byType()) : new IdentityHashMap<>();
+        List<T> whole = List.copyOf(found);
+        next.put(type, whole);
+        cachedLists = new CachedLists(shape, treesRebuilt, next);
+        return whole;
+    }
+
+    /** {@link #findAllCached}'s walks by type, in the shape and trees they were made in. Replaced whole. */
+    private record CachedLists(int shape, int trees, Map<Class<?>, List<?>> byType) {}
+
+    private CachedLists cachedLists = new CachedLists(Integer.MIN_VALUE, 0, Map.of());
+
+    /**
+     * Bumped whenever a tree is put in or taken out ({@link #instancesChanged}): a mount repointed at a prefab of the
+     * same shape changes no {@link #shapeEpoch}.
+     */
+    private int treesRebuilt;
+
+    /**
      * The mover describing this entity's movement, or null when nothing attached to it has one. The only route to an
      * entity's mover: no entity class holds one in a field ({@code StudioEntity} once did, which made "which entities can
      * move" a question about our class hierarchy instead of about what was attached).
@@ -1263,6 +1300,7 @@ public final class ESEntityRuntime {
         instanceIds = instances.keySet().toArray(EMPTY_IDS);
         instanceTrees = instances.values().toArray(NO_TREES);
         wavesKey = Integer.MIN_VALUE;
+        treesRebuilt++;
     }
 
     private boolean releasingAll;

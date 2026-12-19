@@ -16,14 +16,15 @@ import org.joml.Vector3f;
  * {@code GetPendingMovementInputVector} and {@code GetLastMovementInputVector}. World space, never longer than 1.
  *
  * <p>Pending is what a move a key starts goes by: the input as it is this frame, before the body's next tick takes it.
- * On the machine whose keys steer a mover, this frame's push its input handlers wrote
+ * On the client whose keys steer a mover, this frame's push its input handlers wrote
  * ({@link MovementComponent#getPendingInputVector}); a player Minecraft moves, on their own client, their movement keys
  * as they are now — Minecraft reads them into the body only once a tick, so a dodge pressed in the same frame as a new
- * direction would otherwise go the old way. Elsewhere it is the last.
+ * direction would otherwise go the old way. Elsewhere it is the last: a server has no frames, so its is a round trip
+ * behind the keys, and a move predicted on both ends sends the client's up rather than reading it there.
  *
  * <p>Last is what the body's last tick was asked: a mover's last request ({@link MovementComponent#getLastInputVector});
  * a body Minecraft moves, its last push ({@code xxa}/{@code zza}). A copy that does not move the body has none: a
- * player's on the server or a watcher's client, as a simulated proxy's is zero in Unreal.
+ * player Minecraft moves, on the server, or anything on a watcher's client, as a simulated proxy's is zero in Unreal.
  */
 public final class MoveInputVectors {
 

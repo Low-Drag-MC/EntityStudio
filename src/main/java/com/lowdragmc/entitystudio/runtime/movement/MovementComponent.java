@@ -1093,8 +1093,8 @@ public abstract class MovementComponent extends ESComponent
     /**
      * Which way, and how hard, the body was last asked to move: world space, and never longer than 1, so half a stick
      * is half. What a walk starts on before the body has any speed, and stops on while it still has plenty. Only the
-     * copy that simulates the body has one — the player's own, the server's; a body watched from another client
-     * answers zero.
+     * copy that simulates the body has one — the player's own, the server's, which has it a round trip after the
+     * player's keys did; a body watched from another client answers zero.
      *
      * For animation, which has to look the same on every client, read Get Movement Intent.
      *
@@ -1110,12 +1110,16 @@ public abstract class MovementComponent extends ESComponent
 
     /**
      * Which way, and how hard, the body is being asked to move right now: world space, never longer than 1. On the
-     * machine whose keys steer it, this frame's push, before any tick has taken it — what a move started by a key
+     * client whose keys steer it, this frame's push, before any tick has taken it — what a move started by a key
      * pressed in the same frame goes by, a dodge toward the direction held with it. Nothing while its walk is locked.
-     * Anywhere else, the last input (Get Last Input Vector).
+     * Anywhere else, the last input (Get Last Input Vector) — on the server, a round trip behind the keys. A move
+     * predicted on both ends that needs the direction reads it on the client and sends it to the server as target
+     * data, rather than reading it again there.
      *
      * @implNote Unreal's {@code GetPendingMovementInputVector}, which a locked input ({@code IsMoveInputIgnored}) adds
-     *     nothing to either.
+     *     nothing to either. Its pending vector ({@code ControlInputVector}) is filled only where input handlers run,
+     *     the owning client; a server's copy of a remote player has none, and a predicted ability that needs the
+     *     direction there gets it as replicated target data.
      */
     @ScriptCallable(
             pure = true,

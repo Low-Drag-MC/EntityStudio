@@ -27,7 +27,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -469,6 +468,8 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     @Override
     public void updateFrame(float deltaSeconds) {
         if (!steeredHere()) {
+            // the frames a body steered from here wrote are not what it is asked now that it is not
+            handlersRan = false;
             return;
         }
         if (handledFirst) {
@@ -488,6 +489,7 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
             inputFrame++;
             own.beginFrame(controlYaw(), controlPitch());
             frameDeltaSeconds = deltaSeconds;
+            handlersRan = true;
             steeredFrame.broadcast(this);
         }
     }
@@ -496,36 +498,57 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
     private transient boolean handledFirst;
 
     /**
+     * Whether the handlers have run a frame for the body as it is steered from here now — what {@link #pendingPush}
+     * reads is theirs only then.
+     */
+    private transient boolean handlersRan;
+
+    /**
      * Runs this frame's input handlers of whatever {@code player} steers — their body, or what they ride and steer —
      * as soon as the keys are evaluated, ahead of the frame pass, so a move a key starts in the same frame
      * ({@code AbilitySystemComponent.abilityInputTagPressed}) finds the push that frame's keys made
      * ({@link #pendingPush}): Unreal's order, where Enhanced Input runs every action's handlers before the pawn's
      * abilities take the frame's presses (Lyra's {@code ProcessAbilityInput}, in {@code PostProcessInput}). The frame
      * pass's own {@link #updateFrame} then runs them no second time. Called once a frame, on the client.
+     *
+     * <p>Only components the frame pass would run ({@link #isActive}, {@link #isFrameEnabled}): one switched off
+     * keeps its handlers off ahead of the pass too. The lookup is kept while the body's shape stays
+     * ({@link ESEntityRuntime#findAllCached}), not walked every frame.
      */
     public static void handleKeysFirst(@Nullable Entity player, ToDoubleFunction<Entity> deltaSeconds) {
         for (Entity body = player; body != null; body = body.getVehicle()) {
-            for (PlayerInputComponent input : ESEntityRuntime.findAll(body, PlayerInputComponent.class, FIRST)) {
+            ESEntityRuntime runtime = ESEntityRuntime.of(body);
+            if (runtime == null) {
+                continue;
+            }
+            // a list kept whole, so a handler that changes the tree changes nothing being walked here
+            List<PlayerInputComponent> inputs = runtime.findAllCached(PlayerInputComponent.class);
+            for (int i = 0; i < inputs.size(); i++) {
+                PlayerInputComponent input = inputs.get(i);
                 // not "unless already handled": a mark a frame pass never took (it skipped the tree that frame)
                 // must not cost the next frame its handlers
-                if (input.steeredHere()) {
+                if (input.isActive() && input.isFrameEnabled() && input.steeredHere()) {
                     input.handledFirst = true;
                     input.runHandlers((float) deltaSeconds.applyAsDouble(body));
                 }
             }
-            FIRST.clear();
         }
     }
-
-    private static final List<PlayerInputComponent> FIRST = new ArrayList<>(1);
 
     /**
      * This frame's push, world space and never longer than 1, as the handlers wrote it; nothing when they asked for no
      * walk, or the walk is locked. A velocity asked for is its direction.
+     *
+     * <p>Only on the client whose keys steer the body, once its handlers have run a frame: a server has no frames
+     * (what it is asked arrives with each tick's request, so its pending input is its last, a round trip behind the
+     * keys), and a component no script listens to writes no frames either. Everywhere else this has none, and the
+     * mover answers with the last request. A subclass making its push from Java ({@link #onProduceInput}) overrides
+     * this too, if a key's same-frame direction is to be its.
      */
     @Override
     public boolean pendingPush(Vector3f dest, MoveInputLocks locks) {
-        if (!steeredHere()) {
+        Entity host = hostEntity();
+        if (host == null || !host.level().isClientSide() || !handlersRan || !anyScriptListens() || !steeredHere()) {
             return false;
         }
         CharacterIntentBlock asked = own.current().peekCharacter();

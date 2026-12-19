@@ -51,7 +51,7 @@ public final class ControlledPlayerInput {
         int kept = windows.keptButtons();
         input.jumping &= (kept & MoveFlags.JUMP) != 0;
         input.shiftKeyDown &= (kept & down) != 0;
-        windows.asked(player, input.forwardImpulse != 0f || input.leftImpulse != 0f);
+        windows.asked(input.forwardImpulse != 0f || input.leftImpulse != 0f);
     }
 
     private static void stopWalking(Input input) {

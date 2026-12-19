@@ -201,6 +201,9 @@ public final class ESRpc {
      * body to — lands in one of the server's ticks, never split by one, and its watchers are told of it in one
      * message. Scopes nest; the outermost sends. Calls made on the server, or to a client, are not held.
      *
+     * <p>Only these calls wait: whatever else the client sends inside the scope — a movement request, a vanilla packet —
+     * goes as it is made, and so reaches the server ahead of the calls held here.
+     *
      * @implNote Unreal sends everything a client called in a frame in that frame's packet, and its server reads a
      *     client's packets before its world ticks, so one frame's calls always land in one server frame; the
      *     ability system's own {@code FScopedServerAbilityRPCBatcher} folds an activation's calls into one besides.
@@ -389,6 +392,36 @@ public final class ESRpc {
      */
     public static void receiveOnServer(byte[] message, ServerPlayer sender) {
         receiveOnServer(message, sender, PENDING_ATTEMPTS);
+    }
+
+    /**
+     * The calls of one arrival, in order, on the side it arrived on — the server's when {@code receiver} is the player
+     * who sent them there, else this client's. Each on its own: one that cannot be read is dropped with a warning and
+     * the rest still run, as a call arriving by itself was (NeoForge logs a handler that throws and keeps the
+     * connection, and so does this; a validator saying no does not disconnect either).
+     *
+     * <p>Minecraft's {@code rate-limit} (off unless the server sets it) counts packets, so the calls of one payload
+     * count once: what bounds a payload is its own caps ({@link ESRpcPayload#MAX_CALLS} calls,
+     * {@link ESRpcPayload#MAX_MESSAGE} bytes).
+     */
+    public static void receiveAll(List<byte[]> messages, Player receiver) {
+        for (byte[] message : messages) {
+            try {
+                if (receiver instanceof ServerPlayer sender) {
+                    receiveOnServer(message, sender);
+                } else {
+                    receiveOnClient(message, receiver.level());
+                }
+            } catch (RuntimeException e) {
+                warnOnce(
+                        "rpc-unreadable:" + receiver.getName().getString(),
+                        "an rpc {} could not be read and was dropped: {}",
+                        receiver instanceof ServerPlayer
+                                ? "from " + receiver.getName().getString()
+                                : "from the server",
+                        e.toString());
+            }
+        }
     }
 
     private static void receiveOnServer(byte[] message, ServerPlayer sender, int attemptsLeft) {

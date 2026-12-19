@@ -165,8 +165,31 @@ public final class ESFrameDriver {
         finishFrame(minecraft.level);
         frame++;
         lastDeltaSeconds = measurePassSeconds();
+        // the frame's clock as the frame opens: the input handlers and the abilities a press starts run ahead of the
+        // trees (ESClientInput, at HIGH), and read it as the trees do
+        FrameTime.advanceWorld(worldFrozen(minecraft) ? 0f : worldDeltaSeconds(minecraft));
         // the cloths F3+B lists are this frame's: a frame whose outlines were never drawn leaves none behind
         ClothInstance.clearPrepared();
+    }
+
+    /**
+     * What the world's trees advance by this frame. They stand still while the game is paused — advanced by zero, so
+     * the pose is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused is off by
+     * default) and vanilla's entities freeze with the game time; this clock is real time, so without it a montage
+     * played on through the pause menu while the mover and the server stood still — its windows closing, the abilities
+     * waiting on them going on, and the body left wherever the frozen ones had put it. The editor's own trees keep the
+     * real frame ({@link #frameSeconds}): its preview is what the pause is for.
+     */
+    private static float worldDeltaSeconds(Minecraft minecraft) {
+        return minecraft.isPaused() ? 0f : lastDeltaSeconds;
+    }
+
+    /**
+     * Whether the world is frozen — /tick freeze, a simulation's pause, a breakpoint — so its trees stand still as its
+     * ticks do ({@link #deltaFor}); a Frame Skip runs it normally for that tick.
+     */
+    private static boolean worldFrozen(Minecraft minecraft) {
+        return minecraft.level != null && !minecraft.level.tickRateManager().runsNormally();
     }
 
     /**
@@ -193,18 +216,8 @@ public final class ESFrameDriver {
         long started = StudioProfiler.begin();
         long now = Util.getNanos();
         boolean parallel = ESAnimParallel.enabled();
-        // The world's trees stand still while the game is paused — advanced by zero, so the pose
-        // is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused
-        // is off by default) and vanilla's entities freeze with the game time; this clock is real
-        // time, so without it a montage played on through the pause menu while the mover and the
-        // server stood still — its windows closing, the abilities waiting on them going on, and the
-        // body left wherever the frozen ones had put it. The editor's own trees keep the real frame
-        // (frameSeconds): its preview is what the pause is for
-        float worldDelta = minecraft.isPaused() ? 0f : lastDeltaSeconds;
-        // and a world frozen — /tick freeze, a simulation's pause, a breakpoint — stands still as its ticks do
-        // (deltaFor); a Frame Skip runs it normally for that tick
-        boolean frozen = !minecraft.level.tickRateManager().runsNormally();
-        FrameTime.advanceWorld(frozen ? 0f : worldDelta);
+        float worldDelta = worldDeltaSeconds(minecraft);
+        boolean frozen = worldFrozen(minecraft);
         if (frozen || HeldStill.anyOnClient()) {
             // or held still in a level that runs (a paused sequence preview's new stand-in): it waits for a tick too
             beginWhatArrivedFrozen(minecraft.level);

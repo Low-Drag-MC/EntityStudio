@@ -33,12 +33,15 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class VanillaMoveWindows implements MoveWindows {
 
+    private final LivingEntity body;
     private final MoveInputLocks inputLocks = new MoveInputLocks();
     private final List<MovementComponent.EndOnMove> endOnMove = new ArrayList<>(1);
     /** The input as a request, reused. */
     private final MoveIntentBuilder asked = new MoveIntentBuilder();
 
-    private VanillaMoveWindows() {}
+    private VanillaMoveWindows(LivingEntity body) {
+        this.body = body;
+    }
 
     /**
      * Whether a lock taken on this copy of {@code body} would bite here: a player's own client, which reads their keys;
@@ -58,7 +61,7 @@ public final class VanillaMoveWindows implements MoveWindows {
         IESEntity entity = IESEntity.of(body);
         VanillaMoveWindows windows = entity.esMoveWindows();
         if (windows == null) {
-            windows = new VanillaMoveWindows();
+            windows = new VanillaMoveWindows(body);
             entity.esSetMoveWindows(windows);
         }
         return windows;
@@ -75,15 +78,24 @@ public final class VanillaMoveWindows implements MoveWindows {
         return inputLocks;
     }
 
+    /**
+     * On the windows the body holds now: these were let go of once nothing was held or waited ({@link #asked}) — a
+     * window that locks nothing and only ends its move on a walk holds nothing until it arms — and an end armed on
+     * windows nobody asks again would never come.
+     */
     @Override
     public void endOnMove(MovementComponent.EndOnMove ending) {
+        Objects.requireNonNull(ending, "ending");
+        IESEntity entity = IESEntity.of(body);
+        VanillaMoveWindows held = entity.esMoveWindows();
+        if (held == null) {
+            entity.esSetMoveWindows(this);
+        } else if (held != this) {
+            held.endOnMove(ending);
+            return;
+        }
         endOnMove.removeIf(e -> !e.live());
-        endOnMove.add(Objects.requireNonNull(ending, "ending"));
-    }
-
-    /** How many request-to-move ends wait — for tests and the debugger. */
-    public int armedEnds() {
-        return endOnMove.size();
+        endOnMove.add(ending);
     }
 
     /** Whether {@code body}'s walk is held: a mob's AI step then skips its walk ({@code MobMixin}). */
@@ -139,14 +151,14 @@ public final class VanillaMoveWindows implements MoveWindows {
         if ((windows.keptButtons() & MoveFlags.SNEAK) == 0 && mob.isShiftKeyDown()) {
             mob.setShiftKeyDown(false);
         }
-        windows.asked(mob, mob.zza != 0f || mob.xxa != 0f);
+        windows.asked(mob.zza != 0f || mob.xxa != 0f);
     }
 
     /**
      * After the locks: asked to move, what waits for it ends, as a mover's gather ends it; and once nothing is held or
      * waits, the body lets go of this.
      */
-    public void asked(LivingEntity body, boolean moving) {
+    public void asked(boolean moving) {
         for (int i = endOnMove.size() - 1; i >= 0; i--) {
             if (i >= endOnMove.size()) {
                 continue; // what an end did shortened the list

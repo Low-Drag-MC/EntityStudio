@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.rpc;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
@@ -25,13 +24,12 @@ public final class ESRpcNetwork {
         event.registrar("1").playBidirectional(ESRpcPayload.TYPE, ESRpcPayload.STREAM_CODEC, ESRpcNetwork::receive);
     }
 
+    /**
+     * A payload whose framing breaks its own limits ({@link ESRpcPayload#STREAM_CODEC}) never gets here: it fails to
+     * decode, and Minecraft drops the connection, as for any packet that does not decode. What does is run call by call
+     * ({@link ESRpc#receiveAll}).
+     */
     private static void receive(ESRpcPayload payload, IPayloadContext context) {
-        for (byte[] message : payload.messages()) {
-            if (context.player() instanceof ServerPlayer sender) {
-                ESRpc.receiveOnServer(message, sender);
-            } else {
-                ESRpc.receiveOnClient(message, context.player().level());
-            }
-        }
+        ESRpc.receiveAll(payload.messages(), context.player());
     }
 }

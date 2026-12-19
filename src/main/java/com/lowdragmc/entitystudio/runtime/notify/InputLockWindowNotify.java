@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.movement.MoveWindows;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.VanillaMoveWindows;
 import com.lowdragmc.entitystudio.runtime.script.MoveInputDocs;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -43,7 +44,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Local on every side that plays the animation, as a {@link TagWindowNotify} is; the side whose requests count is
  * the one that makes them — the player's client, the server for an AI
- * ({@link com.lowdragmc.entitystudio.core.movement.MoveInputLocks}).
+ * ({@link com.lowdragmc.entitystudio.core.movement.MoveInputLocks}). A player's walk out of the move ends it on the
+ * server too: a mover's server simulates the walk, and for a body Minecraft moves the client tells the server, which
+ * takes it once the window has passed there as well ({@link PlayEndClaims}).
  *
  * <p>Ours: Unreal has no such notify — a project writes one, or an ability calls {@code SetIgnoreMoveInput} around its
  * montage and listens for input itself.
@@ -82,8 +85,11 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
 
     private record Resolved(String from, int generation, List<MoveInputField> fields) {}
 
-    /** What one open window took, on what — so its end gives back exactly that. */
-    public record Open(MoveWindows windows, List<MoveInputField> locked) {}
+    /**
+     * What one open window took, on what — so its end gives back exactly that. No windows: a server's copy of a player's
+     * body Minecraft moves, which only arms its end on {@code claims}.
+     */
+    public record Open(@Nullable MoveWindows windows, List<MoveInputField> locked, @Nullable PlayEndClaims claims) {}
 
     public InputLockWindowNotify() {}
 
@@ -168,17 +174,32 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
     @Nullable
     public Open begin(NotifyContext ctx) {
         Entity body = MoveWindowHosts.entityOf(ctx.host());
-        MoveWindows windows = MoveWindows.of(body);
         List<MoveInputField> locking = fields();
-        if (windows == null || !steeredBy.holds(body)) {
-            // a preview, a body nothing moves, a copy that does not move it, or one the window is not for: nothing to
-            // hold back
+        if (body == null || !steeredBy.holds(body) || locking.isEmpty() && !endsOnMove) {
+            // a preview, a body the window is not for, or a window doing nothing: asked first, as asking for a body's
+            // windows makes them
             return null;
+        }
+        MoveWindows windows = MoveWindows.of(body);
+        if (windows == null) {
+            // a player's body Minecraft moves, on the server: their walk is read on their client, which says when it
+            // ended the play (PlayEndClaims) — taken once this window has passed here
+            PlayEndClaims claims = endsOnMove && PlayEndClaims.takesClaimsFor(body) ? claims(ctx) : null;
+            // else a body nothing moves, or a copy that does not move it: nothing to hold back
+            return claims == null ? null : new Open(null, List.of(), claims);
         }
         for (MoveInputField field : locking) {
             windows.inputLocks().lock(field, true);
         }
-        return new Open(windows, locking);
+        // on the client whose keys walk a body Minecraft moves, the walk that ends the play is told to the server
+        PlayEndClaims claims =
+                windows instanceof VanillaMoveWindows && body.level().isClientSide() ? claims(ctx) : null;
+        return new Open(windows, locking, claims);
+    }
+
+    @Nullable
+    private static PlayEndClaims claims(NotifyContext ctx) {
+        return ctx.env() == null ? null : ctx.env().service(PlayEndClaims.class);
     }
 
     /** Gives back on the windows that took it — not on whatever the host resolves to now. */
@@ -192,16 +213,23 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
         }
         MontagePlayer montages = ctx.montages();
         int play = ctx.montageInstanceId();
-        if (endsOnMove && ctx.reachedEnd() && montages != null && play != 0) {
-            open.windows().endOnMove(new EndPlayOnMove(ctx.host(), montages, play));
+        if (!endsOnMove || !ctx.reachedEnd() || montages == null || play == 0) {
+            return;
+        }
+        if (open.windows() == null) {
+            open.claims().arm(play, new EndPlayOnMove(ctx.host(), montages, play, null));
+        } else {
+            open.windows().endOnMove(new EndPlayOnMove(ctx.host(), montages, play, open.claims()));
         }
     }
 
     /**
      * Ends one montage play on a request to move: the ability whose montage it is, by {@code End Ability}, and the play
-     * itself, stopped with its own blend out.
+     * itself, stopped with its own blend out; and, on the client whose keys walk a body Minecraft moves, tells the server
+     * ({@code claims}), which plays on otherwise.
      */
-    private record EndPlayOnMove(Object host, MontagePlayer montages, int play) implements MovementComponent.EndOnMove {
+    private record EndPlayOnMove(Object host, MontagePlayer montages, int play, @Nullable PlayEndClaims claims)
+            implements MovementComponent.EndOnMove {
 
         @Override
         public boolean live() {
@@ -211,6 +239,10 @@ public final class InputLockWindowNotify extends ConfiguredStateNotify<InputLock
 
         @Override
         public void end() {
+            if (claims != null) {
+                // first, while the play is still here to be named: with no blend out, ending it takes it away
+                claims.claim(play);
+            }
             AbilitySystemComponent system = AbilitySystems.of(host);
             AbilityActivation playing = system == null ? null : system.abilityPlaying(play);
             if (playing != null) {

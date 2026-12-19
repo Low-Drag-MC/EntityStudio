@@ -165,14 +165,15 @@ public final class VanillaDamageBridge {
         }
     }
 
-    /** The body whose own melee, Minecraft's, this blow is, or null: a player's click, a mob's blow. */
+    /** The body whose own melee, Minecraft's, this blow is, or null: a player's click, a mob's blow, a bee's sting. */
     @Nullable
     public static LivingEntity meleeStriker(DamageSource source) {
         LivingEntity striker = VanillaActions.strikerOf(source);
         return striker != null
                         && (source.is(DamageTypes.PLAYER_ATTACK)
                                 || source.is(DamageTypes.MOB_ATTACK)
-                                || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO))
+                                || source.is(DamageTypes.MOB_ATTACK_NO_AGGRO)
+                                || source.is(DamageTypes.STING))
                 ? striker
                 : null;
     }
