@@ -474,12 +474,14 @@ final class ComboGraphExamples {
      * "格挡完的后摇有点长，要站直了才能走路…可以和平a一样，可以取消后摇动画，直接走路"):
      * <pre>
      *   └─► Wait Input Release ─► Branch(block playing) ─► Jump To Section(end) ─► Remove Loose Tag(blocking)
-     *         ─► Wait Input Press ─► Jump To Section(raise) ─► Add Loose Tag(blocking) ─► (Wait Input Release again)
+     *         ─► Is Locally Controlled, Branch(move keys held) ─► End Ability
+     *         ─► else Wait Input Press ─► Jump To Section(raise) ─► Add Loose Tag(blocking) ─► (Wait Input Release again)
      *   └─► Wait Gameplay Event(walk out, every one) ─► Branch(in its end) ─► End Ability — its montage with it
      *   Play Montage And Wait … On Blend Out ─► End Ability
      * </pre>
      * Walking out is the move keys' event, which the client sends: the client ends the ability, the server ends its
-     * copy when it hears, and the montage, stopped when the ability ends, stops on both. (A move walks out of its
+     * copy when it hears, and the montage, stopped when the ability ends, stops on both. Let go under move keys already
+     * held, the client ends it there and then, the jump and the end heard by the server together. (A move walks out of its
      * recovery by its montage's Input Lock Window instead, {@link #lockWindow}; the lowering is a section of a looping
      * montage, which a window that must be passed in full cannot follow.) The key pressed again while it lowers raises
      * it again from {@code raiseSection}, its opening and the parry in it, inside the same run: the press reaches a
@@ -565,12 +567,30 @@ final class ComboGraphExamples {
             NodeModel down = looseTag(model, false, blocking, 1320, 560);
             wire(model, lower, "next", down, "trigger");
             NodeModel unmarked = setFlag(model, down, BLOCKING_VAR, false, 1560, 560);
+            // let go under move keys already held: out at once, the jump and the end in the same frame. The walk-out
+            // event cannot say so here: a frame's input handlers run before its presses reach the abilities, so the
+            // event of the frame the key goes up came while the block was still up, and the next frame's leaves the
+            // lowering a frame, on the server, which can hear the jump and the end a tick apart, a step back
+            NodeModel steered = addNode(model, EsAbilityGraphNodes.IsLocallyControlled.class, new Vector2f(1800, 320));
+            wire(model, unmarked, "next", steered, "trigger");
+            NodeModel keys =
+                    addFunction(model, MovementComponent.class, "getPendingInputVector", new Vector2f(1800, 160));
+            NodeModel keysLength = addNode(model, VectorNodes.Length.class, new Vector2f(2040, 160));
+            wire(model, keys, MemberNodes.RESULT, keysLength, "in");
+            NodeModel walking = addNode(model, GreaterThanNode.class, new Vector2f(2200, 160));
+            wire(model, keysLength, "out", walking, "a");
+            setInputConstant(walking, "b", 0f);
+            NodeModel walksOn = addNode(model, BranchNode.class, new Vector2f(2040, 320));
+            wire(model, steered, "trueExec", walksOn, "in");
+            wire(model, walking, "out", walksOn, "cond");
+            wire(model, walksOn, "trueExec", endAbility(model, new Vector2f(2280, 320)), "trigger");
             if (raiseSection != null) {
                 // pressed again as it lowers: up again from its opening, and let go of again
                 NodeModel again =
                         addFunction(model, WaitInputPressTask.class, "waitInputPress", new Vector2f(1800, 560));
                 setInputConstant(again, "testAlreadyPressed", false);
-                wire(model, unmarked, "next", again, "trigger");
+                wire(model, steered, "falseExec", again, "trigger");
+                wire(model, walksOn, "falseExec", again, "trigger");
                 NodeModel reraise = InputExample.montageFunction(model, "montageJumpToSection", montageRef, 2040, 560);
                 setInputConstant(reraise, "sectionName", raiseSection);
                 wire(model, again, "onPress", reraise, "trigger");
