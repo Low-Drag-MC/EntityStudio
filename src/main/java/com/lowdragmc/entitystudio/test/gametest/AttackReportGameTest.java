@@ -374,39 +374,6 @@ public final class AttackReportGameTest {
         done(helper, attacker, told);
     }
 
-    /**
-     * The same report from a body set never to pose on the server — a player's own, by default — lands too: the window
-     * holds the body posing while it is open, so the server measures the reach of a blade it can place. Before, the
-     * server had no pose, measured a reach of nothing, and refused every hit the player's client reported (doc 93 §1).
-     */
-    @GameTest(template = "empty", batch = BATCH)
-    @PrefixGameTestTemplate(false)
-    public static void aReportFromABodySetNeverToPoseLandsToo(GameTestHelper helper) {
-        if (skip(helper)) {
-            return;
-        }
-        Pig pig = target(helper, new BlockPos(6, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        Attacker attacker = attacker(helper, 4.5, 4.5, notify -> {});
-        attacker.animation.setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
-        List<Hit> hits = new ArrayList<>();
-        AutoCloseable told = taken(pig, attacker, hits);
-        play(helper, attacker, KEY);
-        ticks(attacker, 6);
-        Vec3 seen = chestFacing(pig);
-        report(helper, attacker, pig, part(pig, "Chest"), seen);
-        ticks(attacker, 14);
-
-        assertEq(helper, "⭐ one hit, the report's", 1, hits.size());
-        assertTrue(helper, "reported", hits.get(0).reported());
-        assertTrue(helper, "landed on the server", hits.get(0).authority());
-        assertEq(
-                helper,
-                "the setting untouched",
-                ServerPoseEvaluation.NEVER,
-                attacker.animation.getServerPoseEvaluation());
-        done(helper, attacker, told);
-    }
-
     /** A report of a body that is not where it says — three blocks off the chest — finds nothing there. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

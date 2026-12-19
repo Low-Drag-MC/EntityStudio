@@ -7,18 +7,12 @@ package com.lowdragmc.entitystudio.runtime.prefab;
  * <p>A server advances montages, fires their notifies and moves the body by their root motion in every setting: none
  * of that needs a pose. What a pose buys is bones: an object bound to a joint ({@code ESTransform.bindToJoint}) has a
  * real matrix on the server only while one is evaluated, and a hit test against a hand or a weapon reads exactly that.
- *
- * <p>The setting is the floor, not the whole answer: what needs the bones holds the body at
- * {@link #WHILE_MONTAGE_PLAYING} for as long as it needs them ({@code AnimationBlueprintComponent.requestServerPose}) —
- * an attack window or a collision window over a volume a pose carries, a {@code ServerPoseRequestComponent} worn on the
- * entity. Unreal has one option per mesh that whoever needs it overwrites; a count is what lets a weapon and a shield ask
- * at once without the first one let go switching the second off.
  */
 public enum ServerPoseEvaluation {
     /**
-     * {@code OnlyTickMontagesWhenNotRendered}, as a server renders nothing: montages advance, nothing is posed, and a
-     * volume on a bone is out of the world. The default, unlike {@code ACharacter}'s {@code AlwaysTickPose}, which runs
-     * the graph; see the note under the last constant for why not. A hold raises it while it lasts.
+     * {@code OnlyTickMontagesWhenNotRendered}, as a server renders nothing: montages advance, nothing is posed, bones
+     * stay in the bind pose. The default, unlike {@code ACharacter}'s {@code AlwaysTickPose}, which runs the graph; see
+     * the note under the last constant for why not.
      */
     NEVER,
     /**

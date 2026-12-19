@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.HashMap;
 import java.util.List;
@@ -95,6 +96,8 @@ public final class PlayerPrefab {
         animation.setRootBone(bones[0]);
         animation.setBones(bones);
         animation.setBlueprintRef(PlayerModelAssets.BLUEPRINT);
+        // a weapon this body swings has a hand to hang on, on the server, only while the server poses it
+        animation.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(animation);
 
         Map<String, ESObject> joints = new HashMap<>();

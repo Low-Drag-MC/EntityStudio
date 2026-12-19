@@ -989,115 +989,28 @@ public final class AttackWindowGameTest {
     }
 
     /**
-     * A shape on no bone hangs on the body itself, which no pose moves: its window does not hold a body set never to
-     * pose posing (doc 93 §7) — that would pay for a pose nothing reads. It swings all the same, from where the body is.
+     * The one absence an author can fix and would never guess: with the server not posing
+     * montages, a collider on a joint has no place to be, so the window swings nothing. The source
+     * logs why; this pins that it is silent rather than wrong — a blade at the reference pose
+     * would hit whatever happens to be near the body's middle.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
-    public static void aShapeOnNoBoneDoesNotHoldTheBodyPosing(GameTestHelper helper) {
+    public static void aColliderOnAJointTheServerDoesNotPoseIsNotSwung(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.fail("no collision world: MineBox3D did not load");
             return;
         }
-        Scene scene = scene(helper, notify -> {
-            notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
-            notify.shape().shape.kind = EsShape.Kind.SPHERE;
-            notify.shape().shape.radius = 1.2f; // the right pig's chest, a block off at the same height
-            notify.shape().bone = BoneName.EMPTY;
-            notify.shape().offset.set(0f, CHEST_HEIGHT, 0f);
-        });
-        AnimationBlueprintComponent animation = scene.attacker().animation();
-        animation.setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
-
-        Swing swing = swing(helper, scene, 6); // the window opens at 0.2 s, tick four
-
-        assertTrue(helper, "the window swung, from the body: " + parts(swing), !swing.hits.isEmpty());
-        assertEq(
-                helper,
-                "⭐ and held nothing posing while open",
-                ServerPoseEvaluation.NEVER,
-                animation.effectiveServerPoseEvaluation());
-        assertEq(helper, "so nothing was posed: " + swing.trace, -1, animation.serverPoseJointCount());
-        helper.succeed();
-    }
-
-    /**
-     * A body set never to pose on the server still swings: the window holds it posing for as long as it is open (doc 93
-     * §1), so the blade is where the animation puts it — the chest on tick six, as with the switch on — and the hold
-     * goes with the window. Before, the window swung nothing here, and a player's body (whose switch is off) dealt no
-     * damage with anything on a hand.
-     */
-    @GameTest(template = "empty", batch = BATCH)
-    @PrefixGameTestTemplate(false)
-    public static void aWindowHoldsABodySetNeverToPosePosingWhileItIsOpen(GameTestHelper helper) {
-        if (!CollisionWorld.isAvailable()) {
-            helper.fail("no collision world: MineBox3D did not load");
-            return;
-        }
-        Scene scene = scene(helper, notify -> {});
-        AnimationBlueprintComponent animation = scene.attacker().animation();
-        animation.setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
-
-        Swing swing = swing(helper, scene, 8);
-
-        assertEq(helper, "⭐ the chest, on tick six as with the switch on: " + parts(swing), 1, swing.hits.size());
-        assertEq(helper, "on the chest", "Chest", swing.hits.getFirst().targetPartName());
-        assertEq(helper, "on tick six: " + parts(swing), 6, (int) swing.onTick.getFirst());
-        assertEq(
-                helper,
-                "held by the window while it is open",
-                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
-                animation.effectiveServerPoseEvaluation());
-        assertEq(
-                helper,
-                "and the author's setting is untouched",
-                ServerPoseEvaluation.NEVER,
-                animation.getServerPoseEvaluation());
-
-        for (int i = 0; i < 6; i++) {
-            tick(scene.attacker().pig()); // the window closes at 0.6 s, tick 12; the montage plays on to 1 s
-        }
-        assertEq(
-                helper,
-                "⭐ the hold went with the window",
-                ServerPoseEvaluation.NEVER,
-                animation.effectiveServerPoseEvaluation());
-        assertTrue(helper, "the montage still playing", animation.montages().isPlaying(scene.montage()));
-        assertEq(helper, "⭐ so the server stopped posing", -1, animation.serverPoseJointCount());
-        assertTrue(
-                helper,
-                "its joint still bound, unposed — what keeps a volume on it out of the world",
-                scene.attacker().handObject().transform().isBoundToJoint());
-        helper.succeed();
-    }
-
-    /**
-     * The hold poses the body the moment it is asked, not on the next tick: a window opening with the blade already
-     * in the chest hits it on the tick it opens, as with the switch on. Tick six reaches 0.3 s, where the hand is at 1.5
-     * and the chest in reach; a hold that waited for the next tick's pose would find no blade on tick six and hit on
-     * seven.
-     */
-    @GameTest(template = "empty", batch = BATCH)
-    @PrefixGameTestTemplate(false)
-    public static void aHeldPoseIsThereOnTheTickTheWindowOpens(GameTestHelper helper) {
-        if (!CollisionWorld.isAvailable()) {
-            helper.fail("no collision world: MineBox3D did not load");
-            return;
-        }
-        CollisionChannels.bootstrap();
-        ESGameTestHelpers.buildFloor(helper);
-        Pig right = target(helper, new BlockPos(5, 2, 4), hurt("Chest", CHEST_HEIGHT));
-        AttackNotify notify = new AttackNotify("Slash");
-        Clip clip = swing();
-        // 0.28, not 0.3: tick six's step crosses it whichever way the summed ticks round
-        Montage montage = montage(clip, notify, 0.28f, 0.2f);
-        Scene scene = new Scene(attacker(helper, new BlockPos(4, 2, 4), clip, montage), right, null, montage);
+        Scene scene = scene(helper, notify -> notify.rules().hitSelf = true);
         scene.attacker().animation().setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
 
-        Swing swing = swing(helper, scene, 10);
+        Swing swing = swing(helper, scene, 20);
 
-        assertEq(helper, "one hit: " + parts(swing), 1, swing.hits.size());
-        assertEq(helper, "⭐ on the tick the window opened: " + parts(swing), 6, (int) swing.onTick.getFirst());
+        assertTrue(helper, "no pose, no place, no hits: " + parts(swing), swing.hits.isEmpty());
+        assertTrue(
+                helper,
+                "the blade never entered the world",
+                !scene.attacker().hand().isInWorld());
         helper.succeed();
     }
 

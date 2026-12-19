@@ -2173,24 +2173,6 @@ public abstract class PoseSourceComponent extends ESComponent
         return entity != null && theirs != null && entity.evaluatesBefore(theirs, mine);
     }
 
-    /**
-     * The pose that carries {@code object}: of the first joint at or above it, going over to what an object is attached
-     * to on another mount — a weapon's rig hung on the body is carried by the body's pose. Null when no joint carries it.
-     * Only joints count, not an object merely carrying a source: a volume under a rig's root that no joint moves is
-     * where its own transform puts it.
-     */
-    @Nullable
-    public static IPoseSource poseCarrying(@Nullable ESObject object) {
-        for (ESObject at = object; at != null; ) {
-            if (at.transform().isBoundToJoint()) {
-                return at.transform().jointSource();
-            }
-            ESObject attached = at.attachTarget();
-            at = attached != null ? attached : at.parent();
-        }
-        return null;
-    }
-
     /** Hands the bones back their own transforms — what "nothing is animating this" looks like. */
     protected void releaseBones() {
         for (ESObject bone : driven) {

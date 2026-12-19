@@ -135,9 +135,6 @@ public final class ESCommonComponents {
         // both sides.
         shipped(ESComponentType.of(AnimLayerOverlayComponent.TYPE, AnimLayerOverlayComponent::new)
                 .category(ESComponentType.ANIMATION));
-        // Has the server pose the entity's body while montages play, while it is worn — counted by the body's blueprint
-        shipped(ESComponentType.of(ServerPoseRequestComponent.TYPE, ServerPoseRequestComponent::new)
-                .category(ESComponentType.ANIMATION));
         // A Control Rig run without a blueprint (doc 70 §13.12): the pose source of its object's bones when it names a
         // skeleton, and the mover of the objects its outputs name. Both sides, as every pose source: the server's copy
         // binds the bones and the outputs and runs nothing. One to an object, unlike Unreal: it is a pose source, and

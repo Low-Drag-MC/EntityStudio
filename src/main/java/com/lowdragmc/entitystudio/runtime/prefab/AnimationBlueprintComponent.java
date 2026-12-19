@@ -45,7 +45,6 @@ import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import com.lowdragmc.entitystudio.core.state.*;
-import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -159,12 +158,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Configurable(name = "es.abp.server_pose", tips = "es.abp.server_pose.tip")
     private ServerPoseEvaluation serverPoseEvaluation = ServerPoseEvaluation.NEVER;
 
-    /** Open {@link #requestServerPose} holds. */
-    private transient int serverPoseHolds;
-
-    /** Running {@link ServerPoseRequestComponent}s on this entity's mounts, as last gathered. */
-    private transient int wornServerPoseRequests;
-
     /**
      * Whether this blueprint may be evaluated less often when it is small on screen — Unreal's
      * {@code bEnableUpdateRateOptimizations}, per component and off by default as there: an author opts a crowd in.
@@ -246,76 +239,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return updateRateOptimization ? super.sizeBracket(tree) : 0;
     }
 
-    /**
-     * Takes effect on the next server tick. Turned off, the bones stay bound and unposed, so a volume on one leaves the
-     * world rather than standing at the reference pose; a hold ({@link #requestServerPose}) keeps the server posing
-     * whatever this says.
-     */
+    /** Takes effect on the next server tick; turning it off hands the bones back at once. */
     public void setServerPoseEvaluation(ServerPoseEvaluation value) {
-        this.serverPoseEvaluation = value == null ? ServerPoseEvaluation.NEVER : value;
-    }
-
-    /** The setting as authored, without the holds on it. */
-    public ServerPoseEvaluation getServerPoseEvaluation() {
-        return serverPoseEvaluation;
-    }
-
-    /**
-     * What the server poses this body by: the setting, raised to While Montage Playing while anything holds it there
-     * ({@link #requestServerPose}).
-     */
-    public ServerPoseEvaluation effectiveServerPoseEvaluation() {
-        return serverPoseHolds > 0 || wornServerPoseRequests > 0
-                ? ServerPoseEvaluation.WHILE_MONTAGE_PLAYING
-                : serverPoseEvaluation;
-    }
-
-    /**
-     * Has the server pose this body while a montage plays, for as long as the returned hold is open — what needs a bone
-     * where the animation puts it on the server (an attack window sweeping a blade on the hand, a shield on the arm)
-     * asks for exactly the time it needs it.
-     *
-     * <p>Counted, never written into the setting: two holders and the author's own choice cannot undo each other, and
-     * the last hold let go hands the body back to what the author set. Nothing is saved.
-     *
-     * <p>A hold that arrives while a montage plays poses the body at once, not at the next tick: an attack window asks
-     * as it opens, from inside the tick's notifies, which run after this tick's pose was (not) taken — and its first
-     * sweep has to find the blade where this tick put it.
-     *
-     * <p>Harmless on a client, which poses by its own frame.
-     *
-     * @return the hold; closing it twice is harmless
-     */
-    public Subscription requestServerPose() {
-        serverPoseHolds++;
-        poseNowIfHeld();
-        return Subscription.once(() -> serverPoseHolds = Math.max(0, serverPoseHolds - 1));
-    }
-
-    /**
-     * The blueprint that poses {@code source}'s bones on a server: itself, or the one a Follow Pose rig follows, as far
-     * as that goes; null when no blueprint does (a single clip, a control rig, nothing).
-     */
-    @Nullable
-    public static AnimationBlueprintComponent serverPoserOf(@Nullable IPoseSource source) {
-        IPoseSource at = source;
-        // a chain of followers is short; the bound only guards a rig that ends up following itself
-        for (int depth = 0; at != null && depth < 8; depth++) {
-            if (at instanceof AnimationBlueprintComponent blueprint) {
-                return blueprint;
-            }
-            if (!(at instanceof FollowPoseComponent follower)) {
-                return null;
-            }
-            at = follower.getLeaderPoseComponent();
-        }
-        return null;
-    }
-
-    /** {@link #requestServerPose} on whatever poses {@code source} ({@link #serverPoserOf}); nothing to hold, none. */
-    public static Subscription requestServerPoseFor(@Nullable IPoseSource source) {
-        AnimationBlueprintComponent poser = serverPoserOf(source);
-        return poser == null ? Subscription.NONE : poser.requestServerPose();
+        this.serverPoseEvaluation = value;
     }
 
     public boolean isParallelPoseGraph() {
@@ -448,7 +374,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         claimMontageClock(true);
-        gatherWornServerPoseRequests();
         advanceMontagesAlone(montageStep(deltaSeconds), true);
         // the reported hits held for being out of reach, asked again now that the body and its blade have moved
         attackReports.tick();
@@ -516,7 +441,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * refreshing them. A missing skeleton: the same, the failure logged once by the library.
      */
     private void evaluateServerPose() {
-        if (effectiveServerPoseEvaluation() == ServerPoseEvaluation.NEVER || animator != null) {
+        if (serverPoseEvaluation == ServerPoseEvaluation.NEVER || animator != null) {
             dropServerPose();
             return;
         }
@@ -557,90 +482,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         serverPoseValid = true;
     }
 
-    /**
-     * No pose on the server. The bones stay bound ({@link PoseSourceComponent#onEnable}): bound and unposed, a volume on
-     * one leaves the world. Handing them back here put a blade's volume at the body's origin as an ordinary object
-     * every time posing stopped — the swing after a hold was let go hit whatever stood at the attacker's feet.
-     *
-     * <p>The rig and its poses are kept for the next time: a body held posing for each swing would otherwise read its
-     * skeleton, make its poses and bind its bones again on every one. A changed skeleton is noticed by its reference.
-     */
     private void dropServerPose() {
+        if (serverRig != null) {
+            releaseBones();
+        }
+        serverRig = null;
+        serverRigKey = "";
+        serverLocalPose = null;
+        serverModelPose = null;
         serverPoseValid = false;
-    }
-
-    /** See {@link #requestServerPose}: a server with a montage playing and no pose this tick poses now. */
-    private void poseNowIfHeld() {
-        if (serverPoseValid || !montagesRunOnTick() || montages.instances().isEmpty()) {
-            return;
-        }
-        evaluateServerPose();
-        if (serverPoseValid) {
-            for (int i = serverFollowers.size() - 1; i >= 0; i--) {
-                if (i < serverFollowers.size()) {
-                    serverFollowers.get(i).poseOnLeadersTick();
-                }
-            }
-        }
-    }
-
-    /** Whether the worn requests have to be counted again before the next server tick — see {@link #wornChanged}. */
-    private transient boolean wornRequestsStale = true;
-
-    private transient int wornRequestsGatheredShape = Integer.MIN_VALUE;
-
-    /**
-     * A {@link ServerPoseRequestComponent} switched on or off: every blueprint on its entity counts them again. Polled
-     * as the overlay components are ({@link #gatherOverlayComponents}), for the same reason: a weapon's tree can be
-     * built before the body's blueprint, or outlive a rebuild of it.
-     */
-    static void wornChanged(ESComponent source) {
-        ESObject object = source.owner();
-        PrefabInstance tree = object == null ? null : object.tree();
-        ESEntityRuntime entity = tree == null ? null : tree.entity();
-        List<PrefabInstance> trees = entity != null ? entity.all() : tree != null ? List.of(tree) : List.of();
-        for (PrefabInstance each : trees) {
-            List<AnimationBlueprintComponent> blueprints = new ArrayList<>(1);
-            each.root().getComponentsInChildren(AnimationBlueprintComponent.class, blueprints);
-            for (AnimationBlueprintComponent blueprint : blueprints) {
-                blueprint.wornRequestsStale = true;
-            }
-        }
-    }
-
-    /**
-     * Counts the running {@link ServerPoseRequestComponent}s on this entity's mounts, when this is the blueprint the
-     * entity's other prefabs mean (the one {@code ESEntityRuntime.find} gives, as an overlay's); off an entity, its own
-     * tree's. Again only when a tree changed shape or one of them switched on or off.
-     */
-    private void gatherWornServerPoseRequests() {
-        PrefabInstance tree = owner == null ? null : owner.tree();
-        ESEntityRuntime entity = tree == null ? null : tree.entity();
-        int shape = entity != null
-                ? entity.shapeEpoch()
-                : tree == null ? 0 : tree.root().structureEpoch();
-        if (shape == wornRequestsGatheredShape && !wornRequestsStale) {
-            return;
-        }
-        wornRequestsGatheredShape = shape;
-        wornRequestsStale = false;
-        List<ServerPoseRequestComponent> found = new ArrayList<>(0);
-        if (entity == null) {
-            if (tree != null) {
-                tree.root().getComponentsInChildren(ServerPoseRequestComponent.class, found);
-            }
-        } else if (entity.find(AnimationBlueprintComponent.class) == this) {
-            for (PrefabInstance mounted : entity.all()) {
-                mounted.root().getComponentsInChildren(ServerPoseRequestComponent.class, found);
-            }
-        }
-        int running = 0;
-        for (ServerPoseRequestComponent request : found) {
-            if (request.isActive()) {
-                running++;
-            }
-        }
-        wornServerPoseRequests = running;
+        serverPoseCache.clear();
     }
 
     /** Which clock last advanced the montages, so a change of hands can close what it left open. */
@@ -2810,7 +2661,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private boolean montagesArePosed() {
         var level = level();
         if (level != null && !level.isClientSide()) {
-            return effectiveServerPoseEvaluation() != ServerPoseEvaluation.NEVER;
+            return serverPoseEvaluation != ServerPoseEvaluation.NEVER;
         }
         return montageClockKnown && !montagesWereOnTheTick;
     }

@@ -17,9 +17,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.NotifyRef;
 import com.lowdragmc.entitystudio.core.notify.NotifySource;
 import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
-import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.asset.NotifyCodec;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLease;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -142,7 +142,7 @@ class CollisionWindowNotifyTest {
         NotifyEvent event = NotifyEvent.state(1, 0f, 0.5f, 0, notify);
         assertFalse(guard.shield().isCollisionEnabled(), "dark before the window");
 
-        List<Subscription> held = notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN));
+        List<CollisionLease> held = notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN));
 
         assertTrue(guard.shield().isCollisionEnabled(), "lit for the window");
         assertFalse(guard.blade().isCollisionEnabled(), "a volume under another object is left alone");
@@ -160,8 +160,8 @@ class CollisionWindowNotifyTest {
         NotifyEvent a = NotifyEvent.state(1, 0f, 0.5f, 0, first);
         NotifyEvent b = NotifyEvent.state(2, 0.3f, 0.5f, 0, second);
 
-        List<Subscription> heldA = first.begin(deliveryOn(guard.root(), a, NotifyPhase.BEGIN));
-        List<Subscription> heldB = second.begin(deliveryOn(guard.root(), b, NotifyPhase.BEGIN));
+        List<CollisionLease> heldA = first.begin(deliveryOn(guard.root(), a, NotifyPhase.BEGIN));
+        List<CollisionLease> heldB = second.begin(deliveryOn(guard.root(), b, NotifyPhase.BEGIN));
         first.end(deliveryOn(guard.root(), a, NotifyPhase.END), heldA);
 
         assertTrue(guard.shield().isCollisionEnabled(), "the first to end leaves it on for the second");
@@ -176,7 +176,7 @@ class CollisionWindowNotifyTest {
         notify.setObjectTypes(CollisionChannels.ATTACK_ID);
         NotifyEvent event = NotifyEvent.state(1, 0f, 0.5f, 0, notify);
 
-        List<Subscription> held = notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN));
+        List<CollisionLease> held = notify.begin(deliveryOn(guard.root(), event, NotifyPhase.BEGIN));
 
         assertTrue(guard.blade().isCollisionEnabled(), "the whole prefab's attack volumes");
         assertFalse(guard.shield().isCollisionEnabled(), "and not the shield, which is a hurt volume");

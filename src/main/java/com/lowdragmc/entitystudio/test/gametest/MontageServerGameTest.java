@@ -13,7 +13,6 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.montage.*;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
-import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.notify.MontageNotifyWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -407,88 +406,6 @@ public class MontageServerGameTest {
                 restX,
                 hand.transform().worldPosition().x - owner.transform().worldPosition().x,
                 1e-4f);
-        helper.succeed();
-    }
-
-    /**
-     * Holds on the server pose (doc 93 §1): a body set never to pose is posed the moment one is asked for, mid-tick, and
-     * for as long as any is open; they count rather than overwrite, so letting one go leaves the other's, and the last
-     * let go hands the body back to its setting — which nothing wrote to, so an author's While Montage Playing outlives
-     * every hold.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void serverPoseHoldsStackAndTheLastLetGoHandsTheBodyBackToItsSetting(GameTestHelper helper) {
-        Clip swing = ESGameTestHelpers.constX("swing", "spine", 2f, 1f, false);
-        Montage montage = montageWithWindow(swing);
-        var component = onAServerPig(helper, swing, montage);
-        var owner = component.owner();
-        var pig = owner.tree().host();
-        component.setSkeletonRef("rig");
-        ESObject hand = new ESObject("hand");
-        owner.addChild(hand);
-        component.setBones(new ESObject[] {null, hand, null});
-        component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
-        tick(pig);
-        tick(pig);
-        assertEq(helper, "Never and nothing held: no pose", -1, component.serverPoseJointCount());
-
-        Subscription first = component.requestServerPose();
-        assertEq(helper, "⭐ posed the moment it was asked, not on the next tick", 3, component.serverPoseJointCount());
-        var pose = component.modelPose();
-        assertTrue(helper, "a model pose", pose != null);
-        assertEq(
-                helper,
-                "the spine where the clip holds it",
-                2f,
-                pose.matrix(1).getTranslation(new Vector3f()).x,
-                1e-4f);
-        Subscription second = component.requestServerPose();
-        assertEq(
-                helper,
-                "held: posed as While Montage Playing",
-                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
-                component.effectiveServerPoseEvaluation());
-
-        first.close();
-        tick(pig);
-        assertEq(helper, "⭐ one let go, the other still holds", 3, component.serverPoseJointCount());
-        first.close();
-        tick(pig);
-        assertEq(
-                helper,
-                "letting go twice takes nothing more: the other still holds",
-                3,
-                component.serverPoseJointCount());
-
-        second.close();
-        tick(pig);
-        assertEq(helper, "⭐ the last let go: no pose from the next tick", -1, component.serverPoseJointCount());
-        assertEq(helper, "back to the setting", ServerPoseEvaluation.NEVER, component.effectiveServerPoseEvaluation());
-        assertEq(
-                helper,
-                "and the setting is what it was",
-                ServerPoseEvaluation.NEVER,
-                component.getServerPoseEvaluation());
-        assertTrue(helper, "the hand still bound to its joint", hand.transform().isBoundToJoint());
-
-        Subscription again = component.requestServerPose();
-        assertEq(helper, "held again: posed at once", 3, component.serverPoseJointCount());
-        assertTrue(
-                helper,
-                "⭐ on the rig it kept: the same pose, not the skeleton read and its poses made again",
-                component.modelPose() == pose);
-        again.close();
-        tick(pig);
-
-        component.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
-        component.requestServerPose().close();
-        tick(pig);
-        assertEq(
-                helper,
-                "⭐ an author's While Montage Playing outlives a hold let go",
-                3,
-                component.serverPoseJointCount());
         helper.succeed();
     }
 }

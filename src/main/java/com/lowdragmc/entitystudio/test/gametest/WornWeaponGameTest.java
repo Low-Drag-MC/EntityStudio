@@ -52,7 +52,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FollowPoseComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
-import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseRequestComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +66,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * A body that wears its weapon (doc 93 §1, §4): the body's montage swings a blade that is a prefab of its own, mounted
- * beside the body and following its pose, on a server where the body is set never to pose.
+ * A body that wears its weapon (doc 93 §4): the body's montage swings a blade that is a prefab of its own, mounted
+ * beside the body and following its pose, on a server that poses the body while its montages play.
  *
  * <p>The body's clip lifts its spine straight up, 0.3 to 4.3 blocks over a second; the blade follows the body's
  * {@code spine} and {@code arm} and carries an {@code es:attack} sphere on its {@code tip}, which stands on the arm.
@@ -82,13 +81,11 @@ public final class WornWeaponGameTest {
 
     private static final String MAINHAND = "mainhand";
     private static final String OFFHAND = "offhand";
-    private static final String KIT = "kit";
     private static final ResourceLocation BODY_REF = id("worn_body");
     private static final ResourceLocation BLADE_REF = id("worn_blade");
     private static final ResourceLocation BLADE_TWIN_REF = id("worn_blade_twin");
     private static final ResourceLocation GUARD_REF = id("worn_guard");
     private static final ResourceLocation SHIELD_REF = id("worn_shield");
-    private static final ResourceLocation KIT_REF = id("worn_kit");
     private static final String RISE = "worn_rise_m";
     private static final float BLADE_RADIUS = 0.7f;
     private static final String STRIKE = "estest:worn_strike";
@@ -111,10 +108,11 @@ public final class WornWeaponGameTest {
         return new Clip("worn_rise", 1f, false, new Track[] {spine}, Clip.NO_NOTIFIES, null);
     }
 
-    /** A body with a graph-less blueprint left at its default: the server never poses it of its own accord. */
+    /** A body with a graph-less blueprint the server poses while a montage plays. */
     private static ESObject body() {
         ESObject root = new ESObject("Body");
         AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
+        abp.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         root.addComponent(abp);
         ESObject spine = new ESObject("spine");
         root.addChild(spine);
@@ -171,20 +169,13 @@ public final class WornWeaponGameTest {
         return root;
     }
 
-    private static ESObject kitPrefab() {
-        ESObject root = new ESObject("Kit");
-        root.addComponent(new ServerPoseRequestComponent());
-        return root;
-    }
-
     private static ESAssets library(Montage rise, Clip clip) {
         Map<String, Supplier<ESObject>> prefabs = Map.of(
                 BODY_REF.toString(), WornWeaponGameTest::body,
                 BLADE_REF.toString(), WornWeaponGameTest::bladePrefab,
                 BLADE_TWIN_REF.toString(), WornWeaponGameTest::bladePrefab,
                 GUARD_REF.toString(), WornWeaponGameTest::guardPrefab,
-                SHIELD_REF.toString(), WornWeaponGameTest::shieldPrefab,
-                KIT_REF.toString(), WornWeaponGameTest::kitPrefab);
+                SHIELD_REF.toString(), WornWeaponGameTest::shieldPrefab);
         return ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.PREFAB, ref -> {
                     Supplier<ESObject> build = prefabs.get(ref);
@@ -252,13 +243,11 @@ public final class WornWeaponGameTest {
 
     /**
      * The whole case at once: a window on the body's montage, told to look in what the body wears, swings the blade of
-     * the weapon mounted beside it — on a body set never to pose, which the window holds posing while it is open and
-     * only then. Before, the window found nothing to swing (it looked in the body's prefab alone), and had it found the
-     * blade, the blade was nowhere: its rig follows a body the server did not pose.
+     * the weapon mounted beside it. Before, the window found nothing to swing: it looked in the body's prefab alone.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aBodySetNeverToPoseSwingsTheBladeItWears(GameTestHelper helper) {
+    public static void aWindowSwingsTheBladeTheBodyWears(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.fail("no collision world: MineBox3D did not load");
             return;
@@ -266,11 +255,6 @@ public final class WornWeaponGameTest {
         AttackNotify notify = new AttackNotify("Slash");
         notify.setSourceScope(AttackNotify.VolumeScope.WORN);
         Scene scene = scene(helper, notify, bladeInHand());
-        assertEq(
-                helper,
-                "the body is left at its default",
-                ServerPoseEvaluation.NEVER,
-                scene.body().getServerPoseEvaluation());
 
         List<Hit> hits = swing(scene, 4);
 
@@ -280,21 +264,6 @@ public final class WornWeaponGameTest {
                 "⭐ by the sphere on the blade's tip",
                 volumeOn(scene.attacker(), MAINHAND, "tip"),
                 hits.getFirst().source());
-        assertEq(
-                helper,
-                "held by the window while it is open",
-                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
-                scene.body().effectiveServerPoseEvaluation());
-
-        for (int i = 0; i < 10; i++) {
-            tick(scene.attacker()); // the window closes at 0.55 s, tick 11
-        }
-        assertEq(
-                helper,
-                "⭐ and let go when it closed",
-                ServerPoseEvaluation.NEVER,
-                scene.body().effectiveServerPoseEvaluation());
-        assertEq(helper, "so the body is no longer posed", -1, scene.body().serverPoseJointCount());
         helper.succeed();
     }
 
@@ -313,11 +282,6 @@ public final class WornWeaponGameTest {
         List<Hit> hits = swing(scene, 6);
 
         assertTrue(helper, "nothing: " + hits, hits.isEmpty());
-        assertEq(
-                helper,
-                "and nothing held the body posing",
-                ServerPoseEvaluation.NEVER,
-                scene.body().effectiveServerPoseEvaluation());
         helper.succeed();
     }
 
@@ -449,49 +413,13 @@ public final class WornWeaponGameTest {
     }
 
     /**
-     * A prefab worn for as long as it needs the body's bones on the server: while it is on, the body is posed as its
-     * montages play, whatever the body's own setting; taken off, the body goes back to that setting, untouched.
-     */
-    @GameTest(template = "empty")
-    @PrefixGameTestTemplate(false)
-    public static void aWornServerPoseRequestHoldsTheBodyPosingUntilItIsTakenOff(GameTestHelper helper) {
-        Scene scene = scene(helper, new AttackNotify("Slash"), new ESMount(KIT, KIT_REF, ESMountFlags.ADDITIVE));
-        AnimationBlueprintComponent body = scene.body();
-        body.montages().play(scene.montage(), RISE, 1f, 0f, true);
-        tick(scene.attacker());
-        assertEq(helper, "⭐ worn: the body is posed", 3, body.serverPoseJointCount());
-        assertEq(
-                helper,
-                "as While Montage Playing",
-                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
-                body.effectiveServerPoseEvaluation());
-
-        IESEntity.of(scene.attacker()).removeESMount(KIT);
-        tick(scene.attacker());
-        tick(scene.attacker());
-        assertEq(helper, "⭐ taken off: no longer", -1, body.serverPoseJointCount());
-        assertEq(helper, "nothing asks for it", ServerPoseEvaluation.NEVER, body.effectiveServerPoseEvaluation());
-        assertEq(
-                helper,
-                "and the setting is the body's own, untouched",
-                ServerPoseEvaluation.NEVER,
-                body.getServerPoseEvaluation());
-
-        IESEntity.of(scene.attacker()).addESMount(new ESMount(KIT, KIT_REF, ESMountFlags.ADDITIVE));
-        tick(scene.attacker());
-        tick(scene.attacker());
-        assertEq(helper, "worn again: posed again", 3, body.serverPoseJointCount());
-        helper.succeed();
-    }
-
-    /**
      * A Collision Window on the body's montage, told to look in what the body wears, lights the shield worn beside it
-     * — on the arm of a body set never to pose, which it holds posing while open so the shield is where the arm is —
-     * and gives back both as it ends: as it closes, and as the montage is stopped in the middle of it (doc 93 §4).
+     * — on the arm, where the body's pose puts it — and gives it back as it ends: as it closes, and as the montage is
+     * stopped in the middle of it (doc 93 §4).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aCollisionWindowLightsAWornShieldAndHoldsTheBodyPosingWhileOpen(GameTestHelper helper) {
+    public static void aCollisionWindowLightsAWornShieldWhileOpen(GameTestHelper helper) {
         if (!CollisionWorld.isAvailable()) {
             helper.fail("no collision world: MineBox3D did not load");
             return;
@@ -507,12 +435,7 @@ public final class WornWeaponGameTest {
         tick(scene.attacker());
         tick(scene.attacker()); // the window opens at 0.05 s
         assertTrue(helper, "⭐ lit by the body's window", shield.isCollisionEnabled());
-        assertEq(
-                helper,
-                "⭐ and the body held posing",
-                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
-                body.effectiveServerPoseEvaluation());
-        assertEq(helper, "posed", 3, body.serverPoseJointCount());
+        assertEq(helper, "the body posed", 3, body.serverPoseJointCount());
         tick(scene.attacker());
         assertTrue(helper, "so the shield is in the world, where the arm put it", shield.isInWorld());
 
@@ -520,11 +443,6 @@ public final class WornWeaponGameTest {
             tick(scene.attacker()); // the window closes at 0.55 s, tick 11
         }
         assertTrue(helper, "⭐ off again as it closed", !shield.isCollisionEnabled());
-        assertEq(
-                helper,
-                "⭐ and the hold let go with it",
-                ServerPoseEvaluation.NEVER,
-                body.effectiveServerPoseEvaluation());
 
         body.montages().stop(0f, null);
         tick(scene.attacker());
@@ -535,15 +453,14 @@ public final class WornWeaponGameTest {
         body.montages().stop(0f, scene.montage());
         tick(scene.attacker());
         assertTrue(helper, "⭐ stopped in the middle of it: the shield given back", !shield.isCollisionEnabled());
-        assertEq(helper, "⭐ and the hold", ServerPoseEvaluation.NEVER, body.effectiveServerPoseEvaluation());
         helper.succeed();
     }
 
     /**
      * The case that started it: the built-in player body, every setting at its default, swings a shape on its hand and
-     * deals the window's damage. Its blueprint is set never to pose on the server (nothing should pay for a pose
-     * nothing reads), so before the window held it posing, a shape on {@code grip_r} was nowhere and every swing of a
-     * player's body hit nothing — and every hit its client reported was refused for a hand the server never saw move.
+     * deals the window's damage. Its blueprint poses on the server while a montage plays; when it did not, a shape on
+     * {@code grip_r} was nowhere there and every swing of a player's body hit nothing — and every hit its client
+     * reported was refused for a hand the server never saw move.
      *
      * <p>The sphere is large on purpose: which way the pig faces, and so where the hand is, is the pig's; the target a
      * block away is within reach of the hand wherever the swing puts it. What is asserted is that the hand is
@@ -596,11 +513,6 @@ public final class WornWeaponGameTest {
             AnimationBlueprintComponent body = ESEntityRuntime.instance(attacker, ESMount.BODY)
                     .root()
                     .getComponent(AnimationBlueprintComponent.class);
-            assertEq(
-                    helper,
-                    "the player body's blueprint, at its default",
-                    ServerPoseEvaluation.NEVER,
-                    body.getServerPoseEvaluation());
             List<Hit> hits = new ArrayList<>();
             var listener = Body.of(attacker).onHit(hit -> {
                 if (hit.target() == target) {
@@ -623,11 +535,7 @@ public final class WornWeaponGameTest {
                     "grip_r",
                     hits.getFirst().sourceBone());
             assertEq(helper, "⭐ and dealt the window's seven", 7f, before - target.getHealth(), 1e-3f);
-            assertEq(
-                    helper,
-                    "and the blueprint's setting is still its own",
-                    ServerPoseEvaluation.NEVER,
-                    body.getServerPoseEvaluation());
+            assertTrue(helper, "posed on the server by its own setting", body.serverPoseJointCount() > 0);
         } finally {
             ESAssets.installServer(previous);
         }
