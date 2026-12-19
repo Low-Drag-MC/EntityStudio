@@ -44,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.authlib.GameProfile;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -777,6 +778,11 @@ public class HitCueGameTest {
 
         @Override
         public boolean clear(String object, String path) {
+            return false;
+        }
+
+        @Override
+        public boolean copyPose(String emitter, @Nullable ESTarget body) {
             return false;
         }
     }
