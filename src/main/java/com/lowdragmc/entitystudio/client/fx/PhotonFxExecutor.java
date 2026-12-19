@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.photon.client.fx.FX;
@@ -191,6 +192,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             holding = false;
             return;
         }
+        // the frame's poses are worked out on other threads until a reader waits for them, and nothing promises the
+        // body was drawn or culled (which wait) before the particles
+        ESAnimParallel.await();
         if (!anchor.world(anchorMatrix, partialTicks)) {
             return;
         }
