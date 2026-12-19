@@ -77,8 +77,8 @@ import org.jetbrains.annotations.Nullable;
  * the swing strikes a pig in front of it, which wears the built-in player too for an ability system to play its cues.
  *
  * <ol>
- *   <li>The server deals the swing's damage, once: its copy of the body is posed for the window's length, though the
- *       built-in player's blueprint never poses on a server.</li>
+ *   <li>The server deals the swing's damage, once: the built-in player's blueprint poses on a server while a montage
+ *       plays.</li>
  *   <li>The spark of the damage effect, set to play at the hit, plays on the pig on both clients, told where the blade
  *       met it, on its skin on the driver's side.</li>
  *   <li>The attack's own clang plays on the driver's body on both clients, at the same place.</li>
