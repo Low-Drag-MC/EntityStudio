@@ -34,11 +34,6 @@ public final class ImportedClips {
         public boolean canEdit() {
             return provider.canEdit(path) && !SourceCache.isReadOnly(source);
         }
-
-        /** What is set on the clip now. */
-        public SourceClipSettings.ClipFlags flags() {
-            return source.clips().flags(clip);
-        }
     }
 
     /** The import {@code clipFile} is a clip of, or null for a file that is not one. */

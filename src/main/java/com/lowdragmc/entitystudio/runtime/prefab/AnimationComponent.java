@@ -662,6 +662,36 @@ public class AnimationComponent extends PoseSourceComponent {
         poseVersion++;
     }
 
+    /**
+     * The clip's pose at {@code seconds} as {@link #applyPose} poses it then, into {@code local}: its keys, and the
+     * height and heading the import lifted (or the root held where a locked clip holds it). Not its rig layers nor its
+     * physics, and nothing of this component is touched: for an editor asking about a moment that has passed (an
+     * effect replayed from when it fired).
+     *
+     * @param local as many joints as {@link #poseSkeleton()} has
+     * @return false while no clip is bound, or {@code local} is the wrong size
+     */
+    public boolean samplePoseAt(float seconds, LocalPose local) {
+        Clip clip = resolvedClip;
+        Skeleton bones = resolvedSkeleton;
+        ClipBinding binding = clipBinding;
+        if (clip == null || bones == null || binding == null || local.size() != bones.jointCount()) {
+            return false;
+        }
+        bones.copyBindPoseTo(local);
+        float t = clip.normalizeTime(seconds);
+        // cursors of its own: the live ones are mid-walk from the playhead
+        clip.sample(t, binding, local, new SampleCursors(clip));
+        ClipBinding root = rootBinding;
+        if (root != null && clip.rootMotion() != null && clip.forceRootLock()) {
+            root.lockRoot(local, clip.rootMotion());
+        } else if (root != null && clip.rootMotion() != null) {
+            root.addRootRise(local, clip.rootMotion().riseAt(t));
+            root.addRootTurn(local, clip.rootMotion().turnAt(t));
+        }
+        return true;
+    }
+
     @Nullable
     @Override
     public LocalPose animationPose() {

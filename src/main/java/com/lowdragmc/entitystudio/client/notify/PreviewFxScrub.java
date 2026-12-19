@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.notify;
 
 import com.lowdragmc.entitystudio.client.fx.BoneAnchor;
 import com.lowdragmc.entitystudio.client.fx.FxSpawns;
+import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
@@ -40,9 +41,10 @@ public final class PreviewFxScrub {
         BoneLocator bones();
 
         /**
-         * The pose as it was at {@code seconds} of the montage being previewed, or null when this preview cannot
-         * sample one. What a replayed unattached effect is placed from: the live pose stands for the playhead, and an
-         * effect placed from it was dragged around with the timeline. See {@link MontagePoseAt}.
+         * The pose as it was at {@code seconds} of the clip or montage being previewed, as a locator answers it (the
+         * level's), or null when this preview cannot sample one. What a replayed unattached effect is placed from, and
+         * what any replayed effect copies a pose from: the live pose stands for the playhead, and an effect placed
+         * from it was dragged around with the timeline. See {@link MontagePoseAt}.
          */
         @Nullable
         default BoneLocator bonesAt(float seconds) {
@@ -148,9 +150,23 @@ public final class PreviewFxScrub {
     public void looped(boolean clearOnLoop) {
         PreviewPhotonFx fx = scene.effects();
         if (fx != null && clearOnLoop) {
-            fx.particles().clear();
+            dropAll(fx);
             simTime = 0f;
         }
+    }
+
+    /**
+     * Everything in the scene goes, each effect stopped at once rather than only forgotten by the particle engine:
+     * an emitter given a model of its own (a copied pose) draws through a render pass of its own, whose buffers a
+     * forced stop frees and a dropped emitter leaves to the garbage collector, one more with every replay.
+     */
+    private void dropAll(PreviewPhotonFx fx) {
+        PrefabInstance tree = scene.tree();
+        LivePhotonFx live = tree == null ? null : LivePhotonFx.existing(tree);
+        if (live != null) {
+            live.stopAll(true);
+        }
+        fx.clear();
     }
 
     /** Hands the scene back its own clock — when the switch goes off, or the transport starts. */
@@ -169,7 +185,7 @@ public final class PreviewFxScrub {
         return new PreviewFxTimeline.Sim() {
             @Override
             public void clear() {
-                fx.particles().clear();
+                dropAll(fx);
                 started.clear();
                 handoff.clear();
             }
@@ -218,8 +234,10 @@ public final class PreviewFxScrub {
                     // reconstructs a moment with nothing advancing, so there is no montage rate for Follow
                     // Animation Rate to honour.
                     replayed.setPlayRate(plays.playRate());
-                    // the pose the body had when the effect fired, not the one the playhead shows now
-                    PoseCopyRows.copyInto(replayed, plays, scene.body(), scene.bonesAt(spawn.at()));
+                    // the pose the body had when the effect fired, not the one the playhead shows now: an unattached
+                    // one was placed from it already
+                    PoseCopyRows.copyInto(
+                            replayed, plays, scene.body(), () -> plays.attached() ? scene.bonesAt(spawn.at()) : at);
                     started.put(spawn.notifyId(), replayed);
                     handoff.park(plays, replayed, spawn.progress() * spawn.duration());
                 }

@@ -11,14 +11,14 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.model.PhotonMesh;
  * <p>Through Photon's door for meshes made at run time ({@code DynamicMeshSource}), the one that is neither registered
  * nor saved. Nothing about it changes after it is made, so it answers one revision for good; the geometry is handed
  * over as well as being in the topology, since a provider that hands none is taken to keep it on the GPU.
+ *
+ * <p>Keeps the mesh and nothing of the copy or the body: an afterimage outlives the moment, and the body may be gone.
  */
 public final class FrozenPoseMesh implements IDynamicMesh {
 
-    private final PoseCopy copy;
     private final PhotonMesh mesh;
 
     public FrozenPoseMesh(PoseCopy copy) {
-        this.copy = copy;
         PhotonMesh.Builder builder = new PhotonMesh.Builder();
         float[] positions = copy.positions();
         float[] normals = copy.normals();
@@ -41,11 +41,6 @@ public final class FrozenPoseMesh implements IDynamicMesh {
             builder.triangle(indices[i], indices[i + 1], indices[i + 2]);
         }
         this.mesh = builder.build();
-    }
-
-    /** What was copied: the meshes, and the bones each was posed with. */
-    public PoseCopy copy() {
-        return copy;
     }
 
     @Override

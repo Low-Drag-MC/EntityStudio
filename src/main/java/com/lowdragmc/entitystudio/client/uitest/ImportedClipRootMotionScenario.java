@@ -371,7 +371,7 @@ public class ImportedClipRootMotionScenario implements UIScenario {
     /** Whether the source's record keeps root motion on for the clip. */
     private static boolean kept(TestContext ctx) {
         ImportedClips.Owner owner = ImportedClips.ownerOf(file(ctx));
-        return owner != null && owner.flags().enableRootMotion();
+        return owner != null && owner.source().clips().flags(owner.clip()).enableRootMotion();
     }
 
     private static void parkMouse(TestContext ctx) {

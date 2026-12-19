@@ -80,14 +80,17 @@ final class PoseCopyRows {
         return List.of(names);
     }
 
-    /** Copies the body's pose into each named emitter of a just-started FX; see {@link PlaysPhotonFx#poseCopies}. */
+    /**
+     * Copies the body's pose into each named emitter of a just-started FX; see {@link PlaysPhotonFx#poseCopies}.
+     *
+     * @param posedAt the bones of another moment, or null for as they stand; asked only for a notify that copies the
+     *                pose, since a source that samples one costs a pose evaluation
+     */
     static void copyInto(
-            PhotonFxInstance instance, PlaysPhotonFx notify, @Nullable ESObject body, @Nullable BoneLocator posedAt) {
-        if (body == null) {
+            PhotonFxInstance instance, PlaysPhotonFx notify, @Nullable ESObject body, Supplier<BoneLocator> posedAt) {
+        if (body == null || notify.poseCopies().isEmpty()) {
             return;
         }
-        for (String emitter : notify.poseCopies()) {
-            instance.copyPose(emitter, body, posedAt);
-        }
+        instance.copyPose(notify.poseCopies(), body, posedAt.get());
     }
 }

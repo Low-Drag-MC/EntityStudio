@@ -958,7 +958,7 @@ public final class AresWitherQueenExample {
             if (found.settings().equals(wanted)) {
                 return new Registered(listed.getKey(), found);
             }
-            SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), wanted);
+            SourceModel corrected = found.withSettings(wanted);
             SourceCache.ensureParsed(corrected);
             return new Registered(writeAsset(SourceModelResource.INSTANCE, listed.getValue(), corrected), corrected);
         }

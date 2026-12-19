@@ -25,56 +25,70 @@ import org.joml.Vector3f;
  * what wears it (a Photon model emitter) draws a mesh and has no skeleton to pose.
  *
  * <p>What is copied is what the body draws in third person: every skinned mesh of its tree that is enabled, on an
- * enabled and visible object, set to draw in third person, bound to its bones, and only its shown sections, with its
- * morph targets at their weights and the bones hidden by name collapsed as drawn. Not static meshes (a weapon in the
- * hand is not the body, and Unreal's copy is of one skinned mesh too), and a cloth at its skinned place rather than
- * where its simulation has it, as a poseable mesh has no cloth either.
+ * enabled and visible object, set to draw in third person and bound to its bones, and of each the sections
+ * {@link Sections} says it draws, with its morph targets at their weights and the bones hidden by name collapsed as
+ * drawn. A section with no weights in such a mesh is copied where it is drawn, rigidly in the tree's space. Not static
+ * meshes (a weapon in the hand is not the body, and Unreal's copy is of one skinned mesh too), not a mesh bound to no
+ * bones (drawn where its object stands, a binding mistake the renderer reports), and a cloth at its skinned place
+ * rather than where its simulation has it, as a poseable mesh has no cloth either; the stand-in a cloth is simulated
+ * on is not drawn, so not copied.
+ *
+ * <p>Read off the bones as they stand. On a client the frame's pose evaluation may still be running on its workers
+ * when a notify or a script asks, so whoever copies has to wait for it first ({@code ESAnimParallel.await()}).
  */
 public final class PoseCopy {
 
-    /**
-     * One skinned mesh's share of the copy.
-     *
-     * @param bones       the bone matrices it was posed with, in the tree's space, in the mesh's own joint order
-     * @param firstVertex where its vertices start in the copy
-     * @param vertexCount how many there are
-     */
-    public record Part(SkinnedMeshRendererComponent renderer, Matrix4f[] bones, int firstVertex, int vertexCount) {}
+    /** Which sections of a skinned mesh a copy takes: the ones its renderer draws. */
+    @FunctionalInterface
+    public interface Sections {
+
+        boolean drawn(SkinnedMeshRendererComponent renderer, Mesh mesh, int section);
+
+        /**
+         * What any side can tell: the section is shown, its material slot is shown, and it is not the stand-in its
+         * cloth is simulated on. A client also leaves out a section whose material draws nothing this frame, such as
+         * an armour slot with no armour in it ({@code MeshDrawing.drawsSection}).
+         */
+        Sections SHOWN = (renderer, mesh, s) -> s != renderer.hiddenClothSubmesh(mesh)
+                && renderer.isSectionShown(s)
+                && renderer.isMaterialSectionShown(mesh.submesh(s).materialSlot());
+    }
+
+    private static final Matrix4fc IDENTITY = new Matrix4f();
 
     private final float[] positions;
     private final float[] normals;
     private final float[] uvs;
     private final int[] indices;
-    private final List<Part> parts;
 
-    private PoseCopy(float[] positions, float[] normals, float[] uvs, int[] indices, List<Part> parts) {
+    private PoseCopy(float[] positions, float[] normals, float[] uvs, int[] indices) {
         this.positions = positions;
         this.normals = normals;
         this.uvs = uvs;
         this.indices = indices;
-        this.parts = parts;
     }
 
-    /** {@code body}'s pose now, from its own bones. */
+    /** {@code body}'s pose now, from its own bones, laid out in a frame of the caller's choosing. */
     public static PoseCopy of(ESObject body, Matrix4fc treeToTarget) {
-        return of(body, treeToTarget, null);
+        return of(body, null, Sections.SHOWN).in(treeToTarget);
     }
 
     /**
-     * {@code body}'s pose, laid out in a frame of the caller's choosing.
+     * {@code body}'s pose, in its tree's own space (where its bones' matrices are), each triangle's front as the mesh
+     * has it.
      *
-     * @param body         any object of the tree whose meshes are copied
-     * @param treeToTarget from the tree's own space (where its bones' matrices are) to the frame the copy is wanted in
-     * @param posedAt      the bones from somewhere else, by joint name, in the tree's own space: an editor's replay of a
-     *                     moment that has passed (a preview's tree stands at the level's zero, so the level matrices its
-     *                     locator answers are these). Null for the bones as they stand; a joint it does not know is
-     *                     taken as it stands
+     * @param body     any object of the tree whose meshes are copied
+     * @param posedAt  the bones from somewhere else, by joint name, in the tree's own space: an editor's replay of a
+     *                 moment that has passed. Null for the bones as they stand; a joint it does not know is taken as
+     *                 it stands. {@link #inTree} turns a locator's answers, which are the level's, into these
+     * @param sections which sections of each mesh are taken
      */
-    public static PoseCopy of(ESObject body, Matrix4fc treeToTarget, @Nullable BoneLocator posedAt) {
+    public static PoseCopy of(ESObject body, @Nullable BoneLocator posedAt, Sections sections) {
         List<SkinnedMeshRendererComponent> drawn = new ArrayList<>();
         collect(body.root(), drawn);
-        List<Part> parts = new ArrayList<>();
+        List<Matrix4f[]> posed = new ArrayList<>();
         List<SubMesh[]> shown = new ArrayList<>();
+        List<SkinnedMeshRendererComponent> kept = new ArrayList<>();
         int vertices = 0;
         int triangleIndices = 0;
         for (SkinnedMeshRendererComponent renderer : drawn) {
@@ -83,14 +97,12 @@ public final class PoseCopy {
             if (bones == null) {
                 continue;
             }
-            SubMesh[] sections = new SubMesh[mesh.submeshCount()];
+            SubMesh[] taken = new SubMesh[mesh.submeshCount()];
             int count = 0;
-            for (int s = 0; s < sections.length; s++) {
-                SubMesh submesh = mesh.submesh(s);
-                if (renderer.isSectionShown(s)
-                        && renderer.isMaterialSectionShown(submesh.materialSlot())
-                        && submesh.isSkinned()) {
-                    sections[s] = submesh;
+            for (int s = 0; s < taken.length; s++) {
+                if (sections.drawn(renderer, mesh, s)) {
+                    SubMesh submesh = mesh.submesh(s);
+                    taken[s] = submesh;
                     count += submesh.vertexCount();
                     triangleIndices += submesh.indices().length;
                 }
@@ -98,8 +110,9 @@ public final class PoseCopy {
             if (count == 0) {
                 continue;
             }
-            parts.add(new Part(renderer, bones, vertices, count));
-            shown.add(sections);
+            kept.add(renderer);
+            posed.add(bones);
+            shown.add(taken);
             vertices += count;
         }
 
@@ -107,63 +120,118 @@ public final class PoseCopy {
         float[] normals = new float[vertices * 3];
         float[] uvs = new float[vertices * 2];
         int[] indices = new int[triangleIndices];
-        Matrix3f normalMatrix = treeToTarget.normal(new Matrix3f());
-        // a frame that mirrors turns every triangle inside out; its corners are swapped to keep the front the front
-        boolean mirrored = treeToTarget.determinant3x3() < 0f;
         CpuSkinner skinner = new CpuSkinner();
-        Vector3f scratch = new Vector3f();
         float[] morphedPositions = new float[0];
         float[] morphedNormals = new float[0];
         int vertex = 0;
         int index = 0;
-        for (int p = 0; p < parts.size(); p++) {
-            Part part = parts.get(p);
-            SkinPalette palette = new SkinPalette(part.renderer().mesh());
-            palette.update(part.bones());
+        for (int p = 0; p < kept.size(); p++) {
+            SkinnedMeshRendererComponent renderer = kept.get(p);
+            SkinPalette palette = new SkinPalette(renderer.mesh());
+            palette.update(posed.get(p));
             for (SubMesh submesh : shown.get(p)) {
                 if (submesh == null) {
                     continue;
                 }
                 int count = submesh.vertexCount();
-                float[] weights = part.renderer().morphWeightsFor(submesh);
+                float[] fromPositions = submesh.positions();
+                float[] fromNormals = submesh.normals();
+                float[] weights = renderer.morphWeightsFor(submesh);
                 if (weights != null) {
                     if (morphedPositions.length < count * 3) {
                         morphedPositions = new float[count * 3];
                         morphedNormals = new float[count * 3];
                     }
                     MorphDeformer.deform(submesh, weights, morphedPositions, morphedNormals);
-                    skinner.skin(submesh, morphedPositions, morphedNormals, palette);
-                } else {
-                    skinner.skin(submesh, palette);
+                    fromPositions = morphedPositions;
+                    fromNormals = morphedNormals;
                 }
-                float[] skinnedPositions = skinner.positions();
-                float[] skinnedNormals = skinner.normals();
-                for (int v = 0; v < count; v++) {
-                    int at = v * 3;
-                    int to = (vertex + v) * 3;
-                    treeToTarget.transformPosition(
-                            skinnedPositions[at], skinnedPositions[at + 1], skinnedPositions[at + 2], scratch);
-                    positions[to] = scratch.x;
-                    positions[to + 1] = scratch.y;
-                    positions[to + 2] = scratch.z;
-                    normalMatrix
-                            .transform(skinnedNormals[at], skinnedNormals[at + 1], skinnedNormals[at + 2], scratch)
-                            .normalize();
-                    normals[to] = scratch.x;
-                    normals[to + 1] = scratch.y;
-                    normals[to + 2] = scratch.z;
+                // a section with no weights is drawn rigid where the mesh has it, in the tree's space (MeshDrawing)
+                if (submesh.isSkinned()) {
+                    skinner.skin(submesh, fromPositions, fromNormals, palette);
+                    fromPositions = skinner.positions();
+                    fromNormals = skinner.normals();
                 }
+                System.arraycopy(fromPositions, 0, positions, vertex * 3, count * 3);
+                System.arraycopy(fromNormals, 0, normals, vertex * 3, count * 3);
                 System.arraycopy(submesh.uv0(), 0, uvs, vertex * 2, count * 2);
-                int[] source = submesh.indices();
-                for (int i = 0; i + 2 < source.length; i += 3) {
-                    indices[index++] = vertex + source[i];
-                    indices[index++] = vertex + source[mirrored ? i + 2 : i + 1];
-                    indices[index++] = vertex + source[mirrored ? i + 1 : i + 2];
+                for (int i : submesh.indices()) {
+                    indices[index++] = vertex + i;
                 }
                 vertex += count;
             }
         }
-        return new PoseCopy(positions, normals, uvs, indices, List.copyOf(parts));
+        return new PoseCopy(positions, normals, uvs, indices);
+    }
+
+    /**
+     * This copy laid out in another frame, for something that draws it as it is.
+     *
+     * @param treeToTarget  from this copy's frame (the tree's own space, for one {@link #of(ESObject, BoneLocator,
+     *                      Sections)} made) to the frame it is wanted in
+     * @param targetToWorld how the drawer puts that frame in the world, which decides which way the triangles have to
+     *                      wind: a drawer that does not turn its faces for a mirroring transform (Photon's model
+     *                      emitter) shows a body that the two together mirror inside out, so its corners are swapped.
+     *                      Only its turn and scale matter
+     */
+    public PoseCopy in(Matrix4fc treeToTarget, Matrix4fc targetToWorld) {
+        int count = vertexCount();
+        float[] laidPositions = new float[positions.length];
+        float[] laidNormals = new float[normals.length];
+        Matrix3f normalMatrix = treeToTarget.normal(new Matrix3f());
+        Vector3f scratch = new Vector3f();
+        for (int v = 0; v < count; v++) {
+            int at = v * 3;
+            treeToTarget.transformPosition(positions[at], positions[at + 1], positions[at + 2], scratch);
+            laidPositions[at] = scratch.x;
+            laidPositions[at + 1] = scratch.y;
+            laidPositions[at + 2] = scratch.z;
+            normalMatrix
+                    .transform(normals[at], normals[at + 1], normals[at + 2], scratch)
+                    .normalize();
+            laidNormals[at] = scratch.x;
+            laidNormals[at + 1] = scratch.y;
+            laidNormals[at + 2] = scratch.z;
+        }
+        int[] laidIndices = indices;
+        if (treeToTarget.determinant3x3() * targetToWorld.determinant3x3() < 0f) {
+            laidIndices = new int[indices.length];
+            for (int i = 0; i + 2 < indices.length; i += 3) {
+                laidIndices[i] = indices[i];
+                laidIndices[i + 1] = indices[i + 2];
+                laidIndices[i + 2] = indices[i + 1];
+            }
+        }
+        return new PoseCopy(laidPositions, laidNormals, uvs, laidIndices);
+    }
+
+    /** The same, for a frame drawn in the world as it is: each triangle's front counter-clockwise in it. */
+    public PoseCopy in(Matrix4fc treeToTarget) {
+        return in(treeToTarget, IDENTITY);
+    }
+
+    /**
+     * {@code level}'s answers, the bones' matrices in the level measured from {@code origin}, taken into the tree's
+     * own space: what {@link #of(ESObject, BoneLocator, Sections)} wants of a pose from somewhere else.
+     *
+     * @param treeToLevel from the tree's own space to the level measured from the same origin
+     *                    ({@code PrefabInstance.hostToWorld} at it)
+     */
+    public static BoneLocator inTree(
+            BoneLocator level,
+            Matrix4fc treeToLevel,
+            float partialTicks,
+            double originX,
+            double originY,
+            double originZ) {
+        Matrix4f levelToTree = treeToLevel.invert(new Matrix4f());
+        return (bone, dest) -> {
+            if (!level.boneWorld(bone, dest, partialTicks, originX, originY, originZ)) {
+                return false;
+            }
+            levelToTree.mul(dest, dest);
+            return true;
+        };
     }
 
     /** The skinned meshes the body draws in third person, in tree order, as the draw walk finds them. */
@@ -189,7 +257,8 @@ public final class PoseCopy {
 
     /**
      * The renderer's bones as drawn in third person, copied (its own array is rewritten by the next draw); from
-     * {@code posedAt} where it knows the joint. Null for a renderer bound to nothing, which draws nothing posed.
+     * {@code posedAt} where it knows the joint, with the bones hidden by name collapsed where that pose has them. Null
+     * for a renderer bound to nothing, which draws nothing posed.
      */
     @Nullable
     private static Matrix4f[] bonesOf(SkinnedMeshRendererComponent renderer, Mesh mesh, @Nullable BoneLocator posedAt) {
@@ -203,6 +272,17 @@ public final class PoseCopy {
             if (posedAt != null) {
                 posedAt.boneWorld(mesh.skinJointName(i), bones[i]);
             }
+        }
+        if (posedAt != null) {
+            // the pose from elsewhere put back the joints the drawing collapsed; they go again, to where it has them
+            Matrix4f at = new Matrix4f();
+            renderer.collapseHidden(bones, false, (bone, dest) -> {
+                if (posedAt.boneWorld(bone.name(), at)) {
+                    at.getTranslation(dest);
+                } else {
+                    bone.transform().localToWorld().getTranslation(dest);
+                }
+            });
         }
         return bones;
     }
@@ -231,13 +311,8 @@ public final class PoseCopy {
         return uvs;
     }
 
-    /** Three per triangle, its front counter-clockwise in the frame asked for. */
+    /** Three per triangle. */
     public int[] indices() {
         return indices;
-    }
-
-    /** Which meshes are in it and the bones each was posed with. */
-    public List<Part> parts() {
-        return parts;
     }
 }

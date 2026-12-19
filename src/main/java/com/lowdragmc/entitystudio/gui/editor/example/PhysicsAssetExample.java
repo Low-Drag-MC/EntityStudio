@@ -556,8 +556,10 @@ public final class PhysicsAssetExample {
                 parse(found);
                 return new Registered(entry.getKey(), found);
             }
-            // the uuid carried across: it keys the cache, and a new one would orphan what was made from it
-            SourceModel corrected = new SourceModel(found.fileName(), found.uuid(), settings);
+            // the uuid carried across: it keys the cache, and a new one would orphan what was made from it; and what
+            // was
+            // set on its clips, which an import keeps
+            SourceModel corrected = found.withSettings(settings);
             parse(corrected);
             return new Registered(
                     CharacterExample.writeAsset(SourceModelResource.INSTANCE, entry.getValue(), corrected), corrected);

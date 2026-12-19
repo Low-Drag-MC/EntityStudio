@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.animation.PoseCopy;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
@@ -378,41 +380,81 @@ public final class PhotonFxInstance implements FxHandle {
      * {@link #copyPose(String, ESTarget)}, with the bones of a moment that has passed when {@code posedAt} is given
      * (an editor's replay of an effect fired earlier on its timeline, {@code PreviewFxScrub}).
      *
-     * <p>The copy is laid out in the frame a particle born now at the emitter's origin draws in, not turned and at size
-     * 1: its simulation space's turn and scale, at the emitter's place. For the usual local space that is the emitter
-     * itself; for a world-space one it is the world's axes there, since such a particle does not turn with its emitter.
-     * Both frames are measured from the emitter's place: far from the level's zero the two float matrices would each
-     * lose more than the copy's whole size before they were put together.
-     *
-     * @return what was copied; null when nothing was
+     * @return what the emitter draws now; null when nothing was copied
      */
     @Nullable
     public PoseCopy copyPose(String emitter, ESObject body, @Nullable BoneLocator posedAt) {
-        if (emitter == null || !(object(emitter) instanceof ParticleEmitter particles)) {
-            return null;
+        List<PoseCopy> copied = copyPose(List.of(emitter), body, posedAt);
+        return copied.isEmpty() ? null : copied.get(0);
+    }
+
+    /**
+     * The body's pose into each of {@code emitters} that draws a model: the body skinned once, and one mesh shared by
+     * the emitters that draw in the same frame.
+     *
+     * <p>Each copy is laid out in the frame a particle born now at its emitter's origin draws in, not turned and at
+     * size 1: its simulation space's turn and scale, at the emitter's place. For the usual local space that is the
+     * emitter itself; for a world-space one it is the world's axes there, since such a particle does not turn with its
+     * emitter. Both frames are measured from the emitter's place: far from the level's zero the two float matrices
+     * would each lose more than the copy's whole size before they were put together.
+     *
+     * @param posedAt the bones of another moment, as a locator answers them (the level's); null for as they stand
+     * @return what each emitter that took the pose draws now, in the order asked; empty when none did, or the body is
+     *     in no tree (it stands nowhere to be copied from)
+     */
+    public List<PoseCopy> copyPose(List<String> emitters, ESObject body, @Nullable BoneLocator posedAt) {
+        List<ParticleEmitter> targets = new ArrayList<>();
+        for (String name : emitters) {
+            if (name != null
+                    && object(name) instanceof ParticleEmitter particles
+                    && particles.runtime().renderer.getRenderMode() == ParticleRendererSetting.Mode.Model) {
+                targets.add(particles);
+            }
         }
-        ParticleRendererSetting.Runtime renderer = particles.runtime().renderer;
-        if (renderer.getRenderMode() != ParticleRendererSetting.Mode.Model) {
-            return null;
-        }
-        Vector3f at = particles.getEffectiveEmitterToWorld().getTranslation(new Vector3f());
         PrefabInstance tree = body.tree();
+        if (targets.isEmpty() || tree == null) {
+            return List.of();
+        }
+        // the frame's pose may still be on the animation workers; a notify or a script can ask before it is joined
+        ESAnimParallel.await();
         float partialTicks = ClientFrames.partialTicks();
-        // the tree measured from where it stands (no level's zero, for a tree in none), then moved to the emitter
-        Vec3 origin = tree == null ? Vec3.ZERO : tree.levelOrigin(partialTicks);
-        Matrix4f treeFromThere = new Matrix4f()
-                .translation((float) (origin.x - at.x), (float) (origin.y - at.y), (float) (origin.z - at.z));
-        if (tree != null) {
-            treeFromThere.mul(tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z));
+        // the tree measured from where it stands, as a locator's answers are about to be
+        Vec3 origin = tree.levelOrigin(partialTicks);
+        Matrix4f treeToLevel = tree.hostToWorld(new Matrix4f(), partialTicks, origin.x, origin.y, origin.z);
+        BoneLocator inTree = posedAt == null
+                ? null
+                : PoseCopy.inTree(posedAt, treeToLevel, partialTicks, origin.x, origin.y, origin.z);
+        PoseCopy pose = PoseCopy.of(body, inTree, MeshDrawing::drawsSection);
+        if (pose.isEmpty()) {
+            return List.of();
         }
-        Matrix4f drawnIn =
-                new Matrix4f().rotation(particles.getSimSpaceRotation()).scale(particles.getSimSpaceScale());
-        PoseCopy copy = PoseCopy.of(body, drawnIn.invert().mul(treeFromThere), posedAt);
-        if (copy.isEmpty()) {
-            return null;
+        List<PoseCopy> copied = new ArrayList<>(targets.size());
+        List<Matrix4f> frames = new ArrayList<>();
+        List<PoseCopy> laidOut = new ArrayList<>();
+        // one source per frame, not one per emitter: the source resolves the mesh Photon draws, so two sources over
+        // one copy would still be two meshes, two render passes and two uploads
+        List<DynamicMeshSource> sources = new ArrayList<>();
+        for (ParticleEmitter particles : targets) {
+            Vector3f at = particles.getEffectiveEmitterToWorld().getTranslation(new Vector3f());
+            Matrix4f treeFromThere = new Matrix4f()
+                    .translation((float) (origin.x - at.x), (float) (origin.y - at.y), (float) (origin.z - at.z))
+                    .mul(treeToLevel);
+            Matrix4f drawnIn =
+                    new Matrix4f().rotation(particles.getSimSpaceRotation()).scale(particles.getSimSpaceScale());
+            Matrix4f treeToTarget = drawnIn.invert(new Matrix4f()).mul(treeFromThere);
+            int same = frames.indexOf(treeToTarget);
+            if (same < 0) {
+                same = frames.size();
+                frames.add(treeToTarget);
+                // Photon draws the particle by drawnIn and does not turn its faces for a mirror
+                PoseCopy laid = pose.in(treeToTarget, drawnIn);
+                laidOut.add(laid);
+                sources.add(new DynamicMeshSource(new FrozenPoseMesh(laid)));
+            }
+            copied.add(laidOut.get(same));
+            particles.runtime().renderer.model.set(new MeshData(sources.get(same)));
         }
-        renderer.model.set(new MeshData(new DynamicMeshSource(new FrozenPoseMesh(copy))));
-        return copy;
+        return copied;
     }
 
     /** Where the FX's root stands right now — where the anchor last put it; false before it plays. */

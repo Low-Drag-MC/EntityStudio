@@ -495,6 +495,11 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         }
 
         @Override
+        public BoneLocator bonesAt(float seconds) {
+            return ClipPreviewPanel.this.bonesAt(seconds);
+        }
+
+        @Override
         public ESObject body() {
             return previewRoot;
         }
@@ -851,6 +856,27 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     public BoneLocator bones() {
         AnimationComponent current = driver;
         return current == null ? null : current.notifyEnvironment().bones();
+    }
+
+    /**
+     * The pose as the preview showed it at {@code seconds} of the clip, or null while nothing is posed: what an effect
+     * a scrub replays is placed from and copies, as it fired then ({@link ClipPoseAt}).
+     */
+    @Nullable
+    private BoneLocator bonesAt(float seconds) {
+        AnimationComponent current = driver;
+        if (current == null) {
+            return null;
+        }
+        // where Root Motion's setting had the root then: from where it stands now, back along the clip
+        RootMotionPreview.Placement then = RootMotionPreview.place(
+                state.rootMotionProcess(),
+                state.document.toAsset(),
+                rootMotionPrevTime,
+                seconds,
+                new RootMotionPreview.Placement().set(rootMotionAccumulated),
+                new RootMotionPreview.Placement());
+        return ClipPoseAt.of(current, rootMotionPlacement, then, seconds);
     }
 
     @Override

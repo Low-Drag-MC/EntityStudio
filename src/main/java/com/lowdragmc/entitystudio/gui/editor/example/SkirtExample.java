@@ -524,7 +524,7 @@ public final class SkirtExample {
         } else if (found.model().settings().equals(IMPORT)) {
             return found;
         } else {
-            model = new SourceModel(found.model().fileName(), found.model().uuid(), IMPORT);
+            model = found.model().withSettings(IMPORT);
             name = found.name();
         }
         SourceCache.ensureParsed(model);

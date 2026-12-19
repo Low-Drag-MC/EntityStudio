@@ -37,6 +37,10 @@ public final class CpuSkinner {
      *
      * <p>A zero weight is skipped rather than multiplied through: with ≤4 influences per vertex
      * (doc 02) most vertices use fewer, so the skip is the common case, not the exception.
+     *
+     * <p>The four weights are taken as shares of their sum, negatives as none, as the GPU's are
+     * ({@code MeshStreams.quantiseWeights}): an importer only rescales sums more than a thousandth off one, and a mesh
+     * built in code need not sum to one at all. A vertex weighing nothing stays at the origin there as here.
      */
     public void skin(SubMesh submesh, SkinPalette palette) {
         skin(submesh, submesh.positions(), submesh.normals(), palette);
@@ -58,8 +62,13 @@ public final class CpuSkinner {
             int p = v * 3;
             int j = v * 4;
             float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+            float total = 0f;
             for (int c = 0; c < 4; c++) {
-                float weight = weights[j + c];
+                total += Math.max(0f, weights[j + c]);
+            }
+            float share = total > 0f ? 1f / total : 0f;
+            for (int c = 0; c < 4; c++) {
+                float weight = Math.max(0f, weights[j + c]) * share;
                 if (weight == 0) {
                     continue;
                 }

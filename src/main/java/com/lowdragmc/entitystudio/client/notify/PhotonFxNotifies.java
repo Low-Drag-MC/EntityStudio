@@ -74,7 +74,7 @@ final class PhotonFxNotifies {
             // at the spawn, as Unreal's SetCustomTimeDilation is; a window pushes it again per dispatch
             instance.setPlayRate(rateFor(ctx, notify));
             // the pose of this moment: each client copies the body it draws, as the notify fires there
-            PoseCopyRows.copyInto(instance, notify, body, null);
+            PoseCopyRows.copyInto(instance, notify, body, () -> null);
         }
         return instance;
     }

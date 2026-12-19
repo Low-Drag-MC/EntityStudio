@@ -33,6 +33,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.mixin.client.EntityRenderDispatcherAccessor;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
+import com.lowdragmc.entitystudio.runtime.animation.PoseCopy;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -297,6 +298,28 @@ public final class MeshDrawing {
                     light);
         }
         poseStack.popPose();
+    }
+
+    /**
+     * Whether {@link #draw} draws section {@code s} of a skinned mesh in third person now, by its rules: what
+     * {@link PoseCopy.Sections#SHOWN} asks, and a material that draws something this frame (an armour slot with no
+     * armour in it draws nothing), or the editor's stand-in material for a hidden cloth. What a copy of the body takes.
+     * Render thread.
+     */
+    public static boolean drawsSection(SkinnedMeshRendererComponent renderer, Mesh mesh, int s) {
+        if (!PoseCopy.Sections.SHOWN.drawn(renderer, mesh, s)) {
+            return false;
+        }
+        int slot = mesh.submesh(s).materialSlot();
+        MaterialDrawContext materialContext = materialContextOf(renderer);
+        boolean draws = !passes(
+                        renderer.materialForSlot(slot),
+                        List.of(),
+                        pass -> renderer.withParameterValues(slot, pass),
+                        materialContext,
+                        false)
+                .isEmpty();
+        return draws || (renderer.fallbackWhenHidden() && materialContext.preview());
     }
 
     /**

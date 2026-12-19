@@ -43,10 +43,6 @@ public final class ClipEditorState extends TimelineState {
      */
     public final boolean importFlagsWritable;
 
-    public ClipEditorState(ClipDocument document, boolean writable) {
-        this(document, writable, false);
-    }
-
     public ClipEditorState(ClipDocument document, boolean writable, boolean importFlagsWritable) {
         super(writable);
         this.document = document;

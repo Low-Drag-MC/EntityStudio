@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * Deforms a mesh by a set of bone objects — Unity's SkinnedMeshRenderer.
@@ -534,12 +535,35 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return gathered;
     }
 
+    /** Where a bone stands, for {@link #collapseHidden(Matrix4f[], boolean, BonePoint)}. */
+    @FunctionalInterface
+    public interface BonePoint {
+        void at(ESObject bone, Vector3f dest);
+    }
+
+    private static final BonePoint AS_POSED =
+            (bone, dest) -> bone.transform().localToWorld().getTranslation(dest);
+
+    private void collapseHidden(boolean firstPerson) {
+        collapseHidden(boneWorld, firstPerson, AS_POSED);
+    }
+
     /**
      * Every joint at or below a hidden bone shrinks to {@link #COLLAPSED} at the highest hidden bone above it, so a
      * hidden head takes its jaw and eyes to one point rather than each to its own. Hidden by name only as far up as
      * the rig: a name above it is not a bone of this mesh.
+     *
+     * <p>Public for bones posed from somewhere other than the tree ({@code PoseCopy}, an editor's moment that has
+     * passed): the hidden bones collapse where that pose has them, which {@code pointOf} answers.
+     *
+     * @param matrices one per joint of the mesh, in the tree's space, as {@link #boneMatrices()} answers them; the
+     *                 collapsed ones are rewritten
      */
-    private void collapseHidden(boolean firstPerson) {
+    public void collapseHidden(Matrix4f[] matrices, boolean firstPerson, BonePoint pointOf) {
+        if (owner == null) {
+            return;
+        }
+        resolveBones();
         Set<String> byName = hiddenBonesNow();
         boolean inside = firstPerson && !hiddenInFirstPerson.isEmpty();
         if (byName.isEmpty() && !inside) {
@@ -559,7 +583,8 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
             return;
         }
         ESObject rig = byName.isEmpty() ? null : rigRoot();
-        for (int i = 0; i < resolved.length; i++) {
+        Vector3f point = new Vector3f();
+        for (int i = 0; i < Math.min(resolved.length, matrices.length); i++) {
             ESObject highest = null;
             boolean inRig = rig != null;
             for (ESObject object = resolved[i]; object != null; object = object.parent()) {
@@ -571,14 +596,11 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
                 }
             }
             if (highest != null) {
-                Matrix4f at = highest.transform().localToWorld();
-                float x = at.m30();
-                float y = at.m31();
-                float z = at.m32();
+                pointOf.at(highest, point);
                 // Not zero: a vertex carried only by collapsed joints would skin its normal to nothing, and the
                 // shader's normalize of that is NaN — black or flickering pixels on a smooth seam stretched to the
                 // point.
-                boneWorld[i].scaling(COLLAPSED).setTranslation(x, y, z);
+                matrices[i].scaling(COLLAPSED).setTranslation(point);
             }
         }
     }

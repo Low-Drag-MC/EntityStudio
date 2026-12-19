@@ -271,7 +271,7 @@ public class ImportPhysicsScenario implements UIScenario {
         for (var entry : SourceModelResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             if (entry.path().getPathWithType().equals(ref) && entry.getResource() != null) {
                 SourceModel source = entry.getResource();
-                SourceModel changed = new SourceModel(source.fileName(), source.uuid(), settings);
+                SourceModel changed = source.withSettings(settings);
                 entry.provider().addResource(entry.path(), changed);
                 ImportSettingsEditor.apply(changed);
                 AssetLookup.invalidate();

@@ -1,17 +1,15 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.ClientFrames;
-import com.lowdragmc.entitystudio.client.fx.FrozenPoseMesh;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxPropertyTypes;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.notify.PlayPhotonFxNotify;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
+import com.lowdragmc.entitystudio.client.uitest.PoseCopyChecks.Frame;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.mesh.MorphDeformer;
-import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
@@ -20,14 +18,15 @@ import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.runtime.animation.PoseCopy;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.player.PlayerMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -38,10 +37,10 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.fx.FXData;
 import com.lowdragmc.photon.client.fx.FXHelper;
-import com.lowdragmc.photon.client.gameobject.emitter.data.model.DynamicMeshSource;
+import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.gameobject.emitter.data.model.PhotonMesh;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
-import com.lowdragmc.photon.client.gameobject.emitter.data.shape.MeshData;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleRendererSetting;
 import com.lowdragmc.photon.gui.editor.FXProject;
@@ -49,29 +48,38 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.IdentityHashMap;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ArmorItem;
 import net.neoforged.fml.loading.FMLPaths;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
  * An afterimage of the built-in player (doc 95): a Play Effect on a swing, played while the body walks, copies the
- * body's pose into a model emitter of its effect, and the copy is the body as it was drawn, bone for bone and vertex
- * for vertex, standing where the body stood; and it stays as it was while the body walks on. The Java call the script
- * node makes does the same mid-swing. The effect's pickers name its emitter as its author did.
+ * body's pose into a model emitter of its effect, and the copy is the body as it was drawn, vertex for vertex, standing
+ * where the body stood; and it stays as it was while the body walks on. The Java call the script node makes does the
+ * same mid-swing: from the body's own bones, or from a pose locator answering the same bones in the level; right way
+ * out under an emitter that mirrors; and with exactly the armour the body has on. The effect's pickers name its
+ * emitter as its author did.
  *
- * <p>Each expected vertex is skinned here from the mesh's own data and the bones the body drew, not through the copy's
- * skinner, and put in the world through the effect's emitter as a particle at its origin would draw it.
+ * <p>What is expected is worked out here ({@link PoseCopyChecks}): each vertex skinned from the mesh's own data and the
+ * bones the body drew with, of the sections a player wearing what this one wears draws (its skin, and an armour slot
+ * only with armour in it, by the slot names of the model file), put in the world through the effect's emitter as a
+ * particle at its origin is drawn.
  */
 @LDLRegisterClient(
         name = "es_pose_copy",
@@ -83,15 +91,22 @@ public class PoseCopyScenario implements UIScenario {
     /** Written into the run's own library for the scenario, under {@code es}: a namespace the packs already have. */
     private static final String FX_ID = "es:es_uitest_pose_ghost";
 
-    private static final String GHOST = "Frozen pose";
+    static final String GHOST = "Frozen pose";
     private static final String RECORDER = "es.pc_recorder";
     private static final String FIRED = "es.pc_fired";
-    private static final String DIRECT = "es.pc_direct";
+    private static final String HELD = "es.pc_held";
+    private static final String COUNT = "es.pc_count";
     private static final String SWING = "swing_right";
     /** Off the body and turned, so a copy laid out without the emitter's frame would land beside it. */
     private static final Vector3f OFFSET = new Vector3f(0.6f, 0.2f, 0.4f);
 
     private static final Vector3f ROTATION = new Vector3f(0f, 90f, 0f);
+    /** The armour slots of the model file, by the slot of the wearer's they draw. */
+    private static final Map<EquipmentSlot, String> ARMOR_SLOTS = Map.of(
+            EquipmentSlot.HEAD, "armor_head",
+            EquipmentSlot.CHEST, "armor_chest",
+            EquipmentSlot.LEGS, "armor_legs",
+            EquipmentSlot.FEET, "armor_feet");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -105,7 +120,7 @@ public class PoseCopyScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         s.step("write a ghost effect: one emitter drawing a model, its particle unmoving at the origin", ctx -> {
-            writeGhostEffect();
+            writeGhostEffect(ghostFile());
             FXHelper.invalidate(List.of(ResourceLocation.parse(FX_ID)));
             ctx.require("the effect loads", FxPickers.fxOf(FX_ID) != null);
             // by the name it was given, which a playing effect is searched by, and not by its type's
@@ -123,16 +138,28 @@ public class PoseCopyScenario implements UIScenario {
                             && FxPropertyTypes.authored(FX_ID, GHOST) != null
                             && FxPropertyTypes.authored(FX_ID, typeName) == null);
         });
-        s.server("stand level, wear the built-in player", sc -> {
+        s.server("stand level, wear the built-in player, nothing on", sc -> {
             var player = sc.player();
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
             player.setDeltaMovement(0, 0, 0);
+            takeOffArmor(sc);
             command(sc, "es mount @s " + ESMount.BODY + " " + PlayerPrefab.ID_STRING);
         });
         s.step("look at it from behind", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
         s.timeoutMs(15_000)
-                .waitUntil("the body is drawn, posed", ctx -> !drawnBones(ctx).isEmpty());
+                .waitUntil(
+                        "the body is drawn, posed, with nothing on",
+                        ctx -> body(ctx) != null
+                                && !Frame.of(body(ctx), origin(ctx), 1f).bones().isEmpty()
+                                && worn(ctx.mc().player).size() == 2);
         s.settleMs(300);
+        s.step("what this expects of the body holds: no cape and no elytra", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            ctx.require("no cape", player.getSkin().capeTexture() == null);
+            ctx.require(
+                    "nothing in the chest slot",
+                    player.getItemBySlot(EquipmentSlot.CHEST).isEmpty());
+        });
 
         s.step("walk on", ctx -> HeldKeys.forward(ctx.mc().player));
         s.waitMs(900);
@@ -144,59 +171,95 @@ public class PoseCopyScenario implements UIScenario {
         });
 
         s.step("swing while walking, its Play Effect copying the pose into the ghost", ctx -> {
-            ctx.put(RECORDER, new Recorder());
-            ctx.<Recorder>get(RECORDER).sample(ctx);
+            ctx.put(RECORDER, new ArrayList<Frame>());
+            sample(ctx);
             ctx.require("no ghost yet", ghost(ctx) == null);
             blueprint(ctx).montages().play(swing(), "", 1f, 0f, true);
         });
         s.timeoutMs(5_000).waitUntil("the effect starts, the body recorded frame by frame", ctx -> {
-            ctx.<Recorder>get(RECORDER).sample(ctx);
-            PhotonFxInstance ghost = ghost(ctx);
-            if (ghost == null) {
+            sample(ctx);
+            PhotonMesh mesh = PoseCopyChecks.meshOf(ghostEmitter(ghost(ctx)));
+            if (mesh == null || mesh.isEmpty()) {
                 return false;
             }
-            ctx.put(FIRED, copyIn(ghost));
+            ctx.put(FIRED, mesh);
             return true;
         });
-        s.check("⭐ the ghost wears the pose the body was drawn in as the swing fired it", ctx -> {
-            PoseCopy fired = ctx.get(FIRED);
-            if (fired == null) {
-                ctx.log("the ghost's emitter does not wear a copied pose");
-                return false;
+        s.check("⭐ the ghost wears the body as it was drawn as the swing fired it", ctx -> {
+            PhotonMesh fired = ctx.get(FIRED);
+            ParticleEmitter emitter = ghostEmitter(ghost(ctx));
+            List<Frame> frames = ctx.get(RECORDER);
+            int best = -1;
+            float bestOff = Float.POSITIVE_INFINITY;
+            StringBuilder said = new StringBuilder();
+            for (int back = 0; back < frames.size(); back++) {
+                Frame frame = frames.get(frames.size() - 1 - back);
+                float off = PoseCopyChecks.furthest(
+                        PoseCopyChecks.inWorld(fired, PoseCopyChecks.drawnBy(emitter, frame.origin())),
+                        PoseCopyChecks.expected(frame, body(ctx), wearing(ctx.mc().player)));
+                said.append(String.format(Locale.ROOT, " %d back: %.5f", back, off));
+                if (off < bestOff) {
+                    bestOff = off;
+                    best = back;
+                }
             }
-            Recorder recorder = ctx.get(RECORDER);
-            int frame = recorder.matching(fired);
-            ctx.log("the copy is the pose of the frame " + frame + " back of " + recorder.frames.size() + " recorded, "
-                    + fired.parts().size() + " meshes, " + fired.vertexCount() + " vertices");
-            if (frame < 0 || frame > 2) {
-                return false;
+            Frame matched = best < 0 ? null : frames.get(frames.size() - 1 - best);
+            float moved = 0f;
+            for (Frame other : frames) {
+                moved = matched == null ? 0f : Math.max(moved, matched.furthestFrom(other));
             }
-            Frame drawn = recorder.frames.get(recorder.frames.size() - 1 - frame);
-            return recorder.differsFrom(drawn, 0.02f)
-                    && sameVertices(ctx, fired, drawn, ghostEmitter(ghost(ctx)), 0.03f);
+            ctx.log(fired.vertexCount() + " vertices; the copy against each frame recorded:" + said
+                    + String.format(Locale.ROOT, "; the body moved up to %.3f between them", moved));
+            // control: the body moves from frame to frame, so matching one frame says which
+            return best >= 0 && best <= 2 && bestOff <= 0.03f && moved > 0.02f;
         });
 
         s.waitMs(150);
         s.check("⭐ a copy taken now, mid-swing, through the Java call is the body as drawn now", ctx -> {
             PhotonFxInstance ghost = ghost(ctx);
-            Frame now = Frame.now(ctx);
+            Frame now = Frame.of(body(ctx), origin(ctx), ClientFrames.partialTicks());
             long started = System.nanoTime();
             PoseCopy copy = ghost == null ? null : ghost.copyPose(GHOST, body(ctx), null);
             long took = System.nanoTime() - started;
-            if (copy == null || now == null) {
+            if (copy == null) {
                 ctx.log("no copy: ghost " + ghost);
                 return false;
             }
-            ctx.log(String.format(
-                    Locale.ROOT,
-                    "copied %d vertices of %d meshes in %.2f ms",
-                    copy.vertexCount(),
-                    copy.parts().size(),
-                    took / 1e6));
-            ctx.put(DIRECT, copy);
-            return now.sameBones(copy, ctx) && sameVertices(ctx, copy, now, ghostEmitter(ghost), 2e-3f);
+            ctx.log(String.format(Locale.ROOT, "copied %d vertices in %.2f ms", copy.vertexCount(), took / 1e6));
+            ctx.put(COUNT, copy.vertexCount());
+            return matches(ctx, now, wearing(ctx.mc().player), 2e-3f) && drawsWhatWasReturned(ctx, copy);
         });
-        s.check("and the emitter draws that copy now", ctx -> copyIn(ghost(ctx)) == ctx.get(DIRECT));
+        s.check("⭐ a copy asked for while poses are still being worked out waits for them", ctx -> {
+            AtomicInteger finished = new AtomicInteger();
+            List<ESComponent> slow = new ArrayList<>();
+            for (int i = 0; i < 64; i++) {
+                slow.add(new ESComponent() {
+                    @Override
+                    public String type() {
+                        return "es_uitest_slow_evaluation";
+                    }
+
+                    @Override
+                    public void evaluateFrame() {
+                        try {
+                            Thread.sleep(2);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        finished.incrementAndGet();
+                    }
+                });
+            }
+            int slices = ESAnimParallel.submit(slow);
+            int whenAsked = finished.get();
+            PoseCopy copy = ghost(ctx).copyPose(GHOST, body(ctx), null);
+            int whenCopied = finished.get();
+            ESAnimParallel.await();
+            ctx.log("on " + slices + " workers: " + whenAsked + " of " + slow.size() + " done when the copy was asked "
+                    + "for, " + whenCopied + " when it was made");
+            // control: the work did go to the workers and was not done when the copy was asked for
+            return slices > 1 && whenAsked < slow.size() && whenCopied == slow.size() && copy != null;
+        });
         s.step("time a copy, warmed up", ctx -> {
             ESObject body = body(ctx);
             long[] took = new long[40];
@@ -205,7 +268,7 @@ public class PoseCopyScenario implements UIScenario {
                 PoseCopy.of(body, new Matrix4f());
                 took[i] = System.nanoTime() - started;
             }
-            java.util.Arrays.sort(took);
+            Arrays.sort(took);
             ctx.log(String.format(
                     Locale.ROOT,
                     "a copy of the body: median %.3f ms, slowest %.3f ms of %d",
@@ -213,60 +276,133 @@ public class PoseCopyScenario implements UIScenario {
                     took[took.length - 1] / 1e6,
                     took.length));
         });
+        s.check("⭐ from a locator answering the same bones in the level, the same copy", ctx -> {
+            PhotonFxInstance ghost = ghost(ctx);
+            ESObject body = body(ctx);
+            PoseCopy own = ghost.copyPose(GHOST, body, null);
+            PoseCopy located = ghost.copyPose(GHOST, body, new PoseBoneLocator(blueprint(ctx)));
+            float off = located == null ? Float.POSITIVE_INFINITY : furthest(own.positions(), located.positions());
+            // control: the tree stands far from the level's zero, so taking the level's matrices for the tree's
+            // would put the copy that far off
+            Vector3f treeAt = body.tree()
+                    .hostToWorld(new Matrix4f(), ClientFrames.partialTicks())
+                    .getTranslation(new Vector3f());
+            ctx.log(String.format(
+                    Locale.ROOT, "%.6f apart; the tree stands %.1f from the level's zero", off, treeAt.length()));
+            return off < 1e-3f && treeAt.length() > 1f;
+        });
+        s.check("⭐ under an emitter that mirrors, the copy is still right way out, and on the body", ctx -> {
+            ParticleEmitter emitter = ghostEmitter(ghost(ctx));
+            PhotonMesh plain = PoseCopyChecks.meshOf(emitter);
+            float plainFacing = PoseCopyChecks.frontFacing(plain, PoseCopyChecks.drawnBy(emitter, origin(ctx)));
+            emitter.transform().localScale(new Vector3f(-1f, 1f, 1f));
+            try {
+                Frame now = Frame.of(body(ctx), origin(ctx), ClientFrames.partialTicks());
+                ghost(ctx).copyPose(GHOST, body(ctx), null);
+                PhotonMesh mirrored = PoseCopyChecks.meshOf(emitter);
+                float facing = PoseCopyChecks.frontFacing(mirrored, PoseCopyChecks.drawnBy(emitter, origin(ctx)));
+                ctx.log(String.format(
+                        Locale.ROOT,
+                        "right way out: %.3f plain (control), %.3f mirrored (the emitter's scale %s)",
+                        plainFacing,
+                        facing,
+                        emitter.getSimSpaceScale()));
+                // Not every triangle of the model agrees with its first corner's normal (a share of es:player's do
+                // not), so the measure is the plain copy's own: inside out, the mirrored one would score the rest
+                return plainFacing > 0.8f
+                        && emitter.getSimSpaceScale().x < 0f
+                        && Math.abs(facing - plainFacing) < 0.01f
+                        && matches(ctx, now, wearing(ctx.mc().player), 2e-3f);
+            } finally {
+                emitter.transform().localScale(new Vector3f(1f, 1f, 1f));
+                ghost(ctx).copyPose(GHOST, body(ctx), null);
+            }
+        });
 
-        s.step("record what the ghost wears", ctx -> ctx.put(FIRED, copyIn(ghost(ctx))));
+        s.server(
+                "put a chestplate on",
+                sc -> command(sc, "item replace entity @s armor.chest with minecraft:iron_chestplate"));
+        s.timeoutMs(5_000).waitUntil("the client has it on", ctx -> !ctx.mc()
+                .player
+                .getItemBySlot(EquipmentSlot.CHEST)
+                .isEmpty());
+        s.settleMs(200);
+        s.check("⭐ the copy has the chestplate on, and had no armour without it", ctx -> {
+            Frame now = Frame.of(body(ctx), origin(ctx), ClientFrames.partialTicks());
+            PoseCopy copy = ghost(ctx).copyPose(GHOST, body(ctx), null);
+            Set<String> slots = worn(ctx.mc().player);
+            Set<String> bare = new HashSet<>(slots);
+            bare.remove(ARMOR_SLOTS.get(EquipmentSlot.CHEST));
+            int chest = PoseCopyChecks.expected(now, body(ctx), wearing(slots)).size()
+                    - PoseCopyChecks.expected(now, body(ctx), wearing(bare)).size();
+            int before = ctx.get(COUNT);
+            ctx.log(copy.vertexCount() + " vertices with the chestplate, " + before + " without; the chestplate's "
+                    + "sections have " + chest + "; worn " + slots);
+            // control: the model has chestplate sections, so a copy that took every section would have had them
+            // before it was put on
+            return slots.contains(ARMOR_SLOTS.get(EquipmentSlot.CHEST))
+                    && chest > 0
+                    && copy.vertexCount() == before + chest
+                    && matches(ctx, now, wearing(slots), 2e-3f);
+        });
+        s.server("take it off", PoseCopyScenario::takeOffArmor);
+        s.timeoutMs(5_000).waitUntil("the client has it off", ctx -> ctx.mc()
+                .player
+                .getItemBySlot(EquipmentSlot.CHEST)
+                .isEmpty());
+
+        s.step("record what the ghost wears", ctx -> {
+            ghost(ctx).copyPose(GHOST, body(ctx), null);
+            PhotonMesh mesh = PoseCopyChecks.meshOf(ghostEmitter(ghost(ctx)));
+            ctx.put(FIRED, mesh.geometry().clone());
+            ctx.put(HELD, Frame.of(body(ctx), origin(ctx), 1f));
+        });
         s.waitMs(400);
         s.check("⭐ the body went on and the ghost stayed as it was", ctx -> {
-            PhotonFxInstance ghost = ghost(ctx);
-            PoseCopy then = ctx.get(FIRED);
-            Frame now = Frame.now(ctx);
-            if (ghost == null || then == null || now == null) {
-                return false;
-            }
-            boolean bodyMoved = !now.sameBones(then, null);
+            float[] then = ctx.get(FIRED);
+            PhotonMesh mesh = PoseCopyChecks.meshOf(ghostEmitter(ghost(ctx)));
+            Frame now = Frame.of(body(ctx), origin(ctx), 1f);
+            boolean bodyMoved = !now.sameBones(ctx.get(HELD));
             ctx.log("body moved on " + bodyMoved);
-            return bodyMoved && copyIn(ghost) == then;
+            return bodyMoved && mesh != null && Arrays.equals(then, mesh.geometry());
         });
         s.screenshot("pose_copy_ghost");
 
-        s.step("first person, still walking", ctx -> {
-            ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
-            ctx.put(RECORDER, new Recorder());
-        });
+        s.step("first person, still walking", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
         s.waitMs(200);
-        s.step("record the body", ctx -> ctx.<Recorder>get(RECORDER).sample(ctx));
+        s.step("record the body", ctx -> ctx.put(HELD, Frame.of(body(ctx), origin(ctx), 1f)));
         s.waitMs(300);
         s.check("in first person the copy is still the whole body, as it is posed now", ctx -> {
             PhotonFxInstance ghost = ghost(ctx);
-            Frame now = Frame.now(ctx);
+            Frame now = Frame.of(body(ctx), origin(ctx), ClientFrames.partialTicks());
             PoseCopy copy = ghost == null ? null : ghost.copyPose(GHOST, body(ctx), null);
-            PoseCopy thirdPerson = ctx.get(FIRED);
-            if (copy == null || now == null || thirdPerson == null) {
+            int thirdPerson = ctx.get(COUNT);
+            if (copy == null) {
                 ctx.log("no copy in first person: ghost " + ghost);
                 return false;
             }
-            ctx.log("first person: " + copy.vertexCount() + " vertices (third person " + thirdPerson.vertexCount()
-                    + ")");
-            return copy.vertexCount() == thirdPerson.vertexCount() && now.sameBones(copy, ctx);
+            ctx.log("first person: " + copy.vertexCount() + " vertices (third person " + thirdPerson + ")");
+            return copy.vertexCount() == thirdPerson && matches(ctx, now, wearing(ctx.mc().player), 2e-3f);
         });
         // Nothing of this body is drawn in first person, so it is not posed (its animation is WHEN_DRAWN): it holds
         // the pose it was last drawn in, and that is what a copy gets. Unreal's character mesh does the same
         // (AlwaysTickPose: bones refreshed only when rendered). Kept here so a change to either shows (doc 95 §1.3).
         s.check("and a body nobody draws holds the pose it was last drawn in, though it walks on", ctx -> {
-            Recorder before = ctx.get(RECORDER);
-            Frame now = Frame.now(ctx);
+            Frame before = ctx.get(HELD);
+            Frame now = Frame.of(body(ctx), origin(ctx), 1f);
             LocalPlayer player = ctx.mc().player;
             double speed = Math.hypot(player.getDeltaMovement().x, player.getDeltaMovement().z);
-            boolean held = now != null
-                    && !before.frames.isEmpty()
-                    && before.frames.get(0).sameBones(now);
+            boolean held = before.sameBones(now);
             ctx.log(String.format(Locale.ROOT, "held %s, walking at %.3f blocks a tick", held, speed));
             return held && speed > 0.05;
         });
         s.step("let go", ctx -> HeldKeys.release(ctx.mc().player));
 
         s.teardown("let go of the keys", ctx -> HeldKeys.release(ctx.mc().player));
-        s.teardownServer("take the body off", sc -> command(sc, "es unmount @s " + ESMount.BODY));
+        s.teardownServer("take the armour and the body off", sc -> {
+            takeOffArmor(sc);
+            command(sc, "es unmount @s " + ESMount.BODY);
+        });
         s.teardown("take the ghost effect out of the library", ctx -> {
             try {
                 Files.deleteIfExists(ghostFile());
@@ -279,33 +415,42 @@ public class PoseCopyScenario implements UIScenario {
 
     // ---- the effect and the swing
 
+    /** One model emitter, nothing else. */
+    private static void writeGhostEffect(Path file) {
+        writeEffect(file, List.of(modelEmitter(GHOST)));
+    }
+
     /**
-     * One model emitter, nothing else: its particle born at the emitter's origin, not moving, not turned, size 1 — the
-     * particle the copy is laid out for — and one at a time.
+     * A model emitter whose particle is born at the emitter's origin, not moving, not turned, size 1 — the particle a
+     * copy is laid out for — one at a time, living ten seconds.
      */
-    private static void writeGhostEffect() {
-        ParticleEmitter ghost = new ParticleEmitter();
-        ghost.setName(GHOST);
-        var config = ghost.config;
+    static ParticleEmitter modelEmitter(String name) {
+        ParticleEmitter emitter = new ParticleEmitter();
+        emitter.setName(name);
+        var config = emitter.config;
         config.renderer.setRenderMode(ParticleRendererSetting.Mode.Model);
         config.shape.setEnable(false);
         config.setStartSpeed(NumberFunction.constant(0));
         config.setStartSize(new NumberFunction3(1, 1, 1));
         config.setStartRotation(new NumberFunction3(0, 0, 0));
-        config.setStartLifetime(NumberFunction.constant(60));
+        config.setStartLifetime(NumberFunction.constant(200));
         config.setMaxParticles(1);
         config.setLooping(false);
-        config.setDuration(60);
+        config.setDuration(200);
+        return emitter;
+    }
+
+    /** An effect of these objects, written where the library finds it. */
+    static void writeEffect(Path file, List<IFXObject> objects) {
         var provider = Platform.getFrozenRegistry();
         CompoundTag root = new CompoundTag();
-        root.put("fxData", new FXData(new ArrayList<>(List.of(ghost))).serializeNBT(provider));
+        root.put("fxData", new FXData(new ArrayList<>(objects)).serializeNBT(provider));
         root.putInt("version", FXProject.VERSION);
         try {
-            Path file = ghostFile();
             Files.createDirectories(file.getParent());
             NbtIo.writeCompressed(root, file);
         } catch (IOException e) {
-            throw new IllegalStateException("could not write the ghost effect", e);
+            throw new IllegalStateException("could not write " + file, e);
         }
     }
 
@@ -352,31 +497,16 @@ public class PoseCopyScenario implements UIScenario {
         return blueprint == null ? null : blueprint.owner();
     }
 
-    /** The skinned meshes of the body's tree with the bones they would be drawn with now. */
-    private static Map<SkinnedMeshRendererComponent, Matrix4f[]> drawnBones(TestContext ctx) {
-        Map<SkinnedMeshRendererComponent, Matrix4f[]> out = new IdentityHashMap<>();
-        ESObject body = body(ctx);
-        if (body != null) {
-            collect(body.root(), out);
-        }
-        return out;
+    /** Where the body stands now: what a frame is measured from. */
+    private static double[] origin(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return new double[] {player.getX(), player.getY(), player.getZ()};
     }
 
-    private static void collect(ESObject object, Map<SkinnedMeshRendererComponent, Matrix4f[]> out) {
-        for (ESComponent component : object.components()) {
-            if (component instanceof SkinnedMeshRendererComponent renderer) {
-                Matrix4f[] live = renderer.boneMatrices(false);
-                if (live != null) {
-                    Matrix4f[] copy = new Matrix4f[live.length];
-                    for (int i = 0; i < live.length; i++) {
-                        copy[i] = new Matrix4f(live[i]);
-                    }
-                    out.put(renderer, copy);
-                }
-            }
-        }
-        for (ESObject child : object.childObjects()) {
-            collect(child, out);
+    private static void sample(TestContext ctx) {
+        ESObject body = body(ctx);
+        if (body != null) {
+            ctx.<List<Frame>>get(RECORDER).add(Frame.of(body, origin(ctx), ClientFrames.partialTicks()));
         }
     }
 
@@ -401,193 +531,97 @@ public class PoseCopyScenario implements UIScenario {
         return ghost != null && ghost.object(GHOST) instanceof ParticleEmitter emitter ? emitter : null;
     }
 
-    /** The copy the ghost's emitter draws, or null while it draws its own model. */
-    @Nullable
-    private static PoseCopy copyIn(@Nullable PhotonFxInstance ghost) {
-        ParticleEmitter emitter = ghostEmitter(ghost);
-        if (emitter == null) {
-            return null;
-        }
-        MeshData model = emitter.runtime().renderer.model.get();
-        return model != null
-                        && model.getSource() instanceof DynamicMeshSource source
-                        && source.getDynamic() instanceof FrozenPoseMesh frozen
-                ? frozen.copy()
-                : null;
-    }
-
     // ---- what is compared
 
-    /** The bones the body would draw with, and where its tree is drawn, at one moment. */
-    private record Frame(Map<SkinnedMeshRendererComponent, Matrix4f[]> bones, Matrix4f treeToWorld, double[] origin) {
-
-        @Nullable
-        static Frame now(TestContext ctx) {
-            ESObject body = body(ctx);
-            PrefabInstance tree = body == null ? null : body.tree();
-            if (tree == null) {
-                return null;
+    /** The material slots of the model file a player wearing what {@code player} wears draws: its skin, its armour. */
+    private static Set<String> worn(LocalPlayer player) {
+        Set<String> slots = new HashSet<>(Set.of(PlayerMaterials.SKIN, PlayerMaterials.SKIN_LAYER));
+        ARMOR_SLOTS.forEach((slot, name) -> {
+            if (player.getItemBySlot(slot).getItem() instanceof ArmorItem armor && armor.getEquipmentSlot() == slot) {
+                slots.add(name);
             }
-            LocalPlayer player = ctx.mc().player;
-            double[] origin = {player.getX(), player.getY(), player.getZ()};
-            Matrix4f treeToWorld =
-                    tree.hostToWorld(new Matrix4f(), ClientFrames.partialTicks(), origin[0], origin[1], origin[2]);
-            return new Frame(drawnBones(ctx), treeToWorld, origin);
-        }
-
-        /** Every mesh of the copy posed with exactly these bones. */
-        boolean sameBones(PoseCopy copy, @Nullable TestContext log) {
-            if (copy.parts().isEmpty()) {
-                return false;
-            }
-            for (PoseCopy.Part part : copy.parts()) {
-                Matrix4f[] drawn = bones.get(part.renderer());
-                if (drawn == null || drawn.length != part.bones().length) {
-                    return false;
-                }
-                for (int i = 0; i < drawn.length; i++) {
-                    if (!drawn[i].equals(part.bones()[i], 1e-5f)) {
-                        if (log != null) {
-                            log.log("bone " + part.renderer().mesh().skinJointName(i) + " differs");
-                        }
-                        return false;
-                    }
-                }
-            }
-            return true;
-        }
-
-        /** The same bones as {@code other}, mesh for mesh. */
-        boolean sameBones(Frame other) {
-            if (bones.isEmpty() || !bones.keySet().equals(other.bones.keySet())) {
-                return false;
-            }
-            for (var entry : bones.entrySet()) {
-                Matrix4f[] them = other.bones.get(entry.getKey());
-                if (them.length != entry.getValue().length) {
-                    return false;
-                }
-                for (int i = 0; i < them.length; i++) {
-                    if (!entry.getValue()[i].equals(them[i], 1e-5f)) {
-                        return false;
-                    }
-                }
-            }
-            return true;
-        }
+        });
+        return slots;
     }
 
-    /** The body's bones every frame of the swing's start. */
-    private static final class Recorder {
-
-        final List<Frame> frames = new ArrayList<>();
-
-        void sample(TestContext ctx) {
-            Frame frame = Frame.now(ctx);
-            if (frame != null) {
-                frames.add(frame);
-            }
-        }
-
-        /** How many frames back the copy's bones were drawn, or -1 for none of them. */
-        int matching(PoseCopy copy) {
-            for (int back = 0; back < frames.size(); back++) {
-                if (frames.get(frames.size() - 1 - back).sameBones(copy, null)) {
-                    return back;
-                }
-            }
-            return -1;
-        }
-
-        /** Control: the body moves from frame to frame, so matching one frame's bones says which frame. */
-        boolean differsFrom(Frame frame, float atLeast) {
-            float most = 0f;
-            for (Frame other : frames) {
-                for (var entry : frame.bones().entrySet()) {
-                    Matrix4f[] them = other.bones().get(entry.getKey());
-                    if (them == null) {
-                        continue;
-                    }
-                    for (int i = 0; i < them.length; i++) {
-                        Vector3f a = entry.getValue()[i].getTranslation(new Vector3f());
-                        most = Math.max(most, a.distance(them[i].getTranslation(new Vector3f())));
-                    }
-                }
-            }
-            return most > atLeast;
-        }
+    private static PoseCopyChecks.Drawn wearing(LocalPlayer player) {
+        return wearing(worn(player));
     }
 
-    /**
-     * Each vertex of the copy, put in the world by the emitter as a particle at its origin draws it, against the same
-     * vertex of the body skinned here from the frame's bones and put in the world by its tree.
-     */
-    private static boolean sameVertices(
-            TestContext ctx, PoseCopy copy, Frame frame, @Nullable ParticleEmitter emitter, float tolerance) {
-        if (emitter == null) {
+    /** The sections of the material slots named. */
+    private static PoseCopyChecks.Drawn wearing(Set<String> slots) {
+        Map<String, List<String>> bySlot = slotNames();
+        return (renderer, s) -> {
+            List<String> names = renderer.owner() == null
+                    ? null
+                    : bySlot.get(renderer.owner().name());
+            int slot = renderer.mesh().submesh(s).materialSlot();
+            return names != null && slot < names.size() && slots.contains(names.get(slot));
+        };
+    }
+
+    /** The model file's material slot names, by mesh. */
+    private static Map<String, List<String>> slotNames() {
+        Map<String, List<String>> out = new HashMap<>();
+        for (PlayerModelAssets.MeshEntry entry : PlayerModelAssets.INSTANCE.meshEntries()) {
+            out.put(entry.name(), entry.materialSlots());
+        }
+        return out;
+    }
+
+    /** The ghost's emitter draws the body as {@code frame} has it, sections {@code drawn}, within {@code tolerance}. */
+    private static boolean matches(TestContext ctx, Frame frame, PoseCopyChecks.Drawn drawn, float tolerance) {
+        ParticleEmitter emitter = ghostEmitter(ghost(ctx));
+        PhotonMesh mesh = PoseCopyChecks.meshOf(emitter);
+        if (mesh == null) {
             return false;
         }
-        Vector3f at = emitter.getEffectiveEmitterToWorld().getTranslation(new Vector3f());
-        Matrix4f drawnBy = new Matrix4f()
-                .translation((float) (at.x - frame.origin()[0]), (float) (at.y - frame.origin()[1]), (float)
-                        (at.z - frame.origin()[2]))
-                .rotate(new Quaternionf(emitter.getSimSpaceRotation()))
-                .scale(emitter.getSimSpaceScale());
-        float worst = 0f;
-        int checked = 0;
-        Vector3f ghost = new Vector3f();
-        for (PoseCopy.Part part : copy.parts()) {
-            Matrix4f[] bones = frame.bones().get(part.renderer());
-            if (bones == null) {
-                return false;
-            }
-            Mesh mesh = part.renderer().mesh();
-            Matrix4f[] skin = new Matrix4f[bones.length];
-            for (int i = 0; i < bones.length; i++) {
-                skin[i] = new Matrix4f(frame.treeToWorld()).mul(bones[i]).mul(mesh.inverseBind(i));
-            }
-            int vertex = part.firstVertex();
-            for (int s = 0; s < mesh.submeshCount(); s++) {
-                SubMesh submesh = mesh.submesh(s);
-                if (!part.renderer().isSectionShown(s)
-                        || !part.renderer().isMaterialSectionShown(submesh.materialSlot())
-                        || !submesh.isSkinned()) {
-                    continue;
-                }
-                float[] positions = submesh.positions();
-                float[] weights = part.renderer().morphWeightsFor(submesh);
-                if (weights != null) {
-                    positions = new float[submesh.vertexCount() * 3];
-                    MorphDeformer.deform(submesh, weights, positions, new float[positions.length]);
-                }
-                for (int v = 0; v < submesh.vertexCount(); v++) {
-                    Vector3f expected = skinned(submesh, positions, skin, v);
-                    int c = (vertex + v) * 3;
-                    drawnBy.transformPosition(
-                            copy.positions()[c], copy.positions()[c + 1], copy.positions()[c + 2], ghost);
-                    worst = Math.max(worst, ghost.distance(expected));
-                    checked++;
-                }
-                vertex += submesh.vertexCount();
-            }
-        }
-        ctx.log(String.format(Locale.ROOT, "%d vertices, the furthest off by %.5f", checked, worst));
-        return checked == copy.vertexCount() && worst <= tolerance;
+        List<Vector3f> expected = PoseCopyChecks.expected(frame, body(ctx), drawn);
+        float off = PoseCopyChecks.furthest(
+                PoseCopyChecks.inWorld(mesh, PoseCopyChecks.drawnBy(emitter, frame.origin())), expected);
+        ctx.log(String.format(
+                Locale.ROOT,
+                "%d vertices drawn, %d expected, the furthest off by %.5f",
+                mesh.vertexCount(),
+                expected.size(),
+                off));
+        return off <= tolerance;
     }
 
-    private static Vector3f skinned(SubMesh submesh, float[] positions, Matrix4f[] skin, int v) {
-        Vector3f sum = new Vector3f();
-        Vector3f one = new Vector3f();
-        for (int c = 0; c < 4; c++) {
-            float weight = submesh.weights()[v * 4 + c];
-            if (weight == 0f) {
-                continue;
-            }
-            skin[submesh.joints()[v * 4 + c] & 0xFF].transformPosition(
-                    positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2], one);
-            sum.fma(weight, one);
+    /** The ghost's emitter draws the copy the call handed back. */
+    private static boolean drawsWhatWasReturned(TestContext ctx, PoseCopy copy) {
+        PhotonMesh mesh = PoseCopyChecks.meshOf(ghostEmitter(ghost(ctx)));
+        if (mesh == null || mesh.vertexCount() != copy.vertexCount()) {
+            return false;
         }
-        return sum;
+        float[] geometry = mesh.geometry();
+        float[] positions = copy.positions();
+        for (int v = 0; v < copy.vertexCount(); v++) {
+            int at = PhotonMesh.geometryOffset(v);
+            for (int k = 0; k < 3; k++) {
+                if (geometry[at + k] != positions[v * 3 + k]) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static float furthest(float[] a, float[] b) {
+        if (a.length != b.length) {
+            return Float.POSITIVE_INFINITY;
+        }
+        float worst = 0f;
+        for (int i = 0; i + 2 < a.length; i += 3) {
+            worst = Math.max(worst, new Vector3f(a[i], a[i + 1], a[i + 2]).distance(b[i], b[i + 1], b[i + 2]));
+        }
+        return worst;
+    }
+
+    private static void takeOffArmor(ServerContext sc) {
+        for (String slot : List.of("head", "chest", "legs", "feet")) {
+            command(sc, "item replace entity @s armor." + slot + " with minecraft:air");
+        }
     }
 
     private static void command(ServerContext sc, String command) {

@@ -3,6 +3,9 @@ package com.lowdragmc.entitystudio.client.notify;
 import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.lowdragmc.photon.client.FXSceneOptions;
 import com.lowdragmc.photon.client.PhotonParticleManager;
+import com.lowdragmc.photon.client.gameobject.IFXObject;
+import java.util.Queue;
+import net.minecraft.client.particle.Particle;
 
 /**
  * An editor preview's particle scene — what an effect notify plays into when there is no world.
@@ -34,5 +37,21 @@ public record PreviewPhotonFx(TrackedDummyWorld level, PhotonParticleManager par
     /** How many particles are alive in the preview right now — what a test asks. */
     public int liveParticles() {
         return particles.getParticleAmount();
+    }
+
+    /**
+     * Drops everything in the scene, each effect's objects removed for good first: the engine's own clear only forgets
+     * them, and what an object holds on the GPU (an emitter's render pass of its own) then waits for the garbage
+     * collector. An effect not ticked yet is not in the engine's lists; its owner stops it ({@code LivePhotonFx}).
+     */
+    public void clear() {
+        for (Queue<Particle> queue : particles.particlesByRenderType().values()) {
+            for (Particle particle : queue) {
+                if (particle instanceof IFXObject object) {
+                    object.remove(true);
+                }
+            }
+        }
+        particles.clear();
     }
 }

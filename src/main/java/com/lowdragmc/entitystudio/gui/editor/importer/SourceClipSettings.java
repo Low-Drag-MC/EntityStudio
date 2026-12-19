@@ -70,14 +70,17 @@ public record SourceClipSettings(Map<String, ClipFlags> byClip) {
         return new SourceClipSettings(changed);
     }
 
-    /** {@code clip}, as the import writes it, with what was set on it; the same instance when nothing was. */
+    /**
+     * {@code clip}, as the import writes it, with its flags as set here: the record decides, a clip it does not name
+     * being off, which is what an import writes (no importer turns either on). So what the clip editor turns off stays
+     * off through every import. The same instance when that is how the import wrote it.
+     */
     public Clip apply(String name, Clip clip) {
-        ClipFlags flags = byClip.get(name);
-        if (flags == null) {
+        ClipFlags flags = flags(name);
+        if (clip.enableRootMotion() == flags.enableRootMotion() && clip.forceRootLock() == flags.forceRootLock()) {
             return clip;
         }
-        return clip.withRootMotionEnabled(clip.enableRootMotion() || flags.enableRootMotion())
-                .withForceRootLock(clip.forceRootLock() || flags.forceRootLock());
+        return clip.withRootMotionEnabled(flags.enableRootMotion()).withForceRootLock(flags.forceRootLock());
     }
 
     public CompoundTag toTag() {
