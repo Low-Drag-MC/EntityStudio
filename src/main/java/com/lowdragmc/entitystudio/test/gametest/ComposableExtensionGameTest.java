@@ -46,7 +46,14 @@ import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
+import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.NotifyKind;
+import com.lowdragmc.entitystudio.core.notify.NotifyType;
+import com.lowdragmc.entitystudio.core.notify.NotifyTypes;
+import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -126,6 +133,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
@@ -148,11 +156,13 @@ public final class ComposableExtensionGameTest {
     private static final String MAIN_BP = "estest:cx_main";
     private static final String LOW_BP = "estest:cx_low";
     private static final String HIGH_BP = "estest:cx_high";
+    private static final String TRAIL_BP = "estest:cx_trail";
     private static final ResourceLocation MAIN_UPDATE = id("cx_main_update");
 
     private static final ResourceLocation BODY = id("cx_body");
     private static final ResourceLocation LOW = id("cx_low_overlay");
     private static final ResourceLocation HIGH = id("cx_high_overlay");
+    private static final ResourceLocation TRAIL = id("cx_trail_overlay");
     private static final ResourceLocation ARMED_WEAPON = id("cx_armed_weapon");
     private static final ResourceLocation MOVER = id("cx_mover");
     private static final ResourceLocation WATCHER = id("cx_watcher");
@@ -188,6 +198,83 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "mounted the other way round, the other one runs it", 2f, poseX(host, abp, SPINE), EPS);
         });
         helper.succeed();
+    }
+
+    /**
+     * A window on a clip an overlay plays is delivered where the body's own are — the body's bones, its side, its
+     * services: an effect on a weapon's walk once never spawned in a world, the layer knowing none of them — and ends
+     * when the overlay is taken off, as Unreal's unlinked layer is uninitialized; the effect would play on otherwise.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOverlaysWindowLandsOnTheBodyAndEndsWithIt(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            WhereState.CALLS.clear();
+            WhereState.lastEnv = null;
+            WhereState.lastBones = null;
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("trail", TRAIL, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            assertEq(helper, "the overlay runs the layer", 4f, poseX(host, abp, SPINE), EPS);
+            assertTrue(helper, "its window opened: " + WhereState.CALLS, WhereState.CALLS.contains("BEGIN"));
+            assertTrue(
+                    helper,
+                    "⭐ delivered where the body's are",
+                    WhereState.lastEnv == abp.instance().notifyEnvironment());
+            assertTrue(
+                    helper,
+                    "⭐ with the body's bones",
+                    WhereState.lastBones != null && WhereState.lastBones != BoneLocator.NONE);
+
+            es.removeESMount("trail");
+            assertEq(helper, "taken off", 0f, poseX(host, abp, SPINE), EPS);
+            assertEq(
+                    helper, "⭐ and its window ended with it", "END", WhereState.CALLS.get(WhereState.CALLS.size() - 1));
+            assertEq(helper, "once", 1, (int)
+                    WhereState.CALLS.stream().filter("END"::equals).count());
+        });
+        helper.succeed();
+    }
+
+    /** Records where it was delivered, and its phases. */
+    public static final class WhereState extends StateNotify<Void> {
+        static final List<String> CALLS = new ArrayList<>();
+        static NotifyEnvironment lastEnv;
+        static BoneLocator lastBones;
+        public static final NotifyType<WhereState> TYPE =
+                NotifyTypes.register(NotifyType.builder("es_test:cx_where", NotifyKind.STATE, WhereState::new)
+                        .build());
+
+        @Override
+        public NotifyType<?> type() {
+            return TYPE;
+        }
+
+        @Override
+        public Void begin(NotifyContext ctx) {
+            CALLS.add("BEGIN");
+            lastEnv = ctx.env();
+            lastBones = ctx.bones();
+            return null;
+        }
+
+        @Override
+        public void tick(NotifyContext ctx, @Nullable Void state) {}
+
+        @Override
+        public void end(NotifyContext ctx, @Nullable Void state) {
+            CALLS.add("END");
+        }
+
+        @Override
+        public CompoundTag save() {
+            return new CompoundTag();
+        }
+
+        @Override
+        public void load(CompoundTag tag) {}
     }
 
     /**
@@ -1678,6 +1765,20 @@ public final class ComposableExtensionGameTest {
         return new Clip(name, 1f, true, new Track[] {track}, new NotifyEvent[0], null);
     }
 
+    /** A loop holding the spine out, with a window over the whole of it: an effect a weapon's walk plays as it goes. */
+    private static Clip trail() {
+        Track track = new Track("spine", TrackPath.TRANSLATION, Interpolation.STEP, new float[] {0f, 1f}, new float[] {
+            4f, 0, 0, 4f, 0, 0
+        });
+        return new Clip(
+                "trail",
+                1f,
+                true,
+                new Track[] {track},
+                new NotifyEvent[] {NotifyEvent.state(1, 0f, 1f, 0, new WhereState())},
+                null);
+    }
+
     private static Clip turnedX(String name, float radians, String... joints) {
         Quaternionf q = new Quaternionf().rotationX(radians);
         Track[] tracks = new Track[joints.length];
@@ -1859,11 +1960,12 @@ public final class ComposableExtensionGameTest {
                 () -> (inst, dt) -> {},
                 List.of(new BlueprintJavaUpdates.Variable("MoveSpeed", VarType.FLOAT)));
         ESAssets previous = ESAssets.server();
-        List<ResourceLocation> prefabs = List.of(BODY, LOW, HIGH, ARMED_WEAPON, MOVER, WATCHER);
+        List<ResourceLocation> prefabs = List.of(BODY, LOW, HIGH, TRAIL, ARMED_WEAPON, MOVER, WATCHER);
         prefabs.forEach(Prefabs::unregister);
         Prefabs.register(BODY, () -> rigged("Body", skeleton, MAIN_BP));
         Prefabs.register(LOW, () -> overlayPrefab("Low", LOW_BP));
         Prefabs.register(HIGH, () -> overlayPrefab("High", HIGH_BP));
+        Prefabs.register(TRAIL, () -> overlayPrefab("Trail", TRAIL_BP));
         Prefabs.register(ARMED_WEAPON, () -> {
             ESObject root = rigged("Weapon", skeleton, MAIN_BP);
             root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(HIGH_BP);
@@ -1885,9 +1987,11 @@ public final class ComposableExtensionGameTest {
                     .put(ESAssetKinds.CLIP, "walk", constX("walk", "root", 5f))
                     .put(ESAssetKinds.CLIP, "low", constX("low", "spine", 2f))
                     .put(ESAssetKinds.CLIP, "high", constX("high", "spine", 9f))
+                    .put(ESAssetKinds.CLIP, "trail", trail())
                     .put(ESAssetKinds.BLUEPRINT, MAIN_BP, blueprintAsset(mainIr(), List.of(MAIN_UPDATE.toString())))
                     .put(ESAssetKinds.BLUEPRINT, LOW_BP, blueprintAsset(overlayIr("low", false), List.of()))
                     .put(ESAssetKinds.BLUEPRINT, HIGH_BP, blueprintAsset(overlayIr("high", false), List.of()))
+                    .put(ESAssetKinds.BLUEPRINT, TRAIL_BP, blueprintAsset(overlayIr("trail", false), List.of()))
                     .build());
             body.run();
         } finally {

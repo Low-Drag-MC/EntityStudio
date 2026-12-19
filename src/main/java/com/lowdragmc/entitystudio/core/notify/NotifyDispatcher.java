@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
@@ -70,7 +71,7 @@ public final class NotifyDispatcher implements BranchingPointSink {
         }
     }
 
-    private final NotifyEnvironment env;
+    private NotifyEnvironment env;
     private Object host = NO_HOST;
 
     @Nullable
@@ -109,6 +110,14 @@ public final class NotifyDispatcher implements BranchingPointSink {
 
     public NotifyEnvironment env() {
         return env;
+    }
+
+    /**
+     * Delivers into {@code env} from now on, another dispatcher's: a linked layer's delivers where its main instance's
+     * does, so what is true of that place (a client, the bones, a preview's services) is set there once.
+     */
+    public void shareEnvironment(NotifyEnvironment env) {
+        this.env = Objects.requireNonNull(env);
     }
 
     /** What the animation is playing on — see {@link NotifyContext#host()}. */

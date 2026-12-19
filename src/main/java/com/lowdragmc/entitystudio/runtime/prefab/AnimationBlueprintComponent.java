@@ -2308,9 +2308,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** Layers built and linked whose Initialize Animation is owed — run by {@link #announceInitialized}. */
     private final List<AnimGraphInstance> layersToInitialize = new ArrayList<>(0);
 
-    /** A layer let go: its Event Graph retired — its waits, tasks and bindings — then its nodes. */
+    /**
+     * A layer let go: its open notify windows ended, as Unreal's unlinked instance is uninitialized — an effect a
+     * window on one of its clips plays would otherwise play on with nothing left to stop it — then its Event Graph
+     * retired, its waits, tasks and bindings, then its nodes.
+     */
     private void dropLayer(AnimGraphInstance layer) {
         layersToInitialize.remove(layer);
+        layer.endNotifyStates();
         retireEventGraph(layer);
         layer.releaseNodes();
     }

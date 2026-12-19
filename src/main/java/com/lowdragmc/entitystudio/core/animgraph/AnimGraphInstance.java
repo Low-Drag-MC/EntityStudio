@@ -1451,6 +1451,9 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     /** Takes an implementation into our frame: same host, and our sync groups where names agree. */
     private void adopt(AnimGraphInstance impl) {
         impl.setHost(host);
+        // and where its notifies land: a layer plays on the same body as we do, as Unreal's linked instances are the
+        // same mesh component's, so an effect or a sound on a clip it plays needs our client and our bones
+        impl.shareNotifyEnvironment(notifyDispatcher.env());
         // and the montages: a Slot node inside a linked layer reads them as one in the main graph
         // does, and without this reads null, so every montage is silently invisible in the layer
         impl.setMontagePlayer(montages);
@@ -1467,6 +1470,13 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             map[g] = name.isEmpty() ? -1 : mine.syncGroupIndex(name);
         }
         impl.syncHostGroups = map;
+    }
+
+    private void shareNotifyEnvironment(NotifyEnvironment env) {
+        notifyDispatcher.shareEnvironment(env);
+        for (AnimGraphInstance linked : linkedInstances) {
+            linked.shareNotifyEnvironment(env);
+        }
     }
 
     private void requireSameSkeleton(AnimGraphInstance impl) {

@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimNode;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.notify.BoneLocator;
+import com.lowdragmc.entitystudio.core.notify.NotifyContext;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.core.notify.TestNotifies;
@@ -175,6 +177,38 @@ public class ClipNotifyDispatchTest {
         assertEquals(List.of("hit"), overlayRunner.names(), "the overlay's own Event Graph handled it");
         assertTrue(callerRunner.fires.isEmpty(), "and the base did NOT fire it");
         assertTrue(overlay.notifyQueue().isEmpty(), "the layer's queue was drained by the caller's dispatch");
+    }
+
+    /**
+     * A linked layer's notify is delivered where the main one's are: its client, its bones, its services. An effect
+     * on a clip a weapon's layer plays asks whether this is a client and where its bone is; once only the main
+     * instance knew, so the effect never spawned in a world, and in a preview, told so by its own flag, it did.
+     * Unreal's linked instances share it by being the same mesh component's.
+     */
+    @Test
+    void aLayersNotifyIsDeliveredWhereTheMainOnesAre() {
+        Skeleton skeleton = skeleton3();
+        Clip base = linearX("base", "spine", 0, 10, 1f, true);
+        TestNotifies.Recording recorder = new TestNotifies.Recording("trail");
+        Clip swing = withNotifies("swing", "spine", 1f, true, TestNotifies.point(0.25f, recorder));
+        AnimGraphInstance caller = AnimGraphBinding.bind(compileOk(callerGraph()), skeleton, resolver(base, swing))
+                .newInstance();
+        AnimGraphInstance overlay = AnimGraphBinding.bind(compileOk(overlayGraph()), skeleton, resolver(base, swing))
+                .newInstance();
+        // one before the link and one after: the host learns them in either order
+        caller.notifyEnvironment().setClientSide(true);
+        assertEquals(1, caller.linkLayers(overlay));
+        BoneLocator bones = (bone, dest) -> true;
+        caller.notifyEnvironment().setBones(bones);
+        caller.notifyEnvironment().putService(String.class, "preview");
+
+        frame(caller, 0.5f);
+
+        assertEquals(List.of("POINT:trail"), recorder.calls);
+        NotifyContext ctx = recorder.contexts.get(0);
+        assertTrue(ctx.env().clientSide(), "on the main instance's client");
+        assertSame(bones, ctx.bones(), "with its bones");
+        assertEquals("preview", ctx.env().service(String.class), "and its services");
     }
 
     /**
