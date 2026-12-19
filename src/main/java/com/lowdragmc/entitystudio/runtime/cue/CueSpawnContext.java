@@ -16,49 +16,29 @@ import org.joml.Vector3f;
  * Where and whether one cue effect plays — Unreal's {@code FGameplayCueNotify_SpawnContext} with its placement and
  * spawn condition: what an FX entry and a sound entry both ask.
  *
- * @param body       the body it plays on — its tree's root; null on an entity that is no prefab
- * @param tree       the body's tree; null with it
- * @param bare       the entity it plays on when there is no body — a vanilla mob drawn as itself
+ * @param body       the body it plays on — its tree's root
+ * @param tree       the body's tree
  * @param parameters what the cue was told
  */
-record CueSpawnContext(
-        @Nullable ESObject body,
-        @Nullable PrefabInstance tree,
-        @Nullable Entity bare,
-        GameplayCueParameters parameters) {
+record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters parameters) {
 
     /** For {@code target}'s body, or null when it is on no tree. */
     @Nullable
     static CueSpawnContext of(@Nullable ESObject target, GameplayCueParameters parameters) {
         ESObject body = target == null ? null : target.root();
         PrefabInstance tree = body == null ? null : body.tree();
-        return tree == null ? null : new CueSpawnContext(body, tree, null, parameters);
-    }
-
-    /**
-     * For an entity with no ability system: on the prefab it is drawn as ({@code ESEntityRuntime.bodyTree}) — asked at
-     * each event, so a loop told before the prefab was built here plays its removal on it — else on the entity itself;
-     * null for none.
-     */
-    @Nullable
-    static CueSpawnContext of(@Nullable Entity target, GameplayCueParameters parameters) {
-        if (target == null) {
-            return null;
-        }
-        CueSpawnContext worn = of(GameplayCueManager.wornBody(target), parameters);
-        return worn != null ? worn : new CueSpawnContext(null, null, target, parameters);
+        return tree == null ? null : new CueSpawnContext(body, tree, parameters);
     }
 
     /**
      * What it plays on when it plays on the body — Unreal's {@code TargetComponent}, as {@code InitializeContext} picks
      * it: the attach component it was told, when that is of this body's tree, else the body itself. Unreal's
      * falls back to a character's mesh, which is smoothed where its capsule is not; a body here is not smoothed apart
-     * from its tree. Null on an entity that carries no prefab.
+     * from its tree.
      */
-    @Nullable
     ESObject anchor() {
         ESObject attach = parameters.targetAttachComponent();
-        return attach != null && tree != null && attach.tree() == tree ? attach : body;
+        return attach != null && attach.tree() == tree ? attach : body;
     }
 
     /**
@@ -88,12 +68,6 @@ record CueSpawnContext(
         return new Vector3f((float) normal.x(), (float) normal.y(), (float) normal.z());
     }
 
-    /** The entity it plays on: the body's host, or the bare entity; null for a tree that rides none. */
-    @Nullable
-    Entity entity() {
-        return bare != null ? bare : tree == null ? null : tree.host();
-    }
-
     /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn}. */
     boolean shouldSpawn(
             float chanceToPlay,
@@ -110,7 +84,7 @@ record CueSpawnContext(
 
     @Nullable
     private Entity sourceOf(CueParticle.LocallyControlledSource source) {
-        Entity host = entity();
+        Entity host = tree.host();
         if (source == CueParticle.LocallyControlledSource.TARGET) {
             return host;
         }

@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.runtime.audio;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -40,24 +39,6 @@ public interface SoundPlayback {
             @Nullable Vec3 at,
             boolean follow,
             boolean looping);
-
-    /**
-     * {@link #play(ESObject, String, SoundSource, float, float, String, Vec3, boolean, boolean)} on an entity that
-     * carries no prefab — a vanilla mob a cue plays on: at the middle of it, as a body with no bone named plays. Null as
-     * there, and on a side that offers none.
-     */
-    @Nullable
-    default SoundHandle play(
-            Entity entity,
-            String sound,
-            SoundSource category,
-            float volume,
-            float pitch,
-            @Nullable Vec3 at,
-            boolean follow,
-            boolean looping) {
-        return null;
-    }
 
     /** Plays a sound once, flat, at the listener: an Inspector's Play button, hearing what was picked. */
     void preview(SoundEvent sound, float volume, float pitch);

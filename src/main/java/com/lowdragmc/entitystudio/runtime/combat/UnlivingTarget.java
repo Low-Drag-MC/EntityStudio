@@ -30,8 +30,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Instant effects only, built per hit and thrown away with it: there is no health and no attribute of the entity's
  * own for a lasting effect to hold or tick (vanilla's potions do not go on these either). A living body without an
- * ability system is {@link PlainBodyTarget}'s. The effect's cues are sent to whoever sees the entity
- * ({@link PlainBodyCues}).
+ * ability system is {@link PlainBodyTarget}'s.
  *
  * <p>The refusals and events a living body gets from its {@code hurt()} are sent here, as no non-living
  * {@code hurt()} sends them: invulnerability, the team gate and On Damage Incoming before the blow, On Any Damage
@@ -52,7 +51,6 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     private UnlivingTarget(Entity body, @Nullable Entity attacker) {
         this.body = body;
         this.attacker = attacker;
-        effects.setListener(PlainBodyCues.listener(body, tags));
         // where a formula writes its es:damage; none of the numbers are the entity's
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
     }

@@ -50,9 +50,7 @@ import org.jetbrains.annotations.Nullable;
  * effects block and cancel reaches what the body does on its own, all of which counts as an attack
  * ({@link VanillaActions}); and Minecraft's own states of it are its tags too ({@link VanillaStates}).
  *
- * <p>Its effects' cues are sent to whoever sees the body ({@link PlainBodyCues}), so a hit's spark plays on a zombie.
- *
- * <p>What it still cannot do: survive a restart — nothing here is saved, and nothing but those cues is replicated (see
+ * <p>What it still cannot do: survive a restart — nothing here is saved, and nothing here is replicated (see
  * {@link PlainBodyEffects}).
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
@@ -87,8 +85,6 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         this.attacker = attacker;
         this.parked = parked;
         this.vanillaMobEffects = new VanillaMobEffectHolds(() -> body, this::reconcileVanillaStates);
-        // its effects' cues, to whoever sees it: there is no copy of it anywhere to play them from
-        effects.setListener(PlainBodyCues.listener(body, tags));
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
         reseed();
@@ -216,15 +212,6 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     LivingEntity body() {
         return body;
-    }
-
-    ActiveEffects activeEffects() {
-        return effects;
-    }
-
-    /** Its tags, counted — what tells whether a cue's tag is still held by another of its effects. */
-    GameplayTagCountContainer heldTags() {
-        return tags;
     }
 
     /** Whether the body is still somewhere this can reach. */

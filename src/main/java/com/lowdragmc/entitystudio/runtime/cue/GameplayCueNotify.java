@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -15,9 +14,8 @@ import org.jetbrains.annotations.Nullable;
  * what a looping trail needs to stop the right particles.
  *
  * <p>The target is the body (the root object of its tree, Unreal's actor), whether or not it has an ability system: a
- * montage's cue notify plays on any body. Or an entity with no ability system, which has its own overloads: an effect
- * landing on a vanilla mob plays its cues there too ({@code PlainBodyCues}). Only played where something is drawn: a
- * server's copy of a body sends what its clients cannot see for themselves and plays nothing.
+ * montage's cue notify plays on any body. Only played where something is drawn: a server's copy of a body sends what
+ * its clients cannot see for themselves and plays nothing.
  */
 public interface GameplayCueNotify {
 
@@ -39,29 +37,6 @@ public interface GameplayCueNotify {
     @Nullable
     default Instance instantiate(ESObject target) {
         return null;
-    }
-
-    /**
-     * {@link #handle(ESObject, GameplayCueEvent, GameplayCueParameters)} on an entity with no ability system — a
-     * vanilla mob an effect landed on. By default, played on the prefab the entity is drawn as
-     * ({@code ESEntityRuntime.bodyTree}), and nothing on one drawn as itself: a notify written for bodies has nothing of
-     * its own to play on a bare mob. An asset plays its FX and sounds on the entity itself then.
-     */
-    default void handle(Entity target, GameplayCueEvent event, GameplayCueParameters parameters) {
-        ESObject body = GameplayCueManager.wornBody(target);
-        if (body != null) {
-            handle(body, event, parameters);
-        }
-    }
-
-    /**
-     * {@link #instantiate(ESObject)} on an entity with no ability system: by default the body's, when it wears one;
-     * null on a bare one. Kept by the entity either way, so one made before its prefab was built is the one stopped.
-     */
-    @Nullable
-    default Instance instantiate(Entity target) {
-        ESObject body = GameplayCueManager.wornBody(target);
-        return body == null ? null : instantiate(body);
     }
 
     /** One instanced notify on one body — Unreal's spawned {@code AGameplayCueNotify_Actor}. */

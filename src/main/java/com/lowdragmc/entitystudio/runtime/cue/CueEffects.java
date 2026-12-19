@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -51,44 +50,26 @@ public record CueEffects(List<CueParticle> particles, List<CueSound> sounds) {
 
     /** Plays all of it once — Unreal's {@code ExecuteEffects}. */
     public void burst(ESObject target, GameplayCueParameters parameters) {
-        burst(CueSpawnContext.of(target, parameters));
-    }
-
-    /** {@link #burst(ESObject, GameplayCueParameters)} on an entity with no ability system. */
-    public void burst(Entity target, GameplayCueParameters parameters) {
-        burst(CueSpawnContext.of(target, parameters));
-    }
-
-    void burst(@Nullable CueSpawnContext spawn) {
         for (CueParticle particle : particles) {
-            particle.play(spawn);
+            particle.play(target, parameters);
         }
         for (CueSound sound : sounds) {
-            sound.play(spawn, false);
+            sound.play(target, parameters, false);
         }
     }
 
     /** Starts all of it for as long as it is let run — Unreal's {@code StartEffects}. */
     public Running start(ESObject target, GameplayCueParameters parameters) {
-        return start(CueSpawnContext.of(target, parameters));
-    }
-
-    /** {@link #start(ESObject, GameplayCueParameters)} on an entity with no ability system. */
-    public Running start(Entity target, GameplayCueParameters parameters) {
-        return start(CueSpawnContext.of(target, parameters));
-    }
-
-    Running start(@Nullable CueSpawnContext spawn) {
         List<FxHandle> fx = new ArrayList<>(particles.size());
         for (CueParticle particle : particles) {
-            FxHandle handle = particle.play(spawn);
+            FxHandle handle = particle.play(target, parameters);
             if (handle != null) {
                 fx.add(handle);
             }
         }
         List<Running.Heard> heard = new ArrayList<>(sounds.size());
         for (CueSound sound : sounds) {
-            SoundPlayback.SoundHandle handle = sound.play(spawn, true);
+            SoundPlayback.SoundHandle handle = sound.play(target, parameters, true);
             if (handle != null) {
                 heard.add(new Running.Heard(sound, handle));
             }

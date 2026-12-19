@@ -32,6 +32,8 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputActions;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -72,17 +74,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A hit's cues over the network (doc 93): the driver wears the built-in player and a kit beside it, presses R, and
- * the swing strikes a vanilla pig in front of it.
+ * the swing strikes a pig in front of it, which wears the built-in player too for an ability system to play its cues.
  *
  * <ol>
  *   <li>The server deals the swing's damage, once: its copy of the body is posed for the window's length, though the
  *       built-in player's blueprint never poses on a server.</li>
  *   <li>The spark of the damage effect, set to play at the hit, plays on the pig on both clients, told where the blade
- *       met it, on its skin on the driver's side — a pig has no ability system, and its cues are sent all the
- *       same.</li>
+ *       met it, on its skin on the driver's side.</li>
  *   <li>The attack's own clang plays on the driver's body on both clients, at the same place.</li>
- *   <li>A lasting smoke on the pig: both clients play it going on. The watcher walks out of sight and its loop ends
- *       there; walks back and is told the loop again. As the smoke runs out, both play it coming off.</li>
  *   <li>The server plays none of it.</li>
  * </ol>
  *
@@ -102,15 +101,11 @@ public class MpHitCuesScenario implements MPScenario {
     private static final String KEYS = "estest:mp_hit_keys";
     private static final String KIT = "estest:mp_hit_kit_set";
     private static final String STRIKE = "estest:mp_hit_strike";
-    private static final String SMOKE = "estest:mp_hit_smoke";
     private static final GameplayTag SWING_INPUT = GameplayTag.of("input.estest.mp_hit_swing");
     private static final String SWING_KEY = "key.keyboard.r";
     private static final GameplayTag SPARK = GameplayTag.of("gameplaycue.mphit.spark");
     private static final GameplayTag CLANG = GameplayTag.of("gameplaycue.mphit.clang");
-    private static final GameplayTag SMOKING = GameplayTag.of("gameplaycue.mphit.smoke");
     private static final float DAMAGE = 3f;
-    /** Long enough for the watcher to walk out of sight and back while it is on. */
-    private static final float SMOKE_SECONDS = 40f;
 
     private static final String PIG_NAME = "es_mp_hit_cues_pig";
 
@@ -162,7 +157,7 @@ public class MpHitCuesScenario implements MPScenario {
             AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
             return system != null && swing(system) != null;
         });
-        s.server("a pig in front of the driver, standing still", sc -> {
+        s.server("a pig in front of the driver, standing still, wearing the built-in player", sc -> {
             Pig pig = EntityType.PIG.create(sc.level());
             sc.check("a pig", pig != null);
             if (pig == null) {
@@ -177,11 +172,16 @@ public class MpHitCuesScenario implements MPScenario {
             pig.setHealth(100f);
             pig.moveTo(EsMpStage.X, EsMpStage.Y, EsMpStage.Z + 1.2, 180f, 0f);
             sc.level().addFreshEntity(pig);
+            IESEntity.of(pig).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
             pigId = pig.getId();
-            pigBefore = pig.getHealth();
         });
-        s.allClients("the pig reached every client", b -> b.timeoutMs(10_000)
-                .waitUntil("it is here", ctx -> pig(ctx) != null));
+        s.serverWaitUntil(
+                "the pig has an ability system",
+                sc -> pigId >= 0 && AbilitySystems.of(sc.level().getEntity(pigId)) != null);
+        s.serverSettle(10);
+        s.server("its health before the swing", sc -> pigBefore = pigHealth(sc));
+        s.allClients("the pig reached every client, with its ability system", b -> b.timeoutMs(10_000)
+                .waitUntil("it is here", ctx -> pig(ctx) != null && AbilitySystems.of(pig(ctx)) != null));
 
         s.client(EsMpStage.DRIVER, "the driver swings", b -> b.step("behind the shoulder", EsMpClient::thirdPerson)
                 .timeoutMs(25_000)
@@ -207,12 +207,10 @@ public class MpHitCuesScenario implements MPScenario {
                             10_000)
                     .settleMs(300)
                     .waitUntil(
-                            "both arrived, and the smoke went on",
-                            ctx -> !peek(SPARK).isEmpty()
-                                    && !peek(CLANG).isEmpty()
-                                    && peek(SMOKING).size() >= 2)
-                    .check("⭐ the spark, once, on the pig itself, told where the blade met it", ctx -> {
-                        ctx.log("spark " + peek(SPARK) + ", clang " + peek(CLANG) + ", smoke " + peek(SMOKING));
+                            "both arrived",
+                            ctx -> !peek(SPARK).isEmpty() && !peek(CLANG).isEmpty())
+                    .check("⭐ the spark, once, on the pig, told where the blade met it", ctx -> {
+                        ctx.log("spark " + peek(SPARK) + ", clang " + peek(CLANG));
                         List<Heard> spark = peek(SPARK);
                         return spark.size() == 1
                                 && spark.getFirst().event().equals("EXECUTED")
@@ -225,66 +223,13 @@ public class MpHitCuesScenario implements MPScenario {
                                 && clang.getFirst().event().equals("EXECUTED")
                                 && clang.getFirst().on().equals("driver")
                                 && onPigFacingDriver(ctx, clang.getFirst().at());
-                    })
-                    .check("⭐ the smoke went on, on the pig", ctx -> peek(SMOKING).subList(0, 2).stream()
-                            .map(heard -> heard.event() + " on " + heard.on())
-                            .toList()
-                            .equals(List.of("ON_ACTIVE on pig", "WHILE_ACTIVE on pig"))));
-        }
-
-        s.server(
-                "the watcher walks far off",
-                sc -> EsMpStage.place(
-                        sc.player(EsMpStage.WATCHER), sc.server().overworld(), EsMpStage.X + 400, EsMpStage.Z, 0f));
-        s.client(EsMpStage.WATCHER, "the pig is gone from here, and its loop with it", b -> b.timeoutMs(25_000)
-                .waitUntil("out of sight", ctx -> pig(ctx) == null)
-                .check("⭐ the smoke's loop ended as it went", ctx -> {
-                    ctx.log("smoke " + peek(SMOKING));
-                    return peek(SMOKING).getLast().event().equals("end");
-                }));
-        s.server(
-                "and back",
-                sc -> EsMpStage.place(
-                        sc.player(EsMpStage.WATCHER), sc.server().overworld(), EsMpStage.X, EsMpStage.Z - 6, 0f));
-        s.client(EsMpStage.WATCHER, "is told the smoke again", b -> b.timeoutMs(25_000)
-                .waitUntil("the pig is here again", ctx -> pig(ctx) != null)
-                .timeoutMs(10_000)
-                .settleMs(300)
-                .waitUntil(
-                        "the smoke arrived",
-                        ctx -> !peek(SMOKING).getLast().event().equals("end"))
-                .check("⭐ its loop, not its going on, which is long over", ctx -> {
-                    ctx.log("smoke " + peek(SMOKING));
-                    List<Heard> smoke = peek(SMOKING);
-                    return smoke.size() == 4
-                            && smoke.get(3).event().equals("WHILE_ACTIVE")
-                            && smoke.get(3).on().equals("pig");
-                }));
-
-        for (String client : List.of(EsMpStage.DRIVER, EsMpStage.WATCHER)) {
-            s.client(client, "plays the smoke coming off as it runs out", b -> b.timeoutMs(
-                            (long) (SMOKE_SECONDS * 1000) + 10_000)
-                    .settleMs(300)
-                    .waitUntil(
-                            "it came off",
-                            ctx -> peek(SMOKING).getLast().event().equals("REMOVED"))
-                    .check("⭐ off, once, and nothing left running on the pig", ctx -> {
-                        ctx.log("smoke " + peek(SMOKING));
-                        List<Heard> smoke = peek(SMOKING);
-                        return smoke.stream()
-                                                .filter(heard -> heard.event().equals("REMOVED"))
-                                                .count()
-                                        == 1
-                                && GameplayCueManager.runningOn(pig(ctx)) == 0;
                     }));
         }
         s.server(
                 "⭐ nothing played on the server",
                 sc -> sc.check(
-                        "not the spark, the clang or the smoke",
-                        peek(SPARK).isEmpty()
-                                && peek(CLANG).isEmpty()
-                                && peek(SMOKING).isEmpty()));
+                        "not the spark or the clang",
+                        peek(SPARK).isEmpty() && peek(CLANG).isEmpty()));
 
         s.teardownAllClients("stop listening, give the keyboard and the camera back", b -> b.step(
                         "stop listening", ctx -> stopListening())
@@ -304,17 +249,13 @@ public class MpHitCuesScenario implements MPScenario {
 
     /**
      * The kit: a swing on the body's upper half whose window is a sphere on the right hand, dealing a strike (its
-     * spark set to play at the hit) and a lasting smoke, and a clang of its own; the swing's ability and key. The same
-     * on every process, and again harmlessly.
+     * spark set to play at the hit) and a clang of its own; the swing's ability and key. The same on every process, and
+     * again harmlessly.
      */
     static void install() {
         GameplayEffects.register(EffectDef.builder(STRIKE)
                 .execution(DamageExecution.ID)
                 .cue(EffectCue.atHit(GameplayTagContainer.of(SPARK)))
-                .build());
-        GameplayEffects.register(EffectDef.builder(SMOKE)
-                .lasting(SMOKE_SECONDS)
-                .cue(EffectCue.of(GameplayTagContainer.of(SMOKING)))
                 .build());
         AttackNotify window = new AttackNotify("Swing");
         window.setSourceMode(AttackNotify.SourceMode.SHAPE);
@@ -324,7 +265,6 @@ public class MpHitCuesScenario implements MPScenario {
         window.actions()
                 .effect(STRIKE)
                 .setByCaller(DamageExecution.DAMAGE_CALLER, DAMAGE)
-                .effect(SMOKE)
                 .cue(CLANG);
         Montages.register(
                 SWING,
@@ -370,14 +310,12 @@ public class MpHitCuesScenario implements MPScenario {
 
     // ---- listening ----
 
-    /** Writes down every event on the pig or on the driver's body; a loop is one per target, as a looping notify is. */
+    /** Writes down every event on the pig's body or on the driver's. */
     private static final class Listening implements GameplayCueNotify {
         private final GameplayTag tag;
-        private final boolean instanced;
 
-        Listening(GameplayTag tag, boolean instanced) {
+        Listening(GameplayTag tag) {
             this.tag = tag;
-            this.instanced = instanced;
         }
 
         private void heard(String event, String on, GameplayCueParameters parameters) {
@@ -391,37 +329,9 @@ public class MpHitCuesScenario implements MPScenario {
             Entity host = tree == null ? null : tree.host();
             if (host != null && EsMpStage.DRIVER_NAME.equals(host.getName().getString())) {
                 heard(event.name(), "driver", parameters);
-            }
-        }
-
-        @Override
-        public void handle(Entity target, GameplayCueEvent event, GameplayCueParameters parameters) {
-            if (isPig(target)) {
+            } else if (isPig(host)) {
                 heard(event.name(), "pig", parameters);
             }
-        }
-
-        @Nullable
-        @Override
-        public Instance instantiate(Entity target) {
-            if (!instanced || !isPig(target)) {
-                return null;
-            }
-            return new Instance() {
-                private boolean active;
-
-                @Override
-                public boolean handle(GameplayCueEvent event, GameplayCueParameters parameters) {
-                    heard(event.name(), "pig", parameters);
-                    active |= event == GameplayCueEvent.ON_ACTIVE || event == GameplayCueEvent.WHILE_ACTIVE;
-                    return event == GameplayCueEvent.REMOVED || (event == GameplayCueEvent.EXECUTED && !active);
-                }
-
-                @Override
-                public void end() {
-                    heardOf(tag).add(new Heard("end", "pig", null));
-                }
-            };
         }
     }
 
@@ -438,13 +348,12 @@ public class MpHitCuesScenario implements MPScenario {
 
     private static void listen() {
         HEARD.clear();
-        GameplayCueManager.register(SPARK, new Listening(SPARK, false));
-        GameplayCueManager.register(CLANG, new Listening(CLANG, false));
-        GameplayCueManager.register(SMOKING, new Listening(SMOKING, true));
+        GameplayCueManager.register(SPARK, new Listening(SPARK));
+        GameplayCueManager.register(CLANG, new Listening(CLANG));
     }
 
     private static void stopListening() {
-        for (GameplayTag tag : List.of(SPARK, CLANG, SMOKING)) {
+        for (GameplayTag tag : List.of(SPARK, CLANG)) {
             GameplayCueManager.unregister(tag);
         }
     }

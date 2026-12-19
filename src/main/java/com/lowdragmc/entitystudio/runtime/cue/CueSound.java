@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -74,21 +73,8 @@ public record CueSound(
      */
     @Nullable
     public SoundPlayback.SoundHandle play(ESObject target, GameplayCueParameters parameters, boolean looping) {
-        return play(CueSpawnContext.of(target, parameters), looping);
-    }
-
-    /**
-     * The same on an entity with no ability system — a vanilla mob: on the prefab it is drawn as, else at the middle of
-     * it, as there is no bone.
-     */
-    @Nullable
-    public SoundPlayback.SoundHandle play(Entity target, GameplayCueParameters parameters, boolean looping) {
-        return play(CueSpawnContext.of(target, parameters), looping);
-    }
-
-    @Nullable
-    SoundPlayback.SoundHandle play(@Nullable CueSpawnContext spawn, boolean looping) {
         SoundPlayback playback = SoundPlaybacks.current();
+        CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
         if (isEmpty()
                 || playback == null
                 || spawn == null
@@ -96,10 +82,6 @@ public record CueSound(
             return null;
         }
         Vec3 place = spawn.place();
-        if (spawn.tree() == null) {
-            return playback.play(
-                    spawn.bare(), sound, SoundSource.NEUTRAL, volume, pitch, place, attached && place == null, looping);
-        }
         return playback.play(
                 spawn.anchor(),
                 sound,

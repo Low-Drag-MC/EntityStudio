@@ -461,8 +461,8 @@ public final class ESEntityRuntime {
 
     /**
      * The tree this entity is drawn as — its {@link ESMount#BODY}, else the first mount worn in place of its own model
-     * (Replace, Skin: what Play as Player puts on) — or null for an entity drawn as itself. What a cue or a sequence's
-     * effect bound to the entity plays on: not whatever else it wears, as a mob with a hat on is still the mob.
+     * (Replace, Skin: what Play as Player puts on) — or null for an entity drawn as itself. What a sequence's effect
+     * bound to the entity plays on: not whatever else it wears, as a mob with a hat on is still the mob.
      */
     @Nullable
     public PrefabInstance bodyTree() {

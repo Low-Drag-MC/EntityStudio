@@ -3,8 +3,6 @@ package com.lowdragmc.entitystudio.runtime.fx;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -63,37 +61,6 @@ public interface FxPlayback {
             Vector3f rotationDegrees,
             Vector3f scale,
             String tag);
-
-    /**
-     * Plays {@code fx} on an entity that carries no prefab — a vanilla mob a cue plays on: at its feet, turned as a
-     * prefab on it would be; it follows the entity while {@code attached}. Owned by no tree: it plays itself out, or is
-     * stopped through its handle. Null as above, and on a side that offers none.
-     */
-    @Nullable
-    default FxHandle spawnOnEntity(
-            Entity entity,
-            String fx,
-            boolean attached,
-            Vector3f offset,
-            Vector3f rotationDegrees,
-            Vector3f scale,
-            String tag) {
-        return null;
-    }
-
-    /** {@link #spawnAtLocation(PrefabInstance, String, Vec3, Vector3f, Vector3f, Vector3f, Vector3f, String)} for no tree. */
-    @Nullable
-    default FxHandle spawnAtLocation(
-            Level level,
-            String fx,
-            Vec3 position,
-            Vector3f normal,
-            Vector3f offset,
-            Vector3f rotationDegrees,
-            Vector3f scale,
-            String tag) {
-        return null;
-    }
 
     /** The effects a notify with this label started on the tree and still playing. */
     List<FxHandle> ofNotify(PrefabInstance tree, String label);
