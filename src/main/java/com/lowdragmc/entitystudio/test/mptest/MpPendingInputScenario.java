@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySets;
@@ -46,9 +47,13 @@ import org.joml.Vector3f;
  *   <li>D and the move's key pressed in the same frame, standing: the driver's pending input is that frame's D, right
  *       of the view, while its last is still nothing — the frame's keys, before any tick took them. The server, which
  *       has no frames, answers its last for its pending.</li>
- *   <li>D held for a while, then the key: the server's pending input is its last, which is the D it was sent — not
- *       nothing, which is what it once answered, having no frames of its own to read.</li>
+ *   <li>D held for a while, then the key: the server's pending input is its last, which is the D it was sent.</li>
+ *   <li>As 1 with the walk locked on the driver's client: its pending input is nothing.</li>
  * </ol>
+ *
+ * <p>What each end reads, not the bug the review found: the input script here is the client's alone, so the server's
+ * copy has no script listening and answered its last before the fix too. A server whose script listens is
+ * {@code InputProducerGameTest.theServersPendingInputIsItsLast}.
  */
 @LDLRegister(
         name = "es_mp_pending_input",
@@ -144,6 +149,24 @@ public class MpPendingInputScenario implements MPScenario {
             sc.check("and answers it for its pending", same(sc));
         });
 
+        s.serverSettle(20);
+        s.client(EsMpStage.DRIVER, "3: D and the move in the same frame, the walk locked", b -> b.step(
+                        "forget", ctx -> read = null)
+                .step("lock the walk", ctx -> lockWalk(ctx, true))
+                .step(
+                        "press D and R in the next frame",
+                        ctx -> EsMpClient.atNextFrame(() -> {
+                            EsMpClient.holdRight(ctx);
+                            EsMpClient.hold(ctx, PROBE_KEY);
+                        }))
+                .timeoutMs(5_000)
+                .waitUntil("the move read them", ctx -> read != null)
+                .step("let go, and unlock", ctx -> {
+                    EsMpClient.release(ctx);
+                    lockWalk(ctx, false);
+                })
+                .check("⭐ pending: nothing, the walk being locked", ctx -> small(ctx, read.pending())));
+
         s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("undress the driver", sc -> {
             EsMpStage.unmount(sc, KIT_MOUNT);
@@ -162,8 +185,14 @@ public class MpPendingInputScenario implements MPScenario {
     }
 
     private static boolean small(TestContext ctx, Vector3f push) {
-        ctx.log("last " + push);
+        ctx.log("read " + push);
         return push.length() < 0.05f;
+    }
+
+    private static void lockWalk(TestContext ctx, boolean locked) {
+        MovementComponent mover = EsMpClient.ownMover(ctx);
+        ctx.check("the driver's mover is here", mover != null);
+        mover.inputLocks().lock(CharacterIntentBlock.MOVE, locked);
     }
 
     private static boolean same(ServerContext sc) {
