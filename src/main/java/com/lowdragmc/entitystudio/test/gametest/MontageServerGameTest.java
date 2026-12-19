@@ -444,23 +444,42 @@ public class MontageServerGameTest {
                 pose.matrix(1).getTranslation(new Vector3f()).x,
                 1e-4f);
         Subscription second = component.requestServerPose();
-        assertEq(helper, "two holds", 2, component.serverPoseHoldCount());
+        assertEq(
+                helper,
+                "held: posed as While Montage Playing",
+                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
+                component.effectiveServerPoseEvaluation());
 
         first.close();
         tick(pig);
         assertEq(helper, "⭐ one let go, the other still holds", 3, component.serverPoseJointCount());
         first.close();
-        assertEq(helper, "letting go twice takes nothing more", 1, component.serverPoseHoldCount());
+        tick(pig);
+        assertEq(
+                helper,
+                "letting go twice takes nothing more: the other still holds",
+                3,
+                component.serverPoseJointCount());
 
         second.close();
         tick(pig);
         assertEq(helper, "⭐ the last let go: no pose from the next tick", -1, component.serverPoseJointCount());
+        assertEq(helper, "back to the setting", ServerPoseEvaluation.NEVER, component.effectiveServerPoseEvaluation());
         assertEq(
                 helper,
                 "and the setting is what it was",
                 ServerPoseEvaluation.NEVER,
                 component.getServerPoseEvaluation());
         assertTrue(helper, "the hand still bound to its joint", hand.transform().isBoundToJoint());
+
+        Subscription again = component.requestServerPose();
+        assertEq(helper, "held again: posed at once", 3, component.serverPoseJointCount());
+        assertTrue(
+                helper,
+                "⭐ on the rig it kept: the same pose, not the skeleton read and its poses made again",
+                component.modelPose() == pose);
+        again.close();
+        tick(pig);
 
         component.setServerPoseEvaluation(ServerPoseEvaluation.WHILE_MONTAGE_PLAYING);
         component.requestServerPose().close();

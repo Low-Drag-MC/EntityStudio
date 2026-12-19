@@ -9,6 +9,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -230,6 +231,172 @@ public final class Narrowphase {
         double dy = Math.max(Math.max(box.minY - y, 0.0), y - box.maxY);
         double dz = Math.max(Math.max(box.minZ - z, 0.0), z - box.maxZ);
         return dx * dx + dy * dy + dz * dz;
+    }
+
+    /**
+     * The point of {@code shape}'s surface nearest {@code (px, py, pz)}, and the surface's outward normal there — from
+     * inside too, out through the nearest face. Exact for a sphere, a capsule and a box; a hull is taken as the box
+     * around its corners, and a mesh as the sphere around it.
+     *
+     * @param shape    turned by {@code rotation} and centred at {@code (cx, cy, cz)}
+     * @param point    written with the point, in the level
+     * @param normal   written with the normal, a unit vector
+     * @return false for a hull with no corners, when neither is written
+     */
+    public static boolean nearestSurface(
+            EsShape shape,
+            Quaternionf rotation,
+            double cx,
+            double cy,
+            double cz,
+            double px,
+            double py,
+            double pz,
+            Vector3d point,
+            Vector3f normal) {
+        Vector3f local = new Quaternionf(rotation)
+                .conjugate()
+                .transform(new Vector3f((float) (px - cx), (float) (py - cy), (float) (pz - cz)));
+        double[] at = new double[3];
+        double[] out = new double[3];
+        switch (shape.kind) {
+            case SPHERE -> sphereSurface(shape.radius, local.x, local.y, local.z, at, out);
+            case MESH -> sphereSurface(shape.boundingRadius(), local.x, local.y, local.z, at, out);
+            case CAPSULE -> {
+                double along = Math.max(-shape.halfHeight, Math.min(shape.halfHeight, local.y));
+                sphereSurface(shape.radius, local.x, local.y - along, local.z, at, out);
+                at[1] += along;
+            }
+            case BOX ->
+                boxSurface(
+                        0,
+                        0,
+                        0,
+                        shape.halfExtents.x,
+                        shape.halfExtents.y,
+                        shape.halfExtents.z,
+                        local.x,
+                        local.y,
+                        local.z,
+                        at,
+                        out);
+            case CONVEX -> {
+                float[] p = shape.hullPoints();
+                if (p.length < 3) {
+                    return false;
+                }
+                double minX = p[0], minY = p[1], minZ = p[2], maxX = p[0], maxY = p[1], maxZ = p[2];
+                for (int i = 3; i + 2 < p.length; i += 3) {
+                    minX = Math.min(minX, p[i]);
+                    maxX = Math.max(maxX, p[i]);
+                    minY = Math.min(minY, p[i + 1]);
+                    maxY = Math.max(maxY, p[i + 1]);
+                    minZ = Math.min(minZ, p[i + 2]);
+                    maxZ = Math.max(maxZ, p[i + 2]);
+                }
+                boxSurface(
+                        (minX + maxX) * 0.5,
+                        (minY + maxY) * 0.5,
+                        (minZ + maxZ) * 0.5,
+                        (maxX - minX) * 0.5,
+                        (maxY - minY) * 0.5,
+                        (maxZ - minZ) * 0.5,
+                        local.x,
+                        local.y,
+                        local.z,
+                        at,
+                        out);
+            }
+        }
+        Vector3f turned = rotation.transform(new Vector3f((float) at[0], (float) at[1], (float) at[2]));
+        point.set(cx + turned.x, cy + turned.y, cz + turned.z);
+        rotation.transform(normal.set((float) out[0], (float) out[1], (float) out[2]))
+                .normalize();
+        return true;
+    }
+
+    /** The same for a box in the level's own frame — an entity's. */
+    public static void nearestSurface(AABB box, double px, double py, double pz, Vector3d point, Vector3f normal) {
+        double[] at = new double[3];
+        double[] out = new double[3];
+        boxSurface(
+                (box.minX + box.maxX) * 0.5,
+                (box.minY + box.maxY) * 0.5,
+                (box.minZ + box.maxZ) * 0.5,
+                box.getXsize() * 0.5,
+                box.getYsize() * 0.5,
+                box.getZsize() * 0.5,
+                px,
+                py,
+                pz,
+                at,
+                out);
+        point.set(at[0], at[1], at[2]);
+        normal.set((float) out[0], (float) out[1], (float) out[2]).normalize();
+    }
+
+    /** A sphere of {@code radius} about the origin: towards the point, or straight up from its very middle. */
+    private static void sphereSurface(double radius, double x, double y, double z, double[] at, double[] out) {
+        double length = Math.sqrt(x * x + y * y + z * z);
+        if (length < EPSILON) {
+            out[0] = 0.0;
+            out[1] = 1.0;
+            out[2] = 0.0;
+        } else {
+            out[0] = x / length;
+            out[1] = y / length;
+            out[2] = z / length;
+        }
+        at[0] = out[0] * radius;
+        at[1] = out[1] * radius;
+        at[2] = out[2] * radius;
+    }
+
+    /**
+     * A box about {@code (ox, oy, oz)} with half sizes {@code (hx, hy, hz)}: the point clamped onto it from outside,
+     * facing back at the point; from inside, out through the face nearest it.
+     */
+    private static void boxSurface(
+            double ox,
+            double oy,
+            double oz,
+            double hx,
+            double hy,
+            double hz,
+            double x,
+            double y,
+            double z,
+            double[] at,
+            double[] out) {
+        double lx = x - ox, ly = y - oy, lz = z - oz;
+        double qx = Math.max(-hx, Math.min(hx, lx));
+        double qy = Math.max(-hy, Math.min(hy, ly));
+        double qz = Math.max(-hz, Math.min(hz, lz));
+        double dx = lx - qx, dy = ly - qy, dz = lz - qz;
+        double outside = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (outside > EPSILON) {
+            out[0] = dx / outside;
+            out[1] = dy / outside;
+            out[2] = dz / outside;
+        } else {
+            double toX = hx - Math.abs(lx), toY = hy - Math.abs(ly), toZ = hz - Math.abs(lz);
+            out[0] = 0.0;
+            out[1] = 0.0;
+            out[2] = 0.0;
+            if (toX <= toY && toX <= toZ) {
+                out[0] = lx < 0 ? -1.0 : 1.0;
+                qx = out[0] * hx;
+            } else if (toY <= toZ) {
+                out[1] = ly < 0 ? -1.0 : 1.0;
+                qy = out[1] * hy;
+            } else {
+                out[2] = lz < 0 ? -1.0 : 1.0;
+                qz = out[2] * hz;
+            }
+        }
+        at[0] = ox + qx;
+        at[1] = oy + qy;
+        at[2] = oz + qz;
     }
 
     /**

@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -155,6 +156,33 @@ class AttackNotifyTest {
                 List.of(GameplayTag.of("gameplaycue.hit.clang")),
                 read.actions().cues.explicit());
         assertTrue(read.actions().whenBlocked);
+    }
+
+    /** A cleave saved before a window could name what is worn: no scope written, so its own prefab, as it then was. */
+    @Test
+    void aWindowSavedBeforeTheScopeReadsAsItsOwnPrefab() throws Exception {
+        CompoundTag saved = TagParser.parseTag("{duration: 0.2799999713897705f, data: {volume: {mode: \"shape\","
+                + " colliders: {channel: \"es:attack\", under: \"\"}, shape: {shape: {convexPoints: [],"
+                + " meshTwoSided: 0b, kind: \"CAPSULE\", halfHeight: 0.7849999666213989f, radius: 0.25f,"
+                + " convexTriangles: [], halfExtents: [0.5f, 0.5f, 0.5f], mesh: \"\"}, offset: [-0.04932428523898125f,"
+                + " -0.8566486239433289f, -0.9879217147827148f], rotation: [53.21662521362305f, 3.656120538711548f,"
+                + " -179.36097717285156f], profile: \"es:attack_volume\", bone: \"grip_r\"}}, name: \"zuijin_cleave\","
+                + " rules: {onlyObjectTypes: [], sweep: 1b, hitSelf: 0b, reHitSeconds: 0.0f, hitVehicle: 0b,"
+                + " hitAllies: 0b, lineOfSight: 1b, produceHitsOnServer: 0b, reportTolerance: 1.0f, followPose: 1b,"
+                + " maxHits: 0}, actions: {effects: [{effect:"
+                + " \"file(./ldlib2/assets/es_examples_cinderfall/ability/zuijin_damage.es_effect.nbt)\","
+                + " parameters: [{tag: \"data.damage\", value: 6.0f}]}]}}, id: 1, time: 0.7599999904632568f,"
+                + " type: \"es:attack\"}");
+
+        AttackNotify read =
+                (AttackNotify) NotifyCodec.read(saved, NotifySource.MONTAGE).instance();
+
+        assertEquals("zuijin_cleave", read.name());
+        assertEquals(AttackNotify.SourceMode.SHAPE, read.sourceMode());
+        assertEquals(EsShape.Kind.CAPSULE, read.shape().shape.kind);
+        assertEquals("grip_r", read.shape().bone.name());
+        assertEquals(1, read.actions().effects.size(), "the rest of it read too");
+        assertEquals(AttackNotify.VolumeScope.THIS_PREFAB, read.sourceScope());
     }
 
     @Test

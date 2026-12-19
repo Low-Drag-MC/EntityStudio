@@ -291,11 +291,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return Subscription.once(() -> serverPoseHolds = Math.max(0, serverPoseHolds - 1));
     }
 
-    /** How many holds {@link #requestServerPose} has open, and worn {@link ServerPoseRequestComponent}s — for tests. */
-    public int serverPoseHoldCount() {
-        return serverPoseHolds + wornServerPoseRequests;
-    }
-
     /**
      * The blueprint that poses {@code source}'s bones on a server: itself, or the one a Follow Pose rig follows, as far
      * as that goes; null when no blueprint does (a single clip, a control rig, nothing).
@@ -565,14 +560,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * No pose on the server. The bones stay bound ({@link PoseSourceComponent#onEnable}): bound and unposed, a volume on
      * one leaves the world. Handing them back here put a blade's volume at the body's origin as an ordinary object
      * every time posing stopped — the swing after a hold was let go hit whatever stood at the attacker's feet.
+     *
+     * <p>The rig and its poses are kept for the next time: a body held posing for each swing would otherwise read its
+     * skeleton, make its poses and bind its bones again on every one. A changed skeleton is noticed by its reference.
      */
     private void dropServerPose() {
-        serverRig = null;
-        serverRigKey = "";
-        serverLocalPose = null;
-        serverModelPose = null;
         serverPoseValid = false;
-        serverPoseCache.clear();
     }
 
     /** See {@link #requestServerPose}: a server with a montage playing and no pose this tick poses now. */

@@ -989,6 +989,39 @@ public final class AttackWindowGameTest {
     }
 
     /**
+     * A shape on no bone hangs on the body itself, which no pose moves: its window does not hold a body set never to
+     * pose posing (doc 93 §7) — that would pay for a pose nothing reads. It swings all the same, from where the body is.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShapeOnNoBoneDoesNotHoldTheBodyPosing(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        Scene scene = scene(helper, notify -> {
+            notify.setSourceMode(AttackNotify.SourceMode.SHAPE);
+            notify.shape().shape.kind = EsShape.Kind.SPHERE;
+            notify.shape().shape.radius = 1.2f; // the right pig's chest, a block off at the same height
+            notify.shape().bone = BoneName.EMPTY;
+            notify.shape().offset.set(0f, CHEST_HEIGHT, 0f);
+        });
+        AnimationBlueprintComponent animation = scene.attacker().animation();
+        animation.setServerPoseEvaluation(ServerPoseEvaluation.NEVER);
+
+        Swing swing = swing(helper, scene, 6); // the window opens at 0.2 s, tick four
+
+        assertTrue(helper, "the window swung, from the body: " + parts(swing), !swing.hits.isEmpty());
+        assertEq(
+                helper,
+                "⭐ and held nothing posing while open",
+                ServerPoseEvaluation.NEVER,
+                animation.effectiveServerPoseEvaluation());
+        assertEq(helper, "so nothing was posed: " + swing.trace, -1, animation.serverPoseJointCount());
+        helper.succeed();
+    }
+
+    /**
      * A body set never to pose on the server still swings: the window holds it posing for as long as it is open (doc 93
      * §1), so the blade is where the animation puts it — the chest on tick six, as with the switch on — and the hold
      * goes with the window. Before, the window swung nothing here, and a player's body (whose switch is off) dealt no
@@ -1010,7 +1043,11 @@ public final class AttackWindowGameTest {
         assertEq(helper, "⭐ the chest, on tick six as with the switch on: " + parts(swing), 1, swing.hits.size());
         assertEq(helper, "on the chest", "Chest", swing.hits.getFirst().targetPartName());
         assertEq(helper, "on tick six: " + parts(swing), 6, (int) swing.onTick.getFirst());
-        assertEq(helper, "held once, by the one window", 1, animation.serverPoseHoldCount());
+        assertEq(
+                helper,
+                "held by the window while it is open",
+                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
+                animation.effectiveServerPoseEvaluation());
         assertEq(
                 helper,
                 "and the author's setting is untouched",
@@ -1020,7 +1057,11 @@ public final class AttackWindowGameTest {
         for (int i = 0; i < 6; i++) {
             tick(scene.attacker().pig()); // the window closes at 0.6 s, tick 12; the montage plays on to 1 s
         }
-        assertEq(helper, "⭐ the hold went with the window", 0, animation.serverPoseHoldCount());
+        assertEq(
+                helper,
+                "⭐ the hold went with the window",
+                ServerPoseEvaluation.NEVER,
+                animation.effectiveServerPoseEvaluation());
         assertTrue(helper, "the montage still playing", animation.montages().isPlaying(scene.montage()));
         assertEq(helper, "⭐ so the server stopped posing", -1, animation.serverPoseJointCount());
         assertTrue(

@@ -90,8 +90,8 @@ public record CueParticle(
     }
 
     /**
-     * The same on an entity that carries no prefab — a vanilla mob: on the entity itself, as there is no bone to put it
-     * at.
+     * The same on an entity with no ability system — a vanilla mob: on the prefab it is drawn as, else on the entity
+     * itself, as there is no bone to put it at.
      */
     @Nullable
     public FxHandle play(Entity target, GameplayCueParameters parameters) {

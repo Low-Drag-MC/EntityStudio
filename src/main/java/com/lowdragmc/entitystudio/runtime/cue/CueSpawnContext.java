@@ -16,9 +16,9 @@ import org.joml.Vector3f;
  * Where and whether one cue effect plays — Unreal's {@code FGameplayCueNotify_SpawnContext} with its placement and
  * spawn condition: what an FX entry and a sound entry both ask.
  *
- * @param body       the body it plays on — its tree's root; null on an entity that carries no prefab
+ * @param body       the body it plays on — its tree's root; null on an entity that is no prefab
  * @param tree       the body's tree; null with it
- * @param bare       the entity that carries no prefab it plays on, when there is no body — a vanilla mob
+ * @param bare       the entity it plays on when there is no body — a vanilla mob drawn as itself
  * @param parameters what the cue was told
  */
 record CueSpawnContext(
@@ -35,10 +35,18 @@ record CueSpawnContext(
         return tree == null ? null : new CueSpawnContext(body, tree, null, parameters);
     }
 
-    /** For an entity that carries no prefab, or null for none. */
+    /**
+     * For an entity with no ability system: on the prefab it is drawn as ({@code ESEntityRuntime.bodyTree}) — asked at
+     * each event, so a loop told before the prefab was built here plays its removal on it — else on the entity itself;
+     * null for none.
+     */
     @Nullable
     static CueSpawnContext of(@Nullable Entity target, GameplayCueParameters parameters) {
-        return target == null ? null : new CueSpawnContext(null, null, target, parameters);
+        if (target == null) {
+            return null;
+        }
+        CueSpawnContext worn = of(GameplayCueManager.wornBody(target), parameters);
+        return worn != null ? worn : new CueSpawnContext(null, null, target, parameters);
     }
 
     /**

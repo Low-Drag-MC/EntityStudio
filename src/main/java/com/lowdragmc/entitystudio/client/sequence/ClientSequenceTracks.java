@@ -101,7 +101,11 @@ final class ClientSequenceTracks {
         }
     }
 
-    /** The root object effects hang from; null for a body with no prefab on it. */
+    /**
+     * The root object effects hang from: the prefab the body is drawn as ({@link ESEntityRuntime#bodyTree}), and null
+     * for one drawn as itself, which has them at its feet. Not whatever else it wears: a villager with a hat on is still
+     * a villager, and an effect bound to it does not hang from the hat.
+     */
     @Nullable
     private static ESObject rootOf(@Nullable SequenceTarget target) {
         if (target == null) {
@@ -111,13 +115,8 @@ final class ClientSequenceTracks {
         if (local != null) {
             return local.isDestroyed() ? null : local.root();
         }
-        Entity entity = target.entity();
-        ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
-        if (runtime == null) {
-            return null;
-        }
-        List<PrefabInstance> trees = runtime.all();
-        return trees.isEmpty() ? null : trees.get(0).root();
+        PrefabInstance body = ESEntityRuntime.bodyTree(target.entity());
+        return body == null ? null : body.root();
     }
 
     /** Photon effects on a body: held for a section's length, or spawned as one-shot bursts. */

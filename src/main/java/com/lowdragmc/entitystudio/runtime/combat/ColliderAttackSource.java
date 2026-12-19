@@ -153,11 +153,18 @@ public final class ColliderAttackSource implements AttackWindow.Source {
                 owner.name());
     }
 
-    /** A Shape's pose, or the one whatever carries the collider is posed by — across to another mount's bones too. */
+    /**
+     * A Shape's pose, or the one whatever carries the collider is posed by — across to another mount's bones too. None
+     * for a Shape on no bone: it hangs on the body itself, which no pose moves, and holding the body posing for it would
+     * pay for a pose nothing reads.
+     */
     @Nullable
     @Override
     public IPoseSource pose() {
-        return bonePose != null ? bonePose : PoseSourceComponent.poseCarrying(collider.owner());
+        if (bonePose != null) {
+            return bone.isEmpty() ? null : bonePose;
+        }
+        return PoseSourceComponent.poseCarrying(collider.owner());
     }
 
     @Override

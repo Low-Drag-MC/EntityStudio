@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -91,6 +92,37 @@ class CollisionWindowNotifyTest {
         assertEquals(List.of(CollisionChannels.HURT_ID, CollisionChannels.TRIGGER_ID), read.objectTypes());
         assertEquals(AttackNotify.VolumeScope.WORN, read.scope());
         assertEquals("Shield", back.label());
+    }
+
+    /** A window saved before it could name what is worn has no scope written: its own prefab, as it then was. */
+    @Test
+    void aWindowSavedBeforeTheScopeReadsAsItsOwnPrefab() {
+        CollisionWindowNotify notify = new CollisionWindowNotify("Shield");
+        notify.setObjectTypes(CollisionChannels.HURT_ID);
+        notify.setScope(AttackNotify.VolumeScope.WORN);
+        CompoundTag saved = NotifyCodec.write(NotifyEvent.state(2, 0.1f, 0.4f, 1, notify));
+        assertEquals(1, removeEverywhere(saved, "scope"), "the scope is written once, and only there");
+
+        CollisionWindowNotify read = (CollisionWindowNotify)
+                NotifyCodec.read(saved, NotifySource.MONTAGE).instance();
+
+        assertEquals("Shield", read.under());
+        assertEquals(List.of(CollisionChannels.HURT_ID), read.objectTypes(), "the rest of it read too");
+        assertEquals(AttackNotify.VolumeScope.THIS_PREFAB, read.scope());
+    }
+
+    private static int removeEverywhere(CompoundTag tag, String key) {
+        int removed = 0;
+        if (tag.contains(key)) {
+            tag.remove(key);
+            removed++;
+        }
+        for (String name : tag.getAllKeys()) {
+            if (tag.get(name) instanceof CompoundTag inner) {
+                removed += removeEverywhere(inner, key);
+            }
+        }
+        return removed;
     }
 
     @Test

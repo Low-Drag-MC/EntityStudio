@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionQuery;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.LineOfSight;
+import com.lowdragmc.entitystudio.runtime.collision.Narrowphase;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -86,7 +88,11 @@ public final class LevelSweepQuery implements AttackWindow.Query {
         // starts inside (TraceQuery's class note) — and a blade that begins a tick inside a raised shield or a wall is
         // stopped by it: nothing behind either is hit
         for (int i = 0; i < met.size(); i++) {
-            if (met.get(i).blocking()) {
+            HitResult each = met.get(i);
+            if (each.startPenetrating()) {
+                met.set(i, onSurface(each, from));
+            }
+            if (each.blocking()) {
                 met.subList(i + 1, met.size()).clear();
                 break;
             }
@@ -113,6 +119,12 @@ public final class LevelSweepQuery implements AttackWindow.Query {
                 normal.normalize();
             } else {
                 normal.set(0f, 1f, 0f);
+            }
+            if (found.physicsBody() == null && (found.volume() != null || entity != null)) {
+                Vector3d surface = new Vector3d();
+                if (surfaceOf(found.volume(), entity, at, surface, normal)) {
+                    point = new Vec3(surface.x, surface.y, surface.z);
+                }
             }
             hits.add(new HitResult(
                     entity,
@@ -173,5 +185,71 @@ public final class LevelSweepQuery implements AttackWindow.Query {
 
     private static Vec3 centreOf(AABB box) {
         return box.getCenter();
+    }
+
+    /**
+     * Where a target the blade starts inside is met: on its surface, at the point of it nearest the blade's middle,
+     * facing out there — so a spark set to play at the hit plays on the target's skin on the blade's side, not at its
+     * middle (what the collision layer has for a volume or an entity's box it overlaps, Box3D's overlap reporting no
+     * contact) nor out in the air at the blade's middle (what it has for a sweep starting inside a box). A rigid body
+     * keeps what it was met at.
+     *
+     * @implNote Unreal's initial overlap has no contact either, and reports the sweep's start as its ImpactPoint.
+     */
+    private static HitResult onSurface(HitResult met, Vec3 blade) {
+        if (met.physicsBody() != null || (met.volume() == null && met.entity() == null)) {
+            return met;
+        }
+        Vector3d surface = new Vector3d();
+        Vector3f normal = new Vector3f();
+        if (!surfaceOf(met.volume(), met.entity(), blade, surface, normal)) {
+            return met;
+        }
+        return new HitResult(
+                met.entity(),
+                met.volume(),
+                met.blockPos(),
+                met.face(),
+                met.objectType(),
+                met.location(),
+                new Vec3(surface.x, surface.y, surface.z),
+                normal,
+                new Vector3f(normal),
+                met.time(),
+                met.distance(),
+                met.traceStart(),
+                met.traceEnd(),
+                met.blocking(),
+                met.startPenetrating(),
+                met.myVolume(),
+                null);
+    }
+
+    /** The volume's surface nearest {@code blade}, or the entity's box's: into {@code surface} and {@code normal}. */
+    private static boolean surfaceOf(
+            @Nullable ColliderComponent volume,
+            @Nullable Entity entity,
+            Vec3 blade,
+            Vector3d surface,
+            Vector3f normal) {
+        if (volume != null) {
+            Vec3 centre = volume.worldPositionAbsolute();
+            return Narrowphase.nearestSurface(
+                    volume.worldShape(new EsShape()),
+                    volume.worldRotation(),
+                    centre.x,
+                    centre.y,
+                    centre.z,
+                    blade.x,
+                    blade.y,
+                    blade.z,
+                    surface,
+                    normal);
+        }
+        if (entity == null) {
+            return false;
+        }
+        Narrowphase.nearestSurface(entity.getBoundingBox(), blade.x, blade.y, blade.z, surface, normal);
+        return true;
     }
 }

@@ -69,6 +69,99 @@ class NarrowphaseTest {
         assertEquals(3.0, when.get() * 5.0, 1e-9);
     }
 
+    // ---- the nearest point on a surface, for a blade that starts inside what it hits ----
+
+    private static void assertNear(double x, double y, double z, Vector3d point, String what) {
+        assertEquals(x, point.x, 1e-5, what + " x: " + point);
+        assertEquals(y, point.y, 1e-5, what + " y: " + point);
+        assertEquals(z, point.z, 1e-5, what + " z: " + point);
+    }
+
+    private static void assertFacing(double x, double y, double z, Vector3f normal, String what) {
+        assertEquals(x, normal.x, 1e-5, what + " x: " + normal);
+        assertEquals(y, normal.y, 1e-5, what + " y: " + normal);
+        assertEquals(z, normal.z, 1e-5, what + " z: " + normal);
+    }
+
+    @Test
+    void aSphereIsMetOnTheLineToItsMiddle() {
+        Vector3d point = new Vector3d();
+        Vector3f normal = new Vector3f();
+        assertTrue(Narrowphase.nearestSurface(EsShape.sphere(2f), UPRIGHT, 10, 5, 0, 13, 9, 0, point, normal));
+        assertNear(10 + 1.2, 5 + 1.6, 0, point, "outside");
+        assertFacing(0.6, 0.8, 0, normal, "outside");
+
+        assertTrue(Narrowphase.nearestSurface(EsShape.sphere(2f), UPRIGHT, 10, 5, 0, 9.5, 5, 0, point, normal));
+        assertNear(8, 5, 0, point, "inside, it leaves on its own side");
+        assertFacing(-1, 0, 0, normal, "inside");
+    }
+
+    @Test
+    void aCapsuleIsMetAcrossItsSidesAndOnItsEnds() {
+        Vector3d point = new Vector3d();
+        Vector3f normal = new Vector3f();
+        EsShape capsule = EsShape.capsule(0.5f, 1f);
+        assertTrue(Narrowphase.nearestSurface(capsule, UPRIGHT, 0, 0, 0, 0.2, 0.7, 0, point, normal));
+        assertNear(0.5, 0.7, 0, point, "inside, across the side");
+        assertFacing(1, 0, 0, normal, "side");
+
+        assertTrue(Narrowphase.nearestSurface(capsule, UPRIGHT, 0, 0, 0, 0, 3, 0, point, normal));
+        assertNear(0, 1.5, 0, point, "above, the top cap");
+        assertFacing(0, 1, 0, normal, "top");
+
+        Quaternionf lying = new Quaternionf().rotateZ((float) Math.toRadians(90));
+        assertTrue(Narrowphase.nearestSurface(capsule, lying, 0, 0, 0, -3, 0, 0, point, normal));
+        assertNear(-1.5, 0, 0, point, "laid along x, its end");
+        assertFacing(-1, 0, 0, normal, "laid end");
+    }
+
+    @Test
+    void aTurnedBoxIsMetOnItsOwnFaces() {
+        Vector3d point = new Vector3d();
+        Vector3f normal = new Vector3f();
+        Quaternionf turned = new Quaternionf().rotateY((float) Math.toRadians(90));
+        EsShape box = EsShape.box(2f, 0.5f, 0.25f);
+        // Turned a quarter about y, its long side (x) lies along z.
+        assertTrue(Narrowphase.nearestSurface(box, turned, 1, 1, 1, 1, 1, 1 + 1.9, point, normal));
+        assertNear(1, 1, 1 + 2, point, "inside, out through the near end");
+        assertFacing(0, 0, 1, normal, "end");
+
+        assertTrue(Narrowphase.nearestSurface(box, turned, 1, 1, 1, 1 + 5, 1, 1, point, normal));
+        assertNear(1 + 0.25, 1, 1, point, "outside, its thin side");
+        assertFacing(1, 0, 0, normal, "thin side");
+    }
+
+    @Test
+    void anEntityBoxIsMetFromOutsideAtTheClampAndFromInsideThroughTheNearestFace() {
+        Vector3d point = new Vector3d();
+        Vector3f normal = new Vector3f();
+        AABB pig = new AABB(10, 64, 20, 10.9, 64.9, 20.9);
+        Narrowphase.nearestSurface(pig, 9, 64.5, 20.4, point, normal);
+        assertNear(10, 64.5, 20.4, point, "outside");
+        assertFacing(-1, 0, 0, normal, "outside");
+
+        Narrowphase.nearestSurface(pig, 12, 66, 20.4, point, normal);
+        assertNear(10.9, 64.9, 20.4, point, "outside, past a corner edge");
+        double edge = Math.sqrt(0.5);
+        assertFacing(edge, edge, 0, normal, "corner edge");
+
+        Narrowphase.nearestSurface(pig, 10.45, 64.8, 20.45, point, normal);
+        assertNear(10.45, 64.9, 20.45, point, "inside, out through the top");
+        assertFacing(0, 1, 0, normal, "top");
+    }
+
+    @Test
+    void aHullIsMetOnTheBoxAroundItAndAHullWithNoCornersYetIsNot() {
+        Vector3d point = new Vector3d();
+        Vector3f normal = new Vector3f();
+        assertTrue(Narrowphase.nearestSurface(cubeHull(0.5f), UPRIGHT, 0, 0, 0, 0, -0.3, 0.1, point, normal));
+        assertNear(0, -0.5, 0.1, point, "inside, out through the bottom");
+        assertFacing(0, -1, 0, normal, "bottom");
+
+        EsShape empty = EsShape.convex(new float[0], new int[0]);
+        assertFalse(Narrowphase.nearestSurface(empty, UPRIGHT, 0, 0, 0, 1, 0, 0, point, normal));
+    }
+
     // ---- hulls and meshes ----
 
     /** A cube as a hull: its eight corners and twelve outward triangles. */

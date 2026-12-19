@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.notify.StateNotify;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
@@ -39,6 +40,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
+import com.lowdragmc.entitystudio.runtime.notify.CollisionWindowNotify;
 import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -83,7 +85,9 @@ public final class WornWeaponGameTest {
     private static final String KIT = "kit";
     private static final ResourceLocation BODY_REF = id("worn_body");
     private static final ResourceLocation BLADE_REF = id("worn_blade");
+    private static final ResourceLocation BLADE_TWIN_REF = id("worn_blade_twin");
     private static final ResourceLocation GUARD_REF = id("worn_guard");
+    private static final ResourceLocation SHIELD_REF = id("worn_shield");
     private static final ResourceLocation KIT_REF = id("worn_kit");
     private static final String RISE = "worn_rise_m";
     private static final float BLADE_RADIUS = 0.7f;
@@ -147,6 +151,26 @@ public final class WornWeaponGameTest {
         return root;
     }
 
+    /** A shield on a rig following the body, its plate on the arm — off until a window lights it. */
+    private static ESObject shieldPrefab() {
+        ESObject root = new ESObject("Shield");
+        root.setAttachment(ESMount.BODY, "");
+        ESObject spine = new ESObject("spine");
+        root.addChild(spine);
+        ESObject arm = new ESObject("arm");
+        spine.addChild(arm);
+        ESObject plate = new ESObject("plate");
+        arm.addChild(plate);
+        ColliderComponent shield = ColliderComponent.shield(EsShape.box(0.3f, 0.4f, 0.05f));
+        shield.setCollisionEnabled(false);
+        plate.addComponent(shield);
+        FollowPoseComponent follow = new FollowPoseComponent();
+        root.addComponent(follow);
+        follow.setBones(new ESObject[] {null, spine, arm, plate});
+        follow.setSkeletonRef("blade");
+        return root;
+    }
+
     private static ESObject kitPrefab() {
         ESObject root = new ESObject("Kit");
         root.addComponent(new ServerPoseRequestComponent());
@@ -157,7 +181,9 @@ public final class WornWeaponGameTest {
         Map<String, Supplier<ESObject>> prefabs = Map.of(
                 BODY_REF.toString(), WornWeaponGameTest::body,
                 BLADE_REF.toString(), WornWeaponGameTest::bladePrefab,
+                BLADE_TWIN_REF.toString(), WornWeaponGameTest::bladePrefab,
                 GUARD_REF.toString(), WornWeaponGameTest::guardPrefab,
+                SHIELD_REF.toString(), WornWeaponGameTest::shieldPrefab,
                 KIT_REF.toString(), WornWeaponGameTest::kitPrefab);
         return ESAssets.builder()
                 .source(AssetSource.of(ESAssetKinds.PREFAB, ref -> {
@@ -174,7 +200,7 @@ public final class WornWeaponGameTest {
     /** The attacker, wearing the body and whatever else is listed, and the plain pig a block along x. */
     private record Scene(Pig attacker, Pig target, AnimationBlueprintComponent body, Montage montage) {}
 
-    private static Scene scene(GameTestHelper helper, AttackNotify notify, ESMount... worn) {
+    private static Scene scene(GameTestHelper helper, StateNotify<?> notify, ESMount... worn) {
         CollisionChannels.bootstrap();
         buildFloor(helper);
         Clip clip = rise();
@@ -256,14 +282,18 @@ public final class WornWeaponGameTest {
                 hits.getFirst().source());
         assertEq(
                 helper,
-                "held by the one window while it is open",
-                1,
-                scene.body().serverPoseHoldCount());
+                "held by the window while it is open",
+                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
+                scene.body().effectiveServerPoseEvaluation());
 
         for (int i = 0; i < 10; i++) {
             tick(scene.attacker()); // the window closes at 0.55 s, tick 11
         }
-        assertEq(helper, "⭐ and let go when it closed", 0, scene.body().serverPoseHoldCount());
+        assertEq(
+                helper,
+                "⭐ and let go when it closed",
+                ServerPoseEvaluation.NEVER,
+                scene.body().effectiveServerPoseEvaluation());
         assertEq(helper, "so the body is no longer posed", -1, scene.body().serverPoseJointCount());
         helper.succeed();
     }
@@ -283,7 +313,11 @@ public final class WornWeaponGameTest {
         List<Hit> hits = swing(scene, 6);
 
         assertTrue(helper, "nothing: " + hits, hits.isEmpty());
-        assertEq(helper, "and nothing held the body posing", 0, scene.body().serverPoseHoldCount());
+        assertEq(
+                helper,
+                "and nothing held the body posing",
+                ServerPoseEvaluation.NEVER,
+                scene.body().effectiveServerPoseEvaluation());
         helper.succeed();
     }
 
@@ -355,6 +389,57 @@ public final class WornWeaponGameTest {
         helper.succeed();
     }
 
+    /**
+     * The worn volumes are numbered in the order the mounts are declared, whatever order their trees were built in: the
+     * steering client reports a hit by its volume's number, and a weapon rebuilt on one side — its mount pointed at
+     * another prefab, or its prefab late to load there — came last on that side alone, so the server took its reports
+     * as another weapon's (doc 93 §7). Here the main hand is pointed at a twin of its blade, which rebuilds it after the
+     * off hand's guard; a second body wearing the same mounts from the start is what the other side would have built.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void wornVolumesAreNumberedInMountOrderWhateverOrderTheyWereBuiltIn(GameTestHelper helper) {
+        ESMount guard = new ESMount(OFFHAND, GUARD_REF, ESMountFlags.ADDITIVE);
+        ESMount twin = new ESMount(MAINHAND, BLADE_TWIN_REF, ESMountFlags.ADDITIVE);
+        Scene scene = scene(helper, new AttackNotify("Slash"), bladeInHand(), guard);
+        Pig attacker = scene.attacker();
+        IESEntity.of(attacker).updateESMount(twin);
+        tick(attacker);
+        tick(attacker);
+        ESEntityRuntime rebuilt = ESEntityRuntime.of(attacker);
+        assertEq(
+                helper,
+                "the main hand rebuilt after the off hand: it is the twin now",
+                BLADE_TWIN_REF,
+                rebuilt.instance(MAINHAND).prefabRef());
+
+        Pig fresh = pig(helper, new BlockPos(1, 2, 4));
+        IESEntity.of(fresh).addESMount(new ESMount(ESMount.BODY, BODY_REF, ESMountFlags.SKIN));
+        IESEntity.of(fresh).addESMount(twin);
+        IESEntity.of(fresh).addESMount(guard);
+        tick(fresh);
+        tick(fresh);
+
+        List<String> attack = List.of(CollisionChannels.ATTACK_ID);
+        List<String> here = mountsOf(
+                rebuilt, ColliderComponent.findWorn(ESEntityRuntime.instance(attacker, ESMount.BODY), "", attack));
+        List<String> there = mountsOf(
+                ESEntityRuntime.of(fresh),
+                ColliderComponent.findWorn(ESEntityRuntime.instance(fresh, ESMount.BODY), "", attack));
+        assertEq(helper, "the other side's numbering: the blade, then the guard", List.of(MAINHAND, OFFHAND), there);
+        assertEq(helper, "⭐ and this side's, rebuilt out of order, the same", there, here);
+        helper.succeed();
+    }
+
+    /** The mount each volume is worn on, in the order given. */
+    private static List<String> mountsOf(ESEntityRuntime entity, List<ColliderComponent> volumes) {
+        List<String> mounts = new ArrayList<>(volumes.size());
+        for (ColliderComponent volume : volumes) {
+            mounts.add(entity.mountIdOf(volume.tree()));
+        }
+        return mounts;
+    }
+
     private static List<ColliderComponent> swung(Attacks.Attack attack) {
         List<ColliderComponent> volumes = new ArrayList<>();
         for (AttackWindow.Source source : attack.sources()) {
@@ -375,13 +460,17 @@ public final class WornWeaponGameTest {
         body.montages().play(scene.montage(), RISE, 1f, 0f, true);
         tick(scene.attacker());
         assertEq(helper, "⭐ worn: the body is posed", 3, body.serverPoseJointCount());
-        assertEq(helper, "one request", 1, body.serverPoseHoldCount());
+        assertEq(
+                helper,
+                "as While Montage Playing",
+                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
+                body.effectiveServerPoseEvaluation());
 
         IESEntity.of(scene.attacker()).removeESMount(KIT);
         tick(scene.attacker());
         tick(scene.attacker());
         assertEq(helper, "⭐ taken off: no longer", -1, body.serverPoseJointCount());
-        assertEq(helper, "no request", 0, body.serverPoseHoldCount());
+        assertEq(helper, "nothing asks for it", ServerPoseEvaluation.NEVER, body.effectiveServerPoseEvaluation());
         assertEq(
                 helper,
                 "and the setting is the body's own, untouched",
@@ -392,6 +481,61 @@ public final class WornWeaponGameTest {
         tick(scene.attacker());
         tick(scene.attacker());
         assertEq(helper, "worn again: posed again", 3, body.serverPoseJointCount());
+        helper.succeed();
+    }
+
+    /**
+     * A Collision Window on the body's montage, told to look in what the body wears, lights the shield worn beside it
+     * — on the arm of a body set never to pose, which it holds posing while open so the shield is where the arm is —
+     * and gives back both as it ends: as it closes, and as the montage is stopped in the middle of it (doc 93 §4).
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCollisionWindowLightsAWornShieldAndHoldsTheBodyPosingWhileOpen(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        CollisionWindowNotify window = new CollisionWindowNotify("arm");
+        window.setScope(AttackNotify.VolumeScope.WORN);
+        Scene scene = scene(helper, window, new ESMount(OFFHAND, SHIELD_REF, ESMountFlags.ADDITIVE));
+        AnimationBlueprintComponent body = scene.body();
+        ColliderComponent shield = volumeOn(scene.attacker(), OFFHAND, "plate");
+        assertTrue(helper, "off until lit", !shield.isCollisionEnabled());
+
+        body.montages().play(scene.montage(), RISE, 1f, 0f, true);
+        tick(scene.attacker());
+        tick(scene.attacker()); // the window opens at 0.05 s
+        assertTrue(helper, "⭐ lit by the body's window", shield.isCollisionEnabled());
+        assertEq(
+                helper,
+                "⭐ and the body held posing",
+                ServerPoseEvaluation.WHILE_MONTAGE_PLAYING,
+                body.effectiveServerPoseEvaluation());
+        assertEq(helper, "posed", 3, body.serverPoseJointCount());
+        tick(scene.attacker());
+        assertTrue(helper, "so the shield is in the world, where the arm put it", shield.isInWorld());
+
+        for (int i = 0; i < 10; i++) {
+            tick(scene.attacker()); // the window closes at 0.55 s, tick 11
+        }
+        assertTrue(helper, "⭐ off again as it closed", !shield.isCollisionEnabled());
+        assertEq(
+                helper,
+                "⭐ and the hold let go with it",
+                ServerPoseEvaluation.NEVER,
+                body.effectiveServerPoseEvaluation());
+
+        body.montages().stop(0f, null);
+        tick(scene.attacker());
+        body.montages().play(scene.montage(), RISE, 1f, 0f, true);
+        tick(scene.attacker());
+        tick(scene.attacker());
+        assertTrue(helper, "lit again", shield.isCollisionEnabled());
+        body.montages().stop(0f, scene.montage());
+        tick(scene.attacker());
+        assertTrue(helper, "⭐ stopped in the middle of it: the shield given back", !shield.isCollisionEnabled());
+        assertEq(helper, "⭐ and the hold", ServerPoseEvaluation.NEVER, body.effectiveServerPoseEvaluation());
         helper.succeed();
     }
 

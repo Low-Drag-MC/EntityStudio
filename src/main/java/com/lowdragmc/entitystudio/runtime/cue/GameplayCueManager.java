@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -44,9 +45,10 @@ import org.jetbrains.annotations.Nullable;
  * drawn — a client's, or a tree with no body in a world (an editor's preview). A server's copy never plays: its clients
  * play their own, from what they are sent.
  *
- * <p>An entity that carries no prefab — a vanilla mob — is a target too, played on through the notifies' own overloads
- * with this side's installed library: an effect that lands on one has its cues sent by the server
- * ({@code PlainBodyCues}).
+ * <p>An entity with no ability system — a vanilla mob, bare or wearing a prefab with none — is a target too, played on
+ * through the notifies' own overloads with this side's installed library: an effect that lands on one has its cues sent
+ * by the server ({@code PlainBodyCues}). Its instances are kept by the entity, whatever it wears when each event comes,
+ * and a notify plays on the prefab it is ({@link #wornBody}) when it has one.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class GameplayCueManager {
@@ -54,10 +56,10 @@ public final class GameplayCueManager {
     private static final Map<GameplayTag, GameplayCueNotify> REGISTERED = new ConcurrentHashMap<>();
     /**
      * One target's instanced notifies, by the notify's key — Unreal's per-target notify actors. A target is a body, or
-     * an entity that carries no prefab.
+     * an entity with no ability system.
      *
      * <p>Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), its
-     * ability system as it stops, and an entity that carries no prefab as it leaves its level — and by each instance's
+     * ability system as it stops, and an entity with no ability system as it leaves its level — and by each instance's
      * own {@link GameplayCueEvent#REMOVED}; not by weak keys, which an instance holding its body and FX holding the
      * tree would defeat.
      */
@@ -105,20 +107,35 @@ public final class GameplayCueManager {
     }
 
     /**
-     * {@link #handle(ESObject, GameplayTagContainer, GameplayCueEvent, GameplayCueParameters)} on an entity that carries
-     * no prefab — a vanilla mob an effect landed on ({@code PlainBodyCues}). Only on a client's copy; the notifies are found
-     * in the library this side installed, the one every body in its world is built from.
+     * {@link #handle(ESObject, GameplayTagContainer, GameplayCueEvent, GameplayCueParameters)} on an entity with no
+     * ability system — a vanilla mob an effect landed on ({@code PlainBodyCues}). Only on a client's copy; the notifies
+     * are found in the library this side installed, the one every body in its world is built from.
      */
     public static void handle(
             @Nullable Entity target,
             @Nullable GameplayTagContainer tags,
             GameplayCueEvent event,
             GameplayCueParameters parameters) {
+        handle(target, tags, event, parameters, null);
+    }
+
+    /**
+     * The same, told what the entity still holds.
+     *
+     * @param stillHeld the entity's tags as its server has them, for a removal: an instanced notify whose tag one of
+     *                  them matches goes on playing, as on a body whose ability system still holds it; null for none
+     */
+    public static void handle(
+            @Nullable Entity target,
+            @Nullable GameplayTagContainer tags,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters,
+            @Nullable GameplayTagContainer stillHeld) {
         if (target == null || tags == null || tags.isEmpty() || !target.level().isClientSide()) {
             return;
         }
         Map<GameplayTag, Found> index = index(ESAssets.installed(true));
-        Target on = new OnEntity(target);
+        Target on = new OnEntity(target, stillHeld == null ? GameplayTagContainer.EMPTY : stillHeld);
         for (GameplayTag tag : tags) {
             route(on, index, tag, event, parameters);
         }
@@ -208,7 +225,7 @@ public final class GameplayCueManager {
         end(bodyOf(target));
     }
 
-    /** {@link #endCuesFor(ESObject)} for an entity that carries no prefab — it left its level. */
+    /** {@link #endCuesFor(ESObject)} for an entity with no ability system — it left its level. */
     public static void endCuesFor(@Nullable Entity target) {
         end(target);
     }
@@ -228,7 +245,7 @@ public final class GameplayCueManager {
         return running(bodyOf(target));
     }
 
-    /** How many instanced notifies are running on an entity that carries no prefab. */
+    /** How many instanced notifies are running on an entity with no ability system. */
     public static int runningOn(@Nullable Entity target) {
         return running(target);
     }
@@ -271,7 +288,7 @@ public final class GameplayCueManager {
     private record Found(String key, GameplayCueNotify handler) {}
 
     /**
-     * What a cue plays on: a body, or an entity that carries no prefab. The key its instances are kept under is the
+     * What a cue plays on: a body, or an entity with no ability system. The key its instances are kept under is the
      * body, or the entity.
      */
     private sealed interface Target permits OnBody, OnEntity {
@@ -322,10 +339,11 @@ public final class GameplayCueManager {
     }
 
     /**
-     * Holds nothing here: a client's copy of such an entity has no tags to ask, and the server that has them sends a
-     * removal only once the last effect playing the cue has come off ({@code PlainBodyCues}).
+     * Kept by the entity, not by the prefab it wears: a loop told before the prefab was built here (a newcomer is told
+     * its loops as the entity comes into view) has to be the one its removal stops. A client's copy of such an entity
+     * has no tags of its own; what it holds is what the server sent with the event ({@code PlainBodyCues}).
      */
-    private record OnEntity(Entity entity) implements Target {
+    private record OnEntity(Entity entity, GameplayTagContainer held) implements Target {
 
         @Override
         public Object key() {
@@ -343,9 +361,10 @@ public final class GameplayCueManager {
             return notify.instantiate(entity);
         }
 
+        /** Hierarchically, as an ability system's: a child still held keeps a loop its parent's notify plays. */
         @Override
         public boolean holds(GameplayTag tag) {
-            return false;
+            return held.hasTag(tag);
         }
 
         @Override
@@ -358,6 +377,17 @@ public final class GameplayCueManager {
     @Nullable
     private static ESObject bodyOf(@Nullable ESObject object) {
         return object == null ? null : object.root();
+    }
+
+    /**
+     * The prefab {@code entity} is drawn as ({@link ESEntityRuntime#bodyTree}), as its root, or null: what a cue on an
+     * entity with no ability system plays on when it has one. Not whatever else it wears: a cue on a mob with a hat on
+     * plays on the mob.
+     */
+    @Nullable
+    static ESObject wornBody(@Nullable Entity entity) {
+        PrefabInstance tree = ESEntityRuntime.bodyTree(entity);
+        return tree == null ? null : tree.root();
     }
 
     private static ESAssets libraryOf(ESObject body) {

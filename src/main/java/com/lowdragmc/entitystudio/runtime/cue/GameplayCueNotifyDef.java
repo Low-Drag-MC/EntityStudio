@@ -82,7 +82,10 @@ public record GameplayCueNotifyDef(
         return style == Style.LOOPING ? new Looping(parameters -> CueSpawnContext.of(target, parameters)) : null;
     }
 
-    /** The same on an entity that carries no prefab: its FX and sounds on the entity itself. */
+    /**
+     * The same on an entity with no ability system: its FX and sounds on the prefab the entity is drawn as, else on the
+     * entity itself.
+     */
     @Override
     public void handle(Entity target, GameplayCueEvent event, GameplayCueParameters parameters) {
         if (style == Style.BURST && event == GameplayCueEvent.EXECUTED) {
@@ -104,7 +107,7 @@ public record GameplayCueNotifyDef(
      * effect that plays the same cue, adds another trail that only the last removal stops.
      */
     private final class Looping implements Instance {
-        /** Where each event plays: on the body, or on an entity that carries no prefab. */
+        /** Where each event plays: on the body, or on an entity with no ability system — asked at each event. */
         private final Function<GameplayCueParameters, CueSpawnContext> on;
 
         private CueEffects.Running running = CueEffects.Running.NONE;

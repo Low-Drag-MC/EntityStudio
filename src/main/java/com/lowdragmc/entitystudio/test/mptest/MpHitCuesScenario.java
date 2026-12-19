@@ -66,6 +66,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -76,9 +77,10 @@ import org.jetbrains.annotations.Nullable;
  * <ol>
  *   <li>The server deals the swing's damage, once: its copy of the body is posed for the window's length, though the
  *       built-in player's blueprint never poses on a server.</li>
- *   <li>The spark of the damage effect, set to play at the hit, plays on the pig on both clients, told where the hit
- *       landed — a pig has no ability system, and its cues are sent all the same.</li>
- *   <li>The attack's own clang plays on the driver's body on both clients, at the hit.</li>
+ *   <li>The spark of the damage effect, set to play at the hit, plays on the pig on both clients, told where the blade
+ *       met it, on its skin on the driver's side — a pig has no ability system, and its cues are sent all the
+ *       same.</li>
+ *   <li>The attack's own clang plays on the driver's body on both clients, at the same place.</li>
  *   <li>A lasting smoke on the pig: both clients play it going on. The watcher walks out of sight and its loop ends
  *       there; walks back and is told the loop again. As the smoke runs out, both play it coming off.</li>
  *   <li>The server plays none of it.</li>
@@ -209,20 +211,20 @@ public class MpHitCuesScenario implements MPScenario {
                             ctx -> !peek(SPARK).isEmpty()
                                     && !peek(CLANG).isEmpty()
                                     && peek(SMOKING).size() >= 2)
-                    .check("⭐ the spark, once, on the pig itself, told where the hit was", ctx -> {
+                    .check("⭐ the spark, once, on the pig itself, told where the blade met it", ctx -> {
                         ctx.log("spark " + peek(SPARK) + ", clang " + peek(CLANG) + ", smoke " + peek(SMOKING));
                         List<Heard> spark = peek(SPARK);
                         return spark.size() == 1
                                 && spark.getFirst().event().equals("EXECUTED")
                                 && spark.getFirst().on().equals("pig")
-                                && nearPig(ctx, spark.getFirst().at());
+                                && onPigFacingDriver(ctx, spark.getFirst().at());
                     })
-                    .check("⭐ the clang, once, on the driver's body, at the hit", ctx -> {
+                    .check("⭐ the clang, once, on the driver's body, where the blade met the pig", ctx -> {
                         List<Heard> clang = peek(CLANG);
                         return clang.size() == 1
                                 && clang.getFirst().event().equals("EXECUTED")
                                 && clang.getFirst().on().equals("driver")
-                                && nearPig(ctx, clang.getFirst().at());
+                                && onPigFacingDriver(ctx, clang.getFirst().at());
                     })
                     .check("⭐ the smoke went on, on the pig", ctx -> peek(SMOKING).subList(0, 2).stream()
                             .map(heard -> heard.event() + " on " + heard.on())
@@ -469,10 +471,25 @@ public class MpHitCuesScenario implements MPScenario {
         return null;
     }
 
-    /** A place given, and within reach of the pig as this client has it: the hit was on the pig. */
-    private static boolean nearPig(TestContext ctx, @Nullable Vec3 at) {
+    /**
+     * A place given, on the skin of the pig as this client has it and on the driver's side of it: where the blade met
+     * it, also when the blade starts its window already touching the pig — not the pig's middle.
+     */
+    private static boolean onPigFacingDriver(TestContext ctx, @Nullable Vec3 at) {
         Entity pig = pig(ctx);
-        return at != null && pig != null && at.distanceTo(pig.getBoundingBox().getCenter()) < 2.5;
+        Entity driver = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+        if (at == null || pig == null || driver == null) {
+            return false;
+        }
+        AABB box = pig.getBoundingBox();
+        Vec3 middle = box.getCenter();
+        Vec3 towardsDriver =
+                driver.position().add(0, driver.getBbHeight() * 0.5, 0).subtract(middle);
+        boolean onSkin = box.inflate(0.01).contains(at) && !box.deflate(0.01).contains(at);
+        ctx.log("met at " + at + "; the pig " + box + "; on its skin " + onSkin + ", "
+                + at.distanceTo(middle) + " from its middle, facing the driver by "
+                + at.subtract(middle).dot(towardsDriver));
+        return onSkin && at.distanceTo(middle) > 0.2 && at.subtract(middle).dot(towardsDriver) > 0;
     }
 
     private static float pigHealth(ServerContext sc) {

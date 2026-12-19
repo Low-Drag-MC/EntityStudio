@@ -77,7 +77,10 @@ public record CueSound(
         return play(CueSpawnContext.of(target, parameters), looping);
     }
 
-    /** The same on an entity that carries no prefab — a vanilla mob: at the middle of it, as there is no bone. */
+    /**
+     * The same on an entity with no ability system — a vanilla mob: on the prefab it is drawn as, else at the middle of
+     * it, as there is no bone.
+     */
     @Nullable
     public SoundPlayback.SoundHandle play(Entity target, GameplayCueParameters parameters, boolean looping) {
         return play(CueSpawnContext.of(target, parameters), looping);

@@ -394,9 +394,63 @@ public final class ESEntityRuntime {
         return instances.isEmpty();
     }
 
-    /** Every live tree, in mount order — what a renderer walks. */
+    /**
+     * Every live tree, in mount order — what a renderer walks, and what a window reaching into everything worn numbers
+     * its volumes by. The order the mounts are declared in, not the order the trees were built in: a tree rebuilt as its
+     * mount was repointed, or built late on one side, came last on that side alone, and a hit the steering client
+     * reported by its volume's number was taken on the server as another volume's.
+     */
     public List<PrefabInstance> all() {
-        return new ArrayList<>(instances.values());
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        List<PrefabInstance> ordered = new ArrayList<>(instances.size());
+        if (mounts != null) {
+            for (ESMount mount : mounts.mounts()) {
+                PrefabInstance tree = instances.get(mount.id());
+                if (tree != null && !ordered.contains(tree)) {
+                    ordered.add(tree);
+                }
+            }
+        }
+        if (ordered.size() < instances.size()) {
+            // one whose mount has just gone and whose tree has not yet: after the declared ones
+            for (PrefabInstance tree : instances.values()) {
+                if (!ordered.contains(tree)) {
+                    ordered.add(tree);
+                }
+            }
+        }
+        return ordered;
+    }
+
+    /**
+     * The tree this entity is drawn as — its {@link ESMount#BODY}, else the first mount worn in place of its own model
+     * (Replace, Skin: what Play as Player puts on) — or null for an entity drawn as itself. What a cue or a sequence's
+     * effect bound to the entity plays on: not whatever else it wears, as a mob with a hat on is still the mob.
+     */
+    @Nullable
+    public PrefabInstance bodyTree() {
+        PrefabInstance body = instances.get(ESMount.BODY);
+        if (body != null) {
+            return body;
+        }
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        if (mounts != null) {
+            for (ESMount mount : mounts.mounts()) {
+                PrefabInstance tree = mount.hidesHostRender() ? instances.get(mount.id()) : null;
+                if (tree != null) {
+                    return tree;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** {@link #bodyTree()} of {@code entity}, live; null for none. */
+    @Nullable
+    public static PrefabInstance bodyTree(@Nullable Entity entity) {
+        ESEntityRuntime runtime = entity == null ? null : of(entity);
+        PrefabInstance tree = runtime == null ? null : runtime.bodyTree();
+        return tree == null || tree.isDestroyed() ? null : tree;
     }
 
     /**

@@ -54,7 +54,7 @@ public record CueEffects(List<CueParticle> particles, List<CueSound> sounds) {
         burst(CueSpawnContext.of(target, parameters));
     }
 
-    /** {@link #burst(ESObject, GameplayCueParameters)} on an entity that carries no prefab. */
+    /** {@link #burst(ESObject, GameplayCueParameters)} on an entity with no ability system. */
     public void burst(Entity target, GameplayCueParameters parameters) {
         burst(CueSpawnContext.of(target, parameters));
     }
@@ -73,7 +73,7 @@ public record CueEffects(List<CueParticle> particles, List<CueSound> sounds) {
         return start(CueSpawnContext.of(target, parameters));
     }
 
-    /** {@link #start(ESObject, GameplayCueParameters)} on an entity that carries no prefab. */
+    /** {@link #start(ESObject, GameplayCueParameters)} on an entity with no ability system. */
     public Running start(Entity target, GameplayCueParameters parameters) {
         return start(CueSpawnContext.of(target, parameters));
     }
