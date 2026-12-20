@@ -16,6 +16,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.jetbrains.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -156,16 +157,19 @@ class BuiltinInputsTest {
      */
     @Test
     void everyBuiltinBindingGoesThroughThePlayersOwnControls() {
-        InputContextDef controls = InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS);
-        assertFalse(controls.bindings().isEmpty(), "the default controls bind nothing at all");
+        assertFalse(
+                InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS).bindings().isEmpty(),
+                "the default controls bind nothing at all");
 
-        for (InputBinding binding : controls.bindings()) {
-            KeyKind kind = binding.key().kind();
-            assertEquals(
-                    KeyKind.VANILLA,
-                    kind,
-                    binding.key().id() + " is bound as '" + kind + "' — a built-in must use the "
-                            + "player's own key mapping and nothing else");
+        for (String id : InputContexts.ids()) {
+            for (InputBinding binding : InputContexts.get(id).bindings()) {
+                KeyKind kind = binding.key().kind();
+                assertEquals(
+                        KeyKind.VANILLA,
+                        kind,
+                        id + " binds " + binding.key().id() + " as '" + kind + "' — a built-in must use the "
+                                + "player's own key mapping and nothing else");
+            }
         }
     }
 
@@ -330,6 +334,35 @@ class BuiltinInputsTest {
         for (InputBinding binding :
                 InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS).bindings()) {
             assertFalse(fighting.contains(binding.actionId()), binding.actionId() + " bound by the default controls");
+        }
+    }
+
+    /**
+     * The lock's actions: a button, and one axis whose side picks the side. Their context binds Lock On to the
+     * player's own Pick Block key and takes that key over, so the middle button does not also pick a block; the
+     * default controls bind neither, a lock being something a game adds.
+     */
+    @Test
+    void theLockControlsBindPickBlockToLockOnAndTakeItOver() {
+        assertEquals(
+                InputValueType.BOOL, InputActions.get(BuiltinInputs.LOCK_ON).valueType());
+        assertTrue(InputActions.get(BuiltinInputs.LOCK_ON).inputTags().isEmpty(), "the lock's, not an ability's");
+        assertEquals(
+                InputValueType.AXIS1,
+                InputActions.get(BuiltinInputs.SWITCH_TARGET).valueType());
+
+        InputContextDef lock = InputContexts.get(BuiltinInputs.LOCK_ON_CONTROLS);
+        assertNotNull(lock);
+        assertEquals(1, lock.bindings().size());
+        InputBinding binding = lock.bindings().getFirst();
+        assertEquals(KeySpec.vanilla("key.pickItem"), binding.key(), "the player's own Pick Block, rebindable");
+        assertEquals(BuiltinInputs.LOCK_ON, binding.actionId());
+        assertEquals(Set.of(VanillaInteraction.PICK_BLOCK), lock.suppressed());
+
+        for (InputBinding other :
+                InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS).bindings()) {
+            assertNotEquals(BuiltinInputs.LOCK_ON, other.actionId());
+            assertNotEquals(BuiltinInputs.SWITCH_TARGET, other.actionId());
         }
     }
 

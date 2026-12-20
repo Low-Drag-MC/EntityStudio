@@ -7,7 +7,8 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 
 /**
  * The actions every character already has — walk, look, jump, sneak, sprint, toggle flight — and the bindings that
- * feed them; and the fighting actions, each an input tag, which nothing binds. They mean the same in every prefab;
+ * feed them; the fighting actions, each an input tag, which nothing binds; and the target lock's two, Lock On bound to
+ * Pick Block by a context of its own. They mean the same in every prefab;
  * authored per project there would be several incompatible "Jump"s and no way for a shared script to name one.
  *
  * <p>Built in rather than written into the project's folder: a built-in has the same id everywhere, exists on both
@@ -85,10 +86,30 @@ public final class BuiltinInputs {
     public static final String CANCEL = "es_cancel";
 
     /**
+     * Lock on to the body most in view, or let go of the one locked on — what a target lock ({@code LockOnComponent})
+     * listens for by default. A button with no input tag: it is the lock's, not an ability's.
+     */
+    public static final String LOCK_ON = "es_lock_on";
+
+    /**
+     * Move the lock to the next body on one side: below zero the left, above zero the right, once per push. One axis
+     * rather than two buttons, so a stick's side to side is one binding. Bound by nobody: flicking the mouse while
+     * locked on switches as well, which needs no key.
+     */
+    public static final String SWITCH_TARGET = "es_switch_target";
+
+    /**
      * The context binding movement, Jump, Sneak, Sprint and flight to the player's own key mappings — everything
      * except {@link #LOOK}, which is the author's to bind, and the fighting actions, which no default binds.
      */
     public static final String DEFAULT_CONTROLS = "es_default_controls";
+
+    /**
+     * The context binding Lock On to the player's own Pick Block key, which it takes over: a body wearing it locks on
+     * with the middle button rather than picking blocks. Rebinding Pick Block in the controls screen rebinds this.
+     * Added by whoever wants a lock with no input context of their own; the built-in {@code es:lock_on} carries it.
+     */
+    public static final String LOCK_ON_CONTROLS = "es_lock_on_controls";
 
     private BuiltinInputs() {}
 
@@ -120,8 +141,17 @@ public final class BuiltinInputs {
         InputActions.register(INTERACT, button().inputTags(EsGameplayTags.INPUT_INTERACT));
         InputActions.register(CONFIRM, button().inputTags(EsGameplayTags.INPUT_CONFIRM));
         InputActions.register(CANCEL, button().inputTags(EsGameplayTags.INPUT_CANCEL));
+        InputActions.register(LOCK_ON, button());
+        InputActions.register(
+                SWITCH_TARGET,
+                new InputActionDef().valueType(InputValueType.AXIS1).accumulation(ActionAccumulation.CUMULATIVE));
 
         InputContexts.register(DEFAULT_CONTROLS, defaultControls());
+        InputContexts.register(
+                LOCK_ON_CONTROLS,
+                new InputContextDef()
+                        .bind(new InputBinding(KeySpec.vanilla("key.pickItem"), new InputMappingDef(LOCK_ON)))
+                        .suppressing(VanillaInteraction.PICK_BLOCK));
     }
 
     private static InputActionDef button() {

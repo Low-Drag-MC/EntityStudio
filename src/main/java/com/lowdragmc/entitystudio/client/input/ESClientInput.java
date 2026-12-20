@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.combat.LockOnView;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -267,6 +268,9 @@ public final class ESClientInput {
         // made. And what the presses tell the server goes up in one go, landing in one of its ticks
         try (ESRpc.Batch ignored = ESRpc.batch()) {
             PlayerInputComponent.handleKeysFirst(Minecraft.getInstance().player, ESFrameDriver::deltaFor);
+            // after the handlers, whose turn of the view a lock overrules; before the presses, so an attack pressed
+            // with the lock goes up after it and its ability finds the target locked on
+            LockOnView.frame(Minecraft.getInstance().player, ESFrameDriver.lastDeltaSeconds(), ClientMouse.x());
             tellInputTags(Minecraft.getInstance().player);
         }
         // Cleared right after the one thing that reads it. The game zeroes its own mouse delta every frame whether

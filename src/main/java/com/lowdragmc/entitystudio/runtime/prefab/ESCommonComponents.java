@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -320,6 +321,11 @@ public final class ESCommonComponents {
         // interface. Both sides, drawn by the client alone.
         shipped(ESComponentType.of(WorldBarsComponent.TYPE, WorldBarsComponent::new)
                 .category(ESComponentType.RENDERING));
+        // a player's target lock (doc 87 §17): their machine picks, turns the view and draws the marker, and tells the
+        // server, whose copy answers who is locked on. One per prefab: two would fight over the view
+        shipped(ESComponentType.of(LockOnComponent.TYPE, LockOnComponent::new)
+                .category(ESComponentType.CONTROL)
+                .disallowMultiple());
         // Plays a sequence where its body stands, cast with the objects of the scene it is in (doc 69 §31). The
         // server's: a client's copy does nothing, being told of what plays.
         shipped(ESComponentType.of(SequencePlayerComponent.TYPE, SequencePlayerComponent::new)

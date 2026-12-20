@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.entity.EntityLifecycle;
 import com.lowdragmc.entitystudio.runtime.entity.EntityRiding;
@@ -109,6 +110,9 @@ final class BuiltInEvents {
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_INFO_UPDATED);
         ESEvents.register(AIPerceptionComponent.ON_TARGET_PERCEPTION_FORGOTTEN);
+        // a target lock (doc 87 §17)
+        ESEvents.register(LockOnComponent.ON_LOCKED_ON);
+        ESEvents.register(LockOnComponent.ON_LOCKED_OFF);
         // state trees (doc 52)
         ESEvents.register(StateTreeComponent.ON_STATE_TREE_RUN_STATUS_CHANGED);
         // a pose source's physics (doc 56 §20)

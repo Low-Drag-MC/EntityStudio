@@ -775,6 +775,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.combat.CombatLibrary.class,
             com.lowdragmc.entitystudio.runtime.combat.DamageEvents.Incoming.class,
             com.lowdragmc.entitystudio.runtime.combat.BossBarComponent.class,
+            com.lowdragmc.entitystudio.runtime.combat.LockOnComponent.class,
             com.lowdragmc.entitystudio.runtime.entity.ActorLibrary.class,
             // Minecraft's items in use, for a body's animation (doc 67)
             com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary.class,

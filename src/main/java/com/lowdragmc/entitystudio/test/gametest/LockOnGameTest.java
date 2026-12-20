@@ -1,0 +1,443 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresets;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3d;
+
+/**
+ * A target lock (doc 87 §17), as the server sees it: which bodies it takes and in what order, a switch to either side,
+ * the events, the facing it holds, a body that dies, what the server takes from a client, a lock switched off, and the
+ * lock coming off.
+ *
+ * <p>The player is a mock one standing at the near edge looking south; the bodies are pigs a few blocks ahead, still.
+ * Looking south, the player's right is west, the smaller x. {@code es:lock_on} is built on the player rather than
+ * mounted: a mount is sent to its own player, and a mock player's connection takes nothing (doc 76 / {@code
+ * VanillaMovementGameTest}). Mounting it on a real player is {@code es_lock_on}'s.
+ *
+ * <p>Each test is a batch of its own: a lock searches 20 blocks round, further than the tests beside it stand, and a
+ * mock player must not share a batch with tests that send to players ({@link VanillaMovementGameTest#MOCK_PLAYER_BATCH}).
+ * What a test spawns is taken away after it.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class LockOnGameTest {
+
+    private LockOnGameTest() {}
+
+    private static final String BATCH = VanillaMovementGameTest.MOCK_PLAYER_BATCH + "LockOn";
+    private static final float TICK = 0.05f;
+
+    /** A player with {@code es:lock_on} built on them, and the bodies spawned for the test. */
+    private record Rig(
+            GameTestHelper helper,
+            ServerPlayer player,
+            PrefabInstance tree,
+            LockOnComponent lock,
+            List<Entity> spawned) {
+
+        Pig pig(int x, int z) {
+            Pig pig = LockOnGameTest.pig(helper, x, z);
+            spawned.add(pig);
+            return pig;
+        }
+
+        /** The tree taken down, the bodies and the player taken away. */
+        void done() {
+            tree.destroy();
+            spawned.forEach(Entity::discard);
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+    }
+
+    /** A player at the near edge looking south, level, with the built-in lock. */
+    private static Rig rig(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 2.0, 0.5));
+        player.moveTo(at.x, at.y, at.z, 0f, 0f);
+        player.setYHeadRot(0f);
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(LockOnPresets.PREFAB);
+        if (tree == null) {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            throw new IllegalStateException("es:lock_on did not build");
+        }
+        LockOnComponent lock = tree.root().getComponent(LockOnComponent.class);
+        if (lock == null) {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+            throw new IllegalStateException("es:lock_on built no Lock On component");
+        }
+        return new Rig(helper, player, tree, lock, new ArrayList<>());
+    }
+
+    private static Pig pig(GameTestHelper helper, int x, int z) {
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(x, 2, z));
+        pig.setYRot(0f);
+        return pig;
+    }
+
+    /** What the two events said, in order: "+id" locked on, "-id" let go. */
+    private static List<String> heard(LockOnComponent lock) {
+        List<String> heard = new ArrayList<>();
+        LockOnComponent.ON_LOCKED_ON.listen(
+                lock, e -> heard.add("+" + e.target().getId()));
+        LockOnComponent.ON_LOCKED_OFF.listen(
+                lock, e -> heard.add("-" + e.target().getId()));
+        return heard;
+    }
+
+    /** {@code es:lock_on} is the lock and the controls that bind it to Pick Block: putting it on is all it takes. */
+    @GameTest(template = "empty", batch = BATCH + "1")
+    @PrefixGameTestTemplate(false)
+    public static void theBuiltInLockComesWithItsControls(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            InputContextComponent controls = rig.tree().root().getComponent(InputContextComponent.class);
+            assertTrue(helper, "an input context beside the lock", controls != null);
+            assertEq(helper, "the built-in lock controls", BuiltinInputs.LOCK_ON_CONTROLS, controls.contextRef());
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The built-in search keeps living bodies that are not the player's, and ranks the one nearest the middle of the
+     * view first: an armour stand, the player's own tamed wolf and a dead pig are left out. The lock leaves out one
+     * invisible to the player besides.
+     */
+    @GameTest(template = "empty", batch = BATCH + "2")
+    @PrefixGameTestTemplate(false)
+    public static void theBuiltInSearchKeepsFoesNearestTheMiddleFirst(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            Pig aside = rig.pig(0, 4);
+            Pig dead = rig.pig(4, 4);
+            dead.kill();
+            ArmorStand stand = helper.spawn(EntityType.ARMOR_STAND, new BlockPos(3, 2, 3));
+            rig.spawned().add(stand);
+            Wolf wolf = helper.spawnWithNoFreeWill(EntityType.WOLF, new BlockPos(1, 2, 3));
+            rig.spawned().add(wolf);
+            wolf.tame(rig.player());
+
+            List<Entity> found = Targeting.execute(
+                            TargetingPresets.get(LockOnPresets.CANDIDATES), TargetingSourceContext.of(rig.player()))
+                    .actors();
+            assertEq(helper, "the two pigs alive, the one ahead first", List.of(ahead, aside), found);
+            assertTrue(helper, "no armour stand", !found.contains(stand));
+            assertTrue(helper, "no ally", !found.contains(wolf));
+
+            ahead.setInvisible(true);
+            assertEq(
+                    helper,
+                    "an invisible body is not locked",
+                    List.of(aside),
+                    rig.lock().candidates(null));
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The lock takes the body ahead, holds the player's facing to the view while it does, and says so; toggled
+     * again it lets go and hands the facing back.
+     */
+    @GameTest(template = "empty", batch = BATCH + "3")
+    @PrefixGameTestTemplate(false)
+    public static void aToggleLocksTheBodyAheadAndLetsGo(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            rig.pig(0, 4);
+            LockOnComponent lock = rig.lock();
+            List<String> heard = heard(lock);
+
+            assertTrue(helper, "a toggle with bodies in view locks", lock.toggleLockOn());
+            assertEq(helper, "the one ahead", ahead, lock.getTarget());
+            assertEq(helper, "and says so", List.of("+" + ahead.getId()), heard);
+            TurnOverride facing = BodyFacing.turnOverride(rig.player());
+            assertTrue(
+                    helper,
+                    "the player faces where they look while locked",
+                    facing != null && facing.mode() == TurnMode.CONTROL_ROTATION);
+            Vector3d point = lock.getTargetPoint();
+            assertTrue(
+                    helper,
+                    "aimed between the middle of its box and its eyes, got " + point,
+                    point.y > ahead.getY() + ahead.getBbHeight() * 0.5 && point.y < ahead.getEyeY());
+
+            assertTrue(helper, "toggled again it lets go", !lock.toggleLockOn());
+            assertTrue(helper, "nothing locked", lock.getTarget() == null && !lock.isLocked());
+            assertEq(helper, "and says so", List.of("+" + ahead.getId(), "-" + ahead.getId()), heard);
+            assertTrue(helper, "and hands the facing back", BodyFacing.turnOverride(rig.player()) == null);
+            assertEq(helper, "the origin with nothing locked", new Vector3d(), lock.getTargetPoint());
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A switch takes the next body over on the side asked for, and says Locked Off for the old one before Locked On
+     * for the new; nothing on that side, it stays.
+     */
+    @GameTest(template = "empty", batch = BATCH + "4")
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchTakesTheNextBodyOverOnThatSide(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            Pig right = rig.pig(0, 4);
+            Pig left = rig.pig(4, 4);
+            Pig farLeft = rig.pig(4, 2);
+            LockOnComponent lock = rig.lock();
+            assertTrue(helper, "locked on", lock.lockOn(ahead));
+            List<String> heard = heard(lock);
+
+            assertTrue(helper, "a switch right moves", lock.switchTarget(1f));
+            assertEq(helper, "to the one on the right", right, lock.getTarget());
+            assertEq(helper, "old off, then new on", List.of("-" + ahead.getId(), "+" + right.getId()), heard);
+            assertTrue(helper, "nothing further right: it stays", !lock.switchTarget(1f));
+            assertEq(helper, "on the same one", right, lock.getTarget());
+
+            assertTrue(helper, "a switch left moves", lock.switchTarget(-1f));
+            assertEq(helper, "to the next one over, not past it", ahead, lock.getTarget());
+            assertTrue(helper, "and again", lock.switchTarget(-1f));
+            assertEq(helper, "the next one left", left, lock.getTarget());
+            assertTrue(helper, "and again", lock.switchTarget(-1f));
+            assertEq(helper, "the one further round", farLeft, lock.getTarget());
+            assertTrue(helper, "no direction is no switch", !lock.switchTarget(0f));
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A script naming a body locks it whatever the preset and the angle say — a body behind the player too — but
+     * never the player, a dead body or nothing: those it refuses, keeping what it had.
+     */
+    @GameTest(template = "empty", batch = BATCH + "5")
+    @PrefixGameTestTemplate(false)
+    public static void aScriptLockRefusesWhatCannotBeLocked(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig behind = rig.pig(2, 4);
+            Pig other = rig.pig(0, 4);
+            Pig dead = rig.pig(4, 4);
+            dead.kill();
+            rig.player().setYRot(180f);
+            rig.player().setYHeadRot(180f);
+            LockOnComponent lock = rig.lock();
+            assertTrue(helper, "looking north, a toggle finds nobody", !lock.toggleLockOn());
+
+            assertTrue(helper, "a body behind, named, is locked", lock.lockOn(behind));
+            assertEq(helper, "it is", behind, lock.getTarget());
+            assertTrue(helper, "the player is refused", !lock.lockOn(rig.player()));
+            assertTrue(helper, "a dead body is refused", !lock.lockOn(dead));
+            assertTrue(helper, "nothing is refused", !lock.lockOn(null));
+            assertEq(helper, "and the lock kept what it had", behind, lock.getTarget());
+            assertTrue(helper, "the same one again is fine", lock.lockOn(behind));
+            assertTrue(helper, "and another replaces it", lock.lockOn(other));
+            assertEq(helper, "it does", other, lock.getTarget());
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /** On the server a body that dies is let go of, the facing with it; the player's machine hands over. */
+    @GameTest(template = "empty", batch = BATCH + "6")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatDiesIsLetGo(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            rig.pig(0, 4);
+            LockOnComponent lock = rig.lock();
+            lock.lockOn(ahead);
+            List<String> heard = heard(lock);
+
+            lock.updateTick(TICK);
+            assertEq(helper, "alive, it is kept", ahead, lock.getTarget());
+            ahead.kill();
+            lock.updateTick(TICK);
+            assertTrue(helper, "dead, let go of", lock.getTarget() == null);
+            assertEq(helper, "and said so, without handing over here", List.of("-" + ahead.getId()), heard);
+            assertTrue(helper, "the facing is handed back", BodyFacing.turnOverride(rig.player()) == null);
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * What a client says it locked is taken only for a body it could lock, near enough — twice Lose Distance and four
+     * blocks, 4 here: one further, a dead one, one invisible to the player or an id of nothing is refused and the lock
+     * stays clear; a near one is taken; none lets go. An ask made before the client heard the server's latest decision
+     * is let be: the decision wins.
+     */
+    @GameTest(template = "empty", batch = BATCH + "7")
+    @PrefixGameTestTemplate(false)
+    public static void theServerTakesOnlyWhatCouldBeLocked(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig near = rig.pig(2, 1);
+            Pig far = rig.pig(0, 4);
+            Pig dead = rig.pig(3, 1);
+            dead.kill();
+            Pig hidden = rig.pig(1, 1);
+            hidden.setInvisible(true);
+            LockOnComponent lock = rig.lock();
+            lock.setLoseDistance(0f);
+
+            lock.rpc("lock", far.getId(), 1, 0);
+            assertTrue(helper, "a body 4.5 blocks off is refused", lock.getTarget() == null);
+            lock.rpc("lock", dead.getId(), 2, 0);
+            assertTrue(helper, "a dead one is refused", lock.getTarget() == null);
+            lock.rpc("lock", hidden.getId(), 3, 0);
+            assertTrue(helper, "an invisible one is refused", lock.getTarget() == null);
+            lock.rpc("lock", 99_999_999, 4, 0);
+            assertTrue(helper, "an id of nothing is refused", lock.getTarget() == null);
+            lock.rpc("lock", near.getId(), 5, 0);
+            assertEq(helper, "a body near enough is taken", near, lock.getTarget());
+            assertTrue(helper, "with the facing", BodyFacing.turnOverride(rig.player()) != null);
+            lock.rpc("lock", -1, 6, 0);
+            assertTrue(helper, "and none lets go", lock.getTarget() == null);
+
+            // the server decides (its first decision), and an ask the client sent before hearing it arrives after
+            assertTrue(helper, "a script on the server locks", lock.lockOn(far));
+            lock.rpc("lock", near.getId(), 7, 0);
+            assertEq(helper, "an ask from before the decision is let be", far, lock.getTarget());
+            lock.rpc("lock", near.getId(), 8, 1);
+            assertEq(helper, "one made after it is heard", near, lock.getTarget());
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A lock switched off lets go, hands the facing back, and takes nothing — from a script, a toggle or the client —
+     * until it is switched on again.
+     */
+    @GameTest(template = "empty", batch = BATCH + "8")
+    @PrefixGameTestTemplate(false)
+    public static void aLockSwitchedOffTakesNothing(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            LockOnComponent lock = rig.lock();
+            lock.lockOn(ahead);
+            List<String> heard = heard(lock);
+
+            lock.setEnabled(false);
+            assertTrue(helper, "switched off, it lets go", lock.getTarget() == null);
+            assertEq(helper, "and says so", List.of("-" + ahead.getId()), heard);
+            assertTrue(helper, "the facing is handed back", BodyFacing.turnOverride(rig.player()) == null);
+            assertTrue(helper, "a script lock is refused", !lock.lockOn(ahead));
+            assertTrue(helper, "a toggle finds nothing", !lock.toggleLockOn());
+            // a client that heard both the server's decisions so far: the lock, and letting go as it was switched off
+            lock.rpc("lock", ahead.getId(), 1, 2);
+            assertTrue(helper, "nor is a client's taken", lock.getTarget() == null);
+            assertTrue(helper, "and no facing was taken", BodyFacing.turnOverride(rig.player()) == null);
+
+            lock.setEnabled(true);
+            assertTrue(helper, "switched on, it locks again", lock.lockOn(ahead));
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /** Taking the lock off lets go and hands the facing back. */
+    @GameTest(template = "empty", batch = BATCH + "9")
+    @PrefixGameTestTemplate(false)
+    public static void takingTheLockOffLetsGo(GameTestHelper helper) {
+        Rig rig = rig(helper);
+        try {
+            Pig ahead = rig.pig(2, 4);
+            LockOnComponent lock = rig.lock();
+            lock.lockOn(ahead);
+            List<String> heard = heard(lock);
+
+            rig.tree().destroy();
+            assertTrue(helper, "let go of", lock.getTarget() == null);
+            assertEq(helper, "and said so", List.of("-" + ahead.getId()), heard);
+            assertTrue(helper, "the facing is handed back", BodyFacing.turnOverride(rig.player()) == null);
+        } finally {
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A body a mover drives holds the facing on its mover, at the rate set, and gives it back there; Face Target off
+     * holds nothing. A pig rather than the mock player, which cannot carry the mover's mount.
+     */
+    @GameTest(template = "empty", batch = BATCH + "10")
+    @PrefixGameTestTemplate(false)
+    public static void aMoverDrivenBodyFacesThroughItsMover(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig host = pig(helper, 2, 0);
+        Pig ahead = pig(helper, 2, 4);
+        PrefabInstance tree = null;
+        try {
+            CharacterMovementComponent mover = MoverPrefabs.give(host);
+            assertTrue(helper, "the host has a mover", mover != null);
+            tree = PrefabInstance.forEntity(host, () -> false).instantiate(LockOnPresets.PREFAB);
+            assertTrue(helper, "the lock built", tree != null);
+            LockOnComponent lock = tree.root().getComponent(LockOnComponent.class);
+            lock.setFaceTurnRate(360f);
+            lock.lockOn(ahead);
+            TurnOverride facing = mover.turnOverride();
+            assertTrue(
+                    helper,
+                    "on the mover, facing the view at the rate set, got " + facing,
+                    facing != null && facing.mode() == TurnMode.CONTROL_ROTATION && facing.rate() == 360f);
+            assertTrue(helper, "not on the vanilla facing", BodyFacing.turnOverride(host) == null);
+            lock.unlock();
+            assertTrue(helper, "given back", mover.turnOverride() == null);
+
+            lock.setFaceTarget(false);
+            lock.lockOn(ahead);
+            assertTrue(helper, "Face Target off holds nothing", !lock.holdsFacing() && mover.turnOverride() == null);
+        } finally {
+            if (tree != null) {
+                tree.destroy();
+            }
+            ahead.discard();
+            host.discard();
+        }
+        helper.succeed();
+    }
+}
