@@ -13,10 +13,11 @@ import org.jetbrains.annotations.Nullable;
  * <p>A predicted montage's travel rides the request ({@link MontageMoveIntentBlock}) so both ends start it on the
  * frame the owner did. The timing is the client's to give; which montage, how fast and from where are not. The server
  * plays the same montage under the same prediction key off the play's own RPC, and that play is the authority. So a
- * START is held to it:
+ * START is held to it — the play of that montage under that key: an ability run files every play it makes outside a
+ * prediction window under one key, so another montage under the key is another play, not this one's refusal:
  *
  * <ul>
- *   <li>under no key, or a key whose play is another montage: refused;
+ *   <li>under no key: refused;
  *   <li>the rate and the mix mode ({@link RootMotionMix#mixMode}) are always the server play's; the turn is the
  *       stricter of the play's and the client's ({@link #held}) — a client may lock itself, not unlock what the play
  *       locks;
@@ -50,11 +51,9 @@ final class MontageClaims {
     enum Refusal {
         /** A START under no prediction key: there is no play to hold it to. */
         NO_KEY,
-        /** The server's play under the key is another montage. */
-        OTHER_MONTAGE,
         /** Not borne out on arrival, while the server runs nothing on the client's word. */
         UNPROVEN,
-        /** No play under the key turned up within {@link #GRACE_TICKS}. */
+        /** No play of the montage under the key turned up within {@link #GRACE_TICKS}. */
         NOT_PLAYED,
         /** The play ended and the client's CANCEL did not follow within {@link #END_GRACE_TICKS}. */
         OUTLIVED
@@ -76,7 +75,7 @@ final class MontageClaims {
             @Nullable Refusal reason,
             RootMotionMix mix) {}
 
-    /** What the server is playing under a key — what a claim is held to. */
+    /** What the server is playing of a montage under a key — what a claim is held to. */
     record Play(String ref, float position, float rate, RootMotionMix mix) {
         /** A play mixed in the default way. */
         Play(String ref, float position, float rate) {
@@ -84,11 +83,11 @@ final class MontageClaims {
         }
     }
 
-    /** The server's own plays, by prediction key. */
+    /** The server's own plays, by prediction key and montage. */
     @FunctionalInterface
     interface Plays {
         @Nullable
-        Play find(int key);
+        Play find(int key, String ref);
     }
 
     /** The claim whose travel is running — 0 when none is. */
@@ -121,13 +120,10 @@ final class MontageClaims {
      *         says how it mixes in
      */
     float admit(MontageMoveIntentBlock claim, Plays server) {
-        Play play = claim.predictionKey == 0 ? null : server.find(claim.predictionKey);
         if (claim.predictionKey == 0) {
             return refuse(Refusal.NO_KEY);
         }
-        if (play != null && !play.ref().equals(claim.montageRef)) {
-            return refuse(Refusal.OTHER_MONTAGE);
-        }
+        Play play = server.find(claim.predictionKey, claim.montageRef);
         if (play != null && agrees(play, claim.startPosition)) {
             begin(claim, play.rate(), held(play.mix(), claim.mix()), false);
             confirmed++;
@@ -220,11 +216,11 @@ final class MontageClaims {
             key = 0; // ran out, or ended by a request: nothing to hold to account
             return null;
         }
-        Play play = server.find(key);
+        Play play = server.find(key, ref);
         age++;
         if (pending) {
             float travelled = position + age * TICK * rate;
-            if (play != null && play.ref().equals(ref) && agrees(play, travelled)) {
+            if (play != null && agrees(play, travelled)) {
                 pending = false;
                 confirmed++;
                 RootMotionMix played = held(play.mix(), claimed);
@@ -241,9 +237,6 @@ final class MontageClaims {
                     return new Action(ref, false, from, rate, key, null, mix);
                 }
                 return null;
-            }
-            if (play != null && !play.ref().equals(ref)) {
-                return takeBack(Refusal.OTHER_MONTAGE);
             }
             if (age > GRACE_TICKS) {
                 return takeBack(Refusal.NOT_PLAYED);

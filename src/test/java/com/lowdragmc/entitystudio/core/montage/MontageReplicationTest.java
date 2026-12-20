@@ -473,7 +473,7 @@ class MontageReplicationTest {
         assertTrue(copy.instances().isEmpty(), "set up: stopped here, and gone");
 
         MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
-        ahead.add(id, 0);
+        ahead.add(id, 0, REF);
         authority.advance(0.05f);
         replicateHolding(ahead);
         assertTrue(copy.instances().isEmpty(), "the authority's older record played it again: " + copy.instances());
@@ -496,7 +496,7 @@ class MontageReplicationTest {
         MontageInstance local = copy.instances().get(0);
         copy.stopInstance(local.instanceId(), 0.3f);
         MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
-        ahead.add(id, 0);
+        ahead.add(id, 0, REF);
 
         authority.advance(0.1f);
         authority.setNextSection("B", "A", montage); // a link this copy does not have yet
@@ -507,6 +507,77 @@ class MontageReplicationTest {
         // the control: without the hold, the record's link blends it back in
         replicateHolding(null);
         assertEquals(1f, local.blend().desiredValue(), EPS, "control: without the hold it is blended back in");
+    }
+
+    private static final String BLOW_REF = "lib:blow";
+
+    /** A second montage in the same group, for two plays of one run. */
+    private Montage blow() {
+        Clip blowClip = clip("blow", 1f);
+        library.with(blowClip);
+        return simple(blowClip, Montage.defaultSections());
+    }
+
+    private void replicateWith(Montage blow, MontageReplication.StoppedAhead ahead) {
+        MontageReplication.apply(
+                records(),
+                copy,
+                ref -> REF.equals(ref) ? montage : BLOW_REF.equals(ref) ? blow : null,
+                mapping,
+                missing::add,
+                true,
+                ahead);
+    }
+
+    /**
+     * Two plays of one ability run under one key — a charge, then the blow its release plays after a delay, both filed
+     * under the run's activation key. The authority's record of the blow, arriving while this copy still plays the
+     * charge (the authority a tick ahead), is not the charge's: it does not rewrite the charge's links — which ended the
+     * charge where its first section did, cut to nothing — nor play the blow here; the blow this copy then plays is the
+     * one it confirms.
+     */
+    @Test
+    void twoPlaysOfOneRunUnderOneKeyAreEachConfirmedByTheirOwnRecord() {
+        Montage blow = blow();
+        int key = MontagePlayer.nextPredictionKey();
+        int charge = copy.play(montage, REF, 1f, 0f, true, key);
+        authority.play(montage, REF, 1f, 0f, true, key);
+        copy.advance(0.2f);
+        authority.advance(0.2f);
+        authority.play(blow, BLOW_REF, 1f, 0f, true, key);
+
+        replicateWith(blow, null);
+        MontageInstance mine = copy.instance(charge);
+        assertNotNull(mine);
+        assertTrue(mine.isActive(), "the charge still plays here");
+        assertEquals(1, mine.nextSectionIndex(0), "and still leads on to its second section");
+        assertEquals(
+                1, copy.instances().size(), "the blow is this copy's to play, not the record's: " + copy.instances());
+
+        int blowHere = copy.play(blow, BLOW_REF, 1f, 0f, true, key);
+        replicateWith(blow, null);
+        assertTrue(mapping.containsValue(blowHere), "the authority's blow confirms this copy's");
+        assertEquals(
+                1,
+                copy.instances().stream()
+                        .filter(i -> BLOW_REF.equals(i.assetRef()))
+                        .count(),
+                "and is not played a second time");
+    }
+
+    /** A play held off by its key after it was stopped here holds off only its own montage's records. */
+    @Test
+    void aPlayStoppedAheadByItsKeyDoesNotHoldOffAnotherMontageUnderThatKey() {
+        Montage blow = blow();
+        int key = MontagePlayer.nextPredictionKey();
+        int blowHere = copy.play(blow, BLOW_REF, 1f, 0f, true, key);
+        MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
+        ahead.add(0, key, REF); // the charge, stopped here before the authority's id for it was known
+        authority.play(blow, BLOW_REF, 1f, 0f, true, key);
+
+        replicateWith(blow, ahead);
+        assertTrue(mapping.containsValue(blowHere), "the blow's record was held off as the charge's");
+        assertFalse(ahead.isEmpty(), "and the charge is still held");
     }
 
     private void replicateHolding(MontageReplication.StoppedAhead ahead) {

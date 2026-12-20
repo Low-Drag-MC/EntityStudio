@@ -2717,13 +2717,6 @@ public abstract class MovementComponent extends ESComponent
                                 + "carried no prediction key, so there is no play to hold the travel to. Play Montage on "
                                 + "the owning client makes one; travel requested from Java has to pass it",
                         ref);
-            case OTHER_MONTAGE ->
-                WarnOnce.warn(
-                        said,
-                        "montage '{}' did not move the body on the server: what "
-                                + "the server plays under prediction key {} is another montage",
-                        ref,
-                        key);
             case UNPROVEN ->
                 WarnOnce.warn(
                         said,
@@ -2752,11 +2745,11 @@ public abstract class MovementComponent extends ESComponent
         }
     }
 
-    /** This end's own play under a prediction key, as {@link MontageClaims} holds a claim to it. */
+    /** This end's own play of {@code ref} under a prediction key, as {@link MontageClaims} holds a claim to it. */
     @Nullable
-    private MontageClaims.Play serverPlay(int key) {
+    private MontageClaims.Play serverPlay(int key, String ref) {
         var player = montagePlayer();
-        var play = player == null ? null : player.instanceByPredictionKey(key);
+        var play = player == null ? null : player.instanceByPredictionKey(key, ref);
         return play == null
                 ? null
                 : new MontageClaims.Play(play.assetRef(), play.position(), play.playRate(), play.rootMotionMix());

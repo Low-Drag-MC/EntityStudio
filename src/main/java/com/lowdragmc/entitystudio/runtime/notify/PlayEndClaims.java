@@ -104,7 +104,7 @@ public final class PlayEndClaims {
         if (authorityId == 0 && key == 0) {
             return;
         }
-        stoppedAhead.add(authorityId, key);
+        stoppedAhead.add(authorityId, key, instance.assetRef());
         sender.send(instance.assetRef(), key, authorityId);
     }
 

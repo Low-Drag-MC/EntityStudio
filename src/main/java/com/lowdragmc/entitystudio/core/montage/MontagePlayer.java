@@ -267,14 +267,22 @@ public final class MontagePlayer {
         return version;
     }
 
-    /** The valid instance predicted under {@code key}, or null — how a client recognises its own play. */
+    /**
+     * The valid instance of {@code ref} predicted under {@code key}, the latest of several, or null — how one copy
+     * recognises a play the other made. A play is named by its key and its montage together: a key alone can name
+     * several, since an ability run files every play it makes outside a prediction window under its activation key
+     * ({@code AbilityActivation.montagePredictionKey}).
+     */
     @Nullable
-    public MontageInstance instanceByPredictionKey(int key) {
+    public MontageInstance instanceByPredictionKey(int key, String ref) {
         if (key == 0) {
             return null;
         }
-        for (MontageInstance instance : instances) {
-            if (instance.isValid() && instance.predictionKey() == key) {
+        for (int i = instances.size() - 1; i >= 0; i--) {
+            MontageInstance instance = instances.get(i);
+            if (instance.isValid()
+                    && instance.predictionKey() == key
+                    && instance.assetRef().equals(ref)) {
                 return instance;
             }
         }

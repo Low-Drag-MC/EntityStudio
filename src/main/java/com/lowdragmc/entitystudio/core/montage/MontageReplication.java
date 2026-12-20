@@ -21,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
  * instances it already has, matched two ways:
  * <ul>
  *   <li>by the authority's instance id, remembered from the record that first played it here;</li>
- *   <li>by prediction key, for a play this copy made itself and sent up with its request — that
+ *   <li>by prediction key and montage, for a play this copy made itself and sent up with its request — that
  *       record confirms the play rather than starting a second one.</li>
  * </ul>
  * A record for an unknown instance plays it at the authority's position; a stopped record stops;
@@ -48,19 +48,23 @@ public final class MontageReplication {
      * Plays a copy stopped ahead of the authority it told — a walk out of a swing, on the client whose keys make the
      * walk ({@code PlayEndClaims}). Every record still listing one was written before the authority heard: applied, it
      * blended the play back in, or played it again once it had blended out. Held until the authority says it stopped,
-     * or stops listing it. Named by the authority's instance id where the copy knows it, else by the key it predicted
-     * the play under.
+     * or stops listing it. Named by the authority's instance id where the copy knows it, else by its montage and the
+     * key it predicted the play under — the key alone can name another play of the same run ({@link #predictedFor}).
      */
     public static final class StoppedAhead {
 
         /** How many are held at most: one the authority never lists (a rejected prediction) is not kept for ever. */
         private static final int MOST = 8;
 
-        private final Set<Integer> ids = new HashSet<>();
-        private final Set<Integer> keys = new HashSet<>();
+        private record Keyed(int key, String ref) {}
 
-        /** A play stopped here: its authority id, 0 for not known yet; its prediction key, 0 for none. */
-        public void add(int authorityId, int predictionKey) {
+        private final Set<Integer> ids = new HashSet<>();
+        private final Set<Keyed> keys = new HashSet<>();
+
+        /**
+         * A play stopped here: its authority id, 0 for not known yet; its prediction key, 0 for none; and its montage.
+         */
+        public void add(int authorityId, int predictionKey, String ref) {
             if (ids.size() + keys.size() >= MOST) {
                 ids.clear();
                 keys.clear();
@@ -68,7 +72,7 @@ public final class MontageReplication {
             if (authorityId != 0) {
                 ids.add(authorityId);
             } else if (predictionKey != 0) {
-                keys.add(predictionKey);
+                keys.add(new Keyed(predictionKey, ref));
             }
         }
 
@@ -86,7 +90,7 @@ public final class MontageReplication {
             if (ids.contains(record.instanceId())) {
                 return true;
             }
-            if (record.predictionKey() != 0 && keys.remove(record.predictionKey())) {
+            if (record.predictionKey() != 0 && keys.remove(new Keyed(record.predictionKey(), record.ref()))) {
                 ids.add(record.instanceId());
                 return true;
             }
@@ -220,6 +224,8 @@ public final class MontageReplication {
                  * back; if its instance is no longer here, the play ran and ended — ordinary in a
                  * chain whose stages cut each other, and deep in a fast chain a predicted instance
                  * ends before its record catches up — and the record is simply older than we are.
+                 * Or it is early news of one this copy is about to make: a run's later play, made
+                 * under the same key on the authority's clock a tick ahead (predictedFor).
                  *
                  * Playing it again is wrong twice over: the animation restarts, and the second play
                  * carries no prediction key, so its travel would be queued from the montage rather
@@ -398,11 +404,37 @@ public final class MontageReplication {
             mapping.remove(record.instanceId());
         }
         // a play this copy predicted, now confirmed by the authority under the key it sent
-        MontageInstance predicted = player.instanceByPredictionKey(record.predictionKey());
+        MontageInstance predicted = predictedFor(record, player, mapping);
         if (predicted != null) {
             mapping.put(record.instanceId(), predicted.instanceId());
         }
         return predicted;
+    }
+
+    /**
+     * This copy's play the record confirms: the same montage under the same key, and not one already matched to
+     * another of the authority's plays. The oldest first, as the records come in play order.
+     *
+     * <p>A key alone does not name a play: an ability run files every play it makes outside a prediction window under
+     * its activation key ({@code AbilityActivation.montagePredictionKey}) — a charge, then the blow its release plays
+     * after a delay. Matched by the key alone, the authority's record of the blow, arriving while the charge still
+     * played here, was taken for the charge: its links replaced the charge's, and the charge ended where its wind-up
+     * did, cut to nothing.
+     */
+    @Nullable
+    private static MontageInstance predictedFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
+        if (record.predictionKey() == 0) {
+            return null;
+        }
+        for (MontageInstance instance : player.instances()) {
+            if (instance.isValid()
+                    && instance.predictionKey() == record.predictionKey()
+                    && instance.assetRef().equals(record.ref())
+                    && !mapping.containsValue(instance.instanceId())) {
+                return instance;
+            }
+        }
+        return null;
     }
 
     private static void applyLinks(MontagePlayer player, @Nullable MontageInstance local, Record record) {

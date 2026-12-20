@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,8 @@ class MontageClaimsTest {
 
     /** The server's plays, as a test sets them. */
     private final Map<Integer, MontageClaims.Play> plays = new HashMap<>();
+    /** Plays of another montage under a key {@link #plays} may use too: another play of the same run. */
+    private final Map<Integer, MontageClaims.Play> others = new HashMap<>();
 
     private final MontageClaims claims = new MontageClaims();
     /** Whether the body still carries the claimed travel — the mover's answer, stood in for. */
@@ -35,12 +38,22 @@ class MontageClaimsTest {
         return new MontageMoveIntentBlock().start(ref, position, rate, key);
     }
 
+    private MontageClaims.Play find(int key, String ref) {
+        for (Map<Integer, MontageClaims.Play> each : List.of(plays, others)) {
+            MontageClaims.Play play = each.get(key);
+            if (play != null && play.ref().equals(ref)) {
+                return play;
+            }
+        }
+        return null;
+    }
+
     private float admit(MontageMoveIntentBlock claim) {
-        return claims.admit(claim, plays::get);
+        return claims.admit(claim, this::find);
     }
 
     private MontageClaims.Action review() {
-        return claims.review(plays::get, ref -> running);
+        return claims.review(this::find, ref -> running);
     }
 
     /** Ticks {@link #review} {@code n} times, advancing every play by a tick, and returns the last answer. */
@@ -79,13 +92,22 @@ class MontageClaimsTest {
         assertEquals(MontageClaims.Refusal.NO_KEY, claims.refusal());
     }
 
+    /**
+     * Another montage under the claim's key is another play of the same run — a charge, then the blow its release
+     * plays after a delay, both under the run's key — not the claim's: it neither refuses the claim nor bears it out,
+     * and the claim's own play does when it comes.
+     */
     @Test
-    void aStartNamingAnotherMontageThanItsKeysPlayIsRefused() {
-        plays.put(7, new MontageClaims.Play("montage/dodge.es_montage.nbt", 0f, 1f));
+    void anotherMontageUnderTheKeyIsAnotherPlayNotARefusal() {
+        others.put(7, new MontageClaims.Play("montage/charge.es_montage.nbt", 1.5f, 1f));
 
-        assertTrue(Float.isNaN(admit(start(REF, 0f, 1f, 7))), "the key's play is somebody else's montage");
-        assertEquals(1, claims.rejected());
-        assertEquals(MontageClaims.Refusal.OTHER_MONTAGE, claims.refusal());
+        assertEquals(1f, admit(start(REF, 0f, 1f, 7)), 0f, "its own play is not here yet: run on the client's word");
+        assertEquals(0, claims.rejected());
+        assertEquals(0, claims.confirmed());
+
+        plays.put(7, new MontageClaims.Play(REF, 0f, 1f));
+        assertNull(reviewTicks(2), "borne out by its own play");
+        assertEquals(1, claims.confirmed());
     }
 
     /**
@@ -248,17 +270,18 @@ class MontageClaimsTest {
                 "and puts the client's word back in credit: a play not there yet runs provisionally again");
     }
 
-    /** A play under the key that turns out to be another montage ends the wait at once. */
+    /** Another montage turning up under the key does not bear the claim out: it is still taken back after the grace. */
     @Test
-    void aProvisionalStartWhoseKeyTurnsOutToBeAnotherMontageIsTakenBackAtOnce() {
+    void aProvisionalStartIsNotBorneOutByAnotherMontageUnderItsKey() {
         admit(start(REF, 0f, 1f, 5));
-        plays.put(5, new MontageClaims.Play("montage/dodge.es_montage.nbt", 0f, 1f));
+        others.put(5, new MontageClaims.Play("montage/dodge.es_montage.nbt", 0f, 1f));
 
-        MontageClaims.Action action = reviewTicks(1);
+        MontageClaims.Action action = reviewTicks(MontageClaims.GRACE_TICKS + 1);
 
         assertNotNull(action);
         assertTrue(action.takeBack());
-        assertEquals(MontageClaims.Refusal.OTHER_MONTAGE, action.reason());
+        assertEquals(MontageClaims.Refusal.NOT_PLAYED, action.reason());
+        assertEquals(0, claims.confirmed());
     }
 
     /**
