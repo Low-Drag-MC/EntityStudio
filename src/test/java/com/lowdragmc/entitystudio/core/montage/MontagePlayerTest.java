@@ -620,6 +620,52 @@ class MontagePlayerTest {
     }
 
     /**
+     * A montage started from inside the advance — the next swing a play's own branching point starts there, as a
+     * combo's cancel point does — is weighed before its first step, as one played between frames is. Started after
+     * this frame's weights were updated, it took that first step at weight 0, under every notify's weight threshold,
+     * and what it crossed there never fired: an FX at its very start, the opening of a window that starts with it.
+     */
+    @Test
+    void aMontageStartedFromInsideTheAdvanceFiresWhatSitsAtItsStart() {
+        Clip charge = clip("charge", 1f);
+        Clip drop = clip("drop", 1f);
+        Montage first = simple(charge, Montage.defaultSections());
+        Montage next = montage(
+                "drop_m",
+                Montage.DEFAULT_GROUP,
+                List.of(slot("DefaultSlot", drop)),
+                Montage.defaultSections(),
+                LINEAR_QUARTER,
+                LINEAR_QUARTER,
+                -1f,
+                false,
+                TestNotifies.point(0f, "Burst"));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(charge, drop), recorder);
+        player.play(first);
+        int[] dropId = {-1};
+        player.instances().get(0).stopAt(0.3f, () -> dropId[0] = player.play(next));
+
+        advance(player, 3); // the stop point is crossed in the third
+
+        assertTrue(dropId[0] >= 0, "the handler really did start it from inside the advance: " + recorder.events);
+        assertEquals(
+                List.of("Burst"),
+                player.notifyQueue().refs().stream()
+                        .filter(ref -> ref.montageInstanceId() == dropId[0])
+                        .map(ref -> ref.event().label())
+                        .toList(),
+                "what sits at its start, queued on its first step");
+        advance(player, 4);
+        assertEquals(
+                1,
+                player.notifyQueue().refs().stream()
+                        .filter(ref -> ref.montageInstanceId() == dropId[0])
+                        .count(),
+                "and only then");
+    }
+
+    /**
      * A window that closes exactly where its section ends still gets to decide what comes next — the combo window an
      * author reaches for first (doc 24 §4.16).
      *

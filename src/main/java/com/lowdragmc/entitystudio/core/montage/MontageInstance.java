@@ -793,11 +793,19 @@ public final class MontageInstance {
 
     // ---- per frame ----
 
+    /** Whether {@link #updateWeight} has run yet — see {@link MontagePlayer#advance}. */
+    private boolean weighed;
+
+    boolean weighed() {
+        return weighed;
+    }
+
     /** {@code UpdateWeight}: advance the blend; the blended-in event on the rising edge of complete. */
     void updateWeight(float deltaSeconds) {
         if (terminated) {
             return;
         }
+        weighed = true;
         float previousWeight = blend.blendedValue();
         boolean wasComplete = blend.isComplete();
         blend.update(deltaSeconds);

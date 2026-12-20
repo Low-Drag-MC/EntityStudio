@@ -844,6 +844,13 @@ public final class MontagePlayer {
         }
         for (int i = 0; i < instances.size(); i++) {
             MontageInstance instance = instances.get(i);
+            if (!instance.weighed()) {
+                // Started from inside this advance (a branching point's handler playing the next swing), after the
+                // weights above: weighed now, as a play made between frames is before its first step. At weight 0
+                // that step's notifies, those at its very start among them, fell under every weight threshold.
+                // Unreal advances such a play at NotifyWeight 0 and drops them; ours fires what sits at a start.
+                instance.updateWeight(deltaSeconds);
+            }
             instance.syncPreUpdate();
             instance.advance(deltaSeconds);
             instance.syncPostUpdate();
