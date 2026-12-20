@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 class LockOnRulesTest {
@@ -121,6 +122,62 @@ class LockOnRulesTest {
         for (int i = 0; i < 60; i++) {
             assertEquals(0, flick.feed(i % 2 == 0 ? 6f : -6f, 1f / 60f, 10f), "frame " + i);
         }
+    }
+
+    /** A 400 by 300 screen, 16 in from the sides and top and 56 from the bottom: the middle is (200, 150). */
+    private static Vector3f edge(float dx, float dy, boolean behind) {
+        Vector3f at = new Vector3f();
+        LockOnRules.edge(dx, dy, behind, 400f, 300f, 16f, 16f, 56f, at);
+        return at;
+    }
+
+    /** Along the line from the middle to the first edge it meets, pointing the way the line runs. */
+    @Test
+    void anEdgeMarkerSitsOnTheEdgeTheLineMeetsFirst() {
+        Vector3f right = edge(10f, 0f, false);
+        assertEquals(384f, right.x, 1e-3f);
+        assertEquals(150f, right.y, 1e-3f);
+        assertEquals(90f, right.z, 1e-3f);
+
+        // up and left alike: the top is nearer the middle than the left side
+        Vector3f upLeft = edge(-1f, -1f, false);
+        assertEquals(66f, upLeft.x, 1e-3f);
+        assertEquals(16f, upLeft.y, 1e-3f);
+        assertEquals(-45f, upLeft.z, 1e-3f);
+
+        // the bottom keeps clear of the hotbar
+        Vector3f down = edge(0f, 3f, false);
+        assertEquals(200f, down.x, 1e-3f);
+        assertEquals(244f, down.y, 1e-3f);
+        assertEquals(180f, Math.abs(down.z), 1e-3f);
+    }
+
+    /** Behind the view is pointed at from the bottom half — straight behind from the bottom — never from the top. */
+    @Test
+    void anEdgeMarkerForABodyBehindNeverPointsUp() {
+        Vector3f behindAbove = edge(0f, -5f, true);
+        assertEquals(200f, behindAbove.x, 1e-3f);
+        assertEquals(244f, behindAbove.y, 1e-3f);
+
+        Vector3f straightBehind = edge(0f, 0f, true);
+        assertEquals(200f, straightBehind.x, 1e-3f);
+        assertEquals(244f, straightBehind.y, 1e-3f);
+
+        Vector3f behindRight = edge(4f, -1f, true);
+        assertEquals(384f, behindRight.x, 1e-3f);
+        assertTrue(behindRight.y > 150f, "below the middle, got " + behindRight.y);
+    }
+
+    /** Turned in steps, so a slowly moving body does not shimmer the picture; and a screen too small keeps the middle. */
+    @Test
+    void anEdgeMarkerTurnsInStepsAndFitsAnyScreen() {
+        assertEquals(0f, edge((float) Math.tan(Math.toRadians(10)), -1f, false).z, 1e-3f);
+        assertEquals(22.5f, edge((float) Math.tan(Math.toRadians(12)), -1f, false).z, 1e-3f);
+
+        Vector3f tiny = new Vector3f();
+        LockOnRules.edge(5f, 0f, false, 20f, 20f, 16f, 16f, 56f, tiny);
+        assertEquals(10f, tiny.x, 1e-3f);
+        assertEquals(10f, tiny.y, 1e-3f);
     }
 
     private static float wrap(float degrees) {

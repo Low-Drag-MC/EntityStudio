@@ -2,10 +2,12 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 /**
  * The arithmetic of a target lock, apart from any world so a test can drive it: where a view looks at a point, how far
- * a view turns toward it in a frame, which side of the target a body is on, and when the mouse was flicked.
+ * a view turns toward it in a frame, which side of the target a body is on, when the mouse was flicked, and where the
+ * edge marker points from.
  *
  * <p>Angles are Minecraft's: yaw 0 looks south and grows turning right, pitch is positive looking down.
  */
@@ -76,6 +78,61 @@ public final class LockOnRules {
             return Float.NaN;
         }
         return Math.abs(across) + Math.abs(upAndDown) / 3f;
+    }
+
+    /** The steps an edge marker turns in, degrees: a pixel picture turned by any angle shimmers as it turns. */
+    public static final float EDGE_STEP = 22.5f;
+
+    /**
+     * Where the edge marker goes for a body off the screen, and which way it points: on the edge of the screen less
+     * its margins, along the line from the screen's middle toward the body. A body behind the view is pointed at from
+     * the bottom half, so "behind" never reads as "up there"; one straight behind, from the bottom.
+     *
+     * @param dx     which way the body is from the screen's middle, right positive, any length
+     * @param dy     the same down
+     * @param behind whether the body is behind the view
+     * @param into   set to the marker's middle in GUI pixels ({@code x}, {@code y}) and the degrees it is turned
+     *               clockwise from pointing up ({@code z}, in {@link #EDGE_STEP} steps)
+     */
+    public static void edge(
+            float dx,
+            float dy,
+            boolean behind,
+            float width,
+            float height,
+            float side,
+            float top,
+            float bottom,
+            Vector3f into) {
+        if (behind) {
+            dy = Math.abs(dy);
+        }
+        if (dx * dx + dy * dy < 1e-12f) {
+            dx = 0f;
+            dy = 1f;
+        }
+        float middleX = width / 2f;
+        float middleY = height / 2f;
+        float left = Math.min(side, middleX);
+        float right = Math.max(width - side, middleX);
+        float up = Math.min(top, middleY);
+        float down = Math.max(height - bottom, middleY);
+        float reach = Float.MAX_VALUE;
+        if (dx > 0f) {
+            reach = (right - middleX) / dx;
+        } else if (dx < 0f) {
+            reach = (left - middleX) / dx;
+        }
+        if (dy > 0f) {
+            reach = Math.min(reach, (down - middleY) / dy);
+        } else if (dy < 0f) {
+            reach = Math.min(reach, (up - middleY) / dy);
+        }
+        float degrees = (float) Math.toDegrees(Math.atan2(dx, -dy));
+        into.set(
+                middleX + dx * reach,
+                middleY + dy * reach,
+                Mth.wrapDegrees(Math.round(degrees / EDGE_STEP) * EDGE_STEP));
     }
 
     /**

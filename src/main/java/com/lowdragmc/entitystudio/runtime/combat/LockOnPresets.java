@@ -35,6 +35,9 @@ public final class LockOnPresets {
     /** The marker: a small white diamond on the body's chest. Its interface is built by the client. */
     public static final String MARKER = "es:lock_on/diamond";
 
+    /** The arrow at the screen's edge toward a body locked on that is off the screen. Built by the client. */
+    public static final String EDGE_MARKER = "es:lock_on/arrow";
+
     public static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "lock_on");
 
     /** How far the built-in search looks; the component lets go a little further out. */
@@ -55,18 +58,15 @@ public final class LockOnPresets {
         });
     }
 
-    /**
-     * The built-in search. Its kinds are Java classes — a living body that is no armour stand — which a copy saved as a
-     * preset file does not keep: such a copy keeps every kind the area finds unless given types of its own.
-     */
+    /** The built-in search: its kinds are classes, a living body that is no armour stand. */
     static TargetingPreset candidates() {
         AoeSelection area = new AoeSelection();
         area.shapeType = AoeSelection.Shape.SPHERE;
         area.radius = SEARCH_RADIUS;
         area.ignoreSourceActor = true;
         ActorClassFilter living = new ActorClassFilter();
-        living.requiredClasses.add(LivingEntity.class);
-        living.ignoredClasses.add(ArmorStand.class);
+        living.requiredClasses.add(LivingEntity.class.getName());
+        living.ignoredClasses.add(ArmorStand.class.getName());
         TagFilter notDead = new TagFilter();
         notDead.ignoredTags.add(EsGameplayTags.STATE_DEAD);
         return TargetingPreset.of(

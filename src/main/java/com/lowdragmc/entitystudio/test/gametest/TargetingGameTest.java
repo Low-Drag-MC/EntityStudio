@@ -24,9 +24,11 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.PerformTargetingTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.targeting.EntityClasses;
 import com.lowdragmc.entitystudio.runtime.targeting.PerformTargetingAction;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResults;
@@ -53,8 +55,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -98,6 +109,64 @@ public class TargetingGameTest {
         area.ignoreSourceActor = true;
         return TargetingPreset.of(
                 area, new AllegianceFilter(), new AliveFilter(), new LineOfSightFilter(), new SortByDistance());
+    }
+
+    /**
+     * The Actor Class filter's classes are picked from every entity class there is — the game's, from the base class
+     * down, and the interfaces they take on — and nothing else; saved by name, read back, a class covers what extends
+     * it, and one this game does not have matches nothing.
+     */
+    @GameTest(template = "empty", batch = "c5_classes")
+    @PrefixGameTestTemplate(false)
+    public static void theClassFilterPicksFromEveryEntityClassAndKeepsThem(GameTestHelper helper) {
+        List<String> all = EntityClasses.all();
+        for (Class<?> wanted : List.of(
+                Entity.class,
+                LivingEntity.class,
+                Monster.class,
+                Enemy.class,
+                Pig.class,
+                ArmorStand.class,
+                ItemEntity.class,
+                Projectile.class,
+                Player.class)) {
+            assertTrue(helper, "offers " + wanted.getSimpleName(), all.contains(wanted.getName()));
+        }
+        assertTrue(helper, "and not a block entity", !all.contains(BlockEntity.class.getName()));
+        assertTrue(helper, "nor Object", !all.contains(Object.class.getName()));
+        assertEq(
+                helper,
+                "shown by its own name",
+                "LivingEntity",
+                EntityClasses.simpleName(LivingEntity.class.getName()));
+
+        ActorClassFilter filter = new ActorClassFilter();
+        filter.requiredClasses.add(Animal.class.getName());
+        filter.ignoredClasses.add(Pig.class.getName());
+        filter.requiredClasses.add("com.example.NoSuchMob");
+        ActorClassFilter read =
+                (ActorClassFilter) TargetingPresetCodec.read(TargetingPresetCodec.write(TargetingPreset.of(filter)))
+                        .tasks()
+                        .getFirst();
+        assertEq(helper, "the classes saved and read back", filter.requiredClasses, read.requiredClasses);
+        assertEq(helper, "both lists", filter.ignoredClasses, read.ignoredClasses);
+
+        buildFloor(helper);
+        Entity pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        Entity cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(3, 2, 1));
+        Entity zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 3));
+        try {
+            AoeSelection area = new AoeSelection();
+            area.shapeType = AoeSelection.Shape.SPHERE;
+            area.radius = 4f;
+            area.ignoreSourceActor = false;
+            List<Entity> found = Targeting.execute(TargetingPreset.of(area, read), TargetingSourceContext.of(cow))
+                    .actors();
+            assertEq(helper, "only the animal that is no pig, and no zombie", List.of(cow), found);
+        } finally {
+            gone(pig, cow, zombie);
+        }
+        helper.succeed();
     }
 
     /**

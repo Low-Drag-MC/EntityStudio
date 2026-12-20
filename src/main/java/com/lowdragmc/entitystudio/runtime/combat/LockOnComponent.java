@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
@@ -34,10 +36,13 @@ import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresets;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -48,6 +53,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * A target lock for the player whose body this is on: their lock action picks the body most in view, their view turns
@@ -79,6 +85,9 @@ import org.joml.Vector3d;
 public class LockOnComponent extends ESComponent {
 
     public static final String TYPE = "lock_on";
+
+    /** The warp target the lock keeps on its target while Face Target turns the body through Motion Warping. */
+    public static final String WARP_TARGET = "lock_on";
 
     /** A body locked on or let go of. */
     public record Changed(Entity target) {}
@@ -168,6 +177,10 @@ public class LockOnComponent extends ESComponent {
     @ESAssetRef(ESAssetKinds.UI_ID)
     private AssetRef marker = AssetRef.of(LockOnPresets.MARKER);
 
+    @Configurable(name = "es.lock_on.edge_marker", tips = "es.lock_on.edge_marker.tips")
+    @ESAssetRef(ESAssetKinds.UI_ID)
+    private AssetRef edgeMarker = AssetRef.of(LockOnPresets.EDGE_MARKER);
+
     // ---- state ----
 
     @Nullable
@@ -189,6 +202,15 @@ public class LockOnComponent extends ESComponent {
 
     @Nullable
     private Entity facingBody;
+
+    /** The body's Motion Warping, whose {@link #WARP_TARGET} the facing turns toward. */
+    @Nullable
+    private MotionWarpingComponent facingWarping;
+
+    /** Whether {@link #WARP_TARGET} on it is this lock's to take back. */
+    private boolean aimed;
+
+    private float facingRate;
 
     // the player's machine only
 
@@ -446,7 +468,7 @@ public class LockOnComponent extends ESComponent {
             releaseFacing();
             holdView(null);
         } else {
-            holdFacing();
+            keepFacing();
         }
         if (before != null) {
             lockedOff.broadcast(new Changed(before));
@@ -472,21 +494,80 @@ public class LockOnComponent extends ESComponent {
 
     // ---- the facing ----
 
-    private void holdFacing() {
+    /**
+     * Holds the facing Face Target asks for now, taking it again when what it should be has changed — the target, the
+     * mover, the body's Motion Warping, the settings. With Motion Warping on the body, the body turns toward
+     * {@link #WARP_TARGET}, kept on the target; without it, it can only turn with the view, which faces the target
+     * only while Steer View turns it there, so nothing is held otherwise.
+     */
+    private void keepFacing() {
         Entity host = hostEntity();
-        if (!faceTarget || facing != null || host == null) {
-            return;
+        Entity body = target;
+        boolean on = faceTarget && host != null && body != null;
+        MotionWarpingComponent warping = on ? ESEntityRuntime.findCached(host, MotionWarpingComponent.class) : null;
+        boolean wanted = on && (warping != null || steerView);
+        MovementComponent mover = wanted ? ESEntityRuntime.drivingMover(host) : null;
+        if (facing == null
+                || !wanted
+                || facingMover != mover
+                || facingWarping != warping
+                || Float.compare(facingRate, faceTurnRate) != 0) {
+            releaseFacing();
+            if (!wanted || !holdFacing(host, mover, warping)) {
+                return;
+            }
         }
-        TurnOverride override = TurnOverride.of(TurnMode.CONTROL_ROTATION, faceTurnRate);
-        MovementComponent mover = ESEntityRuntime.drivingMover(host);
+        if (warping != null) {
+            keepWarpTarget(warping, host, body);
+        }
+    }
+
+    private boolean holdFacing(
+            Entity host, @Nullable MovementComponent mover, @Nullable MotionWarpingComponent warping) {
+        TurnOverride override = warping != null
+                ? new TurnOverride(TurnMode.WARP_TARGET, faceTurnRate, WARP_TARGET)
+                : TurnOverride.of(TurnMode.CONTROL_ROTATION, faceTurnRate);
         if (mover != null) {
             mover.pushTurnOverride(override);
-            facing = override;
             facingMover = mover;
         } else if (BodyFacing.pushTurnOverride(host, override)) {
-            facing = override;
             facingBody = host;
+        } else {
+            return false;
         }
+        facing = override;
+        facingRate = faceTurnRate;
+        facingWarping = warping;
+        return true;
+    }
+
+    /**
+     * Keeps {@link #WARP_TARGET} on the target — on its Aim At object if it has one, as the view — and puts it back if
+     * anything took it or aimed it elsewhere. Only on the copy that steers the body, which alone turns it: on a
+     * player's the server's copy would follow a moving target, so be sent to every watcher every tick, each time
+     * replacing the steering client's own predicted targets — an attack's among them.
+     */
+    private void keepWarpTarget(MotionWarpingComponent warping, Entity host, Entity body) {
+        if (!ESEntityRuntime.isLocallyControlled(host)) {
+            if (aimed) {
+                warping.removeWarpTarget(WARP_TARGET);
+                aimed = false;
+            }
+            return;
+        }
+        ESObject object = targetObject;
+        UUID on = object == null ? null : object.uuid();
+        WarpTarget found = warping.findWarpTarget(WARP_TARGET);
+        if (found != null && found.follow() && found.entityId() == body.getId() && Objects.equals(found.object(), on)) {
+            aimed = true;
+            return;
+        }
+        Vector3f none = new Vector3f();
+        aimed = object != null
+                ? warping.addOrUpdateWarpTargetFromObject(
+                        WARP_TARGET, object, true, OffsetDirection.TARGET_FORWARD, none, 0f)
+                : warping.addOrUpdateWarpTargetFromEntity(
+                        WARP_TARGET, body, "", true, OffsetDirection.TARGET_FORWARD, none, 0f);
     }
 
     private void releaseFacing() {
@@ -499,9 +580,14 @@ public class LockOnComponent extends ESComponent {
         } else if (facingBody != null) {
             BodyFacing.popTurnOverride(facingBody, override);
         }
+        if (facingWarping != null && aimed) {
+            facingWarping.removeWarpTarget(WARP_TARGET);
+        }
         facing = null;
         facingMover = null;
         facingBody = null;
+        facingWarping = null;
+        aimed = false;
     }
 
     /**
@@ -660,11 +746,7 @@ public class LockOnComponent extends ESComponent {
         if (host == null || locked == null) {
             return;
         }
-        // a mover put on or taken off while locked: the facing moves to whatever drives the body now
-        if (facing != null && ESEntityRuntime.drivingMover(host) != facingMover) {
-            releaseFacing();
-            holdFacing();
-        }
+        keepFacing();
         boolean here = host.level().isClientSide() ? ESEntityRuntime.isLocallyControlled(host) : true;
         if (!here) {
             return;
@@ -891,7 +973,6 @@ public class LockOnComponent extends ESComponent {
         return faceTarget;
     }
 
-    /** Takes effect from the next lock. */
     public void setFaceTarget(boolean faceTarget) {
         this.faceTarget = faceTarget;
     }
@@ -919,6 +1000,14 @@ public class LockOnComponent extends ESComponent {
 
     public void setMarker(AssetRef marker) {
         this.marker = marker == null ? AssetRef.EMPTY : marker;
+    }
+
+    public AssetRef edgeMarker() {
+        return edgeMarker;
+    }
+
+    public void setEdgeMarker(AssetRef edgeMarker) {
+        this.edgeMarker = edgeMarker == null ? AssetRef.EMPTY : edgeMarker;
     }
 
     /** Whether the facing is held now — for tests. */

@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.client.combat;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.bars.WorldBars;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnRules;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -35,13 +35,15 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
 
 /**
  * The local player's target lock on this machine (doc 87 §17): its frame — the lock and switch actions, the mouse,
- * turning the view — and the marker on the body locked on, drawn on the screen where the lock's aim point lands. The
- * marker is the lock's UI ({@link LockOnComponent#marker}), centred on the point, the size it lays itself out at; like
- * a name tag it shows through walls, and under F1 it is hidden.
+ * turning the view — and what is drawn for the body locked on. On the screen, the marker
+ * ({@link LockOnComponent#marker}) is centred where the lock's aim point lands, the size it lays itself out at, and like
+ * a name tag shows through walls; off it, or behind the view, the edge marker ({@link LockOnComponent#edgeMarker}) sits
+ * on the screen's edge toward it, turned from pointing up to point there ({@link LockOnRules#edge}). Under F1 neither.
  */
 @OnlyIn(Dist.CLIENT)
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
@@ -53,7 +55,25 @@ public final class LockOnView {
     public static final ResourceLocation DIAMOND =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "textures/gui/lock_on/diamond.png");
 
+    /**
+     * The built-in edge marker's picture, 9 by 5 GUI pixels, pointing up: sides differing by an even number, so turned
+     * a quarter about its middle it still lands on whole pixels.
+     */
+    public static final ResourceLocation ARROW =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "textures/gui/lock_on/arrow.png");
+
     private static final int DIAMOND_SIZE = 7;
+    private static final int ARROW_WIDTH = 9;
+    private static final int ARROW_HEIGHT = 5;
+
+    /**
+     * How far in from the screen's sides and top the edge marker's middle stays, GUI pixels; and from its bottom, clear
+     * of the hotbar, the hearts and the armour above them.
+     */
+    private static final float EDGE_SIDE = 16f;
+
+    private static final float EDGE_TOP = 16f;
+    private static final float EDGE_BOTTOM = 56f;
 
     /** Where the interface is told the pointer is: nowhere it could reach ({@code ComponentUI.NO_POINTER}). */
     private static final int NO_POINTER = Integer.MAX_VALUE - 1;
@@ -61,26 +81,17 @@ public final class LockOnView {
     /** Vanilla's units to degrees ({@code Entity.turn}). */
     private static final float MOUSE_DEGREES = 0.15f;
 
-    /** Frames between looks for a re-saved marker: a library lookup, not worth every frame (as the bars over heads). */
+    /** Frames between looks for a re-saved interface: a library lookup, not worth every frame (as the bars over heads). */
     private static final int SOURCE_CHECK_FRAMES = 60;
 
-    /** The marker reference last looked up, what it named, and how many frames ago. */
-    @Nullable
-    private static String knownRef;
-
-    @Nullable
-    private static Object knownSource;
-
-    private static int knownAge;
-
-    /** A marker that failed to draw or tick: not built again until the reference names something else. */
-    @Nullable
-    private static Object broken;
+    private static final Slot MARKER = new Slot("marker", LockOnPresets.MARKER);
+    private static final Slot EDGE = new Slot("edge marker", LockOnPresets.EDGE_MARKER);
 
     @Nullable
     private static LockOnComponent frameFailedFor;
 
-    private static final Vector3f SCREEN = new Vector3f();
+    private static final Vector4f CLIP = new Vector4f();
+    private static final Vector3f EDGE_AT = new Vector3f();
 
     @Nullable
     private static ModularUI modularUI;
@@ -88,50 +99,25 @@ public final class LockOnView {
     @Nullable
     private static UIElement root;
 
-    /** The marker in the interface, and what it was built from; null for none built. */
-    @Nullable
-    private static UIElement marker;
-
-    @Nullable
-    private static Object builtFrom;
-
-    /** The lock the marker was built for: a built-in marker is given it, so another lock builds afresh. */
-    @Nullable
-    private static LockOnComponent builtFor;
-
     private static int laidOutWidth = -1;
     private static int laidOutHeight = -1;
 
-    /** Where the marker goes this frame, in GUI pixels; NaN for nowhere. */
-    private static float markerX = Float.NaN;
-
-    private static float markerY = Float.NaN;
-
-    @Nullable
-    private static Object markerSource;
-
-    @Nullable
-    private static LockOnComponent markerLock;
-
-    private static boolean drawnLastFrame;
-    private static float drawnX = Float.NaN;
-    private static float drawnY = Float.NaN;
-
     private LockOnView() {}
 
-    /** The built-in marker's interface; from the client's component setup. */
+    /** The built-in marker's and edge marker's interfaces; from the client's component setup. */
     public static void register() {
-        UIProviders.register(LockOnPresets.MARKER, component -> diamond());
+        UIProviders.register(LockOnPresets.MARKER, component -> picture(DIAMOND, DIAMOND_SIZE, DIAMOND_SIZE));
+        UIProviders.register(LockOnPresets.EDGE_MARKER, component -> picture(ARROW, ARROW_WIDTH, ARROW_HEIGHT));
     }
 
-    private static UI diamond() {
-        UIElement diamond = new UIElement();
-        diamond.layout(layout -> {
-            layout.width(DIAMOND_SIZE);
-            layout.height(DIAMOND_SIZE);
+    private static UI picture(ResourceLocation texture, int width, int height) {
+        UIElement picture = new UIElement();
+        picture.layout(layout -> {
+            layout.width(width);
+            layout.height(height);
         });
-        diamond.style(style -> style.backgroundTexture(SpriteTexture.of(DIAMOND)));
-        return UI.of(diamond);
+        picture.style(style -> style.backgroundTexture(SpriteTexture.of(texture)));
+        return UI.of(picture);
     }
 
     /** On the mod bus: under every other layer, as the bars over heads are. */
@@ -177,7 +163,8 @@ public final class LockOnView {
                 || event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
             return;
         }
-        markerX = Float.NaN;
+        MARKER.placed = false;
+        EDGE.placed = false;
         Minecraft minecraft = Minecraft.getInstance();
         LockOnComponent lock = of(minecraft.player);
         Entity target = lock == null ? null : lock.getTarget();
@@ -190,20 +177,23 @@ public final class LockOnView {
         Vec3 eye = event.getCamera().getPosition();
         int width = minecraft.getWindow().getGuiScaledWidth();
         int height = minecraft.getWindow().getGuiScaledHeight();
-        if (WorldBars.project(
-                event.getModelViewMatrix(),
-                event.getProjectionMatrix(),
-                (float) (point.x - eye.x),
-                (float) (point.y - eye.y),
-                (float) (point.z - eye.z),
-                width,
-                height,
-                SCREEN)) {
-            markerX = SCREEN.x;
-            markerY = SCREEN.y;
-            markerSource = source(lock.marker().ref());
-            markerLock = lock;
+        Vector4f clip = CLIP.set((float) (point.x - eye.x), (float) (point.y - eye.y), (float) (point.z - eye.z), 1f);
+        event.getModelViewMatrix().transform(clip);
+        event.getProjectionMatrix().transform(clip);
+        // as WorldBars.project: nearer the eye's plane than this is not in front of it
+        boolean ahead = clip.w > 1.0E-4f;
+        if (ahead) {
+            float x = (clip.x / clip.w * 0.5f + 0.5f) * width;
+            float y = (0.5f - clip.y / clip.w * 0.5f) * height;
+            if (x >= 0f && x <= width && y >= 0f && y <= height) {
+                MARKER.place(x, y, 0f, lock.marker().ref(), lock);
+                return;
+            }
         }
+        // undivided, the clip position still points the way to turn — behind the eye too, where dividing flips it
+        LockOnRules.edge(
+                clip.x * width, -clip.y * height, !ahead, width, height, EDGE_SIDE, EDGE_TOP, EDGE_BOTTOM, EDGE_AT);
+        EDGE.place(EDGE_AT.x, EDGE_AT.y, EDGE_AT.z, lock.edgeMarker().ref(), lock);
     }
 
     @SubscribeEvent
@@ -217,8 +207,13 @@ public final class LockOnView {
             try {
                 modularUI.tick();
             } catch (Throwable throwable) {
-                EntityStudio.LOGGER.error("[lock on] the marker failed to tick", throwable);
-                broken = builtFrom;
+                // only what is displayed ticks
+                for (Slot slot : new Slot[] {MARKER, EDGE}) {
+                    if (slot.shown) {
+                        EntityStudio.LOGGER.error("[lock on] the {} failed to tick", slot.name, throwable);
+                        slot.broken = slot.builtFrom;
+                    }
+                }
                 release();
             }
         }
@@ -227,88 +222,87 @@ public final class LockOnView {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         release();
-        knownRef = null;
-        knownSource = null;
-        broken = null;
+        MARKER.forget();
+        EDGE.forget();
         frameFailedFor = null;
     }
 
     /** For tests: whether the marker was drawn on the last frame, and where. */
     public static boolean markerDrawn() {
-        return drawnLastFrame;
+        return MARKER.drawn;
     }
 
     public static float markerX() {
-        return drawnX;
+        return MARKER.drawnX;
     }
 
     public static float markerY() {
-        return drawnY;
+        return MARKER.drawnY;
     }
 
-    /**
-     * A marker reference: a built-in interface, else a UI file; one nobody has, the built-in diamond. Null for an
-     * empty reference, which draws none.
-     */
-    @Nullable
-    private static Object source(String ref) {
-        if (ref.isEmpty()) {
-            return null;
-        }
-        boolean known = ref.equals(knownRef);
-        if (known && ++knownAge < SOURCE_CHECK_FRAMES) {
-            return knownSource;
-        }
-        Object found = UIProviders.get(ref);
-        if (found == null) {
-            found = known
-                    ? ESAssets.client().getKnown(ESAssetKinds.UI, ref)
-                    : ESAssets.client().get(ESAssetKinds.UI, ref);
-        }
-        if (found == null) {
-            found = UIProviders.get(LockOnPresets.MARKER);
-        }
-        knownRef = ref;
-        knownSource = found;
-        knownAge = 0;
-        return found;
+    /** For tests: whether the edge marker was drawn on the last frame, where, and turned how far from up. */
+    public static boolean edgeDrawn() {
+        return EDGE.drawn;
+    }
+
+    public static float edgeX() {
+        return EDGE.drawnX;
+    }
+
+    public static float edgeY() {
+        return EDGE.drawnY;
+    }
+
+    public static float edgeAngle() {
+        return EDGE.drawnAngle;
     }
 
     private static void render(GuiGraphics graphics, DeltaTracker delta) {
-        drawnLastFrame = false;
-        float atX = markerX;
-        float atY = markerY;
+        MARKER.drawn = false;
+        EDGE.drawn = false;
+        Slot slot = MARKER.placed ? MARKER : EDGE.placed ? EDGE : null;
         // a frame whose level was not drawn draws none, rather than last frame's where the body was
-        markerX = Float.NaN;
-        if (Float.isNaN(atX) || markerSource == null || markerSource == broken) {
-            if (marker != null) {
-                marker.setDisplay(false);
-            }
+        MARKER.placed = false;
+        EDGE.placed = false;
+        if (slot != MARKER) {
+            MARKER.hide();
+        }
+        if (slot != EDGE) {
+            EDGE.hide();
+        }
+        if (slot == null) {
+            return;
+        }
+        if (slot.source == null || slot.source == slot.broken) {
+            slot.hide();
             return;
         }
         ModularUI ui = modularUI(graphics.guiWidth(), graphics.guiHeight());
-        if (builtFrom != markerSource || builtFor != markerLock) {
-            build(markerSource, markerLock);
+        if (slot.builtFrom != slot.source || slot.builtFor != slot.lock) {
+            slot.build();
         }
-        UIElement shown = marker;
+        UIElement shown = slot.element;
         if (shown == null) {
             return;
         }
         shown.setDisplay(true);
+        slot.shown = true;
         // on whole pixels of the screen, so a pixel picture stays sharp
         double scale = Minecraft.getInstance().getWindow().getGuiScale();
-        float x = (float) (Math.round((atX - shown.getSizeWidth() / 2f) * scale) / scale);
-        float y = (float) (Math.round((atY - shown.getSizeHeight() / 2f) * scale) / scale);
-        shown.style(style -> style.transform2D(new Transform2D().translate(x, y)));
+        float x = (float) (Math.round((slot.atX - shown.getSizeWidth() / 2f) * scale) / scale);
+        float y = (float) (Math.round((slot.atY - shown.getSizeHeight() / 2f) * scale) / scale);
+        float angle = slot.atAngle;
+        shown.style(style -> style.transform2D(new Transform2D().translate(x, y).rotation(angle)));
         graphics.flush();
         GuiGraphics own = new GuiGraphics(Minecraft.getInstance(), graphics.bufferSource());
         own.pose().last().pose().set(graphics.pose().last().pose());
         try (var ignored = ModularUI.scopedActive(ui)) {
             ui.getWidget().render(own, NO_POINTER, NO_POINTER, delta.getGameTimeDeltaPartialTick(false));
             own.flush();
-            drawnLastFrame = true;
-            drawnX = atX;
-            drawnY = atY;
+            slot.drawn = true;
+            slot.drawnX = slot.atX;
+            slot.drawnY = slot.atY;
+            slot.drawnAngle = angle;
         } catch (Throwable throwable) {
             RenderSystem.disableScissor();
             try {
@@ -316,8 +310,8 @@ public final class LockOnView {
             } catch (Throwable ignored) {
                 // the draw already failed and is logged; what it left batched is lost
             }
-            EntityStudio.LOGGER.error("[lock on] the marker failed to draw", throwable);
-            broken = markerSource;
+            EntityStudio.LOGGER.error("[lock on] the {} failed to draw", slot.name, throwable);
+            slot.broken = slot.source;
             release();
         }
         RenderSystem.clear(GL11C.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
@@ -345,47 +339,12 @@ public final class LockOnView {
         return ui;
     }
 
-    /** The marker from {@code source}, its top left on the screen's until it is moved. */
-    private static void build(Object source, @Nullable LockOnComponent lock) {
-        if (marker != null && root != null) {
-            root.removeChild(marker);
-        }
-        marker = null;
-        builtFrom = source;
-        builtFor = lock;
-        UI built;
-        try {
-            built = source instanceof UIProviders.Factory factory
-                    ? factory.create(lock)
-                    : ((UITemplate) source).createUI();
-        } catch (Throwable throwable) {
-            EntityStudio.LOGGER.error("[lock on] failed to build the marker", throwable);
-            return;
-        }
-        if (built == null || root == null) {
-            return;
-        }
-        UIElement content = built.rootElement;
-        for (Stylesheet sheet : built.stylesheets) {
-            content.addLocalStylesheet(sheet);
-        }
-        content.layout(layout -> {
-            layout.positionType(TaffyPosition.ABSOLUTE);
-            layout.left(0);
-            layout.top(0);
-        });
-        root.addChild(content);
-        marker = content;
-    }
-
     private static void release() {
         ModularUI removed = modularUI;
         modularUI = null;
         root = null;
-        marker = null;
-        builtFrom = null;
-        builtFor = null;
-        markerLock = null;
+        MARKER.unbuild();
+        EDGE.unbuild();
         laidOutWidth = -1;
         laidOutHeight = -1;
         if (removed != null) {
@@ -394,6 +353,156 @@ public final class LockOnView {
             } catch (Throwable throwable) {
                 EntityStudio.LOGGER.error("[lock on] failed while being let go of", throwable);
             }
+        }
+    }
+
+    /** One interface the view draws, from a reference the lock holds: what it names, what was built, where it goes. */
+    private static final class Slot {
+
+        final String name;
+
+        /** The built-in a reference nobody has stands in with. */
+        final String fallback;
+
+        /** The reference last looked up, what it named, and how many frames ago. */
+        @Nullable
+        String knownRef;
+
+        @Nullable
+        Object knownSource;
+
+        int knownAge;
+
+        /** What failed to draw or tick: not built again until the reference names something else. */
+        @Nullable
+        Object broken;
+
+        /** The element in the interface, and what it was built from; null for none built. */
+        @Nullable
+        UIElement element;
+
+        @Nullable
+        Object builtFrom;
+
+        /** The lock it was built for: a built-in interface is given it, so another lock builds afresh. */
+        @Nullable
+        LockOnComponent builtFor;
+
+        boolean shown;
+
+        /** Whether it goes anywhere this frame; where, in GUI pixels, and turned how far. */
+        boolean placed;
+
+        float atX;
+        float atY;
+        float atAngle;
+
+        @Nullable
+        Object source;
+
+        @Nullable
+        LockOnComponent lock;
+
+        boolean drawn;
+        float drawnX = Float.NaN;
+        float drawnY = Float.NaN;
+        float drawnAngle;
+
+        Slot(String name, String fallback) {
+            this.name = name;
+            this.fallback = fallback;
+        }
+
+        void place(float atX, float atY, float angle, String ref, LockOnComponent lock) {
+            this.placed = true;
+            this.atX = atX;
+            this.atY = atY;
+            this.atAngle = angle;
+            this.source = source(ref);
+            this.lock = lock;
+        }
+
+        /**
+         * A reference: a built-in interface, else a UI file; one nobody has, the built-in. Null for an empty reference,
+         * which draws none.
+         */
+        @Nullable
+        private Object source(String ref) {
+            if (ref.isEmpty()) {
+                return null;
+            }
+            boolean known = ref.equals(knownRef);
+            if (known && ++knownAge < SOURCE_CHECK_FRAMES) {
+                return knownSource;
+            }
+            Object found = UIProviders.get(ref);
+            if (found == null) {
+                found = known
+                        ? ESAssets.client().getKnown(ESAssetKinds.UI, ref)
+                        : ESAssets.client().get(ESAssetKinds.UI, ref);
+            }
+            if (found == null) {
+                found = UIProviders.get(fallback);
+            }
+            knownRef = ref;
+            knownSource = found;
+            knownAge = 0;
+            return found;
+        }
+
+        /** The element from {@link #source}, its top left on the screen's until it is moved. */
+        void build() {
+            if (element != null && root != null) {
+                root.removeChild(element);
+            }
+            element = null;
+            shown = false;
+            builtFrom = source;
+            builtFor = lock;
+            UI built;
+            try {
+                built = source instanceof UIProviders.Factory factory
+                        ? factory.create(lock)
+                        : ((UITemplate) source).createUI();
+            } catch (Throwable throwable) {
+                EntityStudio.LOGGER.error("[lock on] failed to build the {}", name, throwable);
+                return;
+            }
+            if (built == null || root == null) {
+                return;
+            }
+            UIElement content = built.rootElement;
+            for (Stylesheet sheet : built.stylesheets) {
+                content.addLocalStylesheet(sheet);
+            }
+            content.layout(layout -> {
+                layout.positionType(TaffyPosition.ABSOLUTE);
+                layout.left(0);
+                layout.top(0);
+            });
+            root.addChild(content);
+            element = content;
+        }
+
+        void hide() {
+            if (element != null) {
+                element.setDisplay(false);
+            }
+            shown = false;
+        }
+
+        void unbuild() {
+            element = null;
+            builtFrom = null;
+            builtFor = null;
+            lock = null;
+            shown = false;
+        }
+
+        void forget() {
+            knownRef = null;
+            knownSource = null;
+            broken = null;
         }
     }
 }

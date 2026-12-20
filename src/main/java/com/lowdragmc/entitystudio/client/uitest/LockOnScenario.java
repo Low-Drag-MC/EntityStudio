@@ -43,8 +43,10 @@ import org.jetbrains.annotations.Nullable;
  * ahead, one either side — with {@code es:lock_on} worn: the Pick Block key locks the one ahead, the server is told,
  * the view turns onto it and the marker sits on it in the middle of the screen; a flick of the mouse to the right moves
  * the lock to the pig on the right; that pig killed, the lock hands over to the next; the next carried off past Lose
- * Distance, the lock lets go; locked again and walled off, it lets go once out of sight long enough; under F1 no
- * marker; wearing a body whose controls turn the view from the mouse, the lock holds that view while it steers, so a
+ * Distance, the lock lets go; locked again, under F1 no marker; with Steer View off and the view turned away, the edge
+ * marker points to it from the left edge, from the bottom once it is behind, and from the top when it is ahead but
+ * above the screen; walled off, the lock lets go once out
+ * of sight long enough; wearing a body whose controls turn the view from the mouse, the lock holds that view while it steers, so a
  * mouse move short of a flick turns nothing, and gives it back when it lets go; the lock taken off, nothing locked and
  * the view given back.
  */
@@ -173,6 +175,50 @@ public class LockOnScenario implements UIScenario {
         s.check("hides the marker", ctx -> !LockOnView.markerDrawn());
         s.step("F1 again", ctx -> ctx.mc().options.hideGui = false);
         s.timeoutMs(2_000).waitUntil("and it is back", ctx -> LockOnView.markerDrawn());
+
+        s.step("Steer View off, the view turned 120 degrees right of the pig", ctx -> {
+            lock(ctx).setSteerView(false);
+            ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 120f);
+        });
+        s.timeoutMs(2_000).waitUntil("the edge marker points left from the left edge, and the marker is gone", ctx -> {
+            int width = ctx.mc().getWindow().getGuiScaledWidth();
+            return LockOnView.edgeDrawn()
+                    && !LockOnView.markerDrawn()
+                    && LockOnView.edgeX() < width / 4f
+                    && LockOnView.edgeAngle() < -45f
+                    && LockOnView.edgeAngle() > -180f;
+        });
+        s.step(
+                "turned all the way round",
+                ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 60f));
+        s.timeoutMs(2_000).waitUntil("behind, it is pointed at from the bottom", ctx -> {
+            int height = ctx.mc().getWindow().getGuiScaledHeight();
+            return LockOnView.edgeDrawn() && LockOnView.edgeY() > height * 0.6f;
+        });
+        s.step("faced back to it, looking down at the floor", ctx -> {
+            ctx.mc().player.setYRot(ctx.mc().player.getYRot() - 180f);
+            ctx.mc().player.setXRot(80f);
+        });
+        s.timeoutMs(2_000).waitUntil("in front but above the screen, it is pointed at from the top, upward", ctx -> {
+            int height = ctx.mc().getWindow().getGuiScaledHeight();
+            return LockOnView.edgeDrawn()
+                    && !LockOnView.markerDrawn()
+                    && LockOnView.edgeY() < height / 4f
+                    && Math.abs(LockOnView.edgeAngle()) <= 22.5f;
+        });
+        s.check("still locked", ctx -> lockedIs(ctx, LEFT));
+        s.step("F1", ctx -> ctx.mc().options.hideGui = true);
+        s.frames(3);
+        s.check("hides the edge marker too", ctx -> !LockOnView.edgeDrawn() && !LockOnView.markerDrawn());
+        s.step("F1 again, and Steer View back on", ctx -> {
+            ctx.mc().options.hideGui = false;
+            lock(ctx).setSteerView(true);
+        });
+        s.timeoutMs(5_000).waitUntil("the view turns back onto it", ctx -> aimedAt(ctx, 1f));
+        s.timeoutMs(2_000)
+                .waitUntil(
+                        "the marker is back and the edge marker gone",
+                        ctx -> LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
 
         s.server("a wall between the player and the pig", sc -> {
             Entity left = sc.level().getEntity(sc.<Integer>get(LEFT));

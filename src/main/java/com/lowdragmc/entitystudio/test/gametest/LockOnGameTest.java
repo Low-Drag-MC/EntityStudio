@@ -6,31 +6,45 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
+import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresets;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * A target lock (doc 87 §17), as the server sees it: which bodies it takes and in what order, a switch to either side,
@@ -154,6 +168,21 @@ public final class LockOnGameTest {
             assertEq(helper, "the two pigs alive, the one ahead first", List.of(ahead, aside), found);
             assertTrue(helper, "no armour stand", !found.contains(stand));
             assertTrue(helper, "no ally", !found.contains(wolf));
+
+            Vec3 between = helper.absoluteVec(new Vec3(2.5, 2.0, 3.5));
+            ItemEntity item =
+                    new ItemEntity(helper.getLevel(), between.x, between.y, between.z, new ItemStack(Items.STICK));
+            item.setNoGravity(true);
+            helper.getLevel().addFreshEntity(item);
+            rig.spawned().add(item);
+            TargetingPreset copy = TargetingPresetCodec.read(
+                    TargetingPresetCodec.write(TargetingPresets.get(LockOnPresets.CANDIDATES)));
+            assertEq(
+                    helper,
+                    "a copy saved and read back finds the same: no armour stand, no item",
+                    List.of(ahead, aside),
+                    Targeting.execute(copy, TargetingSourceContext.of(rig.player()))
+                            .actors());
 
             ahead.setInvisible(true);
             assertEq(
@@ -431,6 +460,19 @@ public final class LockOnGameTest {
             lock.setFaceTarget(false);
             lock.lockOn(ahead);
             assertTrue(helper, "Face Target off holds nothing", !lock.holdsFacing() && mover.turnOverride() == null);
+
+            // with no Motion Warping the facing can only follow the view, which follows the target only when steered
+            lock.setFaceTarget(true);
+            lock.setSteerView(false);
+            lock.updateTick(TICK);
+            assertTrue(helper, "unsteered, nothing is held", !lock.holdsFacing() && mover.turnOverride() == null);
+            lock.setSteerView(true);
+            lock.updateTick(TICK);
+            TurnOverride again = mover.turnOverride();
+            assertTrue(
+                    helper,
+                    "steered again, the view's facing is taken mid-lock, got " + again,
+                    again != null && again.mode() == TurnMode.CONTROL_ROTATION);
         } finally {
             if (tree != null) {
                 tree.destroy();
@@ -439,5 +481,107 @@ public final class LockOnGameTest {
             host.discard();
         }
         helper.succeed();
+    }
+
+    /**
+     * A body carrying Motion Warping faces the target itself, steered view or not: the facing turns toward the lock's
+     * warp target, which is kept on the target across a switch, put back when something takes it or aims it elsewhere,
+     * kept only on the copy that steers the body — not the server's while a player rides it — and goes with the lock or
+     * with Face Target switched off mid-lock.
+     */
+    @GameTest(template = "empty", batch = BATCH + "11")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithMotionWarpingFacesTheTargetThroughIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig host = pig(helper, 2, 0);
+        Pig ahead = pig(helper, 2, 4);
+        Pig beside = pig(helper, 3, 4);
+        PrefabInstance tree = null;
+        ServerPlayer rider = null;
+        try {
+            tree = MoverPrefabs.giveBody(host, () -> {
+                ESObject root = new ESObject("Body");
+                root.addComponent(new CharacterMovementComponent());
+                root.addComponent(new ControllerComponent());
+                root.addComponent(new MotionWarpingComponent());
+                root.addComponent(new LockOnComponent());
+                return root;
+            });
+            assertTrue(helper, "the body built", tree != null);
+            LockOnComponent lock = tree.root().getComponent(LockOnComponent.class);
+            MotionWarpingComponent warping = tree.root().getComponent(MotionWarpingComponent.class);
+            MovementComponent mover = ESEntityRuntime.drivingMover(host);
+            assertTrue(helper, "a mover drives it", mover != null);
+            lock.setSteerView(false);
+            lock.lockOn(ahead);
+            TurnOverride facing = mover.turnOverride();
+            assertTrue(
+                    helper,
+                    "faces the lock's warp target, got " + facing,
+                    facing != null
+                            && facing.mode() == TurnMode.WARP_TARGET
+                            && facing.warpTarget().equals(LockOnComponent.WARP_TARGET));
+            assertEq(helper, "the warp target is on the target", ahead.getId(), followed(warping));
+
+            lock.lockOn(beside);
+            assertEq(helper, "a switch moves it to the next body", beside.getId(), followed(warping));
+            assertTrue(helper, "the same facing kept", mover.turnOverride() == facing);
+
+            warping.removeAllWarpTargets();
+            lock.updateTick(TICK);
+            assertEq(helper, "taken away, it is put back", beside.getId(), followed(warping));
+            warping.addOrUpdateWarpTargetFromEntity(
+                    LockOnComponent.WARP_TARGET, ahead, "", true, OffsetDirection.TARGET_FORWARD, new Vector3f(), 0f);
+            lock.updateTick(TICK);
+            assertEq(helper, "aimed elsewhere, it is aimed back", beside.getId(), followed(warping));
+
+            // steered by a rider, the server's copy no longer turns it: the target is the rider's machine's to keep
+            host.equipSaddle(new ItemStack(Items.SADDLE), null);
+            rider = helper.makeMockServerPlayerInLevel();
+            rider.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CARROT_ON_A_STICK));
+            assertTrue(helper, "the rider got on", rider.startRiding(host, true));
+            lock.updateTick(TICK);
+            assertTrue(
+                    helper,
+                    "ridden, the server's copy carries no lock target",
+                    warping.findWarpTarget(LockOnComponent.WARP_TARGET) == null);
+            rider.stopRiding();
+            lock.updateTick(TICK);
+            assertEq(helper, "got off, it is back", beside.getId(), followed(warping));
+
+            lock.setFaceTarget(false);
+            lock.updateTick(TICK);
+            assertTrue(
+                    helper,
+                    "Face Target off mid-lock gives both back",
+                    mover.turnOverride() == null && warping.findWarpTarget(LockOnComponent.WARP_TARGET) == null);
+            lock.setFaceTarget(true);
+            lock.updateTick(TICK);
+            assertTrue(helper, "and on again takes them", lock.holdsFacing() && followed(warping) == beside.getId());
+
+            lock.unlock();
+            assertTrue(
+                    helper,
+                    "letting go gives both back",
+                    mover.turnOverride() == null && warping.findWarpTarget(LockOnComponent.WARP_TARGET) == null);
+        } finally {
+            if (rider != null) {
+                rider.stopRiding();
+                helper.getLevel().getServer().getPlayerList().remove(rider);
+            }
+            if (tree != null) {
+                tree.destroy();
+            }
+            beside.discard();
+            ahead.discard();
+            host.discard();
+        }
+        helper.succeed();
+    }
+
+    /** The body the lock's warp target follows; -1 for none. */
+    private static int followed(MotionWarpingComponent warping) {
+        WarpTarget target = warping.findWarpTarget(LockOnComponent.WARP_TARGET);
+        return target == null || !target.follow() ? -1 : target.entityId();
     }
 }

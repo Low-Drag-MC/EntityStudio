@@ -380,7 +380,7 @@ public final class VanillaPartsAndThingsGameTest {
             AoeSelection area = new AoeSelection();
             area.radius = 7f;
             ActorClassFilter dragons = new ActorClassFilter();
-            dragons.requiredClasses.add(EnderDragon.class);
+            dragons.requiredClasses.add(EnderDragon.class.getName());
             TargetingRequest request =
                     Targeting.execute(TargetingPreset.of(area, dragons), TargetingSourceContext.of(player));
             assertEq(helper, "⭐ a targeting area finds the dragon once", List.of(dragon), request.actors());
