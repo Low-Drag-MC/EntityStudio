@@ -93,6 +93,11 @@ public class LockOnComponent extends ESComponent {
     /** The warp target the lock keeps on its target while Face Target turns the body through Motion Warping. */
     public static final String WARP_TARGET = "lock_on";
 
+    private static final int AIM_RETRY_TICKS = 20;
+
+    /** How long the player's machine waits for a body the server locked on to that it has not been sent yet. */
+    private static final int AWAIT_TICKS = 40;
+
     /** A body locked on or let go of. */
     public record Changed(Entity target) {}
 
@@ -227,9 +232,12 @@ public class LockOnComponent extends ESComponent {
     @Nullable
     private Entity target;
 
-    /** The object of the target's prefab the lock aims at, found once per target; null for its own middle. */
+    /** The object of the target's prefab the lock aims at; null for its own middle. */
     @Nullable
     private ESObject targetObject;
+
+    /** Ticks until Aim At is looked for again on a target that had no such object, or whose tree was rebuilt. */
+    private int aimRetry;
 
     private final transient MulticastDelegate<Changed> lockedOn = new MulticastDelegate<>();
     private final transient MulticastDelegate<Changed> lockedOff = new MulticastDelegate<>();
@@ -264,9 +272,15 @@ public class LockOnComponent extends ESComponent {
     private boolean lockHeld;
     private final LockOnRules.Flick flick = new LockOnRules.Flick();
 
-    /** The controller whose view this lock holds while it steers it; null when it holds none. */
-    @Nullable
-    private ControllerComponent viewHeldOn;
+    /** The controllers whose view this lock holds while it steers it. */
+    private final List<ControllerComponent> viewsHeld = new ArrayList<>();
+
+    private final List<ControllerComponent> viewControllers = new ArrayList<>();
+
+    /** A body the server told this machine to lock on to that has not arrived here yet; -1 for none. */
+    private int awaited = -1;
+
+    private int awaitTicks;
 
     /** Counts what this machine asked the server, so a refusal of an older ask is not taken for the latest. */
     private int asked;
@@ -280,6 +294,12 @@ public class LockOnComponent extends ESComponent {
     @Override
     public String type() {
         return TYPE;
+    }
+
+    /** On and off reach the player's machine, which locks by itself: a lock the server switched off takes nothing. */
+    @Override
+    public boolean replicatesByDefault() {
+        return true;
     }
 
     // ---- reading ----
@@ -342,8 +362,8 @@ public class LockOnComponent extends ESComponent {
             unlock();
             return false;
         }
-        Entity best = best(candidates(null), null);
-        return best != null && lockOn(best);
+        List<Entity> found = candidates(null);
+        return !found.isEmpty() && lockOn(found.getFirst());
     }
 
     /**
@@ -452,17 +472,6 @@ public class LockOnComponent extends ESComponent {
         return found;
     }
 
-    /** The first of {@code found}, the preset's order; null for none. */
-    @Nullable
-    private static Entity best(List<Entity> found, @Nullable Entity not) {
-        for (Entity body : found) {
-            if (body != not) {
-                return body;
-            }
-        }
-        return null;
-    }
-
     @Nullable
     private TargetingPreset preset() {
         TargetingPreset preset = TargetingPresets.get(targeting.ref());
@@ -471,7 +480,12 @@ public class LockOnComponent extends ESComponent {
 
     /** Whether {@code body} can be locked by {@code host} at all, whatever any preset says. */
     static boolean lockable(Entity host, @Nullable Entity body) {
-        if (body == null || body == host || body.isRemoved() || !body.isAlive() || body.isSpectator()) {
+        if (!host.isAlive()
+                || body == null
+                || body == host
+                || body.isRemoved()
+                || !body.isAlive()
+                || body.isSpectator()) {
             return false;
         }
         if (body.level() != host.level() || body.isPassengerOfSameVehicle(host) || dead(body)) {
@@ -492,6 +506,14 @@ public class LockOnComponent extends ESComponent {
     }
 
     /**
+     * Whether a body that may no longer be locked died, as opposed to went: unloaded, carried off, despawned, taken
+     * out of the world by a script — which on a client all read alike.
+     */
+    private static boolean died(Entity body) {
+        return body instanceof LivingEntity living && living.isDeadOrDying() || dead(body);
+    }
+
+    /**
      * Changes the body locked on here — events, the facing, the aim point — and nothing else: whoever called says
      * whether the other side is told.
      */
@@ -502,12 +524,13 @@ public class LockOnComponent extends ESComponent {
         }
         target = next;
         targetObject = next == null ? null : objectOn(next);
+        aimRetry = AIM_RETRY_TICKS;
         // not the flick: a switch it made keeps its cooldown, or the rest of the same swipe switches again
         outOfSight = 0f;
         if (next == null) {
             steeredYaw = Float.NaN;
             releaseFacing();
-            holdView(null);
+            holdViews(List.of());
         } else {
             keepFacing();
         }
@@ -527,6 +550,7 @@ public class LockOnComponent extends ESComponent {
         }
         int id = target == null ? -1 : target.getId();
         if (host.level().isClientSide()) {
+            awaited = -1;
             rpc(LOCK, id, ++asked, decided);
         } else {
             rpc(CLIENT_LOCK, id, 0, ++decided);
@@ -565,6 +589,9 @@ public class LockOnComponent extends ESComponent {
 
     private boolean holdFacing(
             Entity host, @Nullable MovementComponent mover, @Nullable MotionWarpingComponent warping) {
+        if (mover == null && !(host instanceof Player)) {
+            return false;
+        }
         TurnOverride override = warping != null
                 ? new TurnOverride(TurnMode.WARP_TARGET, faceTurnRate, WARP_TARGET)
                 : TurnOverride.of(TurnMode.CONTROL_ROTATION, faceTurnRate);
@@ -632,23 +659,54 @@ public class LockOnComponent extends ESComponent {
     }
 
     /**
-     * Holds {@code controller}'s view while this lock steers it, or gives the hold back for null. A prefab turning the
-     * view from the mouse spends that turn after this frame's steer, which would shake the view every frame; held, the
-     * mouse still moves (the flick reads it) but turns nothing. Taken again if something released every hold at once
-     * while this lock still steers.
+     * Holds the view of each of {@code controllers} while this lock steers it, giving back every hold not among them.
+     * A prefab turning the view from the mouse spends that turn after this frame's steer, which would shake the view
+     * every frame; held, the mouse still moves (the flick reads it) but turns nothing. Taken again if something
+     * released every hold at once while this lock still steers.
      *
      * @implNote mklabs' {@code bIgnoreLookInput}: the component takes {@code SetIgnoreLookInput} while locked on.
      */
-    private void holdView(@Nullable ControllerComponent controller) {
-        ControllerComponent held = viewHeldOn;
-        if (held != null && held != controller) {
-            held.setIgnoreLookInput(false);
-            viewHeldOn = null;
+    private void holdViews(List<ControllerComponent> controllers) {
+        for (int i = viewsHeld.size() - 1; i >= 0; i--) {
+            ControllerComponent held = viewsHeld.get(i);
+            if (!controllers.contains(held)) {
+                held.setIgnoreLookInput(false);
+                viewsHeld.remove(i);
+            }
         }
-        if (controller != null && (viewHeldOn == null || controller.ignoreLookInputCount() == 0)) {
-            controller.setIgnoreLookInput(true);
-            viewHeldOn = controller;
+        for (ControllerComponent controller : controllers) {
+            if (!viewsHeld.contains(controller)) {
+                controller.setIgnoreLookInput(true);
+                viewsHeld.add(controller);
+            } else if (controller.ignoreLookInputCount() == 0) {
+                controller.setIgnoreLookInput(true);
+            }
         }
+    }
+
+    /**
+     * The controllers that turn the player's view: their body's own, and that of anything they ride and steer, whose
+     * mouse turn lands on the rider's view as well.
+     */
+    private List<ControllerComponent> viewControllers(Entity host) {
+        viewControllers.clear();
+        for (Entity body = host; body != null; body = body.getVehicle()) {
+            ControllerComponent controller = ESEntityRuntime.drivingController(body);
+            if (controller != null && ControllerComponent.lookOf(body) == host) {
+                viewControllers.add(controller);
+            }
+        }
+        return viewControllers;
+    }
+
+    /** Whether something other than this lock holds one of these views — a cutscene, which aims it itself. */
+    private boolean viewHeldElsewhere(List<ControllerComponent> controllers) {
+        for (ControllerComponent controller : controllers) {
+            if (controller.ignoreLookInputCount() > (viewsHeld.contains(controller) ? 1 : 0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ---- the aim point ----
@@ -679,8 +737,22 @@ public class LockOnComponent extends ESComponent {
         return middleOf(body, partialTicks);
     }
 
+    /**
+     * Looks for the Aim At object again while the target has none, now and then: its prefab may come after the lock,
+     * or be built again, which leaves the object found before out of any tree.
+     */
+    private void keepAim(Entity body) {
+        if (aimAt.isEmpty() || targetObject != null && targetObject.tree() != null) {
+            return;
+        }
+        if (targetObject != null || --aimRetry <= 0) {
+            targetObject = objectOn(body);
+            aimRetry = AIM_RETRY_TICKS;
+        }
+    }
+
     /** Between the middle of a body's box and its eyes: a chest on anything shaped like a person. */
-    public static Vec3 middleOf(Entity body, float partialTicks) {
+    private static Vec3 middleOf(Entity body, float partialTicks) {
         Vec3 feet = body.getPosition(partialTicks);
         return feet.add(0.0, (body.getBbHeight() * 0.5 + body.getEyeHeight()) * 0.5, 0.0);
     }
@@ -689,7 +761,8 @@ public class LockOnComponent extends ESComponent {
 
     /**
      * The player's frame, from their machine's frame pass: the lock action and the switch, the mouse, and turning the
-     * view. After the frame's input handlers, so a turn they asked for is overruled, and before the frame is drawn.
+     * view. After vanilla's mouse turn, which the steer overrules, and before the frame is drawn; a prefab's own turn
+     * comes later in the pass, which is why the view is held ({@link #holdViews}).
      *
      * @param seconds       the frame's length
      * @param mouseRight    degrees the mouse asked the view to turn right this frame (negative for left)
@@ -713,16 +786,15 @@ public class LockOnComponent extends ESComponent {
         boolean pushed = Math.abs(axis) >= 0.5f;
         boolean switchNow = pushed && !switchHeld;
         switchHeld = pushed;
-        // a cutscene holding the view aims it itself, and the mouse moved under it is not a flick; this lock's own
-        // hold is not one
-        ControllerComponent controller = ESEntityRuntime.drivingController(host);
-        boolean viewHeld = controller != null && controller.ignoreLookInputCount() > (viewHeldOn == controller ? 1 : 0);
+        // the mouse moved under a view held elsewhere is not a flick
+        List<ControllerComponent> controllers = viewControllers(host);
+        boolean viewHeld = viewHeldElsewhere(controllers);
         if (target == null || viewHeld) {
             flick.reset();
         }
         if (target == null) {
             steeredYaw = Float.NaN;
-            holdView(null);
+            holdViews(List.of());
             return;
         }
         if (switchNow) {
@@ -735,11 +807,11 @@ public class LockOnComponent extends ESComponent {
             }
         }
         if (target != null && steerView && mayTurnTheView && !viewHeld) {
-            holdView(controller);
+            holdViews(controllers);
             steer(host, seconds, thirdPerson);
         } else {
             steeredYaw = Float.NaN;
-            holdView(null);
+            holdViews(List.of());
         }
     }
 
@@ -776,35 +848,40 @@ public class LockOnComponent extends ESComponent {
     // ---- letting go ----
 
     /**
-     * On the player's machine: lets go of a body gone, dead, too far, or out of sight too long, handing over to the
-     * next body for one that died if asked. On the server: lets go of a body gone or dead, which the player's machine
-     * also sees and answers for itself; the rest is that machine's to say.
+     * Where the body is steered — the player's machine, the server for anything else: lets go of a body gone, dead,
+     * turned invisible, too far, or out of sight too long, handing over to the next body for one that died if asked.
+     * On the server's copy of a player's: lets go of a body gone, dead or invisible, which the player's machine also
+     * sees and answers for itself; the rest is that machine's to say.
      */
     @Override
     public void updateTick(float deltaSeconds) {
         Entity host = hostEntity();
+        if (host == null) {
+            return;
+        }
+        if (awaited >= 0) {
+            awaitTold(host);
+        }
         Entity locked = target;
-        if (host == null || locked == null) {
+        if (locked == null) {
             return;
         }
+        keepAim(locked);
         keepFacing();
-        boolean here = host.level().isClientSide() ? ESEntityRuntime.isLocallyControlled(host) : true;
-        if (!here) {
+        boolean steers = ESEntityRuntime.isLocallyControlled(host);
+        if (!steers && host.level().isClientSide()) {
             return;
         }
-        boolean died = !lockable(host, locked);
-        if (died || !host.isAlive()) {
-            Entity next =
-                    died && handOverOnDeath && host.isAlive() && host.level().isClientSide()
-                            ? best(candidates(locked), locked)
-                            : null;
-            set(next);
-            if (host.level().isClientSide()) {
+        if (!lockable(host, locked) || invisibleTo(host, locked)) {
+            List<Entity> next =
+                    steers && handOverOnDeath && host.isAlive() && died(locked) ? candidates(locked) : List.of();
+            set(next.isEmpty() ? null : next.getFirst());
+            if (steers) {
                 tell();
             }
             return;
         }
-        if (!host.level().isClientSide()) {
+        if (!steers) {
             return;
         }
         if (host.distanceTo(locked) > loseDistance) {
@@ -829,16 +906,23 @@ public class LockOnComponent extends ESComponent {
     @Override
     public void onDisable() {
         Entity host = hostEntity();
+        awaited = -1;
         if (target != null) {
             set(null);
-            // a server taking the component off tells the player; their machine takes its own off when it is told
-            if (host != null && !host.level().isClientSide()) {
+            // a server switching the component off tells the player, whose copy is switched off too. Taken down with
+            // its tree or its entity there is nothing to tell: the player's copy goes the same way
+            if (host != null && !host.level().isClientSide() && hasRpcSlot(host)) {
                 tell();
             }
         }
         releaseFacing();
-        holdView(null);
+        holdViews(List.of());
         steeredYaw = Float.NaN;
+    }
+
+    private boolean hasRpcSlot(Entity host) {
+        ESEntityRuntime runtime = ESEntityRuntime.of(host);
+        return runtime != null && runtime.rpcSlotOf(this) >= 0;
     }
 
     // ---- the wire ----
@@ -857,22 +941,26 @@ public class LockOnComponent extends ESComponent {
 
     /**
      * The server takes what the player's machine locked if it could be locked: a body in this world, alive, not the
-     * player, not invisible to them, not twice as far as the lock lets go — a client may say anything. Whether they
-     * see it past the walls is not asked: the server's view of that runs behind theirs. What it refuses it tells the
-     * player to let go of, naming their ask, so a refusal overtaken by a later lock is let be. An ask made before the
-     * player heard the server's latest decision is let be too, and the decision told them again.
+     * player, not invisible to them, within twice the distance the lock lets go at and a little more — a client may
+     * say anything. Whether they see it past the walls is not asked: the server's view of that runs behind theirs.
+     * What it refuses it tells the player to let go of, naming their ask, so a refusal overtaken by a later lock is
+     * let be. An ask made before the player heard the server's latest decision is let be too, and the decision told
+     * them again.
      */
     private void heard(int id, int ask, int seen) {
         Entity host = hostEntity();
         if (host == null) {
             return;
         }
-        if (seen != decided) {
+        if (seen < decided) {
             // said again, not only left on its way: a decision sent before the player's tree was there reached nothing,
             // and every ask after it would be let be
             rpc(CLIENT_LOCK, target == null ? -1 : target.getId(), 0, decided);
             return;
         }
+        // a player who heard more decisions than this copy made heard them from the one it replaced: counted on from
+        // theirs, so an ask they make before hearing this copy's next is still found stale
+        decided = seen;
         Entity body = id < 0 ? null : host.level().getEntity(id);
         boolean fine = id < 0
                 || isActive()
@@ -886,9 +974,10 @@ public class LockOnComponent extends ESComponent {
     }
 
     /**
-     * The player's machine follows what the server says, unless it refuses an ask this machine made since. A
-     * decision it cannot follow — the body is not here, or not lockable here — it lets go of, and says so, or the
-     * server would keep a lock the player never sees.
+     * The player's machine follows what the server says, unless it refuses an ask this machine made since. A body not
+     * here yet is waited for a while: one the server spawned and locked in the same tick is told of at once, its spawn
+     * only at the end of that tick. A decision it cannot follow — the body never came, or is not lockable here — it
+     * lets go of, and says so, or the server would keep a lock the player never sees.
      */
     private void told(int id, int ask, int decision) {
         Entity host = hostEntity();
@@ -898,7 +987,27 @@ public class LockOnComponent extends ESComponent {
         if (ask == 0) {
             decided = decision;
         }
+        awaited = -1;
         Entity body = id < 0 ? null : host.level().getEntity(id);
+        if (body == null && id >= 0 && isActive()) {
+            set(null);
+            awaited = id;
+            awaitTicks = AWAIT_TICKS;
+            return;
+        }
+        follow(host, id, body);
+    }
+
+    private void awaitTold(Entity host) {
+        Entity body = host.level().getEntity(awaited);
+        if (body != null || --awaitTicks <= 0) {
+            int id = awaited;
+            awaited = -1;
+            follow(host, id, body);
+        }
+    }
+
+    private void follow(Entity host, int id, @Nullable Entity body) {
         boolean follows = body != null && isActive() && lockable(host, body);
         set(follows ? body : null);
         if (id >= 0 && !follows) {

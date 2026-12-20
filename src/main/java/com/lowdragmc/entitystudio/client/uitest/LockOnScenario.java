@@ -50,7 +50,9 @@ import org.jetbrains.annotations.Nullable;
  * above the screen. In first person, as the server sets it: the edge marker only draws nothing on the screen and the
  * arrow off it; the marker only draws nothing off the screen and the marker on it; neither draws nothing; third person
  * keeps drawing the marker — the settings the server changes reach the player's machine. Walled off, the lock lets go
- * once out of sight long enough; wearing a body whose controls turn the view from the mouse, the lock holds that view
+ * once out of sight long enough. A server script letting go, locking on and switching the lock off is followed here,
+ * and switched off the lock key locks nothing until it is on again. Wearing a body whose controls turn the view from
+ * the mouse, the lock holds that view
  * while it steers, so a mouse move short of a flick turns nothing, and gives it back when it lets go; the lock taken
  * off, nothing locked and the view given back.
  */
@@ -72,6 +74,11 @@ public class LockOnScenario implements UIScenario {
     private static final String BODY = "lock_on_body";
 
     private static final String YAW_BEFORE = "es.lock_on.yaw_before";
+
+    /** The lock held on to across its switching off, both sides': a lookup finds only a running one. */
+    private static final String HELD = "es.lock_on.held";
+
+    private static final String SERVER_HELD = "es.lock_on.server_held";
 
     /** Vanilla's mouse units for fifteen degrees, past the default flick of ten. */
     private static final float FLICK = 15f / 0.15f;
@@ -306,6 +313,45 @@ public class LockOnScenario implements UIScenario {
         s.frames(3);
         s.step("let go", ctx -> ClientKeys.hold(PICK_BLOCK, 0f));
         s.timeoutMs(5_000).waitUntil("locked once more", ctx -> lockedIs(ctx, LEFT));
+
+        s.server("a server script lets go", sc -> serverLock(sc).unlock());
+        s.timeoutMs(5_000).waitUntil("the player's machine lets go too", ctx -> target(ctx) == -1);
+        s.server("a server script locks on to the pig on the left", sc -> serverLock(sc)
+                .lockOn(sc.level().getEntity(sc.<Integer>get(LEFT))));
+        s.timeoutMs(5_000).waitUntil("the player's machine locks on to it too", ctx -> lockedIs(ctx, LEFT));
+        s.step("hold on to the lock here", ctx -> ctx.put(HELD, lock(ctx)));
+        s.server("the server switches the lock off", sc -> {
+            LockOnComponent lock = serverLock(sc);
+            sc.put(SERVER_HELD, lock);
+            lock.setEnabled(false);
+        });
+        s.timeoutMs(5_000).waitUntil("here it is off and has let go", ctx -> {
+            LockOnComponent held = ctx.get(HELD);
+            return !held.isActive() && held.getTarget() == null && !LockOnView.markerDrawn();
+        });
+        s.step("press Pick Block", ctx -> ClientKeys.hold(PICK_BLOCK, 1f));
+        s.frames(3);
+        s.step("let go", ctx -> ClientKeys.hold(PICK_BLOCK, 0f));
+        s.frames(10);
+        s.check(
+                "switched off, it locks nothing",
+                ctx -> ctx.<LockOnComponent>get(HELD).getTarget() == null);
+        s.server("nor does the server's", sc -> {
+            if (sc.<LockOnComponent>get(SERVER_HELD).getTarget() != null) {
+                throw new IllegalStateException("the server's switched-off lock locked on");
+            }
+        });
+        s.server("the server switches it on again", sc -> sc.<LockOnComponent>get(SERVER_HELD)
+                .setEnabled(true));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "here it is on",
+                        ctx -> ctx.<LockOnComponent>get(HELD).isActive() && lock(ctx) == ctx.get(HELD));
+        s.step("press Pick Block", ctx -> ClientKeys.hold(PICK_BLOCK, 1f));
+        s.frames(3);
+        s.step("let go", ctx -> ClientKeys.hold(PICK_BLOCK, 0f));
+        s.timeoutMs(5_000).waitUntil("locked again", ctx -> lockedIs(ctx, LEFT));
+        s.timeoutMs(5_000).waitForSync("the server is told", LockOnScenario::serverTarget, LockOnScenario::target);
 
         // a body whose controls turn the view from the mouse, spent after the lock's steer: held, the mouse turns
         // nothing under the lock

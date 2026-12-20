@@ -143,6 +143,10 @@ public final class LockOnGameTest {
             InputContextComponent controls = rig.tree().root().getComponent(InputContextComponent.class);
             assertTrue(helper, "an input context beside the lock", controls != null);
             assertEq(helper, "the built-in lock controls", BuiltinInputs.LOCK_ON_CONTROLS, controls.contextRef());
+            assertTrue(
+                    helper,
+                    "its on and off reach the player's machine, which locks by itself",
+                    rig.lock().isReplicated() && new LockOnComponent().isReplicated());
         } finally {
             rig.done();
         }
@@ -294,7 +298,14 @@ public final class LockOnGameTest {
             rig.player().setYRot(180f);
             rig.player().setYHeadRot(180f);
             LockOnComponent lock = rig.lock();
-            assertTrue(helper, "looking north, a toggle finds nobody", !lock.toggleLockOn());
+            // the built-in search reaches past this test's floor: only its own bodies are asked about
+            lock.toggleLockOn();
+            Entity found = lock.getTarget();
+            assertTrue(
+                    helper,
+                    "looking north, a toggle finds none of the bodies behind, got " + found,
+                    found != behind && found != other && found != dead);
+            lock.unlock();
 
             assertTrue(helper, "a body behind, named, is locked", lock.lockOn(behind));
             assertEq(helper, "it is", behind, lock.getTarget());
@@ -377,8 +388,120 @@ public final class LockOnGameTest {
             assertEq(helper, "an ask from before the decision is let be", far, lock.getTarget());
             lock.rpc("lock", near.getId(), 8, 1);
             assertEq(helper, "one made after it is heard", near, lock.getTarget());
+
+            // a player who heard more decisions than this copy made heard the copy it replaced
+            lock.rpc("lock", -1, 9, 40);
+            assertTrue(helper, "a copy made again takes the ask of a player ahead of it", lock.getTarget() == null);
+            lock.rpc("lock", near.getId(), 10, 1);
+            assertTrue(helper, "and counts on from theirs: an older one is still let be", lock.getTarget() == null);
         } finally {
             rig.done();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Where the lock is steered — the server, for a body no player steers: a body that dies hands the lock over to the
+     * next, one taken out of the world is only let go of. On the server's copy of a player's, a body turned invisible
+     * to them is let go of.
+     */
+    @GameTest(template = "empty", batch = BATCH + "13")
+    @PrefixGameTestTemplate(false)
+    public static void onlyADeathHandsOver(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig host = pig(helper, 2, 0);
+        Pig gone = pig(helper, 2, 4);
+        Pig dying = pig(helper, 1, 4);
+        Pig next = pig(helper, 3, 4);
+        PrefabInstance tree = null;
+        Rig rig = null;
+        try {
+            tree = PrefabInstance.forEntity(host, () -> false).instantiate(LockOnPresets.PREFAB);
+            assertTrue(helper, "the lock built", tree != null);
+            LockOnComponent lock = tree.root().getComponent(LockOnComponent.class);
+            assertTrue(helper, "hands over on death unless told not to", lock.handOverOnDeath());
+
+            lock.lockOn(gone);
+            gone.discard();
+            lock.updateTick(TICK);
+            assertTrue(helper, "a body taken away is let go of, not handed over", lock.getTarget() == null);
+
+            lock.lockOn(dying);
+            dying.kill();
+            lock.updateTick(TICK);
+            assertEq(helper, "a body that died hands over to the next", next, lock.getTarget());
+
+            rig = rig(helper);
+            LockOnComponent players = rig.lock();
+            Pig seen = rig.pig(0, 3);
+            players.lockOn(seen);
+            players.updateTick(TICK);
+            assertEq(helper, "the player's lock holds while it is seen", seen, players.getTarget());
+            seen.setInvisible(true);
+            players.updateTick(TICK);
+            assertTrue(helper, "turned invisible, it is let go of", players.getTarget() == null);
+        } finally {
+            if (rig != null) {
+                rig.done();
+            }
+            if (tree != null) {
+                tree.destroy();
+            }
+            next.discard();
+            dying.discard();
+            host.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The player's side of the wire, on a body no player steers, whose calls to its player run where they are made:
+     * a decision of the server's is followed, a refusal of an ask this side never made is not; a body not here yet is
+     * waited for and taken when it comes, one that does not come in time is let go of and not taken later.
+     */
+    @GameTest(template = "empty", batch = BATCH + "14")
+    @PrefixGameTestTemplate(false)
+    public static void theServersWordIsFollowedAndWaitedFor(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig host = pig(helper, 2, 0);
+        Pig ahead = pig(helper, 2, 4);
+        Pig late = EntityType.PIG.create(helper.getLevel());
+        Pig never = EntityType.PIG.create(helper.getLevel());
+        PrefabInstance tree = null;
+        try {
+            tree = PrefabInstance.forEntity(host, () -> false).instantiate(LockOnPresets.PREFAB);
+            assertTrue(helper, "the lock built", tree != null);
+            LockOnComponent lock = tree.root().getComponent(LockOnComponent.class);
+
+            lock.rpc("client_lock", ahead.getId(), 0, 5);
+            assertEq(helper, "the server's decision is followed", ahead, lock.getTarget());
+            lock.rpc("client_lock", -1, 3, 5);
+            assertEq(helper, "a refusal of an ask never made is not", ahead, lock.getTarget());
+
+            lock.rpc("client_lock", late.getId(), 0, 6);
+            assertTrue(helper, "a body not here yet is waited for", lock.getTarget() == null);
+            Vec3 at = helper.absoluteVec(new Vec3(1.5, 2.0, 4.5));
+            late.moveTo(at.x, at.y, at.z, 0f, 0f);
+            helper.getLevel().addFreshEntity(late);
+            lock.updateTick(TICK);
+            assertEq(helper, "and taken when it comes", late, lock.getTarget());
+
+            lock.rpc("client_lock", never.getId(), 0, 7);
+            for (int i = 0; i < 60; i++) {
+                lock.updateTick(TICK);
+            }
+            never.moveTo(at.x + 1.0, at.y, at.z, 0f, 0f);
+            helper.getLevel().addFreshEntity(never);
+            lock.updateTick(TICK);
+            assertTrue(helper, "one that did not come in time is not taken later", lock.getTarget() == null);
+        } finally {
+            if (tree != null) {
+                tree.destroy();
+            }
+            never.discard();
+            late.discard();
+            ahead.discard();
+            host.discard();
         }
         helper.succeed();
     }

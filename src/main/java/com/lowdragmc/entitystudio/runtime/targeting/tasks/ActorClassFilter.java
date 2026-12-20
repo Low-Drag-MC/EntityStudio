@@ -77,7 +77,9 @@ public class ActorClassFilter extends FilterTask {
             return true;
         }
         EntityType<?> type = actor.getType();
-        String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+        String id = ignoredActorTypes.isEmpty() && requiredActorTypes.isEmpty()
+                ? ""
+                : BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
         if (isAnyType(type, id, ignoredActorTypes) || isAny(actor, ignoredClasses)) {
             return true;
         }

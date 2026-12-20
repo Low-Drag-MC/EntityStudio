@@ -205,11 +205,17 @@ public class TargetingGameTest {
                 List.of("#mymod:foes"),
                 EntityTypeNames.search("#mymod:foes"));
         assertEq(helper, "written out in full", List.of("#minecraft:foes"), EntityTypeNames.search("#Foes"));
-        List<String> half = EntityTypeNames.search("#minecraft:skel");
-        assertTrue(
+        List<String> part = EntityTypeNames.search("#minecraft:skel");
+        assertEq(
                 helper,
-                "a tag half typed is not, while a listed one holds it: " + half,
-                half.contains("#minecraft:skeletons") && !half.contains("#minecraft:skel"));
+                "a tag a listed one starts with is offered after it, being one a pack may have",
+                List.of("#minecraft:skeletons", "#minecraft:skel"),
+                part);
+        assertEq(
+                helper,
+                "a listed one typed out is offered once",
+                List.of("#minecraft:skeletons"),
+                EntityTypeNames.search("#minecraft:skeletons"));
         assertEq(helper, "nor a tag with no path", List.of(), EntityTypeNames.search("#nomod:"));
 
         ActorClassFilter kinds = new ActorClassFilter();

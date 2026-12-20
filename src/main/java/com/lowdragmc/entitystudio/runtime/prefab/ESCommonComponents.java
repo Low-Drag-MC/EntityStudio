@@ -322,7 +322,7 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(WorldBarsComponent.TYPE, WorldBarsComponent::new)
                 .category(ESComponentType.RENDERING));
         // a player's target lock (doc 87 §17): their machine picks, turns the view and draws the marker, and tells the
-        // server, whose copy answers who is locked on. One per prefab: two would fight over the view
+        // server, whose copy answers who is locked on. One per object: two on a body would fight over the view
         shipped(ESComponentType.of(LockOnComponent.TYPE, LockOnComponent::new)
                 .category(ESComponentType.CONTROL)
                 .disallowMultiple());

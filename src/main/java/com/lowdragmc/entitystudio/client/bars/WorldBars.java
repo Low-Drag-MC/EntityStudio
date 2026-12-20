@@ -649,7 +649,7 @@ public final class WorldBars {
      * Where a point, relative to the camera, lands on a screen {@code width × height} in GUI pixels, with the depth in
      * {@code into.z}; false when it is behind the camera.
      */
-    public static boolean project(
+    static boolean project(
             Matrix4f modelView, Matrix4f projection, float x, float y, float z, int width, int height, Vector3f into) {
         Vector4f clip = CLIP.set(x, y, z, 1f);
         modelView.transform(clip);

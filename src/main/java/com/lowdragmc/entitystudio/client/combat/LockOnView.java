@@ -141,6 +141,7 @@ public final class LockOnView {
     public static void frame(@Nullable LocalPlayer player, float seconds, float mouseX) {
         LockOnComponent lock = of(player);
         if (lock == null) {
+            frameFailedFor = null;
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();

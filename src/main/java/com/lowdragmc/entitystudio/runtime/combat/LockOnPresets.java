@@ -41,7 +41,7 @@ public final class LockOnPresets {
     public static final ResourceLocation PREFAB = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "lock_on");
 
     /** How far the built-in search looks; the component lets go a little further out. */
-    public static final float SEARCH_RADIUS = 20f;
+    private static final float SEARCH_RADIUS = 20f;
 
     private LockOnPresets() {}
 

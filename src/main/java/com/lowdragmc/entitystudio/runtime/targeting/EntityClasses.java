@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.targeting;
 
-import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +44,7 @@ public final class EntityClasses {
             return Optional.of(Class.forName(name, false, EntityClasses.class.getClassLoader()));
         } catch (ClassNotFoundException | LinkageError | RuntimeException e) {
             // RuntimeException: a client-only class asked for on a server is refused by the loader with one
-            ESRpc.warnOnce(
+            WarnOnce.warn(
                     "entity-class:" + name,
                     "a targeting preset names the class '{}', which this game does not have; it matches nothing",
                     name);

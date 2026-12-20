@@ -72,15 +72,14 @@ public final class EntityTypeNames {
     }
 
     /**
-     * The names of {@link #all} whose id, or whose type's name in the game's language, holds {@code word}. A tag typed
-     * out after {@code #} that no tag listed holds is offered too, written out in full: a mod's tags are not listed
-     * before a world has loaded them.
+     * The names of {@link #all} whose id, or whose type's name in the game's language, holds {@code word}; then a tag
+     * typed out after {@code #}, written out in full, unless it is one of them: a mod's tags are not listed before a
+     * world has loaded them.
      */
     public static List<String> search(String word) {
         String wanted = word.toLowerCase(Locale.ROOT).trim();
         Language language = Language.getInstance();
         List<String> found = new ArrayList<>();
-        boolean tagFound = false;
         for (String name : all()) {
             EntityType<?> type = type(name);
             if (name.contains(wanted)
@@ -89,12 +88,11 @@ public final class EntityTypeNames {
                                     .toLowerCase(Locale.ROOT)
                                     .contains(wanted)) {
                 found.add(name);
-                tagFound |= type == null;
             }
         }
         ResourceLocation typed =
                 wanted.startsWith(TAG) ? ResourceLocation.tryParse(wanted.substring(TAG.length())) : null;
-        if (!tagFound && typed != null && !typed.getPath().isEmpty()) {
+        if (typed != null && !typed.getPath().isEmpty() && !found.contains(TAG + typed)) {
             found.add(TAG + typed);
         }
         return found;
