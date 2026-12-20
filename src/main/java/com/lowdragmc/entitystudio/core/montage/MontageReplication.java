@@ -401,6 +401,13 @@ public final class MontageReplication {
             return local;
         }
         if (localId != null) {
+            if (record.predictionKey() != 0) {
+                // A keyed play matched here before and ended here: still matched, to nothing, until the authority
+                // stops listing it. Searched for again, its record took the next play of its montage under the key,
+                // and left that play's own record nothing to confirm. A copy that does not predict this body plays it
+                // again below and matches it anew, as before.
+                return null;
+            }
             mapping.remove(record.instanceId());
         }
         // a play this copy predicted, now confirmed by the authority under the key it sent
@@ -420,10 +427,13 @@ public final class MontageReplication {
      * after a delay. Matched by the key alone, the authority's record of the blow, arriving while the charge still
      * played here, was taken for the charge: its links replaced the charge's, and the charge ended where its wind-up
      * did, cut to nothing.
+     *
+     * <p>Never a stopped record: a predicted play is not stopped by one ({@link #predictedHere}), so it has nothing to
+     * confirm, and one whose play ended here before any of its records came would take the next play of its montage.
      */
     @Nullable
     private static MontageInstance predictedFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
-        if (record.predictionKey() == 0) {
+        if (record.predictionKey() == 0 || record.stopped()) {
             return null;
         }
         for (MontageInstance instance : player.instances()) {

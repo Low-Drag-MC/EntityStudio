@@ -8,6 +8,7 @@ import static com.lowdragmc.entitystudio.core.montage.MontagePlayerTest.simple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
@@ -578,6 +579,50 @@ class MontageReplicationTest {
         replicateWith(blow, ahead);
         assertTrue(mapping.containsValue(blowHere), "the blow's record was held off as the charge's");
         assertFalse(ahead.isEmpty(), "and the charge is still held");
+    }
+
+    /**
+     * One run playing the same montage twice under its key: the first play's record, still listed after that play has
+     * ended here, does not take the second for its own — which left the second play's record nothing to confirm.
+     */
+    @Test
+    void aRecordWhosePlayEndedHereDoesNotTakeTheNextPlayOfItsMontage() {
+        int key = MontagePlayer.nextPredictionKey();
+        int first = copy.play(montage, REF, 1f, 0f, true, key);
+        int firstThere = authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        assertEquals(first, mapping.get(firstThere));
+
+        int second = copy.play(montage, REF, 1f, 0f, true, key);
+        for (int step = 0; step < 4 && copy.instance(first) != null; step++) {
+            copy.advance(0.05f);
+        }
+        assertNull(copy.instance(first), "the first play has ended here");
+        replicate(true); // the authority still lists its first play
+        assertFalse(mapping.containsValue(second), "the first play's record took the second: " + mapping);
+
+        int secondThere = authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        assertEquals(second, mapping.get(secondThere), "the second play's record confirms the second play");
+        assertEquals(1, copy.instances().size(), "and nothing is played again: " + copy.instances());
+    }
+
+    /**
+     * A stopped record of a play never matched here — over before any of its records came — confirms nothing: taken for
+     * the next play of its montage under the key, it left that play's own record nothing to confirm.
+     */
+    @Test
+    void aStoppedRecordDoesNotTakeAPlayForItsOwn() {
+        int key = MontagePlayer.nextPredictionKey();
+        int firstThere = authority.play(montage, REF, 1f, 0f, true, key);
+        authority.stopInstance(firstThere, 0.4f);
+        int second = copy.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        assertFalse(mapping.containsValue(second), "the stopped record took the play: " + mapping);
+
+        int secondThere = authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(true);
+        assertEquals(second, mapping.get(secondThere));
     }
 
     private void replicateHolding(MontageReplication.StoppedAhead ahead) {
