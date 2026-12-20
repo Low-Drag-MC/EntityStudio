@@ -26,7 +26,11 @@ import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsWake;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -644,6 +648,48 @@ public abstract class PoseSourceComponent extends ESComponent
 
     public void setPhysicsAssetRef(@Nullable AssetRef ref) {
         physicsAsset = ref == null ? AssetRef.EMPTY : ref;
+    }
+
+    /**
+     * The rows of what only the bodies a physics asset makes in the level read. Not the radial pushes: a Rigid Body
+     * node's own bodies take those too.
+     */
+    private static final Set<String> BODY_ROWS =
+            Set.of("kinematicBonesUpdateType", "updateJointsFromAnimation", "collisionProfile", "canCharacterStepUpOn");
+
+    /**
+     * The rows of its bodies in the level shown only while it has a physics asset to make them from: with none there
+     * are no bodies, and a Collision Preset of Ragdoll on a rig without any read as if it made one.
+     */
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        super.buildConfigurator(father);
+        Configurator assetRow = null;
+        List<Configurator> bodyRows = new ArrayList<>(BODY_ROWS.size());
+        for (Configurator row : father.getConfigurators()) {
+            Field field = row.getSourceField();
+            if (field == null || field.getDeclaringClass() != PoseSourceComponent.class) {
+                continue;
+            }
+            if (field.getName().equals("physicsAsset")) {
+                assetRow = row;
+            } else if (BODY_ROWS.contains(field.getName())) {
+                bodyRows.add(row);
+            }
+        }
+        if (assetRow == null || bodyRows.isEmpty()) {
+            return;
+        }
+        showBodyRows(bodyRows);
+        // the asset row's tick, not theirs: a hidden row is not ticked, so it would never come back
+        assetRow.addEventListener(UIEvents.TICK, e -> showBodyRows(bodyRows));
+    }
+
+    private void showBodyRows(List<Configurator> rows) {
+        boolean bodies = !physicsAsset.isEmpty();
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setDisplay(bodies);
+        }
     }
 
     /**

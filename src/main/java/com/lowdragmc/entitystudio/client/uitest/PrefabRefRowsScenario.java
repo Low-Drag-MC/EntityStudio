@@ -14,9 +14,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.test.gametest.PhysicsTestModels;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -44,7 +46,8 @@ import org.jetbrains.annotations.Nullable;
  * picked from the prefab's tree (only the objects with a rigid body under them offered, a search keeping the tree, None
  * clearing it), a Hierarchy row dropped on it (the object's rigid body taken, an object with none refused), a figure's
  * pose source dropped on it bringing the bone row (its physics asset's bones to choose from, gone with a rigid body
- * again), and the jump button selecting the lid with its rigid body open in the Inspector; then a row taking any
+ * again), and the jump button selecting the lid with its rigid body open in the Inspector; the figure's rows of its
+ * bodies in the level (Collision Preset and the like) shown only while it has a physics asset; then a row taking any
  * component, the lid dropped on it, which asks which of its two.
  */
 @LDLRegisterClient(
@@ -205,6 +208,24 @@ public class PrefabRefRowsScenario implements UIScenario {
             g.screenshot("prefab_ref_rows_02_jumped");
         });
 
+        s.group("the figure's rows of its bodies in the level", g -> {
+            showComponent(g, "Figure", "animation", BODY_ROW);
+            g.waitUntil("⭐ with a physics asset, its bodies' rows are shown", ctx -> bodyRowsShown(ctx, true));
+            g.step("its physics asset taken off", ctx -> figure(ctx).setPhysicsAssetRef(AssetRef.EMPTY))
+                    .timeoutMs(2_000)
+                    .waitUntil("⭐ with none, they are gone", ctx -> bodyRowsShown(ctx, false))
+                    .check("the radial pushes stay: a Rigid Body node's bodies take them", ctx -> {
+                        Configurator row = rowOf(ctx, "ignoreRadialImpulse");
+                        return row != null && row.isDisplayed();
+                    })
+                    .screenshot("prefab_ref_rows_06_no_bodies")
+                    .step("given back", ctx -> figure(ctx)
+                            .setPhysicsAssetRef(
+                                    AssetRef.of(ctx.<IResourcePath>get(PHYSICS).getPathWithType())))
+                    .timeoutMs(2_000)
+                    .waitUntil("⭐ and they are back", ctx -> bodyRowsShown(ctx, true));
+        });
+
         // ⚠️ the rows of this prefab's components each take a kind an object holds one of — a rigid body, a pose source
         // —
         // so the row a script's component variable is drawn with, which takes any, is put in the Inspector here
@@ -251,6 +272,10 @@ public class PrefabRefRowsScenario implements UIScenario {
 
     /** Selects {@code name} and unfolds its component of {@code type} by its bar, as an author does. */
     private static void showComponent(ScenarioBuilder s, String name, String type) {
+        showComponent(s, name, type, ctx -> ctx.exists(SLOT));
+    }
+
+    private static void showComponent(ScenarioBuilder s, String name, String type, Predicate<TestContext> open) {
         s.step("select " + name, ctx -> EsUiTest.prefab(ctx).hierarchyView.select(object(ctx, name)))
                 .waitUntil(name + "'s " + type + " shown", ctx -> ctx.exists("#es_component_icon_" + type));
         // folded as it opens: its bar unfolds it (a settle waits after its own step)
@@ -261,7 +286,39 @@ public class PrefabRefRowsScenario implements UIScenario {
                     ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
                     ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
                 })
-                .waitUntil("its reference row shown", ctx -> ctx.exists(SLOT));
+                .waitUntil("its rows shown", open::test);
+    }
+
+    /** The rows a pose source has for the bodies its physics asset makes in the level, by the fields they edit. */
+    private static final List<String> BODY_ROWS = List.of(
+            "kinematicBonesUpdateType", "updateJointsFromAnimation", "collisionProfile", "canCharacterStepUpOn");
+
+    private static final Predicate<TestContext> BODY_ROW = ctx -> rowOf(ctx, "physicsAsset") != null;
+
+    /** The Inspector's row editing {@code field} of a pose source, wherever it is; null when there is none. */
+    @Nullable
+    private static Configurator rowOf(TestContext ctx, String field) {
+        UIElement inspector = EsUiTest.editor(ctx).inspectorView.inspector;
+        for (Configurator row : EsUiTest.descendantsOfType(inspector, Configurator.class)) {
+            var source = row.getSourceField();
+            if (source != null
+                    && source.getDeclaringClass() == PoseSourceComponent.class
+                    && source.getName().equals(field)) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static boolean bodyRowsShown(TestContext ctx, boolean expected) {
+        for (String field : BODY_ROWS) {
+            Configurator row = rowOf(ctx, field);
+            if (row == null || row.isDisplayed() != expected) {
+                ctx.log(field + (row == null ? " has no row" : expected ? " is hidden" : " is shown"));
+                return false;
+            }
+        }
+        return true;
     }
 
     private static Function<TestContext, float[]> slot(int index) {
