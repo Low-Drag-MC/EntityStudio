@@ -7,6 +7,10 @@ import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.state.ESStateField;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
@@ -63,7 +67,7 @@ import org.joml.Vector3f;
  *
  * <p>The player's own machine decides — the view, the mouse and the marker are there — and tells the server, so
  * gameplay there can ask who is locked on ({@link #getTarget}). A script on the server may lock or let go as well,
- * and the player's machine follows. Nobody else is told: other players see nothing of it.
+ * or change any setting, and the player's machine follows. Nobody else is told: other players see nothing of it.
  *
  * <p>Which bodies may be locked, and in what order, is a targeting preset ({@link LockOnPresets#CANDIDATES} unless
  * set): the search a lock makes is any other search. Which keys lock is not this component's business: it listens for
@@ -133,44 +137,78 @@ public class LockOnComponent extends ESComponent {
     @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
     private AssetRef switchAction = AssetRef.of(BuiltinInputs.SWITCH_TARGET);
 
+    /** Degrees a quick turn of the mouse to one side must reach to switch that way; 0 switches by the action only. */
     @Configurable(name = "es.lock_on.switch_flick", tips = "es.lock_on.switch_flick.tips")
     @ConfigNumber(range = {0, 90})
+    @ScriptProperty(getter = "switchFlick", setter = "setSwitchFlick", keywords = "lock on")
     private float switchFlick = 10f;
 
+    /** Degrees from the middle of the view past which a body is not locked on, nor switched to. */
     @Configurable(name = "es.lock_on.max_angle", tips = "es.lock_on.max_angle.tips")
     @ConfigNumber(range = {1, 180})
+    @ScriptProperty(getter = "maxAngle", setter = "setMaxAngle", keywords = "lock on")
     private float maxAngle = 75f;
 
+    /** Blocks: a body further away is let go of, and not locked on to. */
     @Configurable(name = "es.lock_on.lose_distance", tips = "es.lock_on.lose_distance.tips")
     @ConfigNumber(range = {1, 256})
+    @ScriptProperty(getter = "loseDistance", setter = "setLoseDistance", keywords = "lock on")
     private float loseDistance = 24f;
 
+    /** Seconds the body may stay behind blocks before the lock lets go; below zero, however long. */
     @Configurable(name = "es.lock_on.lost_sight_seconds", tips = "es.lock_on.lost_sight_seconds.tips")
     @ConfigNumber(range = {-1, 60})
+    @ScriptProperty(getter = "lostSightSeconds", setter = "setLostSightSeconds", keywords = "lock on")
     private float lostSightSeconds = 2f;
 
+    /** Whether the lock moves on to the next body most in view when the one locked dies, rather than letting go. */
     @Configurable(name = "es.lock_on.hand_over_on_death", tips = "es.lock_on.hand_over_on_death.tips")
+    @ScriptProperty(getter = "handOverOnDeath", setter = "setHandOverOnDeath", keywords = "lock on")
     private boolean handOverOnDeath = true;
 
+    /** Whether the lock turns the player's view to keep the body in it; off, the player aims the view themselves. */
     @Configurable(name = "es.lock_on.steer_view", tips = "es.lock_on.steer_view.tips")
+    @ScriptProperty(
+            getter = "steerView",
+            setter = "setSteerView",
+            keywords = {"lock on", "camera", "turn view"})
     private boolean steerView = true;
 
+    /** How fast the view catches up with the body, higher snappier; 0 turns it there at once. */
     @Configurable(name = "es.lock_on.turn_speed", tips = "es.lock_on.turn_speed.tips")
     @ConfigNumber(range = {0, 100})
+    @ScriptProperty(getter = "turnSpeed", setter = "setTurnSpeed", keywords = "lock on")
     private float turnSpeed = 12f;
 
+    /** Degrees the view looks below the body in third person, so the player's own body does not hide it. */
     @Configurable(name = "es.lock_on.framing_pitch", tips = "es.lock_on.framing_pitch.tips")
     @ConfigNumber(range = {-45, 45})
+    @ScriptProperty(getter = "framingPitch", setter = "setFramingPitch", keywords = "lock on")
     private float framingPitch = 10f;
 
+    /**
+     * Whether the player's body turns to face the body locked on while locked: through Motion Warping on the player,
+     * else with the view while Steer View turns it there.
+     */
     @Configurable(name = "es.lock_on.face_target", tips = "es.lock_on.face_target.tips")
+    @ScriptProperty(
+            getter = "faceTarget",
+            setter = "setFaceTarget",
+            keywords = {"lock on", "orient", "strafe"})
     private boolean faceTarget = true;
 
+    /** Degrees a second the body turns at to face it; below zero, at once. */
     @Configurable(name = "es.lock_on.face_turn_rate", tips = "es.lock_on.face_turn_rate.tips")
     @ConfigNumber(range = {-1, 3600})
+    @ScriptProperty(getter = "faceTurnRate", setter = "setFaceTurnRate", keywords = "lock on")
     private float faceTurnRate = 720f;
 
+    /**
+     * The name of an object in the locked body's prefab the view aims at and the marker sits on; empty, or none by that
+     * name, a little above the middle of the body.
+     */
     @Configurable(name = "es.lock_on.aim_at", tips = "es.lock_on.aim_at.tips")
+    @ScriptProperty(getter = "aimAt", setter = "setAimAt", keywords = "lock on")
     private String aimAt = "";
 
     @Configurable(name = "es.lock_on.marker", tips = "es.lock_on.marker.tips")
@@ -180,6 +218,9 @@ public class LockOnComponent extends ESComponent {
     @Configurable(name = "es.lock_on.edge_marker", tips = "es.lock_on.edge_marker.tips")
     @ESAssetRef(ESAssetKinds.UI_ID)
     private AssetRef edgeMarker = AssetRef.of(LockOnPresets.EDGE_MARKER);
+
+    @Configurable(name = "es.perspective", tips = "es.lock_on.perspective.tips", subConfigurable = true)
+    private final LockOnPerspective perspective = new LockOnPerspective();
 
     // ---- state ----
 
@@ -879,14 +920,81 @@ public class LockOnComponent extends ESComponent {
                         (self, args, call) -> self.told((Integer) args[0], (Integer) args[1], (Integer) args[2]));
     }
 
-    // ---- settings, from Java ----
+    // ---- settings ----
+
+    /**
+     * Every setting goes to the player whose body this is, and only to them: their machine locks, steers and draws by
+     * them, so one a script changes on the server takes effect there. One changed on the player's machine alone holds
+     * only until the server sends them again. Not saved: a world loaded again has the prefab's.
+     */
+    @Override
+    protected void defineState(ESStateSchema.Builder<ESComponent> builder) {
+        super.defineState(builder);
+        builder.as(LockOnComponent.class)
+                .utf("targeting", ESStateField.OWNER, c -> c.targeting.ref(), LockOnComponent::setTargetingPreset)
+                .utf("lock_action", ESStateField.OWNER, c -> c.lockAction.ref(), LockOnComponent::setLockInputAction)
+                .utf(
+                        "switch_action",
+                        ESStateField.OWNER,
+                        c -> c.switchAction.ref(),
+                        LockOnComponent::setSwitchInputAction)
+                .f32("switch_flick", ESStateField.OWNER, c -> c.switchFlick, LockOnComponent::setSwitchFlick)
+                .f32("max_angle", ESStateField.OWNER, c -> c.maxAngle, LockOnComponent::setMaxAngle)
+                .f32("lose_distance", ESStateField.OWNER, c -> c.loseDistance, LockOnComponent::setLoseDistance)
+                .f32(
+                        "lost_sight_seconds",
+                        ESStateField.OWNER,
+                        c -> c.lostSightSeconds,
+                        LockOnComponent::setLostSightSeconds)
+                .bool("hand_over", ESStateField.OWNER, c -> c.handOverOnDeath, LockOnComponent::setHandOverOnDeath)
+                .bool("steer_view", ESStateField.OWNER, c -> c.steerView, LockOnComponent::setSteerView)
+                .f32("turn_speed", ESStateField.OWNER, c -> c.turnSpeed, LockOnComponent::setTurnSpeed)
+                .f32("framing_pitch", ESStateField.OWNER, c -> c.framingPitch, LockOnComponent::setFramingPitch)
+                .bool("face_target", ESStateField.OWNER, c -> c.faceTarget, LockOnComponent::setFaceTarget)
+                .f32("face_turn_rate", ESStateField.OWNER, c -> c.faceTurnRate, LockOnComponent::setFaceTurnRate)
+                .utf("aim_at", ESStateField.OWNER, c -> c.aimAt, LockOnComponent::setAimAt)
+                .utf("marker", ESStateField.OWNER, c -> c.marker.ref(), LockOnComponent::setMarkerUI)
+                .utf("edge_marker", ESStateField.OWNER, c -> c.edgeMarker.ref(), LockOnComponent::setEdgeMarkerUI)
+                .varInt(
+                        "third_person",
+                        ESStateField.OWNER,
+                        c -> c.perspective.thirdPerson.ordinal(),
+                        (c, v) -> c.setThirdPersonMarkers(markersOf(v)))
+                .varInt(
+                        "first_person",
+                        ESStateField.OWNER,
+                        c -> c.perspective.firstPerson.ordinal(),
+                        (c, v) -> c.setFirstPersonMarkers(markersOf(v)));
+    }
+
+    private static LockOnMarkers markersOf(int ordinal) {
+        LockOnMarkers[] all = LockOnMarkers.values();
+        return ordinal >= 0 && ordinal < all.length ? all[ordinal] : LockOnMarkers.BOTH;
+    }
 
     public AssetRef targeting() {
         return targeting;
     }
 
     public void setTargeting(AssetRef targeting) {
-        this.targeting = targeting == null ? AssetRef.EMPTY : targeting;
+        setTargetingPreset(targeting == null ? "" : targeting.ref());
+    }
+
+    /** The targeting preset the lock searches with. */
+    @ScriptCallable(pure = true, keywords = "lock on")
+    @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID)
+    public String getTargetingPreset() {
+        return targeting.ref();
+    }
+
+    /**
+     * Searches with another targeting preset from the next search on; the body locked on is kept.
+     *
+     * @param preset the targeting preset; none finds nothing
+     */
+    @ScriptCallable(keywords = "lock on")
+    public void setTargetingPreset(@ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String preset) {
+        targeting = changed(targeting, preset);
     }
 
     public AssetRef lockAction() {
@@ -894,7 +1002,24 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setLockAction(AssetRef lockAction) {
-        this.lockAction = lockAction == null ? AssetRef.EMPTY : lockAction;
+        setLockInputAction(lockAction == null ? "" : lockAction.ref());
+    }
+
+    /** The input action that locks on, or lets go. */
+    @ScriptCallable(pure = true, keywords = "lock on")
+    @ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID)
+    public String getLockInputAction() {
+        return lockAction.ref();
+    }
+
+    /**
+     * Locks on, or lets go, by another input action.
+     *
+     * @param action the input action; none locks by no key
+     */
+    @ScriptCallable(keywords = "lock on")
+    public void setLockInputAction(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID) String action) {
+        lockAction = changed(lockAction, action);
     }
 
     public AssetRef switchAction() {
@@ -902,7 +1027,24 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setSwitchAction(AssetRef switchAction) {
-        this.switchAction = switchAction == null ? AssetRef.EMPTY : switchAction;
+        setSwitchInputAction(switchAction == null ? "" : switchAction.ref());
+    }
+
+    /** The input action, one axis, that moves the lock to the next body to the left or the right. */
+    @ScriptCallable(pure = true, keywords = "lock on")
+    @ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID)
+    public String getSwitchInputAction() {
+        return switchAction.ref();
+    }
+
+    /**
+     * Switches by another input action.
+     *
+     * @param action the input action, one axis; none switches by the mouse only
+     */
+    @ScriptCallable(keywords = "lock on")
+    public void setSwitchInputAction(@ScriptPin(kind = "asset:" + ESAssetKinds.INPUT_ACTION_ID) String action) {
+        switchAction = changed(switchAction, action);
     }
 
     public float switchFlick() {
@@ -910,7 +1052,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setSwitchFlick(float switchFlick) {
-        this.switchFlick = switchFlick;
+        float next = Mth.clamp(switchFlick, 0f, 90f);
+        if (Float.isFinite(switchFlick) && Float.compare(next, this.switchFlick) != 0) {
+            this.switchFlick = next;
+            markStateDirty();
+        }
     }
 
     public float maxAngle() {
@@ -918,7 +1064,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setMaxAngle(float maxAngle) {
-        this.maxAngle = maxAngle;
+        float next = Mth.clamp(maxAngle, 1f, 180f);
+        if (Float.isFinite(maxAngle) && Float.compare(next, this.maxAngle) != 0) {
+            this.maxAngle = next;
+            markStateDirty();
+        }
     }
 
     public float loseDistance() {
@@ -926,7 +1076,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setLoseDistance(float loseDistance) {
-        this.loseDistance = loseDistance;
+        float next = Mth.clamp(loseDistance, 1f, 256f);
+        if (Float.isFinite(loseDistance) && Float.compare(next, this.loseDistance) != 0) {
+            this.loseDistance = next;
+            markStateDirty();
+        }
     }
 
     public float lostSightSeconds() {
@@ -934,7 +1088,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setLostSightSeconds(float lostSightSeconds) {
-        this.lostSightSeconds = lostSightSeconds;
+        float next = Mth.clamp(lostSightSeconds, -1f, 60f);
+        if (Float.isFinite(lostSightSeconds) && Float.compare(next, this.lostSightSeconds) != 0) {
+            this.lostSightSeconds = next;
+            markStateDirty();
+        }
     }
 
     public boolean handOverOnDeath() {
@@ -942,7 +1100,10 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setHandOverOnDeath(boolean handOverOnDeath) {
-        this.handOverOnDeath = handOverOnDeath;
+        if (handOverOnDeath != this.handOverOnDeath) {
+            this.handOverOnDeath = handOverOnDeath;
+            markStateDirty();
+        }
     }
 
     public boolean steerView() {
@@ -950,7 +1111,10 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setSteerView(boolean steerView) {
-        this.steerView = steerView;
+        if (steerView != this.steerView) {
+            this.steerView = steerView;
+            markStateDirty();
+        }
     }
 
     public float turnSpeed() {
@@ -958,7 +1122,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setTurnSpeed(float turnSpeed) {
-        this.turnSpeed = turnSpeed;
+        float next = Mth.clamp(turnSpeed, 0f, 100f);
+        if (Float.isFinite(turnSpeed) && Float.compare(next, this.turnSpeed) != 0) {
+            this.turnSpeed = next;
+            markStateDirty();
+        }
     }
 
     public float framingPitch() {
@@ -966,7 +1134,11 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setFramingPitch(float framingPitch) {
-        this.framingPitch = framingPitch;
+        float next = Mth.clamp(framingPitch, -45f, 45f);
+        if (Float.isFinite(framingPitch) && Float.compare(next, this.framingPitch) != 0) {
+            this.framingPitch = next;
+            markStateDirty();
+        }
     }
 
     public boolean faceTarget() {
@@ -974,7 +1146,10 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setFaceTarget(boolean faceTarget) {
-        this.faceTarget = faceTarget;
+        if (faceTarget != this.faceTarget) {
+            this.faceTarget = faceTarget;
+            markStateDirty();
+        }
     }
 
     public float faceTurnRate() {
@@ -982,16 +1157,28 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setFaceTurnRate(float faceTurnRate) {
-        this.faceTurnRate = faceTurnRate;
+        float next = Mth.clamp(faceTurnRate, -1f, 3600f);
+        if (Float.isFinite(faceTurnRate) && Float.compare(next, this.faceTurnRate) != 0) {
+            this.faceTurnRate = next;
+            markStateDirty();
+        }
     }
 
     public String aimAt() {
         return aimAt;
     }
 
-    /** Takes effect from the next lock. */
+    /** Aims at another object of the body's prefab, the body locked on as well. */
     public void setAimAt(String aimAt) {
-        this.aimAt = aimAt == null ? "" : aimAt;
+        String next = aimAt == null ? "" : aimAt;
+        if (next.equals(this.aimAt)) {
+            return;
+        }
+        this.aimAt = next;
+        if (target != null) {
+            targetObject = objectOn(target);
+        }
+        markStateDirty();
     }
 
     public AssetRef marker() {
@@ -999,7 +1186,24 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setMarker(AssetRef marker) {
-        this.marker = marker == null ? AssetRef.EMPTY : marker;
+        setMarkerUI(marker == null ? "" : marker.ref());
+    }
+
+    /** The interface drawn on the body locked on; empty draws none. */
+    @ScriptCallable(pure = true, keywords = "lock on")
+    @ScriptPin(kind = "asset:" + ESAssetKinds.UI_ID)
+    public String getMarkerUI() {
+        return marker.ref();
+    }
+
+    /**
+     * Draws another interface on the body locked on.
+     *
+     * @param marker the interface; none draws none
+     */
+    @ScriptCallable(keywords = "lock on")
+    public void setMarkerUI(@ScriptPin(kind = "asset:" + ESAssetKinds.UI_ID) String marker) {
+        this.marker = changed(this.marker, marker);
     }
 
     public AssetRef edgeMarker() {
@@ -1007,7 +1211,83 @@ public class LockOnComponent extends ESComponent {
     }
 
     public void setEdgeMarker(AssetRef edgeMarker) {
-        this.edgeMarker = edgeMarker == null ? AssetRef.EMPTY : edgeMarker;
+        setEdgeMarkerUI(edgeMarker == null ? "" : edgeMarker.ref());
+    }
+
+    /** The interface drawn at the screen's edge toward a body locked on that is off the screen; empty draws none. */
+    @ScriptCallable(pure = true, keywords = "lock on")
+    @ScriptPin(kind = "asset:" + ESAssetKinds.UI_ID)
+    public String getEdgeMarkerUI() {
+        return edgeMarker.ref();
+    }
+
+    /**
+     * Draws another interface at the screen's edge, pointing up as it is drawn.
+     *
+     * @param marker the interface; none draws none
+     */
+    @ScriptCallable(keywords = "lock on")
+    public void setEdgeMarkerUI(@ScriptPin(kind = "asset:" + ESAssetKinds.UI_ID) String marker) {
+        edgeMarker = changed(edgeMarker, marker);
+    }
+
+    /** What is drawn in one perspective: first person when the player looks out of their body. */
+    public LockOnMarkers markersIn(boolean firstPerson) {
+        return firstPerson ? perspective.firstPerson : perspective.thirdPerson;
+    }
+
+    /** Which of the marker and the edge marker are drawn while the player sees their own body. */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"lock on", "perspective"})
+    public LockOnMarkers getThirdPersonMarkers() {
+        return perspective.thirdPerson;
+    }
+
+    /**
+     * Draws other markers while the player sees their own body.
+     *
+     * @param markers which of the two are drawn; none draws both
+     */
+    @ScriptCallable(keywords = {"lock on", "perspective"})
+    public void setThirdPersonMarkers(@Nullable LockOnMarkers markers) {
+        LockOnMarkers next = markers == null ? LockOnMarkers.BOTH : markers;
+        if (next != perspective.thirdPerson) {
+            perspective.thirdPerson = next;
+            markStateDirty();
+        }
+    }
+
+    /** Which of the marker and the edge marker are drawn while the player looks out of their own body. */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"lock on", "perspective"})
+    public LockOnMarkers getFirstPersonMarkers() {
+        return perspective.firstPerson;
+    }
+
+    /**
+     * Draws other markers while the player looks out of their own body.
+     *
+     * @param markers which of the two are drawn; none draws both
+     */
+    @ScriptCallable(keywords = {"lock on", "perspective"})
+    public void setFirstPersonMarkers(@Nullable LockOnMarkers markers) {
+        LockOnMarkers next = markers == null ? LockOnMarkers.BOTH : markers;
+        if (next != perspective.firstPerson) {
+            perspective.firstPerson = next;
+            markStateDirty();
+        }
+    }
+
+    /** {@code ref} as the reference, {@code now} kept if it is the same; a change is sent. */
+    private AssetRef changed(AssetRef now, @Nullable String ref) {
+        String next = ref == null ? "" : ref;
+        if (next.equals(now.ref())) {
+            return now;
+        }
+        markStateDirty();
+        return AssetRef.of(next);
     }
 
     /** Whether the facing is held now — for tests. */

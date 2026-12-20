@@ -26,12 +26,15 @@ public record ProfileName(String id) {
     }
 
     /**
-     * What an editor shows for a profile: a shipped one and Custom through the lang file
+     * What an editor shows for a profile: a shipped one, Custom and none (the empty id) through the lang file
      * ({@code es.collision.preset.<path>}), anyone else's as its id — as a channel is
      * ({@code ColliderComponent.channelLabel}). A project's profile has no lang entry to find, and
      * keying it by its path alone would give every namespace's {@code ward} the one label.
      */
     public static String labelKey(String id) {
+        if (id.isEmpty()) {
+            return "es.collision.preset.none";
+        }
         if (CollisionProfiles.CUSTOM.equals(id)) {
             return "es.collision.preset.custom";
         }

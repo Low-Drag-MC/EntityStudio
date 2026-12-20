@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.targeting.tasks;
 import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.OptionalProfile;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.runtime.ability.TargetData;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
@@ -59,6 +60,7 @@ public class TraceSelection extends TargetingTask {
     public ChannelName traceChannel = ChannelName.of(CollisionChannels.VANILLA_AIM_ID);
 
     @Configurable(name = "es.targeting.profile", tips = "es.targeting.profile.tips")
+    @OptionalProfile
     public ProfileName collisionProfile = ProfileName.of("");
 
     @Configurable(name = "es.targeting.trace.radius", tips = "es.targeting.trace.radius.tips")

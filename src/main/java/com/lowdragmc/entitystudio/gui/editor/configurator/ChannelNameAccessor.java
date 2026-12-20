@@ -73,6 +73,6 @@ public class ChannelNameAccessor extends TypesAccessor<ChannelName> {
 
     /** An empty id has no name to draw, and a blank row would read as a missing control. */
     private static String label(String channel) {
-        return channel.isEmpty() ? "<none>" : channel;
+        return channel.isEmpty() ? "es.collision.channel.none" : channel;
     }
 }

@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.client.combat;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnMarkers;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnRules;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -43,7 +45,8 @@ import org.lwjgl.opengl.GL11C;
  * turning the view — and what is drawn for the body locked on. On the screen, the marker
  * ({@link LockOnComponent#marker}) is centred where the lock's aim point lands, the size it lays itself out at, and like
  * a name tag shows through walls; off it, or behind the view, the edge marker ({@link LockOnComponent#edgeMarker}) sits
- * on the screen's edge toward it, turned from pointing up to point there ({@link LockOnRules#edge}). Under F1 neither.
+ * on the screen's edge toward it, turned from pointing up to point there ({@link LockOnRules#edge}). Which of the two
+ * the perspective allows ({@link LockOnComponent#markersIn}); under F1 neither.
  */
 @OnlyIn(Dist.CLIENT)
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
@@ -145,7 +148,7 @@ public final class LockOnView {
             lock.frame(
                     seconds,
                     minecraft.screen == null ? mouseX * MOUSE_DEGREES : 0f,
-                    !minecraft.options.getCameraType().isFirstPerson(),
+                    !FirstPersonBody.isLookedOutOf(player),
                     !minecraft.isPaused());
         } catch (RuntimeException e) {
             // once per lock: a frame that throws throws every frame
@@ -171,6 +174,10 @@ public final class LockOnView {
         if (target == null || minecraft.options.hideGui) {
             return;
         }
+        LockOnMarkers shown = lock.markersIn(FirstPersonBody.isLookedOutOf(minecraft.player));
+        if (shown == LockOnMarkers.NONE) {
+            return;
+        }
         float partialTicks = event.getPartialTick()
                 .getGameTimeDeltaPartialTick(!target.level().tickRateManager().isEntityFrozen(target));
         Vec3 point = lock.targetPoint(partialTicks);
@@ -186,9 +193,14 @@ public final class LockOnView {
             float x = (clip.x / clip.w * 0.5f + 0.5f) * width;
             float y = (0.5f - clip.y / clip.w * 0.5f) * height;
             if (x >= 0f && x <= width && y >= 0f && y <= height) {
-                MARKER.place(x, y, 0f, lock.marker().ref(), lock);
+                if (shown.marker()) {
+                    MARKER.place(x, y, 0f, lock.marker().ref(), lock);
+                }
                 return;
             }
+        }
+        if (!shown.edgeMarker()) {
+            return;
         }
         // undivided, the clip position still points the way to turn — behind the eye too, where dividing flips it
         LockOnRules.edge(

@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.*;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.targeting.EntityClasses;
+import com.lowdragmc.entitystudio.runtime.targeting.EntityTypeNames;
 import com.lowdragmc.entitystudio.runtime.targeting.PerformTargetingAction;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
@@ -48,7 +49,9 @@ import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -165,6 +168,83 @@ public class TargetingGameTest {
             assertEq(helper, "only the animal that is no pig, and no zombie", List.of(cow), found);
         } finally {
             gone(pig, cow, zombie);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The type lists take a type by id and a tag of types as a data pack writes one, offered from every type and every
+     * tag the game has, types first; a tag that is no id matches nothing, and an ignored tag wins over a required class.
+     */
+    @GameTest(template = "empty", batch = "c5_types")
+    @PrefixGameTestTemplate(false)
+    public static void theTypeFilterTakesTypesAndTagsOfThem(GameTestHelper helper) {
+        List<String> all = EntityTypeNames.all();
+        assertTrue(helper, "offers the pig", all.contains("minecraft:pig"));
+        assertTrue(helper, "and the skeletons' tag", all.contains("#minecraft:skeletons"));
+        assertTrue(helper, "types before tags", all.indexOf("minecraft:zombie") < all.indexOf("#minecraft:skeletons"));
+        assertEq(helper, "a type by its id", EntityType.PIG, EntityTypeNames.type("minecraft:pig"));
+        assertTrue(helper, "a tag is no type", EntityTypeNames.type("#minecraft:skeletons") == null);
+        assertTrue(helper, "a tag that is no id is none", EntityTypeNames.tag("#Not An Id") == null);
+
+        List<String> skel = EntityTypeNames.search("Skel");
+        assertTrue(
+                helper,
+                "a search finds types and tags by id: " + skel,
+                skel.contains("minecraft:skeleton")
+                        && skel.contains("minecraft:wither_skeleton")
+                        && skel.contains("#minecraft:skeletons")
+                        && !skel.contains("minecraft:pig"));
+        assertTrue(
+                helper,
+                "and a type by its name",
+                EntityTypeNames.search("monster spawner").contains("minecraft:spawner_minecart"));
+        assertEq(
+                helper,
+                "a tag no world has is offered as typed",
+                List.of("#mymod:foes"),
+                EntityTypeNames.search("#mymod:foes"));
+        assertEq(helper, "written out in full", List.of("#minecraft:foes"), EntityTypeNames.search("#Foes"));
+        List<String> half = EntityTypeNames.search("#minecraft:skel");
+        assertTrue(
+                helper,
+                "a tag half typed is not, while a listed one holds it: " + half,
+                half.contains("#minecraft:skeletons") && !half.contains("#minecraft:skel"));
+        assertEq(helper, "nor a tag with no path", List.of(), EntityTypeNames.search("#nomod:"));
+
+        ActorClassFilter kinds = new ActorClassFilter();
+        kinds.requiredActorTypes.add("#minecraft:skeletons");
+        kinds.requiredActorTypes.add("minecraft:pig");
+        kinds.requiredActorTypes.add("#Not An Id");
+        ActorClassFilter read =
+                (ActorClassFilter) TargetingPresetCodec.read(TargetingPresetCodec.write(TargetingPreset.of(kinds)))
+                        .tasks()
+                        .getFirst();
+        assertEq(helper, "the types and tags saved and read back", kinds.requiredActorTypes, read.requiredActorTypes);
+        ActorClassFilter notSkeletons = new ActorClassFilter();
+        notSkeletons.requiredClasses.add(Monster.class.getName());
+        notSkeletons.ignoredActorTypes.add("#minecraft:skeletons");
+
+        buildFloor(helper);
+        Entity cow = helper.spawnWithNoFreeWill(EntityType.COW, new BlockPos(2, 2, 2));
+        Entity pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        Entity skeleton = helper.spawnWithNoFreeWill(EntityType.SKELETON, new BlockPos(3, 2, 1));
+        Entity zombie = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 3));
+        try {
+            AoeSelection area = new AoeSelection();
+            area.shapeType = AoeSelection.Shape.SPHERE;
+            area.radius = 4f;
+            area.ignoreSourceActor = false;
+            Set<Entity> kept =
+                    new HashSet<>(Targeting.execute(TargetingPreset.of(area, read), TargetingSourceContext.of(cow))
+                            .actors());
+            assertEq(helper, "the skeleton by its tag and the pig by its id", Set.of(skeleton, pig), kept);
+            List<Entity> monsters = Targeting.execute(
+                            TargetingPreset.of(area, notSkeletons), TargetingSourceContext.of(cow))
+                    .actors();
+            assertEq(helper, "the monsters but the skeletons", List.of(zombie), monsters);
+        } finally {
+            gone(cow, pig, skeleton, zombie);
         }
         helper.succeed();
     }

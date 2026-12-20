@@ -33,6 +33,14 @@ class CollisionProfilesTest {
                 left.responses().get(right.objectType()), right.responses().get(left.objectType()));
     }
 
+    /** No profile has a name of its own to show, so a field holding none never reads as a blank row. */
+    @Test
+    void noProfileIsShownByName() {
+        assertEquals("es.collision.preset.none", ProfileName.labelKey(""));
+        assertEquals("es.collision.preset.custom", ProfileName.labelKey(CollisionProfiles.CUSTOM));
+        assertEquals("mymod:ward", ProfileName.labelKey("mymod:ward"));
+    }
+
     /** The pairs doc 41 §3.3 promises. */
     @Test
     void theShippedPresetsPairAsTheDesignSays() {

@@ -180,6 +180,14 @@ class LockOnRulesTest {
         assertEquals(10f, tiny.y, 1e-3f);
     }
 
+    @Test
+    void eachPerspectiveChoiceDrawsWhatItSays() {
+        assertTrue(LockOnMarkers.BOTH.marker() && LockOnMarkers.BOTH.edgeMarker());
+        assertTrue(LockOnMarkers.MARKER.marker() && !LockOnMarkers.MARKER.edgeMarker());
+        assertTrue(!LockOnMarkers.EDGE_MARKER.marker() && LockOnMarkers.EDGE_MARKER.edgeMarker());
+        assertTrue(!LockOnMarkers.NONE.marker() && !LockOnMarkers.NONE.edgeMarker());
+    }
+
     private static float wrap(float degrees) {
         float wrapped = degrees % 360f;
         if (wrapped >= 180f) {

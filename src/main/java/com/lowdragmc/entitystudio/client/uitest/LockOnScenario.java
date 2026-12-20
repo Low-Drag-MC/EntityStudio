@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.input.ClientMouse;
 import com.lowdragmc.entitystudio.client.input.ESInputRuntime;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnMarkers;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnRules;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -21,6 +22,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -45,10 +47,12 @@ import org.jetbrains.annotations.Nullable;
  * the lock to the pig on the right; that pig killed, the lock hands over to the next; the next carried off past Lose
  * Distance, the lock lets go; locked again, under F1 no marker; with Steer View off and the view turned away, the edge
  * marker points to it from the left edge, from the bottom once it is behind, and from the top when it is ahead but
- * above the screen; walled off, the lock lets go once out
- * of sight long enough; wearing a body whose controls turn the view from the mouse, the lock holds that view while it steers, so a
- * mouse move short of a flick turns nothing, and gives it back when it lets go; the lock taken off, nothing locked and
- * the view given back.
+ * above the screen. In first person, as the server sets it: the edge marker only draws nothing on the screen and the
+ * arrow off it; the marker only draws nothing off the screen and the marker on it; neither draws nothing; third person
+ * keeps drawing the marker — the settings the server changes reach the player's machine. Walled off, the lock lets go
+ * once out of sight long enough; wearing a body whose controls turn the view from the mouse, the lock holds that view
+ * while it steers, so a mouse move short of a flick turns nothing, and gives it back when it lets go; the lock taken
+ * off, nothing locked and the view given back.
  */
 @LDLRegisterClient(
         name = "es_lock_on",
@@ -109,10 +113,10 @@ public class LockOnScenario implements UIScenario {
         s.server("wear the lock", sc -> command(sc, "es mount @s lock_on es:lock_on additive"));
         s.timeoutMs(10_000).waitUntil("the lock is built here", ctx -> lock(ctx) != null);
         s.timeoutMs(10_000).waitUntil("and the pigs are here", ctx -> body(ctx, RIGHT) != null);
-        s.step("look a little off to the left, and let a lost sight go quickly", ctx -> {
-            ctx.mc().player.setYRot(170f);
-            lock(ctx).setLostSightSeconds(0.5f);
-        });
+        s.step("look a little off to the left", ctx -> ctx.mc().player.setYRot(170f));
+        s.server("the server lets a lost sight go quickly", sc -> serverLock(sc).setLostSightSeconds(0.5f));
+        s.timeoutMs(5_000)
+                .waitUntil("the player's machine is told", ctx -> lock(ctx).lostSightSeconds() == 0.5f);
 
         s.timeoutMs(5_000).waitUntil("the lock controls are pushed", ctx -> ESInputRuntime.get()
                 .isPushed(BuiltinInputs.LOCK_ON_CONTROLS));
@@ -176,10 +180,12 @@ public class LockOnScenario implements UIScenario {
         s.step("F1 again", ctx -> ctx.mc().options.hideGui = false);
         s.timeoutMs(2_000).waitUntil("and it is back", ctx -> LockOnView.markerDrawn());
 
-        s.step("Steer View off, the view turned 120 degrees right of the pig", ctx -> {
-            lock(ctx).setSteerView(false);
-            ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 120f);
-        });
+        s.server("the server turns Steer View off", sc -> serverLock(sc).setSteerView(false));
+        s.timeoutMs(5_000)
+                .waitUntil("the player's machine is told", ctx -> !lock(ctx).steerView());
+        s.step(
+                "the view turned 120 degrees right of the pig",
+                ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 120f));
         s.timeoutMs(2_000).waitUntil("the edge marker points left from the left edge, and the marker is gone", ctx -> {
             int width = ctx.mc().getWindow().getGuiScaledWidth();
             return LockOnView.edgeDrawn()
@@ -210,15 +216,70 @@ public class LockOnScenario implements UIScenario {
         s.step("F1", ctx -> ctx.mc().options.hideGui = true);
         s.frames(3);
         s.check("hides the edge marker too", ctx -> !LockOnView.edgeDrawn() && !LockOnView.markerDrawn());
-        s.step("F1 again, and Steer View back on", ctx -> {
-            ctx.mc().options.hideGui = false;
-            lock(ctx).setSteerView(true);
-        });
+        s.step("F1 again", ctx -> ctx.mc().options.hideGui = false);
+        s.server("Steer View back on", sc -> serverLock(sc).setSteerView(true));
         s.timeoutMs(5_000).waitUntil("the view turns back onto it", ctx -> aimedAt(ctx, 1f));
         s.timeoutMs(2_000)
                 .waitUntil(
                         "the marker is back and the edge marker gone",
                         ctx -> LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
+
+        s.step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.server("the server draws only the edge marker in first person", sc -> serverLock(sc)
+                .setFirstPersonMarkers(LockOnMarkers.EDGE_MARKER));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the player's machine is told",
+                        ctx -> lock(ctx).getFirstPersonMarkers() == LockOnMarkers.EDGE_MARKER);
+        s.frames(3);
+        s.check(
+                "on the screen in first person, neither is drawn, and the lock holds",
+                ctx -> lockedIs(ctx, LEFT) && !LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
+        s.server("Steer View off again", sc -> serverLock(sc).setSteerView(false));
+        s.timeoutMs(5_000)
+                .waitUntil("the player's machine is told", ctx -> !lock(ctx).steerView());
+        s.step(
+                "the view turned 120 degrees right of the pig",
+                ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 120f));
+        s.timeoutMs(2_000)
+                .waitUntil(
+                        "off the screen, the edge marker is drawn",
+                        ctx -> LockOnView.edgeDrawn() && !LockOnView.markerDrawn());
+        s.server("the server draws only the marker in first person", sc -> serverLock(sc)
+                .setFirstPersonMarkers(LockOnMarkers.MARKER));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the player's machine is told",
+                        ctx -> lock(ctx).getFirstPersonMarkers() == LockOnMarkers.MARKER);
+        s.frames(3);
+        s.check(
+                "off the screen, nothing is drawn, and the lock holds",
+                ctx -> lockedIs(ctx, LEFT) && !LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
+        s.step(
+                "faced back to it",
+                ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() - 120f));
+        s.timeoutMs(2_000)
+                .waitUntil(
+                        "on the screen, the marker is drawn",
+                        ctx -> LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
+        s.server("the server draws neither in first person", sc -> serverLock(sc)
+                .setFirstPersonMarkers(LockOnMarkers.NONE));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the player's machine is told", ctx -> lock(ctx).getFirstPersonMarkers() == LockOnMarkers.NONE);
+        s.frames(3);
+        s.check(
+                "nothing is drawn, and the lock holds",
+                ctx -> lockedIs(ctx, LEFT) && !LockOnView.markerDrawn() && !LockOnView.edgeDrawn());
+        s.step("third person", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+        s.timeoutMs(2_000).waitUntil("third person still draws the marker", ctx -> LockOnView.markerDrawn());
+        s.step("first person again", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        s.server("both drawn in first person again, and Steer View back on", sc -> {
+            serverLock(sc).setFirstPersonMarkers(LockOnMarkers.BOTH);
+            serverLock(sc).setSteerView(true);
+        });
+        s.timeoutMs(5_000)
+                .waitUntil("and the marker is back", ctx -> lock(ctx).steerView() && LockOnView.markerDrawn());
 
         s.server("a wall between the player and the pig", sc -> {
             Entity left = sc.level().getEntity(sc.<Integer>get(LEFT));
@@ -369,6 +430,15 @@ public class LockOnScenario implements UIScenario {
         LockOnComponent lock = ESEntityRuntime.find(sc.player(), LockOnComponent.class);
         Entity target = lock == null ? null : lock.getTarget();
         return target == null ? -1 : target.getId();
+    }
+
+    /** The server's copy of the lock: what it changes is the player's machine's to follow. */
+    private static LockOnComponent serverLock(ServerContext sc) {
+        LockOnComponent lock = ESEntityRuntime.find(sc.player(), LockOnComponent.class);
+        if (lock == null) {
+            throw new IllegalStateException("the server has no lock on the player");
+        }
+        return lock;
     }
 
     private static boolean lockedIs(TestContext ctx, String key) {

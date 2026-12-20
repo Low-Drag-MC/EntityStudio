@@ -6,9 +6,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
+import com.lowdragmc.entitystudio.runtime.combat.LockOnMarkers;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -17,8 +20,11 @@ import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.BodyFacing;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPreset;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingPresetCodec;
@@ -27,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.targeting.TargetingSourceContext;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -342,15 +349,16 @@ public final class LockOnGameTest {
         try {
             Pig near = rig.pig(2, 1);
             Pig far = rig.pig(0, 4);
+            far.setPos(far.getX(), far.getY() + 5.0, far.getZ());
             Pig dead = rig.pig(3, 1);
             dead.kill();
             Pig hidden = rig.pig(1, 1);
             hidden.setInvisible(true);
             LockOnComponent lock = rig.lock();
-            lock.setLoseDistance(0f);
+            lock.setLoseDistance(1f);
 
             lock.rpc("lock", far.getId(), 1, 0);
-            assertTrue(helper, "a body 4.5 blocks off is refused", lock.getTarget() == null);
+            assertTrue(helper, "a body 6.7 blocks off is refused", lock.getTarget() == null);
             lock.rpc("lock", dead.getId(), 2, 0);
             assertTrue(helper, "a dead one is refused", lock.getTarget() == null);
             lock.rpc("lock", hidden.getId(), 3, 0);
@@ -577,6 +585,218 @@ public final class LockOnGameTest {
             host.discard();
         }
         helper.succeed();
+    }
+
+    /**
+     * Every setting is a script's to read and change. What the server changes goes to the player whose body it is and
+     * to nobody else, and is kept with the prefab. A number that is none is ignored, one past its range kept in it; a
+     * change is announced, a non-change not; a new Aim At moves the aim on the body already locked.
+     */
+    @GameTest(template = "empty", batch = BATCH + "12")
+    @PrefixGameTestTemplate(false)
+    public static void everySettingIsAScriptsAndReachesThePlayer(GameTestHelper helper) {
+        LockOnComponent from = new LockOnComponent();
+        from.setTargetingPreset("es:other_targets");
+        from.setLockInputAction("es:other_lock");
+        from.setSwitchInputAction("es:other_switch");
+        from.setSwitchFlick(20f);
+        from.setMaxAngle(40f);
+        from.setLoseDistance(50f);
+        from.setLostSightSeconds(-1f);
+        from.setHandOverOnDeath(false);
+        from.setSteerView(false);
+        from.setTurnSpeed(4f);
+        from.setFramingPitch(-5f);
+        from.setFaceTarget(false);
+        from.setFaceTurnRate(90f);
+        from.setAimAt("Head");
+        from.setMarkerUI("es:other_marker");
+        from.setEdgeMarkerUI("");
+        from.setThirdPersonMarkers(LockOnMarkers.MARKER);
+        from.setFirstPersonMarkers(LockOnMarkers.EDGE_MARKER);
+        LockOnComponent untouched = new LockOnComponent();
+        for (Setting setting : SETTINGS) {
+            assertTrue(
+                    helper,
+                    "the test changes " + setting.name(),
+                    !setting.get().apply(from).equals(setting.get().apply(untouched)));
+        }
+
+        ESStateSchema<ESComponent> schema = from.stateSchema();
+        LockOnComponent owner = new LockOnComponent();
+        ESStateBytes owned = new ESStateBytes();
+        schema.write(from, schema.ownerMask(), owned);
+        owner.stateSchema().read(owner, schema.ownerMask(), ESStateBytes.reading(owned.toByteArray()));
+        same(helper, "⭐ the player is sent", from, owner);
+        LockOnComponent watcher = new LockOnComponent();
+        ESStateBytes watched = new ESStateBytes();
+        schema.write(from, schema.netMask() | schema.optInMask(), watched);
+        watcher.stateSchema()
+                .read(watcher, schema.netMask() | schema.optInMask(), ESStateBytes.reading(watched.toByteArray()));
+        same(helper, "anybody else is sent none of it", untouched, watcher);
+        LockOnComponent kept = new LockOnComponent();
+        kept.deserialize(from.serialize());
+        same(helper, "kept with the prefab, the perspective too", from, kept);
+
+        from.clearStateDirty();
+        from.setFaceTarget(false);
+        from.setMaxAngle(40f);
+        from.setMarkerUI("es:other_marker");
+        from.setFirstPersonMarkers(LockOnMarkers.EDGE_MARKER);
+        assertTrue(helper, "the same values announce nothing", !from.isStateDirty());
+        from.setFaceTarget(true);
+        assertTrue(helper, "a change is announced", from.isStateDirty());
+
+        // each kept to what the Inspector offers
+        from.setMaxAngle(400f);
+        assertEq(helper, "an angle to half a turn", 180f, from.maxAngle(), 0f);
+        from.setMaxAngle(0f);
+        assertEq(helper, "and to a degree at least", 1f, from.maxAngle(), 0f);
+        from.setSwitchFlick(-3f);
+        assertEq(helper, "a flick to no less than none", 0f, from.switchFlick(), 0f);
+        from.setSwitchFlick(200f);
+        assertEq(helper, "and to a quarter turn", 90f, from.switchFlick(), 0f);
+        from.setFramingPitch(120f);
+        assertEq(helper, "a pitch to 45 degrees", 45f, from.framingPitch(), 0f);
+        from.setFramingPitch(-120f);
+        assertEq(helper, "either way", -45f, from.framingPitch(), 0f);
+        from.setLoseDistance(-1f);
+        assertEq(helper, "a distance to a block at least", 1f, from.loseDistance(), 0f);
+        from.setLoseDistance(1000f);
+        assertEq(helper, "and to 256", 256f, from.loseDistance(), 0f);
+        from.setLostSightSeconds(-30f);
+        assertEq(helper, "however long stays below zero", -1f, from.lostSightSeconds(), 0f);
+        from.setLostSightSeconds(600f);
+        assertEq(helper, "and a minute at most", 60f, from.lostSightSeconds(), 0f);
+        from.setTurnSpeed(-2f);
+        assertEq(helper, "a speed to no less than none", 0f, from.turnSpeed(), 0f);
+        from.setTurnSpeed(500f);
+        assertEq(helper, "and to 100", 100f, from.turnSpeed(), 0f);
+        from.setFaceTurnRate(-90f);
+        assertEq(helper, "at once stays below zero", -1f, from.faceTurnRate(), 0f);
+        from.setFaceTurnRate(1e6f);
+        assertEq(helper, "and ten turns a second at most", 3600f, from.faceTurnRate(), 0f);
+        from.setFirstPersonMarkers(null);
+        assertEq(helper, "no markers is both", LockOnMarkers.BOTH, from.getFirstPersonMarkers());
+        from.setMarkerUI(null);
+        assertEq(helper, "no interface is none", "", from.getMarkerUI());
+        List<Setting> numbers = SETTINGS.stream()
+                .filter(setting -> setting.get().apply(from) instanceof Float)
+                .toList();
+        assertEq(helper, "the numbers", 7, numbers.size());
+        for (float bad : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            from.setSwitchFlick(bad);
+            from.setMaxAngle(bad);
+            from.setLoseDistance(bad);
+            from.setLostSightSeconds(bad);
+            from.setTurnSpeed(bad);
+            from.setFramingPitch(bad);
+            from.setFaceTurnRate(bad);
+            for (Setting setting : numbers) {
+                assertTrue(helper, setting.name() + " ignores " + bad, Float.isFinite((Float)
+                        setting.get().apply(from)));
+            }
+        }
+
+        ScriptMembers.ClassMembers members = ScriptMembers.of(LockOnComponent.class);
+        for (String name : List.of(
+                "switchFlick",
+                "maxAngle",
+                "loseDistance",
+                "lostSightSeconds",
+                "handOverOnDeath",
+                "steerView",
+                "turnSpeed",
+                "framingPitch",
+                "faceTarget",
+                "faceTurnRate",
+                "aimAt")) {
+            MemberProperty property = members.property(name);
+            assertTrue(
+                    helper,
+                    "a script reads and writes " + name + " through its setter",
+                    property != null && !property.readOnly() && !property.directWrite());
+        }
+        for (String name : List.of(
+                "TargetingPreset",
+                "LockInputAction",
+                "SwitchInputAction",
+                "MarkerUI",
+                "EdgeMarkerUI",
+                "ThirdPersonMarkers",
+                "FirstPersonMarkers")) {
+            assertTrue(
+                    helper,
+                    "a script gets and sets " + name,
+                    members.function("get" + name) != null && members.function("set" + name) != null);
+        }
+
+        Rig rig = rig(helper);
+        PrefabInstance worn = null;
+        try {
+            Pig pig = rig.pig(2, 4);
+            worn = MoverPrefabs.giveBody(pig, () -> {
+                ESObject root = new ESObject("Body");
+                ESObject head = new ESObject("Head");
+                head.transform().setLocalPosition(new Vector3f(0f, 2f, 0f), true);
+                root.addChild(head);
+                return root;
+            });
+            assertTrue(helper, "the pig wears a head", worn != null);
+            ESObject head = worn.root().findByName("Head");
+            rig.lock().lockOn(pig);
+            Vector3d middle = rig.lock().getTargetPoint();
+            rig.lock().setAimAt("Head");
+            Vec3 aimed = head.levelPosition(1f);
+            Vector3d now = rig.lock().getTargetPoint();
+            assertEq(helper, "⭐ a new Aim At aims at the head of the body locked", aimed.y, now.y, 1.0E-4);
+            assertTrue(helper, "which is above where it aimed", now.y > middle.y + 0.5);
+            rig.lock().setAimAt("");
+            assertEq(
+                    helper,
+                    "and none aims at the middle again",
+                    middle.y,
+                    rig.lock().getTargetPoint().y,
+                    1.0E-4);
+        } finally {
+            if (worn != null) {
+                worn.destroy();
+            }
+            rig.done();
+        }
+        helper.succeed();
+    }
+
+    private record Setting(String name, Function<LockOnComponent, Object> get) {}
+
+    private static final List<Setting> SETTINGS = List.of(
+            new Setting("targeting", LockOnComponent::getTargetingPreset),
+            new Setting("lock action", LockOnComponent::getLockInputAction),
+            new Setting("switch action", LockOnComponent::getSwitchInputAction),
+            new Setting("switch flick", LockOnComponent::switchFlick),
+            new Setting("max angle", LockOnComponent::maxAngle),
+            new Setting("lose distance", LockOnComponent::loseDistance),
+            new Setting("lost sight", LockOnComponent::lostSightSeconds),
+            new Setting("hand over", LockOnComponent::handOverOnDeath),
+            new Setting("steer view", LockOnComponent::steerView),
+            new Setting("turn speed", LockOnComponent::turnSpeed),
+            new Setting("framing pitch", LockOnComponent::framingPitch),
+            new Setting("face target", LockOnComponent::faceTarget),
+            new Setting("face turn rate", LockOnComponent::faceTurnRate),
+            new Setting("aim at", LockOnComponent::aimAt),
+            new Setting("marker", LockOnComponent::getMarkerUI),
+            new Setting("edge marker", LockOnComponent::getEdgeMarkerUI),
+            new Setting("third person", LockOnComponent::getThirdPersonMarkers),
+            new Setting("first person", LockOnComponent::getFirstPersonMarkers));
+
+    private static void same(GameTestHelper helper, String what, LockOnComponent want, LockOnComponent got) {
+        for (Setting setting : SETTINGS) {
+            assertEq(
+                    helper,
+                    what + ": " + setting.name(),
+                    setting.get().apply(want),
+                    setting.get().apply(got));
+        }
     }
 
     /** The body the lock's warp target follows; -1 for none. */
