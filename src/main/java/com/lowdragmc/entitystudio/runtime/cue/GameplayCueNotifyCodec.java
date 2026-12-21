@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.runtime.asset.TagNbt;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -102,6 +104,7 @@ public final class GameplayCueNotifyCodec {
         putVector(each, "scale", particle.scale(), 1f);
         putCondition(
                 each, particle.chanceToPlay(), particle.locallyControlledSource(), particle.locallyControlledPolicy());
+        putRequirements(each, particle.sourceTagRequirements(), particle.targetTagRequirements());
         return each;
     }
 
@@ -115,7 +118,9 @@ public final class GameplayCueNotifyCodec {
                 vector(each, "scale", 1f),
                 chance(each),
                 source(each),
-                policy(each));
+                policy(each),
+                TagNbt.readRequirements(each.getCompound("sourceTags")),
+                TagNbt.readRequirements(each.getCompound("targetTags")));
     }
 
     // ---- a sound ----
@@ -142,6 +147,7 @@ public final class GameplayCueNotifyCodec {
             each.putFloat("fadeVolume", sound.loopingFadeVolumeLevel());
         }
         putCondition(each, sound.chanceToPlay(), sound.locallyControlledSource(), sound.locallyControlledPolicy());
+        putRequirements(each, sound.sourceTagRequirements(), sound.targetTagRequirements());
         return each;
     }
 
@@ -156,10 +162,23 @@ public final class GameplayCueNotifyCodec {
                 each.getFloat("fadeVolume"),
                 chance(each),
                 source(each),
-                policy(each));
+                policy(each),
+                TagNbt.readRequirements(each.getCompound("sourceTags")),
+                TagNbt.readRequirements(each.getCompound("targetTags")));
     }
 
     // ---- shared ----
+
+    /** The row's two tag requirements, each only when it asks something — an empty one is no key at all. */
+    private static void putRequirements(
+            CompoundTag each, GameplayTagRequirements source, GameplayTagRequirements target) {
+        if (!source.isEmpty()) {
+            each.put("sourceTags", TagNbt.writeRequirements(source));
+        }
+        if (!target.isEmpty()) {
+            each.put("targetTags", TagNbt.writeRequirements(target));
+        }
+    }
 
     private static void putCondition(
             CompoundTag each,

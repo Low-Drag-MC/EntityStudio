@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -26,6 +27,14 @@ import org.joml.Vector3f;
  * @param chanceToPlay {@code 0..1} — Unreal's {@code ChanceToPlay}
  * @param locallyControlledSource whose control {@link #locallyControlledPolicy} asks about
  * @param locallyControlledPolicy whether it plays for the player in control, for everyone else, or for all
+ * @param sourceTagRequirements what the cue's source tags must hold for it to play
+ *                 ({@link GameplayCueParameters#aggregatedSourceTags}) — a critical hit's bigger spark requires
+ *                 effect.critical, the plain one ignores it. Empty, it always plays
+ * @param targetTagRequirements what the tags of the body it landed on must hold
+ *                 ({@link GameplayCueParameters#aggregatedTargetTags})
+ * @implNote The two tag requirements are not Unreal's: its data-only notifies have no tag condition, and a Blueprint
+ *           notify asks {@code DoesGameplayCueMeetTagRequirements} itself. Here a notify is data only, so the
+ *           condition is on each row.
  */
 public record CueParticle(
         String fx,
@@ -36,7 +45,9 @@ public record CueParticle(
         Vector3f scale,
         float chanceToPlay,
         LocallyControlledSource locallyControlledSource,
-        LocallyControlledPolicy locallyControlledPolicy) {
+        LocallyControlledPolicy locallyControlledPolicy,
+        GameplayTagRequirements sourceTagRequirements,
+        GameplayTagRequirements targetTagRequirements) {
 
     /** Unreal's {@code EGameplayCueNotify_LocallyControlledSource}. */
     public enum LocallyControlledSource {
@@ -66,11 +77,49 @@ public record CueParticle(
                 locallyControlledSource == null ? LocallyControlledSource.INSTIGATOR : locallyControlledSource;
         locallyControlledPolicy =
                 locallyControlledPolicy == null ? LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
+        sourceTagRequirements = ownCopy(sourceTagRequirements);
+        targetTagRequirements = ownCopy(targetTagRequirements);
     }
 
     /** An FX at a bone, played every time. */
     public static CueParticle of(String fx, String bone, boolean attached) {
-        return new CueParticle(fx, bone, attached, null, null, null, 1f, null, null);
+        return new CueParticle(fx, bone, attached, null, null, null, 1f, null, null, null, null);
+    }
+
+    /** The same, played only when the cue's tags meet these — see the record's two requirements. */
+    public CueParticle onlyWhen(@Nullable GameplayTagRequirements source, @Nullable GameplayTagRequirements target) {
+        return new CueParticle(
+                fx,
+                bone,
+                attached,
+                offset,
+                rotation,
+                scale,
+                chanceToPlay,
+                locallyControlledSource,
+                locallyControlledPolicy,
+                source,
+                target);
+    }
+
+    /** A copy, so the row's own stays as the asset said — see {@link #ownCopy}. */
+    @Override
+    public GameplayTagRequirements sourceTagRequirements() {
+        return sourceTagRequirements.copy();
+    }
+
+    /** A copy, so the row's own stays as the asset said — see {@link #ownCopy}. */
+    @Override
+    public GameplayTagRequirements targetTagRequirements() {
+        return targetTagRequirements.copy();
+    }
+
+    /**
+     * A copy nobody else holds: requirements are mutable, as an Inspector edits them in place, and an asset's row must
+     * not change under a notify already playing it. Handed out as copies too.
+     */
+    static GameplayTagRequirements ownCopy(@Nullable GameplayTagRequirements requirements) {
+        return requirements == null ? new GameplayTagRequirements() : requirements.copy();
     }
 
     /** A half-filled row — skipped. */
@@ -88,6 +137,7 @@ public record CueParticle(
         CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
         if (isEmpty()
                 || playback == null
+                || !parameters.meets(sourceTagRequirements, targetTagRequirements)
                 || spawn == null
                 || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;

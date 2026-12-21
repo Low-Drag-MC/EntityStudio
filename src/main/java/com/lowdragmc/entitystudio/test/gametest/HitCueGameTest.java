@@ -120,18 +120,18 @@ public class HitCueGameTest {
         GameplayTagContainer tags = GameplayTagContainer.of(GameplayTag.of("gameplaycue.hcgt.spark"));
         EffectContext struck = EffectContext.NONE.withHitResult(sweptInto(pig));
 
-        GameplayCueParameters atHit = GameplayCueParameters.of(EffectCue.atHit(tags), 2, struck, Map.of());
+        GameplayCueParameters atHit = GameplayCueParameters.of(EffectCue.atHit(tags), 2, struck, Map.of(), null, null);
         assertTrue(helper, "⭐ at the hit's point: " + atHit.location(), at(atHit.location(), STRUCK));
         assertTrue(helper, "facing out of the surface: " + atHit.normal(), facing(atHit.normal()));
         assertTrue(helper, "the hit still in its context", atHit.effectContext().hit() != null);
         assertEq(helper, "its level as given", 2, atHit.gameplayEffectLevel());
 
-        GameplayCueParameters onBody = GameplayCueParameters.of(EffectCue.of(tags), 2, struck, Map.of());
+        GameplayCueParameters onBody = GameplayCueParameters.of(EffectCue.of(tags), 2, struck, Map.of(), null, null);
         assertTrue(helper, "⭐ the default plays on the body: a sweep's hit does not block", !onBody.hasLocation());
         assertTrue(
                 helper,
                 "set to the hit, with no hit: on the body",
-                !GameplayCueParameters.of(EffectCue.atHit(tags), 2, EffectContext.NONE, Map.of())
+                !GameplayCueParameters.of(EffectCue.atHit(tags), 2, EffectContext.NONE, Map.of(), null, null)
                         .hasLocation());
 
         GameplayCueParameters arrived =

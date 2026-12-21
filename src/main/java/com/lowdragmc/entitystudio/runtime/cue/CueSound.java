@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -24,6 +25,8 @@ import org.jetbrains.annotations.Nullable;
  * @param chanceToPlay     {@code 0..1}
  * @param locallyControlledSource whose control {@code locallyControlledPolicy} asks about
  * @param locallyControlledPolicy whether it plays for the player in control, for everyone else, or for all
+ * @param sourceTagRequirements what the cue's source tags must hold for it to play — as an FX row's
+ * @param targetTagRequirements what the tags of the body it landed on must hold — as an FX row's
  */
 public record CueSound(
         String sound,
@@ -35,7 +38,9 @@ public record CueSound(
         float loopingFadeVolumeLevel,
         float chanceToPlay,
         CueParticle.LocallyControlledSource locallyControlledSource,
-        CueParticle.LocallyControlledPolicy locallyControlledPolicy) {
+        CueParticle.LocallyControlledPolicy locallyControlledPolicy,
+        GameplayTagRequirements sourceTagRequirements,
+        GameplayTagRequirements targetTagRequirements) {
 
     /** Unreal's {@code LoopingFadeOutDuration} default ({@code FGameplayCueNotify_SoundInfo}'s constructor). */
     public static final float DEFAULT_FADE_OUT = 0.5f;
@@ -51,6 +56,8 @@ public record CueSound(
                 : locallyControlledSource;
         locallyControlledPolicy =
                 locallyControlledPolicy == null ? CueParticle.LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
+        sourceTagRequirements = CueParticle.ownCopy(sourceTagRequirements);
+        targetTagRequirements = CueParticle.ownCopy(targetTagRequirements);
     }
 
     /**
@@ -58,7 +65,36 @@ public record CueSound(
      * {@code FGameplayCueNotify_SoundInfo} constructors).
      */
     public static CueSound of(String sound) {
-        return new CueSound(sound, "", false, 1f, 1f, DEFAULT_FADE_OUT, 0f, 1f, null, null);
+        return new CueSound(sound, "", false, 1f, 1f, DEFAULT_FADE_OUT, 0f, 1f, null, null, null, null);
+    }
+
+    /** The same, played only when the cue's tags meet these — see the record's two requirements. */
+    public CueSound onlyWhen(@Nullable GameplayTagRequirements source, @Nullable GameplayTagRequirements target) {
+        return new CueSound(
+                sound,
+                bone,
+                attached,
+                volume,
+                pitch,
+                loopingFadeOutDuration,
+                loopingFadeVolumeLevel,
+                chanceToPlay,
+                locallyControlledSource,
+                locallyControlledPolicy,
+                source,
+                target);
+    }
+
+    /** A copy, so the row's own stays as the asset said — as an FX row's. */
+    @Override
+    public GameplayTagRequirements sourceTagRequirements() {
+        return sourceTagRequirements.copy();
+    }
+
+    /** A copy, so the row's own stays as the asset said — as an FX row's. */
+    @Override
+    public GameplayTagRequirements targetTagRequirements() {
+        return targetTagRequirements.copy();
     }
 
     /** A half-filled row — skipped. */
@@ -77,6 +113,7 @@ public record CueSound(
         CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
         if (isEmpty()
                 || playback == null
+                || !parameters.meets(sourceTagRequirements, targetTagRequirements)
                 || spawn == null
                 || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
             return null;

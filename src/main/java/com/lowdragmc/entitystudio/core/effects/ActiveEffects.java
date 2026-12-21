@@ -616,7 +616,11 @@ public final class ActiveEffects {
      * execution here, ahead of the damage they belong with ({@link #runExecutions}).
      */
     private void executeAndCue(EffectSpec spec, int stacks) {
+        // what this receiver held, for the cues: the same spec applied to another body from inside this execution's
+        // damage captures that body's over it
+        GameplayTagContainer landedOn = spec.capturedTargetTags().copy();
         Executed done = execute(spec, stacks);
+        spec.captureTargetTags(landedOn);
         EffectDef def = spec.def();
         if (def.cues().isEmpty() || done.cuesHandledManually) {
             return;

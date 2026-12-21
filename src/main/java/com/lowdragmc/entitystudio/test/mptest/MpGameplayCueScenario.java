@@ -3,8 +3,11 @@ package com.lowdragmc.entitystudio.test.mptest;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
@@ -18,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
@@ -42,14 +46,15 @@ import org.jetbrains.annotations.Nullable;
  * <ol>
  *   <li>The server puts a lasting effect on the driver: both clients play it going on, from the effect they are sent;
  *       given again, both play it again (sent, as Unreal multicasts a stack landing); run out, both play it coming
- *       off. An instant one is played once on each, by the multicast. The server plays nothing.</li>
+ *       off. An instant one is played once on each, by the multicast, told the critical hit its formula rolled, the
+ *       applier's tags and the body's as the server's spec had them. The server plays nothing.</li>
  *   <li>The driver casts the arcane bolt, predicted: its own client plays the spend and the cooldown as it predicts
  *       them, and the server's answer plays neither again, nor takes the cooldown off when the prediction is let go;
  *       the watcher plays each once, from the server.</li>
  *   <li>The server puts an aura on the driver by itself and takes it off: both clients play it going on — the
  *       multicast's On Active and the list's While Active — and coming off, once.</li>
  *   <li>Under Mixed the watcher is sent no effect: it plays the glow from the minimal list, the driver from the effect
- *       it is sent, each once.</li>
+ *       it is sent, each once, and each told as much: the application's own tags, not the applier's or the body's.</li>
  * </ol>
  *
  * <p>Seeded: the GAS demo is written by {@code es_gas} into the library this run is copied from.
@@ -68,6 +73,13 @@ public class MpGameplayCueScenario implements MPScenario {
     private static final GameplayTag AURA = GameplayTag.of("gameplaycue.mpcue.aura");
     private static final GameplayTag CAST = GameplayTag.of(GasExample.ARCANE_CAST_CUE);
     private static final GameplayTag COOLING = GameplayTag.of(GasExample.ARCANE_COOLING_CUE);
+    /** Who applied it held this as it was made — the applier's tags, which only the server's spec knows. */
+    private static final GameplayTag ENRAGED = GameplayTag.of("state.mpcue.enraged");
+    /** What the driver's body held as it landed. */
+    private static final GameplayTag WET = GameplayTag.of("state.mpcue.wet");
+    /** This application's own tag, sent with the effect. */
+    private static final GameplayTag FIERY = GameplayTag.of("effect.mpcue.fiery");
+
     private static final float GLOW_SECONDS = 4f;
 
     /** Registered from Java, so every process resolves them by name — a client's copy is made from its own. */
@@ -79,14 +91,23 @@ public class MpGameplayCueScenario implements MPScenario {
                 .build());
     }
 
+    /** A critical hit its formula rolled: the mark is the execution's alone, so it reaches a client only on the wire. */
     private static EffectDef flash() {
+        Executions.register(
+                "estest:mp_cue_flash", (context, output) -> output.addAssetTag(EsGameplayTags.EFFECT_CRITICAL));
         return GameplayEffects.register(EffectDef.builder("estest:mp_cue_flash")
+                .execution("estest:mp_cue_flash")
+                // it writes nothing, and plays its cue all the same
+                .requireModifierSuccessToTriggerCues(false)
                 .cue(EffectCue.of(GameplayTagContainer.of(FLASH)))
                 .build());
     }
 
     /** What this process heard on the driver's body, by cue tag. */
     private static final Map<GameplayTag, List<String>> HEARD = new ConcurrentHashMap<>();
+
+    /** What each of those was told, in the same order. */
+    private static final Map<GameplayTag, List<GameplayCueParameters>> TOLD = new ConcurrentHashMap<>();
 
     /** Writes down every event on a body steered by the driver — one instance per body, as a looping notify is. */
     private static final class Listening implements GameplayCueNotify {
@@ -115,6 +136,7 @@ public class MpGameplayCueScenario implements MPScenario {
         @Override
         public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
             if (onDriver(target)) {
+                toldOf(tag).add(parameters);
                 heard(tag).add(told(target, event));
             }
         }
@@ -130,6 +152,7 @@ public class MpGameplayCueScenario implements MPScenario {
 
                 @Override
                 public boolean handle(GameplayCueEvent event, GameplayCueParameters parameters) {
+                    toldOf(tag).add(parameters);
                     heard(tag).add(told(target, event));
                     active |= event == GameplayCueEvent.ON_ACTIVE || event == GameplayCueEvent.WHILE_ACTIVE;
                     return event == GameplayCueEvent.REMOVED || (event == GameplayCueEvent.EXECUTED && !active);
@@ -145,11 +168,40 @@ public class MpGameplayCueScenario implements MPScenario {
         return HEARD.computeIfAbsent(tag, t -> Collections.synchronizedList(new ArrayList<>()));
     }
 
+    private static List<GameplayCueParameters> toldOf(GameplayTag tag) {
+        return TOLD.computeIfAbsent(tag, t -> Collections.synchronizedList(new ArrayList<>()));
+    }
+
+    /** What the cue was told as {@code event} last played, or null if it has not. */
+    @Nullable
+    private static GameplayCueParameters toldAt(GameplayTag tag, String event) {
+        List<String> heard = heard(tag);
+        List<GameplayCueParameters> told = toldOf(tag);
+        synchronized (heard) {
+            synchronized (told) {
+                for (int i = Math.min(heard.size(), told.size()) - 1; i >= 0; i--) {
+                    if (heard.get(i).equals(event)) {
+                        return told.get(i);
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String tagsOf(@Nullable GameplayCueParameters told) {
+        return told == null
+                ? "nothing"
+                : "source " + told.aggregatedSourceTags() + ", target " + told.aggregatedTargetTags();
+    }
+
     private static List<String> take(GameplayTag tag) {
         List<String> list = heard(tag);
+        List<GameplayCueParameters> told = toldOf(tag);
         synchronized (list) {
             List<String> taken = List.copyOf(list);
             list.clear();
+            told.clear();
             return taken;
         }
     }
@@ -166,6 +218,7 @@ public class MpGameplayCueScenario implements MPScenario {
         glow();
         flash();
         HEARD.clear();
+        TOLD.clear();
         for (GameplayTag tag : List.of(GLOW, FLASH, AURA, CAST, COOLING)) {
             GameplayCueManager.register(tag, new Listening(tag));
         }
@@ -209,7 +262,10 @@ public class MpGameplayCueScenario implements MPScenario {
         s.server("a lasting glow and an instant flash on the driver", sc -> {
             AbilitySystemComponent system = serverSystem(sc);
             sc.check("the glow goes on", system.applyEffectToSelf(glow()));
-            sc.check("the flash lands", system.applyEffectToSelf(flash()));
+            // the flash a critical hit, from an applier holding a tag, onto a body holding another
+            system.addLooseTag(WET);
+            sc.check("the flash lands", system.applyEffect(tagged(system, flash()), 0) >= 0);
+            system.removeLooseTag(WET);
         });
         // Each client reads its whole log and never clears it mid-way: the clients' steps run one after the other, and
         // by the second one's turn the glow may already have moved on.
@@ -226,7 +282,16 @@ public class MpGameplayCueScenario implements MPScenario {
                         ctx.log("glow " + peek(GLOW) + ", flash " + peek(FLASH));
                         return peek(GLOW).subList(0, 2).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE"));
                     })
-                    .check("the flash once", ctx -> peek(FLASH).equals(List.of("EXECUTED"))));
+                    .check("the flash once", ctx -> peek(FLASH).equals(List.of("EXECUTED")))
+                    .check("⭐ the flash told the critical hit, the applier's tag and the body's", ctx -> {
+                        GameplayCueParameters told = toldAt(FLASH, "EXECUTED");
+                        ctx.log("flash " + tagsOf(told));
+                        return told != null
+                                && told.aggregatedSourceTags().hasTagExact(EsGameplayTags.EFFECT_CRITICAL)
+                                && told.aggregatedSourceTags().hasTagExact(ENRAGED)
+                                && !told.aggregatedSourceTags().hasTag(WET)
+                                && told.aggregatedTargetTags().hasTagExact(WET);
+                    }));
         }
         s.server(
                 "the glow given again",
@@ -349,9 +414,12 @@ public class MpGameplayCueScenario implements MPScenario {
                     "and its copy here",
                     b -> b.step("Mixed", ctx -> driver(ctx).setReplicationMode(EffectReplicationMode.MIXED)));
         }
-        s.server(
-                "the glow on the driver, under Mixed",
-                sc -> sc.check("it lands", serverSystem(sc).applyEffectToSelf(glow())));
+        s.server("the glow on the driver, under Mixed", sc -> {
+            AbilitySystemComponent system = serverSystem(sc);
+            system.addLooseTag(WET);
+            sc.check("it lands", system.applyEffect(tagged(system, glow()), 0) >= 0);
+            system.removeLooseTag(WET);
+        });
         s.client(
                 EsMpStage.WATCHER,
                 "⭐ the watcher, sent no effect, plays its cue from the minimal list",
@@ -359,6 +427,11 @@ public class MpGameplayCueScenario implements MPScenario {
                         .settleMs(300)
                         .waitUntil("it went on and ran out", ctx -> peek(GLOW).contains("REMOVED"))
                         .check("sent no effect", ctx -> driver(ctx).active().isEmpty())
+                        .check("⭐ told the application's tag, and no more than the driver's copy knows", ctx -> {
+                            GameplayCueParameters told = toldAt(GLOW, "WHILE_ACTIVE");
+                            ctx.log("glow " + tagsOf(told));
+                            return knowsWhatTheEffectWasSentWith(told);
+                        })
                         .check("on once each way, off once", ctx -> {
                             ctx.log("glow " + peek(GLOW));
                             List<String> glow = take(GLOW);
@@ -370,6 +443,11 @@ public class MpGameplayCueScenario implements MPScenario {
                         (long) (GLOW_SECONDS * 1000) + 10_000)
                 .settleMs(300)
                 .waitUntil("it ran out", ctx -> peek(GLOW).contains("REMOVED"))
+                .check("told the application's tag, from the effect it was sent", ctx -> {
+                    GameplayCueParameters told = toldAt(GLOW, "ON_ACTIVE");
+                    ctx.log("glow " + tagsOf(told));
+                    return knowsWhatTheEffectWasSentWith(told);
+                })
                 .check("on, off, and not again from the minimal list", ctx -> {
                     ctx.log("glow " + peek(GLOW));
                     return take(GLOW).equals(List.of("ON_ACTIVE", "WHILE_ACTIVE", "REMOVED"));
@@ -388,6 +466,28 @@ public class MpGameplayCueScenario implements MPScenario {
             stopListening();
             EsMpStage.unmount(sc, MOUNT);
         });
+    }
+
+    /**
+     * What a lasting effect's cue knows on a client, from the effect it is sent or the minimal list alike: this
+     * application's tag, and not the applier's or the body's, which the effect is not sent with (as Unreal's
+     * {@code CapturedSourceTags} / {@code CapturedTargetTags} are not replicated).
+     */
+    private static boolean knowsWhatTheEffectWasSentWith(@Nullable GameplayCueParameters told) {
+        return told != null
+                && told.aggregatedSourceTags().hasTagExact(FIERY)
+                && !told.aggregatedSourceTags().hasTag(ENRAGED)
+                && told.aggregatedTargetTags().isEmpty();
+    }
+
+    /**
+     * {@code effect} from the driver, its applier's tags taken to be {@link #ENRAGED} alone and this application's
+     * {@link #FIERY} — so the cue can tell the applier's tags from the body's.
+     */
+    private static EffectSpec tagged(AbilitySystemComponent system, EffectDef effect) {
+        return system.makeOutgoingSpec(effect, 1, EffectContext.NONE)
+                .captureSourceTags(GameplayTagContainer.of(ENRAGED))
+                .addDynamicAssetTags(GameplayTagContainer.of(FIERY));
     }
 
     /** The bolt's grant, found by what it is rather than by a name the library may have numbered. */

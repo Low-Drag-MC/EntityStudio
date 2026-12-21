@@ -542,8 +542,8 @@ public class LooseGameplayCueGameTest {
                         burst,
                         GameplayCueNotifyDef.Style.BURST,
                         true,
-                        CueEffects.of(List.of(
-                                new CueParticle("photon:lcgt_spark", "", true, offset, null, null, 1f, null, null))),
+                        CueEffects.of(List.of(new CueParticle(
+                                "photon:lcgt_spark", "", true, offset, null, null, 1f, null, null, null, null))),
                         null,
                         null,
                         null,
@@ -652,7 +652,8 @@ public class LooseGameplayCueGameTest {
     @PrefixGameTestTemplate(false)
     public static void aLoopingCuesSoundFadesAsItComesOff(GameTestHelper helper) {
         GameplayTag tag = GameplayTag.of("gameplaycue.lcgt.hum");
-        CueSound hum = new CueSound("minecraft:block.beacon.ambient", "", true, 1f, 1f, 2f, 0.25f, 1f, null, null);
+        CueSound hum =
+                new CueSound("minecraft:block.beacon.ambient", "", true, 1f, 1f, 2f, 0.25f, 1f, null, null, null, null);
         GameplayCueManager.register(
                 tag,
                 new GameplayCueNotifyDef(

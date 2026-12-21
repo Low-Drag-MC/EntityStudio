@@ -2,8 +2,13 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -12,6 +17,8 @@ import org.junit.jupiter.api.Test;
 
 /** {@link GameplayCueNotifyCodec}: what an {@code es_gameplay_cue} file holds, and the editor's form of it. */
 class GameplayCueNotifyCodecTest {
+
+    private static final GameplayTag CRITICAL = GameplayTag.of("effect.critical");
 
     private static GameplayCueNotifyDef everything() {
         CueParticle spark = new CueParticle(
@@ -23,7 +30,12 @@ class GameplayCueNotifyCodecTest {
                 new Vector3f(2f),
                 0.25f,
                 CueParticle.LocallyControlledSource.TARGET,
-                CueParticle.LocallyControlledPolicy.NOT_LOCAL);
+                CueParticle.LocallyControlledPolicy.NOT_LOCAL,
+                new GameplayTagRequirements(
+                        GameplayTagContainer.of(CRITICAL),
+                        GameplayTagContainer.of(GameplayTag.of("effect.test.muffled")),
+                        GameplayTagQuery.parse("any(effect.test.loud)")),
+                null);
         CueSound hum = new CueSound(
                 "minecraft:block.beacon.ambient",
                 "head",
@@ -34,7 +46,12 @@ class GameplayCueNotifyCodecTest {
                 0.25f,
                 0.75f,
                 CueParticle.LocallyControlledSource.TARGET,
-                CueParticle.LocallyControlledPolicy.LOCAL_ONLY);
+                CueParticle.LocallyControlledPolicy.LOCAL_ONLY,
+                null,
+                new GameplayTagRequirements(
+                        GameplayTagContainer.EMPTY,
+                        GameplayTagContainer.of(GameplayTag.of("state.test.wet")),
+                        GameplayTagQuery.EMPTY));
         return new GameplayCueNotifyDef(
                 GameplayTag.of("gameplaycue.test.everything"),
                 GameplayCueNotifyDef.Style.LOOPING,
@@ -87,5 +104,114 @@ class GameplayCueNotifyCodecTest {
         cleared.sound = ""; // and a sound cleared
         document.removal().sounds().add(cleared);
         assertEquals(def, document.toDef(), "a half-filled row does not reach the asset");
+    }
+
+    /**
+     * A row's tag requirements are the row's own: the Inspector edits the editor's form in place, and neither an asset
+     * made from it before nor the asset it was read from may change with it.
+     */
+    @Test
+    void aRowsTagRequirementsAreItsOwn() {
+        GameplayCueNotifyDef def = everything();
+        GameplayCueDocument document = GameplayCueDocument.of(def);
+        GameplayCueNotifyDef made = document.toDef();
+
+        GameplayCueDocument.ParticleRow spark = document.looping().particles().getFirst();
+        spark.sourceTagRequirements.require().add(GameplayTag.of("effect.test.edited"));
+        spark.targetTagRequirements.ignore().add(GameplayTag.of("state.test.edited"));
+
+        assertEquals(everything(), def, "the asset it was read from");
+        assertEquals(everything(), made, "the asset it made before");
+        CueParticle now = document.toDef().looping().particles().getFirst();
+        assertTrue(now.sourceTagRequirements().require().hasTagExact(GameplayTag.of("effect.test.edited")));
+        assertTrue(now.targetTagRequirements().ignore().hasTagExact(GameplayTag.of("state.test.edited")));
+
+        // and what a row hands out is a copy: a caller editing it leaves the row as the asset said
+        CueParticle registered = def.looping().particles().getFirst();
+        registered.sourceTagRequirements().require().add(GameplayTag.of("effect.test.handed_out"));
+        CueSound hum = def.looping().sounds().getFirst();
+        hum.targetTagRequirements().ignore().add(GameplayTag.of("state.test.handed_out"));
+        assertEquals(everything(), def, "the row handed out copies");
+    }
+
+    /** An asset's row asks the cue's own tag sets, each its own: the source by the source tags, the target's by its. */
+    @Test
+    void aRowPlaysOnlyWhenTheCuesTagsMeetIt() {
+        CueParticle critOnly = CueParticle.of("photon:big_spark", "", false)
+                .onlyWhen(
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.of(CRITICAL), GameplayTagContainer.EMPTY, GameplayTagQuery.EMPTY),
+                        null);
+        CueSound dryOnly = CueSound.of("minecraft:block.fire.ambient")
+                .onlyWhen(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(GameplayTag.of("state.test.wet")),
+                                GameplayTagQuery.EMPTY));
+        GameplayCueParameters crit = told(GameplayTagContainer.of(CRITICAL), GameplayTagContainer.EMPTY);
+        GameplayCueParameters plainOnWet =
+                told(GameplayTagContainer.EMPTY, GameplayTagContainer.of(GameplayTag.of("state.test.wet")));
+        GameplayCueParameters critOnWet =
+                told(GameplayTagContainer.of(CRITICAL), GameplayTagContainer.of(GameplayTag.of("state.test.wet")));
+
+        assertTrue(crit.meets(critOnly.sourceTagRequirements(), critOnly.targetTagRequirements()));
+        assertFalse(plainOnWet.meets(critOnly.sourceTagRequirements(), critOnly.targetTagRequirements()));
+        assertTrue(crit.meets(dryOnly.sourceTagRequirements(), dryOnly.targetTagRequirements()));
+        assertFalse(critOnWet.meets(dryOnly.sourceTagRequirements(), dryOnly.targetTagRequirements()));
+        assertTrue(
+                GameplayCueParameters.NONE.meets(
+                        CueSound.of("minecraft:block.fire.ambient").sourceTagRequirements(),
+                        CueSound.of("minecraft:block.fire.ambient").targetTagRequirements()),
+                "a row that asks nothing plays for anything");
+    }
+
+    /**
+     * The target's requirements are asked of the target's tags, not the source's — where Unreal's
+     * {@code DoesGameplayCueMeetTagRequirements} asks both of the source's.
+     */
+    @Test
+    void theTargetRequirementsAskTheTargetsTags() {
+        GameplayTagRequirements wet = new GameplayTagRequirements(
+                GameplayTagContainer.of(GameplayTag.of("state.test.wet")),
+                GameplayTagContainer.EMPTY,
+                GameplayTagQuery.EMPTY);
+        GameplayCueParameters wetSource =
+                told(GameplayTagContainer.of(GameplayTag.of("state.test.wet")), GameplayTagContainer.EMPTY);
+        GameplayCueParameters wetTarget =
+                told(GameplayTagContainer.EMPTY, GameplayTagContainer.of(GameplayTag.of("state.test.wet")));
+
+        assertFalse(GameplayCueLibrary.doesGameplayCueMeetTagRequirements(wetSource, null, wet));
+        assertTrue(GameplayCueLibrary.doesGameplayCueMeetTagRequirements(wetTarget, null, wet));
+        assertTrue(GameplayCueLibrary.doesGameplayCueMeetTagRequirements(wetSource, wet, null));
+        assertTrue(
+                GameplayCueLibrary.doesGameplayCueMeetTagRequirements(null, null, null),
+                "no parameters, no requirements: met");
+    }
+
+    /**
+     * The two sets cross the wire, and nobody changes them afterwards: a script that broke the struct and a notify
+     * share one.
+     */
+    @Test
+    void theTwoTagSetsCrossTheWireAndStayAsTold() {
+        GameplayTagContainer source = GameplayTagContainer.of(CRITICAL, GameplayTag.of("effect.damage.fire"));
+        GameplayCueParameters sent = told(source, GameplayTagContainer.of(GameplayTag.of("state.test.wet")));
+        source.add(GameplayTag.of("effect.test.later"));
+
+        assertFalse(sent.aggregatedSourceTags().hasTag(GameplayTag.of("effect.test.later")), "taken as it was given");
+        GameplayCueParameters arrived = GameplayCueParameters.read(sent.write(null), null, null);
+        assertEquals(sent.aggregatedSourceTags(), arrived.aggregatedSourceTags());
+        assertEquals(sent.aggregatedTargetTags(), arrived.aggregatedTargetTags());
+        assertTrue(
+                arrived.tagged(CRITICAL, CRITICAL).aggregatedSourceTags().hasTagExact(CRITICAL),
+                "and kept as it is handed to the notify that answers it");
+        assertThrows(UnsupportedOperationException.class, () -> arrived.aggregatedSourceTags()
+                .add(GameplayTag.of("effect.test.later")));
+        assertFalse(GameplayCueParameters.NONE.write(null).contains("sourceTags"), "an empty set writes nothing");
+    }
+
+    private static GameplayCueParameters told(GameplayTagContainer source, GameplayTagContainer target) {
+        return new GameplayCueParameters(1f, 0f, null, null, null, 1, 1, null, null, null, source, target);
     }
 }

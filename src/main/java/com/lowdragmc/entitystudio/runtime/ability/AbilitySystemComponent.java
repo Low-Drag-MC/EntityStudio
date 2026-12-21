@@ -7011,7 +7011,14 @@ public class AbilitySystemComponent extends ESComponent
                 forgetStalePredictedCues();
                 predictedCues.add(new PredictedCue(spec.def().id(), cuePredictionKey, event, gameTick()));
             }
-            playCue(spec.def(), spec.level(), spec.context(), event, modified);
+            playCue(
+                    spec.def(),
+                    spec.level(),
+                    spec.context(),
+                    event,
+                    modified,
+                    spec.aggregatedSourceTags(),
+                    spec.capturedTargetTags());
         }
     }
 
@@ -7029,12 +7036,26 @@ public class AbilitySystemComponent extends ESComponent
     /** How long a predicted cue waits for the server's: the round trip, with room. */
     private static final long PREDICTED_CUE_TICKS = 100L;
 
-    /** Each of the effect's cues, once — Unreal's loop over {@code Spec.Def->GameplayCues}. */
+    /**
+     * Each of the effect's cues, once — Unreal's loop over {@code Spec.Def->GameplayCues}.
+     *
+     * @param sourceTags the spec's aggregated source tags, as this copy has them or as they were sent
+     * @param targetTags the target's tags the spec captured
+     */
     private void playCue(
-            EffectDef def, int level, EffectContext context, GameplayCueEvent event, Map<String, Float> modified) {
+            EffectDef def,
+            int level,
+            EffectContext context,
+            GameplayCueEvent event,
+            Map<String, Float> modified,
+            GameplayTagContainer sourceTags,
+            GameplayTagContainer targetTags) {
         for (EffectCue cue : def.cues()) {
             GameplayCueManager.handle(
-                    owner(), cue.tags(), event, GameplayCueParameters.of(cue, level, context, modified));
+                    owner(),
+                    cue.tags(),
+                    event,
+                    GameplayCueParameters.of(cue, level, context, modified, sourceTags, targetTags));
         }
     }
 
@@ -7281,8 +7302,14 @@ public class AbilitySystemComponent extends ESComponent
         if (event != GameplayCueEvent.ON_ACTIVE && event != GameplayCueEvent.REMOVED) {
             return; // While Active comes with the list; an execution is sent anyway
         }
+        // No more than the owner's copy knows from the effect it is sent (the asset tags and this application's), so a
+        // notify's row plays alike for the owner and the others. Unreal's minimal list tells only the context
+        GameplayTagContainer sent = new GameplayTagContainer();
+        sent.addAll(spec.def().assetTags());
+        sent.addAll(spec.dynamicAssetTags());
         for (EffectCue cue : spec.def().cues()) {
-            GameplayCueParameters told = GameplayCueParameters.of(cue, spec.level(), spec.context(), modified);
+            GameplayCueParameters told =
+                    GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, sent, null);
             for (GameplayTag tag : cue.tags()) {
                 if (event == GameplayCueEvent.ON_ACTIVE) {
                     minimalCues.add(heldCue(tag, PredictionKey.NONE, told));
@@ -7426,8 +7453,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * To everyone who sees the body — Unreal's {@code NetMulticast_InvokeGameplayCueExecuted_FromSpec} and
-     * {@code …AddedAndWhileActive_FromSpec}: the effect by name, its level, its context and what it did, under the key
-     * it was applied with.
+     * {@code …AddedAndWhileActive_FromSpec}: the effect by name, its level, its context, what it did and its two tag
+     * sets ({@code FGameplayEffectSpecForRPC}), under the key it was applied with.
      */
     private void sendCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified) {
         CompoundTag payload = new CompoundTag();
@@ -7436,6 +7463,14 @@ public class AbilitySystemComponent extends ESComponent
         CompoundTag did = new CompoundTag();
         modified.forEach(did::putFloat);
         payload.put("modified", did);
+        // as they are now: an execution's carry what its formula marked it with
+        GameplayTagContainer source = spec.aggregatedSourceTags();
+        if (!source.isEmpty()) {
+            payload.putString("sourceTags", source.write());
+        }
+        if (!spec.capturedTargetTags().isEmpty()) {
+            payload.putString("targetTags", spec.capturedTargetTags().write());
+        }
         PredictionKey key = cueApplyingKey;
         rpc(
                 MULTICAST_GAMEPLAY_CUE,
@@ -7468,7 +7503,14 @@ public class AbilitySystemComponent extends ESComponent
         for (String attribute : did.getAllKeys()) {
             modified.put(attribute, did.getFloat(attribute));
         }
-        playCue(def, level, context, what, modified);
+        playCue(
+                def,
+                level,
+                context,
+                what,
+                modified,
+                GameplayTagContainer.parse(payload.getString("sourceTags")),
+                GameplayTagContainer.parse(payload.getString("targetTags")));
     }
 
     /** Pruned on both ends: a prediction the server refused is never sent back, and must not be kept for ever. */

@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
 public class GameplayTagContainer implements Iterable<GameplayTag> {
 
     /** The container with nothing in it; refuses to be added to. */
-    public static final GameplayTagContainer EMPTY = new Immutable(new GameplayTagContainer());
+    public static final GameplayTagContainer EMPTY = new Immutable(new GameplayTagContainer(), true);
 
     /** Persists as a list of names. */
     public static final Codec<GameplayTagContainer> CODEC =
@@ -272,6 +272,14 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
         return this instanceof Immutable ? this : new Immutable(this);
     }
 
+    /**
+     * A copy that cannot be changed, now or later — unlike {@link #immutable()}, which follows the container it views.
+     * One made this way already is handed back as it is.
+     */
+    public GameplayTagContainer frozenCopy() {
+        return this instanceof Immutable immutable && immutable.frozen ? this : new Immutable(copy(), true);
+    }
+
     private boolean explicitContains(GameplayTag tag) {
         // Linear on purpose: containers hold a handful of tags, compared by identity.
         for (int i = 0, n = explicit.size(); i < n; i++) {
@@ -353,8 +361,16 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
 
     /** The view that refuses every write and reads the container it was made from. */
     private static final class Immutable extends GameplayTagContainer {
+        /** Over a copy nobody else holds, so it can never change ({@link #frozenCopy}). */
+        private final boolean frozen;
+
         Immutable(GameplayTagContainer backing) {
+            this(backing, false);
+        }
+
+        Immutable(GameplayTagContainer backing, boolean frozen) {
             super(backing);
+            this.frozen = frozen;
         }
 
         @Override

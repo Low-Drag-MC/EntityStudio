@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayEventWire;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
@@ -41,11 +43,27 @@ import org.joml.Vector3dc;
  * @param matchedTagName      the tag the notify that plays it answers — the cue's own, or the nearest parent with one;
  *                            filled in as it is played
  * @param originalTag         the cue's own tag; filled in as it is played
+ * @param aggregatedSourceTags what the effect says about where it came from: the applier's tags as it was made, the
+ *                            effect's asset tags, the ones this application was given, and what its formula marked
+ *                            this execution with — a critical hit's effect.critical among them. Empty for a cue played
+ *                            on its own, unless the script gives some
+ * @param aggregatedTargetTags the tags the body it landed on held as it landed, before the effect's own went on — at
+ *                            each tick, for a periodic effect's. Empty for a cue played on its own, unless the script
+ *                            gives some
  * @implNote Unreal's {@code FGameplayCueParameters}, the part of it a notify here reads; a montage's cue goes on the
  *           animated object as Unreal's goes on its mesh.
  *           {@code targetAttachComponent} crosses the wire as {@code NetObjects} names it — any mount's, on an entity;
  *           on none, an object of the body's own tree — and is played on only when it is of the body's own tree
  *           ({@code CueSpawnContext.anchor}).
+ *           The two tag sets are Unreal's, filled as {@code InitGameplayCueParameters_GESpec} fills them, from the spec
+ *           of the copy that plays the cue. A client's copy of a lasting effect is sent neither the applier's tags nor
+ *           the target's (Unreal's {@code CapturedSourceTags} and {@code CapturedTargetTags} are not replicated), so
+ *           what it plays going on, while on and coming off carries the effect's asset tags and this application's
+ *           alone. The minimal list (Mixed, Minimal) tells the others just as much, so a notify's row plays alike on
+ *           every client — Unreal's tells them only the context. An execution, and a lasting effect landing again, is
+ *           multicast with what the authority's spec said, as Unreal's {@code FGameplayEffectSpecForRPC} carries it;
+ *           a hit the player predicted plays on their own screen from the prediction, which ran no formula, so it
+ *           carries nothing a formula marked.
  */
 @ScriptStruct
 @ScriptClass(category = "es_gameplay_cue", threadSafe = true)
@@ -59,11 +77,13 @@ public record GameplayCueParameters(
         @ScriptProperty int abilityLevel,
         @ScriptProperty @Nullable ESObject targetAttachComponent,
         @ScriptProperty GameplayTag matchedTagName,
-        @ScriptProperty GameplayTag originalTag) {
+        @ScriptProperty GameplayTag originalTag,
+        @ScriptProperty GameplayTagContainer aggregatedSourceTags,
+        @ScriptProperty GameplayTagContainer aggregatedTargetTags) {
 
     /** Nothing said — Unreal's default parameters. */
     public static final GameplayCueParameters NONE =
-            new GameplayCueParameters(1f, 0f, EffectContext.NONE, null, null, 1, 1, null, null, null);
+            new GameplayCueParameters(1f, 0f, EffectContext.NONE, null, null, 1, 1, null, null, null, null, null);
 
     public GameplayCueParameters {
         effectContext = effectContext == null ? EffectContext.NONE : effectContext;
@@ -71,15 +91,23 @@ public record GameplayCueParameters(
         normal = normal == null ? new Vector3d() : new Vector3d(normal);
         matchedTagName = matchedTagName == null ? GameplayTag.NONE : matchedTagName;
         originalTag = originalTag == null ? GameplayTag.NONE : originalTag;
+        aggregatedSourceTags = frozen(aggregatedSourceTags);
+        aggregatedTargetTags = frozen(aggregatedTargetTags);
     }
 
     /**
-     * For one cue of an effect — Unreal's {@code InvokeGameplayCueEvent(Spec, Event)}: the raw magnitude off what the
-     * effect did to the cue's attribute, the normalized one off its level; and, for a cue {@linkplain EffectCue#atHit
-     * played at the hit}, the hit's point and normal as its location.
+     * For one cue of an effect, from what its spec says (Unreal's {@code InvokeGameplayCueEvent(Spec, Event)} and
+     * {@code InitGameplayCueParameters_GESpec}), or what was sent of it ({@code FGameplayEffectSpecForRPC}): the raw
+     * magnitude off what the effect did to the cue's attribute, the normalized one off its level, the two tag sets; and,
+     * for a cue {@linkplain EffectCue#atHit played at the hit}, the hit's point and normal as its location.
      */
     public static GameplayCueParameters of(
-            EffectCue cue, int level, @Nullable EffectContext context, Map<String, Float> modified) {
+            EffectCue cue,
+            int level,
+            @Nullable EffectContext context,
+            Map<String, Float> modified,
+            @Nullable GameplayTagContainer sourceTags,
+            @Nullable GameplayTagContainer targetTags) {
         Float raw = cue.magnitudeAttribute().isEmpty()
                 ? null
                 : modified.get(cue.magnitudeAttribute().id());
@@ -95,13 +123,16 @@ public record GameplayCueParameters(
                 from.abilityLevel(),
                 null,
                 null,
-                null);
+                null,
+                sourceTags,
+                targetTags);
     }
 
     /** For a cue played on its own, from a context — Unreal's {@code FGameplayCueParameters(EffectContext)}. */
     public static GameplayCueParameters of(@Nullable EffectContext context) {
         EffectContext from = context == null ? EffectContext.NONE : context;
-        return new GameplayCueParameters(1f, 0f, from, null, null, 1, from.abilityLevel(), null, null, null);
+        return new GameplayCueParameters(
+                1f, 0f, from, null, null, 1, from.abilityLevel(), null, null, null, null, null);
     }
 
     /**
@@ -124,6 +155,8 @@ public record GameplayCueParameters(
                 from.abilityLevel(),
                 null,
                 null,
+                null,
+                null,
                 null);
     }
 
@@ -144,6 +177,8 @@ public record GameplayCueParameters(
                 1,
                 null,
                 null,
+                null,
+                null,
                 null);
     }
 
@@ -159,7 +194,9 @@ public record GameplayCueParameters(
                 abilityLevel,
                 targetAttachComponent,
                 matched,
-                original);
+                original,
+                aggregatedSourceTags,
+                aggregatedTargetTags);
     }
 
     /** The same, with the ability level an ability's own cue gets — Unreal's {@code K2_ExecuteGameplayCueWithParams}. */
@@ -174,7 +211,9 @@ public record GameplayCueParameters(
                 level,
                 targetAttachComponent,
                 matchedTagName,
-                originalTag);
+                originalTag,
+                aggregatedSourceTags,
+                aggregatedTargetTags);
     }
 
     /** The same, played on {@code object} rather than on the body — what a montage's cue is told. */
@@ -189,7 +228,9 @@ public record GameplayCueParameters(
                 abilityLevel,
                 object,
                 matchedTagName,
-                originalTag);
+                originalTag,
+                aggregatedSourceTags,
+                aggregatedTargetTags);
     }
 
     /** Whether somebody gave it a place to play at. */
@@ -197,9 +238,28 @@ public record GameplayCueParameters(
         return location.lengthSquared() != 0.0;
     }
 
+    /**
+     * Whether the two tag sets meet the requirements, each its own: the source requirements by
+     * {@link #aggregatedSourceTags}, the target's by {@link #aggregatedTargetTags}. Empty requirements pass.
+     */
+    public boolean meets(
+            @Nullable GameplayTagRequirements sourceRequirements,
+            @Nullable GameplayTagRequirements targetRequirements) {
+        return (sourceRequirements == null || sourceRequirements.met(aggregatedSourceTags))
+                && (targetRequirements == null || targetRequirements.met(aggregatedTargetTags));
+    }
+
+    /** A set of its own that nobody can change afterwards: a script that broke it and a notify share one. */
+    private static GameplayTagContainer frozen(@Nullable GameplayTagContainer tags) {
+        return tags == null || tags.isEmpty() ? GameplayTagContainer.EMPTY : tags.frozenCopy();
+    }
+
     // ---- on the wire ----
 
-    /** What crosses to the clients: everything but the two tags, which each copy fills in as it plays. */
+    /**
+     * What crosses to the clients: everything but the matched and original tags, which each copy fills in as it plays —
+     * the two tag sets too, as Unreal's {@code NetSerialize} sends them.
+     */
     public CompoundTag write(@Nullable Level level) {
         CompoundTag tag = new CompoundTag();
         tag.putFloat("normalized", normalizedMagnitude);
@@ -220,6 +280,12 @@ public record GameplayCueParameters(
             if (at != null) {
                 tag.put("attachAt", at);
             }
+        }
+        if (!aggregatedSourceTags.isEmpty()) {
+            tag.putString("sourceTags", aggregatedSourceTags.write());
+        }
+        if (!aggregatedTargetTags.isEmpty()) {
+            tag.putString("targetTags", aggregatedTargetTags.write());
         }
         return tag;
     }
@@ -247,7 +313,9 @@ public record GameplayCueParameters(
                 tag.getInt("abilityLevel"),
                 attach,
                 null,
-                null);
+                null,
+                GameplayTagContainer.parse(tag.getString("sourceTags")),
+                GameplayTagContainer.parse(tag.getString("targetTags")));
     }
 
     private static Vector3d vector(Vec3 value) {

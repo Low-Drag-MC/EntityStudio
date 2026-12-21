@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -116,5 +117,26 @@ public final class GameplayCueLibrary {
     @ScriptCallable(pure = true)
     public static GameplayCueParameters makeGameplayCueParametersFromHitResult(@Nullable HitResult hitResult) {
         return GameplayCueParameters.of(hitResult);
+    }
+
+    /**
+     * Whether what a cue was told meets two tag requirements: the source requirements by its source tags — the
+     * effect's, with what its formula marked the hit with, a critical hit's effect.critical among them — and the target
+     * requirements by the tags of the body it landed on. Empty requirements pass.
+     *
+     * @param parameters            what the cue was told
+     * @param sourceTagRequirements what its source tags must hold
+     * @param targetTagRequirements what its target tags must hold
+     * @return whether both are met
+     * @implNote Unreal's {@code DoesGameplayCueMeetTagRequirements}, which checks the target requirements against the
+     *           source tags as well ({@code AbilitySystemBlueprintLibrary.cpp}); here each set answers its own.
+     */
+    @ScriptCallable(pure = true)
+    public static boolean doesGameplayCueMeetTagRequirements(
+            @Nullable GameplayCueParameters parameters,
+            @Nullable GameplayTagRequirements sourceTagRequirements,
+            @Nullable GameplayTagRequirements targetTagRequirements) {
+        return (parameters == null ? GameplayCueParameters.NONE : parameters)
+                .meets(sourceTagRequirements, targetTagRequirements);
     }
 }

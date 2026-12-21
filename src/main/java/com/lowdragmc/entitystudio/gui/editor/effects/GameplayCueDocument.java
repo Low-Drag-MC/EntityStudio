@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.notify.PlaySoundNotify;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.runtime.audio.SoundPickers;
@@ -68,6 +69,18 @@ public class GameplayCueDocument implements IConfigurable {
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
         public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
 
+        @Configurable(
+                name = "es.cue.source_tag_requirements",
+                tips = "es.cue.source_tag_requirements.tips",
+                subConfigurable = true)
+        public GameplayTagRequirements sourceTagRequirements = new GameplayTagRequirements();
+
+        @Configurable(
+                name = "es.cue.target_tag_requirements",
+                tips = "es.cue.target_tag_requirements.tips",
+                subConfigurable = true)
+        public GameplayTagRequirements targetTagRequirements = new GameplayTagRequirements();
+
         public ParticleRow() {}
 
         public ParticleRow(CueParticle particle) {
@@ -80,6 +93,8 @@ public class GameplayCueDocument implements IConfigurable {
             this.chanceToPlay = particle.chanceToPlay();
             this.locallyControlledSource = particle.locallyControlledSource();
             this.locallyControlledPolicy = particle.locallyControlledPolicy();
+            this.sourceTagRequirements = particle.sourceTagRequirements().copy();
+            this.targetTagRequirements = particle.targetTagRequirements().copy();
         }
 
         public CueParticle toParticle() {
@@ -92,7 +107,9 @@ public class GameplayCueDocument implements IConfigurable {
                     scale,
                     chanceToPlay,
                     locallyControlledSource,
-                    locallyControlledPolicy);
+                    locallyControlledPolicy,
+                    sourceTagRequirements,
+                    targetTagRequirements);
         }
 
         @Override
@@ -142,6 +159,18 @@ public class GameplayCueDocument implements IConfigurable {
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
         public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
 
+        @Configurable(
+                name = "es.cue.source_tag_requirements",
+                tips = "es.cue.source_tag_requirements.tips",
+                subConfigurable = true)
+        public GameplayTagRequirements sourceTagRequirements = new GameplayTagRequirements();
+
+        @Configurable(
+                name = "es.cue.target_tag_requirements",
+                tips = "es.cue.target_tag_requirements.tips",
+                subConfigurable = true)
+        public GameplayTagRequirements targetTagRequirements = new GameplayTagRequirements();
+
         public SoundRow() {}
 
         public SoundRow(CueSound sound) {
@@ -155,6 +184,8 @@ public class GameplayCueDocument implements IConfigurable {
             this.chanceToPlay = sound.chanceToPlay();
             this.locallyControlledSource = sound.locallyControlledSource();
             this.locallyControlledPolicy = sound.locallyControlledPolicy();
+            this.sourceTagRequirements = sound.sourceTagRequirements().copy();
+            this.targetTagRequirements = sound.targetTagRequirements().copy();
         }
 
         public CueSound toSound() {
@@ -168,7 +199,9 @@ public class GameplayCueDocument implements IConfigurable {
                     loopingFadeVolumeLevel,
                     chanceToPlay,
                     locallyControlledSource,
-                    locallyControlledPolicy);
+                    locallyControlledPolicy,
+                    sourceTagRequirements,
+                    targetTagRequirements);
         }
 
         @Override
