@@ -279,6 +279,16 @@ public final class AttributeContainer {
         return changed;
     }
 
+    /** Whether any attribute here has a modifier on it. */
+    public boolean hasModifiers() {
+        for (Entry entry : entries.values()) {
+            if (!entry.aggregator.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** The modifiers currently on {@code id}, for a debug readout or a test. */
     public Aggregator modifiers(String id) {
         Entry entry = entries.get(key(id));

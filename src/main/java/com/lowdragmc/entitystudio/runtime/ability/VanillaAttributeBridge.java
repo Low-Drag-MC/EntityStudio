@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.movement.JumpHeights;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.Arrays;
@@ -274,6 +275,10 @@ public final class VanillaAttributeBridge {
             return false;
         }
         if (system.isAuthority()) {
+            // what lasting effects made of it before it had a system goes: the pushes below are the system's
+            if (PlainBodyEffects.forget(living)) {
+                withdraw(living);
+            }
             startVitals(system, living);
             reconcileTotals(system, living);
             if (living instanceof Player player) {

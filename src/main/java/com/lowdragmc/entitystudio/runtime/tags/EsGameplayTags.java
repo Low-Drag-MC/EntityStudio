@@ -168,6 +168,13 @@ public final class EsGameplayTags {
     /** Held by {@code es:mana_regen_pause}, which {@code es:mana_cost} puts on: {@code es:mana_regen} sleeps. */
     public static final GameplayTag STATE_REGEN_PAUSED_MANA =
             tag("state.regen_paused.mana", "Mana waits before coming back — it was spent a moment ago");
+    /**
+     * Fighting, or a moment ago: held by the effect the framework puts on both sides each time an attack reaches a body
+     * ({@code InCombat}) — {@code es:in_combat} unless the body's ability system names another — for that effect's
+     * seconds after the last attack. Out of combat is this tag gone.
+     */
+    public static final GameplayTag STATE_IN_COMBAT =
+            tag("state.in_combat", "In combat — attacked, or attacked something, a moment ago");
 
     // ---- what the framework holds back ----
 

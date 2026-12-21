@@ -45,16 +45,18 @@ public final class AttackExclusion {
         if (!hitVehicle && entity.getRootVehicle() == attacker.getRootVehicle()) {
             return true;
         }
-        if (hitAllies) {
-            return false;
-        }
+        return !hitAllies && friends(attacker, entity);
+    }
+
+    /** Whether a blow between these two is not an attack: they are on one side, and that side does not hurt its own. */
+    public static boolean friends(Entity one, Entity other) {
         // our teams first, and they are the whole answer where they make the two friends: a team that lets its
         // members hurt each other is struck (Teams.canCauseDamage, doc 52 §4.19.20) — which vanilla's allies question,
         // saying yes to teammates as well, would hide
-        if (Teams.friendsByTeam(attacker, entity)) {
-            return !Teams.canCauseDamage(attacker, entity);
+        if (Teams.friendsByTeam(one, other)) {
+            return !Teams.canCauseDamage(one, other);
         }
-        return allied(attacker, entity);
+        return allied(one, other);
     }
 
     /**

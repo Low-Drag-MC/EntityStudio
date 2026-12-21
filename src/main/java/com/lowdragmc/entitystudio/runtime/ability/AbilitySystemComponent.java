@@ -496,6 +496,15 @@ public class AbilitySystemComponent extends ESComponent
     private AssetRef poiseBreakEffect = AssetRef.of(StandardEffects.POISE_BROKEN);
 
     /**
+     * What the framework puts on this body each time an attack reaches it or it attacks ({@code InCombat}) —
+     * {@code es:in_combat} unless a project names its own, so how long a fight lasts after the last blow is that
+     * effect's. Empty: this body is never put in combat by the framework, a training dummy's choice.
+     */
+    @Configurable(name = "es.ability_system.in_combat_effect", tips = "es.ability_system.in_combat_effect.tips")
+    @ESAssetRef(ESAssetKinds.EFFECT_ID)
+    private AssetRef inCombatEffect = AssetRef.of(StandardEffects.IN_COMBAT);
+
+    /**
      * Whether dying runs the teardown ({@link #clearOnDeath}). Off by default, as a death animation that is an ability,
      * or a curse meant to outlive the body, are real designs. A setting and not an attribute: nothing about it is a
      * number an effect would move for a while.
@@ -1981,6 +1990,44 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void setPoiseBreakEffect(@Nullable String ref) {
         this.poiseBreakEffect = AssetRef.of(ref);
+    }
+
+    /** The effect a fight puts on this body; empty when the framework puts none. */
+    public String inCombatEffect() {
+        return inCombatEffect.ref();
+    }
+
+    /** Names the effect a fight puts on this body from now on; null or empty puts none. */
+    public void setInCombatEffect(@Nullable String ref) {
+        this.inCombatEffect = AssetRef.of(ref);
+    }
+
+    /**
+     * Puts this body in combat, or keeps it there: its {@link #inCombatEffect} given again. The authority's, and not a
+     * dead body's; nothing with none named, and said once when the one named is not in the library, or does not stack —
+     * given on every attack, each would stay its whole duration.
+     */
+    public void enterCombat() {
+        String ref = inCombatEffect.ref();
+        if (!isAuthority() || ref.isEmpty() || hasTag(EsGameplayTags.STATE_DEAD)) {
+            return;
+        }
+        EffectDef def = resolveEffect(ref);
+        if (def == null) {
+            WarnOnce.warn(
+                    "in-combat-effect-" + ref,
+                    "no effect asset called '{}' — this body fought and is not put in combat",
+                    ref);
+            return;
+        }
+        if (def.stacking() == Stacking.Type.NONE) {
+            WarnOnce.warn(
+                    "in-combat-effect-stacking-" + ref,
+                    "the in-combat effect '{}' does not stack: every attack adds another for its whole duration — "
+                            + "give it es:in_combat's stacking (aggregate by target, refreshed when given again)",
+                    ref);
+        }
+        applyEffectToSelf(def);
     }
 
     /** Whether dying cancels every running ability and removes every active effect ({@link #clearOnDeath}). */

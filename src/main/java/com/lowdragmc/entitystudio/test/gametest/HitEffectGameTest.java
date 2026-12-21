@@ -688,7 +688,8 @@ public class HitEffectGameTest {
         PlainBodyEffects.tick(helper.getLevel());
 
         assertTrue(helper, "forgotten", PlainBodyEffects.of(plain) == null);
-        assertEq(helper, "and the table is back where it was", before, PlainBodyEffects.count(helper.getLevel()));
+        // at most: the sweep lets the neighbours' finished ones go too — every fight parks both sides
+        assertTrue(helper, "and the table no bigger than it was", PlainBodyEffects.count(helper.getLevel()) <= before);
         helper.succeed();
     }
 

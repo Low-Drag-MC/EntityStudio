@@ -71,6 +71,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final VanillaMobEffectHolds vanillaMobEffects;
     /** Whether {@link PlainBodyEffects} is holding and ticking this one — see {@link #apply}. */
     private final boolean parked;
+    /** Whether the last {@link #tick} pushed because its effects held a modifier. */
+    private boolean pushed;
     /**
      * Who landed the hit this was built for.
      *
@@ -200,12 +202,18 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * {@code es:health} would otherwise go on reading the health the mob had when the plague landed — so a poison would
      * compute its bite against a full health bar for its whole duration.
      *
-     * <p>And ours pushed again, every one: a change of Minecraft's that leaves our number where it was (armour put on
-     * under an effect holding it at 0) tells nobody, and the push has to follow it.
+     * <p>And ours pushed again, every tick its effects hold a modifier and one more after the last went: a change of
+     * Minecraft's that leaves our number where it was (armour put on under an effect holding it at 0) tells nobody, and
+     * the push has to follow it. Not otherwise — a body parked for a state alone (every fight parks both sides, for
+     * {@code state.in_combat}) has nothing of ours on Minecraft's numbers to push.
      */
     void tick(float seconds) {
         reseed();
-        VanillaAttributeBridge.pushAll(attributes, body, totals);
+        boolean holding = attributes.hasModifiers();
+        if (holding || pushed) {
+            VanillaAttributeBridge.pushAll(attributes, body, totals);
+        }
+        pushed = holding;
         holdFirm();
         effects.tick(seconds);
     }

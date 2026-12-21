@@ -98,6 +98,17 @@ public final class PlainBodyEffects {
         return parked != null && parked.body() == victim ? parked : null;
     }
 
+    /**
+     * Drops {@code body}'s parked effects without taking anything off it, as it gets an ability system: Minecraft's
+     * numbers are that system's to push from now on, and an entry left ticking would take its push off again.
+     *
+     * @return whether there were any
+     */
+    public static boolean forget(LivingEntity body) {
+        PlainBodyTarget parked = of(body);
+        return parked != null && PARKED.remove(body.getUUID(), parked);
+    }
+
     /** Whether {@code victim} is carrying {@code tag} from a parked effect. */
     public static boolean hasTag(@Nullable Entity victim, @Nullable GameplayTag tag) {
         PlainBodyTarget parked = of(victim);

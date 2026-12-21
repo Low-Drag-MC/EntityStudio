@@ -213,6 +213,8 @@ public final class DamageEvents {
      * mob anybody subscribed to — a character can want a hit reaction without a single attribute on it, which is why
      * this is not a feature of the ability system.
      *
+     * <p>And an attack, refused or not: both sides are put in combat as the tick ends ({@link InCombat}).
+     *
      * @return whether anything refused it
      */
     public static boolean publishIncoming(Incoming incoming) {
@@ -220,6 +222,7 @@ public final class DamageEvents {
         if (victim != null) {
             victim.damageIncoming.broadcast(incoming);
         }
+        InCombat.attacked(incoming.info());
         return incoming.cancelled();
     }
 

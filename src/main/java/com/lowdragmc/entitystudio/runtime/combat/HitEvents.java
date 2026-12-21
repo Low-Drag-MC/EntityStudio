@@ -22,6 +22,9 @@ import org.jetbrains.annotations.Nullable;
  *       it raised in {@code On Take Hit} (a tag, a block) is already there for the effects' requirements to see.</li>
  * </ol>
  *
+ * <p>The authority's, on anybody but a friend, is an attack too: both sides are put in combat as the tick ends
+ * ({@link InCombat}).
+ *
  * <p>Unreal sends a blocking hit to both components and both actors ({@code UPrimitiveComponent::DispatchBlockingHit}),
  * each side actor first and component second ({@code AActor::InternalDispatchBlockingHit}); it has no melee hit event
  * of its own, so this is that rule applied to ours.
@@ -36,6 +39,7 @@ public final class HitEvents {
 
     /** Tells both sides of one hit, then the bus, then runs the attack's actions — see the class note. */
     public static void dispatch(Hit hit) {
+        InCombat.hit(hit);
         // damage a handler deals for this hit names it on its own source — an effect through its context's hit, Apply
         // Damage through EsDamage.applyPoint — so the defender can ask which window and which part without anything
         // held open around this delivery

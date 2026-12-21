@@ -139,6 +139,13 @@ public final class StandardEffects {
     public static final String MANA_REGEN_PAUSE = "es:mana_regen_pause";
     /** {@code data.cost} mana off at once, and its coming back paused — a spell's Cost. */
     public static final String MANA_COST = "es:mana_cost";
+    /**
+     * {@code state.in_combat} for {@code data.duration} (5 seconds unsaid — and the framework says nothing, so 5),
+     * starting over each time it is given again: what the framework puts on both sides of every attack
+     * ({@code InCombat}) unless a body's ability system names another. Neither a buff nor a debuff, so a cleanse
+     * leaves it; off at death.
+     */
+    public static final String IN_COMBAT = "es:in_combat";
 
     /** Poise a blow wears when it says nothing. */
     public static final float DEFAULT_POISE_DAMAGE = 10f;
@@ -323,6 +330,17 @@ public final class StandardEffects {
         GameplayEffects.register(
                 pause(MANA_REGEN_PAUSE, AttributeSets.MANA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_MANA));
         GameplayEffects.register(cost(MANA_COST, AttributeSets.MANA, MANA_REGEN_PAUSE));
+
+        GameplayEffects.register(EffectDef.builder(IN_COMBAT)
+                .lasting(duration(5f))
+                .component(assetTags(EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+                .component(grants(EsGameplayTags.STATE_IN_COMBAT))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .build());
     }
 
     /**
