@@ -649,9 +649,8 @@ final class ComboGraphExamples {
      *
      * <p>An ability of its own, not a wait inside the block's. The block is the client's prediction and the blow is
      * the server's knowledge: the server's copy of the block could hear it and jump, but the player's would hear
-     * nothing, and the jump reaching it in the server's montage record is taken for one already played, since the hit
-     * section leads back into the very loop it is in ({@code MontageReplication}: a record naming the section before
-     * the one a copy is in is old news).
+     * nothing, and the server's montage record does not carry the jump to it: the block is a play the player's client
+     * makes itself, and the copy steering a body applies no record of its own plays ({@code MontageReplication}).
      *
      * <p>Only out of {@code fromSection}: the opening is a raise the hit was not drawn to follow (a blow landing then
      * is blocked all the same, it only does not reel), and one landing during the reel is that reel.

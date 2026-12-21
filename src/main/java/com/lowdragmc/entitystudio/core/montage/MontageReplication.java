@@ -19,7 +19,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>The authority writes a record per instance it can name; a copy matches each to the instance a record of it
  * played here, by the authority's instance id (Unreal's {@code PlayInstanceId}). A record for an unknown instance plays
- * it at the authority's position; a stopped record stops; a different section jumps to that section's start; the same
+ * it at the authority's position; a stopped record stops; a paused one pauses, a copy short of the authority's frame in
+ * the same section going on to it, and resumes with it (ours: Unreal does not replicate a pause); a different section
+ * jumps to that section's start; the same
  * section more than {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
  * moves forward; and an instance the authority no longer lists is stopped over its own blend-out.
  *
@@ -106,7 +108,12 @@ public final class MontageReplication {
         apply(records, player, montages, mapping, missing, predictedHere, null);
     }
 
-    /** One instance as the authority describes it. {@code next[i]} is section i's link, or -1. */
+    /**
+     * One instance as the authority describes it. {@code next[i]} is section i's link, or -1. {@code paused}: held
+     * still by a pause ({@link MontageInstance#isPaused}) — not parked at an end, which a copy reaches by itself, a
+     * frame or two after the authority. Ours: Unreal's record has no such bit, and a paused montage looks to its copies
+     * like one that keeps falling behind.
+     */
     public record Record(
             String ref,
             int instanceId,
@@ -114,9 +121,13 @@ public final class MontageReplication {
             float position,
             float playRate,
             boolean stopped,
+            boolean paused,
             float blendTime,
             int section,
             int[] next) {}
+
+    private static final int STOPPED = 1;
+    private static final int PAUSED = 2;
 
     private MontageReplication() {}
 
@@ -139,7 +150,7 @@ public final class MontageReplication {
             out.varInt(instance.predictionKey());
             out.varInt(Math.round(instance.position() * POSITION_UNIT));
             out.f32(instance.playRate());
-            out.bool(instance.isStopped());
+            out.i8((instance.isStopped() ? STOPPED : 0) | (instance.isPaused() ? PAUSED : 0));
             out.f32(instance.blend().blendTime());
             out.varInt(instance.currentSectionIndex() + 1);
             int sections = instance.montage().sectionCount();
@@ -163,7 +174,7 @@ public final class MontageReplication {
             int key = in.varInt();
             float position = in.varInt() / POSITION_UNIT;
             float playRate = in.f32();
-            boolean stopped = in.bool();
+            int flags = in.i8();
             float blendTime = in.f32();
             int section = in.varInt() - 1;
             // clamped at zero for the same reason as the count above: `new int[-n]` would throw
@@ -172,7 +183,17 @@ public final class MontageReplication {
             for (int i = 0; i < sections; i++) {
                 next[i] = in.varInt() - 1;
             }
-            records.add(new Record(ref, instanceId, key, position, playRate, stopped, blendTime, section, next));
+            records.add(new Record(
+                    ref,
+                    instanceId,
+                    key,
+                    position,
+                    playRate,
+                    (flags & STOPPED) != 0,
+                    (flags & PAUSED) != 0,
+                    blendTime,
+                    section,
+                    next));
         }
         return records;
     }
@@ -235,6 +256,9 @@ public final class MontageReplication {
                 }
                 mapping.put(record.instanceId(), id);
                 applyLinks(player, player.instance(id), record);
+                if (record.paused()) {
+                    player.setPausedOf(id, true);
+                }
                 continue;
             }
             int id = local.instanceId();
@@ -245,6 +269,12 @@ public final class MontageReplication {
                 local.confirmRate(); // a rate this copy predicted with no key: the authority has it too
             } else if (!local.isRateHeld()) {
                 player.setPlayRateOf(id, record.playRate());
+            }
+            // Before the stop: a play resumed as it blends out fades out moving. Neither calls onPositionChanged, so
+            // neither blends a stopping montage back in. Against the pause alone, not against playing: a copy that
+            // ran ahead to an end and parked there is not resumed by a record still a frame short of it.
+            if (record.paused() != local.isPaused()) {
+                player.setPausedOf(id, record.paused());
             }
             if (record.stopped()) {
                 // Before the links. Writing a link calls onPositionChanged, which blends a
@@ -293,6 +323,12 @@ public final class MontageReplication {
                         && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
+            } else if (record.paused() && record.position() > local.position()) {
+                // Held still there, so where it holds is exact rather than a round trip old: a copy short of it, even
+                // inside the tolerance, would show an earlier frame for as long as the pause lasts (a hit-stop frozen
+                // on the wind-up) and miss what lies between. Only forward, within the section: a copy a frame past it
+                // pulled back would cross that frame again on the resume.
+                player.setPositionOf(id, record.position(), true);
             } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
                 // Only a correction that moves forward walks the notifies. Going back over ground
                 // this copy has already covered would fire everything in the overlap a second time —

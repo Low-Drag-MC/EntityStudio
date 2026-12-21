@@ -80,10 +80,21 @@ class MontageReplicationTest {
         assertEquals(0.2f, record.position(), EPS);
         assertEquals(1.5f, record.playRate(), EPS);
         assertFalse(record.stopped());
+        assertFalse(record.paused());
         assertEquals(0, record.section());
         assertEquals(2, record.next().length);
         assertEquals(1, record.next()[0], "A leads to B");
         assertEquals(0, record.next()[1], "B leads to A: the link the authority added after the asset");
+
+        authority.setPaused(true, montage);
+        record = records().get(0);
+        assertTrue(record.paused());
+        assertFalse(record.stopped(), "the two flags share a byte and keep apart");
+        authority.setPaused(false, montage);
+        authority.stopInstance(id, 0.2f);
+        record = records().get(0);
+        assertTrue(record.stopped());
+        assertFalse(record.paused(), "a stop is not a pause");
     }
 
     @Test
@@ -147,6 +158,11 @@ class MontageReplicationTest {
         assertEquals(0.25f, mine.position(), EPS);
         MontageReplication.apply(records(), watcher, resolve, watched, missing::add, false);
         assertEquals("B", follows.currentSection(), "the control: the watcher is");
+        authority.setPaused(true, montage);
+        replicate(true);
+        assertTrue(mine.isPlaying(), "nor paused");
+        MontageReplication.apply(records(), watcher, resolve, watched, missing::add, false);
+        assertFalse(follows.isPlaying(), "the control: the watcher is");
         authority.stopInstance(there, 0.2f);
         replicate(true);
         assertFalse(mine.isStopped(), "nor stopped: the authority's stop is not this copy's rejection");
@@ -368,6 +384,203 @@ class MontageReplicationTest {
         float before = local.position();
         copy.advance(0.1f);
         assertEquals(before + 0.05f, local.position(), 1e-3f, "at the new rate, not the old one");
+    }
+
+    /**
+     * A pause is said in the record, so a copy holds still with its authority rather than running on and being pulled
+     * back each time it gets {@link MontageReplication#POSITION_ERROR} ahead; and it goes on when the authority does.
+     */
+    @Test
+    void aPauseReachesTheCopyAndSoDoesTheResume() {
+        authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        authority.advance(0.1f);
+        copy.advance(0.1f);
+        authority.setPaused(true, montage);
+        replicate();
+        assertFalse(local.isPlaying(), "paused with the authority");
+        float held = local.position();
+        copy.advance(0.3f);
+        assertEquals(held, local.position(), EPS, "and holding still");
+
+        authority.setPaused(false, montage);
+        replicate();
+        assertTrue(local.isPlaying(), "resumed with it");
+        copy.advance(0.1f);
+        assertEquals(held + 0.1f, local.position(), 1e-3f);
+    }
+
+    @Test
+    void aPlayFirstHeardOfWhilePausedStartsPaused() {
+        authority.play(montage, REF, 1f, 0f, true);
+        authority.advance(0.2f);
+        authority.setPaused(true, montage);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        assertFalse(local.isPlaying());
+        copy.advance(0.3f);
+        assertEquals(0.2f, local.position(), 1e-3f, "where the authority holds it");
+    }
+
+    /**
+     * Where a paused authority holds is exact, not a round trip old: a copy a frame short of it — inside
+     * {@link MontageReplication#POSITION_ERROR}, never corrected while both run — is put on that frame, through what
+     * lies between, rather than holding its own for as long as the pause lasts (a hit-stop frozen on the wind-up).
+     */
+    @Test
+    void aCopyAFrameShortIsHeldOnTheFrameTheAuthorityPausedOn() {
+        authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(0.25f);
+        authority.advance(0.32f); // past the notify at 0.3, which the copy has not reached
+        authority.setPaused(true, montage);
+        replicate();
+        assertFalse(local.isPlaying());
+        assertEquals(0.32f, local.position(), 1e-3f, "on the authority's frame");
+        assertEquals(1, copy.notifyQueue().size(), "crossing the notify on the way");
+        assertEquals("Hit", copy.notifyQueue().refs().get(0).event().label());
+    }
+
+    /**
+     * Only forward: a copy a frame past the paused frame, inside the tolerance, is left there — pulled back, it would
+     * cross that frame's notifies again on the resume. Nor out of a section it has gone on into as the record says.
+     */
+    @Test
+    void aCopyAFramePastThePausedFrameIsLeftWhereItIs() {
+        authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(0.35f);
+        authority.advance(0.32f);
+        authority.setPaused(true, montage);
+        replicate();
+        assertFalse(local.isPlaying());
+        assertEquals(0.35f, local.position(), 1e-3f, "not pulled back");
+
+        authority.setPaused(false, montage);
+        replicate();
+        copy.advance(0.17f); // just over the boundary into B
+        authority.advance(0.17f); // a frame short of it, in A
+        authority.setPaused(true, montage);
+        replicate();
+        assertEquals("B", local.currentSection(), "not pulled back out of the section the record says comes next");
+        assertEquals(0.52f, local.position(), 1e-3f);
+    }
+
+    /**
+     * A paused authority in another section is gone to as any other section is — its start, through nothing: walking
+     * the montage's time forward would cross a section a link skips.
+     */
+    @Test
+    void aPauseInASectionALinkLeadsToCrossesNothingOnTheWay() {
+        Clip longer = clip("skip", 1f);
+        library.with(longer);
+        Montage skipping = simple(
+                longer,
+                List.of(
+                        new MontageSection("A", 0f, "C"),
+                        new MontageSection("B", 0.33f),
+                        new MontageSection("C", 0.66f)),
+                TestNotifies.point(0.5f, "InB"));
+        authority.play(skipping, BLOW_REF, 1f, 0f, true);
+        replicateWith(skipping, false);
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(0.3f);
+        authority.advance(0.4f); // A's end at 0.33 goes on to C at 0.66: 0.07 into it
+        authority.setPaused(true, skipping);
+        replicateWith(skipping, false);
+        replicateWith(skipping, false); // the keyframe after: now in the authority's section, on to its frame
+        assertEquals("C", local.currentSection());
+        assertEquals(authority.instances().get(0).position(), local.position(), 1e-3f);
+        assertTrue(copy.notifyQueue().refs().stream()
+                .noneMatch(ref -> "InB".equals(ref.event().label())));
+    }
+
+    /**
+     * Resumed as it blends out, it fades out moving: the resume is applied before the stop, which would otherwise end
+     * the record's say and leave the copy fading out frozen.
+     */
+    @Test
+    void aPlayResumedAsItIsStoppedFadesOutMoving() {
+        int id = authority.play(montage, REF, 1f, 0f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        authority.setPaused(true, montage);
+        replicate();
+        authority.setPaused(false, montage);
+        authority.stopInstance(id, 0.5f);
+        replicate();
+        assertTrue(local.isStopped());
+        assertTrue(local.isPlaying(), "moving as it fades");
+    }
+
+    /** The copy that steers the body follows a pause like any other copy, on a play that is not its own. */
+    @Test
+    void theSteeringCopyFollowsThePauseOfAPlayUnderNoKey() {
+        authority.play(montage, REF, 1f, 0f, true); // a server script's play: no key
+        replicate(true);
+        MontageInstance local = copy.instances().get(0);
+        authority.setPaused(true, montage);
+        replicate(true);
+        assertFalse(local.isPlaying());
+        authority.setPaused(false, montage);
+        replicate(true);
+        assertTrue(local.isPlaying());
+    }
+
+    /** A held pose: no auto blend-out, so a play that reaches its end parks there rather than ending. */
+    private Montage held() {
+        Clip heldClip = clip("held", 1f);
+        library.with(heldClip);
+        MontageBlend instant = new MontageBlend(0f, AlphaBlendOption.LINEAR, "");
+        return MontagePlayerTest.montage(
+                "held_m",
+                Montage.DEFAULT_GROUP,
+                List.of(MontagePlayerTest.slot("DefaultSlot", heldClip)),
+                Montage.defaultSections(),
+                instant,
+                instant,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                false,
+                TestNotifies.point(0.98f, "Last"));
+    }
+
+    /**
+     * Parked at its end is not paused. A copy a frame behind runs on to the end by itself and crosses what lies before
+     * it, rather than being held a frame short of it for as long as the pose is held.
+     */
+    @Test
+    void aCopyBehindAnAuthorityParkedAtItsEndRunsOnToItByItself() {
+        Montage held = held();
+        authority.play(held, BLOW_REF, 1f, 0f, true);
+        replicateWith(held, false);
+        MontageInstance local = copy.instances().get(0);
+        authority.advance(1.2f);
+        assertFalse(authority.instances().get(0).isPlaying(), "parked at its end");
+        copy.advance(0.95f);
+        replicateWith(held, false);
+        assertTrue(local.isPlaying(), "not paused: it runs on");
+        copy.advance(0.1f);
+        assertFalse(local.isPlaying(), "and parks at the end by itself");
+        assertEquals(1, copy.notifyQueue().size(), "crossing what lies before it");
+    }
+
+    /** And a copy that parked first is not set going again by a record still a frame short of the end. */
+    @Test
+    void aCopyParkedAheadIsLeftParked() {
+        Montage held = held();
+        authority.play(held, BLOW_REF, 1f, 0f, true);
+        replicateWith(held, false);
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(1.2f);
+        assertFalse(local.isPlaying(), "parked first");
+        authority.advance(0.95f);
+        replicateWith(held, false);
+        assertFalse(local.isPlaying(), "left parked");
+        copy.advance(0.1f);
+        assertEquals(1, copy.notifyQueue().size(), "what lies before the end crossed once");
     }
 
     @Test
@@ -948,6 +1161,12 @@ class MontageReplicationTest {
         before = authority.version();
         authority.advance(0.5f); // crosses into B
         assertTrue(authority.version() > before, "a section boundary");
+        before = authority.version();
+        authority.setPaused(true, montage);
+        assertTrue(authority.version() > before, "a pause");
+        before = authority.version();
+        authority.setPaused(false, montage);
+        assertTrue(authority.version() > before, "a resume");
         before = authority.version();
         authority.stopInstance(id, 0.1f);
         assertTrue(authority.version() > before, "a stop");

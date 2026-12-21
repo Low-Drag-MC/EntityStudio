@@ -398,21 +398,35 @@ public final class MontagePlayer {
         return true;
     }
 
-    /** {@code Montage_Pause} / {@code Montage_Resume}. */
+    /**
+     * {@code Montage_Pause} / {@code Montage_Resume}. Steering, like every other call here, so the authority publishes
+     * it, and its copies pause and resume with it ({@code MontageReplication.Record#paused}) — all but the client
+     * steering the body, for a play it predicted: that one takes nothing from the authority's records.
+     */
     public void setPaused(boolean paused, @Nullable Montage montage) {
         MontageInstance instance = target(montage);
         if (instance != null) {
-            if (paused) {
-                instance.pause();
-            } else {
-                instance.resume();
-            }
-            // Steering, like every other call here, so the authority publishes it. The record carries
-            // no paused bit yet (doc 24 §13.2), so a copy learns of a pause only through the position
-            // the next keyframe snaps it to; the editor's preview, the only caller outside tests, has
-            // no copies.
-            version++;
+            setPaused(instance, paused);
         }
+    }
+
+    /** {@link #setPaused(boolean, Montage)} for one instance by id: what a copy does on its authority's word. */
+    public boolean setPausedOf(int instanceId, boolean paused) {
+        MontageInstance instance = instance(instanceId);
+        if (instance == null || !instance.isValid()) {
+            return false;
+        }
+        setPaused(instance, paused);
+        return true;
+    }
+
+    private void setPaused(MontageInstance instance, boolean paused) {
+        if (paused) {
+            instance.pause();
+        } else {
+            instance.resume();
+        }
+        version++;
     }
 
     /** {@code Montage_JumpToSection}: to its start, or to its end when playing backwards. */

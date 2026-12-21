@@ -74,6 +74,12 @@ public final class MontageInstance {
     private RootMotionMix rootMotionMix = RootMotionMix.DEFAULT;
 
     private boolean playing;
+    /**
+     * Ours: held still by {@link #pause}, rather than parked at an end or stopped dead. Unreal's instance knows only
+     * {@code bPlaying}; the record a copy follows needs the difference ({@code MontageReplication.Record#paused}).
+     */
+    private boolean paused;
+
     private float position;
     private float playRate = 1f;
     private final AlphaBlend blend = new AlphaBlend();
@@ -300,6 +306,11 @@ public final class MontageInstance {
         return !terminated && playing;
     }
 
+    /** Paused ({@code Montage_Pause}) and not resumed since: not a play parked at an end, or one stopped dead. */
+    public boolean isPaused() {
+        return !terminated && paused;
+    }
+
     /** {@code IsStopped}: asked to blend out (or never asked to blend in). */
     public boolean isStopped() {
         return blend.desiredValue() == 0f;
@@ -476,6 +487,7 @@ public final class MontageInstance {
     /** {@code Play(InPlayRate, BlendInSettings)}. Does not touch the position. */
     void play(float rate, MontageBlend blendIn) {
         playing = true;
+        paused = false;
         playRate = rate;
         float currentWeight = blend.blendedValue();
         // Before the range moves, so it is the alpha the blend turns around from rather than the one
@@ -535,11 +547,13 @@ public final class MontageInstance {
 
     void pause() {
         playing = false;
+        paused = true;
     }
 
     /** {@code Montage_Resume}. */
     void resume() {
         playing = true;
+        paused = false;
     }
 
     /**
