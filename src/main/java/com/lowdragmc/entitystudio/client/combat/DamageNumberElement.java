@@ -98,6 +98,12 @@ public class DamageNumberElement extends TextElement {
             laidOut = text;
             laidOutIn = fontId;
         }
+        // drawn and flushed on its own, as a text element is, so a parent's clipping in a project's interface holds
+        context.graphics.drawManaged(() -> draw(context, font, textColor, alpha));
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    private void draw(GUIContext context, Font font, int textColor, int alpha) {
         float size = getTextStyle().fontSize();
         float scale = size / font.lineHeight;
         float x = getContentX() + (getContentWidth() - lettersWidth * scale) / 2f;

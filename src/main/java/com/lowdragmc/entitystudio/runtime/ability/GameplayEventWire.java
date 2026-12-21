@@ -2,8 +2,10 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.TagWire;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import java.util.ArrayList;
@@ -154,6 +156,30 @@ public final class GameplayEventWire {
     @Nullable
     private static Object object(CompoundTag in, String key, Level level) {
         return in.contains(key, Tag.TAG_COMPOUND) ? NetObjects.read(in.getCompound(key), level) : null;
+    }
+
+    /**
+     * A tag set from the authority to its clients, each tag as {@link TagWire} sends one — by its place in the network
+     * table, by name only when it has none. What a cue carries with every hit: the applier's tags alone run to a dozen
+     * or two, which by name is half a kilobyte. Nothing is put for an empty set.
+     */
+    public static void putTags(CompoundTag out, String key, GameplayTagContainer tags) {
+        if (tags.isEmpty()) {
+            return;
+        }
+        ESStateBytes bytes = new ESStateBytes(tags.size() * 2 + 1);
+        TagWire.write(bytes, tags);
+        out.putByteArray(key, bytes.toByteArray());
+    }
+
+    /** The other half of {@link #putTags}: a set of its own, or the shared empty one when none was put. */
+    public static GameplayTagContainer getTags(CompoundTag in, String key) {
+        if (!in.contains(key, Tag.TAG_BYTE_ARRAY)) {
+            return GameplayTagContainer.EMPTY;
+        }
+        GameplayTagContainer tags = new GameplayTagContainer();
+        TagWire.read(ESStateBytes.reading(in.getByteArray(key)), tags);
+        return tags;
     }
 
     private static ListTag names(GameplayTagContainer tags) {

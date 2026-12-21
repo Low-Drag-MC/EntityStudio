@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
@@ -27,6 +28,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -48,6 +51,10 @@ import org.joml.Vector3d;
  *
  * <p>What is shown is decided on the server, by the settings there; how it looks and moves, on the player's machine,
  * which the server sends those settings to.
+ *
+ * <p>For a player's own body. On one a player owns and is not — a pet, a vehicle — it is shown nothing, and nothing is
+ * sent; on one no player owns, what it is shown stays on the server, read back by {@link #recentPops} alone. Two on
+ * one player show each number once.
  */
 @ScriptClass(category = "es_combat")
 public class DamageNumbersComponent extends ESComponent {
@@ -56,6 +63,9 @@ public class DamageNumbersComponent extends ESComponent {
 
     /** How many shown numbers a copy keeps to be read back ({@link #recentPops}). */
     private static final int KEPT = 16;
+
+    /** Each kind's id, as Hidden Types names it: asked of every body hit near a viewer who hides some. */
+    private static final Map<EntityType<?>, String> TYPE_IDS = new ConcurrentHashMap<>();
 
     /** The player's machine's half: puts a number on their screen. Installed by the client; the default draws none. */
     public interface View {
@@ -314,6 +324,11 @@ public class DamageNumbersComponent extends ESComponent {
      * how far it is and what it is.
      */
     boolean wants(Entity viewer, Entity body, @Nullable Entity instigator) {
+        // a body a player owns and is not — a pet, a vehicle — has no screen: what it would be sent, their machine
+        // drops
+        if (!(viewer instanceof Player) && ESEntityRuntime.owningPlayer(viewer) != null) {
+            return false;
+        }
         boolean taken = body == viewer;
         boolean dealt = !taken && instigator == viewer;
         if (taken ? !showTaken : dealt ? !showDealt : !showOthers) {
@@ -332,7 +347,8 @@ public class DamageNumbersComponent extends ESComponent {
     public boolean hides(Entity body) {
         if (!hiddenTypes.isEmpty()) {
             EntityType<?> type = body.getType();
-            String id = BuiltInRegistries.ENTITY_TYPE.getKey(type).toString();
+            String id = TYPE_IDS.computeIfAbsent(
+                    type, each -> BuiltInRegistries.ENTITY_TYPE.getKey(each).toString());
             for (String name : hiddenTypes) {
                 if (EntityTypeNames.matches(type, id, name)) {
                     return true;
@@ -365,6 +381,11 @@ public class DamageNumbersComponent extends ESComponent {
                                 RpcArgTypes.STRING,
                                 RpcArgTypes.STRING),
                         (self, args, call) -> {
+                            // the player's own copy switched off — by a script or a setting of theirs the server
+                            // never heard — shows nothing, as its own Show Number does not
+                            if (!self.isActive()) {
+                                return;
+                            }
                             Vector3d at = (Vector3d) args[1];
                             self.shown(new DamageNumbers.Pop(
                                     (Integer) args[0], at.x, at.y, at.z, (Float) args[2], (String) args[3], (String)

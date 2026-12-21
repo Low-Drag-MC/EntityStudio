@@ -921,7 +921,11 @@ class ExecutionsTest {
         body.effects.setListener(new ActiveEffects.Listener() {
             @Override
             public void gameplayCue(
-                    EffectSpec spec, GameplayCueEvent event, java.util.Map<String, Float> modified, boolean sent) {
+                    EffectSpec spec,
+                    int handle,
+                    GameplayCueEvent event,
+                    java.util.Map<String, Float> modified,
+                    boolean sent) {
                 if (event == GameplayCueEvent.EXECUTED) {
                     cued.add(spec.allAssetTags().hasTag(CRITICAL));
                 }
@@ -1027,8 +1031,8 @@ class ExecutionsTest {
         List<Boolean> told = new ArrayList<>();
         body.effects.setListener(new ActiveEffects.Listener() {
             @Override
-            public void periodicExecuted(ActiveEffect effect) {
-                told.add(effect.spec().allAssetTags().hasTag(CRITICAL));
+            public void periodicExecuted(ActiveEffect effect, EffectSpec executed) {
+                told.add(executed.allAssetTags().hasTag(CRITICAL));
             }
         });
         EffectDef bleed = EffectDef.builder("es:crit_bleed_told")
@@ -1043,6 +1047,85 @@ class ExecutionsTest {
 
         assertEquals(List.of(true, false), told);
         assertFalse(body.effects.list().getFirst().spec().allAssetTags().hasTag(CRITICAL), "between ticks: neither");
+    }
+
+    /**
+     * A poison that deepens itself each tick — its row applies the same effect again, which stacks onto it and gives
+     * it a spec of its own — is still told as the tick that ran: what that tick's formula marked.
+     */
+    @Test
+    void aTickThatStacksItsOwnEffectIsToldAsTheTickThatRan() {
+        Body body = new Body();
+        Executions.register("test:deepening_crit", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
+                .addAssetTag(CRITICAL));
+        body.library.put(
+                "es:deepening",
+                EffectDef.builder("es:deepening")
+                        .lasting(10f)
+                        .every(1f, false)
+                        .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
+                        .execution(new ExecutionDef(
+                                "test:deepening_crit",
+                                GameplayTagContainer.EMPTY,
+                                List.of(),
+                                List.of(ConditionalEffect.of("es:deepening"))))
+                        .build());
+        List<Boolean> told = new ArrayList<>();
+        List<Boolean> swapped = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void periodicExecuted(ActiveEffect effect, EffectSpec executed) {
+                told.add(executed.allAssetTags().hasTag(CRITICAL));
+                swapped.add(effect.spec() != executed);
+            }
+        });
+
+        body.effects.apply(EffectSpec.of(body.library.get("es:deepening")), 0);
+        body.effects.tick(1f);
+
+        assertEquals(List.of(true), swapped, "the stack its own row landed gave the effect another spec");
+        assertEquals(List.of(true), told, "and the tick is told with what its formula marked");
+        assertEquals(2, body.effects.list().getFirst().stacks());
+    }
+
+    /**
+     * An application nested in the same spec's own execution asks its questions from nothing marked: an immunity to
+     * critical hits on the next body does not turn away a blow that did not crit there.
+     */
+    @Test
+    void aNestedApplicationIsNotAskedWithTheOuterOnesMark() {
+        Body first = new Body();
+        Body second = new Body();
+        second.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:crit_ward")
+                        .infinite()
+                        .component(new EffectComponents.Immunity(
+                                List.of(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(CRITICAL)))))
+                        .build()),
+                0);
+        EffectSpec[] blow = new EffectSpec[1];
+        int[] landed = {0};
+        Executions.register("test:crit_first", (context, output) -> {
+            output.add(AttributeSets.HEALTH, -1f);
+            if (landed[0]++ == 0) {
+                output.addAssetTag(CRITICAL);
+            }
+        });
+        // a later row, so the spec carries the first body's mark as the blow jumps on
+        Executions.register("test:jump_on", (context, output) -> {
+            if (landed[0] == 1) {
+                second.effects.apply(blow[0], 0);
+            }
+        });
+        blow[0] = EffectSpec.of(EffectDef.builder("es:jumping_blow")
+                .execution("test:crit_first")
+                .execution("test:jump_on")
+                .build());
+
+        first.effects.apply(blow[0], 0);
+
+        assertEquals(2, landed[0], "the second body was hit: its immunity was not asked with the first body's crit");
+        assertEquals(19f, second.health(), EPS);
     }
 
     /**

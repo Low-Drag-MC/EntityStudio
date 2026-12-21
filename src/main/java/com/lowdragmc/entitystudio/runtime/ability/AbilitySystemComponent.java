@@ -6944,12 +6944,31 @@ public class AbilitySystemComponent extends ESComponent
 
         @Override
         public void applied(EffectSpec spec, int handle) {
+            if (handle != 0) {
+                restateMinimalCues(handle);
+            }
             AbilitySystemComponent instigator = instigatorOf(spec);
-            // with what its formula marked this execution with: a critical hit the formula rolled is told as one
+            tell(appliedToSelf, instigator == null ? null : instigator.appliedToTarget, instigator, spec, handle);
+        }
+
+        /**
+         * Tells this body's delegate and the instigator's one copy of the spec, made only when somebody listens — with
+         * what its formula marked this execution with: a critical hit the formula rolled is told as one.
+         */
+        private void tell(
+                MulticastDelegate<EffectApplied> self,
+                @Nullable MulticastDelegate<EffectApplied> onTarget,
+                @Nullable AbilitySystemComponent instigator,
+                EffectSpec spec,
+                int handle) {
+            boolean toTarget = onTarget != null && !onTarget.isEmpty();
+            if (self.isEmpty() && !toTarget) {
+                return;
+            }
             EffectSpec told = spec.copyAsTold();
-            appliedToSelf.broadcast(new EffectApplied(instigator, told, handle));
-            if (instigator != null) {
-                instigator.appliedToTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told, handle));
+            self.broadcast(new EffectApplied(instigator, told, handle));
+            if (toTarget) {
+                onTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told, handle));
             }
         }
 
@@ -6962,14 +6981,14 @@ public class AbilitySystemComponent extends ESComponent
         }
 
         @Override
-        public void periodicExecuted(ActiveEffect effect) {
-            AbilitySystemComponent instigator = instigatorOf(effect.spec());
-            EffectSpec told = effect.spec().copyAsTold();
-            periodicOnSelf.broadcast(new EffectApplied(instigator, told, effect.handle()));
-            if (instigator != null) {
-                instigator.periodicOnTarget.broadcast(
-                        new EffectApplied(AbilitySystemComponent.this, told, effect.handle()));
-            }
+        public void periodicExecuted(ActiveEffect effect, EffectSpec executed) {
+            AbilitySystemComponent instigator = instigatorOf(executed);
+            tell(
+                    periodicOnSelf,
+                    instigator == null ? null : instigator.periodicOnTarget,
+                    instigator,
+                    executed,
+                    effect.handle());
         }
 
         @Override
@@ -6995,14 +7014,15 @@ public class AbilitySystemComponent extends ESComponent
          * — Unreal's {@code InvokeGameplayCueEvent} and its multicasts.
          */
         @Override
-        public void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+        public void gameplayCue(
+                EffectSpec spec, int handle, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
             if (!GameplayCueManager.playsOn(owner())) {
                 if (sent) {
                     sendCue(spec, event, modified);
                 } else if (replicationMode != EffectReplicationMode.FULL) {
                     // the clients not sent the effect list hear its cues as cues — Unreal's
                     // AddGameplayCue_MinimalReplication
-                    minimalCue(spec, event, modified);
+                    minimalCue(spec, handle, event, modified);
                 }
                 return;
             }
@@ -7050,12 +7070,15 @@ public class AbilitySystemComponent extends ESComponent
             Map<String, Float> modified,
             GameplayTagContainer sourceTags,
             GameplayTagContainer targetTags) {
+        // frozen once here, so each cue's parameters share them rather than copy them again
+        GameplayTagContainer source = sourceTags.frozenCopy();
+        GameplayTagContainer target = targetTags.frozenCopy();
         for (EffectCue cue : def.cues()) {
             GameplayCueManager.handle(
                     owner(),
                     cue.tags(),
                     event,
-                    GameplayCueParameters.of(cue, level, context, modified, sourceTags, targetTags));
+                    GameplayCueParameters.of(cue, level, context, modified, source, target));
         }
     }
 
@@ -7102,24 +7125,50 @@ public class AbilitySystemComponent extends ESComponent
      * id of the authority's; its wire form written once as it goes on, as Unreal sends an item once
      * ({@link #sourceWire}).
      */
-    private record HeldCue(int id, GameplayTag tag, PredictionKey key, GameplayCueParameters parameters, byte[] wire) {}
+    /**
+     * @param effect the handle of the effect it is a cue of, on the minimal list; {@code 0} for one put on by itself
+     * @param from   the spec of that effect it was told from — a stack that lands brings the effect a new one
+     *               ({@link #restateMinimalCues}); null for one put on by itself
+     */
+    private record HeldCue(
+            int id,
+            GameplayTag tag,
+            PredictionKey key,
+            GameplayCueParameters parameters,
+            byte[] wire,
+            int effect,
+            @Nullable EffectSpec from) {}
 
     private HeldCue heldCue(GameplayTag tag, PredictionKey key, GameplayCueParameters parameters) {
-        return new HeldCue(nextCueId++, tag, key, parameters, nbtBytes(parameters.write(wireLevel())));
+        return heldCue(nextCueId++, tag, key, parameters, 0, null);
+    }
+
+    private HeldCue heldCue(
+            int id,
+            GameplayTag tag,
+            PredictionKey key,
+            GameplayCueParameters parameters,
+            int effect,
+            @Nullable EffectSpec from) {
+        return new HeldCue(id, tag, key, parameters, nbtBytes(parameters.write(wireLevel())), effect, from);
     }
 
     /** A client's copy of one, by the authority's id — and whether this client predicted it off already. */
     private static final class CopiedCue {
         final GameplayTag tag;
-        final GameplayCueParameters parameters;
+        /** What it was last sent with: the authority restates an effect's when a stack lands on it. */
+        GameplayCueParameters parameters;
+
+        byte[] wire;
         /** The owner's copy ignores the minimal list's: it plays its own, from the effects it is sent. */
         final boolean ignored;
 
         boolean predictivelyRemoved;
 
-        CopiedCue(GameplayTag tag, GameplayCueParameters parameters, boolean ignored) {
+        CopiedCue(GameplayTag tag, GameplayCueParameters parameters, byte[] wire, boolean ignored) {
             this.tag = tag;
             this.parameters = parameters;
+            this.wire = wire;
             this.ignored = ignored;
         }
     }
@@ -7298,31 +7347,86 @@ public class AbilitySystemComponent extends ESComponent
      * {@code AddGameplayCue_MinimalReplication} / {@code RemoveGameplayCue_MinimalReplication}. The tag is already
      * counted here by the effect itself, so the list does not count it again.
      */
-    private void minimalCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified) {
-        if (event != GameplayCueEvent.ON_ACTIVE && event != GameplayCueEvent.REMOVED) {
+    private void minimalCue(EffectSpec spec, int handle, GameplayCueEvent event, Map<String, Float> modified) {
+        if (event == GameplayCueEvent.REMOVED) {
+            // This effect's entries and no other's: each says what its own application did. Unreal's takes off every
+            // entry of the tag (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue
+            // the first to come off takes it off everybody but the owner
+            if (minimalCues.removeIf(held -> held.effect() == handle)) {
+                markStateDirty();
+            }
+            return;
+        }
+        if (event != GameplayCueEvent.ON_ACTIVE) {
             return; // While Active comes with the list; an execution is sent anyway
         }
-        // No more than the owner's copy knows from the effect it is sent (the asset tags and this application's), so a
-        // notify's row plays alike for the owner and the others. Unreal's minimal list tells only the context
-        GameplayTagContainer sent = new GameplayTagContainer();
-        sent.addAll(spec.def().assetTags());
-        sent.addAll(spec.dynamicAssetTags());
+        GameplayTagContainer sent = minimallyKnown(spec);
         for (EffectCue cue : spec.def().cues()) {
             GameplayCueParameters told =
                     GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, sent, null);
             for (GameplayTag tag : cue.tags()) {
-                if (event == GameplayCueEvent.ON_ACTIVE) {
-                    minimalCues.add(heldCue(tag, PredictionKey.NONE, told));
-                    markStateDirty();
-                    sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
-                } else {
-                    // One entry for the one effect coming off. Unreal's takes off every entry of the tag
-                    // (RemoveGameplayCue_MinimalReplication → RemoveCue), so of two effects playing one cue the first
-                    // to come off takes it off everybody but the owner
-                    removeHeld(minimalCues, tag, false, false);
-                }
+                minimalCues.add(heldCue(nextCueId++, tag, PredictionKey.NONE, told, handle, spec));
+                markStateDirty();
+                sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
             }
         }
+    }
+
+    /**
+     * No more than the owner's copy knows from the effect it is sent — its asset tags and this application's — so a
+     * notify's row plays alike for the owner and the others. Unreal's minimal list tells only the context.
+     */
+    private static GameplayTagContainer minimallyKnown(EffectSpec spec) {
+        GameplayTagContainer sent = new GameplayTagContainer();
+        sent.addAll(spec.def().assetTags());
+        sent.addAll(spec.dynamicAssetTags());
+        return sent.frozenCopy();
+    }
+
+    /**
+     * A stack landed on the effect under {@code handle} and brought it a spec of its own — a level, a context, tags of
+     * its application — which the owner's copy is sent with the effect list. The minimal list's entries for it are told
+     * the same, so the others hear what the owner does when it comes off, and a client that sees the body only now
+     * hears the effect as it is. Nothing plays: Unreal's {@code PostReplicatedChange} of a cue does nothing either.
+     */
+    private void restateMinimalCues(int handle) {
+        if (minimalCues.isEmpty()) {
+            return;
+        }
+        ActiveEffect effect = effects.byHandle(handle);
+        if (effect == null) {
+            return;
+        }
+        EffectSpec spec = effect.spec();
+        GameplayTagContainer sent = null;
+        Map<String, Float> modified = null;
+        for (int i = 0; i < minimalCues.size(); i++) {
+            HeldCue held = minimalCues.get(i);
+            if (held.effect() != handle || held.from() == spec) {
+                continue;
+            }
+            if (sent == null) {
+                sent = minimallyKnown(spec);
+                modified = ActiveEffects.modifiedBy(effect);
+            }
+            EffectCue cue = cueOf(spec.def(), held.tag());
+            GameplayCueParameters told = cue == null
+                    ? held.parameters()
+                    : GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, sent, null);
+            minimalCues.set(i, heldCue(held.id(), held.tag(), held.key(), told, handle, spec));
+            markStateDirty();
+        }
+    }
+
+    /** The cue row of {@code def} that plays {@code tag}, or null. */
+    @Nullable
+    private static EffectCue cueOf(EffectDef def, GameplayTag tag) {
+        for (EffectCue cue : def.cues()) {
+            if (cue.tags().hasTagExact(tag)) {
+                return cue;
+            }
+        }
+        return null;
     }
 
     /**
@@ -7412,13 +7516,17 @@ public class AbilitySystemComponent extends ESComponent
             byte[] bytes = in.bytes();
             CopiedCue copy = copies.remove(id);
             if (copy == null) {
-                copy = new CopiedCue(tag, GameplayCueParameters.read(nbtOf(bytes), level(), owner()), ignored);
+                copy = new CopiedCue(tag, GameplayCueParameters.read(nbtOf(bytes), level(), owner()), bytes, ignored);
                 if (!copy.ignored && tag.isValid()) {
                     addLocalCueTag(tag);
                     if (!(owner && key.isLocalClientKey())) {
                         playCue(tag, GameplayCueEvent.WHILE_ACTIVE, copy.parameters);
                     }
                 }
+            } else if (!Arrays.equals(copy.wire, bytes)) {
+                // restated by the authority (a stack landed on its effect): what it comes off with, played nothing now
+                copy.parameters = GameplayCueParameters.read(nbtOf(bytes), level(), owner());
+                copy.wire = bytes;
             }
             kept.put(id, copy);
         }
@@ -7464,13 +7572,8 @@ public class AbilitySystemComponent extends ESComponent
         modified.forEach(did::putFloat);
         payload.put("modified", did);
         // as they are now: an execution's carry what its formula marked it with
-        GameplayTagContainer source = spec.aggregatedSourceTags();
-        if (!source.isEmpty()) {
-            payload.putString("sourceTags", source.write());
-        }
-        if (!spec.capturedTargetTags().isEmpty()) {
-            payload.putString("targetTags", spec.capturedTargetTags().write());
-        }
+        GameplayEventWire.putTags(payload, "sourceTags", spec.aggregatedSourceTags());
+        GameplayEventWire.putTags(payload, "targetTags", spec.capturedTargetTags());
         PredictionKey key = cueApplyingKey;
         rpc(
                 MULTICAST_GAMEPLAY_CUE,
@@ -7509,8 +7612,8 @@ public class AbilitySystemComponent extends ESComponent
                 context,
                 what,
                 modified,
-                GameplayTagContainer.parse(payload.getString("sourceTags")),
-                GameplayTagContainer.parse(payload.getString("targetTags")));
+                GameplayEventWire.getTags(payload, "sourceTags"),
+                GameplayEventWire.getTags(payload, "targetTags"));
     }
 
     /** Pruned on both ends: a prediction the server refused is never sent back, and must not be kept for ever. */

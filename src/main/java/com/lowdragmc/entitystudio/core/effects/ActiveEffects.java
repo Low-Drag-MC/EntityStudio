@@ -153,8 +153,13 @@ public final class ActiveEffects {
          */
         default void added(ActiveEffect effect) {}
 
-        /** One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}. */
-        default void periodicExecuted(ActiveEffect effect) {}
+        /**
+         * One periodic execution — Unreal's {@code OnPeriodicGameplayEffectExecuteDelegateOnSelf}.
+         *
+         * @param executed the spec that ran, with what its formula marked it with — the effect's own unless a stack
+         *                 its damage landed on this same effect replaced that since
+         */
+        default void periodicExecuted(ActiveEffect effect, EffectSpec executed) {}
 
         /** An effect came off — Unreal's {@code OnAnyGameplayEffectRemovedDelegate}. */
         default void removed(ActiveEffect effect, EffectRemovalInfo info) {}
@@ -182,12 +187,14 @@ public final class ActiveEffects {
          * here (the first two again, unless {@link EffectDef#suppressStackingCues()}). A client's copy hears its own
          * going on and coming off — when it arrived new, and after the rest of its list ({@link #flushMirrorCues}).
          *
+         * @param handle   the active effect it is one of, or {@code 0} for an instant one
          * @param modified what this application or execution did to each attribute, by id — a cue's raw magnitude
          * @param sent     whether this is one the copies cannot see for themselves — an execution, a stack landing
          *                 again — which Unreal's authority multicasts (from {@code ApplyGameplayEffectSpecToSelf} and
          *                 {@code ExecuteActiveEffectsFrom}); the rest every copy derives from the effect list
          */
-        default void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {}
+        default void gameplayCue(
+                EffectSpec spec, int handle, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {}
     }
 
     private static final Listener NO_LISTENER = new Listener() {};
@@ -291,6 +298,25 @@ public final class ActiveEffects {
         if (spec == null || spec.def() == null) {
             return -1;
         }
+        // The same spec applied from inside its own application — a blow that jumps on to the next body from inside
+        // its damage — puts back what the outer one captured of its receiver as it ends, so the outer body's cues, its
+        // components and whoever is told of it hear their own
+        GameplayTagContainer outerReceiver =
+                spec.isExecuting() ? spec.capturedTargetTags().copy() : null;
+        // From the first question on, so nothing is asked with what an execution around it, or the application a
+        // script was told of and applies again, was marked with
+        GameplayTagContainer outer = spec.openExecution();
+        try {
+            return applyOpened(spec, sourceId);
+        } finally {
+            spec.closeExecution(outer);
+            if (outerReceiver != null) {
+                spec.captureTargetTags(outerReceiver);
+            }
+        }
+    }
+
+    private int applyOpened(EffectSpec spec, int sourceId) {
         EffectDef def = spec.def();
         if (predicting != null && def.isPeriodic()) {
             return -1; // "Don't allow prediction of periodic effects" (Unreal's ApplyGameplayEffectSpecToSelf)
@@ -312,19 +338,14 @@ public final class ActiveEffects {
         // A predicted instant effect is not executed: it is held as an entry that lasts until the key resolves
         // (Unreal's bTreatAsInfiniteDuration), so the number moves now and the server's answer replaces it
         if (def.duration() == EffectDuration.INSTANT && predicting == null) {
-            GameplayTagContainer outer = spec.openExecution();
-            try {
-                // the spec's count, not one: both of Unreal's execute paths read GetModifierMagnitude(idx), which
-                // factors the stack count in
-                executeAndCue(spec, spec.stacks());
-                for (EffectComponent component : def.components()) {
-                    component.onExecuted(target, spec);
-                }
-                onApplied(spec);
-                listener.applied(spec, 0);
-            } finally {
-                spec.closeExecution(outer);
+            // the spec's count, not one: both of Unreal's execute paths read GetModifierMagnitude(idx), which factors
+            // the stack count in
+            executeAndCue(spec, spec.stacks(), 0);
+            for (EffectComponent component : def.components()) {
+                component.onExecuted(target, spec);
             }
+            onApplied(spec);
+            listener.applied(spec, 0);
             return 0;
         }
 
@@ -380,7 +401,7 @@ public final class ActiveEffects {
             // the execution a predicted instant effect stands in for — Unreal's bTreatAsInfiniteDuration branch in
             // ApplyGameplayEffectSpecToSelf, ungated: nothing executed to gate it on
             if (effect.isCueless() && !effect.isRemoved()) {
-                cue(effect.spec(), GameplayCueEvent.EXECUTED, modifiedBy(effect), true);
+                cue(effect.spec(), effect.handle(), GameplayCueEvent.EXECUTED, modifiedBy(effect), true);
             }
             // Not for one that came off while it went on: Unreal's runs next tick (SetTimerForNextTick), against a
             // handle that by then names nothing — a poison cured as it lands does not bite. And a period's own
@@ -435,8 +456,8 @@ public final class ActiveEffects {
                 && !existing.isCueless()
                 && existing.stacks() >= spec.stacks()) {
             Map<String, Float> modified = modifiedBy(existing);
-            cue(landed, GameplayCueEvent.ON_ACTIVE, modified, true);
-            cue(landed, GameplayCueEvent.WHILE_ACTIVE, modified, true);
+            cue(landed, existing.handle(), GameplayCueEvent.ON_ACTIVE, modified, true);
+            cue(landed, existing.handle(), GameplayCueEvent.WHILE_ACTIVE, modified, true);
         }
         // A stack that landed is an application that landed, even one that came off as it did: Unreal runs OnApplied
         // and tells the body for it as for a first one
@@ -567,9 +588,9 @@ public final class ActiveEffects {
         }
     }
 
-    private void cue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+    private void cue(EffectSpec spec, int handle, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
         if (!spec.def().cues().isEmpty()) {
-            listener.gameplayCue(spec, event, modified, sent);
+            listener.gameplayCue(spec, handle, event, modified, sent);
         }
     }
 
@@ -580,7 +601,7 @@ public final class ActiveEffects {
      */
     private void cue(ActiveEffect effect, GameplayCueEvent event, Map<String, Float> modified) {
         if (!effect.isCueless() && !effect.cuesHandedOver()) {
-            cue(effect.spec(), event, modified, false);
+            cue(effect.spec(), effect.handle(), event, modified, false);
         }
     }
 
@@ -592,7 +613,7 @@ public final class ActiveEffects {
      * What a lasting effect does to each attribute, for one stack — what Unreal's {@code ApplyGameplayEffectSpec}
      * builds its {@code ModifiedAttributes} from for a cue.
      */
-    private static Map<String, Float> modifiedBy(ActiveEffect effect) {
+    public static Map<String, Float> modifiedBy(ActiveEffect effect) {
         List<EffectModifier> rows = effect.def().modifiers();
         float[] single = effect.evaluatedMagnitudes();
         if (rows.isEmpty() || single == null || effect.def().cues().isEmpty()) {
@@ -615,19 +636,15 @@ public final class ActiveEffects {
      * <p>After the effects its executions brought along, where Unreal plays them just before: those go on inside the
      * execution here, ahead of the damage they belong with ({@link #runExecutions}).
      */
-    private void executeAndCue(EffectSpec spec, int stacks) {
-        // what this receiver held, for the cues: the same spec applied to another body from inside this execution's
-        // damage captures that body's over it
-        GameplayTagContainer landedOn = spec.capturedTargetTags().copy();
+    private void executeAndCue(EffectSpec spec, int stacks, int handle) {
         Executed done = execute(spec, stacks);
-        spec.captureTargetTags(landedOn);
         EffectDef def = spec.def();
         if (def.cues().isEmpty() || done.cuesHandledManually) {
             return;
         }
         boolean hasWork = !def.modifiers().isEmpty() || !def.executions().isEmpty();
         if (!hasWork || !def.requireModifierSuccessToTriggerCues() || done.landed) {
-            cue(spec, GameplayCueEvent.EXECUTED, done.modified, true);
+            cue(spec, handle, GameplayCueEvent.EXECUTED, done.modified, true);
         }
     }
 
@@ -1311,11 +1328,12 @@ public final class ActiveEffects {
         spec.captureTargetTags(target.ownedTags());
         GameplayTagContainer outer = spec.openExecution();
         try {
-            executeAndCue(spec, effect.stacks());
+            executeAndCue(spec, effect.stacks(), effect.handle());
             for (EffectComponent component : effect.def().components()) {
                 component.onExecuted(target, spec);
             }
-            listener.periodicExecuted(effect);
+            // the spec that ran, which a stack its own damage landed may have replaced as the effect's since
+            listener.periodicExecuted(effect, spec);
         } finally {
             spec.closeExecution(outer);
         }
@@ -1703,10 +1721,10 @@ public final class ActiveEffects {
             }
             Map<String, Float> modified = modifiedBy(effect);
             if (onActive) {
-                cue(effect.spec(), GameplayCueEvent.ON_ACTIVE, modified, false);
+                cue(effect.spec(), effect.handle(), GameplayCueEvent.ON_ACTIVE, modified, false);
             }
             if (whileActive) {
-                cue(effect.spec(), GameplayCueEvent.WHILE_ACTIVE, modified, false);
+                cue(effect.spec(), effect.handle(), GameplayCueEvent.WHILE_ACTIVE, modified, false);
             }
         }
     }

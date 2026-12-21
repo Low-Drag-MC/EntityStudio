@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -44,6 +45,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.monster.Zombie;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -392,6 +395,85 @@ public final class DamageNumbersGameTest {
             assertEq(helper, "⭐ blocks hidden when asked", 1, on(numbers, guard).size());
             helper.succeed();
         });
+    }
+
+    /**
+     * A shield that takes the whole blow says the guard's word once: blocked, or parried in a parry window — not the
+     * one after the other for the shield and the hurt for nothing that follows it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShieldSaysTheGuardsWordOnce(GameTestHelper helper) {
+        buildFloor(helper);
+        registerGuards();
+        Pig self = withPlayerHealth(pig(helper, new BlockPos(0, 2, 0)));
+        Pig guard = withPlayerHealth(pig(helper, new BlockPos(0, 2, 2)));
+        Pig parry = withPlayerHealth(pig(helper, new BlockPos(2, 2, 2)));
+        DamageNumbersComponent numbers = viewer(self);
+        PlainBodyEffects.park(guard, null).apply(EffectSpec.of(GameplayEffects.def(GUARD)), 0);
+        PlainBodyEffects.park(parry, null).apply(EffectSpec.of(GameplayEffects.def(PARRY)), 0);
+        Body.of(guard).onDamageIncoming(incoming -> incoming.setDamageFromScript(0f));
+        Body.of(parry).onDamageIncoming(incoming -> incoming.setDamageFromScript(0f));
+
+        shieldTakesIt(guard, self);
+        strike(guard, self, 2f);
+        List<DamageNumbers.Pop> blocked = on(numbers, guard);
+        assertTrue(
+                helper,
+                "⭐ a shield taking it all says blocked, once",
+                blocked.size() == 1
+                        && DamageNumbers.BLOCKED_TEXT.equals(blocked.get(0).text()));
+
+        shieldTakesIt(parry, self);
+        strike(parry, self, 2f);
+        List<DamageNumbers.Pop> parried = on(numbers, parry);
+        assertTrue(
+                helper,
+                "⭐ in a parry window it says parried, once",
+                parried.size() == 1
+                        && DamageNumbers.PARRIED_TEXT.equals(parried.get(0).text()));
+        helper.succeed();
+    }
+
+    /** As Minecraft does when a raised shield takes the whole of a blow, before it hurts the body for nothing. */
+    private static void shieldTakesIt(LivingEntity body, LivingEntity attacker) {
+        NeoForge.EVENT_BUS.post(new LivingShieldBlockEvent(
+                body, new DamageContainer(body.damageSources().mobAttack(attacker), 2f), true));
+    }
+
+    /** A body wearing two of the component is shown each hit once, by the one put on last; taken off, by the other. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void twoOnOneBodyShowEachHitOnce(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig self = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
+        Pig target = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
+        DamageNumbersComponent first = viewer(self);
+        IESEntity.of(self).addESMount(new ESMount("numbers_again", DamageNumberPresets.PREFAB, ESMountFlags.ADDITIVE));
+        ESLevelRuntime.tick(self);
+        List<DamageNumbersComponent> both =
+                ESEntityRuntime.findAll(self, DamageNumbersComponent.class, new ArrayList<>());
+        assertEq(helper, "two of the component on the body", 2, both.size());
+        DamageNumbersComponent second = both.get(0) == first ? both.get(1) : both.get(0);
+        second.setMaxDistance(8f);
+
+        strike(target, self, 3f);
+        assertEq(
+                helper,
+                "⭐ the hit is shown once between the two",
+                1,
+                on(first, target).size() + on(second, target).size());
+        assertEq(helper, "⭐ by the one put on last", 1, on(second, target).size());
+
+        IESEntity.of(self).removeESMount("numbers_again");
+        ESLevelRuntime.tick(self);
+        strike(target, self, 2f);
+        assertEq(
+                helper,
+                "⭐ the other one shows it once the last is taken off",
+                1,
+                on(first, target).size());
+        helper.succeed();
     }
 
     /** A script shows its own number or words to whoever would see a hit on the body by its instigator. */

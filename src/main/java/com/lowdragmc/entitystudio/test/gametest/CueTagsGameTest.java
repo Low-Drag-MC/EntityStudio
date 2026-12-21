@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -406,6 +407,122 @@ public class CueTagsGameTest {
             GameplayCueManager.unregister(cue);
         }
         helper.succeed();
+    }
+
+    /**
+     * Under Mixed each effect's entry on the minimal list is its own: of two applications playing one cue, the first to
+     * come off takes its own entry, so the watcher hears the last come off with the last one's tags — as the owner's
+     * copy does.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void underMixedEachEffectComesOffTheWatchersListWithItsOwn(GameTestHelper helper) {
+        GameplayTag cue = GameplayTag.of("gameplaycue.ctgt.mixed_two");
+        Recording notify = new Recording();
+        GameplayCueManager.register(cue, notify);
+        try {
+            EffectDef glow = GameplayEffects.register(EffectDef.builder("estest:ctgt_mixed_two")
+                    .lasting(30f)
+                    .cue(EffectCue.of(GameplayTagContainer.of(cue)))
+                    .build());
+            Mixed mixed = mixed(helper, new BlockPos(1, 2, 1));
+            int first = mixed.server.applyEffect(
+                    EffectSpec.of(glow).addDynamicAssetTags(GameplayTagContainer.of(FIRE_STRIKE)), 0);
+            int second = mixed.server.applyEffect(
+                    EffectSpec.of(glow).addDynamicAssetTags(GameplayTagContainer.of(CRITICAL)), 0);
+            mixed.tellBoth();
+            mixed.server.removeActiveGameplayEffect(first);
+            mixed.tellBoth();
+            notify.clear();
+            mixed.server.removeActiveGameplayEffect(second);
+            tell(mixed.server, mixed.watcher);
+            assertEq(helper, "the watcher hears the last come off", List.of("REMOVED"), notify.heard);
+            GameplayCueParameters watched = notify.last();
+            notify.clear();
+            tell(mixed.server, mixed.owner);
+            assertEq(helper, "and so does the owner's copy", List.of("REMOVED"), notify.heard);
+            GameplayCueParameters owned = notify.last();
+
+            assertTrue(
+                    helper,
+                    "⭐ with the second's tags, not the first's: " + watched.aggregatedSourceTags(),
+                    watched.aggregatedSourceTags().hasTagExact(CRITICAL)
+                            && !watched.aggregatedSourceTags().hasTagExact(FIRE_STRIKE));
+            assertEq(helper, "as the owner's copy", owned.aggregatedSourceTags(), watched.aggregatedSourceTags());
+        } finally {
+            GameplayCueManager.unregister(cue);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A stack that lands brings the effect its own spec, which the owner's copy is sent; the minimal list is told it
+     * too, so the watcher hears the effect come off as the owner does.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void underMixedAStackTellsTheWatchersListTheEffectsNewSpec(GameTestHelper helper) {
+        GameplayTag cue = GameplayTag.of("gameplaycue.ctgt.mixed_stack");
+        Recording notify = new Recording();
+        GameplayCueManager.register(cue, notify);
+        try {
+            EffectDef glow = GameplayEffects.register(EffectDef.builder("estest:ctgt_mixed_stack")
+                    .lasting(30f)
+                    .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
+                    .cue(EffectCue.of(GameplayTagContainer.of(cue)))
+                    .build());
+            Mixed mixed = mixed(helper, new BlockPos(3, 2, 1));
+            int handle = mixed.server.applyEffect(
+                    EffectSpec.of(glow).addDynamicAssetTags(GameplayTagContainer.of(FIRE_STRIKE)), 0);
+            mixed.tellBoth();
+            mixed.server.applyEffect(EffectSpec.of(glow).addDynamicAssetTags(GameplayTagContainer.of(CRITICAL)), 0);
+            mixed.tellBoth();
+            notify.clear();
+            mixed.server.removeActiveGameplayEffect(handle);
+            tell(mixed.server, mixed.watcher);
+            assertEq(helper, "the watcher hears it come off", List.of("REMOVED"), notify.heard);
+            GameplayCueParameters watched = notify.last();
+            notify.clear();
+            tell(mixed.server, mixed.owner);
+            assertEq(helper, "and so does the owner's copy", List.of("REMOVED"), notify.heard);
+            GameplayCueParameters owned = notify.last();
+
+            assertTrue(
+                    helper,
+                    "⭐ with the stack's tags, not the first application's: " + watched.aggregatedSourceTags(),
+                    watched.aggregatedSourceTags().hasTagExact(CRITICAL)
+                            && !watched.aggregatedSourceTags().hasTagExact(FIRE_STRIKE));
+            assertEq(helper, "as the owner's copy", owned.aggregatedSourceTags(), watched.aggregatedSourceTags());
+        } finally {
+            GameplayCueManager.unregister(cue);
+        }
+        helper.succeed();
+    }
+
+    /** A server body under Mixed, its owner's copy and a watcher's, on one clock. */
+    private record Mixed(AbilitySystemComponent server, Copy owner, Copy watcher) {
+        void tellBoth() {
+            tell(server, watcher);
+            tell(server, owner);
+        }
+    }
+
+    private static Mixed mixed(GameTestHelper helper, BlockPos at) {
+        var pig = withPlayerHealth(pig(helper, at));
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        AbilitySystemComponent server = component.owner().getComponent(AbilitySystemComponent.class);
+        Copy owner = loaded(new Copy(true));
+        Copy watcher = loaded(new Copy(false)).readingIn(helper.getLevel());
+        long[] now = {100L};
+        for (AbilitySystemComponent each : List.of(server, owner, watcher)) {
+            each.setReplicationMode(EffectReplicationMode.MIXED);
+            each.effects().setClock(() -> now[0]);
+        }
+        return new Mixed(server, owner, watcher);
     }
 
     /** A script's own cue is told the tags it was given, as made with Make Gameplay Cue Parameters. */

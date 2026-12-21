@@ -47,7 +47,7 @@ class EffectRemovedWhileItLandsTest {
         }
 
         @Override
-        public void periodicExecuted(ActiveEffect effect) {
+        public void periodicExecuted(ActiveEffect effect, EffectSpec executed) {
             lines.add("periodic " + effect.def().id());
         }
 

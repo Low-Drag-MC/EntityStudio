@@ -91,15 +91,18 @@ public final class EffectSpec {
     /**
      * What the receiver held when this was applied, before the effect's own tags went on — Unreal's
      * {@code CapturedTargetTags}, captured in {@code ApplyGameplayEffectSpec} before the effect is added. Written by
-     * each application: a spec applied to several bodies holds the last one's.
+     * each application: a spec applied to several bodies one after another holds the last one's. One applied from
+     * inside its own application puts back the outer one's as it ends, so the outer body's cues hear their own
+     * ({@code ActiveEffects.apply}).
      */
     private final GameplayTagContainer capturedTargetTags = new GameplayTagContainer();
 
     /**
      * What a formula marked the execution under way with ({@link ExecutionOutput#addAssetTag}) — read with this
      * application's asset tags while that execution and what it sets off are heard ({@link ActiveEffects}), and no
-     * longer. Apart from {@link #dynamicAssetTags} so nothing keeps it: not a copy, a linked spec, the wire, or the next
-     * tick of a periodic effect. Null for none.
+     * longer. Apart from {@link #dynamicAssetTags} so nothing keeps it: not a copy, a linked spec, the effect list sent
+     * to the clients, or the next tick of a periodic effect. What is sent of the execution itself — its cues, multicast
+     * — carries it. Null for none.
      */
     @Nullable
     private GameplayTagContainer executionTags;
@@ -221,21 +224,30 @@ public final class EffectSpec {
         return all;
     }
 
-    /** What a formula marked the execution under way with — see the field; empty outside one. */
+    /** What a formula marked the execution under way with — see the field; empty outside one. Read only. */
     public GameplayTagContainer executionTags() {
-        return executionTags == null ? GameplayTagContainer.EMPTY : executionTags;
+        return executionTags == null ? GameplayTagContainer.EMPTY : executionTags.immutable();
     }
 
+    /** How many applications or periodic executions of this spec are under way, one inside another. */
+    private int openExecutions;
+
     /**
-     * Opens an execution of this spec: what it is marked with from here is its own. Hands back what the execution
-     * around it had been marked with — the same spec reached again from inside its own damage — for
+     * Opens an application or a periodic execution of this spec: what it is marked with from here is its own. Hands
+     * back what the one around it had been marked with — the same spec reached again from inside its own damage — for
      * {@link #closeExecution}.
      */
     @Nullable
     GameplayTagContainer openExecution() {
         GameplayTagContainer outer = executionTags;
         executionTags = null;
+        openExecutions++;
         return outer;
+    }
+
+    /** Whether this spec is being applied or executed now — a new application of it is then one inside another. */
+    boolean isExecuting() {
+        return openExecutions > 0;
     }
 
     /** Marks the execution under way with {@code tag}; whether it was not already. */
@@ -249,6 +261,7 @@ public final class EffectSpec {
     /** Closes the execution {@link #openExecution} opened, putting back what the one around it was marked with. */
     void closeExecution(@Nullable GameplayTagContainer outer) {
         executionTags = outer;
+        openExecutions--;
     }
 
     /**

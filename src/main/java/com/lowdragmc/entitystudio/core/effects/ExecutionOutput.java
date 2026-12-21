@@ -99,7 +99,9 @@ public final class ExecutionOutput {
      * decided, which it has no other way to: a critical hit it rolled itself is {@code effect.critical}.
      *
      * <p>It marks the effect the formula belongs to: a formula in the hit body's Incoming Damage Effect marks that
-     * effect's application, not the attacker's hit. A cue is told no asset tags at all, so it does not hear it.
+     * effect's application, not the attacker's hit. The execution's cues hear it among their source tags
+     * ({@code GameplayCueParameters.aggregatedSourceTags}), on every client — except a hit the player predicted, which
+     * ran no formula on their own screen.
      *
      * <p>Not Unreal's: its {@code FGameplayEffectCustomExecutionOutput} hands back no tags, and a project there says the
      * same with a flag of its own on the effect context.

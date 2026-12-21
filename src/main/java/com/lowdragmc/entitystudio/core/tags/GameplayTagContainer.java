@@ -277,7 +277,10 @@ public class GameplayTagContainer implements Iterable<GameplayTag> {
      * One made this way already is handed back as it is.
      */
     public GameplayTagContainer frozenCopy() {
-        return this instanceof Immutable immutable && immutable.frozen ? this : new Immutable(copy(), true);
+        if (this instanceof Immutable immutable && immutable.frozen) {
+            return this;
+        }
+        return isEmpty() ? EMPTY : new Immutable(copy(), true);
     }
 
     private boolean explicitContains(GameplayTag tag) {

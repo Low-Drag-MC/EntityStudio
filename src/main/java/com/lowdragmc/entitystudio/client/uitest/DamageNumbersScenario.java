@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.combat.DamageNumbersView;
+import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
@@ -8,6 +9,9 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageNumbers;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumbersComponent;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.lowdraglib2.gui.ui.UI;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -17,6 +21,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Predicate;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -35,7 +40,8 @@ import org.jetbrains.annotations.Nullable;
  * {@code es:damage_numbers} worn: a blow of 5 by the player pops a 5 on it, below the middle of the screen where its
  * chest is, and it rises; a critical blow is drawn as one, a burning one as fire; with Merge Seconds set on the server,
  * three quick blows show one 6; a heal shows +4; a hurt nobody dealt shows nothing while Show Others is off; under F1
- * nothing is drawn; a blow refused an invulnerable pig says Immune; taken off, nothing more shows.
+ * nothing is drawn; a blow refused an invulnerable pig says Immune; an interface that throws as it is drawn is tried
+ * once, the number staying up drawn with the built-in, and the next built-in too; taken off, nothing more shows.
  */
 @LDLRegisterClient(
         name = "es_damage_numbers",
@@ -47,6 +53,12 @@ public class DamageNumbersScenario implements UIScenario {
     private static final String PIG = "es.damage_numbers.pig";
     private static final String MOBS = "es.damage_numbers.mobs";
     private static final String FIRST_Y = "es.damage_numbers.first_y";
+    private static final String FAILED = "es.damage_numbers.failed";
+
+    /** An interface that throws as it is drawn, and how often it was. */
+    private static final String BROKEN_UI = "es_test:failing_damage_numbers";
+
+    private static final AtomicInteger FAILED_DRAWS = new AtomicInteger();
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -201,6 +213,53 @@ public class DamageNumbersScenario implements UIScenario {
                                 d -> d.text().equals("Immune") && d.classes().contains(DamageNumbers.IMMUNE)));
         s.timeoutMs(3_000).waitUntil("and it goes", ctx -> DamageNumbersView.liveCount() == 0);
 
+        s.step("an interface that fails to draw, here", ctx -> {
+            FAILED_DRAWS.set(0);
+            UIProviders.register(BROKEN_UI, component -> {
+                UIElement root = new UIElement();
+                UIElement failing = new UIElement() {
+                    @Override
+                    public void drawBackgroundAdditional(GUIContext context) {
+                        FAILED_DRAWS.incrementAndGet();
+                        throw new IllegalStateException("drawn to fail");
+                    }
+                };
+                failing.layout(layout -> {
+                    layout.width(8);
+                    layout.height(8);
+                });
+                root.addChild(failing);
+                return UI.of(root);
+            });
+        });
+        s.server("numbers drawn with it, and up for four seconds", sc -> {
+            serverNumbers(sc).setNumberUI(BROKEN_UI);
+            serverNumbers(sc).setDuration(4f);
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "this machine is told",
+                        ctx -> BROKEN_UI.equals(numbers(ctx).getNumberUI())
+                                && numbers(ctx).duration() == 4f);
+        s.server("struck for 5", sc -> strike(sc, sc.player().damageSources().playerAttack(sc.player()), 5f));
+        s.timeoutMs(5_000).waitUntil("the interface is tried", ctx -> FAILED_DRAWS.get() > 0);
+        s.frames(3);
+        s.step("noted", ctx -> ctx.put(FAILED, FAILED_DRAWS.get()));
+        s.frames(10);
+        s.check("not tried again, and the 5 still up, drawn with the built-in", ctx -> {
+            ctx.log("tried " + FAILED_DRAWS.get() + " times, " + DamageNumbersView.liveCount() + " up");
+            return FAILED_DRAWS.get() == ctx.<Integer>get(FAILED)
+                    && DamageNumbersView.liveCount() == 1
+                    && drawn(ctx, d -> d.text().equals("5"));
+        });
+        s.server("struck for 6", sc -> strike(sc, sc.player().damageSources().playerAttack(sc.player()), 6f));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "a 6 drawn with the built-in",
+                        ctx -> drawn(ctx, d -> d.text().equals("6")));
+        s.check("and the failed one not tried for it", ctx -> FAILED_DRAWS.get() == ctx.<Integer>get(FAILED));
+        s.step("nothing up", ctx -> DamageNumbersView.clear());
+
         s.server("take the numbers off", sc -> command(sc, "es unmount @s damage_numbers"));
         s.timeoutMs(5_000).waitUntil("they are gone here", ctx -> numbers(ctx) == null);
         s.server("struck once more", sc -> {
@@ -213,6 +272,7 @@ public class DamageNumbersScenario implements UIScenario {
         s.check("shows nothing", ctx -> DamageNumbersView.liveCount() == 0);
 
         s.teardown("nothing left up", ctx -> {
+            UIProviders.unregister(BROKEN_UI);
             DamageNumbersView.clear();
             ctx.mc().options.hideGui = false;
         });

@@ -107,7 +107,10 @@ public final class DamageNumbersView {
     private static final Map<String, Source> SOURCES = new HashMap<>();
     private static final List<Drawn> DRAWN = new ArrayList<>();
 
-    /** Interfaces that failed to build: not tried again, the built-in drawn instead, until another is loaded. */
+    /**
+     * Interfaces that failed to build, tick or draw: not tried again, the built-in drawn instead, until another is
+     * loaded or the player changes.
+     */
     private static final Set<Object> BROKEN = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static final Vector4f CLIP = new Vector4f();
@@ -237,7 +240,36 @@ public final class DamageNumbersView {
         DamageNumberElement number = new DamageNumberElement();
         number.addClass("number");
         root.addChild(number);
-        return UI.of(root, Stylesheet.parse(DIGITS_STYLE));
+        // parsed once and shared by every instance, as a template's sheets are (StylesheetManager)
+        if (digitsStyle == null) {
+            digitsStyle = Stylesheet.parse(DIGITS_STYLE);
+        }
+        return UI.of(root, digitsStyle);
+    }
+
+    @Nullable
+    private static Stylesheet digitsStyle;
+
+    /** Nanoseconds the game has stood paused, and since when it stands paused now, or 0. */
+    private static long pausedFor;
+
+    private static long pausedSince;
+
+    /**
+     * Seconds on a clock that stops while a single player game is paused, as the world does: a number does not rise and
+     * go while nobody can see the game move.
+     */
+    static double now() {
+        long nanos = Util.getNanos();
+        boolean paused = Minecraft.getInstance().isPaused();
+        if (paused && pausedSince == 0L) {
+            pausedSince = nanos;
+        } else if (!paused && pausedSince != 0L) {
+            pausedFor += nanos - pausedSince;
+            pausedSince = 0L;
+        }
+        long stood = pausedFor + (pausedSince == 0L ? 0L : nanos - pausedSince);
+        return (nanos - stood) / 1.0E9;
     }
 
     /** A number for the local player, from their component: added to the one it merges with, or shown on its own. */
@@ -246,7 +278,7 @@ public final class DamageNumbersView {
         if (minecraft.player == null || viewer.hostEntity() != minecraft.player) {
             return;
         }
-        double now = Util.getNanos() / 1.0E9;
+        double now = now();
         float merge = viewer.mergeSeconds();
         if (merge > 0f && pop.isNumber()) {
             for (Live live : LIVE) {
@@ -350,7 +382,7 @@ public final class DamageNumbersView {
         if (LIVE.isEmpty()) {
             return;
         }
-        double now = Util.getNanos() / 1.0E9;
+        double now = now();
         ModularUI ui = modularUI(graphics.guiWidth(), graphics.guiHeight());
         double guiScale = minecraft.getWindow().getGuiScale();
         boolean hidden = minecraft.options.hideGui;
@@ -539,22 +571,25 @@ public final class DamageNumbersView {
         if (root == null) {
             return null;
         }
-        UIElement content = made.rootElement;
+        UIElement own = made.rootElement;
         // the UI's own stylesheets reach its own elements alone, and go with them
         for (Stylesheet sheet : made.stylesheets) {
-            content.addLocalStylesheet(sheet);
+            own.addLocalStylesheet(sheet);
         }
+        // shown, hidden and placed by a holder of ours, so the interface's own root keeps the display it was given
+        UIElement content = new UIElement();
         content.layout(layout -> {
             layout.positionType(TaffyPosition.ABSOLUTE);
             layout.left(0);
             layout.top(0);
         });
+        content.addChild(own);
         Built built = new Built(source, content);
-        collect(content, built.numbers);
-        built.dressed.add(content);
+        collect(own, built.numbers);
+        built.dressed.add(own);
         built.added.add(new ArrayList<>(4));
         for (DamageNumberElement number : built.numbers) {
-            if (number != content) {
+            if (number != own) {
                 built.dressed.add(number);
                 built.added.add(new ArrayList<>(4));
             }
@@ -699,20 +734,70 @@ public final class DamageNumbersView {
     }
 
     /**
-     * Logged; and on the second in a row the interface let go of, every number with it, so one that fails every frame is
-     * not drawn again. Ticking and drawing are counted apart: a tick that fails is not forgiven by a draw that works.
+     * A tick or a draw threw. The project's own interfaces up now are taken for the cause: each is marked broken — the
+     * built-in drawn in its place from the next frame, as for one that failed to build — logged once, and its instances
+     * taken down. With the built-in alone up, it is logged, and on the second in a row the interface is let go of, every
+     * number with it, so one that fails every frame is not drawn again. Ticking and drawing are counted apart: a tick
+     * that fails is not forgiven by a draw that works.
      */
     private static int fail(String what, int before, Throwable throwable) {
+        Object builtIn = UIProviders.get(DamageNumberPresets.DIGITS);
+        boolean blamed = false;
+        for (Live live : LIVE) {
+            Built built = live.built;
+            if (built != null && built.source != builtIn) {
+                blamed = true;
+                if (BROKEN.add(built.source)) {
+                    EntityStudio.LOGGER.error(
+                            "[damage numbers] {} failed to {}; the built-in is drawn instead",
+                            live.viewer.ui().ref(),
+                            what,
+                            throwable);
+                }
+            }
+        }
+        if (blamed) {
+            takeDownBroken();
+            return 0;
+        }
         int failures = before + 1;
         EntityStudio.LOGGER.error("[damage numbers] failed to {} ({}/2)", what, failures, throwable);
         if (failures < 2) {
             return failures;
         }
-        release();
+        // the broken stay broken: forgetting them would have them fail again, and this again
+        release(false);
         return 0;
     }
 
+    /** Every instance of an interface marked broken, up or kept for reuse, out of the screen. */
+    private static void takeDownBroken() {
+        for (Live live : LIVE) {
+            Built built = live.built;
+            if (built != null && BROKEN.contains(built.source)) {
+                live.built = null;
+                if (root != null) {
+                    root.removeChild(built.content);
+                }
+            }
+        }
+        for (Object broken : BROKEN) {
+            ArrayDeque<Built> pooled = POOL.remove(broken);
+            if (pooled != null && root != null) {
+                for (Built built : pooled) {
+                    root.removeChild(built.content);
+                }
+            }
+        }
+    }
+
+    /** Everything let go of: the player changed, or they left the world. */
     private static void release() {
+        release(true);
+    }
+
+    /** @param forgetBroken whether interfaces that failed are tried again — not when this is a failure's own doing */
+    private static void release(boolean forgetBroken) {
         ModularUI removed = modularUI;
         modularUI = null;
         root = null;
@@ -722,7 +807,9 @@ public final class DamageNumbersView {
         LIVE.clear();
         POOL.clear();
         SOURCES.clear();
-        BROKEN.clear();
+        if (forgetBroken) {
+            BROKEN.clear();
+        }
         DRAWN.clear();
         laidOutWidth = -1;
         laidOutHeight = -1;

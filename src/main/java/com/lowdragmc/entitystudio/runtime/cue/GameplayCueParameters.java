@@ -59,11 +59,13 @@ import org.joml.Vector3dc;
  *           of the copy that plays the cue. A client's copy of a lasting effect is sent neither the applier's tags nor
  *           the target's (Unreal's {@code CapturedSourceTags} and {@code CapturedTargetTags} are not replicated), so
  *           what it plays going on, while on and coming off carries the effect's asset tags and this application's
- *           alone. The minimal list (Mixed, Minimal) tells the others just as much, so a notify's row plays alike on
- *           every client — Unreal's tells them only the context. An execution, and a lasting effect landing again, is
- *           multicast with what the authority's spec said, as Unreal's {@code FGameplayEffectSpecForRPC} carries it;
- *           a hit the player predicted plays on their own screen from the prediction, which ran no formula, so it
- *           carries nothing a formula marked.
+ *           alone. The minimal list (Mixed, Minimal) tells the others just as much, each entry the effect's own and
+ *           told again when a stack brings the effect a new spec, so a notify's row plays alike on every client —
+ *           Unreal's tells them only the context. An execution, and a lasting effect landing again, is multicast with
+ *           what the authority's spec said, as Unreal's {@code FGameplayEffectSpecForRPC} carries it, by tag index as
+ *           Unreal's container is sent. What the player predicted plays on their own screen from the prediction, as
+ *           Unreal's does: a predicted hit ran no formula, so it carries nothing a formula marked; a predicted lasting
+ *           effect goes on with the tags this client captured, more than its copy of the server's comes off with.
  */
 @ScriptStruct
 @ScriptClass(category = "es_gameplay_cue", threadSafe = true)
@@ -251,7 +253,7 @@ public record GameplayCueParameters(
 
     /** A set of its own that nobody can change afterwards: a script that broke it and a notify share one. */
     private static GameplayTagContainer frozen(@Nullable GameplayTagContainer tags) {
-        return tags == null || tags.isEmpty() ? GameplayTagContainer.EMPTY : tags.frozenCopy();
+        return tags == null ? GameplayTagContainer.EMPTY : tags.frozenCopy();
     }
 
     // ---- on the wire ----
@@ -281,12 +283,8 @@ public record GameplayCueParameters(
                 tag.put("attachAt", at);
             }
         }
-        if (!aggregatedSourceTags.isEmpty()) {
-            tag.putString("sourceTags", aggregatedSourceTags.write());
-        }
-        if (!aggregatedTargetTags.isEmpty()) {
-            tag.putString("targetTags", aggregatedTargetTags.write());
-        }
+        GameplayEventWire.putTags(tag, "sourceTags", aggregatedSourceTags);
+        GameplayEventWire.putTags(tag, "targetTags", aggregatedTargetTags);
         return tag;
     }
 
@@ -314,8 +312,8 @@ public record GameplayCueParameters(
                 attach,
                 null,
                 null,
-                GameplayTagContainer.parse(tag.getString("sourceTags")),
-                GameplayTagContainer.parse(tag.getString("targetTags")));
+                GameplayEventWire.getTags(tag, "sourceTags"),
+                GameplayEventWire.getTags(tag, "targetTags"));
     }
 
     private static Vector3d vector(Vec3 value) {

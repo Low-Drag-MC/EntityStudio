@@ -71,11 +71,11 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
     /** Unreal's {@code FGameplayCueNotify_SpawnCondition::ShouldSpawn}. */
     boolean shouldSpawn(
             float chanceToPlay,
-            CueParticle.LocallyControlledSource source,
-            CueParticle.LocallyControlledPolicy policy) {
-        if (policy != CueParticle.LocallyControlledPolicy.ALWAYS) {
+            CueSpawnCondition.LocallyControlledSource source,
+            CueSpawnCondition.LocallyControlledPolicy policy) {
+        if (policy != CueSpawnCondition.LocallyControlledPolicy.ALWAYS) {
             boolean local = isLocallyControlled(sourceOf(source));
-            if (local != (policy == CueParticle.LocallyControlledPolicy.LOCAL_ONLY)) {
+            if (local != (policy == CueSpawnCondition.LocallyControlledPolicy.LOCAL_ONLY)) {
                 return false;
             }
         }
@@ -83,9 +83,9 @@ record CueSpawnContext(ESObject body, PrefabInstance tree, GameplayCueParameters
     }
 
     @Nullable
-    private Entity sourceOf(CueParticle.LocallyControlledSource source) {
+    private Entity sourceOf(CueSpawnCondition.LocallyControlledSource source) {
         Entity host = tree.host();
-        if (source == CueParticle.LocallyControlledSource.TARGET) {
+        if (source == CueSpawnCondition.LocallyControlledSource.TARGET) {
             return host;
         }
         Level level = host == null ? null : host.level();

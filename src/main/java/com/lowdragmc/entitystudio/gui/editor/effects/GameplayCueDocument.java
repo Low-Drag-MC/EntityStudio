@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.audio.SoundPickers;
 import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.CueSound;
+import com.lowdragmc.entitystudio.runtime.cue.CueSpawnCondition;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -63,11 +64,12 @@ public class GameplayCueDocument implements IConfigurable {
         public float chanceToPlay = 1f;
 
         @Configurable(name = "es.cue.locally_controlled_source", tips = "es.cue.locally_controlled_source.tips")
-        public CueParticle.LocallyControlledSource locallyControlledSource =
-                CueParticle.LocallyControlledSource.INSTIGATOR;
+        public CueSpawnCondition.LocallyControlledSource locallyControlledSource =
+                CueSpawnCondition.LocallyControlledSource.INSTIGATOR;
 
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
-        public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
+        public CueSpawnCondition.LocallyControlledPolicy locallyControlledPolicy =
+                CueSpawnCondition.LocallyControlledPolicy.ALWAYS;
 
         @Configurable(
                 name = "es.cue.source_tag_requirements",
@@ -90,11 +92,12 @@ public class GameplayCueDocument implements IConfigurable {
             this.offset = new Vector3f(particle.offset());
             this.rotation = new Vector3f(particle.rotation());
             this.scale = new Vector3f(particle.scale());
-            this.chanceToPlay = particle.chanceToPlay();
-            this.locallyControlledSource = particle.locallyControlledSource();
-            this.locallyControlledPolicy = particle.locallyControlledPolicy();
-            this.sourceTagRequirements = particle.sourceTagRequirements().copy();
-            this.targetTagRequirements = particle.targetTagRequirements().copy();
+            CueSpawnCondition condition = particle.condition();
+            this.chanceToPlay = condition.chanceToPlay();
+            this.locallyControlledSource = condition.locallyControlledSource();
+            this.locallyControlledPolicy = condition.locallyControlledPolicy();
+            this.sourceTagRequirements = condition.sourceTagRequirements();
+            this.targetTagRequirements = condition.targetTagRequirements();
         }
 
         public CueParticle toParticle() {
@@ -105,11 +108,12 @@ public class GameplayCueDocument implements IConfigurable {
                     offset,
                     rotation,
                     scale,
-                    chanceToPlay,
-                    locallyControlledSource,
-                    locallyControlledPolicy,
-                    sourceTagRequirements,
-                    targetTagRequirements);
+                    new CueSpawnCondition(
+                            chanceToPlay,
+                            locallyControlledSource,
+                            locallyControlledPolicy,
+                            sourceTagRequirements,
+                            targetTagRequirements));
         }
 
         @Override
@@ -153,11 +157,12 @@ public class GameplayCueDocument implements IConfigurable {
         public float chanceToPlay = 1f;
 
         @Configurable(name = "es.cue.locally_controlled_source", tips = "es.cue.locally_controlled_source.tips")
-        public CueParticle.LocallyControlledSource locallyControlledSource =
-                CueParticle.LocallyControlledSource.INSTIGATOR;
+        public CueSpawnCondition.LocallyControlledSource locallyControlledSource =
+                CueSpawnCondition.LocallyControlledSource.INSTIGATOR;
 
         @Configurable(name = "es.cue.locally_controlled_policy", tips = "es.cue.locally_controlled_policy.tips")
-        public CueParticle.LocallyControlledPolicy locallyControlledPolicy = CueParticle.LocallyControlledPolicy.ALWAYS;
+        public CueSpawnCondition.LocallyControlledPolicy locallyControlledPolicy =
+                CueSpawnCondition.LocallyControlledPolicy.ALWAYS;
 
         @Configurable(
                 name = "es.cue.source_tag_requirements",
@@ -181,11 +186,12 @@ public class GameplayCueDocument implements IConfigurable {
             this.pitch = sound.pitch();
             this.loopingFadeOutDuration = sound.loopingFadeOutDuration();
             this.loopingFadeVolumeLevel = sound.loopingFadeVolumeLevel();
-            this.chanceToPlay = sound.chanceToPlay();
-            this.locallyControlledSource = sound.locallyControlledSource();
-            this.locallyControlledPolicy = sound.locallyControlledPolicy();
-            this.sourceTagRequirements = sound.sourceTagRequirements().copy();
-            this.targetTagRequirements = sound.targetTagRequirements().copy();
+            CueSpawnCondition condition = sound.condition();
+            this.chanceToPlay = condition.chanceToPlay();
+            this.locallyControlledSource = condition.locallyControlledSource();
+            this.locallyControlledPolicy = condition.locallyControlledPolicy();
+            this.sourceTagRequirements = condition.sourceTagRequirements();
+            this.targetTagRequirements = condition.targetTagRequirements();
         }
 
         public CueSound toSound() {
@@ -197,11 +203,12 @@ public class GameplayCueDocument implements IConfigurable {
                     pitch,
                     loopingFadeOutDuration,
                     loopingFadeVolumeLevel,
-                    chanceToPlay,
-                    locallyControlledSource,
-                    locallyControlledPolicy,
-                    sourceTagRequirements,
-                    targetTagRequirements);
+                    new CueSpawnCondition(
+                            chanceToPlay,
+                            locallyControlledSource,
+                            locallyControlledPolicy,
+                            sourceTagRequirements,
+                            targetTagRequirements));
         }
 
         @Override

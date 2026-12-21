@@ -40,7 +40,8 @@ class GameplayCueEventsTest {
         }
 
         @Override
-        public void gameplayCue(EffectSpec spec, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
+        public void gameplayCue(
+                EffectSpec spec, int handle, GameplayCueEvent event, Map<String, Float> modified, boolean sent) {
             lines.add(event.name() + (sent ? " sent" : ""));
             lastModified = modified;
         }

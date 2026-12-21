@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
@@ -44,10 +45,13 @@ import org.jetbrains.annotations.Nullable;
  *   <li>a critical hit or heal: Minecraft's own (a player's jumping blow), or one whose effect carries one of the
  *       viewer's Crit Tags — {@code effect.critical} unless they say otherwise;
  *   <li>a heal: the health it won back, not what was offered past full;
- *   <li>a block: a raised shield, or a blow a body holding {@code state.guard.blocking} refused or took nothing of —
- *       {@code state.guard.parry_window} a parry;
- *   <li>immunity: a blow refused a body holding {@code state.invulnerable}.
+ *   <li>a block, on a living body: a raised shield, or a blow a body holding {@code state.guard.blocking} refused or
+ *       took nothing of — {@code state.guard.parry_window} a parry, a shield's too;
+ *   <li>immunity, on a living body: a blow refused a body holding {@code state.invulnerable}.
  * </ul>
+ *
+ * <p>A body that is not alive says no words: Minecraft tells nothing of a blow it refuses, and an effect's hit on one
+ * that came to nothing is not told either.
  *
  * <p>Words only for a blow somebody dealt, and once in half a second for each who deals them: a body standing in lava
  * that cannot burn says nothing, and one held invulnerable says it to an attacker once however fast they strike it.
@@ -243,7 +247,12 @@ public final class DamageNumbers {
                 && attacker != null
                 && !VIEWERS.isEmpty()
                 && !body.level().isClientSide()) {
-            words(body, attacker, What.BLOCKED);
+            // the word the guard's tags choose, as for a blow that got nothing through: Minecraft goes on to hurt the
+            // body for nothing after a shield takes it all, and that is heard too — the same word, said once
+            words(
+                    body,
+                    attacker,
+                    BodyTags.has(body, EsGameplayTags.STATE_GUARD_PARRY_WINDOW) ? What.PARRIED : What.BLOCKED);
         }
     }
 
@@ -286,13 +295,18 @@ public final class DamageNumbers {
      */
     private static void words(Entity body, Entity attacker, What what) {
         long now = body.level().getGameTime();
-        Map<Integer, long[]> byAttacker = SAID.computeIfAbsent(body, key -> new HashMap<>());
-        long[] said = byAttacker.get(attacker.getId());
+        Map<Integer, long[]> byAttacker = SAID.get(body);
+        long[] said = byAttacker == null ? null : byAttacker.get(attacker.getId());
         long last = said == null ? 0 : said[what.ordinal()];
         if (last != 0 && now - last < WORDS_EVERY && now >= last) {
             return;
         }
         if (tell(body, attacker, null, what, Float.NaN, "", false, null)) {
+            if (byAttacker == null) {
+                // only for a body somebody was shown words on
+                byAttacker = new HashMap<>();
+                SAID.put(body, byAttacker);
+            }
             if (said == null) {
                 if (byAttacker.size() >= 16) {
                     byAttacker.values().removeIf(each -> stale(each, now));
@@ -366,6 +380,11 @@ public final class DamageNumbers {
             String text,
             String classes) {
         boolean told = false;
+        // a player with two of the component is shown it once, by the one put on last
+        Entity toldFirst = null;
+        List<Entity> toldMore = null;
+        // the spec's tags, asked by each viewer's Crit Tags: made once, and only when somebody asks
+        GameplayTagContainer specTags = null;
         // by index: a viewer told may switch itself off in a script hearing it, and none is added while this runs
         for (int i = VIEWERS.size() - 1; i >= 0; i--) {
             if (i >= VIEWERS.size()) {
@@ -391,12 +410,30 @@ public final class DamageNumbers {
             if (words.isEmpty() && (what == What.BLOCKED || what == What.PARRIED || what == What.IMMUNE)) {
                 continue;
             }
+            if (host == toldFirst || toldMore != null && toldMore.contains(host)) {
+                continue;
+            }
+            if (toldFirst == null) {
+                toldFirst = host;
+            } else {
+                if (toldMore == null) {
+                    toldMore = new ArrayList<>(2);
+                }
+                toldMore.add(host);
+            }
             String side = body == host ? TAKEN : instigator == host ? DEALT : OTHER;
-            String critical = crit || spec != null && spec.allAssetTags().hasAny(viewer.critTags()) ? CRIT : "";
+            boolean critical = crit;
+            if (!critical && spec != null) {
+                if (specTags == null) {
+                    specTags = spec.allAssetTags();
+                }
+                critical = specTags.hasAny(viewer.critTags());
+            }
+            String crits = critical ? CRIT : "";
             String named =
                     switch (what) {
-                        case HIT -> join(kind, critical, side);
-                        case HEAL -> join(HEAL, critical, side);
+                        case HIT -> join(kind, crits, side);
+                        case HEAL -> join(HEAL, crits, side);
                         case BLOCKED -> join(BLOCKED, side);
                         case PARRIED -> join(PARRIED, side);
                         case IMMUNE -> join(IMMUNE, side);

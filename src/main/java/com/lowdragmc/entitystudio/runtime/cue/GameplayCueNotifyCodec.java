@@ -102,9 +102,7 @@ public final class GameplayCueNotifyCodec {
         putVector(each, "offset", particle.offset(), 0f);
         putVector(each, "rotation", particle.rotation(), 0f);
         putVector(each, "scale", particle.scale(), 1f);
-        putCondition(
-                each, particle.chanceToPlay(), particle.locallyControlledSource(), particle.locallyControlledPolicy());
-        putRequirements(each, particle.sourceTagRequirements(), particle.targetTagRequirements());
+        putCondition(each, particle.condition());
         return each;
     }
 
@@ -116,11 +114,7 @@ public final class GameplayCueNotifyCodec {
                 vector(each, "offset", 0f),
                 vector(each, "rotation", 0f),
                 vector(each, "scale", 1f),
-                chance(each),
-                source(each),
-                policy(each),
-                TagNbt.readRequirements(each.getCompound("sourceTags")),
-                TagNbt.readRequirements(each.getCompound("targetTags")));
+                condition(each));
     }
 
     // ---- a sound ----
@@ -146,8 +140,7 @@ public final class GameplayCueNotifyCodec {
         if (sound.loopingFadeVolumeLevel() != 0f) {
             each.putFloat("fadeVolume", sound.loopingFadeVolumeLevel());
         }
-        putCondition(each, sound.chanceToPlay(), sound.locallyControlledSource(), sound.locallyControlledPolicy());
-        putRequirements(each, sound.sourceTagRequirements(), sound.targetTagRequirements());
+        putCondition(each, sound.condition());
         return each;
     }
 
@@ -160,58 +153,50 @@ public final class GameplayCueNotifyCodec {
                 each.contains("pitch") ? each.getFloat("pitch") : 1f,
                 each.contains("fadeOut") ? each.getFloat("fadeOut") : CueSound.DEFAULT_FADE_OUT,
                 each.getFloat("fadeVolume"),
-                chance(each),
-                source(each),
-                policy(each),
-                TagNbt.readRequirements(each.getCompound("sourceTags")),
-                TagNbt.readRequirements(each.getCompound("targetTags")));
+                condition(each));
     }
 
     // ---- shared ----
 
-    /** The row's two tag requirements, each only when it asks something — an empty one is no key at all. */
-    private static void putRequirements(
-            CompoundTag each, GameplayTagRequirements source, GameplayTagRequirements target) {
+    /**
+     * A row's condition, beside its other keys — each part only when it says something: an empty tag requirement or
+     * the default chance and control is no key at all.
+     */
+    private static void putCondition(CompoundTag each, CueSpawnCondition condition) {
+        if (condition.chanceToPlay() < 1f) {
+            each.putFloat("chance", condition.chanceToPlay());
+        }
+        if (condition.locallyControlledSource() != CueSpawnCondition.LocallyControlledSource.INSTIGATOR) {
+            each.putString(
+                    "controlledSource", condition.locallyControlledSource().name());
+        }
+        if (condition.locallyControlledPolicy() != CueSpawnCondition.LocallyControlledPolicy.ALWAYS) {
+            each.putString(
+                    "controlledPolicy", condition.locallyControlledPolicy().name());
+        }
+        GameplayTagRequirements source = condition.sourceTagRequirements();
         if (!source.isEmpty()) {
             each.put("sourceTags", TagNbt.writeRequirements(source));
         }
+        GameplayTagRequirements target = condition.targetTagRequirements();
         if (!target.isEmpty()) {
             each.put("targetTags", TagNbt.writeRequirements(target));
         }
     }
 
-    private static void putCondition(
-            CompoundTag each,
-            float chance,
-            CueParticle.LocallyControlledSource source,
-            CueParticle.LocallyControlledPolicy policy) {
-        if (chance < 1f) {
-            each.putFloat("chance", chance);
-        }
-        if (source != CueParticle.LocallyControlledSource.INSTIGATOR) {
-            each.putString("controlledSource", source.name());
-        }
-        if (policy != CueParticle.LocallyControlledPolicy.ALWAYS) {
-            each.putString("controlledPolicy", policy.name());
-        }
-    }
-
-    private static float chance(CompoundTag each) {
-        return each.contains("chance") ? each.getFloat("chance") : 1f;
-    }
-
-    private static CueParticle.LocallyControlledSource source(CompoundTag each) {
-        return byName(
-                CueParticle.LocallyControlledSource.class,
-                each.getString("controlledSource"),
-                CueParticle.LocallyControlledSource.INSTIGATOR);
-    }
-
-    private static CueParticle.LocallyControlledPolicy policy(CompoundTag each) {
-        return byName(
-                CueParticle.LocallyControlledPolicy.class,
-                each.getString("controlledPolicy"),
-                CueParticle.LocallyControlledPolicy.ALWAYS);
+    private static CueSpawnCondition condition(CompoundTag each) {
+        return new CueSpawnCondition(
+                each.contains("chance") ? each.getFloat("chance") : 1f,
+                byName(
+                        CueSpawnCondition.LocallyControlledSource.class,
+                        each.getString("controlledSource"),
+                        CueSpawnCondition.LocallyControlledSource.INSTIGATOR),
+                byName(
+                        CueSpawnCondition.LocallyControlledPolicy.class,
+                        each.getString("controlledPolicy"),
+                        CueSpawnCondition.LocallyControlledPolicy.ALWAYS),
+                TagNbt.readRequirements(each.getCompound("sourceTags")),
+                TagNbt.readRequirements(each.getCompound("targetTags")));
     }
 
     private static void putVector(CompoundTag tag, String key, Vector3f value, float unset) {

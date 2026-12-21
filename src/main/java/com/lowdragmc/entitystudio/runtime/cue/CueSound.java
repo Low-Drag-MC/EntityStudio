@@ -22,11 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * @param loopingFadeOutDuration a looping sound's fade as it stops, in seconds — Unreal's
  *                         {@code LoopingFadeOutDuration}
  * @param loopingFadeVolumeLevel the volume, of its own, it fades to — Unreal's {@code LoopingFadeVolumeLevel}
- * @param chanceToPlay     {@code 0..1}
- * @param locallyControlledSource whose control {@code locallyControlledPolicy} asks about
- * @param locallyControlledPolicy whether it plays for the player in control, for everyone else, or for all
- * @param sourceTagRequirements what the cue's source tags must hold for it to play — as an FX row's
- * @param targetTagRequirements what the tags of the body it landed on must hold — as an FX row's
+ * @param condition        whether it plays — as an FX row's
  */
 public record CueSound(
         String sound,
@@ -36,11 +32,7 @@ public record CueSound(
         float pitch,
         float loopingFadeOutDuration,
         float loopingFadeVolumeLevel,
-        float chanceToPlay,
-        CueParticle.LocallyControlledSource locallyControlledSource,
-        CueParticle.LocallyControlledPolicy locallyControlledPolicy,
-        GameplayTagRequirements sourceTagRequirements,
-        GameplayTagRequirements targetTagRequirements) {
+        CueSpawnCondition condition) {
 
     /** Unreal's {@code LoopingFadeOutDuration} default ({@code FGameplayCueNotify_SoundInfo}'s constructor). */
     public static final float DEFAULT_FADE_OUT = 0.5f;
@@ -50,14 +42,7 @@ public record CueSound(
         bone = bone == null ? "" : bone;
         loopingFadeOutDuration = Math.max(0f, loopingFadeOutDuration);
         loopingFadeVolumeLevel = Math.clamp(loopingFadeVolumeLevel, 0f, 1f);
-        chanceToPlay = Math.clamp(chanceToPlay, 0f, 1f);
-        locallyControlledSource = locallyControlledSource == null
-                ? CueParticle.LocallyControlledSource.INSTIGATOR
-                : locallyControlledSource;
-        locallyControlledPolicy =
-                locallyControlledPolicy == null ? CueParticle.LocallyControlledPolicy.ALWAYS : locallyControlledPolicy;
-        sourceTagRequirements = CueParticle.ownCopy(sourceTagRequirements);
-        targetTagRequirements = CueParticle.ownCopy(targetTagRequirements);
+        condition = condition == null ? CueSpawnCondition.ALWAYS : condition;
     }
 
     /**
@@ -65,10 +50,10 @@ public record CueSound(
      * {@code FGameplayCueNotify_SoundInfo} constructors).
      */
     public static CueSound of(String sound) {
-        return new CueSound(sound, "", false, 1f, 1f, DEFAULT_FADE_OUT, 0f, 1f, null, null, null, null);
+        return new CueSound(sound, "", false, 1f, 1f, DEFAULT_FADE_OUT, 0f, null);
     }
 
-    /** The same, played only when the cue's tags meet these — see the record's two requirements. */
+    /** The same, played only when the cue's tags meet these — see {@link CueSpawnCondition}. */
     public CueSound onlyWhen(@Nullable GameplayTagRequirements source, @Nullable GameplayTagRequirements target) {
         return new CueSound(
                 sound,
@@ -78,23 +63,7 @@ public record CueSound(
                 pitch,
                 loopingFadeOutDuration,
                 loopingFadeVolumeLevel,
-                chanceToPlay,
-                locallyControlledSource,
-                locallyControlledPolicy,
-                source,
-                target);
-    }
-
-    /** A copy, so the row's own stays as the asset said — as an FX row's. */
-    @Override
-    public GameplayTagRequirements sourceTagRequirements() {
-        return sourceTagRequirements.copy();
-    }
-
-    /** A copy, so the row's own stays as the asset said — as an FX row's. */
-    @Override
-    public GameplayTagRequirements targetTagRequirements() {
-        return targetTagRequirements.copy();
+                condition.withTagRequirements(source, target));
     }
 
     /** A half-filled row — skipped. */
@@ -111,11 +80,7 @@ public record CueSound(
     public SoundPlayback.SoundHandle play(ESObject target, GameplayCueParameters parameters, boolean looping) {
         SoundPlayback playback = SoundPlaybacks.current();
         CueSpawnContext spawn = CueSpawnContext.of(target, parameters);
-        if (isEmpty()
-                || playback == null
-                || !parameters.meets(sourceTagRequirements, targetTagRequirements)
-                || spawn == null
-                || !spawn.shouldSpawn(chanceToPlay, locallyControlledSource, locallyControlledPolicy)) {
+        if (isEmpty() || playback == null || spawn == null || !condition.allows(spawn, parameters)) {
             return null;
         }
         Vec3 place = spawn.place();
