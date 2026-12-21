@@ -91,8 +91,8 @@ public final class PlayEndClaims {
 
     /**
      * On the client whose walk ended {@code play} (already stopped here): tells the server, and keeps its records off
-     * the play until it is heard to have stopped it too. A play only this copy has — no key, no server id — needs
-     * nobody told.
+     * the play until it is heard to have stopped it too — a play a record made here; one this copy made itself, under a
+     * key, takes no record to begin with. A play only this copy has — no key, no server id — needs nobody told.
      */
     public void claim(int play) {
         MontageInstance instance = montages.instance(play);
@@ -104,7 +104,7 @@ public final class PlayEndClaims {
         if (authorityId == 0 && key == 0) {
             return;
         }
-        stoppedAhead.add(authorityId, key, instance.assetRef());
+        stoppedAhead.add(authorityId);
         sender.send(instance.assetRef(), key, authorityId);
     }
 
@@ -125,9 +125,20 @@ public final class PlayEndClaims {
         armed.put(play, ending);
     }
 
-    /** On the server: the client says its walk ended a play — ended here if its window has passed here. */
+    /**
+     * On the server: the client says its walk ended a play — ended here if its window has passed here. A play the client
+     * names by its key, not knowing the server's id for it (one it made itself), is pinned to the one under that key here
+     * now, when there is one: a play under the key that starts later is another, a run playing the same montage again,
+     * which the claim waiting for its play's window would otherwise have ended.
+     */
     public void receive(String montage, int predictionKey, int authorityId) {
         forgetOld();
+        if (authorityId == 0) {
+            MontageInstance named = montages.instanceByPredictionKey(predictionKey, montage);
+            if (named != null) {
+                authorityId = named.instanceId();
+            }
+        }
         Claim claim = new Claim(montage, predictionKey, authorityId, gameTime.getAsLong() + CLAIM_TICKS);
         Iterator<Map.Entry<Integer, MovementComponent.EndOnMove>> each =
                 armed.entrySet().iterator();

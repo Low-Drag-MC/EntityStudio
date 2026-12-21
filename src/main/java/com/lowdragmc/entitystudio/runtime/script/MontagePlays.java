@@ -161,7 +161,7 @@ public final class MontagePlays {
             key = run.montagePredictionKey();
         }
         if (key == 0 && predicting) {
-            // a predicted play: the authority's record confirms it by this rather than arriving as a second play
+            // a predicted play: by this the authority's record of it is known here as this play, not a second one
             key = MontagePlayer.nextPredictionKey();
         }
         float from = startAt;

@@ -13,29 +13,40 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What the authority says about its montages, and what a copy does with it (doc 24 §4.5) — GAS's
+ * What the authority says about its montages, and what a copy does with it (doc 24 §4.5, doc 88 §12.24) — GAS's
  * {@code FGameplayAbilityRepAnimMontage} and {@code OnRep_ReplicatedAnimMontage}, for every active
  * instance rather than one.
  *
- * <p>The authority writes a record per instance it can name; a copy applies them against the
- * instances it already has, matched two ways:
- * <ul>
- *   <li>by the authority's instance id, remembered from the record that first played it here;</li>
- *   <li>by prediction key and montage, for a play this copy made itself and sent up with its request — that
- *       record confirms the play rather than starting a second one.</li>
- * </ul>
- * A record for an unknown instance plays it at the authority's position; a stopped record stops;
- * a different section jumps to that section's start; the same section more than
- * {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
+ * <p>The authority writes a record per instance it can name; a copy matches each to the instance a record of it
+ * played here, by the authority's instance id (Unreal's {@code PlayInstanceId}). A record for an unknown instance plays
+ * it at the authority's position; a stopped record stops; a different section jumps to that section's start; the same
+ * section more than {@link #POSITION_ERROR} away is corrected, through the notifies in between when the correction
  * moves forward; and an instance the authority no longer lists is stopped over its own blend-out.
- * A play this copy predicted is not stopped by any of it, confirmed or not — its rejection is an
- * explicit message, not a record or an absence (§4.5: the author's {@code Client RPC}; for an
- * ability, the prediction key's rejection) — see {@link #predictedHere}. And what this copy changed
- * ahead of the authority it asked — a section it jumped to, a link or a rate the ability system's
- * current-montage calls changed — is held against the records written before the authority was
- * asked ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld},
- * {@link MontageInstance#isRateHeld}), and so is a play it stopped ahead of the authority it told
- * ({@link StoppedAhead}).
+ *
+ * <p>Except on the copy that steers the body, for a record under a prediction key: that is a play this copy makes
+ * itself — it predicted it, or it runs the server-started ability that plays it — and none of the record is applied,
+ * as Unreal's owning client applies none ({@code OnRep_ReplicatedAnimMontage} returns for a locally controlled body).
+ * The copy is ahead by the round trip its prediction hides and every record is a round trip old: a correction drags the
+ * animation back on the one copy a player is looking at, again the moment the gap reopens; a stop — the authority ends
+ * a play on its own clock, often ahead (a whole tick the tick it starts, the whole of a hitch the client spent frozen),
+ * so every stop it reports is one this copy is about to make — cuts it as interrupted, and the ability heard On
+ * Interrupted and ended early (a block up half-way through a parry, a third attack out of a laser before its window was
+ * over); and a section, link or rate undoes what the copy did since. Naming which of its own plays a record means was
+ * guesswork besides, as a run files every play it makes outside a prediction window under one key, and every guard
+ * against an old record was one more rule. What takes such a play back is its rejection, an explicit message rather
+ * than a record (the prediction key's rejected delegate, Unreal's {@code OnPredictiveMontageRejected}). Where the
+ * authority decides differently from the copy — another section — the copy keeps its own until the play ends, as
+ * Unreal's does. A stun still reaches a predicted attack: it is a play of its own, under no key, played here from its
+ * record over the attack's group. When the controls change hands mid-play, a play records made here goes on following
+ * them, and a copy that gave the controls up is told of its own last plays as any watcher is: played from the record,
+ * over its own.
+ *
+ * <p>Ours beyond Unreal, which replicates no montage played outside an ability: what the authority plays under no key
+ * — a server script's play, a server-only ability's — reaches the copy that steers the body too, and what that copy
+ * then changes ahead of the authority it asked — a section it jumped to, a link or a rate the ability system's
+ * current-montage calls changed — is held against the records written before the authority was asked
+ * ({@link MontageInstance#isSectionPredicted}, {@link MontageInstance#isLinkHeld}, {@link MontageInstance#isRateHeld}),
+ * and so is a play it stopped ahead of the authority it told ({@link StoppedAhead}).
  */
 public final class MontageReplication {
 
@@ -48,53 +59,37 @@ public final class MontageReplication {
      * Plays a copy stopped ahead of the authority it told — a walk out of a swing, on the client whose keys make the
      * walk ({@code PlayEndClaims}). Every record still listing one was written before the authority heard: applied, it
      * blended the play back in, or played it again once it had blended out. Held until the authority says it stopped,
-     * or stops listing it. Named by the authority's instance id where the copy knows it, else by its montage and the
-     * key it predicted the play under — the key alone can name another play of the same run ({@link #predictedFor}).
+     * or stops listing it. Named by the authority's instance id: only a play a record made here has records applied to
+     * it, so only one of those needs holding.
      */
     public static final class StoppedAhead {
 
-        /** How many are held at most: one the authority never lists (a rejected prediction) is not kept for ever. */
+        /** How many are held at most: one the authority never stops listing is not kept for ever. */
         private static final int MOST = 8;
 
-        private record Keyed(int key, String ref) {}
-
         private final Set<Integer> ids = new HashSet<>();
-        private final Set<Keyed> keys = new HashSet<>();
 
-        /**
-         * A play stopped here: its authority id, 0 for not known yet; its prediction key, 0 for none; and its montage.
-         */
-        public void add(int authorityId, int predictionKey, String ref) {
-            if (ids.size() + keys.size() >= MOST) {
+        /** A play a record made here, stopped here: the authority's instance id for it. */
+        public void add(int authorityId) {
+            if (authorityId == 0) {
+                return;
+            }
+            if (ids.size() >= MOST) {
                 ids.clear();
-                keys.clear();
             }
-            if (authorityId != 0) {
-                ids.add(authorityId);
-            } else if (predictionKey != 0) {
-                keys.add(new Keyed(predictionKey, ref));
-            }
+            ids.add(authorityId);
         }
 
         public boolean isEmpty() {
-            return ids.isEmpty() && keys.isEmpty();
+            return ids.isEmpty();
         }
 
         public void clear() {
             ids.clear();
-            keys.clear();
         }
 
-        /** Whether {@code record} names one held; a record naming one by its key pins it to the record's id. */
         private boolean holds(Record record) {
-            if (ids.contains(record.instanceId())) {
-                return true;
-            }
-            if (record.predictionKey() != 0 && keys.remove(new Keyed(record.predictionKey(), record.ref()))) {
-                ids.add(record.instanceId());
-                return true;
-            }
-            return false;
+            return ids.contains(record.instanceId());
         }
     }
 
@@ -185,14 +180,12 @@ public final class MontageReplication {
     /**
      * Applies the authority's records to this copy's player.
      *
-     * @param mapping       the authority's instance id → this copy's, owned by the caller and kept
-     *                      across calls; what a record is matched against first
+     * @param mapping       the authority's instance id → this copy's, for the plays records made here; owned by the
+     *                      caller and kept across calls
      * @param montages      the copy's library
      * @param missing       told each reference the library could not resolve
-     * @param predictedHere whether this copy is the one that predicts this body's montages — the
-     *                      locally controlled owner. It decides what a record carrying a prediction
-     *                      key means when its instance is not here: on the copy that minted the key it
-     *                      is old news, and on any other copy it is a montage that must be played.
+     * @param predictedHere whether this copy is the one that predicts this body's montages — the locally controlled
+     *                      owner, whose records under a prediction key are about plays it makes itself
      * @param stoppedAhead  the plays this copy stopped ahead of the authority, or null for none
      */
     public static void apply(
@@ -219,20 +212,13 @@ public final class MontageReplication {
                     continue; // over before it was ever heard of here
                 }
                 /*
-                 * Stale news about a play this copy already made and finished. A non-zero prediction
-                 * key on a copy that predicts this body's montages is one this copy minted, echoed
-                 * back; if its instance is no longer here, the play ran and ended — ordinary in a
-                 * chain whose stages cut each other, and deep in a fast chain a predicted instance
-                 * ends before its record catches up — and the record is simply older than we are.
-                 * Or it is early news of one this copy is about to make: a run's later play, made
-                 * under the same key on the authority's clock a tick ahead (predictedFor).
+                 * A play this copy makes itself (see the class): one it is playing, has finished, or — a
+                 * run's later play, the authority a tick ahead — is about to make. A play a record made
+                 * here, before this copy took the controls, is still followed, through the mapping above.
                  *
-                 * Playing it again is wrong twice over: the animation restarts, and the second play
-                 * carries no prediction key, so its travel would be queued from the montage rather
-                 * than riding the owner's request stream, and the server would never hear of it.
-                 * Such travel used to desynchronise the body; it is dropped now (the animation
-                 * blueprint component's carry), so the replay is an attack that plays with no root
-                 * motion at all.
+                 * Playing it from the record is wrong twice over: the animation runs twice, and the second
+                 * play carries no prediction key, so its travel would be queued from the montage rather than
+                 * riding the owner's request stream, and the server would never hear of it.
                  */
                 if (predictedHere && record.predictionKey() != 0) {
                     continue;
@@ -264,7 +250,7 @@ public final class MontageReplication {
                 // Before the links. Writing a link calls onPositionChanged, which blends a
                 // stopping montage back in — and the stop below would then restart the blend out.
                 // A record that says "stopped" has nothing to say about where the chain goes next.
-                if (!local.isStopped() && !predictedHere(record, local)) {
+                if (!local.isStopped()) {
                     player.stopInstance(id, record.blendTime());
                 }
                 continue;
@@ -278,7 +264,8 @@ public final class MontageReplication {
                 // the stage from its start again and then jumped forward when the next record
                 // came. Records are held off until one arrives at the section this copy chose; the
                 // authority ending the montage instead is still heard, above. (GAS needs no such
-                // hold: its owner applies no record at all.)
+                // hold: its owner applies no record at all, so it is never shown a play it did not
+                // make itself.)
                 if (record.section() != here) {
                     continue;
                 }
@@ -306,8 +293,7 @@ public final class MontageReplication {
                         && record.section() < local.montage().sectionCount()) {
                     player.setPositionOf(id, local.montage().sectionStart(record.section()), false);
                 }
-            } else if (!predictedHere(record, local)
-                    && Math.abs(record.position() - local.position()) > POSITION_ERROR) {
+            } else if (Math.abs(record.position() - local.position()) > POSITION_ERROR) {
                 // Only a correction that moves forward walks the notifies. Going back over ground
                 // this copy has already covered would fire everything in the overlap a second time —
                 // a backwards step does cross notifies, so that is a damage window that opens twice.
@@ -327,48 +313,12 @@ public final class MontageReplication {
                 continue;
             }
             MontageInstance local = player.instance(entry.getValue());
-            // a play this copy predicted (only its own plays carry a key here) ends on its own — see
-            // predictedHere
-            if (local != null && local.isActive() && local.predictionKey() == 0) {
+            if (local != null && local.isActive()) {
                 player.stopInstance(
                         local.instanceId(), local.montage().blendOut().time());
             }
             known.remove();
         }
-    }
-
-    /**
-     * Whether this copy is the one that predicted the montage in {@code record}.
-     *
-     * <p>The line between a watcher and an owner, and drift correction belongs on only one side of it.
-     * A watcher has no clock worth trusting, so the authority's position is the only truth it has and
-     * pulling it there is the whole point. The copy that predicted the montage is deliberately ahead —
-     * by the round trip the prediction exists to hide — and every record it receives was written a
-     * round trip ago. Correcting it drags the animation backwards on the one copy a player is looking
-     * at, and does it again the moment the gap reopens, which is immediately, because the gap is the
-     * prediction.
-     *
-     * <p>Unreal draws the same line in the same place: its position correction lives in
-     * {@code OnRep_ReplicatedAnimMontage}, which applies nothing on a locally controlled owner. What an
-     * owner is told instead is that its prediction was rejected ({@code OnPredictiveMontageRejected}),
-     * which here is the prediction key's rejected delegate.
-     *
-     * <p>Nor is a predicted play stopped by the authority's record, or by the record going away. The
-     * authority ends the montage for its own reasons on its own clock — reaching the end, or the next
-     * stage of a chain taking over — and it is often ahead in position (a whole tick the tick it starts;
-     * the whole of a hitch the client spent frozen), so every stop it reports is one this copy is about
-     * to make itself. Applied here it cut this copy as interrupted: the ability playing it heard On
-     * Interrupted and ended early, the notify windows closed on the spot, and whatever waited behind
-     * them went — a block up half-way through a parry, a third attack out of a laser before its window
-     * was over. What takes a prediction back is its rejection, above. A stun still reaches a predicted
-     * attack: it is a montage of its own, played here from its record over the attack's group.
-     *
-     * <p>Still stricter than Unreal in one place: a section the authority names is obeyed on a predicted
-     * montage too (past the {@code isSectionPredicted} and held-link guards), because which stage of a
-     * chain is playing is a decision and not a clock.
-     */
-    private static boolean predictedHere(Record record, MontageInstance local) {
-        return record.predictionKey() != 0 && local.predictionKey() == record.predictionKey();
     }
 
     /**
@@ -393,57 +343,18 @@ public final class MontageReplication {
         return false;
     }
 
+    /** The play a record of {@code record}'s instance made here, still going; one that has ended is forgotten. */
     @Nullable
     private static MontageInstance localFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
         Integer localId = mapping.get(record.instanceId());
-        MontageInstance local = localId == null ? null : player.instance(localId);
+        if (localId == null) {
+            return null;
+        }
+        MontageInstance local = player.instance(localId);
         if (local != null && local.isValid()) {
             return local;
         }
-        if (localId != null) {
-            if (record.predictionKey() != 0) {
-                // A keyed play matched here before and ended here: still matched, to nothing, until the authority
-                // stops listing it. Searched for again, its record took the next play of its montage under the key,
-                // and left that play's own record nothing to confirm. A copy that does not predict this body plays it
-                // again below and matches it anew, as before.
-                return null;
-            }
-            mapping.remove(record.instanceId());
-        }
-        // a play this copy predicted, now confirmed by the authority under the key it sent
-        MontageInstance predicted = predictedFor(record, player, mapping);
-        if (predicted != null) {
-            mapping.put(record.instanceId(), predicted.instanceId());
-        }
-        return predicted;
-    }
-
-    /**
-     * This copy's play the record confirms: the same montage under the same key, and not one already matched to
-     * another of the authority's plays. The oldest first, as the records come in play order.
-     *
-     * <p>A key alone does not name a play: an ability run files every play it makes outside a prediction window under
-     * its activation key ({@code AbilityActivation.montagePredictionKey}) — a charge, then the blow its release plays
-     * after a delay. Matched by the key alone, the authority's record of the blow, arriving while the charge still
-     * played here, was taken for the charge: its links replaced the charge's, and the charge ended where its wind-up
-     * did, cut to nothing.
-     *
-     * <p>Never a stopped record: a predicted play is not stopped by one ({@link #predictedHere}), so it has nothing to
-     * confirm, and one whose play ended here before any of its records came would take the next play of its montage.
-     */
-    @Nullable
-    private static MontageInstance predictedFor(Record record, MontagePlayer player, Map<Integer, Integer> mapping) {
-        if (record.predictionKey() == 0 || record.stopped()) {
-            return null;
-        }
-        for (MontageInstance instance : player.instances()) {
-            if (instance.isValid()
-                    && instance.predictionKey() == record.predictionKey()
-                    && instance.assetRef().equals(record.ref())
-                    && !mapping.containsValue(instance.instanceId())) {
-                return instance;
-            }
-        }
+        mapping.remove(record.instanceId());
         return null;
     }
 

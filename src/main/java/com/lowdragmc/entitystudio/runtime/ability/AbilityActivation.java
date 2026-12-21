@@ -616,15 +616,16 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * The key a montage this run plays is filed under — the same number on both copies, so the owner's client
-     * recognises the server's record of a play as the one it already made ({@code MontageReplication}) and the server
-     * matches the travel the client sends for it.
+     * The key a montage this run plays is filed under — the same number on both copies, so the owner's client leaves
+     * the server's record of a play alone as one it makes itself ({@code MontageReplication}) and the server matches
+     * the travel the client sends for it.
      *
      * <p>The window's key when one is open (Unreal's {@code GetPredictionKeyForNewAction}, what its {@code PlayMontage}
      * files a predicted play under), otherwise the run's own activation key when a client made it. The second half
-     * is ours: Unreal's owning client never applies the server's montage state ({@code OnRep_ReplicatedAnimMontage}
-     * returns for a locally controlled body); our montage records are applied to every copy, so a play filed under
-     * nothing on one side would be played a second time on the other.
+     * is ours: Unreal's owning client applies none of the server's montage state ({@code OnRep_ReplicatedAnimMontage}
+     * returns for a locally controlled body); ours applies the records of plays filed under nothing — a server
+     * script's, a server-only run's — so a play of a run both copies make, filed under nothing, would be played a
+     * second time on the owner.
      *
      * <p>A run the server started and the owner mirrors ({@code ServerInitiated}) is under a server-made key whose
      * number can equal a client's, so it is filed under the negated number, which no client key ever is. A server-only

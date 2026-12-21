@@ -268,10 +268,10 @@ public final class MontagePlayer {
     }
 
     /**
-     * The valid instance of {@code ref} predicted under {@code key}, the latest of several, or null — how one copy
-     * recognises a play the other made. A play is named by its key and its montage together: a key alone can name
-     * several, since an ability run files every play it makes outside a prediction window under its activation key
-     * ({@code AbilityActivation.montagePredictionKey}).
+     * The valid instance of {@code ref} predicted under {@code key}, the latest of several, or null — how the server
+     * finds its own play of one a client predicted. A play is named by its key and its montage together: a key alone
+     * can name several, since an ability run files every play it makes outside a prediction window under its
+     * activation key ({@code AbilityActivation.montagePredictionKey}).
      */
     @Nullable
     public MontageInstance instanceByPredictionKey(int key, String ref) {

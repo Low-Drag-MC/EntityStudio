@@ -8,7 +8,6 @@ import static com.lowdragmc.entitystudio.core.montage.MontagePlayerTest.simple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
@@ -107,17 +106,50 @@ class MontageReplicationTest {
         assertTrue(missing.isEmpty());
     }
 
+    /**
+     * On the copy that steers the body, a record under a prediction key is about a play this copy makes itself, and
+     * none of it is applied — Unreal's owner applies none. The copy is a round trip ahead of a record a round trip old.
+     */
     @Test
-    void aPredictedPlayIsConfirmedByItsKeyRatherThanPlayedAgain() {
+    void theOwnersOwnPlayTakesNothingFromTheAuthoritysRecords() {
         int key = MontagePlayer.nextPredictionKey();
         int predicted = copy.play(montage, REF, 1f, 0f, true, key);
-        authority.play(montage, REF, 1f, 0f, true, key);
-        authority.advance(0.05f);
-        copy.advance(0.05f);
-        replicate();
-        assertEquals(1, copy.instances().size(), "confirmed, not duplicated");
-        assertEquals(predicted, copy.instances().get(0).instanceId());
-        assertEquals(1, mapping.size());
+        int there = authority.play(montage, REF, 1f, 0f, true, key);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+        copy.advance(0.25f);
+        authority.advance(0.1f);
+        // A loops on itself there: a link that does not lead back to where this copy is, so the section check below is
+        // not excused as "this copy has moved on as the record expects"
+        authority.setNextSection("A", "A", montage);
+        authority.setPlayRate(0.5f, montage);
+        replicate(true);
+        assertEquals(1, copy.instances().size(), "not played a second time");
+        assertTrue(mapping.isEmpty(), "nor taken for a play of the authority's: " + mapping);
+        assertEquals(0.25f, mine.position(), EPS, "not dragged back to the authority's playhead");
+        assertEquals(1, mine.nextSectionIndex(0), "not relinked");
+        assertEquals(1f, mine.playRate(), EPS, "not re-rated");
+
+        // the control: a watcher takes every one of them from the same record
+        MontagePlayer watcher = player(library, new Recorder());
+        Map<Integer, Integer> watched = new HashMap<>();
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? montage : null;
+        MontageReplication.apply(records(), watcher, resolve, watched, missing::add, false);
+        MontageInstance follows = watcher.instances().get(0);
+        assertEquals(0.1f, follows.position(), 1e-3f);
+        assertEquals(0, follows.nextSectionIndex(0));
+        assertEquals(0.5f, follows.playRate(), EPS);
+
+        // the authority choosing another section: this copy keeps its own until the play ends, as Unreal's does
+        assertTrue(authority.jumpToSection("B", montage));
+        replicate(true);
+        assertEquals("A", mine.currentSection(), "not jumped to the authority's section");
+        assertEquals(0.25f, mine.position(), EPS);
+        MontageReplication.apply(records(), watcher, resolve, watched, missing::add, false);
+        assertEquals("B", follows.currentSection(), "the control: the watcher is");
+        authority.stopInstance(there, 0.2f);
+        replicate(true);
+        assertFalse(mine.isStopped(), "nor stopped: the authority's stop is not this copy's rejection");
     }
 
     /**
@@ -156,10 +188,11 @@ class MontageReplicationTest {
     }
 
     @Test
-    void aPredictedPlayTheAuthorityHasNotConfirmedIsLeftAlone() {
+    void aPlayOfTheAuthoritysOwnArrivesBesideThisCopysPrediction() {
         int predicted = copy.play(montage, REF, 1f, 0f, true, MontagePlayer.nextPredictionKey());
-        // the authority lists a DIFFERENT montage of its own, so apply() really runs. With an empty record list the
-        // whole body of apply() is unreachable and an empty method would pass this test
+        // the authority lists a DIFFERENT montage of its own, under no key (a server-only ability's), so apply() really
+        // runs. With an empty record list the whole body of apply() is unreachable and an empty method would pass this
+        // test
         Clip other = clip("other", 1f);
         library.with(other);
         // a different group: in the same group the authority's play legitimately stops the prediction, and this test
@@ -180,7 +213,7 @@ class MontageReplicationTest {
                 ref -> "lib:other".equals(ref) ? otherMontage : REF.equals(ref) ? montage : null,
                 mapping,
                 missing::add,
-                false);
+                true);
         assertEquals(2, copy.instances().size(), "the authority's arrived beside the prediction");
         MontageInstance mine = copy.instance(predicted);
         assertNotNull(mine);
@@ -189,11 +222,12 @@ class MontageReplicationTest {
     }
 
     /**
-     * A combo: the owning client jumps to the next stage the frame it is pressed and sends the
-     * request. Records the authority wrote before it served the request still name the stage the
-     * jump left — and this montage's sections are not linked, so the guard for a copy that
-     * followed an authored link does not apply. Without the prediction mark, the copy was pulled
-     * back to the start of the stage it had just left, and jumped forward again a record later.
+     * The authority's play under no key — a stagger a server-only ability played — which the owning client jumps to
+     * another section of the frame it is pressed (the ability system's current-montage call), sending the request.
+     * Records the authority wrote before it served the request still name the section the jump left — and this
+     * montage's sections are not linked, so the guard for a copy that followed an authored link does not apply. Without
+     * the prediction mark, the copy was pulled back to the start of the section it had just left, and jumped forward
+     * again a record later.
      */
     @Test
     void aSectionThisCopyJumpedToAheadOfTheAuthorityIsNotPulledBackByAnOlderRecord() {
@@ -202,22 +236,17 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.5f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? unlinked : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(unlinked, REF, 1f, 0f, true, key);
-        authority.play(unlinked, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
-        assertEquals("A", mine.currentSection(), "confirmed, in the first stage on both");
+        MontageInstance mine = playedHereByItsRecord(unlinked, resolve);
+        assertEquals("A", mine.currentSection(), "in the first section on both");
 
-        // the press: this copy continues ahead of the authority
+        // the press: this copy goes on ahead of the authority
         assertTrue(copy.jumpToSection("B", unlinked, true));
         assertTrue(mine.isSectionPredicted());
         assertEquals("B", mine.currentSection());
         // a record written before the request was served
         authority.advance(0.1f);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
-        assertEquals("B", mine.currentSection(), "not dragged back to the stage the jump left");
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals("B", mine.currentSection(), "not dragged back to the section the jump left");
         // exactly where the jump left it, not merely ">= 0.5": the jump set the position to B's start and `apply` skips
         // a copy whose section is still predicted, so any other number is the older record having moved it — the whole
         // bug. A one-sided bound is equally happy with a copy flung to the end of the montage
@@ -227,15 +256,22 @@ class MontageReplicationTest {
         // the authority serves the request; its next record names B and the copy is under its rule again
         assertTrue(authority.jumpToSection("B", unlinked));
         authority.advance(0.1f);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
         assertFalse(mine.isSectionPredicted(), "confirmed");
         assertEquals("B", mine.currentSection());
-        // and the authority ending it does not stop the copy that predicted it, mid-jump or not:
-        // what takes a prediction back is its rejection (theCopyThatPredictedAMontageIsNotStoppedBy…)
+        // and the authority ending its own play is heard mid-jump: it is not a play this copy made
         assertTrue(copy.jumpToSection("A", unlinked, true));
         authority.stop(0f, null);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, false);
-        assertFalse(mine.isStopped(), "the authority's stop is not this copy's rejection");
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertTrue(mine.isStopped(), "the authority's stop of its own play");
+    }
+
+    /** The authority's play of {@code played} under no key, made here by its record on the copy that steers the body. */
+    private MontageInstance playedHereByItsRecord(Montage played, Function<String, Montage> resolve) {
+        authority.play(played, REF, 1f, 0f, true);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(1, copy.instances().size(), "set up: the authority's play reached this copy");
+        return copy.instances().get(0);
     }
 
     @Test
@@ -261,44 +297,6 @@ class MontageReplicationTest {
         assertEquals(0.35f, local.position(), 1e-3f);
         assertEquals(1, copy.notifyQueue().size(), "the correction crossed the notify on the way");
         assertEquals("Hit", copy.notifyQueue().refs().get(0).event().label());
-    }
-
-    /**
-     * The copy that predicted a montage keeps its own playhead.
-     *
-     * <p>Drift correction is for a watcher: it has no clock of its own worth trusting, so the authority's is the only
-     * truth it has. The copy that predicted the montage is the opposite case — it is deliberately ahead, by exactly the
-     * round trip its prediction exists to hide, and a record is written one round trip ago. Correcting it against that
-     * record drags the animation backwards on the one copy a player is looking at, and does it again every time the
-     * gap reopens, which it does immediately because the gap is the prediction.
-     *
-     * <p>{@link MontageReplication#POSITION_ERROR} is 0.1 s and a round trip is about two ticks — 0.1 s. So this fires
-     * intermittently rather than never or always: a jump or a drift, sometimes, with no pattern a player could name.
-     *
-     * <p>Unreal draws the same line: {@code OnRep_ReplicatedAnimMontage} applies the record, position correction
-     * included, only where the montage is not locally controlled — the spectator path. What an owner gets instead is
-     * rejection: the authority refusing the ability stops the predicted montage through the prediction key, not the
-     * record.
-     */
-    @Test
-    void theCopyThatPredictedAMontageIsNotDraggedBackToTheAuthoritysPlayhead() {
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
-        authority.play(montage, REF, 1f, 0f, true, key);
-        replicate();
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
-
-        // the prediction does what a prediction does: this copy runs a round trip ahead
-        copy.advance(0.25f);
-        authority.advance(0.1f);
-        replicate();
-        assertEquals(0.25f, mine.position(), EPS, "the copy that predicted it stays where its own clock put it");
-
-        // nor stopped by it — see theCopyThatPredictedAMontageIsNotStoppedByTheAuthoritysRecord
-        authority.stop(0f, null);
-        replicate();
-        assertFalse(mine.isStopped(), "the authority's stop is not this copy's rejection");
     }
 
     @Test
@@ -474,7 +472,7 @@ class MontageReplicationTest {
         assertTrue(copy.instances().isEmpty(), "set up: stopped here, and gone");
 
         MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
-        ahead.add(id, 0, REF);
+        ahead.add(id);
         authority.advance(0.05f);
         replicateHolding(ahead);
         assertTrue(copy.instances().isEmpty(), "the authority's older record played it again: " + copy.instances());
@@ -497,7 +495,7 @@ class MontageReplicationTest {
         MontageInstance local = copy.instances().get(0);
         copy.stopInstance(local.instanceId(), 0.3f);
         MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
-        ahead.add(id, 0, REF);
+        ahead.add(id);
 
         authority.advance(0.1f);
         authority.setNextSection("B", "A", montage); // a link this copy does not have yet
@@ -519,26 +517,25 @@ class MontageReplicationTest {
         return simple(blowClip, Montage.defaultSections());
     }
 
-    private void replicateWith(Montage blow, MontageReplication.StoppedAhead ahead) {
+    private void replicateWith(Montage blow, boolean predictedHere) {
         MontageReplication.apply(
                 records(),
                 copy,
                 ref -> REF.equals(ref) ? montage : BLOW_REF.equals(ref) ? blow : null,
                 mapping,
                 missing::add,
-                true,
-                ahead);
+                predictedHere);
     }
 
     /**
      * Two plays of one ability run under one key — a charge, then the blow its release plays after a delay, both filed
      * under the run's activation key. The authority's record of the blow, arriving while this copy still plays the
-     * charge (the authority a tick ahead), is not the charge's: it does not rewrite the charge's links — which ended the
-     * charge where its first section did, cut to nothing — nor play the blow here; the blow this copy then plays is the
-     * one it confirms.
+     * charge (the authority a tick ahead), rewrote the charge's links when a record was matched to a play here by its
+     * key — which ended the charge where its first section did, cut to nothing. Neither record touches this copy now,
+     * and neither plays anything here: the blow is this copy's to play.
      */
     @Test
-    void twoPlaysOfOneRunUnderOneKeyAreEachConfirmedByTheirOwnRecord() {
+    void aRunsPlaysUnderItsKeyAreAllLeftToThisCopy() {
         Montage blow = blow();
         int key = MontagePlayer.nextPredictionKey();
         int charge = copy.play(montage, REF, 1f, 0f, true, key);
@@ -547,7 +544,7 @@ class MontageReplicationTest {
         authority.advance(0.2f);
         authority.play(blow, BLOW_REF, 1f, 0f, true, key);
 
-        replicateWith(blow, null);
+        replicateWith(blow, true);
         MontageInstance mine = copy.instance(charge);
         assertNotNull(mine);
         assertTrue(mine.isActive(), "the charge still plays here");
@@ -555,74 +552,81 @@ class MontageReplicationTest {
         assertEquals(
                 1, copy.instances().size(), "the blow is this copy's to play, not the record's: " + copy.instances());
 
-        int blowHere = copy.play(blow, BLOW_REF, 1f, 0f, true, key);
-        replicateWith(blow, null);
-        assertTrue(mapping.containsValue(blowHere), "the authority's blow confirms this copy's");
+        copy.play(blow, BLOW_REF, 1f, 0f, true, key);
+        replicateWith(blow, true);
         assertEquals(
                 1,
                 copy.instances().stream()
                         .filter(i -> BLOW_REF.equals(i.assetRef()))
                         .count(),
-                "and is not played a second time");
-    }
-
-    /** A play held off by its key after it was stopped here holds off only its own montage's records. */
-    @Test
-    void aPlayStoppedAheadByItsKeyDoesNotHoldOffAnotherMontageUnderThatKey() {
-        Montage blow = blow();
-        int key = MontagePlayer.nextPredictionKey();
-        int blowHere = copy.play(blow, BLOW_REF, 1f, 0f, true, key);
-        MontageReplication.StoppedAhead ahead = new MontageReplication.StoppedAhead();
-        ahead.add(0, key, REF); // the charge, stopped here before the authority's id for it was known
-        authority.play(blow, BLOW_REF, 1f, 0f, true, key);
-
-        replicateWith(blow, ahead);
-        assertTrue(mapping.containsValue(blowHere), "the blow's record was held off as the charge's");
-        assertFalse(ahead.isEmpty(), "and the charge is still held");
+                "the blow is not played a second time");
+        assertTrue(mapping.isEmpty(), mapping.toString());
     }
 
     /**
-     * One run playing the same montage twice under its key: the first play's record, still listed after that play has
-     * ended here, does not take the second for its own — which left the second play's record nothing to confirm.
+     * A watcher names each of the authority's plays by the authority's instance id alone — two plays of one montage under
+     * one key, the second cutting the first, are two plays here, each following its own record.
      */
     @Test
-    void aRecordWhosePlayEndedHereDoesNotTakeTheNextPlayOfItsMontage() {
+    void aWatcherFollowsEachPlayUnderOneKeyByItsOwnRecord() {
         int key = MontagePlayer.nextPredictionKey();
-        int first = copy.play(montage, REF, 1f, 0f, true, key);
         int firstThere = authority.play(montage, REF, 1f, 0f, true, key);
-        replicate(true);
-        assertEquals(first, mapping.get(firstThere));
+        replicate(false);
+        int first = mapping.get(firstThere);
+        authority.advance(0.2f);
+        int secondThere = authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(false);
+        int second = mapping.get(secondThere);
+        assertTrue(second != first, "a play of its own");
+        MontageInstance cut = copy.instance(first);
+        assertTrue(cut == null || cut.isStopped(), "the first, cut there, is cut here");
+        assertTrue(copy.instance(second).isActive());
+        assertEquals(0f, copy.instance(second).position(), 1e-3f, "at the second play's own position");
+    }
 
-        int second = copy.play(montage, REF, 1f, 0f, true, key);
-        for (int step = 0; step < 4 && copy.instance(first) != null; step++) {
+    /**
+     * A play a record made here, before this copy took the controls — a seat taken mid-play — is still the authority's:
+     * this copy did not make it, and it goes on following its records.
+     */
+    @Test
+    void aPlayARecordMadeHereIsStillFollowedOnceThisCopyTakesTheControls() {
+        int key = MontagePlayer.nextPredictionKey();
+        int there = authority.play(montage, REF, 1f, 0f, true, key);
+        replicate(false);
+        MontageInstance watched = copy.instance(mapping.get(there));
+        assertNotNull(watched);
+        authority.advance(0.1f);
+        authority.setPlayRate(0.5f, montage);
+        replicate(true);
+        assertEquals(0.5f, watched.playRate(), EPS, "the authority's rate reached it");
+
+        // and once it has ended here, the record of it — still listed, under its key — is not played again
+        copy.stopInstance(watched.instanceId(), 0f);
+        for (int step = 0; step < 4 && !copy.instances().isEmpty(); step++) {
             copy.advance(0.05f);
         }
-        assertNull(copy.instance(first), "the first play has ended here");
-        replicate(true); // the authority still lists its first play
-        assertFalse(mapping.containsValue(second), "the first play's record took the second: " + mapping);
-
-        int secondThere = authority.play(montage, REF, 1f, 0f, true, key);
+        assertTrue(copy.instances().isEmpty());
         replicate(true);
-        assertEquals(second, mapping.get(secondThere), "the second play's record confirms the second play");
-        assertEquals(1, copy.instances().size(), "and nothing is played again: " + copy.instances());
+        assertTrue(copy.instances().isEmpty(), "played again: " + copy.instances());
+        assertTrue(mapping.isEmpty(), "and forgotten");
     }
 
     /**
-     * A stopped record of a play never matched here — over before any of its records came — confirms nothing: taken for
-     * the next play of its montage under the key, it left that play's own record nothing to confirm.
+     * A copy that gave the controls up mid-play is told of its own last play as any watcher is: played from the record
+     * over its own, so that it follows the authority from then on.
      */
     @Test
-    void aStoppedRecordDoesNotTakeAPlayForItsOwn() {
+    void aCopyThatGaveUpTheControlsIsToldOfItsLastPlayAsAWatcherIs() {
         int key = MontagePlayer.nextPredictionKey();
-        int firstThere = authority.play(montage, REF, 1f, 0f, true, key);
-        authority.stopInstance(firstThere, 0.4f);
-        int second = copy.play(montage, REF, 1f, 0f, true, key);
+        int own = copy.play(montage, REF, 1f, 0f, true, key);
+        int there = authority.play(montage, REF, 1f, 0f, true, key);
         replicate(true);
-        assertFalse(mapping.containsValue(second), "the stopped record took the play: " + mapping);
-
-        int secondThere = authority.play(montage, REF, 1f, 0f, true, key);
-        replicate(true);
-        assertEquals(second, mapping.get(secondThere));
+        assertTrue(mapping.isEmpty());
+        replicate(false);
+        assertTrue(copy.instance(own).isStopped(), "its own was cut by the record's play, in the same group");
+        MontageInstance followed = copy.instance(mapping.get(there));
+        assertNotNull(followed);
+        assertTrue(followed.isActive());
     }
 
     private void replicateHolding(MontageReplication.StoppedAhead ahead) {
@@ -709,12 +713,7 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(three, REF, 1f, 0f, true, key);
-        authority.play(three, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(three, resolve);
 
         // the control: a relink made with nothing to hold it is undone by the very next record
         assertTrue(copy.setNextSection("A", "C", three));
@@ -756,12 +755,7 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(three, REF, 1f, 0f, true, key);
-        authority.play(three, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(three, resolve);
 
         // relinked to C here — before A's unlinked end set its blend-out going — and this copy runs on through its own
         // link before the authority has served the request
@@ -796,12 +790,7 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(three, REF, 1f, 0f, true, key);
-        authority.play(three, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(three, resolve);
         copy.advance(0.05f);
         assertTrue(copy.setNextSection("A", "B", three, MontagePlayer.nextPredictionKey()));
         assertTrue(copy.jumpToSection("C", three));
@@ -825,12 +814,7 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.9f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? linked : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(linked, REF, 1f, 0f, true, key);
-        authority.play(linked, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(linked, resolve);
 
         // still in the section it relinked
         copy.advance(0.3f);
@@ -846,11 +830,9 @@ class MontageReplicationTest {
                 "B", mine.currentSection(), "the control: with the key settled, the same record is the authority's");
 
         // already through its own link
-        int again = MontagePlayer.nextPredictionKey();
-        int second = copy.play(linked, REF, 1f, 0f, true, again);
-        authority.play(linked, REF, 1f, 0f, true, again);
+        int secondThere = authority.play(linked, REF, 1f, 0f, true);
         MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance next = copy.instance(second);
+        MontageInstance next = copy.instance(mapping.get(secondThere));
         assertNotNull(next);
         copy.advance(0.3f);
         assertTrue(copy.setNextSection("A", "C", linked, MontagePlayer.nextPredictionKey()));
@@ -879,12 +861,7 @@ class MontageReplicationTest {
                 List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
                 TestNotifies.point(0.3f, "Hit"));
         Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(three, REF, 1f, 0f, true, key);
-        authority.play(three, REF, 1f, 0f, true, key);
-        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(three, resolve);
 
         assertTrue(copy.setNextSection("A", "C", three, REF, true));
         assertTrue(copy.setPlayRate(0.5f, three, REF, true));
@@ -910,12 +887,7 @@ class MontageReplicationTest {
 
     @Test
     void aRateSlowedAndRestoredWithinOneRoundTripIsNotFrozenAgainByTheAuthoritysEcho() {
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
-        authority.play(montage, REF, 1f, 0f, true, key);
-        replicate(true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(montage, ref -> REF.equals(ref) ? montage : null);
 
         int slow = MontagePlayer.nextPredictionKey();
         assertTrue(copy.setPlayRate(0.05f, montage, slow));
@@ -949,12 +921,7 @@ class MontageReplicationTest {
      */
     @Test
     void aHoldWhoseKeyIsGivenUpOnIsLetGo() {
-        int key = MontagePlayer.nextPredictionKey();
-        int predicted = copy.play(montage, REF, 1f, 0f, true, key);
-        authority.play(montage, REF, 1f, 0f, true, key);
-        replicate(true);
-        MontageInstance mine = copy.instance(predicted);
-        assertNotNull(mine);
+        MontageInstance mine = playedHereByItsRecord(montage, ref -> REF.equals(ref) ? montage : null);
         int edit = MontagePlayer.nextPredictionKey();
         assertTrue(copy.setPlayRate(2f, montage, edit));
         replicate(true);
