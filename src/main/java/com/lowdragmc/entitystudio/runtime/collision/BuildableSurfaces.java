@@ -6,26 +6,31 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.collision.TriangleTree;
 import com.lowdragmc.entitystudio.mixin.PathNavigationRegionAccessor;
 import com.lowdragmc.entitystudio.mixin.PathTypeCacheAccessor;
 import com.lowdragmc.entitystudio.mixin.ProjectileAccessor;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
-import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongIterator;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ArmorStandItem;
@@ -41,6 +46,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -80,7 +86,8 @@ import org.joml.Vector3f;
  * held. Only a surface that changed or went away takes what it held down, a second later.
  *
  * <p>To path finding, vanilla's and ES navigation's, a cell whose top or side a surface holds is solid ground, its top
- * where the surface is ({@link #navTop}): a creature walks on a model as on blocks. Asked live, never written down.
+ * where the surface is ({@link #navTop}): a creature walks on a model as on blocks. Asked live, never written down. Not
+ * a surface on a body that moves itself, a creature's own ({@link Entry#nav}).
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class BuildableSurfaces {
@@ -160,14 +167,34 @@ public final class BuildableSurfaces {
 
         long flowsTick = Long.MIN_VALUE;
 
-        /** Per section, its cells as navigation reads them, worked out as they are asked ({@link #navTop}). */
-        final Long2ObjectOpenHashMap<NavCells> navCells = new Long2ObjectOpenHashMap<>();
+        /** Per section, how many of the surfaces near it are ground to navigation ({@link Entry#nav}). */
+        final Long2IntOpenHashMap navSections = new Long2IntOpenHashMap();
+
+        int navSurfaces;
+
+        /**
+         * Per section, its cells as navigation reads them, worked out as they are asked ({@link #navTop}); the one
+         * asked longest ago first to go.
+         */
+        final Long2ObjectLinkedOpenHashMap<NavCells> navCells = new Long2ObjectLinkedOpenHashMap<>();
 
         /** The server's switch as navigation last saw it: turned, what navigation took from it is asked again. */
         boolean navOn = true;
 
         /** How many overlap tests and cells navigation has worked out here, counting on: what a deadline is kept by. */
         int navWork;
+
+        /**
+         * Sections, as boxes, where surfaces on the move changed what vanilla's path types and ES navigation were told,
+         * not told yet ({@link #NAV_SETTLE}).
+         */
+        final List<int[]> navOwed = new ArrayList<>();
+
+        /**
+         * The game time vanilla's path types and ES navigation were last told of what surfaces on the move changed; a
+         * game time is never under 0.
+         */
+        long navTold = -NAV_SETTLE;
 
         Index(Level level) {
             this.level = level;
@@ -201,11 +228,27 @@ public final class BuildableSurfaces {
         private final int maxY;
         private final int maxZ;
 
+        /**
+         * Whether navigation takes it for ground: not on a body that moves itself, a living one or one a mover moves,
+         * as navigation leaves out such a body's modifier box ({@code NavModifierComponent.boxOf}). Its cells would be
+         * solid round it as it finds its own way, and no search can leave out its own: what is worked out is shared.
+         */
+        final boolean nav;
+
+        /** The game time it was put where it is. */
+        final long placed;
+
+        /** Its triangles as navigation's rays ask them, a two-sided mesh's; made on first asking. */
+        @Nullable
+        private NavMesh navMesh;
+
         private Entry(
                 Index index, ColliderComponent volume, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
             this.index = index;
             this.volume = volume;
             this.owner = owner;
+            this.nav = !(owner instanceof LivingEntity) && DrivenEntities.drivingMover(owner) == null;
+            this.placed = index.level.getGameTime();
             this.x = at.x();
             this.y = at.y();
             this.z = at.z();
@@ -294,6 +337,23 @@ public final class BuildableSurfaces {
             };
         }
 
+        /**
+         * Its triangles as navigation's rays ask them, a two-sided mesh's; null for any other shape, and for one whose
+         * triangles could not be put in a tree, which Box3D's answer stands for.
+         */
+        @Nullable
+        NavMesh navMesh() {
+            CollisionMesh mesh = shape.collisionMesh;
+            if (navMesh == null && shape.kind == EsShape.Kind.MESH && shape.meshTwoSided && mesh != null) {
+                // the answer is kept, so the tree is waited for rather than asked again once it is there
+                TriangleTree tree = TriangleTree.now(mesh, Util.backgroundExecutor());
+                if (tree != null) {
+                    navMesh = new NavMesh(this, mesh, tree);
+                }
+            }
+            return navMesh;
+        }
+
         private boolean same(Level level, Entity owner, Vector3dc at, Quaternionf turn, EsShape shape) {
             return index.level == level
                     && this.owner == owner
@@ -304,7 +364,8 @@ public final class BuildableSurfaces {
                     && this.shape.sameAs(shape);
         }
 
-        private void count(int by) {
+        /** {@code moving}: it moved since a moment ago, and navigation beyond its own cells is told a little later. */
+        private void count(int by, boolean moving) {
             for (int sx = minX; sx <= maxX; sx++) {
                 for (int sy = minY; sy <= maxY; sy++) {
                     for (int sz = minZ; sz <= maxZ; sz++) {
@@ -312,12 +373,18 @@ public final class BuildableSurfaces {
                         if (index.sections.addTo(key, by) + by <= 0) {
                             index.sections.remove(key);
                         }
+                        if (nav && index.navSections.addTo(key, by) + by <= 0) {
+                            index.navSections.remove(key);
+                        }
                     }
                 }
             }
             index.surfaces += by;
             index.flowsTick = Long.MIN_VALUE;
-            navChanged(index, minX, minY, minZ, maxX, maxY, maxZ);
+            if (nav) {
+                index.navSurfaces += by;
+                navChanged(index, minX, minY, minZ, maxX, maxY, maxZ, moving);
+            }
         }
     }
 
@@ -339,12 +406,14 @@ public final class BuildableSurfaces {
         if (was != null && !was.index.closed && was.same(level, owner, at, turn, shape)) {
             return was;
         }
+        // put where it is a moment after it was put where it was: on the move, as an animated or carried one is
+        boolean moving = was != null && was.index.level == level && level.getGameTime() - was.placed < NAV_SETTLE;
         if (was != null) {
-            remove(was, true);
+            remove(was, true, moving);
         }
         Index index = INDEXES.computeIfAbsent(level, Index::new);
         Entry entry = new Entry(index, volume, owner, at, turn, shape);
-        entry.count(1);
+        entry.count(1, moving);
         recount(index);
         return entry;
     }
@@ -355,11 +424,15 @@ public final class BuildableSurfaces {
      * stays.
      */
     static void remove(Entry entry, boolean gone) {
+        remove(entry, gone, false);
+    }
+
+    private static void remove(Entry entry, boolean gone, boolean moving) {
         Index index = entry.index;
         if (index.closed) {
             return; // the level is going, and with it everything: nothing went away
         }
-        entry.count(-1);
+        entry.count(-1, moving);
         if (gone && index.supports != null && index.level instanceof ServerLevel server) {
             index.supports.changed(
                     entry.owner.getUUID(),
@@ -867,6 +940,9 @@ public final class BuildableSurfaces {
     /** The nearest surface a ray met: where, which way its face is, and whose. */
     static final class Met {
         final Vector3d point = new Vector3d();
+        /** Its face's normal as met, not yet toward the ray: navigation's rays only. */
+        final Vector3f normal = new Vector3f();
+
         Direction face = Direction.UP;
         Entry entry;
         float fraction;
@@ -960,14 +1036,20 @@ public final class BuildableSurfaces {
 
     // ---- as terrain to navigation (doc 83 §17) ----
 
-    /** A cell's top in {@link NavCells#tops}: not worked out yet. */
-    private static final float UNASKED = 0f;
+    /** A cell in {@link NavCells#tops}: not worked out yet. */
+    private static final int UNASKED = 0;
 
-    /** A cell's top in {@link NavCells#tops}: no surface makes it solid. */
-    private static final float OPEN = -1f;
+    /** A cell in {@link NavCells#tops}: no surface makes it solid. */
+    private static final int OPEN = 1;
+
+    /**
+     * How finely a cell's top is kept, in a byte: in 128ths of a block over the cell's bottom, half a block to a block
+     * and a half (64 to 192), clear of {@link #UNASKED} and {@link #OPEN}.
+     */
+    private static final int TOP_STEPS = 128;
 
     /** A cell held on a side only, a wall's: as high as a block. */
-    private static final float WALL = 1f;
+    private static final int WALL = TOP_STEPS;
 
     /** A block of cells in {@link NavCells#blocks}: no surface within reach of any of them. */
     private static final byte FAR = 1;
@@ -976,10 +1058,24 @@ public final class BuildableSurfaces {
     private static final byte NEAR = 2;
 
     /**
-     * How many sections a level keeps the cells of before it starts again: at most 16 kB each, and only those near a
-     * surface something asked about.
+     * How many sections a level keeps the cells of, the one asked longest ago going first: under 6 kB each with every
+     * cell near a surface, and only those near a surface something asked about.
      */
-    private static final int NAV_SECTIONS = 4096;
+    private static final int NAV_SECTIONS = 2048;
+
+    /**
+     * How many ticks a surface on the move — put somewhere else within this many ticks of being put where it was — waits
+     * before vanilla's path types and ES navigation are told: an animated or carried one moves every tick, and each time
+     * the sections round it would be built again. Its own cells are asked again at once.
+     */
+    static final int NAV_SETTLE = 10;
+
+    /**
+     * How far past a cell's middle and edge navigation's rays start and end: a face on the middle or the edge, as a
+     * model on the grid or the half grid has, is met by one cell's ray, not on the very end of two — which a ray does
+     * not count, Box3D's nor {@link TriangleTree}'s (a triangle at fraction 0 or 1 is not met).
+     */
+    private static final double NUDGE = 1.0E-3;
 
     /** How much wider than the rays' reach a block is looked round, past the overlap test's own tolerance. */
     private static final float REACH_PAD = 0.05f;
@@ -1002,9 +1098,12 @@ public final class BuildableSurfaces {
         /** Per block of 4 × 4 × 4 cells: 0 not looked at, {@link #FAR} or {@link #NEAR}. */
         final byte[] blocks = new byte[64];
 
-        /** Per cell once a block is near: {@link #UNASKED}, {@link #OPEN} or how high its top is over its bottom. */
+        /**
+         * Per block once it is near, its 64 cells, each {@link #UNASKED}, {@link #OPEN} or how high its top is over its
+         * bottom in {@link #TOP_STEPS}ths, unsigned.
+         */
         @Nullable
-        float[] tops;
+        byte[][] tops;
     }
 
     /**
@@ -1024,15 +1123,15 @@ public final class BuildableSurfaces {
      */
     public static double navTop(Level level, int x, int y, int z) {
         Index index = navIndex(level);
-        if (index == null || !index.sections.containsKey(SectionPos.asLong(x >> 4, y >> 4, z >> 4))) {
+        if (index == null || !index.navSections.containsKey(SectionPos.asLong(x >> 4, y >> 4, z >> 4))) {
             return Double.NaN;
         }
         CollisionWorld world = CollisionWorld.existing(level);
         if (world == null) {
             return Double.NaN;
         }
-        float top = top(index, world, cellsOf(index, x, y, z), x, y, z, null);
-        return top > 0 ? top : Double.NaN;
+        int top = top(index, world, cellsOf(index, x, y, z), x, y, z, null);
+        return top == OPEN ? Double.NaN : top / (double) TOP_STEPS;
     }
 
     /** Whether the cell at {@code pos}, {@code state} in it, is solid to navigation by a surface: empty, and held. */
@@ -1105,7 +1204,7 @@ public final class BuildableSurfaces {
         for (int sy = minY >> 4; sy <= maxY >> 4; sy++) {
             for (int sz = minZ >> 4; sz <= maxZ >> 4; sz++) {
                 for (int sx = minX >> 4; sx <= maxX >> 4; sx++) {
-                    if (!index.sections.containsKey(SectionPos.asLong(sx, sy, sz))) {
+                    if (!index.navSections.containsKey(SectionPos.asLong(sx, sy, sz))) {
                         continue;
                     }
                     NavCells cells = cellsOf(index, sx << 4, sy << 4, sz << 4);
@@ -1115,9 +1214,9 @@ public final class BuildableSurfaces {
                     for (int y = Math.max(minY, sy << 4); y <= y1; y++) {
                         for (int z = Math.max(minZ, sz << 4); z <= z1; z++) {
                             for (int x = Math.max(minX, sx << 4); x <= x1; x++) {
-                                float top = top(index, world, cells, x, y, z, met);
-                                if (top > 0) {
-                                    sink.solid(x, y, z, top);
+                                int top = top(index, world, cells, x, y, z, met);
+                                if (top != OPEN) {
+                                    sink.solid(x, y, z, top / (float) TOP_STEPS);
                                 }
                                 if (index.navWork - before >= 64 && System.nanoTime() > deadline) {
                                     return false;
@@ -1139,7 +1238,7 @@ public final class BuildableSurfaces {
         Index index = INDEXES.get(level);
         return index == null
                         || index.closed
-                        || index.surfaces == 0
+                        || index.navSurfaces == 0
                         || index.vanillaOnly > 0
                         || Thread.currentThread() != index.thread
                         || !enabled()
@@ -1147,22 +1246,29 @@ public final class BuildableSurfaces {
                 : index;
     }
 
-    /** The cells of the section the cell at ({@code x}, {@code y}, {@code z}) is in, made if there are none yet. */
+    /**
+     * The cells of the section the cell at ({@code x}, {@code y}, {@code z}) is in, made if there are none yet. One
+     * section's cells go when the level keeps too many: the one asked longest ago, not one a build of ES navigation is
+     * halfway through.
+     */
     private static NavCells cellsOf(Index index, int x, int y, int z) {
         long key = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
-        NavCells cells = index.navCells.get(key);
+        NavCells cells = index.navCells.getAndMoveToLast(key);
         if (cells == null) {
             if (index.navCells.size() >= NAV_SECTIONS) {
-                index.navCells.clear();
+                index.navCells.removeFirst();
             }
             cells = new NavCells();
-            index.navCells.put(key, cells);
+            index.navCells.putAndMoveToLast(key, cells);
         }
         return cells;
     }
 
-    /** {@link #navTop}'s answer from {@code cells}, worked out there first if it is not yet: {@link #OPEN} or the top. */
-    private static float top(
+    /**
+     * {@link #navTop}'s answer from {@code cells}, worked out there first if it is not yet: {@link #OPEN} or the top in
+     * {@link #TOP_STEPS}ths.
+     */
+    private static int top(
             Index index, CollisionWorld world, NavCells cells, int x, int y, int z, @Nullable Met scratch) {
         int block = ((y & 15) >> 2) << 4 | ((z & 15) >> 2) << 2 | (x & 15) >> 2;
         byte near = cells.blocks[block];
@@ -1174,15 +1280,20 @@ public final class BuildableSurfaces {
             return OPEN;
         }
         if (cells.tops == null) {
-            cells.tops = new float[4096];
+            cells.tops = new byte[64][];
         }
-        int i = (y & 15) << 8 | (z & 15) << 4 | x & 15;
-        float top = cells.tops[i];
+        byte[] tops = cells.tops[block];
+        if (tops == null) {
+            tops = new byte[64];
+            cells.tops[block] = tops;
+        }
+        int i = (y & 3) << 4 | (z & 3) << 2 | x & 3;
+        int top = tops[i] & 0xFF;
         if (top == UNASKED) {
             top = near(world, index, CELL_REACH, x + 0.5, y + 1.0, z + 0.5)
                     ? solidTop(world, index, x, y, z, scratch != null ? scratch : new Met())
                     : OPEN;
-            cells.tops[i] = top;
+            tops[i] = (byte) top;
         }
         return top;
     }
@@ -1197,28 +1308,43 @@ public final class BuildableSurfaces {
         long channel = CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID);
         long types = CollisionChannels.mask(CollisionChannels.Kind.OBJECT);
         for (Object owner : world.overlap(reach, x, y, z, NO_TURN, channel, types)) {
-            if (owner instanceof ColliderComponent volume
-                    && volume.surfaceEntry() != null
-                    && volume.surfaceEntry().index == index) {
-                return true;
+            if (owner instanceof ColliderComponent volume) {
+                Entry entry = volume.surfaceEntry();
+                if (entry != null && entry.index == index && entry.nav) {
+                    return true;
+                }
             }
         }
         return false;
     }
 
-    /** The cell's top, worked out: its top face held at the middle, else one of its sides; else {@link #OPEN}. */
-    private static float solidTop(CollisionWorld world, Index index, int x, int y, int z, Met met) {
+    /**
+     * The cell's top, worked out: its top face held at the middle, else one of its sides; else {@link #OPEN}. Each ray
+     * from a whole cell away to its middle or its own, both {@link #NUDGE} on.
+     */
+    private static int solidTop(CollisionWorld world, Index index, int x, int y, int z, Met met) {
         index.navWork++;
         double cx = x + 0.5;
         double cy = y + 0.5;
         double cz = z + 0.5;
-        if (nearest(world, index, cx, cy + 1, cz, cx, cy, cz, met, null, null) && met.face == Direction.UP) {
-            return (float) Mth.clamp(met.point.y - y, 0.5, 1.5);
+        if (navRay(world, index, cx, cy + 1 + NUDGE, cz, cx, cy + NUDGE, cz, true, met) && met.face == Direction.UP) {
+            return (int) Math.round(Mth.clamp(met.point.y - y, 0.5, 1.5) * TOP_STEPS);
         }
         for (Direction face : Direction.Plane.HORIZONTAL) {
-            double fx = cx + face.getStepX();
-            double fz = cz + face.getStepZ();
-            if (nearest(world, index, fx, cy, fz, cx, cy, cz, met, null, null) && met.face == face) {
+            double sx = face.getStepX();
+            double sz = face.getStepZ();
+            if (navRay(
+                            world,
+                            index,
+                            cx + sx * (1 + NUDGE),
+                            cy,
+                            cz + sz * (1 + NUDGE),
+                            cx + sx * NUDGE,
+                            cy,
+                            cz + sz * NUDGE,
+                            false,
+                            met)
+                    && met.face == face) {
                 return WALL;
             }
         }
@@ -1226,12 +1352,185 @@ public final class BuildableSurfaces {
     }
 
     /**
-     * A surface placed or taken away over sections {@code min} to {@code max}: every cell a ray from it could have been
-     * asked about there is asked again — its own, vanilla's path types a server level keeps until a block changes
-     * ({@code PathTypeCache}), and the ES navigation sections built from them.
+     * The nearest surface navigation meets from one point to another, its face toward the ray: not one the ray starts
+     * inside, nor one navigation leaves out ({@link Entry#nav}). A two-sided mesh is asked by its own triangles
+     * ({@link NavMesh}): from their front, and from behind only by a top's ray ({@code backs}) that does not start
+     * between them.
      */
-    private static void navChanged(Index index, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
-        Long2ObjectOpenHashMap<NavCells> kept = index.navCells;
+    private static boolean navRay(
+            CollisionWorld world,
+            Index index,
+            double fromX,
+            double fromY,
+            double fromZ,
+            double toX,
+            double toY,
+            double toZ,
+            boolean backs,
+            Met met) {
+        long channel = CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID);
+        long types = CollisionChannels.mask(CollisionChannels.Kind.OBJECT);
+        met.entry = null;
+        met.fraction = Float.MAX_VALUE;
+        world.castAll(
+                null, fromX, fromY, fromZ, NO_TURN, toX, toY, toZ, channel, types, (owner, point, n, fraction) -> {
+                    if (!(owner instanceof ColliderComponent volume)) {
+                        return false;
+                    }
+                    Entry entry = volume.surfaceEntry();
+                    if (entry == null || entry.index != index || !entry.nav) {
+                        return false;
+                    }
+                    NavMesh mesh = entry.navMesh();
+                    if (mesh != null) {
+                        mesh.meet(fromX, fromY, fromZ, toX, toY, toZ, backs, met);
+                    } else if (fraction > 0 && fraction < met.fraction) {
+                        // met at 0: started inside it. Not asked by an overlap at the start, as the aim's rays are:
+                        // that reaches a little past the shape, and would leave out a face a ray starts NUDGE off
+                        met.entry = entry;
+                        met.fraction = fraction;
+                        met.point.set(point);
+                        met.normal.set(n);
+                    }
+                    return false;
+                });
+        if (met.entry == null) {
+            return false;
+        }
+        Vector3f normal = met.normal;
+        if (normal.x * (toX - fromX) + normal.y * (toY - fromY) + normal.z * (toZ - fromZ) > 0) {
+            normal.negate();
+        }
+        met.face = Direction.getNearest(normal.x, normal.y, normal.z);
+        return true;
+    }
+
+    /**
+     * A two-sided mesh's own triangles where its entry stands, as navigation's rays ask them. Box3D's two-sided mesh is
+     * each triangle twice, the second turned round, and says nothing of which a ray met: a lone plane would make the
+     * cells on both sides of it solid, and a thick one with open sides the cells beside it that rays from inside it
+     * reach — a corridor between two walls closed, a doorway, the room under a floor. Asked here, a plane is solid on
+     * the side behind its front, and a ray starting between a mesh's triangles takes nothing from behind.
+     */
+    static final class NavMesh {
+        private final Entry entry;
+        private final TriangleTree tree;
+        private final float[] p;
+        private final int[] tri;
+        private final double sx;
+        private final double sy;
+        private final double sz;
+        /** Level to mesh: the turn's inverse, row by row. */
+        private final double m00, m01, m02, m10, m11, m12, m20, m21, m22;
+        /** The middle of the mesh's box and half across it, in the mesh's own space. */
+        private final double midX, midY, midZ, radius;
+
+        private final int[] stack = new int[TriangleTree.STACK];
+        private final double[] along = new double[1];
+
+        NavMesh(Entry entry, CollisionMesh mesh, TriangleTree tree) {
+            this.entry = entry;
+            this.tree = tree;
+            this.p = mesh.positions();
+            this.tri = mesh.indices();
+            Vector3f scale = entry.shape.meshScale;
+            this.sx = ShapeGeometry.size(scale.x);
+            this.sy = ShapeGeometry.size(scale.y);
+            this.sz = ShapeGeometry.size(scale.z);
+            double qx = -entry.turn.x, qy = -entry.turn.y, qz = -entry.turn.z, qw = entry.turn.w;
+            m00 = 1 - 2 * (qy * qy + qz * qz);
+            m01 = 2 * (qx * qy - qw * qz);
+            m02 = 2 * (qx * qz + qw * qy);
+            m10 = 2 * (qx * qy + qw * qz);
+            m11 = 1 - 2 * (qx * qx + qz * qz);
+            m12 = 2 * (qy * qz - qw * qx);
+            m20 = 2 * (qx * qz - qw * qy);
+            m21 = 2 * (qy * qz + qw * qx);
+            m22 = 1 - 2 * (qx * qx + qy * qy);
+            midX = (mesh.minX() + mesh.maxX()) / 2.0;
+            midY = (mesh.minY() + mesh.maxY()) / 2.0;
+            midZ = (mesh.minZ() + mesh.maxZ()) / 2.0;
+            radius = Math.sqrt(sq(mesh.maxX() - mesh.minX())
+                            + sq(mesh.maxY() - mesh.minY())
+                            + sq(mesh.maxZ() - mesh.minZ()))
+                    / 2;
+        }
+
+        /** The ray from one point to another met here, into {@code met} when nearer than what it holds. */
+        void meet(
+                double fromX, double fromY, double fromZ, double toX, double toY, double toZ, boolean backs, Met met) {
+            double rx = fromX - entry.x, ry = fromY - entry.y, rz = fromZ - entry.z;
+            double ox = (m00 * rx + m01 * ry + m02 * rz) / sx;
+            double oy = (m10 * rx + m11 * ry + m12 * rz) / sy;
+            double oz = (m20 * rx + m21 * ry + m22 * rz) / sz;
+            double wx = toX - fromX, wy = toY - fromY, wz = toZ - fromZ;
+            double dx = (m00 * wx + m01 * wy + m02 * wz) / sx;
+            double dy = (m10 * wx + m11 * wy + m12 * wz) / sy;
+            double dz = (m20 * wx + m21 * wy + m22 * wz) / sz;
+            double before = Math.min(1, met.fraction);
+            int sides = backs ? TriangleTree.FRONT | TriangleTree.BACK : TriangleTree.FRONT;
+            int t = tree.first(ox, oy, oz, dx, dy, dz, before, sides, stack, along);
+            double at = along[0];
+            if (t >= 0 && !facing(t, dx, dy, dz) && enclosed(ox, oy, oz, dx, dy, dz)) {
+                // between its triangles, inside a floor with open sides: its underside met from above is no top
+                t = tree.first(ox, oy, oz, dx, dy, dz, before, TriangleTree.FRONT, stack, along);
+                at = along[0];
+            }
+            if (t < 0) {
+                return;
+            }
+            met.entry = entry;
+            met.fraction = (float) at;
+            met.point.set(fromX + wx * at, fromY + wy * at, fromZ + wz * at);
+            int a = tri[t * 3] * 3, b = tri[t * 3 + 1] * 3, c = tri[t * 3 + 2] * 3;
+            float e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
+            float e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
+            // a normal goes into the level by the scale's inverse, then the turn
+            met.normal
+                    .set(
+                            (e1y * e2z - e1z * e2y) / (float) sx,
+                            (e1z * e2x - e1x * e2z) / (float) sy,
+                            (e1x * e2y - e1y * e2x) / (float) sz)
+                    .rotate(entry.turn);
+        }
+
+        /** Whether triangle {@code t} faces a ray along {@code d}, in the mesh's own space. */
+        private boolean facing(int t, double dx, double dy, double dz) {
+            int a = tri[t * 3] * 3, b = tri[t * 3 + 1] * 3, c = tri[t * 3 + 2] * 3;
+            double e1x = p[b] - p[a], e1y = p[b + 1] - p[a + 1], e1z = p[b + 2] - p[a + 2];
+            double e2x = p[c] - p[a], e2y = p[c + 1] - p[a + 1], e2z = p[c + 2] - p[a + 2];
+            return (e1y * e2z - e1z * e2y) * dx + (e1z * e2x - e1x * e2z) * dy + (e1x * e2y - e1y * e2x) * dz < 0;
+        }
+
+        /**
+         * Whether a ray starting at {@code o} has the mesh's triangles behind it both ways along its line: inside a
+         * thick floor or wall whose sides are open, met from behind looking back as well as ahead.
+         */
+        private boolean enclosed(double ox, double oy, double oz, double dx, double dy, double dz) {
+            double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (!(length > 0)) {
+                return false;
+            }
+            // back past the far side of the mesh
+            double reach = (Math.sqrt(sq(ox - midX) + sq(oy - midY) + sq(oz - midZ)) + radius) / length + 1;
+            int t = tree.first(ox, oy, oz, -dx, -dy, -dz, reach, TriangleTree.FRONT | TriangleTree.BACK, stack, along);
+            return t >= 0 && !facing(t, -dx, -dy, -dz);
+        }
+    }
+
+    private static double sq(double value) {
+        return value * value;
+    }
+
+    /**
+     * A surface placed or taken away over sections {@code min} to {@code max}: every cell a ray from it could have been
+     * asked about there is asked again — its own at once; vanilla's path types a server level keeps until a block
+     * changes ({@code PathTypeCache}) and the ES navigation sections built from them at once too, or with the others
+     * owed within {@link #NAV_SETTLE} ticks when the surface is {@code moving}.
+     */
+    private static void navChanged(
+            Index index, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, boolean moving) {
+        Long2ObjectLinkedOpenHashMap<NavCells> kept = index.navCells;
         if (!kept.isEmpty()) {
             long box = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
             if (box > kept.size()) {
@@ -1254,15 +1553,101 @@ public final class BuildableSurfaces {
                 }
             }
         }
-        if (index.level instanceof ServerLevel server) {
-            forgetPathTypes(server);
-            NavigationSystem.surfacesChanged(server, minX, minY, minZ, maxX, maxY, maxZ);
+        if (!(index.level instanceof ServerLevel server)) {
+            return;
+        }
+        if (moving) {
+            owe(index, minX, minY, minZ, maxX, maxY, maxZ);
+            return;
+        }
+        int[] box = {minX, minY, minZ, maxX, maxY, maxZ};
+        forgetPathTypes(server, List.of(box));
+        NavigationSystem.surfacesChanged(server, minX, minY, minZ, maxX, maxY, maxZ);
+    }
+
+    /** Sections owed to vanilla's path types and ES navigation, with those already owed: one box where they touch. */
+    private static void owe(Index index, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        for (int[] owed : index.navOwed) {
+            if (owed[0] <= maxX + 1
+                    && owed[3] >= minX - 1
+                    && owed[1] <= maxY + 1
+                    && owed[4] >= minY - 1
+                    && owed[2] <= maxZ + 1
+                    && owed[5] >= minZ - 1) {
+                // a surface on the move is mostly where it was: what it swept is owed, not a box per tick
+                owed[0] = Math.min(owed[0], minX);
+                owed[1] = Math.min(owed[1], minY);
+                owed[2] = Math.min(owed[2], minZ);
+                owed[3] = Math.max(owed[3], maxX);
+                owed[4] = Math.max(owed[4], maxY);
+                owed[5] = Math.max(owed[5], maxZ);
+                return;
+            }
+        }
+        index.navOwed.add(new int[] {minX, minY, minZ, maxX, maxY, maxZ});
+    }
+
+    /** What surfaces on the move changed, told once {@link #NAV_SETTLE} ticks have passed since it last was. */
+    private static void payOwed(Index index, ServerLevel level) {
+        long now = level.getGameTime();
+        if (index.navOwed.isEmpty() || now - index.navTold < NAV_SETTLE) {
+            return;
+        }
+        index.navTold = now;
+        List<int[]> owed = List.copyOf(index.navOwed);
+        index.navOwed.clear();
+        forgetPathTypes(level, owed);
+        for (int[] box : owed) {
+            NavigationSystem.surfacesChanged(level, box[0], box[1], box[2], box[3], box[4], box[5]);
         }
     }
 
-    /** What vanilla's path finding knows of a level's blocks, forgotten: 4096 references. */
-    private static void forgetPathTypes(ServerLevel level) {
-        Arrays.fill(((PathTypeCacheAccessor) level.getPathTypeCache()).entitystudio$pathTypes(), null);
+    /**
+     * What vanilla's path finding knows of a level's blocks in the sections of {@code boxes}, forgotten: what it keeps
+     * of 4096 cells, looked through once.
+     */
+    private static void forgetPathTypes(ServerLevel level, List<int[]> boxes) {
+        PathTypeCacheAccessor cache = (PathTypeCacheAccessor) level.getPathTypeCache();
+        long[] positions = cache.entitystudio$positions();
+        PathType[] types = cache.entitystudio$pathTypes();
+        for (int i = 0; i < types.length; i++) {
+            if (types[i] == null) {
+                continue;
+            }
+            long at = positions[i];
+            int sx = BlockPos.getX(at) >> 4;
+            int sy = BlockPos.getY(at) >> 4;
+            int sz = BlockPos.getZ(at) >> 4;
+            for (int[] box : boxes) {
+                if (sx >= box[0] && sx <= box[3] && sy >= box[1] && sy <= box[4] && sz >= box[2] && sz <= box[5]) {
+                    types[i] = null;
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Where the buildable surfaces over chunk ({@code cx}, {@code cz}) put the sky of ES navigation's flying searches
+     * (doc 59 §5.6): two blocks over the top of the highest section one of them is near, as over a block's top;
+     * {@link Integer#MIN_VALUE} for none. Worked out again as they come, go and move, so one gone leaves no sky raised.
+     * Server thread.
+     */
+    public static int navSky(Level level, int cx, int cz) {
+        Index index = INDEXES.get(level);
+        if (index == null
+                || index.closed
+                || index.navSurfaces == 0
+                || Thread.currentThread() != index.thread
+                || !enabled()) {
+            return Integer.MIN_VALUE;
+        }
+        for (int sy = level.getMaxSection() - 1; sy >= level.getMinSection(); sy--) {
+            if (index.navSections.containsKey(SectionPos.asLong(cx, sy, cz))) {
+                return (sy << 4) + 15 + 2;
+            }
+        }
+        return Integer.MIN_VALUE;
     }
 
     /**
@@ -1275,8 +1660,8 @@ public final class BuildableSurfaces {
             return;
         }
         index.navOn = on;
-        forgetPathTypes(level);
-        for (LongIterator keys = index.sections.keySet().iterator(); keys.hasNext(); ) {
+        Arrays.fill(((PathTypeCacheAccessor) level.getPathTypeCache()).entitystudio$pathTypes(), null);
+        for (LongIterator keys = index.navSections.keySet().iterator(); keys.hasNext(); ) {
             long key = keys.nextLong();
             int sx = SectionPos.x(key);
             int sy = SectionPos.y(key);
@@ -1373,13 +1758,20 @@ public final class BuildableSurfaces {
 
     /**
      * Once a server level tick: owners back compared with what they held, and what surfaces that changed or went away
-     * held looked at again; navigation told when the server's switch turned.
+     * held looked at again; navigation told when the server's switch turned, and what surfaces on the move owe it.
      */
     public static void tick(Level level) {
-        if (!anywhere() || !(level instanceof ServerLevel server)) {
+        if (!(level instanceof ServerLevel server)) {
             return;
         }
         Index index = INDEXES.get(level);
+        if (index != null) {
+            // owed by a surface that has since gone too, the level then having none left
+            payOwed(index, server);
+        }
+        if (!anywhere()) {
+            return;
+        }
         if (index != null) {
             navSwitched(index, server);
         }

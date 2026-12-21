@@ -77,6 +77,29 @@ public final class TriangleTree {
         return tree.getNow(null);
     }
 
+    /**
+     * The mesh's tree as {@link #ready} keeps it, built here and now when it is not yet: for a caller whose answer is
+     * kept and cannot be asked again once the tree is there. Null only when building it failed.
+     */
+    @Nullable
+    public static TriangleTree now(CollisionMesh mesh, Executor executor) {
+        TriangleTree tree = ready(mesh, executor);
+        if (tree != null) {
+            return tree;
+        }
+        CompletableFuture<TriangleTree> building = mesh.tree;
+        if (!building.isDone()) {
+            // the build under way finishes into a future already answered, and is dropped
+            try {
+                building.complete(of(mesh));
+            } catch (RuntimeException failure) {
+                WarnOnce.warn("triangle-tree-failed", failure, "A mesh of {} triangles", mesh.triangleCount());
+                building.complete(null);
+            }
+        }
+        return building.getNow(null);
+    }
+
     private static CompletableFuture<TriangleTree> build(CollisionMesh mesh, Executor executor) {
         int triangles = mesh.triangleCount();
         try {
@@ -246,7 +269,7 @@ public final class TriangleTree {
             if (count <= 0) {
                 int from = node[at * 2];
                 for (int i = from; i < from - count; i++) {
-                    if (triangleMeets(order[i], ox, oy, oz, dx, dy, dz, before, bothSides)) {
+                    if (along(order[i], ox, oy, oz, dx, dy, dz, before, bothSides ? FRONT | BACK : FRONT) >= 0) {
                         return true;
                     }
                 }
@@ -259,6 +282,61 @@ public final class TriangleTree {
             }
         }
         return false;
+    }
+
+    /** A side of a triangle {@link #first} takes: its front, counter-clockwise as the ray sees it. */
+    public static final int FRONT = 1;
+
+    /** A side of a triangle {@link #first} takes: its back. */
+    public static final int BACK = 2;
+
+    /**
+     * The first triangle the ray from {@code o} along {@code d} meets at a fraction of {@code d} above 0 and under
+     * {@code before}, from a side {@code sides} takes ({@link #FRONT}, {@link #BACK} or both): its index in the mesh, -1
+     * when there is none; how far along the ray in {@code along[0]}. {@code stack} as {@link #ray}'s.
+     */
+    public int first(
+            double ox,
+            double oy,
+            double oz,
+            double dx,
+            double dy,
+            double dz,
+            double before,
+            int sides,
+            int[] stack,
+            double[] along) {
+        int found = -1;
+        double nearest = before;
+        int top = 0;
+        if (nodes > 0) {
+            stack[top++] = 0;
+        }
+        while (top > 0) {
+            int at = stack[--top];
+            if (!boxMeets(at * 6, ox, oy, oz, dx, dy, dz, nearest)) {
+                continue;
+            }
+            int count = node[at * 2 + 1];
+            if (count <= 0) {
+                int from = node[at * 2];
+                for (int i = from; i < from - count; i++) {
+                    double met = along(order[i], ox, oy, oz, dx, dy, dz, nearest, sides);
+                    if (met >= 0) {
+                        nearest = met;
+                        found = order[i];
+                    }
+                }
+            } else {
+                if (top + 2 > stack.length) {
+                    stack = Arrays.copyOf(stack, stack.length * 2);
+                }
+                stack[top++] = node[at * 2];
+                stack[top++] = count;
+            }
+        }
+        along[0] = nearest;
+        return found;
     }
 
     private boolean boxMeets(int b, double ox, double oy, double oz, double dx, double dy, double dz, double before) {
@@ -323,8 +401,12 @@ public final class TriangleTree {
         return near;
     }
 
-    private boolean triangleMeets(
-            int t, double ox, double oy, double oz, double dx, double dy, double dz, double before, boolean bothSides) {
+    /**
+     * How far along the ray triangle {@code t} is met from a side {@code sides} takes, above 0 and under
+     * {@code before}; -1 when it is not.
+     */
+    private double along(
+            int t, double ox, double oy, double oz, double dx, double dy, double dz, double before, int sides) {
         int a = tri[t * 3] * 3, b = tri[t * 3 + 1] * 3, c = tri[t * 3 + 2] * 3;
         double ax = p[a], ay = p[a + 1], az = p[a + 2];
         double e1x = p[b] - ax, e1y = p[b + 1] - ay, e1z = p[b + 2] - az;
@@ -332,22 +414,22 @@ public final class TriangleTree {
         double px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
         // -(d · (e1 × e2)): above 0 when the ray comes at the triangle's front
         double det = e1x * px + e1y * py + e1z * pz;
-        if (bothSides ? det == 0 : det <= 0) {
-            return false;
+        if (det == 0 || (sides & (det > 0 ? FRONT : BACK)) == 0) {
+            return -1;
         }
         double inverse = 1 / det;
         double sx = ox - ax, sy = oy - ay, sz = oz - az;
         double u = (sx * px + sy * py + sz * pz) * inverse;
         if (u < 0 || u > 1) {
-            return false;
+            return -1;
         }
         double qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
         double v = (dx * qx + dy * qy + dz * qz) * inverse;
         if (v < 0 || u + v > 1) {
-            return false;
+            return -1;
         }
         double along = (e2x * qx + e2y * qy + e2z * qz) * inverse;
-        return along > 0 && along < before;
+        return along > 0 && along < before ? along : -1;
     }
 
     private boolean meets(int t, float x0, float y0, float z0, float x1, float y1, float z1) {

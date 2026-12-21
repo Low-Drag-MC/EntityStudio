@@ -161,18 +161,23 @@ public final class NavigationSystem {
      * @param modifierFloor over the blocks the modifiers closing the air cover now, {@link Integer#MIN_VALUE} for none
      *                      (doc 60 §3.1): worked out again as they come, go and move — a box flown across the world
      *                      leaves no sky raised behind it
+     * @param surfaceFloor  over the buildable surfaces there now ({@link BuildableSurfaces#navSky}, doc 83 §17), the
+     *                      same way
      */
-    private record Sky(int floor, int modifierFloor, long version) {
+    private record Sky(int floor, int modifierFloor, int surfaceFloor, long version) {
         int start() {
-            return Math.max(floor, modifierFloor);
+            return Math.max(floor, Math.max(modifierFloor, surfaceFloor));
         }
     }
 
-    /** Chunk {@code key}'s sky made {@code floor} and {@code modifierFloor}: a new version only when it rose a section. */
-    private void putSky(long key, Sky sky, int floor, int modifierFloor) {
-        int now = Math.max(floor, modifierFloor);
+    /**
+     * Chunk {@code key}'s sky made {@code floor}, {@code modifierFloor} and {@code surfaceFloor}: a new version only when
+     * it rose a section.
+     */
+    private void putSky(long key, Sky sky, int floor, int modifierFloor, int surfaceFloor) {
+        int now = Math.max(floor, Math.max(modifierFloor, surfaceFloor));
         boolean sectionLost = (now + 15) >> 4 > (sky.start() + 15) >> 4;
-        skies.put(key, new Sky(floor, modifierFloor, sectionLost ? ++clock : sky.version()));
+        skies.put(key, new Sky(floor, modifierFloor, surfaceFloor, sectionLost ? ++clock : sky.version()));
     }
 
     /** The level unloaded: nothing more is asked or answered. */
@@ -977,7 +982,7 @@ public final class NavigationSystem {
      * Buildable surfaces were placed or taken away over sections ({@code minX}, {@code minY}, {@code minZ}) to
      * ({@code maxX}, {@code maxY}, {@code maxZ}), whose cells they make solid (doc 83 §17): every tracked section built
      * from cells there is built again — those, and one round them, whose edges, floors and headroom read them — and the
-     * sky of their chunks starts over them, as it would over blocks there. Server thread.
+     * sky of their chunks starts over the surfaces there now, as it would over blocks. Server thread.
      */
     public static void surfacesChanged(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         NavigationSystem system = SYSTEMS.get(level);
@@ -988,11 +993,15 @@ public final class NavigationSystem {
             level.getServer().execute(() -> surfacesChanged(level, minX, minY, minZ, maxX, maxY, maxZ));
             return;
         }
-        // a model over the ground is in the way of what flies there: unbuilt sections over it are not open air. Never
-        // lowered when it goes, as for a block taken away
+        // a model over the ground is in the way of what flies there: unbuilt sections over it are not open air. Worked
+        // out again, not only raised: one flown across the world leaves no sky raised behind it
         for (int cz = minZ; cz <= maxZ; cz++) {
             for (int cx = minX; cx <= maxX; cx++) {
-                system.raiseSky(cx << 4, (maxY << 4) + 15, cz << 4);
+                long key = ChunkPos.asLong(cx, cz);
+                Sky sky = system.skies.get(key);
+                if (sky != null) {
+                    system.putSky(key, sky, sky.floor(), sky.modifierFloor(), BuildableSurfaces.navSky(level, cx, cz));
+                }
             }
         }
         if (system.entries.isEmpty()) {
@@ -1035,7 +1044,7 @@ public final class NavigationSystem {
         if (sky != null && y + 2 > sky.floor()) {
             // a new version only when a section stops being sky: what a path took for air is still air otherwise, and
             // a pillar going up under the sky's first section would make every flight over the chunk stale
-            putSky(key, sky, y + 2, sky.modifierFloor());
+            putSky(key, sky, y + 2, sky.modifierFloor(), sky.surfaceFloor());
         }
     }
 
@@ -1061,7 +1070,7 @@ public final class NavigationSystem {
                 long key = ChunkPos.asLong(cx, cz);
                 Sky sky = skies.get(key);
                 if (sky != null) {
-                    putSky(key, sky, sky.floor(), modifierSky(cx, cz));
+                    putSky(key, sky, sky.floor(), modifierSky(cx, cz), sky.surfaceFloor());
                 }
             }
         }
@@ -1158,7 +1167,10 @@ public final class NavigationSystem {
         }
     }
 
-    /** Where chunk ({@code cx}, {@code cz})'s sky starts, worked out from its heightmap — false while it is not to be had. */
+    /**
+     * Where chunk ({@code cx}, {@code cz})'s sky starts, worked out from its heightmap, the modifiers and the buildable
+     * surfaces over it — false while it is not to be had.
+     */
     private boolean knowSky(int cx, int cz) {
         LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
         if (chunk == null) {
@@ -1172,7 +1184,10 @@ public final class NavigationSystem {
                 top = Math.max(top, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z));
             }
         }
-        skies.put(ChunkPos.asLong(cx, cz), new Sky(top + 2, modifierSky(cx, cz), ++clock));
+        // surfaces too: a chunk loaded again under a model, or a system made after it, would take it for air
+        skies.put(
+                ChunkPos.asLong(cx, cz),
+                new Sky(top + 2, modifierSky(cx, cz), BuildableSurfaces.navSky(level, cx, cz), ++clock));
         return true;
     }
 

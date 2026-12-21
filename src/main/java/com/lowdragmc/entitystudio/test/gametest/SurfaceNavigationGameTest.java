@@ -14,12 +14,14 @@ import com.lowdragmc.entitystudio.core.navigation.NavPath;
 import com.lowdragmc.entitystudio.core.navigation.NavPathQuery;
 import com.lowdragmc.entitystudio.core.navigation.NavPathfinder;
 import com.lowdragmc.entitystudio.core.navigation.NavQueryFilter;
+import com.lowdragmc.entitystudio.mixin.PathTypeCacheAccessor;
 import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.SurfaceSupports;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.navigation.NavInvoker;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -28,6 +30,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import it.unimi.dsi.fastutil.HashCommon;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
@@ -48,6 +54,7 @@ import net.minecraft.world.entity.ai.util.LandRandomPos;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.animal.Turtle;
 import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.PathNavigationRegion;
@@ -70,7 +77,9 @@ import org.joml.Quaternionf;
  * Buildable colliders as ground to path finding (doc 83 §17): a creature on a model's floor finds its way over the
  * floor, as over blocks, rather than to the ground under it or nowhere; a random stroll picks places on it; a wall of
  * one is walked round; and ES navigation builds its ground there. Asked of the surfaces live, nothing written down; off
- * the level's thread, or with the server's switch off, vanilla's answers.
+ * the level's thread, or with the server's switch off, vanilla's answers. A two-sided mesh is solid behind its front,
+ * not on both sides of it nor from inside it; a face on the half grid is met; a living body's surface is no ground,
+ * and one on the move is followed.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class SurfaceNavigationGameTest {
@@ -98,14 +107,52 @@ public final class SurfaceNavigationGameTest {
     /** How far over the bottom of its cells a sheet is placed: a floor between the grid's heights. */
     private static final double SHEET_TOP = 0.7;
 
+    /** How finely navigation keeps a cell's top: half of its step either way. */
+    private static final double TOP_STEP = 1.0 / 128;
+
+    /**
+     * Two-sided meshes, as the collider generator makes every open one (doc 81), three high and six long across x from
+     * z −3 to 3: a lone plane facing +x, and one facing −x.
+     */
+    private static final ResourceLocation PLANE_EAST =
+            ResourceLocation.fromNamespaceAndPath("estest", "nav_plane_east");
+
+    private static final ResourceLocation PLANE_WEST =
+            ResourceLocation.fromNamespaceAndPath("estest", "nav_plane_west");
+
+    /** A floor 0.8 thick and 5 × 5 across, two-sided, its top and underside only: open at the sides. */
+    private static final ResourceLocation THICK_FLOOR =
+            ResourceLocation.fromNamespaceAndPath("estest", "nav_thick_floor");
+
+    /**
+     * A wall 0.6 thick, three high, two-sided, open at its top and bottom: from z −3 to 3 with a doorway a block wide
+     * in its middle, its jambs faced.
+     */
+    private static final ResourceLocation THICK_WALL =
+            ResourceLocation.fromNamespaceAndPath("estest", "nav_thick_wall");
+
+    private static final Map<String, CollisionMesh> MESHES = Map.of(
+            SHEET_MESH,
+            CollisionMesh.of(
+                    new float[] {-3.5f, 0, -3.5f, 3.5f, 0, -3.5f, 3.5f, 0, 3.5f, -3.5f, 0, 3.5f},
+                    new int[] {0, 2, 1, 0, 3, 2}),
+            PLANE_EAST.toString(),
+            new Faces().face(Direction.EAST, 0, 0, -3, 0, 3, 3).mesh(),
+            PLANE_WEST.toString(),
+            new Faces().face(Direction.WEST, 0, 0, -3, 0, 3, 3).mesh(),
+            THICK_FLOOR.toString(),
+            new Faces()
+                    .face(Direction.UP, -2.5f, -0.4f, -2.5f, 2.5f, 0.4f, 2.5f)
+                    .face(Direction.DOWN, -2.5f, -0.4f, -2.5f, 2.5f, 0.4f, 2.5f)
+                    .mesh(),
+            THICK_WALL.toString(),
+            new Faces()
+                    .sides(-0.3f, 0, -3, 0.3f, 3, -0.5f)
+                    .sides(-0.3f, 0, 0.5f, 0.3f, 3, 3)
+                    .mesh());
+
     static {
-        ESAssets.registerSource(AssetSource.of(
-                ESAssetKinds.COLLISION_MESH,
-                ref -> SHEET_MESH.equals(ref)
-                        ? CollisionMesh.of(
-                                new float[] {-3.5f, 0, -3.5f, 3.5f, 0, -3.5f, 3.5f, 0, 3.5f, -3.5f, 0, 3.5f},
-                                new int[] {0, 2, 1, 0, 3, 2})
-                        : null));
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.COLLISION_MESH, MESHES::get));
         Prefabs.register(FLOOR, () -> surface("floor", c -> box(c, 3.5f, 0.5f, 3.5f)));
         Prefabs.register(
                 SHEET,
@@ -114,6 +161,56 @@ public final class SurfaceNavigationGameTest {
                     c.shape().mesh = AssetRef.of(SHEET_MESH);
                 }));
         Prefabs.register(WALL, () -> surface("wall", c -> box(c, 0.5f, 1.5f, 2f)));
+        for (ResourceLocation twoSided : List.of(PLANE_EAST, PLANE_WEST, THICK_FLOOR, THICK_WALL)) {
+            Prefabs.register(
+                    twoSided,
+                    () -> surface(twoSided.getPath(), c -> {
+                        c.shape().kind = EsShape.Kind.MESH;
+                        c.shape().mesh = AssetRef.of(twoSided.toString());
+                        c.shape().meshTwoSided = true;
+                    }));
+        }
+    }
+
+    /** Faces of boxes lined up with the axes, two triangles each, each facing out of its box. */
+    private static final class Faces {
+        private final List<float[]> corners = new ArrayList<>();
+
+        /** The face on {@code side} of the box from ({@code x0}, {@code y0}, {@code z0}) to the other corner. */
+        Faces face(Direction side, float x0, float y0, float z0, float x1, float y1, float z1) {
+            float[][] quad =
+                    switch (side) {
+                        case WEST -> new float[][] {{x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}};
+                        case EAST -> new float[][] {{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}};
+                        case NORTH -> new float[][] {{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}};
+                        case SOUTH -> new float[][] {{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}};
+                        case UP -> new float[][] {{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}};
+                        case DOWN -> new float[][] {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}};
+                    };
+            corners.addAll(List.of(quad));
+            return this;
+        }
+
+        /** The box's four upright faces, none over or under it. */
+        Faces sides(float x0, float y0, float z0, float x1, float y1, float z1) {
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                face(side, x0, y0, z0, x1, y1, z1);
+            }
+            return this;
+        }
+
+        CollisionMesh mesh() {
+            float[] points = new float[corners.size() * 3];
+            int[] indices = new int[corners.size() / 4 * 6];
+            for (int i = 0; i < corners.size(); i++) {
+                System.arraycopy(corners.get(i), 0, points, i * 3, 3);
+            }
+            for (int quad = 0; quad < corners.size() / 4; quad++) {
+                int a = quad * 4;
+                System.arraycopy(new int[] {a, a + 1, a + 2, a, a + 2, a + 3}, 0, indices, quad * 6, 6);
+            }
+            return CollisionMesh.of(points, indices);
+        }
     }
 
     private SurfaceNavigationGameTest() {}
@@ -363,13 +460,13 @@ public final class SurfaceNavigationGameTest {
                             "the sheet's cell is solid up to the sheet",
                             SHEET_TOP,
                             BuildableSurfaces.navTop(level, under.getX(), under.getY(), under.getZ()),
-                            1.0E-3);
+                            TOP_STEP);
                     assertEq(
                             helper,
                             "vanilla's floor over it is the sheet",
                             under.getY() + SHEET_TOP,
                             WalkNodeEvaluator.getFloorLevel(level, under.above()),
-                            1.0E-3);
+                            TOP_STEP);
                     assertTrue(
                             helper,
                             "the cell over the sheet is walked on",
@@ -749,6 +846,332 @@ public final class SurfaceNavigationGameTest {
     @AfterBatch(batch = BATCH + "fallbacks")
     public static void switchBackOn(ServerLevel level) {
         buildableColliders().set(true);
+    }
+
+    // ---- two-sided meshes ----
+
+    /** {@code cell} from the corner: navigation's top there, NaN where it is not solid. */
+    private static double topAt(GameTestHelper helper, int x, int y, int z) {
+        BlockPos at = helper.absolutePos(new BlockPos(x, y, z));
+        return BuildableSurfaces.navTop(helper.getLevel(), at.getX(), at.getY(), at.getZ());
+    }
+
+    /**
+     * A corridor two wide between two lone planes facing into it, as an imported scene's walls are. Each plane is solid
+     * on the side behind its front only: met from both sides, as Box3D's two-sided mesh is, both cells by each plane
+     * were solid and the corridor shut.
+     */
+    @GameTest(template = "empty", batch = BATCH + "plane_walls", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aCorridorBetweenPlanesIsOpen(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        ESGameTestHelpers.buildFloor(helper);
+        Placed west = place(helper, PLANE_EAST, 1, 2, 2);
+        Placed east = place(helper, PLANE_WEST, 3, 2, 2);
+        BlockPos target = helper.absolutePos(new BlockPos(2, 2, 4));
+        Pig[] pig = new Pig[1];
+        Path[] path = new Path[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "surfaces",
+                        BuildableSurfaces.isSurface(west.collider()) && BuildableSurfaces.isSurface(east.collider())))
+                .thenExecute(() -> pig[0] = creature(helper, EntityType.PIG, 2, 2, -0.5))
+                .thenWaitUntil(() -> assertTrue(helper, "the pig stands", pig[0].onGround()))
+                .thenExecute(() -> {
+                    for (int y = 2; y <= 4; y++) {
+                        for (int z = 0; z <= 4; z++) {
+                            assertTrue(
+                                    helper,
+                                    "in the corridor at 1, " + y + ", " + z,
+                                    Double.isNaN(topAt(helper, 1, y, z)));
+                            assertTrue(
+                                    helper,
+                                    "in the corridor at 2, " + y + ", " + z,
+                                    Double.isNaN(topAt(helper, 2, y, z)));
+                            assertEq(
+                                    helper, "behind the west plane at " + y + ", " + z, 1.0, topAt(helper, 0, y, z), 0);
+                            assertEq(
+                                    helper, "behind the east plane at " + y + ", " + z, 1.0, topAt(helper, 3, y, z), 0);
+                        }
+                    }
+                    path[0] = pig[0].getNavigation().createPath(target, 0);
+                    boolean along = path[0] != null
+                            && path[0].canReach()
+                            && path[0].getEndNode().asBlockPos().equals(target);
+                    for (int i = 0; along && i < path[0].getNodeCount(); i++) {
+                        int x = path[0].getNode(i).x - corner(helper).getX();
+                        along = x == 1 || x == 2;
+                    }
+                    assertTrue(helper, "the path goes along the corridor: " + nodes(helper, path[0]), along);
+                    pig[0].getNavigation().moveTo(path[0], 1.0);
+                })
+                .thenWaitUntil(() -> assertArrived(helper, pig[0], path[0], 2))
+                .thenExecute(() -> clearUp(west.body(), east.body(), pig[0]))
+                .thenSucceed();
+    }
+
+    /**
+     * A floor with a top and an underside and open sides, a room two high under it. A ray down from inside the floor
+     * met its underside from behind and took it for a top: the cells under the floor were solid.
+     */
+    @GameTest(template = "empty", batch = BATCH + "thick_floor", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void theRoomUnderAThickOpenFloorIsOpen(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        ESGameTestHelpers.buildFloor(helper);
+        // its underside 4.1, its top 4.9: from x 1 to 6, z 0.5 to 5.5
+        Placed floor = place(helper, THICK_FLOOR, 3.5, 4.5, 3);
+        ServerLevel level = helper.getLevel();
+        BlockPos target = helper.absolutePos(new BlockPos(7, 2, 3));
+        Villager[] villager = new Villager[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(floor.collider())))
+                .thenExecute(() -> villager[0] = creature(helper, EntityType.VILLAGER, 0.5, 2, 3.5))
+                .thenWaitUntil(() -> assertTrue(helper, "the villager stands", villager[0].onGround()))
+                .thenExecute(() -> {
+                    for (int x = 1; x <= 5; x++) {
+                        for (int z = 1; z <= 4; z++) {
+                            BlockPos under = helper.absolutePos(new BlockPos(x, 3, z));
+                            assertTrue(
+                                    helper,
+                                    "under the floor at " + x + ", 3, " + z,
+                                    Double.isNaN(topAt(helper, x, 3, z)));
+                            assertTrue(helper, "and at " + x + ", 2, " + z, Double.isNaN(topAt(helper, x, 2, z)));
+                            assertTrue(helper, "not a block to vanilla", asked(level, under) != PathType.BLOCKED);
+                            assertEq(
+                                    helper,
+                                    "the floor's top at " + x + ", " + z,
+                                    0.9,
+                                    topAt(helper, x, 4, z),
+                                    TOP_STEP);
+                        }
+                    }
+                    // two high: a villager, 1.95, needs both cells under the floor
+                    Path path = villager[0].getNavigation().createPath(target, 0);
+                    boolean under = path != null
+                            && path.canReach()
+                            && path.getEndNode().asBlockPos().equals(target);
+                    boolean through = false;
+                    for (int i = 0; under && i < path.getNodeCount(); i++) {
+                        BlockPos at = path.getNode(i).asBlockPos().subtract(corner(helper));
+                        under = at.getY() == 2;
+                        through |= at.getX() >= 2 && at.getX() <= 5 && at.getZ() >= 1 && at.getZ() <= 4;
+                    }
+                    assertTrue(helper, "the path goes under the floor: " + nodes(helper, path), under && through);
+                })
+                .thenExecute(() -> clearUp(floor.body(), villager[0]))
+                .thenSucceed();
+    }
+
+    /**
+     * A wall with open top and bottom, a doorway through it a block wide, its jambs faced. A ray from inside the wall
+     * met a jamb or a face from behind: the doorway was shut, and the cells either side of the wall solid.
+     */
+    @GameTest(template = "empty", batch = BATCH + "thick_wall", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aDoorwayInAThickOpenWallIsOpen(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        ESGameTestHelpers.buildFloor(helper);
+        // x 4.2 to 4.8 and y 2 to 5; z 0.5 to 3, the doorway 3 to 4, then 4 to 6.5
+        Placed wall = place(helper, THICK_WALL, 4.5, 2, 3.5);
+        BlockPos target = helper.absolutePos(new BlockPos(6, 2, 3));
+        Pig[] pig = new Pig[1];
+        Path[] path = new Path[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(wall.collider())))
+                .thenExecute(() -> pig[0] = creature(helper, EntityType.PIG, 2.5, 2, 3.5))
+                .thenWaitUntil(() -> assertTrue(helper, "the pig stands", pig[0].onGround()))
+                .thenExecute(() -> {
+                    for (int y = 2; y <= 4; y++) {
+                        assertTrue(helper, "the doorway at " + y, Double.isNaN(topAt(helper, 4, y, 3)));
+                        for (int z : new int[] {1, 2, 4, 5}) {
+                            assertEq(helper, "the wall at " + y + ", " + z, 1.0, topAt(helper, 4, y, z), 0);
+                            assertTrue(helper, "west of it at " + y + ", " + z, Double.isNaN(topAt(helper, 3, y, z)));
+                            assertTrue(helper, "east of it at " + y + ", " + z, Double.isNaN(topAt(helper, 5, y, z)));
+                        }
+                    }
+                    path[0] = pig[0].getNavigation().createPath(target, 0);
+                    boolean through = false;
+                    for (int i = 0; path[0] != null && i < path[0].getNodeCount(); i++) {
+                        through |= path[0].getNode(i)
+                                .asBlockPos()
+                                .subtract(corner(helper))
+                                .equals(new BlockPos(4, 2, 3));
+                    }
+                    assertTrue(
+                            helper,
+                            "the path goes through the doorway: " + nodes(helper, path[0]),
+                            through
+                                    && path[0].canReach()
+                                    && path[0].getEndNode().asBlockPos().equals(target));
+                    pig[0].getNavigation().moveTo(path[0], 1.0);
+                })
+                .thenWaitUntil(() -> assertArrived(helper, pig[0], path[0], 2))
+                .thenExecute(() -> clearUp(wall.body(), pig[0]))
+                .thenSucceed();
+    }
+
+    // ---- where a face is, and what carries it ----
+
+    /**
+     * Faces on the half grid, at the middle of a cell, as a model built of slabs has: met by the cell under them, its
+     * top a block and a half up. Rays started on the face or ended on it: a mesh's was met by neither cell, a box's by
+     * the cell over it, the one a creature on it stands in.
+     */
+    @GameTest(template = "empty", batch = BATCH + "half_grid", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aFloorOnTheHalfGridIsGround(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        // 3.5 to 4.5
+        Placed floor = place(helper, FLOOR, 2.5, 3.5, 2.5);
+        Placed sheet = place(helper, SHEET, 2.5, 8.5, 2.5);
+        BlockPos target = helper.absolutePos(new BlockPos(4, 4, 4));
+        Pig[] pig = new Pig[1];
+        Path[] path = new Path[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "surfaces",
+                        BuildableSurfaces.isSurface(floor.collider()) && BuildableSurfaces.isSurface(sheet.collider())))
+                .thenExecute(() -> pig[0] = creature(helper, EntityType.PIG, 0.5, 4.55, 0.5))
+                .thenWaitUntil(() -> assertTrue(helper, "the pig stands on the floor", pig[0].onGround()))
+                .thenExecute(() -> {
+                    assertEq(helper, "the cell under the box's face is solid to it", 1.5, topAt(helper, 2, 3, 2), 0);
+                    assertTrue(helper, "the cell over it is not", Double.isNaN(topAt(helper, 2, 4, 2)));
+                    assertEq(helper, "the cell under the sheet is solid to it", 1.5, topAt(helper, 2, 7, 2), 0);
+                    assertTrue(helper, "the cell over it is not", Double.isNaN(topAt(helper, 2, 8, 2)));
+                    path[0] = pig[0].getNavigation().createPath(target, 0);
+                    // its first node is where vanilla rounds the pig's height to, up from 4.5 as on a slab
+                    // (WalkNodeEvaluator.getStart): the cell over, open
+                    boolean over = path[0] != null
+                            && path[0].canReach()
+                            && path[0].getEndNode().asBlockPos().equals(target);
+                    for (int i = 1; over && i < path[0].getNodeCount(); i++) {
+                        over = path[0].getNode(i).y == corner(helper).getY() + 4;
+                    }
+                    assertTrue(helper, "the path goes over the floor: " + nodes(helper, path[0]), over);
+                    pig[0].getNavigation().moveTo(path[0], 1.0);
+                })
+                .thenWaitUntil(() -> assertArrived(helper, pig[0], path[0], 4.5))
+                .thenExecute(() -> clearUp(floor.body(), sheet.body(), pig[0]))
+                .thenSucceed();
+    }
+
+    /**
+     * A buildable floor on a body alive: still a surface to blocks, but no ground to navigation — round a creature
+     * finding its own way, its own surfaces would be solid, and what is worked out is everyone's.
+     */
+    @GameTest(template = "empty", batch = BATCH + "carried", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSurfaceOnALivingBodyIsNoGround(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        ServerLevel level = helper.getLevel();
+        ColliderComponent[] found = new ColliderComponent[1];
+        StudioLivingEntity body = StudioEntities.spawnLiving(
+                level,
+                FLOOR,
+                helper.absoluteVec(new Vec3(2.5, 8, 2.5)),
+                new Quaternionf(),
+                StudioEntities.Options.DEFAULT,
+                tree -> found[0] = tree.root().getComponentInChildren(ColliderComponent.class));
+        assertTrue(helper, "the living body is in", body != null && found[0] != null);
+        body.setNoGravity(true);
+        BlockPos cell = helper.absolutePos(new BlockPos(2, 8, 2));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(found[0])))
+                .thenExecute(() -> {
+                    assertTrue(helper, "no ground to navigation", Double.isNaN(topAt(helper, 2, 8, 2)));
+                    assertTrue(helper, "nor to vanilla", asked(level, cell) == PathType.OPEN);
+                })
+                .thenExecute(() -> clearUp(body))
+                .thenSucceed();
+    }
+
+    /**
+     * A floor on the move, a block a tick: its own cells follow it at once; vanilla's path types where it was are let
+     * go of once it has stopped, those elsewhere kept.
+     */
+    @GameTest(template = "empty", batch = BATCH + "moving", timeoutTicks = 300)
+    @PrefixGameTestTemplate(false)
+    public static void aFloorOnTheMoveIsFollowed(GameTestHelper helper) {
+        if (!collisions(helper)) {
+            return;
+        }
+        clearSpace(helper);
+        // x and z −1 to 6, y 8 to 9
+        Placed floor = place(helper, FLOOR, 2.5, 8, 2.5);
+        ServerLevel level = helper.getLevel();
+        BlockPos west = helper.absolutePos(new BlockPos(-1, 8, 2));
+        BlockPos far = helper.absolutePos(new BlockPos(2, 8, 70));
+        Pig[] pig = new Pig[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "a surface", BuildableSurfaces.isSurface(floor.collider())))
+                .thenExecute(() -> {
+                    pig[0] = creature(helper, EntityType.PIG, 9, 3, 9);
+                    pig[0].setNoGravity(true);
+                })
+                // still for longer than the 10 ticks a surface put somewhere else within counts as on the move
+                .thenExecuteAfter(12, () -> {
+                    assertTrue(helper, "its west edge is a block", kept(level, pig[0], west) == PathType.BLOCKED);
+                    assertTrue(helper, "the cell far off is open", kept(level, pig[0], far) == PathType.OPEN);
+                    moveBy(floor.body(), 2);
+                })
+                .thenWaitUntil(() -> {
+                    assertTrue(helper, "it is not where it was", Double.isNaN(topAt(helper, -1, 8, 2)));
+                    assertEq(helper, "it is where it went", 1.0, topAt(helper, 7, 8, 2), 0);
+                    assertTrue(helper, "nor to vanilla", kept(level, pig[0], west) == PathType.OPEN);
+                    assertTrue(helper, "what vanilla keeps elsewhere is kept", keeps(level, far));
+                })
+                .thenExecuteAfter(1, () -> moveBy(floor.body(), 1))
+                .thenExecuteAfter(1, () -> {
+                    // x 2 to 9: kept a block while it moves on
+                    assertTrue(helper, "a cell it covers", kept(level, pig[0], passed(helper)) == PathType.BLOCKED);
+                    moveBy(floor.body(), 1);
+                })
+                .thenExecuteAfter(1, () -> moveBy(floor.body(), 1))
+                .thenExecuteAfter(1, () -> moveBy(floor.body(), 1))
+                .thenExecuteAfter(1, () -> {
+                    // x 5 to 12
+                    assertEq(helper, "its own cells follow it", 1.0, topAt(helper, 11, 8, 2), 0);
+                    assertTrue(helper, "and leave where it was", Double.isNaN(topAt(helper, 3, 8, 2)));
+                })
+                // told within NAV_SETTLE ticks of the last move
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "vanilla let go of where it was", kept(level, pig[0], passed(helper)) == PathType.OPEN))
+                .thenExecute(() -> clearUp(floor.body(), pig[0]))
+                .thenSucceed();
+    }
+
+    /** A cell the floor on the move covers on its way, and not where it stops. */
+    private static BlockPos passed(GameTestHelper helper) {
+        return helper.absolutePos(new BlockPos(3, 8, 2));
+    }
+
+    private static void moveBy(Entity body, double x) {
+        body.setPos(body.getX() + x, body.getY(), body.getZ());
+    }
+
+    /** Whether vanilla's path types a level keeps still hold one for {@code pos}. */
+    private static boolean keeps(ServerLevel level, BlockPos pos) {
+        PathTypeCacheAccessor cache = (PathTypeCacheAccessor) level.getPathTypeCache();
+        int slot = (int) HashCommon.mix(pos.asLong()) & 4095;
+        return cache.entitystudio$positions()[slot] == pos.asLong() && cache.entitystudio$pathTypes()[slot] != null;
     }
 
     // ---- ES navigation ----
