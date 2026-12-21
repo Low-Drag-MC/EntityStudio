@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
+import com.lowdragmc.entitystudio.runtime.combat.DamageNumbersComponent;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -325,6 +326,11 @@ public final class ESCommonComponents {
         // server, whose copy answers who is locked on. One per object: two on a body would fight over the view
         shipped(ESComponentType.of(LockOnComponent.TYPE, LockOnComponent::new)
                 .category(ESComponentType.CONTROL)
+                .disallowMultiple());
+        // damage numbers on a player's screen (doc 87 §22): the server decides what each player is sent, their machine
+        // draws it. One per object: two would show every number twice
+        shipped(ESComponentType.of(DamageNumbersComponent.TYPE, DamageNumbersComponent::new)
+                .category(ESComponentType.RENDERING)
                 .disallowMultiple());
         // Plays a sequence where its body stands, cast with the objects of the scene it is in (doc 69 §31). The
         // server's: a client's copy does nothing, being told of what plays.

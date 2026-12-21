@@ -425,7 +425,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public void heal(float amount, EffectSpec spec) {
-        body.heal(amount);
+        HealsUnderWay.heal(body, amount, spec);
         seed(AttributeSets.HEALTH, body.getHealth());
     }
 

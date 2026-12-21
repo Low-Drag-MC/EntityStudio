@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.combat.DamageNumberPresets;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -45,6 +46,8 @@ public final class Prefabs {
         BarPrefabs.register();
         // the target lock on its own, and the search and marker it uses by default (doc 87 §17)
         LockOnPresets.register();
+        // damage numbers on their own (doc 87 §22)
+        DamageNumberPresets.register();
         // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
         TargetActorClasses.register();
         // the built-in player (doc 71 §11): its model comes from PlayerModelAssets, a source common setup registers

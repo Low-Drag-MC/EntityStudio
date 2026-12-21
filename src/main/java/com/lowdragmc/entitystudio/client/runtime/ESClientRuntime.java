@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.bars.StatBarClient;
 import com.lowdragmc.entitystudio.client.bars.WorldBars;
+import com.lowdragmc.entitystudio.client.combat.DamageNumbersView;
 import com.lowdragmc.entitystudio.client.combat.LockOnView;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebuggers;
 import com.lowdragmc.entitystudio.client.fx.ClientFrames;
@@ -277,6 +278,7 @@ public final class ESClientRuntime {
             HUDs.registerLayers(event);
             WorldBars.registerLayer(event);
             LockOnView.registerLayer(event);
+            DamageNumbersView.registerLayer(event);
         }
 
         @SubscribeEvent

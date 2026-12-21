@@ -8010,7 +8010,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         computedHeal = true;
         try {
-            living.heal(amount);
+            HealsUnderWay.heal(living, amount, spec);
         } finally {
             computedHeal = false;
         }

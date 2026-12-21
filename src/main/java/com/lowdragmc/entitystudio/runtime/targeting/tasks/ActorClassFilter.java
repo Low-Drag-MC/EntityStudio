@@ -124,10 +124,13 @@ public class ActorClassFilter extends FilterTask {
         return TypeSearch.PIG;
     }
 
-    /** Entity types and tags of them, as {@link EntityTypeNames#search} finds them; each shown by name, the id after. */
-    private static final class TypeSearch implements SearchComponentConfigurator.ISearchConfigurator<String> {
+    /**
+     * Entity types and tags of them, as {@link EntityTypeNames#search} finds them; each shown by name, the id after. The
+     * picker of every list of entity types.
+     */
+    public static final class TypeSearch implements SearchComponentConfigurator.ISearchConfigurator<String> {
 
-        static final String PIG = "minecraft:pig";
+        public static final String PIG = "minecraft:pig";
 
         @Override
         public String defaultValue() {

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.bars.BarUIs;
+import com.lowdragmc.entitystudio.client.combat.DamageNumbersView;
 import com.lowdragmc.entitystudio.client.combat.LockOnView;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
@@ -80,6 +81,8 @@ public final class ESClientComponents {
         BarUIs.register();
         // the target lock's marker (doc 87 §17)
         LockOnView.register();
+        // the damage numbers' built-in look, and where a player's numbers arrive (doc 87 §22)
+        DamageNumbersView.register();
         // The client-only types: presentation, nothing a server could use. Several per object, as Unreal hangs
         // several Niagara components off one actor: one per effect, each with its own switch; the registry of live
         // effects is keyed by the component instance, so nothing merges them.

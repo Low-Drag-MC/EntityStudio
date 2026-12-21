@@ -252,5 +252,7 @@ public final class DamageEvents {
         if (attacker != null) {
             attacker.instigatedAnyDamage.broadcast(info);
         }
+        // a living body's number comes from Minecraft's own event, which also tells what absorption took
+        DamageNumbers.damagedUnliving(info);
     }
 }
