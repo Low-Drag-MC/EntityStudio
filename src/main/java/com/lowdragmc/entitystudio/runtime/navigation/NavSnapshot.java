@@ -12,6 +12,7 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
@@ -57,8 +58,22 @@ final class NavSnapshot implements NavBlockSource {
     /** The modifiers touching the section, in {@link NavModifier#ORDER} — immutable, so carried as they are. */
     private final NavModifier[] modifiers;
 
+    /**
+     * The cells buildable surfaces make solid where the build reads, by {@link #surfaceKey}, worked out on the server
+     * thread (doc 83 §17); null where there are none. A position whose block collides is the block's.
+     */
+    @Nullable
+    private final Int2LongOpenHashMap surfaces;
+
     private NavSnapshot(
-            int sx, int sy, int sz, long version, int generation, NavEntryProfiles profiles, NavModifier[] modifiers) {
+            int sx,
+            int sy,
+            int sz,
+            long version,
+            int generation,
+            NavEntryProfiles profiles,
+            NavModifier[] modifiers,
+            @Nullable Int2LongOpenHashMap surfaces) {
         this.sx = sx;
         this.sy = sy;
         this.sz = sz;
@@ -66,13 +81,38 @@ final class NavSnapshot implements NavBlockSource {
         this.generation = generation;
         this.profiles = profiles;
         this.modifiers = modifiers;
+        this.surfaces = surfaces;
+    }
+
+    /** The key of the position ({@code x}, {@code y}, {@code z}) of the neighbourhood, from the section's corner. */
+    static int surfaceKey(int x, int y, int z) {
+        return (y + 16) << 12 | (z + 16) << 6 | (x + 16);
+    }
+
+    /** A new map of positions to infos, answering {@link #MISSING} for one it has not got. */
+    static Int2LongOpenHashMap surfaceMap() {
+        Int2LongOpenHashMap map = new Int2LongOpenHashMap();
+        map.defaultReturnValue(MISSING);
+        return map;
+    }
+
+    /**
+     * A cell a surface makes solid, its top {@code top} blocks over its bottom: a solid with that top — inside the cell
+     * under half a block, a floor in it as a slab's; over a block, a floor in the cell above as a fence's.
+     */
+    static long surfaceInfo(float top) {
+        int top16 = Mth.clamp(Math.round(top * 16f), 8, 24);
+        return NavBlockInfo.of(NavBlockInfo.SOLID, top16, 0)
+                | NavBlockInfo.COLLIDES
+                | (top16 == 16 ? NavBlockInfo.FULL : 0L);
     }
 
     /**
      * Copies section ({@code sx}, {@code sy}, {@code sz}) and its neighbours, sharing copies through {@code copies}
      * with every other snapshot taken in the same tick: most of a neighbourhood is somebody else's neighbourhood too.
      * {@code generation} and {@code profiles} are the block table's whose infos the copies read; {@code modifiers} the
-     * ones touching the section, in {@link NavModifier#ORDER}.
+     * ones touching the section, in {@link NavModifier#ORDER}; {@code surfaces} the cells buildable surfaces make solid
+     * there, or null.
      */
     static NavSnapshot take(
             int sx,
@@ -82,8 +122,9 @@ final class NavSnapshot implements NavBlockSource {
             int generation,
             NavEntryProfiles profiles,
             NavModifier[] modifiers,
+            @Nullable Int2LongOpenHashMap surfaces,
             Copies copies) {
-        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles, modifiers);
+        NavSnapshot snapshot = new NavSnapshot(sx, sy, sz, version, generation, profiles, modifiers, surfaces);
         for (int dy = -1; dy <= 1; dy++) {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dx = -1; dx <= 1; dx++) {
@@ -108,6 +149,16 @@ final class NavSnapshot implements NavBlockSource {
 
     @Override
     public long info(int x, int y, int z) {
+        long info = blockInfo(x, y, z);
+        if (surfaces == null || (info & (NavBlockInfo.COLLIDES | NavBlockInfo.UNKNOWN)) != 0) {
+            return info;
+        }
+        long solid = surfaces.get(surfaceKey(x, y, z));
+        return solid == MISSING ? info : solid;
+    }
+
+    /** What the block at ({@code x}, {@code y}, {@code z}) of the neighbourhood is, from the section's corner. */
+    private long blockInfo(int x, int y, int z) {
         int dx = x < 0 ? -1 : x > 15 ? 1 : 0;
         int dy = y < 0 ? -1 : y > 15 ? 1 : 0;
         int dz = z < 0 ? -1 : z > 15 ? 1 : 0;
@@ -147,7 +198,8 @@ final class NavSnapshot implements NavBlockSource {
         if (status[centre] != PRESENT) {
             return NavSection.empty(sx, sy, sz, version, generation);
         }
-        if (cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
+        if (surfaces == null
+                && cannotHoldCells(containers[centre], status[below] == PRESENT ? containers[below] : null)) {
             return NavSection.empty(
                     sx,
                     sy,

@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.navigation;
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.navigation.*;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.collision.BuildableSurfaces;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMap;
 import it.unimi.dsi.fastutil.longs.Long2DoubleMaps;
@@ -969,6 +971,57 @@ public final class NavigationSystem {
             return;
         }
         system.changedAt(pos.getX(), pos.getY(), pos.getZ());
+    }
+
+    /**
+     * Buildable surfaces were placed or taken away over sections ({@code minX}, {@code minY}, {@code minZ}) to
+     * ({@code maxX}, {@code maxY}, {@code maxZ}), whose cells they make solid (doc 83 §17): every tracked section built
+     * from cells there is built again — those, and one round them, whose edges, floors and headroom read them — and the
+     * sky of their chunks starts over them, as it would over blocks there. Server thread.
+     */
+    public static void surfacesChanged(ServerLevel level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        NavigationSystem system = SYSTEMS.get(level);
+        if (system == null) {
+            return;
+        }
+        if (!level.getServer().isSameThread()) {
+            level.getServer().execute(() -> surfacesChanged(level, minX, minY, minZ, maxX, maxY, maxZ));
+            return;
+        }
+        // a model over the ground is in the way of what flies there: unbuilt sections over it are not open air. Never
+        // lowered when it goes, as for a block taken away
+        for (int cz = minZ; cz <= maxZ; cz++) {
+            for (int cx = minX; cx <= maxX; cx++) {
+                system.raiseSky(cx << 4, (maxY << 4) + 15, cz << 4);
+            }
+        }
+        if (system.entries.isEmpty()) {
+            return;
+        }
+        long box = (long) (maxX - minX + 3) * (maxY - minY + 3) * (maxZ - minZ + 3);
+        if (box > system.entries.size()) {
+            for (Entry entry : system.entries.values()) {
+                int sx = NavSection.keyX(entry.key);
+                int sy = NavSection.keyY(entry.key);
+                int sz = NavSection.keyZ(entry.key);
+                if (sx >= minX - 1
+                        && sx <= maxX + 1
+                        && sy >= minY - 1
+                        && sy <= maxY + 1
+                        && sz >= minZ - 1
+                        && sz <= maxZ + 1) {
+                    system.stamp(entry);
+                }
+            }
+            return;
+        }
+        for (int sy = minY - 1; sy <= maxY + 1; sy++) {
+            for (int sz = minZ - 1; sz <= maxZ + 1; sz++) {
+                for (int sx = minX - 1; sx <= maxX + 1; sx++) {
+                    system.touch(NavSection.key(sx, sy, sz));
+                }
+            }
+        }
     }
 
     /**
@@ -2086,7 +2139,15 @@ public final class NavigationSystem {
                     continue;
                 }
                 NavModifier[] over = modifiersTouching(sx, sy, sz);
-                if (NavSnapshot.cannotHoldCells(chunk, sy)) {
+                Int2LongOpenHashMap surfaces = surfaceCells(sx, sy, sz, deadline);
+                if (surfaces == SURFACES_PENDING) {
+                    // worked out as far as the budget went and kept: the rest next tick, this section first
+                    dirtyCount++;
+                    entry.band = band(entry.distance);
+                    bands[entry.band].addAndMoveToFirst(key);
+                    break bands;
+                }
+                if (surfaces == null && NavSnapshot.cannotHoldCells(chunk, sy)) {
                     publish(
                             key,
                             NavSection.empty(
@@ -2099,8 +2160,8 @@ public final class NavigationSystem {
                     empties++;
                     continue;
                 }
-                NavSnapshot snapshot =
-                        NavSnapshot.take(sx, sy, sz, entry.version, table.generation(), table.profiles(), over, copies);
+                NavSnapshot snapshot = NavSnapshot.take(
+                        sx, sy, sz, entry.version, table.generation(), table.profiles(), over, surfaces, copies);
                 entry.inFlight = true;
                 inFlight++;
                 Runnable work = () -> build(entry, snapshot);
@@ -2113,6 +2174,42 @@ public final class NavigationSystem {
         if (inline) {
             drain(table);
         }
+    }
+
+    /** What {@link #surfaceCells} answers when the cells could not all be worked out in the budget. */
+    private static final Int2LongOpenHashMap SURFACES_PENDING = new Int2LongOpenHashMap();
+
+    /**
+     * The cells buildable surfaces make solid where the build of section ({@code sx}, {@code sy}, {@code sz}) reads — its
+     * own, one round it across and below, its headroom's over it — as infos by {@link NavSnapshot#surfaceKey} (doc 83
+     * §17); null where there are none, {@link #SURFACES_PENDING} when they could not all be worked out by
+     * {@code deadline}. Asked of the surfaces live, as vanilla's path finding asks them. Server thread.
+     */
+    @Nullable
+    private Int2LongOpenHashMap surfaceCells(int sx, int sy, int sz, long deadline) {
+        if (!BuildableSurfaces.anywhere()) {
+            return null;
+        }
+        int x0 = sx << 4;
+        int y0 = sy << 4;
+        int z0 = sz << 4;
+        Int2LongOpenHashMap[] found = new Int2LongOpenHashMap[1];
+        boolean done = BuildableSurfaces.navCells(
+                level,
+                x0 - 1,
+                Math.max(level.getMinBuildHeight(), y0 - 1),
+                z0 - 1,
+                x0 + 16,
+                Math.min(level.getMaxBuildHeight() - 1, y0 + 15 + NavSectionBuilder.HEADROOM_REACH),
+                z0 + 16,
+                deadline,
+                (x, y, z, top) -> {
+                    if (found[0] == null) {
+                        found[0] = NavSnapshot.surfaceMap();
+                    }
+                    found[0].put(NavSnapshot.surfaceKey(x - x0, y - y0, z - z0), NavSnapshot.surfaceInfo(top));
+                });
+        return done ? found[0] : SURFACES_PENDING;
     }
 
     /** On a worker (or inline): builds, and always hands something back, even when it throws. */
@@ -2210,6 +2307,7 @@ public final class NavigationSystem {
                     generation,
                     profiles,
                     modifiersTouching(sx, sy, sz),
+                    surfaceCells(sx, sy, sz, Long.MAX_VALUE),
                     new NavSnapshot.Copies(level, reader, scratch));
         }
         long copy = (System.nanoTime() - start) / iterations;

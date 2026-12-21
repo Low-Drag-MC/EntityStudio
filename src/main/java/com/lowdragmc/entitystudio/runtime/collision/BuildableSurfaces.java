@@ -6,10 +6,16 @@ import com.lowdragmc.entitystudio.core.collision.ChannelResponse;
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.mixin.PathNavigationRegionAccessor;
+import com.lowdragmc.entitystudio.mixin.PathTypeCacheAccessor;
 import com.lowdragmc.entitystudio.mixin.ProjectileAccessor;
+import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongIterator;
 import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -30,6 +36,8 @@ import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.PathNavigationRegion;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.SupportType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -70,6 +78,9 @@ import org.joml.Vector3f;
  * <p>What hangs on a surface outlives the entity carrying it being away — an unloaded chunk, entities not loaded yet,
  * a model too big for the view distance — through {@link SurfaceSupports}, the server's record of what each surface
  * held. Only a surface that changed or went away takes what it held down, a second later.
+ *
+ * <p>To path finding, vanilla's and ES navigation's, a cell whose top or side a surface holds is solid ground, its top
+ * where the surface is ({@link #navTop}): a creature walks on a model as on blocks. Asked live, never written down.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class BuildableSurfaces {
@@ -148,6 +159,15 @@ public final class BuildableSurfaces {
         };
 
         long flowsTick = Long.MIN_VALUE;
+
+        /** Per section, its cells as navigation reads them, worked out as they are asked ({@link #navTop}). */
+        final Long2ObjectOpenHashMap<NavCells> navCells = new Long2ObjectOpenHashMap<>();
+
+        /** The server's switch as navigation last saw it: turned, what navigation took from it is asked again. */
+        boolean navOn = true;
+
+        /** How many overlap tests and cells navigation has worked out here, counting on: what a deadline is kept by. */
+        int navWork;
 
         Index(Level level) {
             this.level = level;
@@ -297,6 +317,7 @@ public final class BuildableSurfaces {
             }
             index.surfaces += by;
             index.flowsTick = Long.MIN_VALUE;
+            navChanged(index, minX, minY, minZ, maxX, maxY, maxZ);
         }
     }
 
@@ -937,6 +958,333 @@ public final class BuildableSurfaces {
         }
     }
 
+    // ---- as terrain to navigation (doc 83 §17) ----
+
+    /** A cell's top in {@link NavCells#tops}: not worked out yet. */
+    private static final float UNASKED = 0f;
+
+    /** A cell's top in {@link NavCells#tops}: no surface makes it solid. */
+    private static final float OPEN = -1f;
+
+    /** A cell held on a side only, a wall's: as high as a block. */
+    private static final float WALL = 1f;
+
+    /** A block of cells in {@link NavCells#blocks}: no surface within reach of any of them. */
+    private static final byte FAR = 1;
+
+    /** A block of cells in {@link NavCells#blocks}: a surface may be within reach of one. */
+    private static final byte NEAR = 2;
+
+    /**
+     * How many sections a level keeps the cells of before it starts again: at most 16 kB each, and only those near a
+     * surface something asked about.
+     */
+    private static final int NAV_SECTIONS = 4096;
+
+    /** How much wider than the rays' reach a block is looked round, past the overlap test's own tolerance. */
+    private static final float REACH_PAD = 0.05f;
+
+    /**
+     * Where the rays of a block of 4 × 4 × 4 cells can go: half a block past it across, from the middle of its bottom
+     * row to the middle of the row over its top. Nothing buildable there, none of them is solid.
+     */
+    private static final EsShape BLOCK_REACH = EsShape.box(2.5f + REACH_PAD, 2f + REACH_PAD, 2.5f + REACH_PAD);
+
+    /**
+     * Where one cell's rays can go, from the middle of the cell over it and of the four beside it to its own: one
+     * overlap test instead of five rays where a block of cells is near a surface but the cell is not — a little over a
+     * floor or under it.
+     */
+    private static final EsShape CELL_REACH = EsShape.box(1f + REACH_PAD, 0.5f + REACH_PAD, 1f + REACH_PAD);
+
+    /** One section's cells as navigation reads them. Its level's thread only. */
+    static final class NavCells {
+        /** Per block of 4 × 4 × 4 cells: 0 not looked at, {@link #FAR} or {@link #NEAR}. */
+        final byte[] blocks = new byte[64];
+
+        /** Per cell once a block is near: {@link #UNASKED}, {@link #OPEN} or how high its top is over its bottom. */
+        @Nullable
+        float[] tops;
+    }
+
+    /**
+     * How high the top of the cell at ({@code x}, {@code y}, {@code z}) is over its bottom when a buildable surface makes
+     * it solid to navigation; NaN when none does. Vanilla's path finding and ES navigation both take it as ground, so a
+     * creature walks on a model as on blocks rather than looking for the ground under it.
+     *
+     * <p>Solid is what a block would be there by the faces it holds ({@link #supports}): its top, which a surface holds
+     * up to half a block into the cell above or off it — how high it met is the answer — or one of its four sides, a
+     * wall's, as high as a block. Not its bottom: a floor thinner than a block would make the cell under it solid as
+     * well, and nothing could stand on it; a thin roof is solid by its own top. Each face asked at its middle, as a torch
+     * asks, and live: nothing is written down, and a surface away is no ground.
+     *
+     * <p>Only on the level's own thread, with the server's switch on, and not inside a question only blocks answer
+     * ({@link #holdVanilla}); NaN otherwise. Whether vanilla finds the cell empty is the caller's to ask: a block that
+     * stands there is the block.
+     */
+    public static double navTop(Level level, int x, int y, int z) {
+        Index index = navIndex(level);
+        if (index == null || !index.sections.containsKey(SectionPos.asLong(x >> 4, y >> 4, z >> 4))) {
+            return Double.NaN;
+        }
+        CollisionWorld world = CollisionWorld.existing(level);
+        if (world == null) {
+            return Double.NaN;
+        }
+        float top = top(index, world, cellsOf(index, x, y, z), x, y, z, null);
+        return top > 0 ? top : Double.NaN;
+    }
+
+    /** Whether the cell at {@code pos}, {@code state} in it, is solid to navigation by a surface: empty, and held. */
+    public static boolean navSolid(Level level, BlockPos pos, BlockState state) {
+        return !Double.isNaN(navTop(level, pos.getX(), pos.getY(), pos.getZ()))
+                && state.getCollisionShape(level, pos).isEmpty();
+    }
+
+    /** {@link #navSolid(Level, BlockPos, BlockState)} with the block there now. */
+    public static boolean navSolid(Level level, BlockPos pos) {
+        return !Double.isNaN(navTop(level, pos.getX(), pos.getY(), pos.getZ()))
+                && level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
+    }
+
+    /**
+     * What vanilla's look down a column for ground, or at what is under a place to go, takes the block at {@code pos} to
+     * be: {@code state}, or stone where {@code state} is empty and a surface makes the cell solid — something to stop at
+     * and stand on.
+     */
+    public static BlockState navState(Level level, BlockPos pos, BlockState state) {
+        return navSolid(level, pos, state) ? Blocks.STONE.defaultBlockState() : state;
+    }
+
+    /**
+     * How high the floor of the cell at {@code pos} is when a surface makes the cell under it solid ({@link #navTop})
+     * and vanilla finds that one empty; NaN otherwise.
+     */
+    public static double navFloor(Level level, BlockPos pos) {
+        int below = pos.getY() - 1;
+        double top = navTop(level, pos.getX(), below, pos.getZ());
+        if (Double.isNaN(top)) {
+            return Double.NaN;
+        }
+        BlockPos under = pos.below();
+        return level.getBlockState(under).getCollisionShape(level, under).isEmpty() ? below + top : Double.NaN;
+    }
+
+    /** The level a path finder's view of blocks is of: the level itself, or the region copied from it; or null. */
+    @Nullable
+    public static Level levelOf(BlockGetter getter) {
+        if (getter instanceof Level level) {
+            return level;
+        }
+        return getter instanceof PathNavigationRegion region
+                ? ((PathNavigationRegionAccessor) region).entitystudio$level()
+                : null;
+    }
+
+    /** Where {@link #navCells} tells the cells a surface makes solid, and how high their tops are over their bottoms. */
+    @FunctionalInterface
+    public interface SolidCells {
+        void solid(int x, int y, int z, float top);
+    }
+
+    /**
+     * Every cell from ({@code minX}, {@code minY}, {@code minZ}) to ({@code maxX}, {@code maxY}, {@code maxZ}) a surface
+     * makes solid ({@link #navTop}), told to {@code sink}: what a section of ES navigation is built over. False when the
+     * cells not worked out yet could not all be by {@code deadline} ({@link System#nanoTime}) — what was told is then not
+     * all, and what was worked out is kept for the next ask. At least a block of cells is worked out each time.
+     */
+    public static boolean navCells(
+            Level level, int minX, int minY, int minZ, int maxX, int maxY, int maxZ, long deadline, SolidCells sink) {
+        Index index = navIndex(level);
+        CollisionWorld world = index == null ? null : CollisionWorld.existing(level);
+        if (world == null) {
+            return true;
+        }
+        Met met = new Met();
+        int before = index.navWork;
+        for (int sy = minY >> 4; sy <= maxY >> 4; sy++) {
+            for (int sz = minZ >> 4; sz <= maxZ >> 4; sz++) {
+                for (int sx = minX >> 4; sx <= maxX >> 4; sx++) {
+                    if (!index.sections.containsKey(SectionPos.asLong(sx, sy, sz))) {
+                        continue;
+                    }
+                    NavCells cells = cellsOf(index, sx << 4, sy << 4, sz << 4);
+                    int x1 = Math.min(maxX, (sx << 4) + 15);
+                    int y1 = Math.min(maxY, (sy << 4) + 15);
+                    int z1 = Math.min(maxZ, (sz << 4) + 15);
+                    for (int y = Math.max(minY, sy << 4); y <= y1; y++) {
+                        for (int z = Math.max(minZ, sz << 4); z <= z1; z++) {
+                            for (int x = Math.max(minX, sx << 4); x <= x1; x++) {
+                                float top = top(index, world, cells, x, y, z, met);
+                                if (top > 0) {
+                                    sink.solid(x, y, z, top);
+                                }
+                                if (index.navWork - before >= 64 && System.nanoTime() > deadline) {
+                                    return false;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    @Nullable
+    private static Index navIndex(Level level) {
+        if (!anywhere()) {
+            return null;
+        }
+        Index index = INDEXES.get(level);
+        return index == null
+                        || index.closed
+                        || index.surfaces == 0
+                        || index.vanillaOnly > 0
+                        || Thread.currentThread() != index.thread
+                        || !enabled()
+                ? null
+                : index;
+    }
+
+    /** The cells of the section the cell at ({@code x}, {@code y}, {@code z}) is in, made if there are none yet. */
+    private static NavCells cellsOf(Index index, int x, int y, int z) {
+        long key = SectionPos.asLong(x >> 4, y >> 4, z >> 4);
+        NavCells cells = index.navCells.get(key);
+        if (cells == null) {
+            if (index.navCells.size() >= NAV_SECTIONS) {
+                index.navCells.clear();
+            }
+            cells = new NavCells();
+            index.navCells.put(key, cells);
+        }
+        return cells;
+    }
+
+    /** {@link #navTop}'s answer from {@code cells}, worked out there first if it is not yet: {@link #OPEN} or the top. */
+    private static float top(
+            Index index, CollisionWorld world, NavCells cells, int x, int y, int z, @Nullable Met scratch) {
+        int block = ((y & 15) >> 2) << 4 | ((z & 15) >> 2) << 2 | (x & 15) >> 2;
+        byte near = cells.blocks[block];
+        if (near == 0) {
+            near = near(world, index, BLOCK_REACH, (x & ~3) + 2.0, (y & ~3) + 2.5, (z & ~3) + 2.0) ? NEAR : FAR;
+            cells.blocks[block] = near;
+        }
+        if (near == FAR) {
+            return OPEN;
+        }
+        if (cells.tops == null) {
+            cells.tops = new float[4096];
+        }
+        int i = (y & 15) << 8 | (z & 15) << 4 | x & 15;
+        float top = cells.tops[i];
+        if (top == UNASKED) {
+            top = near(world, index, CELL_REACH, x + 0.5, y + 1.0, z + 0.5)
+                    ? solidTop(world, index, x, y, z, scratch != null ? scratch : new Met())
+                    : OPEN;
+            cells.tops[i] = top;
+        }
+        return top;
+    }
+
+    /**
+     * Whether a buildable surface of {@code index}'s overlaps {@code reach} at ({@code x}, {@code y}, {@code z}), where
+     * the rays of a cell or of a block of cells go: one overlap test instead of up to five rays a cell, most of the
+     * space round a model being nowhere near its faces.
+     */
+    private static boolean near(CollisionWorld world, Index index, EsShape reach, double x, double y, double z) {
+        index.navWork++;
+        long channel = CollisionChannels.bit(CollisionChannels.VANILLA_AIM_ID);
+        long types = CollisionChannels.mask(CollisionChannels.Kind.OBJECT);
+        for (Object owner : world.overlap(reach, x, y, z, NO_TURN, channel, types)) {
+            if (owner instanceof ColliderComponent volume
+                    && volume.surfaceEntry() != null
+                    && volume.surfaceEntry().index == index) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The cell's top, worked out: its top face held at the middle, else one of its sides; else {@link #OPEN}. */
+    private static float solidTop(CollisionWorld world, Index index, int x, int y, int z, Met met) {
+        index.navWork++;
+        double cx = x + 0.5;
+        double cy = y + 0.5;
+        double cz = z + 0.5;
+        if (nearest(world, index, cx, cy + 1, cz, cx, cy, cz, met, null, null) && met.face == Direction.UP) {
+            return (float) Mth.clamp(met.point.y - y, 0.5, 1.5);
+        }
+        for (Direction face : Direction.Plane.HORIZONTAL) {
+            double fx = cx + face.getStepX();
+            double fz = cz + face.getStepZ();
+            if (nearest(world, index, fx, cy, fz, cx, cy, cz, met, null, null) && met.face == face) {
+                return WALL;
+            }
+        }
+        return OPEN;
+    }
+
+    /**
+     * A surface placed or taken away over sections {@code min} to {@code max}: every cell a ray from it could have been
+     * asked about there is asked again — its own, vanilla's path types a server level keeps until a block changes
+     * ({@code PathTypeCache}), and the ES navigation sections built from them.
+     */
+    private static void navChanged(Index index, int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
+        Long2ObjectOpenHashMap<NavCells> kept = index.navCells;
+        if (!kept.isEmpty()) {
+            long box = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+            if (box > kept.size()) {
+                for (LongIterator keys = kept.keySet().iterator(); keys.hasNext(); ) {
+                    long key = keys.nextLong();
+                    int sx = SectionPos.x(key);
+                    int sy = SectionPos.y(key);
+                    int sz = SectionPos.z(key);
+                    if (sx >= minX && sx <= maxX && sy >= minY && sy <= maxY && sz >= minZ && sz <= maxZ) {
+                        keys.remove();
+                    }
+                }
+            } else {
+                for (int sx = minX; sx <= maxX; sx++) {
+                    for (int sy = minY; sy <= maxY; sy++) {
+                        for (int sz = minZ; sz <= maxZ; sz++) {
+                            kept.remove(SectionPos.asLong(sx, sy, sz));
+                        }
+                    }
+                }
+            }
+        }
+        if (index.level instanceof ServerLevel server) {
+            forgetPathTypes(server);
+            NavigationSystem.surfacesChanged(server, minX, minY, minZ, maxX, maxY, maxZ);
+        }
+    }
+
+    /** What vanilla's path finding knows of a level's blocks, forgotten: 4096 references. */
+    private static void forgetPathTypes(ServerLevel level) {
+        Arrays.fill(((PathTypeCacheAccessor) level.getPathTypeCache()).entitystudio$pathTypes(), null);
+    }
+
+    /**
+     * The server's switch turned since navigation last asked: every cell near a surface is ground or not ground now
+     * all at once. Its own cells are only where surfaces are, whatever the switch says, and stay.
+     */
+    private static void navSwitched(Index index, ServerLevel level) {
+        boolean on = enabled();
+        if (on == index.navOn) {
+            return;
+        }
+        index.navOn = on;
+        forgetPathTypes(level);
+        for (LongIterator keys = index.sections.keySet().iterator(); keys.hasNext(); ) {
+            long key = keys.nextLong();
+            int sx = SectionPos.x(key);
+            int sy = SectionPos.y(key);
+            int sz = SectionPos.z(key);
+            NavigationSystem.surfacesChanged(level, sx, sy, sz, sx, sy, sz);
+        }
+    }
+
     // ---- the level's side ----
 
     private static SurfaceSupports supports(Index index, ServerLevel level) {
@@ -1025,13 +1373,16 @@ public final class BuildableSurfaces {
 
     /**
      * Once a server level tick: owners back compared with what they held, and what surfaces that changed or went away
-     * held looked at again.
+     * held looked at again; navigation told when the server's switch turned.
      */
     public static void tick(Level level) {
         if (!anywhere() || !(level instanceof ServerLevel server)) {
             return;
         }
         Index index = INDEXES.get(level);
+        if (index != null) {
+            navSwitched(index, server);
+        }
         if (index != null && index.supports != null) {
             index.supports.tick(server, index);
             recount(index);
