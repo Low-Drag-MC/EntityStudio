@@ -871,6 +871,253 @@ class ExecutionsTest {
         assertEquals(7.5f, VanillaArmorExecution.afterArmor(7.5f, 0f, 0f), 1e-4f);
     }
 
+    // ---- what a formula says the hit was ----------------------------------------------------
+
+    private static final GameplayTag CRITICAL = GameplayTag.of("effect.critical");
+
+    /**
+     * A formula that rolled a critical hit says so with a tag: the spec carries it while the damage the formula worked
+     * out is dealt — where the damage numbers read it — and not once that is done, so the same spec applied to the next
+     * body starts without it.
+     */
+    @Test
+    void aFormulasTagIsOnTheSpecWhileItsDamageIsDealtAndNoLonger() {
+        Body body = new Body();
+        Executions.register("test:critical", (context, output) -> output.add(AttributeSets.DAMAGE, 3f)
+                .addAssetTag(CRITICAL));
+        EffectSpec spec = EffectSpec.of(
+                EffectDef.builder("es:crit_strike").execution("test:critical").build());
+        List<Boolean> seen = new ArrayList<>();
+
+        body.effects.applyInto(spec, 0, new ActiveEffects.MetaSink() {
+            @Override
+            public void damage(float amount, EffectSpec dealt) {
+                seen.add(dealt.allAssetTags().hasTag(CRITICAL));
+            }
+
+            @Override
+            public void heal(float amount, EffectSpec healed) {}
+        });
+
+        assertEquals(List.of(true), seen, "the damage is dealt carrying it");
+        assertFalse(spec.allAssetTags().hasTag(CRITICAL), "and once it is dealt, the spec does not");
+    }
+
+    /**
+     * A periodic effect is one spec every tick: a tick the formula marked must not mark the next. Read where the owner
+     * hears the tick's cue, after its damage.
+     */
+    @Test
+    void aPeriodicEffectsNextTickStartsWithoutTheLastOnesTag() {
+        Body body = new Body();
+        int[] ticks = {0};
+        Executions.register("test:first_crits", (context, output) -> {
+            output.add(AttributeSets.HEALTH, -1f);
+            if (ticks[0]++ == 0) {
+                output.addAssetTag(CRITICAL);
+            }
+        });
+        List<Boolean> cued = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void gameplayCue(
+                    EffectSpec spec, GameplayCueEvent event, java.util.Map<String, Float> modified, boolean sent) {
+                if (event == GameplayCueEvent.EXECUTED) {
+                    cued.add(spec.allAssetTags().hasTag(CRITICAL));
+                }
+            }
+        });
+        EffectDef bleed = EffectDef.builder("es:crit_bleed")
+                .lasting(10f)
+                .every(1f, false)
+                .execution("test:first_crits")
+                .cue(EffectCue.of(GameplayTagContainer.of(GameplayTag.of("gameplaycue.test.crit"))))
+                .build();
+
+        body.effects.apply(EffectSpec.of(bleed), 0);
+        body.effects.tick(1f);
+        body.effects.tick(1f);
+
+        assertEquals(List.of(true, false), cued, "the first tick's cue heard it; the second tick started without it");
+    }
+
+    /** What the ability put on the spec is the ability's: a formula marking it again takes nothing off afterwards. */
+    @Test
+    void aTagTheSpecAlreadyCarriedStaysWhenTheFormulaMarksItToo() {
+        Body body = new Body();
+        Executions.register("test:critical_again", (context, output) -> output.add(AttributeSets.DAMAGE, 1f)
+                .addAssetTag(CRITICAL));
+        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:rolled")
+                        .execution("test:critical_again")
+                        .build())
+                .addDynamicAssetTags(GameplayTagContainer.of(CRITICAL));
+
+        body.effects.apply(spec, 0);
+
+        assertTrue(spec.dynamicAssetTags().hasTagExact(CRITICAL));
+    }
+
+    /** A later row's formula is part of the same execution, and reads what an earlier one marked. */
+    @Test
+    void aLaterRowsFormulaReadsWhatAnEarlierOneMarked() {
+        Body body = new Body();
+        List<Boolean> read = new ArrayList<>();
+        Executions.register("test:roll", (context, output) -> output.addAssetTag(CRITICAL));
+        Executions.register(
+                "test:read",
+                (context, output) -> read.add(context.hasCapturedTag(ExecutionContext.TagSet.SOURCE, CRITICAL)));
+        EffectDef twoRows = EffectDef.builder("es:two_rows")
+                .execution("test:roll")
+                .execution("test:read")
+                .build();
+
+        body.effects.apply(EffectSpec.of(twoRows), 0);
+
+        assertEquals(List.of(true), read);
+    }
+
+    /**
+     * Whoever is told the application landed hears what the formula said it was; the effect the row applies along with
+     * it is an application of its own, made afresh, and never had the mark.
+     */
+    @Test
+    void theAppliedListenerHearsTheMarkAndTheRowsConditionalEffectDoesNot() {
+        Body body = new Body();
+        body.library.put(
+                "es:ignite",
+                EffectDef.builder("es:ignite")
+                        .infinite()
+                        .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
+                        .build());
+        Executions.register("test:crit_hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
+                .addAssetTag(CRITICAL));
+        ExecutionDef row = new ExecutionDef(
+                "test:crit_hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
+        List<String> told = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void applied(EffectSpec spec, int handle) {
+                told.add(spec.def().id() + "=" + spec.allAssetTags().hasTag(CRITICAL));
+            }
+        });
+
+        body.effects.apply(
+                EffectSpec.of(
+                        EffectDef.builder("es:crit_fire_strike").execution(row).build()),
+                0);
+
+        assertTrue(body.tags.hasTag(BURNING), "the conditional effect went on");
+        assertEquals(List.of("es:ignite=false", "es:crit_fire_strike=true"), told);
+        ActiveEffect ignite = body.effects.list().getFirst();
+        assertFalse(ignite.spec().allAssetTags().hasTag(CRITICAL));
+        assertFalse(ignite.spec().aggregatedSourceTags().hasTag(CRITICAL));
+    }
+
+    /** The owner told of a periodic tick hears what that tick's formula said, and the next tick's own word only. */
+    @Test
+    void thePeriodicListenerHearsEachTicksOwnMark() {
+        Body body = new Body();
+        int[] ticks = {0};
+        Executions.register("test:first_tick_crits", (context, output) -> {
+            output.add(AttributeSets.HEALTH, -1f);
+            if (ticks[0]++ == 0) {
+                output.addAssetTag(CRITICAL);
+            }
+        });
+        List<Boolean> told = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void periodicExecuted(ActiveEffect effect) {
+                told.add(effect.spec().allAssetTags().hasTag(CRITICAL));
+            }
+        });
+        EffectDef bleed = EffectDef.builder("es:crit_bleed_told")
+                .lasting(10f)
+                .every(1f, false)
+                .execution("test:first_tick_crits")
+                .build();
+
+        body.effects.apply(EffectSpec.of(bleed), 0);
+        body.effects.tick(1f);
+        body.effects.tick(1f);
+
+        assertEquals(List.of(true, false), told);
+        assertFalse(body.effects.list().getFirst().spec().allAssetTags().hasTag(CRITICAL), "between ticks: neither");
+    }
+
+    /**
+     * A spec copied or linked while the mark is on — an effect a reaction applies, a spec a script keeps — is kept for
+     * longer than this execution, so it does not take the mark along. The copy made for whoever is told of the landing
+     * does.
+     */
+    @Test
+    void aCopyOrLinkedSpecMadeWhileMarkedDoesNotKeepIt() {
+        Body body = new Body();
+        Executions.register("test:crit_once", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
+                .addAssetTag(CRITICAL));
+        List<EffectSpec> kept = new ArrayList<>();
+        List<EffectSpec> toldCopies = new ArrayList<>();
+        body.effects.setListener(new ActiveEffects.Listener() {
+            @Override
+            public void applied(EffectSpec spec, int handle) {
+                kept.add(spec.copy());
+                kept.add(EffectSpec.of(EffectDef.builder("es:linked").build()).linkFrom(spec));
+                toldCopies.add(spec.copyAsTold());
+            }
+        });
+
+        body.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:crit_kept")
+                        .execution("test:crit_once")
+                        .build()),
+                0);
+
+        assertEquals(2, kept.size());
+        for (EffectSpec spec : kept) {
+            assertFalse(spec.allAssetTags().hasTag(CRITICAL), spec.def().id());
+            assertFalse(spec.aggregatedSourceTags().hasTag(CRITICAL), spec.def().id());
+        }
+        assertTrue(toldCopies.getFirst().allAssetTags().hasTag(CRITICAL));
+    }
+
+    /**
+     * The same spec executed again from inside its own execution — reached again through its own damage — is an
+     * execution of its own: it starts unmarked, and the one around it still has its mark once it returns.
+     */
+    @Test
+    void anExecutionInsideAnotherStartsUnmarkedAndGivesTheOuterOneItsMarkBack() {
+        Body body = new Body();
+        int[] runs = {0};
+        Executions.register("test:crit_first_run", (context, output) -> {
+            output.add(AttributeSets.DAMAGE, 1f);
+            if (runs[0]++ == 0) {
+                output.addAssetTag(CRITICAL);
+            }
+        });
+        EffectSpec spec = EffectSpec.of(EffectDef.builder("es:crit_reentered")
+                .execution("test:crit_first_run")
+                .build());
+        List<String> seen = new ArrayList<>();
+
+        body.effects.applyInto(spec, 0, new ActiveEffects.MetaSink() {
+            @Override
+            public void damage(float amount, EffectSpec dealt) {
+                boolean outer = seen.isEmpty();
+                seen.add((outer ? "outer=" : "inner=") + dealt.allAssetTags().hasTag(CRITICAL));
+                if (outer) {
+                    body.effects.applyInto(spec, 0, this);
+                    seen.add("outer after=" + dealt.allAssetTags().hasTag(CRITICAL));
+                }
+            }
+
+            @Override
+            public void heal(float amount, EffectSpec healed) {}
+        });
+
+        assertEquals(List.of("outer=true", "inner=false", "outer after=true"), seen);
+        assertFalse(spec.allAssetTags().hasTag(CRITICAL));
+    }
+
     // ---- fixtures ---------------------------------------------------------------------------
 
     /** A plain damage spec from {@code attacker}, snapshotting their power. */

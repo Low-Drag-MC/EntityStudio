@@ -343,6 +343,15 @@ public final class EsGameplayTags {
     /** Minecraft's own healing, as the effect it arrives through. Written by the framework. */
     public static final GameplayTag EFFECT_HEALING_VANILLA =
             tag(BuiltInEffects.VANILLA_HEALING, "Minecraft's own healing — regeneration, a potion — as an effect");
+    /**
+     * A critical hit or heal, on the one application that was: the framework has no rule that makes anything critical,
+     * whoever decides it says so — an ability with Add Asset Tag before applying, an attack window's attack tags, a
+     * formula's Add Asset Tag (This Execution). Read by a formula that multiplies on it, and by Damage Numbers, whose
+     * Crit Tags it is by default. Not under {@code effect.damage}: a word there is a kind of damage ({@code DamageKinds}),
+     * and a heal can be critical too.
+     */
+    public static final GameplayTag EFFECT_CRITICAL =
+            tag("effect.critical", "A critical hit or heal, on the one application that was");
 
     public static final GameplayTag EFFECT_BUFF = tag("effect.buff", "Good for whoever has it — what a dispel removes");
     public static final GameplayTag EFFECT_DEBUFF =

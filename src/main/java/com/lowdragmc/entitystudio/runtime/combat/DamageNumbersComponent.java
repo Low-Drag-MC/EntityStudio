@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.targeting.EntityTypeNames;
 import com.lowdragmc.entitystudio.runtime.targeting.tasks.ActorClassFilter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
@@ -113,9 +114,12 @@ public class DamageNumbersComponent extends ESComponent {
     @Configurable(name = "es.damage_numbers.hidden_tags", tips = "es.damage_numbers.hidden_tags.tips")
     private GameplayTagContainer hiddenTags = new GameplayTagContainer();
 
-    /** A hit whose effect carries any of these is a critical hit, as Minecraft's own jumping blow is. */
+    /**
+     * A hit or heal whose effect carries any of these is a critical one, as Minecraft's own jumping blow is: the standard
+     * {@code effect.critical} unless a project says otherwise.
+     */
     @Configurable(name = "es.damage_numbers.crit_tags", tips = "es.damage_numbers.crit_tags.tips")
-    private GameplayTagContainer critTags = new GameplayTagContainer();
+    private GameplayTagContainer critTags = GameplayTagContainer.of(EsGameplayTags.EFFECT_CRITICAL);
 
     /** The words a blocked blow shows: a translation key, or the words themselves. */
     @Configurable(name = "es.damage_numbers.blocked_text", tips = "es.damage_numbers.blocked_text.tips")

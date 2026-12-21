@@ -312,14 +312,19 @@ public final class ActiveEffects {
         // A predicted instant effect is not executed: it is held as an entry that lasts until the key resolves
         // (Unreal's bTreatAsInfiniteDuration), so the number moves now and the server's answer replaces it
         if (def.duration() == EffectDuration.INSTANT && predicting == null) {
-            // the spec's count, not one: both of Unreal's execute paths read GetModifierMagnitude(idx), which
-            // factors the stack count in
-            executeAndCue(spec, spec.stacks());
-            for (EffectComponent component : def.components()) {
-                component.onExecuted(target, spec);
+            GameplayTagContainer outer = spec.openExecution();
+            try {
+                // the spec's count, not one: both of Unreal's execute paths read GetModifierMagnitude(idx), which
+                // factors the stack count in
+                executeAndCue(spec, spec.stacks());
+                for (EffectComponent component : def.components()) {
+                    component.onExecuted(target, spec);
+                }
+                onApplied(spec);
+                listener.applied(spec, 0);
+            } finally {
+                spec.closeExecution(outer);
             }
-            onApplied(spec);
-            listener.applied(spec, 0);
             return 0;
         }
 
@@ -1298,12 +1303,18 @@ public final class ActiveEffects {
     private void executePeriod(ActiveEffect effect) {
         // what the receiver holds now, for this execution's requirements — Unreal's ExecuteActiveEffectsFrom captures
         // them for each
-        effect.spec().captureTargetTags(target.ownedTags());
-        executeAndCue(effect.spec(), effect.stacks());
-        for (EffectComponent component : effect.def().components()) {
-            component.onExecuted(target, effect.spec());
+        EffectSpec spec = effect.spec();
+        spec.captureTargetTags(target.ownedTags());
+        GameplayTagContainer outer = spec.openExecution();
+        try {
+            executeAndCue(spec, effect.stacks());
+            for (EffectComponent component : effect.def().components()) {
+                component.onExecuted(target, spec);
+            }
+            listener.periodicExecuted(effect);
+        } finally {
+            spec.closeExecution(outer);
         }
-        listener.periodicExecuted(effect);
     }
 
     /**
@@ -2091,6 +2102,16 @@ public final class ActiveEffects {
                 }
                 triggerConditional = output.shouldTriggerConditionalEffects();
                 done.cuesHandledManually |= output.areGameplayCuesHandledManually();
+                // on before its numbers are written, so whoever hears them hears what the formula said they were, a
+                // later row's formula among them; the execution's alone, gone when the window apply or executePeriod
+                // opened around it closes
+                boolean marked = false;
+                for (GameplayTag tag : output.assetTags()) {
+                    marked |= spec.markExecution(tag);
+                }
+                if (marked) {
+                    sourceTags = sourceTags(spec);
+                }
                 boolean scale = !output.isStackCountHandledManually();
                 for (ExecutionOutput.Modifier emitted : output.modifiers()) {
                     String id = emitted.attribute().id();

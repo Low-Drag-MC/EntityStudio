@@ -41,7 +41,8 @@ import org.jetbrains.annotations.Nullable;
  *       hearts' share as well — the whole of it, past the health the body had left; to a body that is not alive, what
  *       an effect's hit took ({@link DamageEvents#publishDamaged}). Not a removal's: {@code /kill} deals the largest
  *       number there is;
- *   <li>a critical hit: Minecraft's own (a player's jumping blow), or an effect carrying one of the viewer's Crit Tags;
+ *   <li>a critical hit or heal: Minecraft's own (a player's jumping blow), or one whose effect carries one of the
+ *       viewer's Crit Tags — {@code effect.critical} unless they say otherwise;
  *   <li>a heal: the health it won back, not what was offered past full;
  *   <li>a block: a raised shield, or a blow a body holding {@code state.guard.blocking} refused or took nothing of —
  *       {@code state.guard.parry_window} a parry;
@@ -226,15 +227,12 @@ public final class DamageNumbers {
         }
         float won = Math.min(event.getAmount(), body.getMaxHealth() - body.getHealth());
         if (won > 0f) {
-            tell(body, healer(body), null, What.HEAL, won, "", false, null);
+            // whose effect the heal under way is, when it is an effect's: its instigator heals, its tags say whether it
+            // was a critical one
+            EffectSpec spec = HealsUnderWay.of(body);
+            Entity healer = spec == null ? null : spec.context().instigator(body.level());
+            tell(body, healer, null, What.HEAL, won, "", false, spec);
         }
-    }
-
-    /** Whose effect the heal under way is, when it is an effect's. */
-    @Nullable
-    private static Entity healer(LivingEntity body) {
-        EffectSpec spec = HealsUnderWay.current();
-        return spec == null ? null : spec.context().instigator(body.level());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -394,14 +392,11 @@ public final class DamageNumbers {
                 continue;
             }
             String side = body == host ? TAKEN : instigator == host ? DEALT : OTHER;
+            String critical = crit || spec != null && spec.allAssetTags().hasAny(viewer.critTags()) ? CRIT : "";
             String named =
                     switch (what) {
-                        case HIT ->
-                            join(
-                                    kind,
-                                    crit || spec != null && spec.allAssetTags().hasAny(viewer.critTags()) ? CRIT : "",
-                                    side);
-                        case HEAL -> join(HEAL, side);
+                        case HIT -> join(kind, critical, side);
+                        case HEAL -> join(HEAL, critical, side);
                         case BLOCKED -> join(BLOCKED, side);
                         case PARRIED -> join(PARRIED, side);
                         case IMMUNE -> join(IMMUNE, side);

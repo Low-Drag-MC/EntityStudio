@@ -5,8 +5,11 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What a calculation hands back — Unreal's {@code FGameplayEffectCustomExecutionOutput}.
@@ -27,6 +30,7 @@ public final class ExecutionOutput {
     }
 
     private final List<Modifier> modifiers = new ArrayList<>();
+    private final GameplayTagContainer assetTags = new GameplayTagContainer();
     private boolean triggerConditionalEffects = true;
     private boolean stackCountHandledManually;
     private boolean gameplayCuesHandledManually;
@@ -87,6 +91,31 @@ public final class ExecutionOutput {
         return gameplayCuesHandledManually;
     }
 
+    /**
+     * Marks what this execution does with {@code tag}: the application carries it among its asset tags
+     * ({@link EffectSpec#executionTags}) while this execution's damage or heal is dealt and its landing is told — a later
+     * row's formula, the effects applied on application, Wait Gameplay Effect Applied — and no longer: the next tick of
+     * a periodic effect starts without it, and no copy or linked spec keeps it. A formula's way of saying what it
+     * decided, which it has no other way to: a critical hit it rolled itself is {@code effect.critical}.
+     *
+     * <p>It marks the effect the formula belongs to: a formula in the hit body's Incoming Damage Effect marks that
+     * effect's application, not the attacker's hit. A cue is told no asset tags at all, so it does not hear it.
+     *
+     * <p>Not Unreal's: its {@code FGameplayEffectCustomExecutionOutput} hands back no tags, and a project there says the
+     * same with a flag of its own on the effect context.
+     */
+    public ExecutionOutput addAssetTag(@Nullable GameplayTag tag) {
+        if (tag != null && tag.isValid()) {
+            assetTags.add(tag);
+        }
+        return this;
+    }
+
+    /** What {@link #addAssetTag} marked this execution with. */
+    public GameplayTagContainer assetTags() {
+        return assetTags;
+    }
+
     // ---- what a calculation graph writes (doc 47) ----
 
     /**
@@ -144,5 +173,20 @@ public final class ExecutionOutput {
     @ScriptCallable(name = "markGameplayCuesHandledManually")
     public void markGameplayCuesHandledManuallyFromScript() {
         markGameplayCuesHandledManually();
+    }
+
+    /**
+     * Says what this hit or heal was, for whoever hears it: the effect carries the tag while what the formula worked
+     * out is dealt and its landing is told — the damage or heal, later rows' formulas, Wait Gameplay Effect Applied —
+     * and not afterwards. A periodic effect's next tick starts without it, and the effects this row applies along with
+     * it do not get it. For what only the formula knows: it rolled a critical hit, so it adds effect.critical, and
+     * Damage Numbers shows the number as one. It marks the effect this formula belongs to: in the hit body's Incoming
+     * Damage Effect, that effect, not the attacker's hit.
+     *
+     * @param tag the tag, effect.critical for a critical hit
+     */
+    @ScriptCallable(name = "addAssetTag", displayName = "Add Asset Tag (This Execution)")
+    public void addAssetTagFromScript(GameplayTag tag) {
+        addAssetTag(tag);
     }
 }

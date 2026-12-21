@@ -7,11 +7,13 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPlayerHealth;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -61,6 +63,10 @@ public final class DamageNumbersGameTest {
     private static final String GUARD = "estest:damage_numbers_guard";
     private static final String PARRY = "estest:damage_numbers_parry";
     private static final String MARKED = "estest:damage_numbers_marked";
+    /** A formula that rolls every hit critical, and the effect dealing it. */
+    private static final String ROLLED = "estest:damage_numbers_rolled";
+
+    private static final String ROLLED_HEAL = "estest:damage_numbers_rolled_heal";
 
     private DamageNumbersGameTest() {}
 
@@ -447,6 +453,74 @@ public final class DamageNumbersGameTest {
                     on(numbers, target).size());
             helper.succeed();
         });
+    }
+
+    /**
+     * The standard effect.critical is a viewer's Crit Tags unless it says otherwise: a hit its formula marked critical
+     * shows as one, and so does a heal whose effect carries it or whose formula rolled it. Emptied, the setting is
+     * saved empty.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void effectCriticalIsACritUnlessTheViewerSaysOtherwise(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig self = withPlayerHealth(pig(helper, new BlockPos(1, 2, 1)));
+        Pig target = withPlayerHealth(pig(helper, new BlockPos(3, 2, 3)));
+        DamageNumbersComponent numbers = viewer(self);
+        assertTrue(
+                helper, "⭐ effect.critical by default", numbers.critTags().hasTagExact(EsGameplayTags.EFFECT_CRITICAL));
+
+        Executions.register(ROLLED, (context, output) -> output.add(AttributeSets.DAMAGE, 3f)
+                .addAssetTag(EsGameplayTags.EFFECT_CRITICAL));
+        EffectSpec rolled = EffectSpec.of(
+                        EffectDef.builder(ROLLED).execution(ROLLED).build())
+                .copyWithContext(EffectContext.from(self, self));
+        PlainBodyEffects.park(target, null).apply(rolled, 0);
+        List<DamageNumbers.Pop> hits = on(numbers, target);
+        assertTrue(
+                helper,
+                "⭐ a hit its formula rolled critical shows as one",
+                hits.size() == 1
+                        && hits.get(0).has(DamageNumbers.CRIT)
+                        && hits.get(0).has(DamageNumbers.DEALT));
+        assertTrue(
+                helper,
+                "the formula's mark was that hit's alone",
+                !rolled.allAssetTags().hasTag(EsGameplayTags.EFFECT_CRITICAL));
+
+        target.setHealth(target.getMaxHealth() - 4f);
+        EffectSpec mending = EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE))
+                .copyWithContext(EffectContext.from(self, self))
+                .addDynamicAssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_CRITICAL));
+        PlainBodyEffects.park(target, null).heal(2f, mending);
+        DamageNumbers.Pop healed = on(numbers, target).get(1);
+        assertTrue(helper, "⭐ a critical heal", healed.has(DamageNumbers.HEAL) && healed.has(DamageNumbers.CRIT));
+
+        Executions.register(ROLLED_HEAL, (context, output) -> output.add(AttributeSets.HEALING, 2f)
+                .addAssetTag(EsGameplayTags.EFFECT_CRITICAL));
+        EffectSpec rolledHeal = EffectSpec.of(
+                        EffectDef.builder(ROLLED_HEAL).execution(ROLLED_HEAL).build())
+                .copyWithContext(EffectContext.from(self, self));
+        PlainBodyEffects.park(target, null).apply(rolledHeal, 0);
+        DamageNumbers.Pop rolledHealed = on(numbers, target).get(2);
+        assertTrue(
+                helper,
+                "⭐ a heal its formula rolled critical shows as one",
+                rolledHealed.has(DamageNumbers.HEAL) && rolledHealed.has(DamageNumbers.CRIT));
+
+        numbers.critTags().remove(EsGameplayTags.EFFECT_CRITICAL);
+        PlainBodyEffects.park(target, null).apply(rolled, 0);
+        assertTrue(
+                helper,
+                "⭐ not a crit once the viewer leaves it out",
+                !on(numbers, target).get(3).has(DamageNumbers.CRIT));
+
+        DamageNumbersComponent emptied = new DamageNumbersComponent();
+        emptied.critTags().remove(EsGameplayTags.EFFECT_CRITICAL);
+        DamageNumbersComponent loaded = new DamageNumbersComponent();
+        loaded.deserialize(emptied.serialize());
+        assertTrue(helper, "⭐ emptied, it is saved empty", loaded.critTags().isEmpty());
+        helper.succeed();
     }
 
     private static void registerGuards() {

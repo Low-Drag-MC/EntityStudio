@@ -6945,7 +6945,8 @@ public class AbilitySystemComponent extends ESComponent
         @Override
         public void applied(EffectSpec spec, int handle) {
             AbilitySystemComponent instigator = instigatorOf(spec);
-            EffectSpec told = spec.copy();
+            // with what its formula marked this execution with: a critical hit the formula rolled is told as one
+            EffectSpec told = spec.copyAsTold();
             appliedToSelf.broadcast(new EffectApplied(instigator, told, handle));
             if (instigator != null) {
                 instigator.appliedToTarget.broadcast(new EffectApplied(AbilitySystemComponent.this, told, handle));
@@ -6963,7 +6964,7 @@ public class AbilitySystemComponent extends ESComponent
         @Override
         public void periodicExecuted(ActiveEffect effect) {
             AbilitySystemComponent instigator = instigatorOf(effect.spec());
-            EffectSpec told = effect.spec().copy();
+            EffectSpec told = effect.spec().copyAsTold();
             periodicOnSelf.broadcast(new EffectApplied(instigator, told, effect.handle()));
             if (instigator != null) {
                 instigator.periodicOnTarget.broadcast(

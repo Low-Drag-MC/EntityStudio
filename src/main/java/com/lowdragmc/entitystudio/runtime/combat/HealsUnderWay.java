@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
 
@@ -14,14 +15,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class HealsUnderWay {
 
-    private static final ThreadLocal<EffectSpec> CURRENT = new ThreadLocal<>();
+    /** A heal under way: the body it heals and the effect healing it. */
+    private record UnderWay(LivingEntity body, EffectSpec spec) {}
+
+    private static final ThreadLocal<UnderWay> CURRENT = new ThreadLocal<>();
 
     private HealsUnderWay() {}
 
     /** Heals {@code body} by {@code amount} as {@code spec}'s heal. */
     public static void heal(LivingEntity body, float amount, EffectSpec spec) {
-        EffectSpec before = CURRENT.get();
-        CURRENT.set(spec);
+        UnderWay before = CURRENT.get();
+        CURRENT.set(new UnderWay(body, spec));
         try {
             body.heal(amount);
         } finally {
@@ -33,9 +37,13 @@ public final class HealsUnderWay {
         }
     }
 
-    /** The effect whose heal is under way on this thread, or null. */
+    /**
+     * The effect whose heal of {@code body} is under way on this thread, or null — null too for another body's heal
+     * heard inside it, which is not that effect's.
+     */
     @Nullable
-    public static EffectSpec current() {
-        return CURRENT.get();
+    public static EffectSpec of(Entity body) {
+        UnderWay now = CURRENT.get();
+        return now != null && now.body() == body ? now.spec() : null;
     }
 }

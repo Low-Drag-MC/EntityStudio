@@ -95,6 +95,15 @@ public final class EffectSpec {
      */
     private final GameplayTagContainer capturedTargetTags = new GameplayTagContainer();
 
+    /**
+     * What a formula marked the execution under way with ({@link ExecutionOutput#addAssetTag}) — read with this
+     * application's asset tags while that execution and what it sets off are heard ({@link ActiveEffects}), and no
+     * longer. Apart from {@link #dynamicAssetTags} so nothing keeps it: not a copy, a linked spec, the wire, or the next
+     * tick of a periodic effect. Null for none.
+     */
+    @Nullable
+    private GameplayTagContainer executionTags;
+
     public EffectSpec(EffectDef def, int level, EffectContext context, @Nullable AttributeContainer source) {
         this.def = def;
         this.level = Math.max(1, level);
@@ -200,12 +209,59 @@ public final class EffectSpec {
         return dynamicAssetTags;
     }
 
-    /** The effect's own asset tags and this application's — Unreal's {@code GetAllAssetTags}. */
+    /**
+     * The effect's own asset tags and this application's — Unreal's {@code GetAllAssetTags} — with what a formula
+     * marked the execution under way with ({@link #executionTags()}).
+     */
     public GameplayTagContainer allAssetTags() {
         var all = new GameplayTagContainer();
         all.addAll(def.assetTags());
         all.addAll(dynamicAssetTags);
+        all.addAll(executionTags);
         return all;
+    }
+
+    /** What a formula marked the execution under way with — see the field; empty outside one. */
+    public GameplayTagContainer executionTags() {
+        return executionTags == null ? GameplayTagContainer.EMPTY : executionTags;
+    }
+
+    /**
+     * Opens an execution of this spec: what it is marked with from here is its own. Hands back what the execution
+     * around it had been marked with — the same spec reached again from inside its own damage — for
+     * {@link #closeExecution}.
+     */
+    @Nullable
+    GameplayTagContainer openExecution() {
+        GameplayTagContainer outer = executionTags;
+        executionTags = null;
+        return outer;
+    }
+
+    /** Marks the execution under way with {@code tag}; whether it was not already. */
+    boolean markExecution(GameplayTag tag) {
+        if (executionTags == null) {
+            executionTags = new GameplayTagContainer();
+        }
+        return executionTags.add(tag);
+    }
+
+    /** Closes the execution {@link #openExecution} opened, putting back what the one around it was marked with. */
+    void closeExecution(@Nullable GameplayTagContainer outer) {
+        executionTags = outer;
+    }
+
+    /**
+     * A copy for whoever is told of this application as it lands — a script's Wait Gameplay Effect Applied: what the
+     * execution under way was marked with comes along, as that is what was applied. A copy kept for anything longer
+     * ({@link #copy}) never has it.
+     */
+    public EffectSpec copyAsTold() {
+        EffectSpec told = copy();
+        if (executionTags != null) {
+            told.executionTags = executionTags.copy();
+        }
+        return told;
     }
 
     /** Unreal's {@code DynamicGrantedTags.AppendTags} — see {@link #dynamicGrantedTags()}. */
@@ -281,6 +337,7 @@ public final class EffectSpec {
         var all = new GameplayTagContainer();
         all.addAll(def.assetTags());
         all.addAll(dynamicAssetTags);
+        all.addAll(executionTags);
         all.addAll(sourceSpecTags);
         return all;
     }
