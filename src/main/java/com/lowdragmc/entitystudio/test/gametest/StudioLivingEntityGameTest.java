@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,6 +40,15 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public class StudioLivingEntityGameTest {
 
     private static final float EPS = 1e-4f;
+
+    /** A prefab with nothing on it, for the command to have something to spawn. */
+    private static final ResourceLocation BARE = ResourceLocation.fromNamespaceAndPath("estest", "spawn_command_bare");
+
+    private static void registerBare() {
+        if (!Prefabs.has(BARE)) {
+            Prefabs.register(BARE, () -> new ESObject("bare"));
+        }
+    }
 
     private static StudioLivingEntity spawn(GameTestHelper helper, BlockPos at) {
         buildFloor(helper);
@@ -271,12 +282,11 @@ public class StudioLivingEntityGameTest {
                 .withLevel(helper.getLevel())
                 .withPosition(helper.absoluteVec(new Vec3(2, 2, 2)));
 
-        server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
-        server.getCommands().performPrefixedCommand(source, "es spawn estest:no_such_prefab");
+        registerBare();
+        server.getCommands().performPrefixedCommand(source, "es spawn alive " + BARE);
+        server.getCommands().performPrefixedCommand(source, "es spawn " + BARE);
 
-        // The prefab does not resolve on purpose. What is asked is which CLASS the command built — a
-        // body with health versus one without — and a missing prefab leaves both bare rather than
-        // making one fail earlier than the other.
+        // What is asked is which CLASS the command built — a body with health versus one without.
         // Scoped to this test's own box: `getEntities` without one reads the WHOLE level, where the
         // other tests in this file stand, and "expected 1, got 2" looks like the command spawning twice.
         var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
@@ -291,6 +301,40 @@ public class StudioLivingEntityGameTest {
                 helper,
                 "and the plain branch still makes the cheap one",
                 (Object) 1,
+                helper.getLevel()
+                        .getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true)
+                        .size());
+        helper.succeed();
+    }
+
+    /**
+     * A prefab the server cannot find is refused, not spawned: the body it made had nothing to see, hit or click, and
+     * stood in the world until someone thought of {@code /kill}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theSpawnCommandRefusesAPrefabThatIsNotThere(GameTestHelper helper) {
+        buildFloor(helper);
+        var server = helper.getLevel().getServer();
+        var source = server.createCommandSourceStack()
+                .withLevel(helper.getLevel())
+                .withPosition(helper.absoluteVec(new Vec3(2, 2, 2)));
+
+        server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
+        server.getCommands().performPrefixedCommand(source, "es spawn estest:no_such_prefab");
+
+        var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
+        assertEq(
+                helper,
+                "no living body",
+                (Object) 0,
+                helper.getLevel()
+                        .getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true)
+                        .size());
+        assertEq(
+                helper,
+                "and no plain one",
+                (Object) 0,
                 helper.getLevel()
                         .getEntities(ESEntities.STUDIO_ENTITY.get(), box, e -> true)
                         .size());
@@ -313,7 +357,8 @@ public class StudioLivingEntityGameTest {
                 .withPosition(helper.absoluteVec(new Vec3(4, 2, 4)))
                 .withRotation(new Vec2(0f, 180f));
 
-        server.getCommands().performPrefixedCommand(source, "es spawn alive estest:no_such_prefab");
+        registerBare();
+        server.getCommands().performPrefixedCommand(source, "es spawn alive " + BARE);
 
         var box = new AABB(helper.absoluteVec(new Vec3(0, 0, 0)), helper.absoluteVec(new Vec3(8, 8, 8)));
         var made = helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true);

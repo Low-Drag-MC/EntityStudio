@@ -430,6 +430,13 @@ public final class ESCommands {
      */
     private static int spawn(CommandContext<CommandSourceStack> context, String blueprintRef, boolean alive) {
         CommandSourceStack source = context.getSource();
+        ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
+        // refused, where mount only warns: a mount's prefab may come later, a body with none is nothing to see or hit
+        if (!Prefabs.has(prefab) && ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) == null) {
+            source.sendFailure(Component.literal(
+                    "no prefab '" + prefab + "' on the server; it looked in " + PrefabLoader.fileFor(prefab)));
+            return 0;
+        }
         String what = alive ? "studio_living" : "studio_entity";
         StudioBodied entity = alive
                 ? ESEntities.STUDIO_LIVING.get().create(source.getLevel())
@@ -455,7 +462,7 @@ public final class ESCommands {
         source.getLevel().addFreshEntity(self);
         // after it is in the world: the prefab is a mount, a synced attachment, and one set on an entity in no level
         // reaches no client and the server never builds the tree
-        entity.setPrefabRef(ResourceLocationArgument.getId(context, "prefab"));
+        entity.setPrefabRef(prefab);
         source.sendSuccess(() -> Component.literal("spawned " + what + " #" + self.getId()), false);
         return 1;
     }
