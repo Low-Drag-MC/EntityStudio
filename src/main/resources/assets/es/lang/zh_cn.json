@@ -14513,7 +14513,7 @@
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.targetOffset": "目标偏移",
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.targetOffset.desc": "枢轴的位置，不随任何东西转动，单位为格，处于身体的上方向坐标系中——除非有东西把身体翻转了，否则它就是世界的坐标系。",
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.doCollisionTest": "进行碰撞测试",
-  "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.doCollisionTest.desc": "臂是否缩短，而不是穿墙。扫掠方式与原版扫掠自己的第三人称摄像机相同：用一个小盒子，针对能被看见的东西。",
+  "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.doCollisionTest.desc": "臂是否缩短，而不是穿墙。扫掠方式与原版扫掠自己的第三人称摄像机相同：用一个小盒子，针对能被看见的东西。模型上会挡住视线的碰撞体也会挡住它。",
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.followViewRotation": "跟随视图旋转",
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.followViewRotation.desc": "臂是否跟随玩家的视线方向，就像第三人称摄像机那样。关：臂指向其所在对象的方向——世界里的固定视角、监控摄像头、过场中的镜头。对象的 −Z 就是臂的视线方向，也就是骨架面向的方向，所以未旋转的对象看向身体所看的方向。",
   "es.member.com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent.followViewRotation.keywords": "使用 Pawn 控制旋转 use pawn control rotation",
