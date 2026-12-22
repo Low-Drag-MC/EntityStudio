@@ -235,6 +235,13 @@ runs.matching { it.name.startsWith('uiTestShard') || it.name.startsWith('mp') }.
     jvmArgument "-Xmx${(project.findProperty('ldTestXmx') ?: '3G')}"
 }
 
+// Collects garbage while the game runs. The collector a JVM picks by itself stops it for 5 to 17 ms every few seconds, a
+// frame or two long: a hitch (doc 88 §17.2). Only the clients one plays in, and
+// the scenarios run in them; the shards and the multiplayer tests keep their small heaps and their collector.
+runs.matching { it.name in ['client', 'client2', 'clientIris'] }.configureEach {
+    jvmArguments '-XX:+UseZGC', '-XX:+ZGenerational'
+}
+
 // Translations: langReport / langExport / langImport / langStamp, and the script members' English merged into the
 // en_us.json the jar carries. See the file.
 apply from: rootProject.file('gradle/lang.gradle')
