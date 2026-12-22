@@ -310,6 +310,52 @@ public class GameplayCueGameTest {
         helper.succeed();
     }
 
+    /** A mod's notify that throws as it is ended leaves the body's other loops to be ended, and ends no more than itself. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aNotifyThatThrowsAsItEndsDoesNotKeepTheOthers(GameTestHelper helper) {
+        List<GameplayTag> tags = List.of(
+                GameplayTag.of("gameplaycue.cgt.before"),
+                GameplayTag.of("gameplaycue.cgt.throws"),
+                GameplayTag.of("gameplaycue.cgt.after"));
+        Recording before = new Recording(true, true);
+        Recording after = new Recording(true, true);
+        GameplayCueManager.register(tags.get(0), before);
+        GameplayCueManager.register(tags.get(1), new GameplayCueNotify() {
+            @Override
+            public Instance instantiate(ESObject target) {
+                return new Instance() {
+                    @Override
+                    public boolean handle(GameplayCueEvent event, GameplayCueParameters given) {
+                        return false;
+                    }
+
+                    @Override
+                    public void end() {
+                        throw new IllegalStateException("as this test asks");
+                    }
+                };
+            }
+        });
+        GameplayCueManager.register(tags.get(2), after);
+        try {
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            for (GameplayTag tag : tags) {
+                GameplayCueManager.handle(body.owner(), tag, GameplayCueEvent.WHILE_ACTIVE, GameplayCueParameters.NONE);
+            }
+            before.take();
+            after.take();
+            assertEq(helper, "all three on", 3, GameplayCueManager.runningOn(body.owner()));
+            body.owner().tree().destroy();
+            assertEq(helper, "⭐ one ended", List.of("end"), before.take());
+            assertEq(helper, "⭐ and the other", List.of("end"), after.take());
+            assertEq(helper, "none left", 0, GameplayCueManager.runningOn(body.owner()));
+        } finally {
+            tags.forEach(GameplayCueManager::unregister);
+        }
+        helper.succeed();
+    }
+
     /** A notify asset is found by its tag: the library is listed, not asked by reference. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

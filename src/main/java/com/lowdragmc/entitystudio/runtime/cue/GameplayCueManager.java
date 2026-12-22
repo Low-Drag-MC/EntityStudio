@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -220,7 +221,7 @@ public final class GameplayCueManager {
                 if (!holds(body, at)) {
                     GameplayCueNotify.Instance running = forget(body, found.key(), null);
                     if (running != null) {
-                        running.end();
+                        end(found.key(), running);
                     }
                 }
                 if (found.handler().isOverride()) {
@@ -264,7 +265,16 @@ public final class GameplayCueManager {
             mine = body == null ? null : INSTANCES.remove(body);
         }
         if (mine != null) {
-            mine.values().forEach(GameplayCueNotify.Instance::end);
+            mine.forEach(GameplayCueManager::end);
+        }
+    }
+
+    /** One that throws leaves the others to be ended: nothing would find them again. */
+    private static void end(String key, GameplayCueNotify.Instance running) {
+        try {
+            running.end();
+        } catch (Exception | LinkageError e) {
+            EntityStudio.LOGGER.error("[es] the cue notify {} threw as it was ended", key, e);
         }
     }
 
