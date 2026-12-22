@@ -43,10 +43,12 @@ public final class ObjectAnchor implements FxAnchor {
      * and there is nothing further to ask.
      */
     static boolean worldOf(ESObject object, Matrix4f dest, float partialTicks) {
-        if (object.tree() == null) {
+        PrefabInstance tree = object.tree();
+        if (tree == null) {
             return false;
         }
         object.levelMatrix(dest, partialTicks);
+        FxAnchor.asDrawn(tree.host(), partialTicks, dest);
         return true;
     }
 

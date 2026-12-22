@@ -104,6 +104,7 @@ public final class FxSpawns {
                         (float) Math.toRadians(rotationDegrees.x), (float) Math.toRadians(rotationDegrees.y), (float)
                                 Math.toRadians(rotationDegrees.z)));
         executor.setScale(new Vector3f(scale));
+        executor.setTree(tree);
         PhotonFxInstance instance = new PhotonFxInstance(executor, source);
         executor.start();
         if (tree != null) {

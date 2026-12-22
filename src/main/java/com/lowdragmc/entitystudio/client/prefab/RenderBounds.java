@@ -162,6 +162,21 @@ public final class RenderBounds {
             }
             BEYOND.add(entity);
         }
+        if (isInView(entity, frustum)) {
+            return true;
+        }
+        // vanilla's rope: drawn by the leashed entity, so in view whenever what holds it is
+        if (entity instanceof Leashable leashed) {
+            Entity holder = leashed.getLeashHolder();
+            return holder != null && frustum.isVisible(holder.getBoundingBoxForCulling());
+        }
+        return false;
+    }
+
+    /** Whether what {@code entity} draws, however far away, is in {@code frustum}: yes when some of it cannot say where. */
+    public static boolean isInView(Entity entity, Frustum frustum) {
+        AABB box = cullingBox(entity);
+        Flags flags = FLAGS.get(entity);
         if (box == NOT_CULLED || flags != null && flags.neverCulled) {
             return true;
         }
@@ -175,15 +190,7 @@ public final class RenderBounds {
                     entity.getY() + 2.0,
                     entity.getZ() + 2.0);
         }
-        if (frustum.isVisible(seen)) {
-            return true;
-        }
-        // vanilla's rope: drawn by the leashed entity, so in view whenever what holds it is
-        if (entity instanceof Leashable leashed) {
-            Entity holder = leashed.getLeashHolder();
-            return holder != null && frustum.isVisible(holder.getBoundingBoxForCulling());
-        }
-        return false;
+        return frustum.isVisible(seen);
     }
 
     /**
@@ -1212,6 +1219,26 @@ public final class RenderBounds {
             out.scale(settings.boundsScale);
         }
         return true;
+    }
+
+    /** The box round what a tree draws, in its own space. False when it draws nothing that says where. */
+    public static boolean boxOf(PrefabInstance instance, RenderBox out) {
+        out.reset();
+        grow(instance.root(), out);
+        return !out.isEmpty();
+    }
+
+    private static void grow(ESObject object, RenderBox out) {
+        if (!object.isEnabled() || !object.isVisible() || !object.hasComponentsInSubtree()) {
+            return;
+        }
+        for (ESComponent component : object.components()) {
+            if (component.isEnabled() && boxOf(component, BOX) && !BOX.isEmpty()) {
+                out.add(BOX.minX, BOX.minY, BOX.minZ);
+                out.add(BOX.maxX, BOX.maxY, BOX.maxZ);
+            }
+        }
+        object.childObjects().forEach(child -> grow(child, out));
     }
 
     /** Its object's space; a skinned mesh's root bone's, as Unity's {@code SkinnedMeshRenderer} bounds are. */

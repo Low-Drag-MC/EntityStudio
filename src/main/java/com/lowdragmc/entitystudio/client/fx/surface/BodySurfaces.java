@@ -1,0 +1,222 @@
+package com.lowdragmc.entitystudio.client.fx.surface;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.photon.client.fx.IEffectExecutor;
+import com.lowdragmc.photon.client.gameobject.IFXObject;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.world.entity.Entity;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.event.level.LevelEvent;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The surfaces of the bodies with an effect on them that asks for one: nothing is kept of any other body. The client
+ * thread's.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class BodySurfaces {
+
+    /** Ticks a body's is kept after it was last asked for. */
+    private static final int KEPT_TICKS = 20;
+    /** A tick longer ago than any other, for what has not been yet. */
+    static final int NEVER = Integer.MIN_VALUE / 2;
+
+    private static final Map<Entity, DrawnSurface> DRAWN = new IdentityHashMap<>();
+    private static final Map<PrefabInstance, ModelSurface> MODELS = new IdentityHashMap<>();
+    private static final List<PutOff> PUT_OFF = new ArrayList<>();
+
+    /** The client's ticks, which an editor's preview plays in whatever the level does. */
+    private static int now;
+    /** Those the level's effects have ticked in. */
+    private static int levelNow;
+
+    private BodySurfaces() {}
+
+    static int now() {
+        return now;
+    }
+
+    /**
+     * The surface of the body {@code executor} plays on.
+     *
+     * <p>{@link BoxSurface#SOMEBODY} for an effect on no body, which is measured from the effect and not from the level.
+     */
+    static BodySurface of(@Nullable IEffectExecutor executor) {
+        Entity entity = executor == null ? null : executor.owner();
+        PrefabInstance tree = entity != null
+                ? ESEntityRuntime.bodyTree(entity)
+                : executor instanceof PhotonFxExecutor ours ? ours.tree() : null;
+        if (tree != null) {
+            ModelSurface model = MODELS.computeIfAbsent(tree, ModelSurface::new);
+            model.wantedAt = now;
+            // asked first: it is what looks
+            if (model.area() > 0f || !model.isUnknown()) {
+                return model;
+            }
+            return entity == null ? BoxSurface.SOMEBODY : BoxSurface.of(entity);
+        }
+        if (entity == null) {
+            return BoxSurface.SOMEBODY;
+        }
+        // only the level's own pass is one whose places are the level's
+        if (entity.level() != Minecraft.getInstance().level) {
+            return BoxSurface.of(entity);
+        }
+        DrawnSurface drawn = DRAWN.computeIfAbsent(entity, DrawnSurface::new);
+        drawn.wantedAt = levelNow;
+        return drawn.isDrawn(levelNow) && drawn.isUnknown() ? BoxSurface.of(entity) : drawn;
+    }
+
+    /** An effect that is to begin at the level's tick {@code from}, and not before its body has been drawn. */
+    private record PutOff(IEffectExecutor executor, Collection<IFXObject> objects, int from) {
+
+        /** Whether it is waited for no longer: begun, or never going to be drawn by the look of it. */
+        boolean begins() {
+            int left = from - levelNow;
+            if (left > 1) {
+                return false;
+            }
+            // asked for from a tick ahead, to have been drawn in time
+            boolean drawn = isReady(executor);
+            if (left > 0 || (!drawn && left > -DrawnSurface.DRAWN_TICKS)) {
+                return false;
+            }
+            objects.forEach(each -> each.setDelay(0));
+            return true;
+        }
+    }
+
+    /**
+     * The ticks to begin an effect of {@code objects} after, asked to begin after {@code delay} on {@code executor}'s
+     * body. Longer when an emitter of it is to be on a surface that is not known before the body is drawn: it is then
+     * begun from here, in the first tick after that. How many ticks go by between two frames is not known ahead.
+     */
+    public static int delayOf(Collection<IFXObject> objects, IEffectExecutor executor, int delay) {
+        for (IFXObject object : objects) {
+            if (BodySurfaceShape.of(object) != null) {
+                if (!(of(executor) instanceof DrawnSurface) || (delay <= 0 && isReady(executor))) {
+                    return delay;
+                }
+                PUT_OFF.add(new PutOff(executor, objects, levelNow + delay));
+                return delay + DrawnSurface.DRAWN_TICKS + 1;
+            }
+        }
+        return delay;
+    }
+
+    /** Whether there is nothing to wait for before particles are put on {@code executor}'s body. */
+    private static boolean isReady(IEffectExecutor executor) {
+        return !(of(executor) instanceof DrawnSurface drawn) || drawn.isDrawn(levelNow) || isOutOfSight(executor);
+    }
+
+    /** Whether nothing on {@code executor}'s body would be seen: it is out of view, or it is looked out of. */
+    static boolean isOutOfSight(@Nullable IEffectExecutor executor) {
+        Entity entity = executor == null ? null : executor.owner();
+        Minecraft minecraft = Minecraft.getInstance();
+        if (entity == null || entity.level() != minecraft.level) {
+            return false;
+        }
+        if (FirstPersonBody.isLookedOutOf(entity) || entity.isInvisible()) {
+            return true;
+        }
+        // none before the level's first frame
+        Frustum frustum = minecraft.levelRenderer.getFrustum();
+        return frustum != null && !entity.noCulling && !RenderBounds.isInView(entity, frustum);
+    }
+
+    /**
+     * What the level's own pass is to draw {@code entity} into: {@code buffers}, or once a tick what also keeps its
+     * faces, when an effect asks for them. {@link #kept} is to follow when it is not {@code buffers}.
+     */
+    public static MultiBufferSource keepFaces(Entity entity, MultiBufferSource buffers) {
+        if (DRAWN.isEmpty() || IrisCompat.isShadowPass()) {
+            return buffers;
+        }
+        DrawnSurface drawn = DRAWN.get(entity);
+        return drawn == null || drawn.drawnAt == levelNow || drawn == buffers ? buffers : drawn.begin(buffers);
+    }
+
+    /** {@code entity} has been drawn, {@code x, y, z} from the camera, into what {@link #keepFaces} gave. */
+    public static void kept(Entity entity, double x, double y, double z) {
+        DrawnSurface drawn = DRAWN.get(entity);
+        if (drawn != null) {
+            drawn.end(x, y, z, levelNow);
+        }
+    }
+
+    /** How many bodies' are kept: how one never let go of would be noticed. */
+    public static int count() {
+        return DRAWN.size() + MODELS.size();
+    }
+
+    /** Whether the level's effects tick: not while the game is paused or frozen. */
+    private static boolean isLevelRunning() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft.level != null
+                && !minecraft.isPaused()
+                && minecraft.level.tickRateManager().runsNormally();
+    }
+
+    @SubscribeEvent
+    public static void beforeClientTick(ClientTickEvent.Pre event) {
+        if (!PUT_OFF.isEmpty() && isLevelRunning()) {
+            PUT_OFF.removeIf(PutOff::begins);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        now++;
+        if (!MODELS.isEmpty()) {
+            MODELS.values().removeIf(model -> model.isDestroyed() || now - model.wantedAt > KEPT_TICKS);
+        }
+        boolean running = isLevelRunning();
+        if (running) {
+            levelNow++;
+        }
+        if (!DRAWN.isEmpty()) {
+            DRAWN.entrySet()
+                    .removeIf(each -> each.getKey().isRemoved() || levelNow - each.getValue().wantedAt > KEPT_TICKS);
+        }
+        SurfaceAmount.onClientTick(running);
+    }
+
+    @SubscribeEvent
+    public static void onUnload(LevelEvent.Unload event) {
+        if (event.getLevel().isClientSide()) {
+            DRAWN.clear();
+            MODELS.clear();
+            PUT_OFF.clear();
+            SeenPixels.clear();
+        }
+    }
+
+    @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+    public static final class ModBus {
+        private ModBus() {}
+
+        /** After a reload the textures are the same objects as before, with other pictures in them. */
+        @SubscribeEvent
+        public static void onReloadListeners(RegisterClientReloadListenersEvent event) {
+            event.registerReloadListener((ResourceManagerReloadListener) resources -> SeenPixels.clear());
+        }
+    }
+}

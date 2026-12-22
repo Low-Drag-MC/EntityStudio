@@ -131,6 +131,7 @@ final class ClientSequenceTracks {
             dest.translation((float) at.x, (float) at.y, (float) at.z);
             dest.rotate(IESEntity.of(entity).esOrientation(partialTicks, new Quaternionf()));
             dest.rotateY((float) Math.toRadians(PrefabInstance.MODEL_HALF_TURN));
+            FxAnchor.asDrawn(entity, partialTicks, dest);
             return true;
         }
 

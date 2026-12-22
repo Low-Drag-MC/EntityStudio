@@ -5,6 +5,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.TurnedShadow;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
@@ -15,6 +16,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.phys.Vec3;
@@ -147,6 +149,38 @@ public class EntityRenderDispatcherMixin {
         stack.mulPose(frame);
         stack.translate(offset.x, offset.y, offset.z);
         turned.set(frame);
+    }
+
+    /**
+     * The faces a body's own renderer draws are kept while an effect on it asks where its surface is
+     * ({@link BodySurfaces}). The renderer's alone: not the flames, the shadow and the hit box drawn after it.
+     */
+    @WrapOperation(
+            method = "render",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;"
+                                    + "render(Lnet/minecraft/world/entity/Entity;FF"
+                                    + "Lcom/mojang/blaze3d/vertex/PoseStack;"
+                                    + "Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
+    private void entitystudio$keepFaces(
+            EntityRenderer<Entity> renderer,
+            Entity entity,
+            float yaw,
+            float partialTicks,
+            PoseStack stack,
+            MultiBufferSource buffers,
+            int light,
+            Operation<Void> original,
+            @Local(argsOnly = true, ordinal = 0) double x,
+            @Local(argsOnly = true, ordinal = 1) double y,
+            @Local(argsOnly = true, ordinal = 2) double z) {
+        MultiBufferSource into = shouldRenderShadow ? BodySurfaces.keepFaces(entity, buffers) : buffers;
+        original.call(renderer, entity, yaw, partialTicks, stack, into, light);
+        if (into != buffers) {
+            BodySurfaces.kept(entity, x, y, z);
+        }
     }
 
     /**

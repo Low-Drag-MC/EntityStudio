@@ -1,6 +1,10 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.core.util.Rotations;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -47,6 +51,28 @@ public interface FxAnchor {
      * true — as Unreal's attached component goes with its actor.
      */
     boolean alive();
+
+    /**
+     * How many times its own size an effect is drawn here, as of the last {@link #world(Matrix4f, float)}. Not the
+     * matrix's scale, which an effect does not take.
+     */
+    default float size() {
+        return 1f;
+    }
+
+    /** The entity it is, for what is hung on one that is drawn as no prefab; null otherwise. */
+    @Nullable
+    default Entity entity() {
+        return null;
+    }
+
+    /** Moves {@code world}, a place on {@code body}, to where the body is drawn: its mover may smooth a correction. */
+    static void asDrawn(@Nullable Entity body, float partialTicks, Matrix4f world) {
+        if (body != null) {
+            Vec3 off = MoverVisualOffset.of(body, partialTicks);
+            world.translateLocal((float) off.x, (float) off.y, (float) off.z);
+        }
+    }
 
     /**
      * An effect hung on {@code world}, an anchor's matrix: {@code offset} in the anchor's frame — its scale included, as

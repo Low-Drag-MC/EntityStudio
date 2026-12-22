@@ -310,16 +310,20 @@ public final class MeshDrawing {
         if (!PoseCopy.Sections.SHOWN.drawn(renderer, mesh, s)) {
             return false;
         }
-        int slot = mesh.submesh(s).materialSlot();
-        MaterialDrawContext materialContext = materialContextOf(renderer);
-        boolean draws = !passes(
-                        renderer.materialForSlot(slot),
-                        List.of(),
-                        pass -> renderer.withParameterValues(slot, pass),
-                        materialContext,
-                        false)
-                .isEmpty();
-        return draws || (renderer.fallbackWhenHidden() && materialContext.preview());
+        return slotPass(renderer, mesh.submesh(s).materialSlot()) != null
+                || (renderer.fallbackWhenHidden() && materialContextOf(renderer).preview());
+    }
+
+    /** The first pass a material slot is drawn with this frame; null when it draws nothing. Render thread. */
+    @Nullable
+    public static DrawMaterial slotPass(MeshRendererBase renderer, int slot) {
+        List<DrawMaterial> passes = passes(
+                renderer.materialForSlot(slot),
+                List.of(),
+                pass -> renderer.withParameterValues(slot, pass),
+                materialContextOf(renderer),
+                false);
+        return passes.isEmpty() ? null : passes.get(0);
     }
 
     /**

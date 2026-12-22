@@ -1,8 +1,12 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
+import com.lowdragmc.entitystudio.client.fx.surface.SurfaceAmount;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
+import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
@@ -76,6 +80,13 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     private final Vector3f boundsCenter = new Vector3f();
 
+    /** The tree the effect plays on, whose entity is its owner. */
+    @Nullable
+    private PrefabInstance tree;
+    /** Where the owner was in the frame that last placed the effect. */
+    @Nullable
+    private Vec3 ownerPlace;
+
     /**
      * @param anchor   what the effect hangs from
      * @param attached whether to follow the anchor after spawning, or leave the effect where it spawned
@@ -99,6 +110,31 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     public FxAnchor anchor() {
         return anchor;
+    }
+
+    public void setTree(@Nullable PrefabInstance tree) {
+        this.tree = tree;
+    }
+
+    @Nullable
+    public PrefabInstance tree() {
+        return tree;
+    }
+
+    /** Whose effect it is, to Photon: what its particles do not collide with, and whose speed they may start at. */
+    @Override
+    @Nullable
+    public Entity owner() {
+        return tree == null ? anchor.entity() : tree.host();
+    }
+
+    /**
+     * Where {@link #owner} was as the effect was last placed: between two ticks, where a frame draws it. What is measured
+     * from the body and put in the effect's own space is measured from here, or it is off by what the body has gone since.
+     */
+    @Nullable
+    public Vec3 ownerPlace() {
+        return ownerPlace;
     }
 
     /** Out of these draw distances the whole effect is hidden and keeps simulating; read every frame. Null for none. */
@@ -145,14 +181,15 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         resetFinishedNotification();
         runtime = fx.createRuntime();
         hiddenHere = false;
-        if (anchor.world(anchorMatrix, ClientFrames.partialTicks())) {
+        float partialTicks = ClientFrames.partialTicks();
+        if (anchor.world(anchorMatrix, partialTicks)) {
             // At full weight, whatever follow says: the weight answers "do I keep up from now on", not "where do I
             // begin". Spawning through it lerped an unattached effect back to the runtime root's origin, losing the
             // anchor and the author's offset. Unreal spawns an unattached emitter at the socket too.
-            place(runtime.getRoot(), 1f);
+            place(runtime.getRoot(), 1f, partialTicks);
         }
         showOrHide();
-        runtime.emit(this, delay);
+        runtime.emit(this, BodySurfaces.delayOf(runtime.objects.values(), this, delay));
     }
 
     /** Stops the effect — {@code force} drops what is visible at once, otherwise it drains. */
@@ -169,6 +206,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     @Override
     public void updateFXObjectTick(IFXObject fxObject) {
+        SurfaceAmount.apply(fxObject, this);
         if (runtime == null || fxObject != runtime.root) {
             return;
         }
@@ -208,7 +246,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         if (!anchor.world(anchorMatrix, partialTicks)) {
             return;
         }
-        place(fxObject, follow);
+        place(fxObject, follow, partialTicks);
     }
 
     private void showOrHide() {
@@ -258,7 +296,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * author's — and the whole thing is taken by {@link #follow}, so a half-attached effect sits
      * halfway between where it let go and where the anchor has got to.
      */
-    private void place(IFXObject root, float weight) {
+    private void place(IFXObject root, float weight, float partialTicks) {
+        Entity owner = owner();
+        ownerPlace =
+                owner == null ? null : owner.getPosition(partialTicks).add(MoverVisualOffset.of(owner, partialTicks));
         FxAnchor.place(anchorMatrix, offset, rotation, position, orientation);
         if (weight < 1f) {
             if (!holding) {
@@ -275,6 +316,6 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         }
         root.updatePos(new Vector3f(position));
         root.updateRotation(new Quaternionf(orientation));
-        root.updateScale(new Vector3f(scale));
+        root.updateScale(new Vector3f(scale).mul(anchor.size()));
     }
 }

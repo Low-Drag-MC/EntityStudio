@@ -1,0 +1,24 @@
+package com.lowdragmc.entitystudio.client.fx.surface;
+
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+
+/** What can be seen of a body as it is drawn now, for particles to be born on. The client thread's. */
+public interface BodySurface {
+
+    /** Square blocks of it that can be seen, all round; 0 while nothing of it is drawn. */
+    float area();
+
+    /**
+     * A place on it, each patch as likely as it is large.
+     *
+     * @param point  set to the place, measured from {@link #origin()}
+     * @param normal set to the way it faces there, of length 1
+     * @return false when it has none, or a few tries met only what cannot be seen
+     */
+    boolean sample(RandomSource random, Vector3f point, Vector3f normal);
+
+    /** Where in the level {@link #sample}'s places are measured from. */
+    Vec3 origin();
+}

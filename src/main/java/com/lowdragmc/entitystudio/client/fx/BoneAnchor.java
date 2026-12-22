@@ -56,6 +56,7 @@ public final class BoneAnchor implements FxAnchor {
     @Override
     public boolean world(Matrix4f dest, float partialTicks) {
         if (!bone.isEmpty() && bones.boneWorld(bone, dest, partialTicks)) {
+            FxAnchor.asDrawn(host, partialTicks, dest);
             return true;
         }
         if (body != null && ObjectAnchor.worldOf(body, dest, partialTicks)) {
@@ -65,6 +66,7 @@ public final class BoneAnchor implements FxAnchor {
             // nothing animated to ask (a script naming a bone on a body with no tree): the entity's centre
             Vec3 at = host.getPosition(partialTicks);
             dest.translation((float) at.x, (float) at.y + host.getBbHeight() / 2f, (float) at.z);
+            FxAnchor.asDrawn(host, partialTicks, dest);
             return true;
         }
         return false;
