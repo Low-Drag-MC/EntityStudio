@@ -6,8 +6,14 @@ import com.lowdragmc.entitystudio.core.effects.ExecutionOutput;
 import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,9 +59,25 @@ public final class CalculationExecution implements Executions.Execution {
                 : new CalculationExecution(ref, payload, settings == null ? CalculationSettings.NONE : settings);
     }
 
-    /** Whether this is still the asset's current contents — see {@link #payload}. */
-    public boolean isFor(CompoundTag current) {
-        return payload == current;
+    /**
+     * The formulas a library holds, by reference; null for one it has not. Each is kept until its asset is saved again,
+     * so a hit does not deserialise the whole graph.
+     */
+    public static Function<String, Executions.Execution> in(Supplier<ESAssets> library) {
+        Map<String, CalculationExecution> kept = new HashMap<>(0);
+        return ref -> {
+            CompoundTag payload = library.get().get(ESAssetKinds.CALCULATION, ref);
+            if (payload == null) {
+                return null;
+            }
+            CalculationExecution known = kept.get(ref);
+            if (known == null || known.payload != payload) {
+                // a document: the graph and the class defaults beside it (doc 33 §24)
+                known = of(ref, payload, CalculationCodec.readSettings(payload.getCompound("settings")));
+                kept.put(ref, known);
+            }
+            return known;
+        };
     }
 
     /** What this formula declares about itself — read by {@code ExecutionContext}. */

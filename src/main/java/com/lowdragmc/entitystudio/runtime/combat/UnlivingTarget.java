@@ -79,6 +79,7 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
      *
      * @return whether anything landed
      */
+    @Override
     public boolean apply(EffectSpec spec, int sourceId) {
         if (spec == null || spec.def() == null || spec.def().duration().lasts()) {
             return false;
@@ -165,12 +166,6 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     @Override
     public void removeTag(GameplayTag tag, int count) {
         tags.updateCount(tag, -count);
-    }
-
-    /** An additional or conditional effect lands on the same entity. */
-    @Override
-    public boolean apply(EffectSpec spec) {
-        return apply(spec, 0);
     }
 
     @Override

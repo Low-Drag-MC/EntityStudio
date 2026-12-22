@@ -152,8 +152,14 @@ public interface EffectComponent {
             }
         }
 
-        /** Applies another effect to this body — what Additional Effects and overflow need. */
-        boolean apply(EffectSpec spec);
+        /**
+         * Applies another effect to this body, from inside the application of one — what additional, conditional and
+         * overflow effects land by. Not always in the container that asks: one made for a single hit keeps nothing.
+         *
+         * @param sourceId as {@link ActiveEffects#apply}'s
+         * @return whether it landed
+         */
+        boolean apply(EffectSpec spec, int sourceId);
 
         /**
          * Takes off every active effect matching the query — but none of the effect {@code sparedId} names, which is

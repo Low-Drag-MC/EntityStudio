@@ -150,8 +150,8 @@ final class Body implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public boolean apply(EffectSpec spec) {
-        return effects.apply(spec, 0) >= 0;
+    public boolean apply(EffectSpec spec, int sourceId) {
+        return effects.apply(spec, sourceId) >= 0;
     }
 
     @Override

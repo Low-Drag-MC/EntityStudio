@@ -951,7 +951,7 @@ public final class ActiveEffects {
             if (linked) {
                 derived.linkFrom(from);
             }
-            apply(derived, from.context().instigatorId());
+            target.apply(derived, from.context().instigatorId());
         }
     }
 

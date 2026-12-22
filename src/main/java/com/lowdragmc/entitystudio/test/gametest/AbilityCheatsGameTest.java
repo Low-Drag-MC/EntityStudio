@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -34,15 +35,19 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.PlayMontageAndWaitTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionDebug;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
 import io.netty.buffer.Unpooled;
 import java.util.ArrayList;
@@ -54,6 +59,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -515,6 +521,85 @@ public final class AbilityCheatsGameTest {
                 said.stream().filter(line -> line.startsWith("removed [")).count());
         said = es(helper, "effect remove " + who + " stain");
         assertTrue(helper, "nothing left to remove: said so", anyHolds(said, "found no active gameplay effect"));
+        pig.discard();
+        helper.succeed();
+    }
+
+    /** The same on a body with no ability system, whose lasting effects are kept beside it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void esEffectWorksOnABodyWithNoAbilitySystem(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity pig = pig(helper, new BlockPos(1, 2, 1));
+        assertTrue(helper, "it has none", AbilitySystems.of(pig) == null);
+        String who = pig.getStringUUID();
+
+        List<String> said = es(helper, "effect list " + who);
+        assertTrue(helper, "nothing on it yet: " + said, !anyHolds(said, "Active (Stack"));
+        said = es(helper, "effect apply " + who + " \"es:stun\" 2");
+        PlainBodyTarget kept = PlainBodyEffects.of(pig);
+        assertTrue(helper, "⭐ applied: " + said, kept != null && kept.active().size() == 1);
+        ActiveEffect stun = kept.active().getFirst();
+        assertTrue(
+                helper,
+                "⭐ and said, with its handle: " + said,
+                anyHolds(said, "applied 'es:stun'") && anyHolds(said, "[" + stun.handle() + "]"));
+        assertEq(helper, "⭐ at the level it was told", 2, stun.spec().level());
+        assertTrue(helper, "⭐ it does what it does", PlainBodyEffects.hasTag(pig, EsGameplayTags.STATE_CC_STUNNED));
+        said = es(helper, "effect list " + who);
+        assertTrue(helper, "⭐ listed: " + said, anyHolds(said, "[" + stun.handle() + "] ") && anyHolds(said, "stun"));
+        said = es(helper, "effect remove " + who + " " + stun.handle());
+        assertTrue(
+                helper,
+                "⭐ removed by its handle: " + said,
+                !PlainBodyEffects.hasTag(pig, EsGameplayTags.STATE_CC_STUNNED));
+
+        es(helper, "effect apply " + who + " \"es:stun\"");
+        es(helper, "effect apply " + who + " \"es:root\"");
+        es(helper, "effect remove " + who + " stun");
+        assertTrue(
+                helper,
+                "⭐ and by the text its name holds, that one alone",
+                !PlainBodyEffects.hasTag(pig, EsGameplayTags.STATE_CC_STUNNED)
+                        && PlainBodyEffects.hasTag(pig, EsGameplayTags.STATE_CC_ROOTED));
+        pig.discard();
+        helper.succeed();
+    }
+
+    /** Whole, on such a body: the effects it brings with it, and what it takes from the numbers of the one giving it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void esEffectAppliesAllOfAnEffectToABodyWithNoAbilitySystem(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = (Pig) pig(helper, new BlockPos(1, 2, 1));
+        GameplayTag brought = GameplayTag.of("test.cheats.brought");
+        EffectDef extra = GameplayEffects.register(EffectDef.builder("estest:cheatcmd_brought")
+                .lasting(30f)
+                .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(brought)))
+                .build());
+        GameplayEffects.register(EffectDef.builder("estest:cheatcmd_brings")
+                .component(new EffectComponents.AdditionalEffects(List.of(extra.id()), List.of()))
+                .build());
+        GameplayEffects.register(EffectDef.builder("estest:cheatcmd_doubles")
+                .lasting(30f)
+                .modifier(EffectModifier.of(
+                        AttributeSets.MAX_HEALTH,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.fromAttribute(
+                                1f,
+                                AttributeCapture.of(AttributeSets.MAX_HEALTH, AttributeCapture.Side.SOURCE, true),
+                                0f,
+                                0f)))
+                .build());
+        String who = pig.getStringUUID();
+
+        List<String> said = es(helper, "effect apply " + who + " cheatcmd_brings");
+        assertTrue(helper, "an instant one is said to be: " + said, anyHolds(said, "executed (instant)"));
+        assertTrue(helper, "⭐ the effect it brings is there", PlainBodyEffects.hasTag(pig, brought));
+
+        float before = pig.getMaxHealth();
+        es(helper, "effect apply " + who + " cheatcmd_doubles");
+        assertEq(helper, "⭐ worked out from its own numbers", before * 2f, pig.getMaxHealth(), 1e-3f);
         pig.discard();
         helper.succeed();
     }

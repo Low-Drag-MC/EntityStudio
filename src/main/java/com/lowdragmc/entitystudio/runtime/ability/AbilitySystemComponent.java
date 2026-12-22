@@ -67,7 +67,6 @@ import com.lowdragmc.entitystudio.core.util.Thrown;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
-import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.body.BodyDeath;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.combat.*;
@@ -2514,29 +2513,13 @@ public class AbilitySystemComponent extends ESComponent
         return level == null ? 0L : level.getGameTime();
     }
 
-    /**
-     * A damage formula this body's library holds, as something the effect engine can run.
-     *
-     * <p>Cached per reference and rebuilt when the asset's tag is a different instance — an asset source's contract
-     * for "the author saved" — so a hit does not deserialise the whole graph.
-     */
+    /** A damage formula this body's library holds, as something the effect engine can run. */
     @Nullable
     public Executions.Execution calculation(String ref) {
-        CompoundTag payload = assets().get(ESAssetKinds.CALCULATION, ref);
-        if (payload == null) {
-            return null;
-        }
-        var cached = calculations.get(ref);
-        if (cached == null || !cached.isFor(payload)) {
-            // a document: the graph and the class defaults beside it (doc 33 §24)
-            cached = CalculationExecution.of(
-                    ref, payload, CalculationCodec.readSettings(payload.getCompound("settings")));
-            calculations.put(ref, cached);
-        }
-        return cached;
+        return calculations.apply(ref);
     }
 
-    private final Map<String, CalculationExecution> calculations = new HashMap<>(0);
+    private final Function<String, Executions.Execution> calculations = CalculationExecution.in(this::assets);
 
     /**
      * Gives this body an ability and hands back the grant's handle. Granting the same ability twice gives two grants,
@@ -7838,9 +7821,10 @@ public class AbilitySystemComponent extends ESComponent
                 : TagReplicationState.NONE;
     }
 
+    /** Not {@link #applyEffect}: under the prediction key of the application it is part of, and told with it. */
     @Override
-    public boolean apply(EffectSpec spec) {
-        return applyEffect(spec, 0) >= 0;
+    public boolean apply(EffectSpec spec, int sourceId) {
+        return effects.apply(spec, sourceId) >= 0;
     }
 
     /** What Remove Other Effects asks — every effect {@code query} names, sparing every instance of {@code sparedId}. */

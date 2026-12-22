@@ -163,12 +163,17 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * @return whether anything landed
      */
     public static boolean applyTo(@Nullable Entity victim, @Nullable Entity attacker, EffectSpec spec, int sourceId) {
+        return landOn(victim, attacker, spec, sourceId) >= 0;
+    }
+
+    /** {@link #applyTo}, answering what {@link ActiveEffects#apply} does: a handle, 0 for an instant one, -1 for none. */
+    public static int landOn(@Nullable Entity victim, @Nullable Entity attacker, EffectSpec spec, int sourceId) {
         PlainBodyTarget living = of(victim, attacker);
         if (living != null) {
-            return living.apply(spec, sourceId);
+            return living.land(spec, sourceId);
         }
         UnlivingTarget thing = UnlivingTarget.of(victim, attacker);
-        return thing != null && thing.apply(spec, sourceId);
+        return thing != null && thing.apply(spec, sourceId) ? 0 : -1;
     }
 
     /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
@@ -185,24 +190,29 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      *
      * @return whether anything landed
      */
+    @Override
     public boolean apply(EffectSpec spec, int sourceId) {
+        return land(spec, sourceId) >= 0;
+    }
+
+    private int land(EffectSpec spec, int sourceId) {
         if (spec == null || spec.def() == null) {
-            return false;
+            return -1;
         }
         if (!parked && spec.def().duration().lasts()) {
             PlainBodyTarget holder = PlainBodyEffects.park(body);
             if (holder == null) {
                 // the only way back here is a client level or a body that died between the sweep and the apply —
                 // neither is an authoring mistake worth warning about
-                return false;
+                return -1;
             }
-            return holder.apply(spec, sourceId);
+            return holder.land(spec, sourceId);
         }
         if (parked) {
             // the numbers as they are now, for the formula about to capture them — not as they were at the last tick
             reseed();
         }
-        return effects.apply(spec, sourceId) >= 0;
+        return effects.apply(spec, sourceId);
     }
 
     /**
@@ -376,16 +386,15 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         removeTag(tag, 1);
     }
 
-    /** An additional or conditional effect on a plain body lands on the same body. */
-    @Override
-    public boolean apply(EffectSpec spec) {
-        return apply(spec, 0);
-    }
-
     /** Curing works here too — it is what a parked plague is removed by. */
     @Override
     public int removeMatching(EffectQuery query, @Nullable String sparedId) {
         return effects.removeMatching(query, sparedId);
+    }
+
+    /** Takes the effect with this handle off; whether there was one. */
+    public boolean remove(int handle) {
+        return effects.remove(handle);
     }
 
     /** What the body is doing on its own is interrupted ({@link VanillaActions#cancel}). */

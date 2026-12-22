@@ -6,13 +6,17 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySystemCheats;
 import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.script.CalculationExecution;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
@@ -323,13 +327,9 @@ public final class AbilityCheatCommands {
     private static int effectList(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
         int listed = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
-            AbilitySystemComponent system = systemOf(context.getSource(), entity);
-            if (system == null) {
-                continue;
-            }
             List<String> lines = new ArrayList<>();
             lines.add("active gameplay effects on " + entity.getName().getString() + ":");
-            for (ActiveEffect effect : system.effects().list()) {
+            for (ActiveEffect effect : effectsOn(entity)) {
                 lines.add(" [" + effect.handle() + "] "
                         + DebugText.shortId(effect.def().id()) + ": "
                         + (effect.isInhibited() ? "Inhibited" : "Active (Stack: " + effect.stacks() + ")"));
@@ -355,13 +355,14 @@ public final class AbilityCheatCommands {
         }
         int applied = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
-            AbilitySystemComponent system = systemOf(source, entity);
-            EffectDef def =
-                    system == null || system.owner() == null || system.owner().tree() == null
-                            ? null
-                            : system.owner().tree().assets().get(ESAssetKinds.EFFECT, id);
+            AbilitySystemComponent system = AbilitySystems.of(entity);
+            EffectDef def;
             if (system == null) {
-                continue;
+                def = ESAssets.server().get(ESAssetKinds.EFFECT, id);
+            } else if (system.owner() == null || system.owner().tree() == null) {
+                def = null;
+            } else {
+                def = system.owner().tree().assets().get(ESAssetKinds.EFFECT, id);
             }
             String who = entity.getName().getString();
             if (def == null) {
@@ -369,7 +370,9 @@ public final class AbilityCheatCommands {
                 continue;
             }
             EffectContext from = EffectContext.from(entity, entity).withOrigin(entity.position());
-            int handle = system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
+            int handle = system == null
+                    ? PlainBodyTarget.landOn(entity, entity, plainSpec(entity, def, level, from), entity.getId())
+                    : system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
             // the command passes no parameters (es-builtin-res sheet): each one the effect reads is unset — its
             // default, or 0
             if (handle > 0) {
@@ -390,6 +393,18 @@ public final class AbilityCheatCommands {
         return applied;
     }
 
+    /** {@link AbilitySystemComponent#makeOutgoingSpec} for a body with no ability system: its numbers, the server's library. */
+    private static EffectSpec plainSpec(Entity entity, EffectDef def, int level, EffectContext context) {
+        // a lasting one goes on reading the numbers of the target that keeps it
+        PlainBodyTarget self =
+                def.duration().lasts() ? PlainBodyEffects.park(entity) : PlainBodyTarget.of(entity, entity);
+        return new EffectSpec(def, level, context, self == null ? null : self.attributes())
+                .fromLibrary(
+                        ref -> ESAssets.server().get(ESAssetKinds.EFFECT, ref),
+                        CalculationExecution.in(ESAssets::server))
+                .captureSourceTags(self == null ? null : self.ownedTags());
+    }
+
     /**
      * Unreal's {@code EffectRemove}: a number is a handle; anything else the text an effect's name holds — every match,
      * every stack of it.
@@ -406,19 +421,15 @@ public final class AbilityCheatCommands {
         String text = search.toLowerCase(Locale.ROOT);
         int removed = 0;
         for (Entity entity : EntityArgument.getEntities(context, "targets")) {
-            AbilitySystemComponent system = systemOf(source, entity);
-            if (system == null) {
-                continue;
-            }
             // off a copy: each removal takes from the list, and what it sets off may take more
-            for (ActiveEffect effect : List.copyOf(system.effects().list())) {
+            for (ActiveEffect effect : List.copyOf(effectsOn(entity))) {
                 if (effect.isRemoved()) {
                     continue;
                 }
                 boolean match = handleWanted > 0
                         ? effect.handle() == handleWanted
                         : effect.def().id().toLowerCase(Locale.ROOT).contains(text);
-                if (match && system.removeActiveGameplayEffect(effect.handle())) {
+                if (match && takeOff(entity, effect.handle())) {
                     removed++;
                     source.sendSuccess(
                             () -> Component.literal("removed [" + effect.handle() + "] "
@@ -432,6 +443,25 @@ public final class AbilityCheatCommands {
             source.sendFailure(Component.literal("found no active gameplay effect by '" + search + "'"));
         }
         return removed;
+    }
+
+    /** The lasting effects on {@code entity}: its ability system's, or those kept for a body with none. */
+    private static List<ActiveEffect> effectsOn(Entity entity) {
+        AbilitySystemComponent system = AbilitySystems.of(entity);
+        if (system != null) {
+            return system.effects().list();
+        }
+        PlainBodyTarget plain = PlainBodyEffects.of(entity);
+        return plain == null ? List.of() : plain.active();
+    }
+
+    private static boolean takeOff(Entity entity, int handle) {
+        AbilitySystemComponent system = AbilitySystems.of(entity);
+        if (system != null) {
+            return system.removeActiveGameplayEffect(handle);
+        }
+        PlainBodyTarget plain = PlainBodyEffects.of(entity);
+        return plain != null && plain.remove(handle);
     }
 
     // ---- finding things ----

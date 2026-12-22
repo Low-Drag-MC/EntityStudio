@@ -263,6 +263,34 @@ public final class PlainBodySyncGameTest {
         helper.succeed();
     }
 
+    /**
+     * A blow that sets on fire: the lasting effect an instant one brings is on the body from the first blow, and its cue
+     * goes on and comes off. A boat, which no lasting effect goes on, is told of none.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void whatABlowBringsGoesOnTheBody(GameTestHelper helper) {
+        try (Scene s = new Scene(helper, "gameplaycue.pbs.ignite")) {
+            EffectDef ignite = GameplayEffects.register(
+                    s.lasting("estest:pbs_ignite").component(grants(STATE)).build());
+            EffectDef strike = GameplayEffects.register(EffectDef.builder("estest:pbs_strike")
+                    .component(new EffectComponents.AdditionalEffects(List.of(ignite.id()), List.of()))
+                    .build());
+            assertTrue(helper, "it strikes", s.apply(EffectSpec.of(strike).fromLibrary(GameplayEffects::def)));
+            assertTrue(helper, "⭐ and what it brings is on the pig", PlainBodyEffects.hasTag(s.pig, STATE));
+            s.tell();
+            assertEq(helper, "⭐ with its cue", List.of("ON_ACTIVE", "WHILE_ACTIVE"), s.notify.take());
+            s.cure(ignite.id());
+            s.tell();
+            assertEq(helper, "which comes off", List.of("REMOVED"), s.notify.take());
+
+            Entity boat = helper.spawn(EntityType.BOAT, new BlockPos(4, 2, 4));
+            PlainBodyTarget.applyTo(boat, null, EffectSpec.of(strike).fromLibrary(GameplayEffects::def), 0);
+            assertTrue(helper, "⭐ a boat is told of none", PlainBodySync.take(boat) == null);
+            boat.discard();
+        }
+        helper.succeed();
+    }
+
     /** A boat struck by an instant effect plays its cue as a mob does. */
     @GameTest(template = "empty", batch = BATCH)
     public static void aThingNotAlivePlaysItToo(GameTestHelper helper) {
