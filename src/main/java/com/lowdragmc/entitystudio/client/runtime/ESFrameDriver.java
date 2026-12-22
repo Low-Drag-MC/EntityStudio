@@ -210,7 +210,7 @@ public final class ESFrameDriver {
     @SubscribeEvent
     public static void onRenderFrame(RenderFrameEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null) {
+        if (minecraft.level == null || ClientWorldExit.isUnloaded(minecraft.level)) {
             return;
         }
         long started = StudioProfiler.begin();

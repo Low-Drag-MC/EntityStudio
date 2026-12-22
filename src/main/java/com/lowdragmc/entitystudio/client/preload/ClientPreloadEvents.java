@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.preload;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import net.minecraft.client.Minecraft;
@@ -36,7 +37,7 @@ public final class ClientPreloadEvents {
     }
 
     @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLeavingWorld(LeavingWorldEvent event) {
         ESPreload.stopped(true);
     }
 }

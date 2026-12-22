@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.combat;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumberMotion;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumberPresets;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumbers;
@@ -38,7 +39,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -350,7 +350,7 @@ public final class DamageNumbersView {
     }
 
     @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLeavingWorld(LeavingWorldEvent event) {
         release();
     }
 

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ShakeFunctions;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
+import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
@@ -33,7 +34,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import org.jetbrains.annotations.Nullable;
@@ -176,7 +176,7 @@ public final class ClientSequences {
 
     /** Editor previews shown on this server mean nothing on the next one. */
     @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLeavingWorld(LeavingWorldEvent event) {
         SequencePreviews.forgetShown();
     }
 

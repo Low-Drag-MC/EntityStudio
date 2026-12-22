@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.camera;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
@@ -17,7 +18,6 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.joml.Quaternionf;
@@ -96,7 +96,7 @@ public final class ViewOverlays {
     }
 
     @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLeavingWorld(LeavingWorldEvent event) {
         OVERLAYS.clear();
         TOTAL.reset();
     }

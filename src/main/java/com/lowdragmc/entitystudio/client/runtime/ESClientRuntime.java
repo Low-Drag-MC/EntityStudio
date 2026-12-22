@@ -67,7 +67,6 @@ import com.lowdragmc.entitystudio.runtime.material.EquippedElytraMaterial;
 import com.lowdragmc.entitystudio.runtime.material.PlayerCapeMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.movement.PhysicsProxy;
-import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothBlocks;
@@ -110,7 +109,7 @@ public final class ESClientRuntime {
         private GameBus() {}
 
         @SubscribeEvent
-        public static void onLoggedOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        public static void onLeavingWorld(LeavingWorldEvent event) {
             SharedEventGraphs.clear();
             SharedBindings.invalidateAll();
             // and the render side's caches (ESRenderCaches)
@@ -123,14 +122,15 @@ public final class ESClientRuntime {
             Targeting.forgetClient();
             // and what waited on keys that server will never acknowledge now — each holding the old world's bodies
             PredictionKeyDelegates.clear();
-            // and the notifies' scripts, which the assets hold for the life of the game: what they kept between
-            // runs — the last entity one ran for among it — is the old world's
-            ScriptNotifyRunner.releaseClientSide();
             // and the ability cheats a server we played on switched here — they must not follow us into our own world
             AbilityCheatsNetwork.forgetServer();
             // and which teams that server let hurt each other
             TeamsNetwork.forgetServer();
-            // before the level unloads, which this event comes ahead of: what ends with it ends because we left
+        }
+
+        /** Before anything of the world is let go of: what ends with it ends because we left. */
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
             EntityLifecycle.setClientQuitting(true);
         }
 

@@ -30,8 +30,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Let go with the world, not with the asset. A client's library lives as long as the game does, and the runner
  * keeps what a script keeps between runs — its variables, what a node remembers, what a member node last handed back
- * or was aimed at — so it would keep the last entity it ran for, and that world, after the client left it. The
- * client's are dropped when it does ({@link #releaseClientSide}) and made again by the next world's first notify. The
+ * or was aimed at — so it would keep the last entity it ran for, and that level, after the client left it. The
+ * client's are dropped when it does ({@link #releaseClientSide}) and made again by the next level's first notify. The
  * server's go with the server's library, which is made anew when the server stops.
  */
 public final class ScriptNotifyRunner {
@@ -45,7 +45,7 @@ public final class ScriptNotifyRunner {
     }
 
     /**
-     * Drops every notify's client-side runner — the client left its world. On the client's thread, which is
+     * Drops every notify's client-side runner — the client's level unloaded. On the client's thread, which is
      * the one its notifies are delivered on.
      */
     public static void releaseClientSide() {

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommand;
 import com.lowdragmc.entitystudio.runtime.debug.DebugPayloads;
@@ -12,7 +13,6 @@ import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
@@ -141,7 +141,7 @@ public final class DebugClient {
 
     /** Leaving a world must not leave a subscription, a stale reading, or a window describing a body that is gone. */
     @SubscribeEvent
-    public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+    public static void onLeavingWorld(LeavingWorldEvent event) {
         HELD.clear();
         LETTING_GO.clear();
         DebugReceiver.reset();
