@@ -117,10 +117,13 @@ public abstract class CameraMixin {
         }
     }
 
-    /** …and nothing is swept for a pull-back that is not happening: eight raycasts a frame, saved. */
+    /**
+     * …and nothing is swept for a pull-back that is not happening: eight raycasts a frame, saved. One that is stops at
+     * a model's collider as at a block.
+     */
     @WrapOperation(method = "setup", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Camera;getMaxZoom(F)F"))
     private float entitystudio$sweep(Camera self, float maxZoom, Operation<Float> original) {
-        return entitystudio$placedInFull(self) ? 0f : original.call(self, maxZoom);
+        return entitystudio$placedInFull(self) ? 0f : ESCameraDriver.clearOfModels(self, original.call(self, maxZoom));
     }
 
     @Unique

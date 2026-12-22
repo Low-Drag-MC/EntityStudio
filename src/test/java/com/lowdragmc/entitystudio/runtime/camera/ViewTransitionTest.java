@@ -24,6 +24,21 @@ class ViewTransitionTest {
     }
 
     @Test
+    void theCameraBeingLeftSaysHowAndTheOneTakingOverWhenItSaysNothing() {
+        CameraComponent slow = new CameraComponent();
+        slow.blendTime = 2f;
+        CameraComponent quick = new CameraComponent();
+        quick.blendTime = 0.5f;
+        CameraComponent silent = new CameraComponent();
+        assertEquals(2f, CameraComponent.handOver(slow, quick).blendTime());
+        assertEquals(0.5f, CameraComponent.handOver(silent, quick).blendTime());
+        assertEquals(0.5f, CameraComponent.handOver(null, quick).blendTime());
+        assertEquals(0.5f, CameraComponent.handOver(quick, null).blendTime());
+        assertFalse(CameraComponent.handOver(silent, null).blends());
+        assertFalse(CameraComponent.handOver(null, silent).blends());
+    }
+
+    @Test
     void eachPaceIsUnrealsAtAQuarter() {
         float t = 0.25f;
         assertEquals(0.25f, ViewBlendFunction.LINEAR.alpha(t, 2f), 1e-6f);

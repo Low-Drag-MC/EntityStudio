@@ -306,6 +306,46 @@ public class CameraComponent extends ESComponent {
     public float hurtTilt = 1f;
 
     /**
+     * Seconds the view blends over when this camera takes the view over from another on the same body, and when it hands
+     * it on — a weapon's shoulder camera as the weapon is drawn and put away. 0 cuts. Where both cameras name a time, the
+     * one being left decides ({@link #handOver}). Changing perspective always cuts.
+     *
+     * @implNote Unreal's Gameplay Cameras: a camera rig's enter and exit transitions, the exit's asked first
+     *     ({@code FTransientBlendStackCameraNodeEvaluator::FindTransition}); one setting serves for both here. Its plain
+     *     {@code UCameraComponent}s cut ({@code AActor::CalcCamera} takes the first active one).
+     */
+    @Configurable(name = "es.camera.blend_time", tips = "es.camera.blend_time.tip")
+    @ConfigNumber(
+            range = {0f, 10f},
+            wheel = 0.1f)
+    @ScriptProperty(keywords = {"blend", "transition", "smooth", "switch camera"})
+    public float blendTime = 0f;
+
+    /** How the view paces that blend. */
+    @Configurable(name = "es.camera.blend_function", tips = "es.camera.blend_function.tip")
+    @ScriptProperty(keywords = {"blend curve", "ease"})
+    public ViewBlendFunction blendFunction = ViewBlendFunction.CUBIC;
+
+    /** How strongly Ease In, Ease Out and Ease In Out ease that blend: 1 is an even pace, higher eases more. */
+    @Configurable(name = "es.camera.blend_exponent", tips = "es.camera.blend_exponent.tip")
+    @ConfigNumber(
+            range = {0.1f, 10f},
+            wheel = 0.1f)
+    @ScriptProperty(keywords = {"blend exponent", "ease"})
+    public float blendExponent = 2f;
+
+    /**
+     * How the view gets from one of a body's cameras to another: as the one being left says, or the one taking over when
+     * that says nothing; a cut when neither does. Null is Minecraft's own view, which has nothing to say.
+     */
+    public static ViewTransition handOver(@Nullable CameraComponent from, @Nullable CameraComponent to) {
+        CameraComponent says = from != null && from.blendTime > 0f ? from : to;
+        return says == null || says.blendTime <= 0f
+                ? ViewTransition.CUT
+                : new ViewTransition(says.blendTime, says.blendFunction, says.blendExponent, false);
+    }
+
+    /**
      * For a camera on something a rider steers, such as a vehicle: seconds the view blends over from the rider's own
      * camera to this one as they start steering it, and back as they stop. 0 cuts.
      *

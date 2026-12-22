@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -12,6 +14,8 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.camera.ViewBlend;
 import com.lowdragmc.entitystudio.runtime.camera.ViewTransition;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
@@ -23,8 +27,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -35,6 +39,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -80,9 +85,11 @@ public final class ESCameraDriver {
         CameraComponent camera = active();
         Entity host = hostOf(camera, looking);
         noticeSteering(camera, host, looking, vanilla);
+        noticeHandOver(camera, host, looking, vanilla);
         lastCamera = camera;
         lastHost = host;
         lastLooking = looking;
+        lastType = minecraft.options.getCameraType();
         SpringArmComponent arm = camera == null ? null : camera.arm();
         if (arm != lastArm) {
             // an arm nobody is looking through any more hangs its children off its body's own view; one the view is
@@ -121,6 +128,9 @@ public final class ESCameraDriver {
         } else {
             blendFrame(camera, viewer, vanilla, event.getYaw(), event.getPitch(), partialTicks, frame, lagSeconds);
         }
+        lastEyes.set(viewer.eyeX, viewer.eyeY, viewer.eyeZ);
+        lookOf(viewer, lastLook);
+        lastFollows = camera == null || camera.followsView();
         event.setYaw(viewPoint.yaw());
         event.setPitch(viewPoint.pitch());
         event.setRoll(viewPoint.roll());
@@ -171,8 +181,9 @@ public final class ESCameraDriver {
 
     /**
      * The view blended away from and towards, while {@link #transition} runs. The outgoing end follows the camera it
-     * came from ({@link #outgoingHost}), placed every frame as the one in charge is; or, with no body behind it, stays
-     * where the blend found it.
+     * came from ({@link #outgoingHost}), placed every frame as the one in charge is; or, with no camera behind it, is
+     * taken along by the body it was of ({@link #carried}); or, when it was of another body, stays where the blend
+     * found it.
      *
      * @implNote Unreal's {@code APlayerCameraManager} with a {@code PendingViewTarget}: both ends updated each frame
      *     ({@code DoUpdateCamera}), the outgoing one starting from the last frame's view ({@code SetViewTarget}:
@@ -189,7 +200,7 @@ public final class ESCameraDriver {
 
     /**
      * The camera the view is blending away from (null for vanilla's view), the body it is placed on, and the body whose
-     * look aims it; a null host holds {@link ViewBlend#from} where the blend found it.
+     * look aims it; with a null host {@link ViewBlend#from} is carried ({@link #carried}) or held.
      */
     @Nullable
     private static CameraComponent outgoingCamera;
@@ -216,8 +227,7 @@ public final class ESCameraDriver {
 
     /**
      * The same body looked through, the player having started or stopped steering something with a camera of its own
-     * (doc 80 §4.1.4): the steered body's camera says how to get there and back. Any other change of camera (a
-     * perspective without one on the vehicle, a camera arriving) cuts.
+     * (doc 80 §4.1.4): the steered body's camera says how to get there and back.
      */
     private static void noticeSteering(@Nullable CameraComponent camera, Entity host, Entity looking, Camera vanilla) {
         Entity vehicle = steeredBy(looking);
@@ -234,6 +244,111 @@ public final class ESCameraDriver {
         }
         startBlend(how, vanilla, lastCamera, lastHost, looking);
         blendTarget = looking;
+    }
+
+    /** The perspective of the last setup: a change of it cuts. */
+    @Nullable
+    private static CameraType lastType;
+
+    /** Whether the running blend is between two cameras of one body ({@link #noticeHandOver}). */
+    private static boolean handingOver;
+
+    /**
+     * Another camera in charge of the same body in the same perspective: a weapon's own as it is drawn, the body's or
+     * vanilla's as it is put away. The two cameras say how ({@link CameraComponent#handOver}).
+     */
+    private static void noticeHandOver(@Nullable CameraComponent camera, Entity host, Entity looking, Camera vanilla) {
+        boolean sameView = looking == lastLooking
+                && host == lastHost
+                && lastType == Minecraft.getInstance().options.getCameraType();
+        if (!sameView) {
+            if (handingOver) {
+                endBlend();
+            }
+            return;
+        }
+        if (camera == lastCamera) {
+            return;
+        }
+        ViewTransition how = CameraComponent.handOver(lastCamera, camera);
+        if (!how.blends()) {
+            if (handingOver) {
+                endBlend();
+            }
+            return;
+        }
+        // a view caught part of the way from another body is not this one's to take along: it is held in the level
+        boolean wasItsOwn = transition == null || (handingOver && (carried || outgoingHost != null));
+        startBlend(how, vanilla, lastCamera, lastHost, looking);
+        blendTarget = looking;
+        handingOver = true;
+        carriedFollows = lastCamera == null || lastFollows;
+        if (outgoingHost == null && wasItsOwn) {
+            carryFrom();
+        }
+    }
+
+    /**
+     * The view being left with no camera behind it any more, as it stood to the body's eyes and look: taken along as the
+     * body moves and turns, where one held in the level would be walked away from. A camera is gone the moment the
+     * weapon it was on is put away.
+     */
+    private static boolean carried;
+
+    private static final Vector3f carriedOffset = new Vector3f();
+    private static final Quaternionf carriedTurn = new Quaternionf();
+
+    /** The eyes and the look of the last setup that placed a camera, which {@link ViewBlend#from} was seen from. */
+    private static final Vector3d lastEyes = new Vector3d();
+
+    private static final Quaternionf lastLook = new Quaternionf();
+
+    /** Whether the camera of that setup turned with the view: one that did not is carried along but not turned. */
+    private static boolean lastFollows;
+
+    private static boolean carriedFollows;
+
+    private static Quaternionf lookOf(CameraViewer viewer, Quaternionf dest) {
+        return viewer.inFrame(CameraView.lensRotation(viewer.viewYaw, viewer.viewPitch, 0f, dest));
+    }
+
+    private static void carryFrom() {
+        Quaternionf back = carriedFollows ? lastLook.conjugate(new Quaternionf()) : new Quaternionf();
+        Vector3d offset = new Vector3d(blend.from.position).sub(lastEyes);
+        carriedOffset.set((float) offset.x, (float) offset.y, (float) offset.z);
+        back.transform(carriedOffset);
+        back.mul(blend.from.rotation, carriedTurn);
+        carried = true;
+        carriedSweeps = null;
+    }
+
+    /**
+     * Whether the view taken along is stopped by what comes between it and the eyes: not one that was past a wall as it
+     * was left, whose camera did not mind. Null until it is first placed, which finds out.
+     */
+    @Nullable
+    private static Boolean carriedSweeps;
+
+    /** How much nearer than the view a wall is to count as before it, rather than what it was stopped by. */
+    private static final double PAST_A_WALL = 0.2;
+
+    private static void placeCarried(CameraViewer viewer) {
+        Quaternionf look = carriedFollows ? lookOf(viewer, new Quaternionf()) : new Quaternionf();
+        look.mul(carriedTurn, blend.from.rotation);
+        Vector3f offset = look.transform(new Vector3f(carriedOffset));
+        Vector3d eyes = new Vector3d(viewer.eyeX, viewer.eyeY, viewer.eyeZ);
+        blend.from.position.set(eyes).add(offset.x, offset.y, offset.z);
+        double full = offset.length();
+        if (viewer.sweep != null && full > 1e-6 && carriedSweeps != Boolean.FALSE) {
+            double clear = viewer.sweep.reach(eyes, blend.from.position);
+            if (carriedSweeps == null) {
+                carriedSweeps = clear > full - PAST_A_WALL;
+            }
+            if (carriedSweeps && clear < full) {
+                blend.from.position.sub(eyes).mul(clear / full).add(eyes);
+            }
+        }
+        blend.from.pivot.set(blend.from.position);
     }
 
     @Nullable
@@ -253,6 +368,8 @@ public final class ESCameraDriver {
         lastFrame(vanilla, blend.from);
         transition = how;
         blendElapsed = 0f;
+        handingOver = false;
+        carried = false;
         boolean follows = !how.lockOutgoing() && !interrupted && fromHost != null;
         outgoingCamera = follows ? fromCamera : null;
         outgoingHost = follows ? fromHost : null;
@@ -267,6 +384,8 @@ public final class ESCameraDriver {
         SpringArmComponent out = outgoingArm();
         transition = null;
         blendElapsed = 0f;
+        handingOver = false;
+        carried = false;
         outgoingCamera = null;
         outgoingHost = null;
         outgoingLooking = null;
@@ -282,14 +401,20 @@ public final class ESCameraDriver {
     }
 
     /**
-     * The view the last frame was drawn from, read off the camera before this setup moves it: where vanilla's own
-     * pull-back and the overlays left it. The lens is the one our camera had, or the player's own.
+     * The view the last frame was drawn from, read before this setup moves it: ours without what the overlays added
+     * (they go on adding it to the blend), or, where vanilla's pull-back had the last word, the camera's as it stands.
+     * The lens is the one our camera had, or the player's own.
      */
     private static void lastFrame(Camera vanilla, CameraView dest) {
-        Vec3 at = vanilla.getPosition();
-        dest.position.set(at.x, at.y, at.z);
+        if (viewPoint.isFor(vanilla) && viewPoint.placedInFull()) {
+            dest.position.set(viewPoint.view().position);
+            dest.rotation.set(viewPoint.view().rotation);
+        } else {
+            Vec3 at = vanilla.getPosition();
+            dest.position.set(at.x, at.y, at.z);
+            dest.rotation.set(vanilla.rotation());
+        }
         dest.pivot.set(dest.position);
-        dest.rotation.set(vanilla.rotation());
         ViewBlend shown = viewPoint.isFor(vanilla) ? viewPoint.blend() : null;
         if (shown != null) {
             blendShown(shown, dest);
@@ -345,7 +470,11 @@ public final class ESCameraDriver {
         viewer.vanillaPullsBack = false;
         CameraComponent.viewOrVanilla(camera, viewer, blend.to);
         if (outgoingHost != null && !stillThere(outgoingHost, outgoingCamera)) {
-            // gone from under the blend: the view it was leaving stays where it was last seen
+            // gone from under the blend: the view it was leaving stays where it was last seen, to the body's eyes when
+            // it is the same body's, else in the level
+            if (handingOver) {
+                carryFrom();
+            }
             SpringArmComponent out = outgoingArm();
             outgoingCamera = null;
             outgoingHost = null;
@@ -364,9 +493,12 @@ public final class ESCameraDriver {
                     ours ? pitch : aim.getViewXRot(partialTicks),
                     partialTicks,
                     frame,
-                    lagSeconds);
+                    // an arm both cameras hang off has taken this frame's step already
+                    outgoingArm() == lastArm ? 0f : lagSeconds);
             from.vanillaPullsBack = false;
             CameraComponent.viewOrVanilla(outgoingCamera, from, blend.from);
+        } else if (carried) {
+            placeCarried(viewer);
         }
         blendElapsed += lagSeconds;
         blend.blend(true, how.alpha(blendElapsed), ViewScreen.windowAspect(), frame);
@@ -507,6 +639,7 @@ public final class ESCameraDriver {
         lastHost = null;
         lastLooking = null;
         lastSteered = null;
+        lastType = null;
         viewPoint.invalidate();
         lastSetupNanos = 0L;
         PlayerViewPoints.setLocalCamera(null, null, null, 0f);
@@ -571,9 +704,10 @@ public final class ESCameraDriver {
      * How far an arm reaches before the level is in the way: vanilla's own sweep ({@code Camera.getMaxZoom}),
      * transcribed — eight rays from the corners of a box a fifth of a block across, against what can be seen, keeping
      * the nearest hit's distance from the pivot. From the pivot to where the end wants to be, socket offset included,
-     * which is the line Unreal sweeps ({@code USpringArmComponent::UpdateDesiredArmLocation}).
+     * which is the line Unreal sweeps ({@code USpringArmComponent::UpdateDesiredArmLocation}). Then no further than the
+     * models' colliders let it ({@link #clearOfModels}).
      */
-    private static CameraViewer.Sweep sweep(BlockGetter level, Entity entity) {
+    private static CameraViewer.Sweep sweep(Level level, Entity entity) {
         return (from, to) -> {
             Vec3 pivot = new Vec3(from.x(), from.y(), from.z());
             double reach = from.distance(to);
@@ -591,12 +725,61 @@ public final class ESCameraDriver {
                     reach = Math.min(reach, hit.getLocation().distanceTo(pivot));
                 }
             }
-            return reach;
+            return clearOfModels(level, entity, pivot, new Vec3(to.x(), to.y(), to.z()), reach);
         };
     }
 
     /** Half the box vanilla sweeps its arm with ({@code Camera.getMaxZoom}: {@code 0.1F}). */
     private static final double PROBE = 0.1;
+
+    /** Past the near plane's corners (0.05 ahead, 0.09 off at the default angle, 0.15 at the widest). */
+    private static final float LENS_RADIUS = 0.15f;
+
+    private static final EsShape LENS = EsShape.sphere(LENS_RADIUS);
+
+    /**
+     * {@code reach} along the way {@code from → to}, or less where the scenery's colliders are in the way: those of the
+     * world's object type that block sight, as blocks do. Not creatures nor crates, which vanilla's camera goes through
+     * too, nor the looker, what it rides and who rides along.
+     *
+     * @implNote Unreal sweeps the arm's {@code ProbeChannel}, {@code ECC_Camera}, with a sphere of {@code ProbeSize}.
+     *     There is no camera channel here: sight's is asked, which is what vanilla's own sweep asks of blocks
+     *     ({@code ClipContext.Block.VISUAL}).
+     */
+    private static double clearOfModels(Level level, Entity entity, Vec3 from, Vec3 to, double reach) {
+        double full = from.distanceTo(to);
+        if (reach <= 0 || full < 1e-6) {
+            return reach;
+        }
+        Vec3 end = reach < full ? from.lerp(to, reach / full) : to;
+        // a small body's eyes are nearer the top of it than the lens is wide
+        float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
+        EsShape lens = scale < 1f ? EsShape.sphere(LENS_RADIUS * scale) : LENS;
+        TraceQuery query = Collision.sweep(level, lens, Collision.NO_TURN, from, end)
+                .byChannel(CollisionChannels.VISIBILITY_ID)
+                .onlyObjectTypes(CollisionChannels.WORLD_ID)
+                .world(false)
+                .bodies(false)
+                .physicsBodies(false)
+                .ignoreTouches();
+        entity.getRootVehicle().getSelfAndPassengers().forEach(query::ignore);
+        var hit = query.single();
+        return hit == null ? reach : Math.min(reach, hit.distance());
+    }
+
+    /**
+     * How far vanilla's own third person may pull {@code vanilla} back of the {@code zoom} its blocks left it, for a
+     * camera no arm of ours holds ({@code CameraMixin}).
+     */
+    public static float clearOfModels(Camera vanilla, float zoom) {
+        Entity looking = vanilla.getEntity();
+        if (zoom <= 0f || vanilla != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            return zoom;
+        }
+        Vec3 from = vanilla.getPosition();
+        Vec3 to = from.subtract(new Vec3(vanilla.getLookVector()).scale(zoom));
+        return (float) clearOfModels(looking.level(), looking, from, to, zoom);
+    }
 
     /**
      * What was computed for {@code vanilla}'s current setup, or null to leave vanilla alone.

@@ -2,14 +2,19 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.client.runtime.ESViewMetrics;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.ViewBlendFunction;
 import com.lowdragmc.entitystudio.runtime.camera.ViewTransition;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -84,6 +89,16 @@ public class CameraScenario implements UIScenario {
     private static final String BLEND_FROM = "es.camera_blend_from";
     private static final String BLEND_TO = "es.camera_blend_to";
     private static final String BLEND_AT = "es.camera_blend_at";
+
+    private static final String HAND_OVER_PREFAB = "es.camera_hand_over_prefab";
+    private static final String WALL_PREFAB = "es.camera_wall_prefab";
+    private static final String WALL = "es.camera_wall";
+    private static final String LAST_DISTANCE = "es.camera_last_distance";
+
+    /** How far behind the player's middle the wall's face is, and half how thick it is. */
+    private static final double WALL_BEHIND = 2;
+
+    private static final float WALL_THICK = 0.5f;
 
     /** The boat's camera: twice vanilla's arm, so the two ends of the blend are well apart. */
     private static final float STEER_ARM = 8f;
@@ -220,6 +235,12 @@ public class CameraScenario implements UIScenario {
                         // so first person in the boat is the player's own view: a change of camera, not of steering
                         r.camera().perspective = PerspectiveFilter.THIRD_PERSON;
                     }));
+                    ctx.put(HAND_OVER_PREFAB, EsFixtures.createCameraPrefab("CamHandOver", r -> {
+                        r.arm().targetArmLength = STEER_ARM;
+                        r.camera().blendTime = 1f;
+                        r.camera().blendFunction = ViewBlendFunction.LINEAR;
+                    }));
+                    ctx.put(WALL_PREFAB, EsFixtures.writePrefab("CamWall", wall()));
                     // …and one that is moved and rolled, for the editor's copy of vanilla's arm to be held to
                     // the game's own, which is vanilla's code rather than ours
                     ctx.put(
@@ -982,6 +1003,95 @@ public class CameraScenario implements UIScenario {
             });
         });
 
+        // a camera that says how long it takes to hand the view over: put on and taken off the body itself, as a
+        // weapon's is as it is drawn and put away
+        s.group("a camera arriving and leaving blends as it says", g -> {
+            mountUnwaited(g, HAND_OVER_PREFAB);
+            g.timeoutMs(15_000).waitUntil("the view sets off for it", ctx -> ESCameraDriver.isBlending());
+            g.timeoutMs(5_000).waitUntil("part of the way out", ctx -> {
+                ctx.log("weight " + ESCameraDriver.blendWeight() + ", " + cameraDistance(ctx) + " from the eyes");
+                return midBlend() && cameraDistance(ctx) > 4.5 && cameraDistance(ctx) < STEER_ARM - 0.5;
+            });
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "then wholly through it",
+                            ctx -> !ESCameraDriver.isBlending() && cameraDistance(ctx) > STEER_ARM - 0.3);
+            // its tree is gone with it, and the body turns meanwhile: the view it leaves goes along
+            unmountUnwaited(g);
+            g.timeoutMs(15_000).waitUntil("the view sets off back", ctx -> ESCameraDriver.isBlending());
+            g.step("turn round", ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() + 60f));
+            g.timeoutMs(5_000).waitUntil("part of the way in, still straight behind the look", ctx -> {
+                Vec3 look = Vec3.directionFromRotation(
+                        ctx.mc().player.getXRot(), ctx.mc().player.getYRot());
+                double off = offsetFromEyes(ctx).normalize().add(look).length();
+                ctx.log("weight " + ESCameraDriver.blendWeight() + ", " + cameraDistance(ctx) + " from the eyes, " + off
+                        + " off the look's line");
+                return midBlend() && cameraDistance(ctx) > 4.5 && cameraDistance(ctx) < STEER_ARM - 0.5 && off < 0.05;
+            });
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "then vanilla's own",
+                            ctx -> !ESCameraDriver.isBlending()
+                                    && ESCameraDriver.placedCamera() == null
+                                    && Math.abs(cameraDistance(ctx) - CameraComponent.VANILLA_ARM_LENGTH) < 0.3);
+            g.step("face back", ctx -> ctx.mc().player.setYRot(ctx.mc().player.getYRot() - 60f));
+
+            mountUnwaited(g, HAND_OVER_PREFAB);
+            g.timeoutMs(15_000).waitUntil("off again", ctx -> ESCameraDriver.isBlending());
+            g.timeoutMs(5_000).waitUntil("some way out", ctx -> cameraDistance(ctx) > 5);
+            unmountUnwaited(g);
+            // the whole way there is 4 blocks in a second: a jump is what no frame of it covers
+            g.step("watch the view", ctx -> ctx.put(LAST_DISTANCE, cameraDistance(ctx)));
+            g.timeoutMs(5_000).waitUntil("turned back part of the way, it comes home without a jump", ctx -> {
+                double now = cameraDistance(ctx);
+                double step = Math.abs(now - ctx.<Double>get(LAST_DISTANCE));
+                ctx.put(LAST_DISTANCE, now);
+                if (step > 1) {
+                    throw new AssertionError("the view jumped " + step + " blocks, to " + now);
+                }
+                return !ESCameraDriver.isBlending() && ESCameraDriver.placedCamera() == null;
+            });
+
+            mountUnwaited(g, HAND_OVER_PREFAB);
+            g.timeoutMs(15_000).waitUntil("and off once more", ctx -> ESCameraDriver.isBlending());
+            g.step("first person, part of the way", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+            g.ticks(2)
+                    .check(
+                            "a change of perspective is a cut",
+                            ctx -> !ESCameraDriver.isBlending() && cameraDistance(ctx) < 0.05);
+            g.step("and third again", ctx -> ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK));
+            unmount(g);
+            g.timeoutMs(5_000).waitUntil("done", ctx -> !ESCameraDriver.isBlending());
+        });
+
+        s.group("a model's collider stops the camera as a block does", g -> {
+            g.server("a wall two blocks behind the player", sc -> {
+                var player = sc.player();
+                player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                Entity wall = StudioEntities.spawn(
+                        sc.level(),
+                        sc.<ResourceLocation>get(WALL_PREFAB),
+                        player.position().add(0, 0, -WALL_BEHIND - WALL_THICK),
+                        new Quaternionf(),
+                        StudioEntities.Options.DEFAULT,
+                        null);
+                sc.put(WALL, wall.getId());
+            });
+            g.timeoutMs(15_000).waitUntil("vanilla's own view stops short of it", ctx -> stopsAtTheWall(ctx));
+            mount(g, CENTRED_PREFAB);
+            // frames of the arm's own, not the last one of vanilla's
+            g.timeoutMs(15_000).waitUntil("an arm holds the camera", ctx -> ESCameraDriver.placedArm() != null);
+            g.ticks(3).check("and it stops there too", ctx -> stopsAtTheWall(ctx));
+            unmount(g);
+            g.server("take the wall away", sc -> {
+                Entity wall = sc.player().level().getEntity(sc.<Integer>get(WALL));
+                if (wall != null) {
+                    wall.discard();
+                }
+            });
+            g.timeoutMs(15_000).waitUntil("the whole way back again", ctx -> cameraDistance(ctx) > 3.7);
+        });
+
         s.group("taking the prefab off gives the camera back", g -> {
             unmount(g);
             g.settleMs(600).step("let vanilla have the camera", ctx -> {});
@@ -1026,7 +1136,31 @@ public class CameraScenario implements UIScenario {
         });
     }
 
+    /** Stopped by the wall behind, and as near it as the lens may come. */
+    private static boolean stopsAtTheWall(TestContext ctx) {
+        ctx.log("camera " + cameraDistance(ctx) + " from the eyes, the wall " + WALL_BEHIND);
+        return cameraDistance(ctx) < WALL_BEHIND && cameraDistance(ctx) > WALL_BEHIND - 0.4;
+    }
+
+    private static ESObject wall() {
+        ESObject root = new ESObject("CamWall");
+        ColliderComponent collider = new ColliderComponent();
+        collider.shape().kind = EsShape.Kind.BOX;
+        collider.shape().halfExtents.set(3f, 3f, WALL_THICK);
+        collider.setProfile(CollisionProfiles.BLOCK_ALL);
+        root.addComponent(collider);
+        return root;
+    }
+
     private static void mount(ScenarioBuilder g, String prefabKey) {
+        mountUnwaited(g, prefabKey);
+        g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            return player != null && ESEntityRuntime.find(player, CameraComponent.class) != null;
+        });
+    }
+
+    private static void mountUnwaited(ScenarioBuilder g, String prefabKey) {
         g.server("mount " + prefabKey, sc -> {
             ResourceLocation prefab = sc.get(prefabKey);
             sc.server()
@@ -1037,10 +1171,6 @@ public class CameraScenario implements UIScenario {
                                     .withPermission(4)
                                     .withSuppressedOutput(),
                             "es mount @s " + MOUNT + " " + prefab);
-        });
-        g.timeoutMs(15_000).waitUntil("the mount reaches the client", ctx -> {
-            LocalPlayer player = ctx.mc().player;
-            return player != null && ESEntityRuntime.find(player, CameraComponent.class) != null;
         });
     }
 
@@ -1055,12 +1185,16 @@ public class CameraScenario implements UIScenario {
         return viewer;
     }
 
-    private static void unmount(ScenarioBuilder g) {
+    private static void unmountUnwaited(ScenarioBuilder g) {
         g.server("unmount", sc -> sc.server()
                 .getCommands()
                 .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es unmount @s " + MOUNT));
+    }
+
+    private static void unmount(ScenarioBuilder g) {
+        unmountUnwaited(g);
         g.timeoutMs(15_000).waitUntil("the client drops it", ctx -> {
             LocalPlayer player = ctx.mc().player;
             return player != null && ESEntityRuntime.find(player, CameraComponent.class) == null;

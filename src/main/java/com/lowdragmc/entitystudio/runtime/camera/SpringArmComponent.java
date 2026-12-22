@@ -90,7 +90,7 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
 
     /**
      * Whether the arm shortens rather than go through a wall. Swept the way vanilla sweeps its own
-     * third-person camera: a small box, against what can be seen.
+     * third-person camera: a small box, against what can be seen. A model's collider that blocks sight stops it too.
      *
      * @implNote Unreal's {@code bDoCollisionTest}. Vanilla's sweep is {@code Camera.getMaxZoom}.
      */
