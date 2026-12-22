@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
-import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,8 +28,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>What ends an entry:
  *
  * <ul>
- *   <li>its last effect expiring or being cured — {@link #tick} drops it the moment it holds nothing,</li>
- *   <li>the body dying or being removed — the same {@link #tick},</li>
+ *   <li>its last effect expiring or being cured — {@link #sweep} drops it once it holds nothing,</li>
+ *   <li>the body dying or being removed, its chunk unloaded or its player gone among them — the same {@link #sweep}: they
+ *       are not saved, as an ability system's effects are not,</li>
  *   <li>the level going away — {@link #unload}, which is the one that stands between this static table and a retained
  *       world.</li>
  * </ul>
@@ -60,7 +60,7 @@ public final class PlainBodyEffects {
      *         to go in either case
      */
     @Nullable
-    public static PlainBodyTarget park(@Nullable Entity victim, @Nullable Entity attacker) {
+    public static PlainBodyTarget park(@Nullable Entity victim) {
         if (!(victim instanceof LivingEntity living) || !living.isAlive()) {
             return null;
         }
@@ -72,7 +72,7 @@ public final class PlainBodyEffects {
         if (kept != null && kept.body() == living) {
             return kept;
         }
-        PlainBodyTarget made = PlainBodyTarget.parked(living, attacker);
+        PlainBodyTarget made = PlainBodyTarget.parked(living);
         PlainBodyTarget was = PARKED.put(living.getUUID(), made);
         // one of an object this body replaced — a respawned player's old self, a mob's copy before it went through a
         // portal — that its level's tick has not swept yet
@@ -98,19 +98,16 @@ public final class PlainBodyEffects {
     }
 
     /**
-     * Drops {@code body}'s parked effects without taking anything off it, as it gets an ability system: Minecraft's
-     * numbers are that system's to push from now on, and an entry left ticking would take its push off again. Its cues and
-     * tags do come off the clients' copies: the system replicates its own.
-     *
-     * @return whether there were any
+     * Drops {@code body}'s parked effects as it gets an ability system, before that pushes anything: what they made of
+     * Minecraft's attributes and the potion effects they gave go with them, and their cues and tags come off the
+     * clients' copies.
      */
-    public static boolean forget(LivingEntity body) {
+    public static void forget(LivingEntity body) {
         PlainBodyTarget parked = of(body);
-        if (parked == null || !PARKED.remove(body.getUUID(), parked)) {
-            return false;
+        if (parked != null && PARKED.remove(body.getUUID(), parked)) {
+            parked.vanillaMobEffects().withdraw();
+            parked.release();
         }
-        parked.sync().release();
-        return true;
     }
 
     /** Whether {@code victim} is carrying {@code tag} from a parked effect. */
@@ -120,42 +117,41 @@ public final class PlainBodyEffects {
     }
 
     /**
-     * One tick of every parked body on {@code level}, the sweep that lets the finished ones go, and the clients told what
-     * became of them all since the last ({@link PlainBodySync#flush}).
+     * One tick of {@code body}'s parked effects, in its own: they stand still when Minecraft does not tick it (frozen,
+     * too far from every player), as an ability system does with its body.
+     */
+    public static void tick(Entity body) {
+        if (body.level().isClientSide) {
+            return;
+        }
+        PlainBodyTarget parked = of(body);
+        if (parked != null && parked.isAlive()) {
+            parked.tick(ESUpdateList.TICK_SECONDS);
+        }
+    }
+
+    /**
+     * Lets the finished ones on {@code level} go, whether their bodies tick or not, and tells the clients what became of
+     * them all since the last ({@link PlainBodySync#flush}).
      *
      * <p>The drop test is "holds nothing", not "has no effects": an effect can expire on the tick that its
      * {@code GrantTagsToTarget} takes the tag back off, and an entry whose tags outlived its effects would be a body
      * permanently marked by a plague that is over.
      */
-    public static void tick(@Nullable Level level) {
+    public static void sweep(@Nullable Level level) {
         if (level == null || level.isClientSide) {
             return;
         }
-        tickParked(level);
-        // after the sweep, and with nothing parked too: a body hit once has something to tell
-        PlainBodySync.flush(level);
-    }
-
-    private static void tickParked(Level level) {
-        // removing as it goes, and a tick may park or let go of another body (a death it causes): a concurrent map's
-        // iterator sees either and never throws
-        Iterator<PlainBodyTarget> it = PARKED.values().iterator();
-        while (it.hasNext()) {
-            PlainBodyTarget parked = it.next();
-            if (parked.body().level() != level) {
-                continue;
-            }
-            if (!parked.isAlive()) {
-                it.remove();
-                parked.release();
-                continue;
-            }
-            parked.tick(ESUpdateList.TICK_SECONDS);
-            if (parked.holdsNothing()) {
-                it.remove();
+        // removing as it goes: a concurrent map's iterator does not mind
+        for (PlainBodyTarget parked : PARKED.values()) {
+            if (parked.body().level() == level
+                    && (!parked.isAlive() || parked.holdsNothing())
+                    && PARKED.remove(parked.body().getUUID(), parked)) {
                 parked.release();
             }
         }
+        // with nothing parked too: a body hit once has something to tell
+        PlainBodySync.flush(level);
     }
 
     /** A level that unloaded takes the parked bodies on it with it. */
@@ -169,7 +165,7 @@ public final class PlainBodyEffects {
     /**
      * Parked bodies on one level — how a leak here would be noticed. This table is static and outlives every level,
      * so an entry nobody dropped holds a mob, its level and every chunk in it, with nothing in a heap dump naming this
-     * mod. {@link #tick} drops the finished ones and {@link #unload} drops the rest; a count that only goes up says one
+     * mod. {@link #sweep} drops the finished ones and {@link #unload} drops the rest; a count that only goes up says one
      * of them stopped running.
      */
     public static int count(@Nullable Level level) {

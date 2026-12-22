@@ -187,7 +187,7 @@ public final class DamageNumbersGameTest {
         strike(zombie, self, 1f);
         assertEq(helper, "shown once it is not hidden", 1, on(numbers, zombie).size());
 
-        PlainBodyTarget parked = PlainBodyEffects.park(marked, null);
+        PlainBodyTarget parked = PlainBodyEffects.park(marked);
         assertTrue(helper, "the marked pig parked", parked != null);
         parked.apply(EffectSpec.of(GameplayEffects.def(MARKED)), 0);
         numbers.hiddenTags().add(EsGameplayTags.STATE_AIMING);
@@ -307,7 +307,7 @@ public final class DamageNumbersGameTest {
         numbers.setShowOthers(false);
         EffectSpec mine = EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE))
                 .copyWithContext(EffectContext.from(self, self));
-        PlainBodyEffects.park(target, null).heal(1f, mine);
+        PlainBodyEffects.park(target).heal(1f, mine);
         List<DamageNumbers.Pop> healed = on(numbers, target);
         assertTrue(
                 helper,
@@ -339,7 +339,7 @@ public final class DamageNumbersGameTest {
         Pig parry = withPlayerHealth(pig(helper, new BlockPos(2, 2, 2)));
         DamageNumbersComponent numbers = viewer(self);
 
-        PlainBodyEffects.park(immune, null).apply(EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE)), 0);
+        PlainBodyEffects.park(immune).apply(EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE)), 0);
         strike(immune, self, 2f);
         List<DamageNumbers.Pop> said = on(numbers, immune);
         assertEq(helper, "⭐ refused for invulnerability, once", 1, said.size());
@@ -366,7 +366,7 @@ public final class DamageNumbersGameTest {
                 1,
                 on(numbers, immune).size());
 
-        PlainBodyEffects.park(guard, null).apply(EffectSpec.of(GameplayEffects.def(GUARD)), 0);
+        PlainBodyEffects.park(guard).apply(EffectSpec.of(GameplayEffects.def(GUARD)), 0);
         Body.of(guard).onDamageIncoming(incoming -> incoming.cancel());
         strike(guard, self, 2f);
         List<DamageNumbers.Pop> blocked = on(numbers, guard);
@@ -376,7 +376,7 @@ public final class DamageNumbersGameTest {
                 blocked.size() == 1
                         && DamageNumbers.BLOCKED_TEXT.equals(blocked.get(0).text()));
 
-        PlainBodyEffects.park(parry, null).apply(EffectSpec.of(GameplayEffects.def(PARRY)), 0);
+        PlainBodyEffects.park(parry).apply(EffectSpec.of(GameplayEffects.def(PARRY)), 0);
         Body.of(parry).onDamageIncoming(incoming -> incoming.setDamageFromScript(0f));
         strike(parry, self, 2f);
         List<DamageNumbers.Pop> parried = on(numbers, parry);
@@ -410,8 +410,8 @@ public final class DamageNumbersGameTest {
         Pig guard = withPlayerHealth(pig(helper, new BlockPos(0, 2, 2)));
         Pig parry = withPlayerHealth(pig(helper, new BlockPos(2, 2, 2)));
         DamageNumbersComponent numbers = viewer(self);
-        PlainBodyEffects.park(guard, null).apply(EffectSpec.of(GameplayEffects.def(GUARD)), 0);
-        PlainBodyEffects.park(parry, null).apply(EffectSpec.of(GameplayEffects.def(PARRY)), 0);
+        PlainBodyEffects.park(guard).apply(EffectSpec.of(GameplayEffects.def(GUARD)), 0);
+        PlainBodyEffects.park(parry).apply(EffectSpec.of(GameplayEffects.def(PARRY)), 0);
         Body.of(guard).onDamageIncoming(incoming -> incoming.setDamageFromScript(0f));
         Body.of(parry).onDamageIncoming(incoming -> incoming.setDamageFromScript(0f));
 
@@ -557,7 +557,7 @@ public final class DamageNumbersGameTest {
         EffectSpec rolled = EffectSpec.of(
                         EffectDef.builder(ROLLED).execution(ROLLED).build())
                 .copyWithContext(EffectContext.from(self, self));
-        PlainBodyEffects.park(target, null).apply(rolled, 0);
+        PlainBodyEffects.park(target).apply(rolled, 0);
         List<DamageNumbers.Pop> hits = on(numbers, target);
         assertTrue(
                 helper,
@@ -574,7 +574,7 @@ public final class DamageNumbersGameTest {
         EffectSpec mending = EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE))
                 .copyWithContext(EffectContext.from(self, self))
                 .addDynamicAssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_CRITICAL));
-        PlainBodyEffects.park(target, null).heal(2f, mending);
+        PlainBodyEffects.park(target).heal(2f, mending);
         DamageNumbers.Pop healed = on(numbers, target).get(1);
         assertTrue(helper, "⭐ a critical heal", healed.has(DamageNumbers.HEAL) && healed.has(DamageNumbers.CRIT));
 
@@ -583,7 +583,7 @@ public final class DamageNumbersGameTest {
         EffectSpec rolledHeal = EffectSpec.of(
                         EffectDef.builder(ROLLED_HEAL).execution(ROLLED_HEAL).build())
                 .copyWithContext(EffectContext.from(self, self));
-        PlainBodyEffects.park(target, null).apply(rolledHeal, 0);
+        PlainBodyEffects.park(target).apply(rolledHeal, 0);
         DamageNumbers.Pop rolledHealed = on(numbers, target).get(2);
         assertTrue(
                 helper,
@@ -591,7 +591,7 @@ public final class DamageNumbersGameTest {
                 rolledHealed.has(DamageNumbers.HEAL) && rolledHealed.has(DamageNumbers.CRIT));
 
         numbers.critTags().remove(EsGameplayTags.EFFECT_CRITICAL);
-        PlainBodyEffects.park(target, null).apply(rolled, 0);
+        PlainBodyEffects.park(target).apply(rolled, 0);
         assertTrue(
                 helper,
                 "⭐ not a crit once the viewer leaves it out",

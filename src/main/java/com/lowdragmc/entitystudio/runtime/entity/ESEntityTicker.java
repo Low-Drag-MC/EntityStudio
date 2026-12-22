@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyCopies;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.debug.DebugDraw;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
 import com.lowdragmc.entitystudio.runtime.physics.LevelPhysicsScene;
@@ -51,6 +52,7 @@ public final class ESEntityTicker {
     @SubscribeEvent
     public static void onEntityTick(EntityTickEvent.Post event) {
         Entity entity = event.getEntity();
+        PlainBodyEffects.tick(entity);
         // the fast path out for the many entities that carry nothing, but not on "has content" alone: the tick also
         // tears the trees down, and an entity whose last mount was just removed has no content and still a tree
         if (!(entity instanceof IESEntity studio)) {
@@ -139,9 +141,8 @@ public final class ESEntityTicker {
         ESRpc.expirePending(event.getLevel().isClientSide);
         StudioProfiler.onLevelTick(
                 event.getLevel().isClientSide, event.getLevel().getGameTime());
-        // per level, not per entity: a mob carrying a poison is rare, and the per-entity path must stay free for
-        // entities carrying nothing
-        PlainBodyEffects.tick(event.getLevel());
+        // after every body's own tick, which is what runs the effects on it
+        PlainBodyEffects.sweep(event.getLevel());
         PlainBodyCopies.tick(event.getLevel());
         // after the entities, whose trees made and dropped bodies: the ones made since are told whom to let through
         MoveIgnores.tick(event.getLevel());
@@ -184,6 +185,8 @@ public final class ESEntityTicker {
             NavigationSystem.unload(level);
             // perception listeners and sources (doc 50 §6)
             PerceptionSystem.unload(level);
+            // by actor, and an actor holds its level
+            DebugDraw.flushDebugStrings(level);
         }
     }
 }

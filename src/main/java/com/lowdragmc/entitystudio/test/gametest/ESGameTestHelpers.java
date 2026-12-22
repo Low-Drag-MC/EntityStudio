@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.animation.PlayMontageTask;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.entity.*;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -545,6 +546,14 @@ public final class ESGameTestHelpers {
         entity.tick();
         // as the tick event runs the trees: pending saved state put on, run, what the components decided published
         ESEntityTicker.tickTrees(entity);
+    }
+
+    /** What {@code times} ticks do to the effects parked on {@code body}, and to those of no other. */
+    public static void tickParked(Entity body, int times) {
+        for (int i = 0; i < times; i++) {
+            PlainBodyEffects.tick(body);
+            PlainBodyEffects.sweep(body.level());
+        }
     }
 
     /**

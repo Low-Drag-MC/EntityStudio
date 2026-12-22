@@ -276,9 +276,7 @@ public final class VanillaAttributeBridge {
         }
         if (system.isAuthority()) {
             // what lasting effects made of it before it had a system goes: the pushes below are the system's
-            if (PlainBodyEffects.forget(living)) {
-                withdraw(living);
-            }
+            PlainBodyEffects.forget(living);
             startVitals(system, living);
             reconcileTotals(system, living);
             if (living instanceof Player player) {

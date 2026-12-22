@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.effects.ActiveEffect;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.util.Subscription;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.mojang.serialization.Codec;
@@ -329,7 +331,10 @@ public final class VanillaMobEffectHolds {
         heard(event.getEntity(), came.getEffect(), came);
     }
 
-    /** Milk, a totem, a command, another mod: what vanilla had is gone — though what is held here is given again. */
+    /**
+     * Milk, a totem, a command, another mod: what vanilla had is gone, and what is held here with it, until the effect
+     * holding it is refreshed or another holds it too.
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onVanillaRemoved(MobEffectEvent.Remove event) {
         heard(event.getEntity(), event.getEffect(), null);
@@ -367,7 +372,8 @@ public final class VanillaMobEffectHolds {
      * An entity back in a level — from disk, a relog, another dimension — with vanilla effects written on it that
      * nothing here holds any more: those come off, when vanilla's is still the level that was given.
      *
-     * @param live the holds of the body's ability system, if it has one running; what they hold is left alone
+     * @param live the holds of the body's ability system or of its parked effects, if it has either; what they hold is
+     *     left alone
      */
     public static void onJoin(LivingEntity entity, @Nullable VanillaMobEffectHolds live) {
         Given given = entity.getData(ESAttachments.GIVEN_MOB_EFFECTS);
@@ -398,6 +404,10 @@ public final class VanillaMobEffectHolds {
             return;
         }
         AbilitySystemComponent system = AbilitySystems.of(living);
-        onJoin(living, system == null ? null : system.vanillaMobEffects());
+        // a player through a portal is the same object, its parked effects still on it
+        PlainBodyTarget parked = system == null ? PlainBodyEffects.of(living) : null;
+        onJoin(
+                living,
+                system != null ? system.vanillaMobEffects() : parked == null ? null : parked.vanillaMobEffects());
     }
 }

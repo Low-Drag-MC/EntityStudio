@@ -104,7 +104,7 @@ public final class InCombat {
             return;
         }
         EffectDef def = GameplayEffects.def(StandardEffects.IN_COMBAT);
-        PlainBodyTarget parked = def == null ? null : PlainBodyEffects.park(body, other);
+        PlainBodyTarget parked = def == null ? null : PlainBodyEffects.park(body);
         if (parked != null) {
             parked.apply(EffectSpec.of(def), other.getId());
         }

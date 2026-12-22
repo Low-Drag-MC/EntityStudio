@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
  *       blocked ability, a granted one — goes on here, never in {@code onAdded}.</li>
  *   <li>{@link #onApplied} — the application landed, whatever its duration: after an instant one executed, a lasting
  *       one went on, a stack landed — and never for one that was refused.</li>
- *   <li>{@link #onRemoved} — it is off, for any reason.</li>
+ *   <li>{@link #onRemoved} — it is off, the body still there.</li>
  * </ol>
  */
 public interface EffectComponent {
@@ -83,7 +83,10 @@ public interface EffectComponent {
      */
     default void onInhibitionChanged(EffectTarget target, ActiveEffect active, boolean inhibited) {}
 
-    /** It is off — expired, removed, or its owner is going away. */
+    /**
+     * It is off — expired or removed. Not told when the body itself goes (killed and gone, unloaded, logged out), as
+     * Unreal does not when an actor is destroyed: what a component put anywhere but on the body has to end by itself.
+     */
     default void onRemoved(EffectTarget target, ActiveEffect active) {}
 
     /**

@@ -164,6 +164,15 @@ public final class AttributeContainer {
         baseListeners.remove(listener);
     }
 
+    /**
+     * Nobody is told any more. The owner is gone, and an effect it put on somebody goes on reading these numbers
+     * ({@code EffectSpec.liveSource}): what listens would keep the owner, and its level, for as long as that lasts.
+     */
+    public void forgetListeners() {
+        listeners.clear();
+        baseListeners.clear();
+    }
+
     /** What a permanent change has left this at. {@code 0} for an attribute this owner has not got. */
     public float base(String id) {
         Entry entry = entries.get(key(id));

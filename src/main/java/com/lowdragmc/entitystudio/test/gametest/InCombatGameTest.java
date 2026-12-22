@@ -61,10 +61,6 @@ public final class InCombatGameTest {
     private static final String LONG_FIGHT = "estest:in_combat_long";
     private static final String ARMOUR = "estest:in_combat_armour";
 
-    /**
-     * Alone: a fight parks a plain body for five seconds, and another test driving {@code PlainBodyEffects.tick} by hand
-     * ends every parked body's on the level.
-     */
     private static final String BATCH = "in_combat";
 
     private InCombatGameTest() {}

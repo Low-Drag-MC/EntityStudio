@@ -959,7 +959,7 @@ public final class VanillaControlGameTest {
                 player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
                 player.startUsingItem(InteractionHand.MAIN_HAND);
             }
-            PlainBodyEffects.park(blocked, null).blockAbilitiesWithTags(VanillaActions.ACTIONS, null, true);
+            PlainBodyEffects.park(blocked).blockAbilitiesWithTags(VanillaActions.ACTIONS, null, true);
             for (int tick = 0; tick < 12; tick++) {
                 blocked.doTick();
                 free.doTick();

@@ -536,8 +536,7 @@ public class HitEffectGameTest {
      * permanently marked by a plague that has ended and, because the table is static and keyed by level, a slow leak of
      * every mob anything ever poisoned.
      *
-     * <p>Thirty seconds of {@code IGNITE} is too long to sit through, so the clock is driven rather than waited on:
-     * {@link PlainBodyEffects#tick} is the same call the level tick makes.
+     * <p>Thirty seconds of {@code IGNITE} is too long to sit through, so the clock is driven rather than waited on.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -549,9 +548,7 @@ public class HitEffectGameTest {
         assertTrue(helper, "parked", PlainBodyEffects.of(plain) != null);
 
         // 30 s at a twentieth of a second each, and one more to notice
-        for (int tick = 0; tick <= 601; tick++) {
-            PlainBodyEffects.tick(helper.getLevel());
-        }
+        tickParked(plain, 602);
 
         assertTrue(helper, "this body is parked no longer", PlainBodyEffects.of(plain) == null);
         assertTrue(helper, "and not burning", !PlainBodyEffects.hasTag(plain, GameplayTag.of(BURNING)));
@@ -579,7 +576,7 @@ public class HitEffectGameTest {
                 .lasting(0.5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot)))
                 .build();
-        var parked = PlainBodyEffects.park(plain, null);
+        var parked = PlainBodyEffects.park(plain);
         assertTrue(helper, "parked", parked != null);
         parked.apply(EffectSpec.of(ward), 0);
         ActiveEffect held = parked.active().getFirst();
@@ -587,9 +584,7 @@ public class HitEffectGameTest {
 
         parked.apply(EffectSpec.of(heat), 0);
         assertTrue(helper, "⭐ asleep as the heat lands, no tick between", held.isInhibited());
-        for (int tick = 0; tick <= 11; tick++) {
-            PlainBodyEffects.tick(helper.getLevel());
-        }
+        tickParked(plain, 12);
         assertTrue(helper, "the heat is over", !PlainBodyEffects.hasTag(plain, hot));
         assertTrue(helper, "⭐ and the ward awake again", !held.isInhibited());
         helper.succeed();
@@ -619,7 +614,7 @@ public class HitEffectGameTest {
                 .lasting(0.5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(hot, warm)))
                 .build();
-        var parked = PlainBodyEffects.park(plain, null);
+        var parked = PlainBodyEffects.park(plain);
         assertTrue(helper, "parked", parked != null);
         parked.apply(EffectSpec.of(fever), 0);
         parked.apply(EffectSpec.of(ward), 0);
@@ -631,9 +626,7 @@ public class HitEffectGameTest {
         int[] woke = {0};
         held.events().onInhibitionChanged.add(change -> woke[0]++);
 
-        for (int tick = 0; tick <= 11; tick++) {
-            PlainBodyEffects.tick(helper.getLevel());
-        }
+        tickParked(plain, 12);
         assertTrue(
                 helper,
                 "the fever is over",
@@ -661,16 +654,15 @@ public class HitEffectGameTest {
 
         // something else entirely takes it down — nothing here was told
         plain.setHealth(7f);
-        PlainBodyEffects.tick(helper.getLevel());
+        tickParked(plain, 1);
 
         assertEq(helper, "the parked body knows", 7f, parked.attributes().current(AttributeSets.HEALTH), EPS);
         helper.succeed();
     }
 
     /**
-     * A body that dies takes its entry with it. The sweep asks the entity, not the level: an entity that is merely
-     * untracked (its chunk unloaded) is alive and coming back, and dropping its poison there would cure it by walking
-     * away.
+     * A body that is gone takes its entry with it. The sweep asks the entity, not the level: one merely untracked (it
+     * walked into a chunk that is not loaded) is alive and coming back, and dropping its poison there would cure it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -685,7 +677,7 @@ public class HitEffectGameTest {
         assertEq(helper, "parked", before + 1, PlainBodyEffects.count(helper.getLevel()));
 
         plain.discard();
-        PlainBodyEffects.tick(helper.getLevel());
+        PlainBodyEffects.sweep(helper.getLevel());
 
         assertTrue(helper, "forgotten", PlainBodyEffects.of(plain) == null);
         // at most: the sweep lets the neighbours' finished ones go too — every fight parks both sides
@@ -707,15 +699,11 @@ public class HitEffectGameTest {
         land(hit(attacker, plain, doing(PLAGUE)));
 
         // a second and a bit, so the bite at one second has certainly landed
-        for (int tick = 0; tick < 21; tick++) {
-            PlainBodyEffects.tick(helper.getLevel());
-        }
+        tickParked(plain, 21);
         float afterOne = plain.getHealth();
         assertTrue(helper, "the first bite landed: " + before + " -> " + afterOne, afterOne < before - 0.01f);
 
-        for (int tick = 0; tick < 21; tick++) {
-            PlainBodyEffects.tick(helper.getLevel());
-        }
+        tickParked(plain, 21);
         assertTrue(
                 helper,
                 "and a second one: " + afterOne + " -> " + plain.getHealth(),

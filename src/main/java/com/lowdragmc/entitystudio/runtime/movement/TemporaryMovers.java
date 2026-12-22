@@ -14,6 +14,9 @@ import java.util.Map;
 import java.util.UUID;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 /**
  * Lends a mover to a body that has none, so a launch or a knockback is the same layered move on a vanilla zombie as on
@@ -38,6 +41,7 @@ import net.minecraft.world.entity.Entity;
  * must reach their client and start predicting there, and the ticks in between disagree with the server. Launching a
  * player works best when the player already has a mover.
  */
+@EventBusSubscriber(modid = EntityStudio.MODID)
 public final class TemporaryMovers {
 
     /**
@@ -127,6 +131,14 @@ public final class TemporaryMovers {
             return size() > MAX_PENDING;
         }
     };
+
+    /** The next world's bodies may be the same players, whom this one's last launches are not for. */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        synchronized (PENDING) {
+            PENDING.clear();
+        }
+    }
 
     /** Whether this body is being driven by a mover we lent it rather than by one of its own. */
     public static boolean isLent(Entity entity) {

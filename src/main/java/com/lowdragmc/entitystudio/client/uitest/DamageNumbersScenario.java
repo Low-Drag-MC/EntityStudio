@@ -201,8 +201,7 @@ public class DamageNumbersScenario implements UIScenario {
         s.timeoutMs(3_000).waitUntil("and it goes", ctx -> DamageNumbersView.liveCount() == 0);
 
         s.server("the pig made invulnerable, struck", sc -> {
-            PlainBodyEffects.park(pig(sc), null)
-                    .apply(EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE)), 0);
+            PlainBodyEffects.park(pig(sc)).apply(EffectSpec.of(GameplayEffects.def(StandardEffects.INVULNERABLE)), 0);
             strike(sc, sc.player().damageSources().playerAttack(sc.player()), 5f);
         });
         s.timeoutMs(5_000)

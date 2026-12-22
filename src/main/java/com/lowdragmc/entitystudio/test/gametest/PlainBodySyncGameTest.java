@@ -64,7 +64,7 @@ import org.jetbrains.annotations.Nullable;
 @PrefixGameTestTemplate(false)
 public final class PlainBodySyncGameTest {
 
-    /** Alone: another test driving {@code PlainBodyEffects.tick} by hand sends what is waiting for every body. */
+    /** Alone: another test driving {@code PlainBodyEffects.sweep} by hand sends what is waiting for every body. */
     private static final String BATCH = "plain_body_sync";
 
     private static final GameplayTag STATE = GameplayTag.of("state.pbs.cursed");

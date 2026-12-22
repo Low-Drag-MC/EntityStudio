@@ -78,10 +78,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /** Whether the last {@link #tick} pushed because its effects held a modifier. */
     private boolean pushed;
     /**
-     * Who landed the hit this was built for.
-     *
-     * <p>Only a fallback once parked: a parked body is shared by everything that has poisoned it, so {@link #damage}
-     * reads the instigator off the spec that is executing and comes here only when that spec names nobody.
+     * Who landed the hit this was built for, when its effect's spec names nobody. Null once parked: that is shared by
+     * everything on the body, and outlives who first struck it.
      */
     @Nullable
     private final Entity attacker;
@@ -174,8 +172,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /** The one {@link PlainBodyEffects} keeps and ticks. Call that, not this. */
-    static PlainBodyTarget parked(LivingEntity body, @Nullable Entity attacker) {
-        return new PlainBodyTarget(body, attacker, true);
+    static PlainBodyTarget parked(LivingEntity body) {
+        return new PlainBodyTarget(body, null, true);
     }
 
     /**
@@ -192,7 +190,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
             return false;
         }
         if (!parked && spec.def().duration().lasts()) {
-            PlainBodyTarget holder = PlainBodyEffects.park(body, attacker);
+            PlainBodyTarget holder = PlainBodyEffects.park(body);
             if (holder == null) {
                 // the only way back here is a client level or a body that died between the sweep and the apply —
                 // neither is an authoring mistake worth warning about
@@ -261,6 +259,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     PlainBodySync sync() {
         return sync;
+    }
+
+    public VanillaMobEffectHolds vanillaMobEffects() {
+        return vanillaMobEffects;
     }
 
     @Nullable
@@ -466,8 +468,6 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         if (body.level() == null) {
             return;
         }
-        // the spec's instigator first: a parked body is shared by everything that has poisoned it, so the attacker
-        // field names whoever landed the FIRST bite and the kill credit would go to them for ever
         EsDamage.dealPastCooldown(body, amount, EsDamage.effectSource(body, spec, attacker));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
@@ -533,15 +533,19 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * death as it is there: Minecraft's {@code setHealth(0)} alone dies without dying, with no death event, no loot and
      * no kill for whoever did it, the body gone a second later. From the effect writing it, when one is, and the kill
      * its instigator's ({@link EsDamage#creditKill}). No totem saves it: writing the number is not a hit, as
-     * {@code /kill} is not.
+     * {@code /kill} is not. A dead body's is left at nothing, and a NaN refused, as an ability system does.
      */
     @Override
     public void writeBase(String attributeId, float value) {
         if (AttributeSets.HEALTH.equals(attributeId)) {
             float before = body.getHealth();
+            if (before <= 0f || Float.isNaN(value)) {
+                seed(AttributeSets.HEALTH, before);
+                return;
+            }
             body.setHealth(value);
             seed(AttributeSets.HEALTH, body.getHealth());
-            if (before > 0f && body.isDeadOrDying() && !body.level().isClientSide()) {
+            if (body.isDeadOrDying() && !body.level().isClientSide()) {
                 ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.HEALTH);
                 DamageSource source = writing == null
                         ? body.damageSources().generic()

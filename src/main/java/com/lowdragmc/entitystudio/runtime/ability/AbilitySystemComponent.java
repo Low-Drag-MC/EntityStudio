@@ -1828,6 +1828,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             abilities.clear();
         }
+        attributes.forgetListeners();
         super.onDestroy();
     }
 
