@@ -28,7 +28,7 @@ public record PreviewPhotonFx(TrackedDummyWorld level, PhotonParticleManager par
 
     /** Gives {@code level} a Photon particle manager and starts it; call before {@code createScene(level)}. */
     public static PreviewPhotonFx attach(TrackedDummyWorld level) {
-        PhotonParticleManager particles = new PhotonParticleManager(FXSceneOptions.DEFAULT);
+        PhotonParticleManager particles = new PreviewParticles(FXSceneOptions.DEFAULT);
         level.setParticleManager(particles);
         particles.play();
         return new PreviewPhotonFx(level, particles);

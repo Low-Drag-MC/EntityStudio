@@ -1300,7 +1300,11 @@ public final class EsUiTest {
      * differ exactly where the particles were drawn.
      */
     public static int[] pixelSnapshot(UIElement element) {
-        var bounds = ElementBounds.of(element);
+        return pixelSnapshot(ElementBounds.of(element));
+    }
+
+    /** The same of any rectangle on the screen. */
+    public static int[] pixelSnapshot(ElementBounds bounds) {
         try (var frame = FrameCapture.grab()) {
             var region = FrameCapture.crop(frame, bounds, 0f);
             if (region == null) {

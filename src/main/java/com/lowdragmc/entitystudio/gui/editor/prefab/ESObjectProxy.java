@@ -79,6 +79,8 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering {
                 if (bufferSource instanceof MultiBufferSource.BufferSource source) {
                     source.endBatch();
                 }
+                LatePass.flushViewportBeforeParticles();
+                adapter.drawParticles();
             } finally {
                 LatePass.flushViewport();
             }

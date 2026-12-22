@@ -103,10 +103,12 @@ public class ScenePreview extends Scene {
         if (!firstPerson.getAsBoolean()) {
             viewport.drawContent(new PoseStack(), buffers, PerspectivePass.THIRD_PERSON);
             buffers.endBatch();
+            viewport.drawParticles();
             return;
         }
         viewport.drawContent(new PoseStack(), buffers, PerspectivePass.FIRST_PERSON_WORLD);
         buffers.endBatch();
+        viewport.drawParticles();
         // The layer as the game draws its hands: the depth cleared, a projection of its own (GameRenderer
         // renderItemInHand, whose near plane is 0.05), the same view
         Matrix4f projection = new Matrix4f(RenderSystem.getProjectionMatrix());

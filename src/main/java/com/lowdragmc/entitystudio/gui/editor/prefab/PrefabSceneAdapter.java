@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
+import com.lowdragmc.entitystudio.client.notify.PreviewParticles;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
@@ -102,6 +103,9 @@ public class PrefabSceneAdapter {
         }
         sceneEditor.setTransformGizmoTarget(null);
         rootProxy = null;
+        if (sceneEditor.scene.getParticleManager() instanceof PreviewParticles particles) {
+            particles.waitForMeshes(newRoot != null);
+        }
         if (newRoot == null) {
             return;
         }
@@ -608,6 +612,13 @@ public class PrefabSceneAdapter {
         DeformScheduler.runQueuedWork();
         InstanceBatcher.flush();
         WorldUIDrawer.drawOverBodies();
+    }
+
+    /** Draws the scene's particles, over the meshes {@link #drawContent} drew and behind what hides them. */
+    void drawParticles() {
+        if (sceneEditor.scene.getParticleManager() instanceof PreviewParticles particles) {
+            particles.drawHeld();
+        }
     }
 
     /**

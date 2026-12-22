@@ -51,9 +51,9 @@ import org.lwjgl.opengl.GL30;
  * <p>Queued while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or a
  * vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An editor's viewport opens
  * a window of its own around its prefab ({@link #openViewport}), where only the passes that read the scene wait, for
- * what the viewport holds once the rest of the prefab is drawn. An inventory doll, the first-person hands and a camera's
- * preview are drawn outside both, and draw such a pass at once: with the scene black, and under a pack into the pack's
- * own buffers. Render thread.
+ * what the viewport holds once the rest of the prefab is drawn, its particles between them as in the level. An
+ * inventory doll, the first-person hands and a camera's preview are drawn outside both, and draw such a pass at once:
+ * with the scene black, and under a pack into the pack's own buffers. Render thread.
  */
 public final class LatePass {
 
@@ -144,11 +144,11 @@ public final class LatePass {
 
     /**
      * Whether the passes a section queues from {@code first} on are drawn once the opaque world is, not after the
-     * particles: without a pack, in the level, when {@code first} does not blend. Asked of the first a section queues,
-     * so the passes after it follow it there, in order, whatever their own blend.
+     * particles: in a viewport, or in the level without a pack, when {@code first} does not blend. Asked of the first a
+     * section queues, so the passes after it follow it there, in order, whatever their own blend.
      */
     public static boolean drawsBeforeTranslucent(DrawMaterial first) {
-        return levelOpen && !viewportOpen && !first.blends() && !IrisCompat.isUsingShaderPack();
+        return !first.blends() && (viewportOpen || levelOpen && !IrisCompat.isUsingShaderPack());
     }
 
     /**
@@ -236,9 +236,17 @@ public final class LatePass {
      * the depth test still holds.
      */
     public static void flushBeforeTranslucent(Matrix4f modelViewMatrix, Matrix4f projectionMatrix) {
-        if (!levelOpen || QUEUE.isEmpty() || IrisCompat.isUsingShaderPack()) {
+        if (!levelOpen || IrisCompat.isUsingShaderPack()) {
             return;
         }
+        takeBeforeTranslucent();
+        if (!BEFORE_TRANSLUCENT.isEmpty()) {
+            drawLevel(BEFORE_TRANSLUCENT, false, modelViewMatrix, projectionMatrix);
+        }
+    }
+
+    /** Moves what is drawn before the translucent world out of the queue, in order. */
+    private static void takeBeforeTranslucent() {
         int kept = 0;
         for (int i = 0; i < QUEUE.size(); i++) {
             QueuedDraw draw = QUEUE.get(i);
@@ -249,9 +257,6 @@ public final class LatePass {
             }
         }
         QUEUE.subList(kept, QUEUE.size()).clear();
-        if (!BEFORE_TRANSLUCENT.isEmpty()) {
-            drawLevel(BEFORE_TRANSLUCENT, false, modelViewMatrix, projectionMatrix);
-        }
     }
 
     /** Draws what was queued: from the level's {@code AFTER_PARTICLES} stage, with its camera. */
@@ -328,21 +333,36 @@ public final class LatePass {
     }
 
     /**
-     * Closes the viewport's window and draws what it queued, into what is bound, with the camera the viewport drew with
-     * and still has. The scene is what that target holds: the viewport's blocks and the rest of the prefab, and outside
-     * the viewport's rectangle whatever the screen drew before it, which a graph that offsets its scene UV reads near
-     * the edge.
+     * Draws the part of what a viewport queued that goes under its particles ({@link #drawsBeforeTranslucent}), once
+     * the rest of the prefab is drawn.
+     */
+    public static void flushViewportBeforeParticles() {
+        if (viewportOpen) {
+            takeBeforeTranslucent();
+            drawViewport(BEFORE_TRANSLUCENT);
+        }
+    }
+
+    /** Closes the viewport's window and draws what is left of what it queued, over its particles. */
+    public static void flushViewport() {
+        if (viewportOpen) {
+            viewportOpen = false;
+            drawViewport(QUEUE);
+        }
+    }
+
+    /**
+     * Draws {@code queued} into what is bound, with the camera the viewport drew with and still has, and empties it.
+     * The scene is what that target holds: the viewport's blocks and what is drawn of the prefab, and outside the
+     * viewport's rectangle whatever the screen drew before it, which a graph that offsets its scene UV reads near the
+     * edge.
      *
      * <p>Read only from a target the size of the window: a pass places itself in the scene by
      * {@code gl_FragCoord / ScreenSize}, and vanilla fills ScreenSize with the window's. A viewport drawn into anything
      * else (a UI's layer, a second window) draws such a pass with the scene black, as before.
      */
-    public static void flushViewport() {
-        if (!viewportOpen) {
-            return;
-        }
-        viewportOpen = false;
-        if (QUEUE.isEmpty()) {
+    private static void drawViewport(List<QueuedDraw> queued) {
+        if (queued.isEmpty()) {
             return;
         }
         int savedFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -358,7 +378,7 @@ public final class LatePass {
             sceneDepth = depth == 0 ? 0 : SCENE_DEPTH.copy(savedFbo, depth);
         }
         try {
-            drawQueued(QUEUE, sceneColor, sceneDepth);
+            drawQueued(queued, sceneColor, sceneDepth);
         } finally {
             restoreFramebuffer(savedFbo, savedViewport);
         }

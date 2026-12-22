@@ -31,6 +31,14 @@ public record OverlayContext(SceneEditor viewport, PrefabSceneAdapter content) {
         content.drawContent(poseStack, buffers, pass);
     }
 
+    /**
+     * Draws the particles the scene being drawn asked for; after the meshes, which a particle that writes no depth
+     * would be painted over by.
+     */
+    public void drawParticles() {
+        content.drawParticles();
+    }
+
     /** How tall the viewport is, in UI units — what an overlay sizes itself against the first time. */
     public float viewportHeight() {
         return viewport.scene.getSizeHeight();
