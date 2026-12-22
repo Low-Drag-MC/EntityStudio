@@ -39,11 +39,13 @@ import java.util.function.Function;
 import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -161,6 +163,26 @@ public final class EsMpClient {
     @Nullable
     public static Entity entityHere(TestContext ctx, int id) {
         return ctx.mc().level == null ? null : ctx.mc().level.getEntity(id);
+    }
+
+    /** This client's copy of the entity given this custom name, or null. */
+    @Nullable
+    public static Entity entityNamed(TestContext ctx, String name) {
+        if (ctx.mc().level != null) {
+            for (Entity entity : ctx.mc().level.entitiesForRendering()) {
+                if (entity.hasCustomName() && name.equals(entity.getCustomName().getString())) {
+                    return entity;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Whether this client's player is in {@code dimension}. */
+    public static boolean isIn(TestContext ctx, ResourceKey<Level> dimension) {
+        return ctx.mc().player != null
+                && ctx.mc().level != null
+                && ctx.mc().level.dimension() == dimension;
     }
 
     /** This client's level's physics, or null before it has any. */

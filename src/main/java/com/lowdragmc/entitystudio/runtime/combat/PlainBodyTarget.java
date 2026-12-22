@@ -50,8 +50,8 @@ import org.jetbrains.annotations.Nullable;
  * effects block and cancel reaches what the body does on its own, all of which counts as an attack
  * ({@link VanillaActions}); and Minecraft's own states of it are its tags too ({@link VanillaStates}).
  *
- * <p>What it still cannot do: survive a restart — nothing here is saved, and nothing here is replicated (see
- * {@link PlainBodyEffects}).
+ * <p>Its effects' cues and the tags a parked one holds are told to the clients ({@link PlainBodySync}). What it still
+ * cannot do is survive a restart: nothing here is saved.
  */
 public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
@@ -59,6 +59,10 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
     private final GameplayTagCountContainer tags = new GameplayTagCountContainer();
+    /** The share of {@link #tags} its effects' cues hold, which each client counts for itself. */
+    private final GameplayTagCountContainer cueTags = new GameplayTagCountContainer();
+
+    private final PlainBodySync sync;
     /** What its effects block, counted — as an ability system's {@code effectBlockedAbilityTags}. */
     private final GameplayTagCountContainer blockedAbilityTags = new GameplayTagCountContainer();
     /** What its effects block with an exception, one entry per awake effect — as an ability system's. */
@@ -86,6 +90,8 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         this.body = body;
         this.attacker = attacker;
         this.parked = parked;
+        this.sync = new PlainBodySync(body, parked ? this : null);
+        effects.setListener(sync);
         this.vanillaMobEffects = new VanillaMobEffectHolds(() -> body, this::reconcileVanillaStates);
         attributes.grant(AttributeSets.get(AttributeSets.VITALS));
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
@@ -102,6 +108,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
                     EsGameplayTags.STATE_SUPER_ARMOR,
                     GameplayTagCountContainer.EventType.NEW_OR_REMOVED,
                     (tag, count, was) -> holdFirm());
+            // any count: a tag a cue holds too comes and goes with neither crossing zero
+            tags.addListener(
+                    GameplayTagCountContainer.EventType.ANY_COUNT_CHANGE, (tag, count, was) -> sync.tagsMoved());
+            // the states of Minecraft's it was in already
+            sync.tagsMoved();
         }
     }
 
@@ -243,6 +254,30 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     /** The parked entry is going: what its effects pushed onto Minecraft's attributes goes with it, super armour's too. */
     void release() {
         VanillaAttributeBridge.withdraw(body);
+        sync.release();
+    }
+
+    PlainBodySync sync() {
+        return sync;
+    }
+
+    @Nullable
+    ActiveEffect effect(int handle) {
+        return effects.byHandle(handle);
+    }
+
+    /** What it holds, but for what only its effects' cues hold. */
+    GameplayTagContainer tagsBesideCues() {
+        if (cueTags.isEmpty()) {
+            return ownedTags().frozenCopy();
+        }
+        GameplayTagContainer own = new GameplayTagContainer();
+        tags.forEachExplicit((tag, count) -> {
+            if (count > cueTags.explicitCount(tag)) {
+                own.add(tag);
+            }
+        });
+        return own.frozenCopy();
     }
 
     /** The number of Minecraft's that {@code ours} drives, as everybody but us makes it. */
@@ -323,6 +358,18 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Override
     public void removeTag(GameplayTag tag, int count) {
         tags.updateCount(tag, -count);
+    }
+
+    @Override
+    public void addCueTag(GameplayTag tag) {
+        cueTags.updateCount(tag, 1);
+        addTag(tag, 1);
+    }
+
+    @Override
+    public void removeCueTag(GameplayTag tag) {
+        cueTags.updateCount(tag, -1);
+        removeTag(tag, 1);
     }
 
     /** An additional or conditional effect on a plain body lands on the same body. */

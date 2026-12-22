@@ -1909,15 +1909,13 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         Entity struck = hit.target();
-        AbilitySystemComponent victim = AbilitySystems.of(struck);
-        GameplayTagContainer targetTags = victim == null ? GameplayTagContainer.EMPTY : victim.ownedTags();
         to.handleGameplayEvent(new GameplayEventData(
                 tag,
                 hit.attacker(),
                 struck,
                 0f,
                 hit.actions().attackTags,
-                targetTags,
+                BodyTags.of(struck),
                 context,
                 TargetDataHandle.fromHit(hit),
                 null,
@@ -7360,7 +7358,8 @@ public class AbilitySystemComponent extends ESComponent
         if (event != GameplayCueEvent.ON_ACTIVE) {
             return; // While Active comes with the list; an execution is sent anyway
         }
-        GameplayTagContainer sent = minimallyKnown(spec);
+        // no more than the owner's copy knows; Unreal's minimal list tells only the context
+        GameplayTagContainer sent = GameplayCueParameters.replicatedSourceTags(spec);
         for (EffectCue cue : spec.def().cues()) {
             GameplayCueParameters told =
                     GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, sent, null);
@@ -7370,17 +7369,6 @@ public class AbilitySystemComponent extends ESComponent
                 sendTagCue(tag, GameplayCueEvent.ON_ACTIVE, told, PredictionKey.NONE, true);
             }
         }
-    }
-
-    /**
-     * No more than the owner's copy knows from the effect it is sent — its asset tags and this application's — so a
-     * notify's row plays alike for the owner and the others. Unreal's minimal list tells only the context.
-     */
-    private static GameplayTagContainer minimallyKnown(EffectSpec spec) {
-        GameplayTagContainer sent = new GameplayTagContainer();
-        sent.addAll(spec.def().assetTags());
-        sent.addAll(spec.dynamicAssetTags());
-        return sent.frozenCopy();
     }
 
     /**
@@ -7406,7 +7394,7 @@ public class AbilitySystemComponent extends ESComponent
                 continue;
             }
             if (sent == null) {
-                sent = minimallyKnown(spec);
+                sent = GameplayCueParameters.replicatedSourceTags(spec);
                 modified = ActiveEffects.modifiedBy(effect);
             }
             EffectCue cue = cueOf(spec.def(), held.tag());

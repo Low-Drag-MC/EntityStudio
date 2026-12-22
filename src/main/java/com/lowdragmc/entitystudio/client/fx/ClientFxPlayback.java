@@ -155,6 +155,12 @@ public final class ClientFxPlayback implements FxPlayback {
     }
 
     @Override
+    public boolean isPlaying(PrefabInstance tree) {
+        LivePhotonFx effects = LivePhotonFx.existing(tree);
+        return effects != null && effects.size() > 0;
+    }
+
+    @Override
     public void stopAll(PrefabInstance tree, boolean force) {
         LivePhotonFx effects = LivePhotonFx.existing(tree);
         if (effects != null) {

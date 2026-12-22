@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.collision.MoveIgnores;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapLedger;
 import com.lowdragmc.entitystudio.runtime.collision.WeatherRoofs;
 import com.lowdragmc.entitystudio.runtime.combat.OpenAttackWindows;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyCopies;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;
@@ -141,6 +142,7 @@ public final class ESEntityTicker {
         // per level, not per entity: a mob carrying a poison is rare, and the per-entity path must stay free for
         // entities carrying nothing
         PlainBodyEffects.tick(event.getLevel());
+        PlainBodyCopies.tick(event.getLevel());
         // after the entities, whose trees made and dropped bodies: the ones made since are told whom to let through
         MoveIgnores.tick(event.getLevel());
         // the prefabs standing in the level by themselves (a target actor, its reticle), on either side
@@ -176,8 +178,9 @@ public final class ESEntityTicker {
             // after the trees, whose release closes their windows properly; this is the backstop (see
             // OpenAttackWindows.unload)
             OpenAttackWindows.unload(level);
-            // the poisons on that level's ordinary mobs
+            // the poisons on that level's ordinary mobs, and a client's copies of them
             PlainBodyEffects.unload(level);
+            PlainBodyCopies.unload(level);
             NavigationSystem.unload(level);
             // perception listeners and sources (doc 50 §6)
             PerceptionSystem.unload(level);

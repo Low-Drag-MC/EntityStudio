@@ -6923,7 +6923,7 @@
   "es.targeting.actor_class.ignored_classes": "Ignored Classes",
   "es.targeting.actor_class.ignored_classes.tips": "Entity classes to drop, each with every class that extends it: ArmorStand drops armour stands. Ignoring wins over requiring.",
   "es.targeting.tag.required": "Required Tags",
-  "es.targeting.tag.required.tips": "A body must hold every one. A body with no ability system holds none.",
+  "es.targeting.tag.required.tips": "A body must hold every one. A body with no ability system holds the tags of the lasting effects on it, and Minecraft's own states, such as burning, only while it has one.",
   "es.targeting.tag.ignored": "Ignored Tags",
   "es.targeting.tag.ignored.tips": "A body holding any of these is dropped.",
   "es.targeting.allegiance.keep": "Keep",

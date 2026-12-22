@@ -1,8 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.targeting.tasks;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingRequest;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingResult;
 import com.lowdragmc.entitystudio.runtime.targeting.TargetingTaskTypes;
@@ -10,8 +9,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
  * Keeps bodies by the tags they hold — ours; Unreal leaves this to a Blueprint {@code Simple} filter. A body must hold
- * every required tag and none of the ignored ones. A body with no ability system holds no tags: it passes an empty
- * requirement and fails any other.
+ * every required tag and none of the ignored ones. A body with no ability system holds those of the lasting effects on
+ * it ({@link BodyTags}).
  */
 public class TagFilter extends FilterTask {
 
@@ -28,8 +27,7 @@ public class TagFilter extends FilterTask {
 
     @Override
     protected boolean shouldRemove(TargetingRequest request, TargetingResult result) {
-        AbilitySystemComponent system = result.actor() == null ? null : AbilitySystems.of(result.actor());
-        GameplayTagContainer held = system == null ? GameplayTagContainer.EMPTY : system.ownedTags();
+        GameplayTagContainer held = BodyTags.of(result.actor());
         if (!ignoredTags.isEmpty() && held.hasAny(ignoredTags)) {
             return true;
         }

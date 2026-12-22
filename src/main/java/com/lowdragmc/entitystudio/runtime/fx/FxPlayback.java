@@ -68,6 +68,11 @@ public interface FxPlayback {
     /** The effects a script started under this tag on the tree and still playing. */
     List<FxHandle> ofTag(PrefabInstance tree, String tag);
 
+    /** Whether an effect started on the tree still plays, one let go of and draining too. */
+    default boolean isPlaying(PrefabInstance tree) {
+        return false;
+    }
+
     /** Stops every effect on the tree. */
     void stopAll(PrefabInstance tree, boolean force);
 }

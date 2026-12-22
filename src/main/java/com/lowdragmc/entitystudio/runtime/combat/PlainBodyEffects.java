@@ -22,10 +22,9 @@ import org.jetbrains.annotations.Nullable;
  * <p>So a lasting effect parks its target here instead of being refused. The parked object is the same
  * {@link PlainBodyTarget} — one class, two lifetimes — and this is only what keeps it alive, ticks it, and lets it go.
  *
- * <p>Server only, and not replicated. An ability system replicates its tags and attributes because a client draws
- * them. There is nothing here for a client to draw: the body is a vanilla mob whose health bar is already replicated by
- * Minecraft, and the tags are read by gameplay, which is the server's. A client-side copy would be a second source of
- * truth about a mob nobody authored.
+ * <p>Server only. What a client draws or asks of it is told apart ({@link PlainBodySync}): the effects' cues and the tags
+ * held, which it reads through {@link BodyTags}. The effects themselves and the attributes are not — the body's health is
+ * replicated by Minecraft, and nothing on a client works out the rest.
  *
  * <p>What ends an entry:
  *
@@ -100,13 +99,18 @@ public final class PlainBodyEffects {
 
     /**
      * Drops {@code body}'s parked effects without taking anything off it, as it gets an ability system: Minecraft's
-     * numbers are that system's to push from now on, and an entry left ticking would take its push off again.
+     * numbers are that system's to push from now on, and an entry left ticking would take its push off again. Its cues and
+     * tags do come off the clients' copies: the system replicates its own.
      *
      * @return whether there were any
      */
     public static boolean forget(LivingEntity body) {
         PlainBodyTarget parked = of(body);
-        return parked != null && PARKED.remove(body.getUUID(), parked);
+        if (parked == null || !PARKED.remove(body.getUUID(), parked)) {
+            return false;
+        }
+        parked.sync().release();
+        return true;
     }
 
     /** Whether {@code victim} is carrying {@code tag} from a parked effect. */
@@ -116,16 +120,23 @@ public final class PlainBodyEffects {
     }
 
     /**
-     * One tick of every parked body on {@code level}, and the sweep that lets the finished ones go.
+     * One tick of every parked body on {@code level}, the sweep that lets the finished ones go, and the clients told what
+     * became of them all since the last ({@link PlainBodySync#flush}).
      *
      * <p>The drop test is "holds nothing", not "has no effects": an effect can expire on the tick that its
      * {@code GrantTagsToTarget} takes the tag back off, and an entry whose tags outlived its effects would be a body
      * permanently marked by a plague that is over.
      */
     public static void tick(@Nullable Level level) {
-        if (level == null || level.isClientSide || PARKED.isEmpty()) {
+        if (level == null || level.isClientSide) {
             return;
         }
+        tickParked(level);
+        // after the sweep, and with nothing parked too: a body hit once has something to tell
+        PlainBodySync.flush(level);
+    }
+
+    private static void tickParked(Level level) {
         // removing as it goes, and a tick may park or let go of another body (a death it causes): a concurrent map's
         // iterator sees either and never throws
         Iterator<PlainBodyTarget> it = PARKED.values().iterator();
@@ -151,6 +162,7 @@ public final class PlainBodyEffects {
     public static void unload(@Nullable Level level) {
         if (level != null) {
             PARKED.values().removeIf(parked -> parked.body().level() == level);
+            PlainBodySync.unload(level);
         }
     }
 

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
@@ -53,6 +54,12 @@ public final class GameplayCueManager {
      * start again.
      */
     private static final Set<ESObject> HOOKED = Collections.newSetFromMap(new WeakHashMap<>());
+    /**
+     * The cue tags held on each body by what plays here without an ability system's word: a montage's loop, the effects
+     * on a body with no system. Counted together, so that one cue two of them play stays on until both let go. Guarded
+     * by {@link #INSTANCES}, as {@link #HOOKED} is.
+     */
+    private static final Map<ESObject, GameplayTagCountContainer> HELD = new WeakHashMap<>();
 
     private GameplayCueManager() {}
 
@@ -111,8 +118,8 @@ public final class GameplayCueManager {
     }
 
     /**
-     * Puts a cue on, on this copy alone — Unreal's {@code AddGameplayCue_NonReplicated}: the body's ability system, if
-     * it has one, holds the tag (so a looping notify keeps going while another holder has it), then
+     * Puts a cue on, on this copy alone — Unreal's {@code AddGameplayCue_NonReplicated}: the body, and its ability system
+     * if it has one, holds the tag (so a looping notify keeps going while another holder has it), then
      * {@link GameplayCueEvent#ON_ACTIVE} and {@link GameplayCueEvent#WHILE_ACTIVE}.
      */
     public static void addNonReplicated(
@@ -124,6 +131,7 @@ public final class GameplayCueManager {
         if (system != null) {
             system.addLocalCueTag(tag);
         }
+        hold(target, GameplayTagContainer.of(tag));
         handle(target, tag, GameplayCueEvent.ON_ACTIVE, parameters);
         handle(target, tag, GameplayCueEvent.WHILE_ACTIVE, parameters);
     }
@@ -138,7 +146,65 @@ public final class GameplayCueManager {
         if (system != null) {
             system.removeLocalCueTag(tag);
         }
+        letGo(target, GameplayTagContainer.of(tag));
         handle(target, tag, GameplayCueEvent.REMOVED, parameters);
+    }
+
+    /**
+     * Marks {@code tags} as on, on this copy's body, once more: {@link GameplayCueEvent#REMOVED} does not stop a notify
+     * whose tag is still held. Plays nothing. Each is to be {@linkplain #letGo let go of} once.
+     */
+    public static void hold(@Nullable ESObject target, GameplayTagContainer tags) {
+        ESObject body = bodyOf(target);
+        if (body == null || tags.isEmpty() || !playsOn(body)) {
+            return;
+        }
+        synchronized (INSTANCES) {
+            HELD.computeIfAbsent(body, b -> new GameplayTagCountContainer()).updateCounts(tags, 1);
+        }
+    }
+
+    /** Takes back one {@link #hold}; before the {@link GameplayCueEvent#REMOVED} it is for. */
+    public static void letGo(@Nullable ESObject target, GameplayTagContainer tags) {
+        ESObject body = bodyOf(target);
+        synchronized (INSTANCES) {
+            GameplayTagCountContainer mine = body == null ? null : HELD.get(body);
+            if (mine != null) {
+                mine.updateCounts(tags, -1);
+                if (mine.isEmpty()) {
+                    HELD.remove(body);
+                }
+            }
+        }
+    }
+
+    /**
+     * Stops the instanced notifies {@code tags} play on {@code target}'s body, but those something still holds: the cues
+     * go on elsewhere. {@link #endCuesFor} for these alone, and as abrupt.
+     */
+    public static void endCues(@Nullable ESObject target, GameplayTagContainer tags) {
+        ESObject body = bodyOf(target);
+        if (body == null || runningOn(body) == 0) {
+            return;
+        }
+        Map<GameplayTag, Found> index = index(libraryOf(body));
+        for (GameplayTag tag : tags) {
+            for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
+                Found found = index.get(at);
+                if (found == null) {
+                    continue;
+                }
+                if (!holds(body, at)) {
+                    GameplayCueNotify.Instance running = forget(body, found.key(), null);
+                    if (running != null) {
+                        running.end();
+                    }
+                }
+                if (found.handler().isOverride()) {
+                    break;
+                }
+            }
+        }
     }
 
     /** Whether cues play on this copy: anything but a body in a server's world. */
@@ -251,15 +317,30 @@ public final class GameplayCueManager {
             return;
         }
         if (running.handle(event, parameters)) {
-            synchronized (INSTANCES) {
-                Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
-                if (mine != null && mine.get(found.key()) == running) {
-                    mine.remove(found.key());
-                    if (mine.isEmpty()) {
-                        INSTANCES.remove(body);
-                    }
-                }
+            forget(body, found.key(), running);
+        }
+    }
+
+    /**
+     * Drops the notify running on {@code body} under {@code key}.
+     *
+     * @param only the one it has to be; null for whichever it is
+     * @return the one dropped, or null
+     */
+    @Nullable
+    private static GameplayCueNotify.Instance forget(
+            ESObject body, String key, @Nullable GameplayCueNotify.Instance only) {
+        synchronized (INSTANCES) {
+            Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
+            GameplayCueNotify.Instance running = mine == null ? null : mine.get(key);
+            if (running == null || (only != null && running != only)) {
+                return null;
             }
+            mine.remove(key);
+            if (mine.isEmpty()) {
+                INSTANCES.remove(body);
+            }
+            return running;
         }
     }
 
@@ -281,10 +362,19 @@ public final class GameplayCueManager {
         });
     }
 
-    /** Whether the body's ability system holds the tag — Unreal's {@code IGameplayTagAssetInterface}; no system holds none. */
+    /**
+     * Whether the body holds the tag — Unreal's {@code IGameplayTagAssetInterface}: its ability system, or what holds
+     * cues on this copy ({@link #hold}).
+     */
     private static boolean holds(ESObject body, GameplayTag tag) {
         AbilitySystemComponent system = AbilitySystems.of(body);
-        return system != null && system.ownedTags().hasTag(tag);
+        if (system != null && system.ownedTags().hasTag(tag)) {
+            return true;
+        }
+        synchronized (INSTANCES) {
+            GameplayTagCountContainer mine = HELD.get(body);
+            return mine != null && mine.hasTag(tag);
+        }
     }
 
     /**

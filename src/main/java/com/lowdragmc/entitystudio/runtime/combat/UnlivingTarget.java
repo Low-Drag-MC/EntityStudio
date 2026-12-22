@@ -36,6 +36,9 @@ import org.jetbrains.annotations.Nullable;
  * {@code hurt()} sends them: invulnerability, the team gate and On Damage Incoming before the blow, On Any Damage
  * after. A player's effect also passes the gates of a player's own melee first ({@link #playerMayAttack}); anybody
  * else's reaches what vanilla's mobs never hit, as an explosion does (decided in doc 33, the end crystal fix).
+ *
+ * <p>Its cues play on the entity as on any body ({@link PlainBodySync}), unless the blow took it out of the world: a
+ * client has nothing left to play them on.
  */
 public final class UnlivingTarget implements EffectComponent.EffectTarget {
 
@@ -51,6 +54,7 @@ public final class UnlivingTarget implements EffectComponent.EffectTarget {
     private UnlivingTarget(Entity body, @Nullable Entity attacker) {
         this.body = body;
         this.attacker = attacker;
+        effects.setListener(new PlainBodySync(body, null));
         // where a formula writes its es:damage; none of the numbers are the entity's
         attributes.grant(AttributeSets.get(AttributeSets.COMBAT));
     }

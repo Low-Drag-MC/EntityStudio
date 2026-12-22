@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectCue;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
@@ -128,6 +129,17 @@ public record GameplayCueParameters(
                 null,
                 sourceTags,
                 targetTags);
+    }
+
+    /**
+     * The source tags a lasting effect's cues are told wherever the effect itself is not sent: its asset tags and this
+     * application's, no more than a copy sent the effect knows — so a notify's row plays alike on both.
+     */
+    public static GameplayTagContainer replicatedSourceTags(EffectSpec spec) {
+        GameplayTagContainer sent = new GameplayTagContainer();
+        sent.addAll(spec.def().assetTags());
+        sent.addAll(spec.dynamicAssetTags());
+        return sent.frozenCopy();
     }
 
     /** For a cue played on its own, from a context — Unreal's {@code FGameplayCueParameters(EffectContext)}. */

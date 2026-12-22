@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
 import com.lowdragmc.entitystudio.runtime.combat.KeptHit;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
@@ -52,6 +53,21 @@ public final class AbilitySystemLibrary {
     public static AbilitySystemComponent getAbilitySystemComponent(
             @ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
         return AbilitySystems.of(actor);
+    }
+
+    /**
+     * Every tag a body holds, whether or not it has an Ability System component: a vanilla zombie holds those of the
+     * lasting effects on it. The same on the server and on a client that sees the body. Minecraft's own states, such as
+     * burning, are among a vanilla mob's tags only while an effect is on it.
+     *
+     * @param actor the body
+     * @return a set of its own, empty for a body that holds none
+     * @implNote Unreal's {@code UBlueprintGameplayTagLibrary::GetOwnedGameplayTags}, on whatever answers
+     *           {@code IGameplayTagAssetInterface}.
+     */
+    @ScriptCallable(name = "getOwnedGameplayTagsOfActor", pure = true, category = "es_tags", keywords = "owned tags")
+    public static GameplayTagContainer getOwnedGameplayTags(@ScriptPin(defaultToSelf = true) @Nullable Entity actor) {
+        return BodyTags.of(actor);
     }
 
     // ---- a grant's ability (doc 33 §35.35 E) ----

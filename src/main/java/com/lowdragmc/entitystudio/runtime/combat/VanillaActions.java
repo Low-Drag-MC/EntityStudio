@@ -100,7 +100,10 @@ public final class VanillaActions {
 
     private VanillaActions() {}
 
-    /** Whether {@code body} is holding {@code state.movement_stopped}, whichever kind of body it is. */
+    /**
+     * Whether {@code body} is holding {@code state.movement_stopped}, whichever kind of body it is, on the server and on
+     * a client. What is blocked on a body with no ability system is the server's alone to say ({@link #blocked}).
+     */
     public static boolean movementStopped(@Nullable Entity body) {
         return BodyTags.has(body, EsGameplayTags.STATE_MOVEMENT_STOPPED);
     }

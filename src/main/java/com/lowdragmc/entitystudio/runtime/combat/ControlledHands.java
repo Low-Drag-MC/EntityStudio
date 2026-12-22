@@ -14,8 +14,8 @@ import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 /**
  * A player's hands under the standard rules ({@link VanillaActions}), on both sides — their own client when their
- * ability system tells it, and the server always, so a client that does not know (no ability system, another mod's
- * client) is refused there:
+ * ability system tells it, and the server always, so a client that does not know is refused there. One with no ability
+ * system does not: it is told the tags held, and so stops walking, but not what the effects block.
  *
  * <ul>
  *   <li>attacks blocked: they strike nothing — a living body, a boat, a frame, a crystal — and use no item listed as
