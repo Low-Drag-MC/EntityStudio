@@ -129,6 +129,10 @@ public class LightComponent extends ESComponent {
         if (object == null || backend == null || !isActive()) {
             return;
         }
+        if (!object.isVisibleInTree()) {
+            onDisable();
+            return;
+        }
         if (drawn == null) {
             drawn = backend.add();
         }

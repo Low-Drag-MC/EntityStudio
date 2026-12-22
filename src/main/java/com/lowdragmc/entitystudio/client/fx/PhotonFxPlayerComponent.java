@@ -92,7 +92,12 @@ public final class PhotonFxPlayerComponent extends ESComponent
     private transient PhotonFxInstance instance;
 
     private transient boolean playing;
+    /** Whether the last start found no level to play into; the next frame asks again. */
+    private transient boolean waitingForLevel;
+
     private transient boolean warnedNoLevel;
+    /** The last answer of {@link #isDrawn}. */
+    private transient boolean drawn = true;
 
     @Override
     public String type() {
@@ -169,6 +174,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
     @Override
     public void stop(boolean force) {
         playing = false;
+        waitingForLevel = false;
         PhotonFxInstance current = instance;
         instance = null;
         if (current != null) {
@@ -221,7 +227,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
         if (current != null && current.isAlive()) {
             return;
         }
-        if (loop) {
+        if (loop || waitingForLevel) {
             spawn();
         } else if (current != null) {
             instance = null;
@@ -242,7 +248,10 @@ public final class PhotonFxPlayerComponent extends ESComponent
         }
         Level level = FxSpawns.levelOf(tree);
         if (level == null) {
-            if (!warnedNoLevel) {
+            // an editor's document starts its components before a view shows it and binds the level
+            boolean asked = waitingForLevel;
+            waitingForLevel = true;
+            if (asked && !warnedNoLevel) {
                 warnedNoLevel = true;
                 EntityStudio.LOGGER.warn(
                         "FX Player on '{}' has no level to play into: the tree rides no entity, stands in no level and no preview bound one",
@@ -250,6 +259,7 @@ public final class PhotonFxPlayerComponent extends ESComponent
             }
             return;
         }
+        waitingForLevel = false;
         // The level is asked before Photon is. A server tree never carries this component (a client-only kind is
         // demoted), so this is a second lock on the same door: Photon loading an FX compiles shaders, and off the
         // render thread that poisons every material it has. An editor preview's dummy level counts as the client.
@@ -265,7 +275,20 @@ public final class PhotonFxPlayerComponent extends ESComponent
         } else {
             instance.setDrawDistances(bounds);
             instance.setPerspective(perspective, hostEntity());
+            instance.setShownWhile(this::isDrawn);
         }
+    }
+
+    /** What the render walk asks of a renderer's object, which an effect is never walked for. */
+    private boolean isDrawn() {
+        ESObject object = owner();
+        PrefabInstance tree = object == null ? null : object.tree();
+        // out of the tree what is left of the effect drains as it was
+        if (tree != null) {
+            LivePhotonFx effects = LivePhotonFx.existing(tree);
+            drawn = object.isVisibleInTree() && (effects == null || !effects.isHiddenInEditor(object));
+        }
+        return drawn;
     }
 
     // ---- inspector

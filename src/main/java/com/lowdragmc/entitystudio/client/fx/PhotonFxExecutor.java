@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -67,10 +68,10 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     /** The body the effect is on, whose being looked out of decides which perspective it is in. */
     @Nullable
     private Entity body;
-    /**
-     * Only a root the draw distances or the perspective hid is ours to show again; anyone else's visibility is left
-     * alone.
-     */
+
+    @Nullable
+    private BooleanSupplier shownWhile;
+    /** Only a root that was hidden here is ours to show again; anyone else's visibility is left alone. */
     private boolean hiddenHere;
 
     private final Vector3f boundsCenter = new Vector3f();
@@ -114,6 +115,14 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         this.body = body;
     }
 
+    /** Hidden while {@code shown} says no, and keeps simulating; asked now and every frame. Null for always shown. */
+    public void setShownWhile(@Nullable BooleanSupplier shown) {
+        this.shownWhile = shown;
+        if (runtime != null) {
+            showOrHide();
+        }
+    }
+
     /**
      * Starts this effect's randomness from {@code seed} instead of the level's. Photon seeds every object of the FX
      * from the executor's random source ({@code FXObject.setEffect}), so this is the whole of "the same effect twice":
@@ -142,6 +151,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             // anchor and the author's offset. Unreal spawns an unattached emitter at the socket too.
             place(runtime.getRoot(), 1f);
         }
+        showOrHide();
         runtime.emit(this, delay);
     }
 
@@ -178,13 +188,13 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      */
     @Override
     public void updateFXObjectFrame(IFXObject fxObject, float partialTicks) {
-        if (runtime != null
-                && fxObject == runtime.root
-                && (drawDistances != null || perspective != null || hiddenHere)) {
-            boolean shown = withinDrawDistances(fxObject) && shownInThisPerspective();
-            if (!shown || hiddenHere) {
-                fxObject.setSelfVisible(shown);
-                hiddenHere = !shown;
+        if (runtime != null) {
+            if (fxObject == runtime.root) {
+                showOrHide();
+            } else if (fxObject.transform().parent() == null) {
+                // the root of what a sub-emitter spawned: a runtime of its own under this executor, which does not
+                // inherit from ours
+                fxObject.setSelfVisible(runtime.root.isSelfVisible());
             }
         }
         if (runtime == null || fxObject != runtime.root || follow <= 0f) {
@@ -199,6 +209,16 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
             return;
         }
         place(fxObject, follow);
+    }
+
+    private void showOrHide() {
+        boolean shown = (shownWhile == null || shownWhile.getAsBoolean())
+                && withinDrawDistances(runtime.root)
+                && shownInThisPerspective();
+        if (!shown || hiddenHere) {
+            runtime.root.setSelfVisible(shown);
+            hiddenHere = !shown;
+        }
     }
 
     /**

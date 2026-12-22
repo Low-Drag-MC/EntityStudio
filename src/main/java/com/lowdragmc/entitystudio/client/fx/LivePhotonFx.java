@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -36,6 +37,9 @@ public final class LivePhotonFx {
     @Nullable
     private Level previewLevel;
 
+    @Nullable
+    private Predicate<ESObject> hiddenInEditor;
+
     private LivePhotonFx() {}
 
     /**
@@ -51,6 +55,27 @@ public final class LivePhotonFx {
     @Nullable
     public Level previewLevel() {
         return previewLevel;
+    }
+
+    /**
+     * What an editor's view of this tree hides for the session, as the render walk is told
+     * ({@code PrefabRenderContext.hiddenInEditor}): an effect is drawn by the particle engine, which no walk reaches.
+     */
+    public void bindHidden(@Nullable Predicate<ESObject> hidden) {
+        hiddenInEditor = hidden;
+    }
+
+    /** Whether the editor hides {@code object} or anything it is under. */
+    public boolean isHiddenInEditor(ESObject object) {
+        if (hiddenInEditor == null) {
+            return false;
+        }
+        for (ESObject at = object; at != null; at = at.parent()) {
+            if (hiddenInEditor.test(at)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

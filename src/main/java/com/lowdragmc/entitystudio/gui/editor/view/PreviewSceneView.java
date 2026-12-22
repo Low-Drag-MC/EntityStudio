@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.notify.PreviewPhotonFx;
+import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
 import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -121,7 +122,9 @@ public class PreviewSceneView extends View {
     public void showPrefab(@Nullable PrefabInstance tree) {
         if (tree != null) {
             // the tree rides no entity here; its effects go into this viewport's particle scene
-            LivePhotonFx.of(tree).bindLevel(level);
+            LivePhotonFx live = LivePhotonFx.of(tree);
+            live.bindLevel(level);
+            live.bindHidden(EditorVisibility.NOW);
         }
         this.tree = tree;
         adapter.show(tree);

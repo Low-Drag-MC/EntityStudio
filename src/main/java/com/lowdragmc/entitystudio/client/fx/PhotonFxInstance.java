@@ -123,6 +123,13 @@ public final class PhotonFxInstance implements FxHandle {
         }
     }
 
+    /** Hides it while {@code shown} says no ({@link PhotonFxExecutor#setShownWhile}). Nothing on a test double. */
+    public void setShownWhile(@Nullable BooleanSupplier shown) {
+        if (executor != null) {
+            executor.setShownWhile(shown);
+        }
+    }
+
     /**
      * How much of the anchor's movement this effect takes from now on, {@code [0, 1]} — what a Timed
      * Effect pushes every tick from its Attached curve. Nothing on a test double.
