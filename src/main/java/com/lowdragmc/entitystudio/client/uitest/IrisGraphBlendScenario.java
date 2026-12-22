@@ -1,0 +1,233 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
+
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Arrays;
+import java.util.List;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * <b>Unlit graphs that blend, under a shader pack</b> (doc 85): laid over what the pack drew, though they write depth. In
+ * the pack's own program for glowing eyes they would blend into what the pack is still to light, and most packs made a
+ * black or a solid ball of one. One blended by its alpha and one added on, each half over an orange ball the pack lights.
+ *
+ * <pre>
+ *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graph_blend verifyUiTest
+ * </pre>
+ */
+@LDLRegisterClient(
+        name = "es_iris_graph_blend",
+        group = "entitystudio_iris",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class IrisGraphBlendScenario implements UIScenario {
+
+    private static final String VEIL = "es_uitest:pack_blend_veil";
+    private static final String GLOW = "es_uitest:pack_blend_glow";
+
+    private static final String PLACED = "es.iris_blend.placed";
+    private static final String BALLS = "es.iris_blend.balls";
+    private static final String ALL = "es.iris_blend.all";
+    private static final float RADIUS = 0.6f;
+
+    /** How far the ball behind it moves the mean colour of what is seen through at the least; a solid one, by nothing. */
+    private static final float SHINES_THROUGH = 4f;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "iris", "shader_graph")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        PackScenes.restoreTimeOnTeardown(s);
+        ShaderGraphScenario.takeBackWhatWasWritten(s);
+        s.teardown("the spheres and the graphs gone", ctx -> {
+            LocalPrefabs.destroy(ctx.get(PLACED));
+            ShaderGraphs.unregister(VEIL);
+            ShaderGraphs.unregister(GLOW);
+        });
+        PackScenes.requirePack(s);
+        EsUiTest.clearSubjects(s);
+
+        s.setGameMode(GameType.SPECTATOR).server("in the air in the morning", sc -> {
+            var player = sc.player();
+            if (sc.get(PackScenes.DAY_TIME) == null) {
+                sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
+            }
+            PackScenes.command(sc, "time set 3000");
+            player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, -10f);
+        });
+        s.settleMs(2000).step("the balls", ctx -> {
+            ShaderGraphs.register(VEIL, graph(BlendMode.TRANSLUCENT));
+            ShaderGraphs.register(GLOW, graph(BlendMode.ADDITIVE));
+            place(ctx, true, false);
+        });
+        PackScenes.waitUntilStill(s, "the balls")
+                .step("photograph them", ctx -> ctx.put(BALLS, EsUiTest.screenSnapshot()))
+                .step("the see-through ones before them", ctx -> place(ctx, true, true));
+        waitUntilLate(s);
+        PackScenes.waitUntilStill(s, "all of them")
+                .step("photograph all", ctx -> ctx.put(ALL, EsUiTest.screenSnapshot()))
+                .screenshot("10_over_the_balls")
+                .step("the balls taken away", ctx -> place(ctx, false, true));
+        waitUntilLate(s);
+        PackScenes.waitUntilStill(s, "the see-through ones alone")
+                .check("each blends with what the pack drew behind it", IrisGraphBlendScenario::blends);
+    }
+
+    private static void waitUntilLate(ScenarioBuilder s) {
+        s.timeoutMs(60_000)
+                .waitUntil("both after the pack", ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 2);
+    }
+
+    private static boolean blends(TestContext ctx) {
+        int[] balls = ctx.get(BALLS);
+        int[] all = ctx.get(ALL);
+        int[] alone = EsUiTest.screenSnapshot();
+        boolean[] veil = overBall(ctx, 0);
+        double before = PackScenes.luminance(balls, veil);
+        double veiled = PackScenes.luminance(all, veil);
+        Vector3f through = mean(all, veil);
+        Vector3f ball = mean(balls, veil);
+        double bluer = blueShare(through) - blueShare(ball);
+        Vector3f behind = mean(alone, veil).sub(through).absolute();
+
+        boolean[] glow = overBall(ctx, 1);
+        double beforeGlow = PackScenes.luminance(balls, glow);
+        double added = PackScenes.luminance(all, glow);
+
+        ctx.log(String.format(
+                "blended by alpha: brightness %.1f -> %.1f, the share of blue %+.3f, the ball behind it makes %.1f %.1f %.1f;"
+                        + " added on: brightness %.1f -> %.1f",
+                before, veiled, bluer, behind.x, behind.y, behind.z, beforeGlow, added));
+        return veiled > before * 0.4
+                && bluer > 0.02
+                && behind.get(behind.maxComponent()) > SHINES_THROUGH
+                && added > beforeGlow * 0.95;
+    }
+
+    /**
+     * Where one of the two is seen over its ball. Not over the sky: some packs paint theirs after the late pass, and
+     * not where that wrote depth.
+     */
+    private static boolean[] overBall(TestContext ctx, int column) {
+        Vec3 origin = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f);
+        boolean[] mask = new boolean[ctx.<int[]>get(ALL).length];
+        Arrays.fill(mask, true);
+        mask = PackScenes.within(ctx, mask, origin.add(new Vec3(front(column))), RADIUS / 2);
+        return PackScenes.within(ctx, mask, origin.add(new Vec3(back(column))), RADIUS / 2);
+    }
+
+    private static Vector3f mean(int[] frame, boolean[] mask) {
+        Vector3f sum = new Vector3f();
+        for (int i = 0; i < frame.length; i++) {
+            if (mask[i]) {
+                sum.add(PackScenes.red(frame[i]), PackScenes.green(frame[i]), PackScenes.blue(frame[i]));
+            }
+        }
+        return sum.div(Math.max(1, PackScenes.count(mask)));
+    }
+
+    private static double blueShare(Vector3f color) {
+        return color.z / Math.max(1f, color.x + color.y + color.z);
+    }
+
+    /** Its tint at half alpha, unlit, writing depth. */
+    private static ESShaderGraph graph(BlendMode blend) {
+        ESShaderGraph graph = emptyGraph();
+        graph.setSettings(settings(blend, DepthTest.LEQUAL, true, true));
+        wire(
+                graph,
+                addBlock(graph, fragment(graph), FragmentBaseColorBlock.class),
+                "color",
+                read(graph, exposed(graph, BuiltinShaders.TINT, TypeHandles.COLOR, 0xFFFFFFFF)));
+        ShaderGraphBuilder.constant(addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", 0.5f);
+        return graph;
+    }
+
+    private static Vector3f front(int column) {
+        return new Vector3f(1f - 2f * column, 1.4f, 0f);
+    }
+
+    private static Vector3f back(int column) {
+        return front(column).add(0f, 0.9f, 1.5f);
+    }
+
+    private static void place(TestContext ctx, boolean backs, boolean fronts) {
+        LocalPrefabs.destroy(ctx.get(PLACED));
+        IrisGraphSurfaceScenario.registerTextures();
+        String mesh = IrisGraphSurfaceScenario.mesh(
+                ctx, "PackBlendSphere", IrisPbrScenario.uvSphere("PackBlendSphere", RADIUS, 32, 20));
+        ESObject root = new ESObject("PackBlend");
+        List<String> graphs = List.of(VEIL, GLOW);
+        for (int i = 0; i < graphs.size(); i++) {
+            if (backs) {
+                // no colour of the sky's or a cloud's, which it is told from
+                MaterialData ball = IrisGraphSurfaceScenario.lit("")
+                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.35f, 0.1f, 1f));
+                sphere(ctx, root, mesh, "Ball" + i, back(i), ball);
+            }
+            if (fronts) {
+                MaterialData look = MaterialData.defaultMaterial("")
+                        .withShader(graphs.get(i))
+                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.1f, 0.3f, 0.9f, 1f));
+                sphere(ctx, root, mesh, "SeeThrough" + i, front(i), look);
+            }
+        }
+        var player = ctx.mc().player;
+        ctx.put(
+                PLACED,
+                LocalPrefabs.spawn(
+                        ctx.mc().level,
+                        root,
+                        new Vec3(player.getX(), player.getEyeY(), player.getZ() + 5),
+                        new Quaternionf(),
+                        null));
+    }
+
+    private static void sphere(
+            TestContext ctx, ESObject parent, String mesh, String name, Vector3f at, MaterialData look) {
+        ESObject child = new ESObject(name);
+        child.transform().localPosition(at.x, at.y, at.z);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {IrisGraphSurfaceScenario.material(ctx, "PackBlend" + name, look)});
+        parent.addChild(child);
+    }
+}

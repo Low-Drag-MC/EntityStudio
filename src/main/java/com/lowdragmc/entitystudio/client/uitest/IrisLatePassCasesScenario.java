@@ -15,7 +15,6 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
-import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -57,7 +56,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
     private static final String BACKDROP = "Backdrop";
     private static final String UNDER_LIT = "UnderLit";
     private static final String MORPHED = "Morphed";
-    private static final String GROW = "Grow";
+    static final String GROW = "Grow";
 
     private static final String PREFAB = "es.iris_late_cases.prefab";
     private static final String POOL = "es.iris_late_cases.pool";
@@ -102,7 +101,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
         s.step(
                 "register a checker graph; a big sphere wearing it, a small es:lit one, and a morphed es:lit one",
                 ctx -> {
-                    ShaderGraphs.register(CHECKER, ShaderGraphFixtures.checkerboard());
+                    ShaderGraphs.register(CHECKER, IrisCustomShaderScenario.lateChecker());
                     PackScenes.registerSolidTexture(WHITE, 0xFF_FF_FF_FF);
                     String mesh = ShaderGraphScenario.write(
                             ctx,
@@ -222,7 +221,7 @@ public class IrisLatePassCasesScenario implements UIScenario {
     }
 
     /** The sphere with one morph target pushing every vertex 0.2 out along its normal. */
-    private static Mesh morphedSphere() {
+    static Mesh morphedSphere() {
         SubMesh sphere = IrisPbrScenario.uvSphere("LateMorphed", RADIUS, 32, 20).submesh(0);
         float[] normals = sphere.normals();
         int[] vertices = new int[sphere.vertexCount()];

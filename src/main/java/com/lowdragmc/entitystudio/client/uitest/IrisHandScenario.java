@@ -1,0 +1,393 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.option;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
+
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.RenderPaths;
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Consumer;
+import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.pathways.HandRenderer;
+import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
+import net.irisshaders.iris.pipeline.programs.ShaderKey;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.client.tutorial.TutorialSteps;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.client.event.RenderHandEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+/**
+ * <b>A body's first-person layer under a shader pack</b> (doc 67 §6.4, doc 85): drawn among Minecraft's hands, so with
+ * the pack's program for hands, which knows how near the eye their depth is squeezed. Graphs there look as the {@code
+ * es:} shader each repeats; world space there is the world's, whichever way the eyes look; and the body is drawn once,
+ * also in a frame that draws the hands twice, as Iris does with a see-through block in one.
+ *
+ * <pre>
+ *   ./gradlew runClientIris -PesIris -PldTest=es_iris_hand verifyUiTest
+ * </pre>
+ */
+@LDLRegisterClient(
+        name = "es_iris_hand",
+        group = "entitystudio_iris",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class IrisHandScenario implements UIScenario {
+
+    private static final String MOUNT = "body";
+    private static final String REFERENCES = "References";
+    private static final String GRAPHS = "Graphs";
+    /** A block before the eyes on {@link #WORLD_NORMAL}. */
+    private static final String WORLD = "World";
+    /** The same in the colour it should have, looking south and looking west. */
+    private static final String SOUTH = "South";
+
+    private static final String WEST = "West";
+    private static final List<String> GROUPS = List.of(REFERENCES, GRAPHS, WORLD, SOUTH, WEST);
+
+    /** Shows its world normal as a colour. */
+    private static final String WORLD_NORMAL = "es_uitest:pack_hand_world_normal";
+
+    /** Those of {@link IrisGraphSurfaceScenario#looks} worn, three to a row. */
+    private static final List<String> WORN =
+            List.of("Lit", "Metal", "Bent", IrisGraphSurfaceScenario.GLOW, "Unlit", "Glass");
+
+    private static final String PREFAB = "es.iris_hand.prefab";
+    private static final String PLATFORM = "es.iris_hand.platform";
+    private static final String NONE = "es.iris_hand.none";
+    private static final String REFERENCE = "es.iris_hand.reference";
+    private static final String GRAPH = "es.iris_hand.graph";
+    private static final String AGAIN = "es.iris_hand.again";
+    private static final String DRAWS = "es.iris_hand.draws";
+
+    private static final int DAY = 3000;
+
+    /** What the spheres cover between them at the least, at the smallest window a run uses. */
+    private static final int SEEN = 6000;
+
+    /** The program {@code es:lit} drew with among the hands, by its key's name; and the graphs without one there yet. */
+    private final Map<String, String> drawnWith = new TreeMap<>();
+
+    private volatile int waiting = Integer.MAX_VALUE;
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "iris", "shader_graph", "camera")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        EsUiTest.restoreCameraOnTeardown(s);
+        PackScenes.restoreTimeOnTeardown(s);
+        ShaderGraphScenario.takeBackWhatWasWritten(s);
+        Consumer<RenderHandEvent> listener = event -> OfIris.look(this);
+        s.teardown("the graphs and the prefab gone, the GUI hidden for everybody else", ctx -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            IrisGraphSurfaceScenario.uninstall();
+            ShaderGraphs.unregister(WORLD_NORMAL);
+            EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
+            ctx.mc().options.hideGui = true;
+        });
+        s.teardownServer("take it off, the hands empty, the platform gone", sc -> {
+            PackScenes.command(sc, "es unmount @s " + MOUNT);
+            sc.player().getInventory().clearContent();
+            platform(sc.get(PLATFORM), sc.level(), true);
+        });
+        PackScenes.requirePack(s);
+        EsUiTest.clearSubjects(s);
+
+        s.step("a body of six spheres before the eyes, and the same on graphs", ctx -> {
+            IrisGraphSurfaceScenario.install();
+            ShaderGraphs.register(WORLD_NORMAL, worldNormal());
+            ctx.put(PREFAB, body(ctx));
+        });
+        s.setGameMode(GameType.CREATIVE)
+                .server("on a platform in the air, empty-handed, wearing it", sc -> {
+                    var player = sc.player();
+                    if (sc.get(PackScenes.DAY_TIME) == null) {
+                        sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
+                    }
+                    PackScenes.command(sc, "time set " + DAY);
+                    BlockPos at = BlockPos.containing(player.getX() + 400, player.getY() + 40, player.getZ());
+                    sc.level().getChunkAt(at);
+                    sc.put(PLATFORM, at);
+                    platform(at, sc.level(), false);
+                    player.connection.teleport(at.getX() + 0.5, at.getY() + 1, at.getZ() + 0.5, 0f, 10f);
+                    player.setDeltaMovement(0, 0, 0);
+                    player.getInventory().clearContent();
+                    PackScenes.command(
+                            sc, "es mount @s " + MOUNT + " " + sc.<ResourceLocation>get(PREFAB) + " replace");
+                })
+                .timeoutMs(15_000)
+                .waitUntil("the body reaches this client", ctx -> worn(ctx) != null)
+                .step("look out of it, the GUI up: no hands are drawn without", ctx -> {
+                    ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+                    ctx.mc().options.hideGui = false;
+                    ctx.mc().getTutorial().setStep(TutorialSteps.NONE);
+                    ctx.mc().getToasts().clear();
+                    show(ctx, null);
+                    NeoForge.EVENT_BUS.addListener(RenderHandEvent.class, listener);
+                });
+
+        PackScenes.waitUntilStill(s, "Minecraft's hand alone")
+                .step("photograph it", ctx -> ctx.put(NONE, EsUiTest.screenSnapshot()))
+                .step("the references", ctx -> show(ctx, REFERENCES));
+        PackScenes.waitUntilStill(s, "the references")
+                .step("photograph them", ctx -> ctx.put(REFERENCE, EsUiTest.screenSnapshot()))
+                .screenshot("10_references")
+                .check("es:lit is drawn with the pack's program for hands", ctx -> {
+                    ctx.log("drawn with " + drawnWith);
+                    return drawnWith.equals(Map.of("solid", "HAND_CUTOUT_DIFFUSE"));
+                })
+                .step("the graphs", ctx -> show(ctx, GRAPHS))
+                .timeoutMs(60_000)
+                .waitUntil("each has its program for hands", ctx -> ctx.attempt() > 10 && waiting == 0);
+        PackScenes.waitUntilStill(s, "the graphs")
+                .step("photograph them", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
+                .screenshot("20_graphs")
+                .step("the references again", ctx -> show(ctx, REFERENCES));
+        PackScenes.waitUntilStill(s, "the references again")
+                .step("photograph them again", ctx -> ctx.put(AGAIN, EsUiTest.screenSnapshot()))
+                .check("the graphs look as what they repeat", IrisHandScenario::same);
+        worldSpace(s, SOUTH, 0f);
+        worldSpace(s, WEST, 90f);
+
+        PackScenes.change(s, "the graphs again", ctx -> show(ctx, GRAPHS))
+                .step("count the draws", ctx -> ctx.put(DRAWS, RenderPaths.drawCallsLastFrame()))
+                .server("a see-through block in the hand", sc -> sc.player()
+                        .setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.RED_STAINED_GLASS)));
+        PackScenes.change(s, "the hands drawn twice", ctx -> drawnWith.clear())
+                .screenshot("30_glass_in_hand")
+                .check("and the body once", ctx -> {
+                    int once = ctx.<Integer>get(DRAWS);
+                    int now = RenderPaths.drawCallsLastFrame();
+                    ctx.log(now + " draws, " + once + " with empty hands; hands drawn " + drawnWith);
+                    ctx.require("Iris drew see-through hands", drawnWith.containsKey("translucent"));
+                    return once > 0 && now == once;
+                });
+    }
+
+    /** Looking that way, a graph's world normal is the world's: the face before the eyes looks back at them. */
+    private static void worldSpace(ScenarioBuilder s, String towards, float yaw) {
+        s.step("look " + towards, ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            player.setXRot(0f);
+            player.xRotO = 0f;
+            player.setYRot(yaw);
+            player.yRotO = yaw;
+            player.setYBodyRot(yaw);
+            player.yBodyRotO = yaw;
+            show(ctx, towards);
+        });
+        PackScenes.waitUntilStill(s, "the colour looking " + towards)
+                .step("photograph it", ctx -> ctx.put(REFERENCE, EsUiTest.screenSnapshot()))
+                .step("the graph", ctx -> show(ctx, WORLD));
+        PackScenes.waitUntilStill(s, "the graph looking " + towards)
+                .screenshot("25_world_normal_" + towards.toLowerCase(Locale.ROOT))
+                .check("a world normal is the world's looking " + towards, ctx -> {
+                    Vector3f drawn = middle(ctx, EsUiTest.screenSnapshot());
+                    Vector3f expected = middle(ctx, ctx.get(REFERENCE));
+                    ctx.log("looking " + towards + ": drawn " + drawn + ", expected " + expected);
+                    Vector3f off = new Vector3f(drawn).sub(expected).absolute();
+                    return Math.max(off.x, Math.max(off.y, off.z)) < 4f;
+                });
+    }
+
+    /** The mean colour of the middle of the screen, of 255. */
+    private static Vector3f middle(TestContext ctx, int[] frame) {
+        int width = ctx.mc().getMainRenderTarget().width;
+        int height = frame.length / width;
+        int reach = height / 20;
+        Vector3f sum = new Vector3f();
+        for (int y = height / 2 - reach; y < height / 2 + reach; y++) {
+            for (int x = width / 2 - reach; x < width / 2 + reach; x++) {
+                int pixel = frame[y * width + x];
+                sum.add(PackScenes.red(pixel), PackScenes.green(pixel), PackScenes.blue(pixel));
+            }
+        }
+        return sum.div(4f * reach * reach);
+    }
+
+    private static ESShaderGraph worldNormal() {
+        ESShaderGraph graph = emptyGraph();
+        graph.setSettings(settings(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true));
+        NodeModel normal = addNode(graph, NormalNode.class);
+        option(normal, "space", "world");
+        NodeModel half = addNode(graph, MultiplyNode.class);
+        wire(graph, half, "a", out(normal, "out"));
+        ShaderGraphBuilder.constant(half, "b", 0.5f);
+        NodeModel color = addNode(graph, AddNode.class);
+        wire(graph, color, "a", out(half, "out"));
+        ShaderGraphBuilder.constant(color, "b", 0.5f);
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(color, "out"));
+        return graph;
+    }
+
+    private static boolean same(TestContext ctx) {
+        int[] reference = ctx.get(REFERENCE);
+        boolean[] seen = PackScenes.mask(reference, ctx.get(NONE));
+        int covered = PackScenes.count(seen);
+        int changed = PackScenes.count(PackScenes.mask(ctx.<int[]>get(GRAPH), reference));
+        int noise = PackScenes.count(PackScenes.mask(ctx.<int[]>get(AGAIN), reference));
+        ctx.log("the spheres cover " + covered + " px, " + changed + " px differ in all, " + noise
+                + " between two references");
+        return covered > SEEN && changed <= 2 * noise + covered / 50;
+    }
+
+    /** Every group before the eyes, where nothing but the hands' pass draws them. */
+    private static ResourceLocation body(TestContext ctx) {
+        String sphere = IrisGraphSurfaceScenario.mesh(
+                ctx, "PackHandSphere", IrisPbrScenario.uvSphere("PackHandSphere", 0.2f, 32, 20));
+        String cube = IrisGraphSurfaceScenario.mesh(ctx, "PackHandCube", EsFixtures.propCube());
+        ESObject root = new ESObject("PackHand");
+        Map<String, ESObject> groups = new HashMap<>();
+        for (String name : GROUPS) {
+            ESObject group = new ESObject(name);
+            groups.put(name, group);
+            root.addChild(group);
+        }
+        Map<String, IrisGraphSurfaceScenario.Look> looks = IrisGraphSurfaceScenario.looks();
+        for (int i = 0; i < WORN.size(); i++) {
+            String name = WORN.get(i);
+            if (name.equals(IrisGraphSurfaceScenario.GLOW) && IrisGraphSurfaceScenario.glowIsThePacks()) {
+                continue; // nothing to compare it with
+            }
+            // a tree faces -z
+            Vector3f at = new Vector3f((i % 3 - 1) * 0.55f, 1.75f - i / 3 * 0.55f, -1.5f);
+            add(
+                    ctx,
+                    groups.get(REFERENCES),
+                    name + "Reference",
+                    at,
+                    sphere,
+                    looks.get(name).reference());
+            add(ctx, groups.get(GRAPHS), name, at, sphere, looks.get(name).graph());
+        }
+        Vector3f middle = new Vector3f(0f, 1.62f, -2f);
+        // the ways back, north and east
+        MaterialData south = IrisGraphSurfaceScenario.unlit(0.5f, 0.5f, 0f);
+        MaterialData west = IrisGraphSurfaceScenario.unlit(1f, 0.5f, 0.5f);
+        MaterialData normal = MaterialData.defaultMaterial("").withShader(WORLD_NORMAL);
+        add(ctx, groups.get(WORLD), "WorldNormal", middle, cube, normal);
+        add(ctx, groups.get(SOUTH), "SouthBlock", middle, cube, south);
+        add(ctx, groups.get(WEST), "WestBlock", middle, cube, west);
+        return EsFixtures.writePrefab("PackHand", root);
+    }
+
+    private static void add(
+            TestContext ctx, ESObject parent, String name, Vector3f at, String mesh, MaterialData material) {
+        ESObject child = new ESObject(name);
+        child.transform().localPosition(at.x, at.y, at.z);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {IrisGraphSurfaceScenario.material(ctx, "PackHand" + name, material)});
+        renderer.perspectiveSettings().firstPerson = FirstPersonRender.LAYER;
+        parent.addChild(child);
+    }
+
+    private static void platform(@Nullable BlockPos at, ServerLevel level, boolean clear) {
+        if (at == null) {
+            return;
+        }
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, 0, -2), at.offset(2, 0, 2))) {
+            level.setBlockAndUpdate(pos, (clear ? Blocks.AIR : Blocks.STONE).defaultBlockState());
+        }
+    }
+
+    @Nullable
+    private static PrefabInstance worn(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        ESEntityRuntime runtime = player == null ? null : ESEntityRuntime.of(player);
+        return runtime == null ? null : runtime.instance(MOUNT);
+    }
+
+    /** That group alone; none for null. */
+    private static void show(TestContext ctx, @Nullable String group) {
+        ESObject root = worn(ctx).root();
+        for (String name : GROUPS) {
+            root.findByName(name).setVisible(name.equals(group));
+        }
+    }
+
+    /** Everything naming Iris's own types, asked only once a pack is known to be in use. */
+    private static final class OfIris {
+
+        private static void look(IrisHandScenario scenario) {
+            if (!HandRenderer.INSTANCE.isActive()
+                    || !(Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline pipeline)) {
+                return;
+            }
+            ShaderInstance entity = IrisCompat.entityShader(false);
+            String name = "none of the pack's";
+            for (ShaderKey key : ShaderKey.values()) {
+                if (entity != null && pipeline.getShaderMap().getShader(key) == entity) {
+                    name = key.name();
+                }
+            }
+            scenario.drawnWith.put(HandRenderer.INSTANCE.isRenderingSolid() ? "solid" : "translucent", name);
+            int waiting = 0;
+            Map<String, IrisGraphSurfaceScenario.Look> looks = IrisGraphSurfaceScenario.looks();
+            List<MaterialData> graphs = new ArrayList<>();
+            WORN.forEach(worn -> graphs.add(looks.get(worn).graph()));
+            graphs.add(MaterialData.defaultMaterial("").withShader(WORLD_NORMAL));
+            for (MaterialData graph : graphs) {
+                GraphSurface surface = ShaderPrograms.program(graph.shader()).packSurface();
+                if (surface == null || surface.program(DrawMaterial.blends(graph.blend())) == null) {
+                    waiting++;
+                }
+            }
+            scenario.waiting = waiting;
+        }
+    }
+}

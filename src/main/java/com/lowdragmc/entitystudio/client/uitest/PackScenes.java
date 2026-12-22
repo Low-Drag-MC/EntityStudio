@@ -307,8 +307,9 @@ final class PackScenes {
         RenderTarget target = ctx.mc().getMainRenderTarget();
         int width = target.width;
         int height = target.height;
-        double focal =
-                height / 2.0 / Math.tan(Math.toRadians(ctx.mc().options.fov().get()) / 2);
+        // flying widens the view
+        double fov = ctx.mc().options.fov().get() * ctx.mc().player.getFieldOfViewModifier();
+        double focal = height / 2.0 / Math.tan(Math.toRadians(fov) / 2);
         double x = width / 2.0 - dot(to, camera.getLeftVector()) / depth * focal;
         double y = height / 2.0 - dot(to, camera.getUpVector()) / depth * focal;
         double reach = radius / depth * focal * 1.25 + 4;

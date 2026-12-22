@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
@@ -15,6 +16,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -32,8 +35,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * <b>A material on a shader graph under a shader pack</b> (design doc 77 §3.4, §3.5): drawn with our own program after the
- * pack has lit the frame, into a target laid over it, its depth tested against the pack's.
+ * <b>A material on a shader graph a shader pack's own programs do not take</b> (design doc 77 §3.4, §3.5; which those
+ * are, doc 85 §8.2): drawn with our own program after the pack has lit the frame, into a target laid over it, its depth
+ * tested against the pack's.
  *
  * <ul>
  *   <li>Two rigid spheres on a checker graph share one instanced draw, and the target is laid over the frame.</li>
@@ -105,9 +109,16 @@ public class IrisCustomShaderScenario implements UIScenario {
         EsUiTest.clearSubjects(s);
     }
 
+    /** A checker the pack's programs do not draw: an unlit graph that writes no depth is ours, after the pack. */
+    static ESShaderGraph lateChecker() {
+        ESShaderGraph graph = ShaderGraphFixtures.checkerboard();
+        graph.setSettings(ShaderGraphFixtures.settings(BlendMode.OPAQUE, DepthTest.LEQUAL, false, true));
+        return graph;
+    }
+
     private static void props(ScenarioBuilder s) {
         s.step("register a checker graph and one reading the scene; spheres wearing them", ctx -> {
-            ShaderGraphs.register(CHECKER, ShaderGraphFixtures.checkerboard());
+            ShaderGraphs.register(CHECKER, lateChecker());
             ShaderGraphs.register(SEE_THROUGH, ShaderGraphScenario.seeThroughGraph());
             String mesh = ShaderGraphScenario.write(
                     ctx,

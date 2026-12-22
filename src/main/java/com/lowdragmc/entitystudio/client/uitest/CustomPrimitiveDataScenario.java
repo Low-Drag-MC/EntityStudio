@@ -145,7 +145,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
     private static final String RED = "Red";
     private static final String LIFTED = "Lifted";
     /** The one joint the skinned sphere has, a child of each skinned sphere's object. */
-    private static final String BONE = "CpdBone";
+    static final String BONE = "CpdBone";
 
     /** Well under a sphere's pixels at the smallest window a run uses. */
     private static final int SEEN = 1500;
@@ -442,7 +442,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
         return graph;
     }
 
-    private static VariableDeclarationModelBase flagged(VariableDeclarationModelBase variable, int index) {
+    static VariableDeclarationModelBase flagged(VariableDeclarationModelBase variable, int index) {
         ESShaderVariable shaderVariable = (ESShaderVariable) variable;
         shaderVariable.setCustomPrimitiveData(true);
         shaderVariable.setPrimitiveDataIndex(index);
@@ -494,7 +494,7 @@ public class CustomPrimitiveDataScenario implements UIScenario {
      * The sphere skinned to one joint at the origin, every vertex wholly its: drawn where that joint's object is, through
      * a palette of one bone.
      */
-    private static Mesh skinnedSphere(String name) {
+    static Mesh skinnedSphere(String name) {
         SubMesh rigid = IrisPbrScenario.uvSphere(name, 0.85f, 32, 20).submesh(0);
         int vertices = rigid.positions().length / 3;
         float[] weights = new float[vertices * 4];

@@ -15,6 +15,9 @@
 #   tools/iris_pack_sweep.sh                 # every pack
 #   tools/iris_pack_sweep.sh BSL Complementary   # only packs whose name contains one of these
 #
+#   # what is already compiled, for sources edited while it runs
+#   GRADLE_ARGS="-x compileJava -x processResources" tools/iris_pack_sweep.sh
+#
 # Screenshots are kept per pack under build/iris-packs/<scenarios>/<pack>/<scenario>/, because the
 # scenario's own output directory is cleared before every run.
 set -u
@@ -56,11 +59,17 @@ EOF
 
     # A pack's own options, for what a pack draws over the frame by itself and a scenario's before / after pixels
     # would read as ours. iterationT writes its name across the middle of the screen for its first twenty seconds or
-    # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares. Read by
-    # Iris from <pack>.txt beside the pack; written only when the user has none, and taken away after the run.
+    # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares; iterationRP
+    # draws its name the same way (INFO_1). Derivative and Revoxelation ignore what a material says of its own metal,
+    # smoothness and glow until told to read it (SPECULAR_MAP and EMISSION_MODE, 0 = the blocks it knows only;
+    # RP_SUPPORT), a graph's as any other's. Read by Iris from <pack>.txt beside the pack; written only when the user
+    # has none, and taken away after the run.
     options=""
     case "$name" in
+        Derivative*) options=$'SPECULAR_MAP=true\nEMISSION_MODE=1' ;;
+        Revoxelation*) options="RP_SUPPORT=true" ;;
         iterationT*) options="TITLE=false" ;;
+        iterationRP*) options="INFO_1=1" ;;
     esac
     options_file="$PACKS_DIR/$name.txt"
     wrote_options=0
@@ -73,8 +82,9 @@ EOF
     log="$OUT/${name%.zip}.log"
     # a pack whose client dies before the report is written must not be credited the last pack's
     rm -rf build/ldlib2-uitest
+    # unquoted: several arguments, or none
     ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestHeadless -PldTestWindow=1920x1080 \
-        --console=plain > "$log" 2>&1
+        --console=plain ${GRADLE_ARGS:-} > "$log" 2>&1
     if [ "$wrote_options" -eq 1 ]; then
         rm -f "$options_file"
     fi
