@@ -13,11 +13,9 @@ import org.joml.Vector3f;
  * One FX a cue plays — Unreal's {@code FGameplayCueNotify_ParticleInfo} with its placement
  * ({@code FGameplayCueNotify_PlacementInfo}) and spawn condition ({@link CueSpawnCondition}).
  *
- * <p>Where: at the hit, when the effect landed somewhere (its normal turned up out of the surface); otherwise at the
- * place the cue was given; otherwise on the body, at {@link #bone} — Unreal's {@code FindSpawnTransform}.
- *
  * @param fx        the Photon FX, {@code namespace:path}
- * @param bone      where on the body, by bone name; empty for the body itself
+ * @param placement where it plays
+ * @param bone      where on the body, by bone name; empty for the body itself. Not asked {@link Placement#ABOVE_BODY}
  * @param attached  whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only on
  *                  the body: one played at a hit or a given place stays there, where Unreal's would attach to the
  *                  target at that point
@@ -28,6 +26,7 @@ import org.joml.Vector3f;
  */
 public record CueParticle(
         String fx,
+        Placement placement,
         String bone,
         boolean attached,
         Vector3f offset,
@@ -35,8 +34,30 @@ public record CueParticle(
         Vector3f scale,
         CueSpawnCondition condition) {
 
+    /**
+     * Where a cue's FX plays.
+     *
+     * @implNote Unreal's has only {@link #HIT_OR_BODY}. What shows a state a body is in belongs on the body, however the
+     *           effect came to it, and the blow that brought it would leave it at the hit.
+     */
+    public enum Placement {
+        /**
+         * At the hit, when the effect landed against something (its normal turned up out of the surface); otherwise at
+         * the place the cue was given; otherwise on the body — Unreal's {@code FindSpawnTransform}.
+         */
+        HIT_OR_BODY,
+        /** On the body, wherever the effect landed. */
+        BODY,
+        /**
+         * Over the body's top, upright, larger over a wider body. Not shown over one that is invisible, nor over one's
+         * own in first person.
+         */
+        ABOVE_BODY
+    }
+
     public CueParticle {
         fx = fx == null ? "" : fx;
+        placement = placement == null ? Placement.HIT_OR_BODY : placement;
         bone = bone == null ? "" : bone;
         offset = offset == null ? new Vector3f() : new Vector3f(offset);
         rotation = rotation == null ? new Vector3f() : new Vector3f(rotation);
@@ -44,15 +65,32 @@ public record CueParticle(
         condition = condition == null ? CueSpawnCondition.ALWAYS : condition;
     }
 
+    /** One where the effect landed, or on the body. */
+    public CueParticle(
+            String fx,
+            String bone,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotation,
+            Vector3f scale,
+            CueSpawnCondition condition) {
+        this(fx, Placement.HIT_OR_BODY, bone, attached, offset, rotation, scale, condition);
+    }
+
     /** An FX at a bone, played every time. */
     public static CueParticle of(String fx, String bone, boolean attached) {
         return new CueParticle(fx, bone, attached, null, null, null, null);
     }
 
+    /** An FX that goes where the body goes, played every time. */
+    public static CueParticle following(String fx, Placement placement) {
+        return new CueParticle(fx, placement, "", true, null, null, null, null);
+    }
+
     /** The same, played only when the cue's tags meet these — see {@link CueSpawnCondition}. */
     public CueParticle onlyWhen(@Nullable GameplayTagRequirements source, @Nullable GameplayTagRequirements target) {
         return new CueParticle(
-                fx, bone, attached, offset, rotation, scale, condition.withTagRequirements(source, target));
+                fx, placement, bone, attached, offset, rotation, scale, condition.withTagRequirements(source, target));
     }
 
     /** A half-filled row — skipped. */
@@ -72,7 +110,10 @@ public record CueParticle(
             return null;
         }
         String tag = parameters.matchedTagName().name();
-        Vec3 place = spawn.place();
+        if (placement == Placement.ABOVE_BODY) {
+            return playback.spawnAbove(spawn.tree(), fx, attached, offset, rotation, scale, tag);
+        }
+        Vec3 place = placement == Placement.HIT_OR_BODY ? spawn.place() : null;
         if (place != null) {
             return playback.spawnAtLocation(spawn.tree(), fx, place, spawn.normal(), offset, rotation, scale, tag);
         }

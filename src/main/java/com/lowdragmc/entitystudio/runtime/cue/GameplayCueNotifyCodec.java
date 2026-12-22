@@ -93,6 +93,9 @@ public final class GameplayCueNotifyCodec {
     private static CompoundTag writeParticle(CueParticle particle) {
         CompoundTag each = new CompoundTag();
         each.putString("fx", particle.fx());
+        if (particle.placement() != CueParticle.Placement.HIT_OR_BODY) {
+            each.putString("placement", particle.placement().name());
+        }
         if (!particle.bone().isEmpty()) {
             each.putString("bone", particle.bone());
         }
@@ -109,6 +112,7 @@ public final class GameplayCueNotifyCodec {
     private static CueParticle readParticle(CompoundTag each) {
         return new CueParticle(
                 each.getString("fx"),
+                byName(CueParticle.Placement.class, each.getString("placement"), CueParticle.Placement.HIT_OR_BODY),
                 each.getString("bone"),
                 each.getBoolean("attached"),
                 vector(each, "offset", 0f),

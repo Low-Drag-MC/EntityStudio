@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param sound            the sound event, {@code namespace:path}
  * @param bone             where on the body, by bone name; empty for the body itself
- * @param attached         whether it moves with the body — Unreal's {@code AttachPolicy}. Only on the body: one
- *                         played at a hit or a given place stays there
+ * @param attached         whether it moves with the body, a hit's too — Unreal's {@code AttachPolicy}; off, it stays at
+ *                         the hit, or where the body was
  * @param volume           how loud. Not Unreal's: its volume is the sound asset's, and a Minecraft sound event has
  *                         none an author can set
  * @param pitch            how high — the same
@@ -83,16 +83,8 @@ public record CueSound(
         if (isEmpty() || playback == null || spawn == null || !condition.allows(spawn, parameters)) {
             return null;
         }
-        Vec3 place = spawn.place();
-        return playback.play(
-                spawn.anchor(),
-                sound,
-                SoundSource.NEUTRAL,
-                volume,
-                pitch,
-                bone,
-                place,
-                attached && place == null,
-                looping);
+        // from the body and not from where on it the hit was, which nobody can tell by ear
+        Vec3 place = attached ? null : spawn.place();
+        return playback.play(spawn.anchor(), sound, SoundSource.NEUTRAL, volume, pitch, bone, place, attached, looping);
     }
 }

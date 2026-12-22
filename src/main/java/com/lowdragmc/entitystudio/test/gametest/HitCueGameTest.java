@@ -15,12 +15,16 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.audio.SoundPlayback;
+import com.lowdragmc.entitystudio.runtime.audio.SoundPlaybacks;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.combat.AttackInfo;
 import com.lowdragmc.entitystudio.runtime.combat.Hit;
 import com.lowdragmc.entitystudio.runtime.combat.LevelSweepQuery;
+import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.CueSound;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
@@ -37,6 +41,8 @@ import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.phys.AABB;
@@ -163,6 +169,98 @@ public class HitCueGameTest {
         } finally {
             FxPlaybacks.install(before);
             GameplayCueManager.unregister(sparkTag);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An FX that says where on the body it belongs plays there however the effect landed: the same blow leaves one said
+     * to play at the hit at the hit, one for the body on the body and one for above it above it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anFxPlacedOnTheBodyIsNotLeftAtTheHit(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.hcgt.placed");
+        GameplayCueManager.register(
+                tag,
+                GameplayCueNotifyDef.burst(
+                        tag,
+                        List.of(
+                                CueParticle.of("photon:hcgt_blow", "", true),
+                                CueParticle.following("photon:hcgt_state", CueParticle.Placement.BODY),
+                                CueParticle.following("photon:hcgt_over", CueParticle.Placement.ABOVE_BODY))));
+        FxPlayback before = FxPlaybacks.current();
+        Placed fx = new Placed();
+        FxPlaybacks.install(fx);
+        try {
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            EffectContext struck = EffectContext.NONE.withHitResult(sweptInto(pig(helper, new BlockPos(1, 2, 1))));
+            EffectDef blow = GameplayEffects.register(EffectDef.builder("estest:hcgt_placed")
+                    .cue(EffectCue.atHit(GameplayTagContainer.of(tag)))
+                    .build());
+            body.applyEffect(new EffectSpec(blow, 1, struck, body.attributes()), 0);
+            assertEq(helper, "⭐ each where it says", List.of("location", "object", "above"), fx.take());
+
+            body.applyEffect(new EffectSpec(blow, 1, EffectContext.NONE, body.attributes()), 0);
+            assertEq(helper, "and with no hit", List.of("object", "object", "above"), fx.take());
+        } finally {
+            FxPlaybacks.install(before);
+            GameplayCueManager.unregister(tag);
+        }
+        helper.succeed();
+    }
+
+    /** A sound that is attached goes with the body the hit landed on; one that is not stays where the hit was. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anAttachedSoundGoesWithTheBodyThatWasHit(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.hcgt.crackle");
+        String fire = "minecraft:block.fire.ambient";
+        CueSound attached = new CueSound(fire, "", true, 1f, 1f, 0f, 0f, null);
+        GameplayCueManager.register(
+                tag,
+                new GameplayCueNotifyDef(
+                        tag,
+                        GameplayCueNotifyDef.Style.BURST,
+                        true,
+                        new CueEffects(null, List.of(attached, CueSound.of(fire))),
+                        null,
+                        null,
+                        null,
+                        null));
+        SoundPlayback before = SoundPlaybacks.current();
+        List<String> heard = new ArrayList<>();
+        SoundPlaybacks.install(new SoundPlayback() {
+            @Nullable
+            @Override
+            public SoundHandle play(
+                    ESObject body,
+                    String sound,
+                    SoundSource category,
+                    float volume,
+                    float pitch,
+                    String bone,
+                    @Nullable Vec3 at,
+                    boolean follow,
+                    boolean looping) {
+                heard.add((at == null ? "on the body" : "at the hit") + (follow ? ", with it" : ""));
+                return null;
+            }
+
+            @Override
+            public void preview(SoundEvent sound, float volume, float pitch) {}
+        });
+        try {
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            EffectContext struck = EffectContext.NONE.withHitResult(sweptInto(pig(helper, new BlockPos(1, 2, 1))));
+            EffectDef blow = GameplayEffects.register(EffectDef.builder("estest:hcgt_crackle")
+                    .cue(EffectCue.atHit(GameplayTagContainer.of(tag)))
+                    .build());
+            body.applyEffect(new EffectSpec(blow, 1, struck, body.attributes()), 0);
+            assertEq(helper, "⭐ each as its row says", List.of("on the body, with it", "at the hit"), heard);
+        } finally {
+            SoundPlaybacks.install(before);
+            GameplayCueManager.unregister(tag);
         }
         helper.succeed();
     }
@@ -350,6 +448,18 @@ public class HitCueGameTest {
                 Vector3f scale,
                 String tag) {
             return put("bone");
+        }
+
+        @Override
+        public FxHandle spawnAbove(
+                PrefabInstance tree,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
+            return put("above");
         }
 
         @Override

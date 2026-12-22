@@ -23,6 +23,7 @@ class GameplayCueNotifyCodecTest {
     private static GameplayCueNotifyDef everything() {
         CueParticle spark = new CueParticle(
                 "photon:spark",
+                CueParticle.Placement.BODY,
                 "hand.R",
                 true,
                 new Vector3f(0f, 0.5f, 0f),
@@ -63,7 +64,7 @@ class GameplayCueNotifyCodecTest {
                         List.of(CueParticle.of("photon:b", "", false)),
                         List.of(CueSound.of("minecraft:entity.player.levelup"))),
                 new CueEffects(List.of(spark), List.of(hum)),
-                CueEffects.of(List.of(CueParticle.of("photon:c", "", true))),
+                CueEffects.of(List.of(CueParticle.following("photon:c", CueParticle.Placement.ABOVE_BODY))),
                 new CueEffects(null, List.of(CueSound.of("minecraft:block.beacon.deactivate"))));
     }
 

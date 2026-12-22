@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
@@ -9,6 +10,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -74,8 +77,32 @@ public final class ClientFxPlayback implements FxPlayback {
                 tag);
     }
 
+    @Override
     @Nullable
-    private static FxHandle spawn(
+    public FxHandle spawnAbove(
+            PrefabInstance tree,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
+        PhotonFxInstance made =
+                spawn(tree, fx, new AboveBodyAnchor(tree), attached, offset, rotationDegrees, scale, tag);
+        if (made != null) {
+            made.setShownWhile(() -> isSeen(tree.host()));
+        }
+        return made;
+    }
+
+    /** As what is given off by a body's surface: none of one that is not there to be seen, nor of one looked out of. */
+    private static boolean isSeen(@Nullable Entity body) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        return body == null || !(FirstPersonBody.isLookedOutOf(body) || (player != null && body.isInvisibleTo(player)));
+    }
+
+    @Nullable
+    private static PhotonFxInstance spawn(
             PrefabInstance tree,
             String fx,
             FxAnchor anchor,

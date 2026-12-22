@@ -44,6 +44,9 @@ public class GameplayCueDocument implements IConfigurable {
     public static class ParticleRow implements IConfigurable {
         public String fx = "";
 
+        @Configurable(name = "es.cue.placement", tips = "es.cue.placement.tips")
+        public CueParticle.Placement placement = CueParticle.Placement.HIT_OR_BODY;
+
         @Configurable(name = "es.cue.bone", tips = "es.cue.bone.tips")
         public String bone = "";
 
@@ -87,6 +90,7 @@ public class GameplayCueDocument implements IConfigurable {
 
         public ParticleRow(CueParticle particle) {
             this.fx = particle.fx();
+            this.placement = particle.placement();
             this.bone = particle.bone();
             this.attached = particle.attached();
             this.offset = new Vector3f(particle.offset());
@@ -103,6 +107,7 @@ public class GameplayCueDocument implements IConfigurable {
         public CueParticle toParticle() {
             return new CueParticle(
                     fx,
+                    placement,
                     bone,
                     attached,
                     offset,
@@ -124,7 +129,7 @@ public class GameplayCueDocument implements IConfigurable {
     }
 
     /**
-     * One sound line — the FX line's placement and condition, and how loud and how it fades. A fresh one plays the
+     * One sound line — where on the body, the FX line's condition, and how loud and how it fades. A fresh one plays the
      * Play Sound notify's first sound: what its picker shows is what is saved.
      */
     public static class SoundRow implements IConfigurable {
