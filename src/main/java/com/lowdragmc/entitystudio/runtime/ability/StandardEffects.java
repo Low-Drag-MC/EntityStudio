@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectCue;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -201,6 +202,7 @@ public final class StandardEffects {
         GameplayEffects.register(control(STUN, 1f, EsGameplayTags.STATE_CC_STUNNED, true)
                 .component(blocksActions())
                 .component(cancelsActions())
+                .cue(shows(EsGameplayTags.CUE_STUNNED))
                 .build());
         GameplayEffects.register(control(STAGGER, 0.5f, EsGameplayTags.STATE_CC_STAGGERED, true)
                 .component(blocksActions())
@@ -246,9 +248,21 @@ public final class StandardEffects {
                 .build());
 
         GameplayEffects.register(overTime(
-                BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE, BURNING_DAMAGE_TYPE));
+                        BURNING,
+                        4f,
+                        EsGameplayTags.STATE_BURNING,
+                        EsGameplayTags.EFFECT_DAMAGE_FIRE,
+                        BURNING_DAMAGE_TYPE)
+                .cue(shows(EsGameplayTags.CUE_BURNING))
+                .build());
         GameplayEffects.register(overTime(
-                POISON, 6f, EsGameplayTags.STATE_POISONED, EsGameplayTags.EFFECT_DAMAGE_POISON, POISON_DAMAGE_TYPE));
+                        POISON,
+                        6f,
+                        EsGameplayTags.STATE_POISONED,
+                        EsGameplayTags.EFFECT_DAMAGE_POISON,
+                        POISON_DAMAGE_TYPE)
+                .cue(shows(EsGameplayTags.CUE_POISONED))
+                .build());
         GameplayEffects.register(EffectDef.builder(WITHER)
                 .lasting(duration(10f))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:wither", 0))
@@ -437,7 +451,7 @@ public final class StandardEffects {
      * <p>Each tick is dealt as {@code damageType}, whoever applied it: dealt as the applier's own attack, a mob's poison
      * was reduced by armour and a body's own was not.
      */
-    private static EffectDef overTime(
+    private static EffectDef.Builder overTime(
             String id, float seconds, GameplayTag state, GameplayTag kind, String damageType) {
         return EffectDef.builder(id)
                 .lasting(duration(seconds))
@@ -453,8 +467,12 @@ public final class StandardEffects {
                 .stackPolicies(
                         Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
                         Stacking.PeriodPolicy.NEVER_RESET,
-                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
-                .build();
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK);
+    }
+
+    /** What the body looks like while the effect is on it ({@code StandardCues} answers it). */
+    private static EffectCue shows(GameplayTag cue) {
+        return EffectCue.of(GameplayTagContainer.of(cue));
     }
 
     /** A state held for {@code data.duration}: given again, the clock starts over. */

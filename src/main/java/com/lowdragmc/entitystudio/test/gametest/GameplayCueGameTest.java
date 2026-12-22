@@ -21,20 +21,29 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.cue.StandardCues;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -356,6 +365,59 @@ public class GameplayCueGameTest {
         helper.succeed();
     }
 
+    /**
+     * A loop is stopped by its cue coming off whichever notify answers the tag by then: another, none, or one for the
+     * more special tag it was started for — an author saves a look of his own while the body burns. The next time the
+     * cue goes on, the new one plays.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aLoopStopsWhicheverNotifyAnswersItsTagByThen(GameTestHelper helper) {
+        GameplayTag parent = GameplayTag.of("gameplaycue.cgt_swap");
+        GameplayTag tag = GameplayTag.of("gameplaycue.cgt_swap.child");
+        Recording first = new Recording(true, true);
+        Recording second = new Recording(true, true);
+        List<String> on = List.of("ON_ACTIVE", "WHILE_ACTIVE");
+        try {
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            EffectSpec cued = EffectSpec.of(cued("estest:cgt_swap", tag));
+
+            GameplayCueManager.register(tag, first);
+            int handle = body.applyEffect(cued, 0);
+            assertEq(helper, "on", on, first.take());
+            GameplayCueManager.register(tag, second);
+            body.removeEffect(handle);
+            assertEq(helper, "⭐ another answers by now: the one playing stops", List.of("REMOVED"), first.take());
+            assertEq(helper, "and is forgotten", 0, GameplayCueManager.runningOn(body.owner()));
+            assertEq(helper, "the other had nothing on", List.of(), second.take());
+
+            handle = body.applyEffect(EffectSpec.of(cued("estest:cgt_swap", tag)), 0);
+            assertEq(helper, "the next time the new one plays", on, second.take());
+            assertEq(helper, "and it alone", List.of(), first.take());
+            GameplayCueManager.unregister(tag);
+            body.removeEffect(handle);
+            assertEq(helper, "⭐ none answers by now", List.of("REMOVED"), second.take());
+
+            GameplayCueManager.register(parent, first);
+            handle = body.applyEffect(EffectSpec.of(cued("estest:cgt_swap", tag)), 0);
+            int other = body.applyEffect(EffectSpec.of(cued("estest:cgt_swap_parent", parent)), 0);
+            first.take();
+            GameplayCueManager.register(tag, second);
+            body.removeEffect(handle);
+            assertEq(helper, "the parent's goes on for the effect that holds it", List.of(), first.take());
+            handle = body.applyEffect(EffectSpec.of(cued("estest:cgt_swap", tag)), 0);
+            body.removeEffect(other);
+            assertEq(helper, "and for the child's, which it was started for", List.of(), first.take());
+            body.removeEffect(handle);
+            assertEq(helper, "⭐ then stops, overridden as it is by now", List.of("REMOVED"), first.take());
+            assertEq(helper, "nothing left", 0, GameplayCueManager.runningOn(body.owner()));
+        } finally {
+            GameplayCueManager.unregister(tag);
+            GameplayCueManager.unregister(parent);
+        }
+        helper.succeed();
+    }
+
     /** A notify asset is found by its tag: the library is listed, not asked by reference. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -413,6 +475,102 @@ public class GameplayCueGameTest {
         assertTrue(
                 helper, "⭐ the other is said in the log", WarnOnce.said("cue-tag-shared-" + tag.name() + "-" + losing));
         assertTrue(helper, "a tag answered once is not", !WarnOnce.saidAny("cue-tag-shared-" + alone.name()));
+        helper.succeed();
+    }
+
+    /**
+     * A cue that ships plays until anything else answers its tag — an asset, wherever the library lists it and with
+     * nothing in it as well, or one registered from Java — and gives way without a word in the log. A file at its path
+     * with another tag is an author's as any other.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCueThatShipsGivesWayToAnyOther(GameTestHelper helper) {
+        GameplayTag tag = EsGameplayTags.CUE_BURNING;
+        String ref = "file(./ldlib2/assets/es/cue/burning.es_gameplay_cue.nbt)";
+        assertTrue(helper, "one that ships", StandardCues.contains(ref, tag));
+        GameplayCueNotifyDef shipped =
+                GameplayCueNotifyDef.looping(tag, List.of(CueParticle.of("photon:spark", "", true)));
+        GameplayCueNotifyDef own = GameplayCueNotifyDef.looping(tag, List.of());
+        Supplier<ESAssets.Builder> library = () -> ESAssets.builder().put(ESAssetKinds.GAMEPLAY_CUE, ref, shipped);
+
+        assertTrue(
+                helper,
+                "alone, it plays",
+                GameplayCueManager.notifyFor(library.get().build(), tag) == shipped);
+        // listed on either side of it: which one a library lists first is not said
+        for (String other : List.of("estest:cgt_a", "zzz:cgt_z")) {
+            ESAssets both =
+                    library.get().put(ESAssetKinds.GAMEPLAY_CUE, other, own).build();
+            assertTrue(helper, "⭐ " + other + " plays instead", GameplayCueManager.notifyFor(both, tag) == own);
+        }
+        assertTrue(helper, "⭐ and nothing is said of it", !WarnOnce.saidAny("cue-tag-shared-" + tag.name()));
+
+        Recording java = new Recording(true, true);
+        GameplayCueManager.register(tag, java);
+        try {
+            assertTrue(
+                    helper,
+                    "⭐ as does one from Java",
+                    GameplayCueManager.notifyFor(library.get().build(), tag) == java);
+        } finally {
+            GameplayCueManager.unregister(tag);
+        }
+
+        GameplayTag retagged = GameplayTag.of("gameplaycue.cgt_retagged");
+        GameplayCueManager.notifyFor(
+                ESAssets.builder()
+                        .put(ESAssetKinds.GAMEPLAY_CUE, ref, GameplayCueNotifyDef.looping(retagged, List.of()))
+                        .put(
+                                ESAssetKinds.GAMEPLAY_CUE,
+                                "estest:cgt_retagged",
+                                GameplayCueNotifyDef.looping(retagged, List.of()))
+                        .build(),
+                retagged);
+        assertTrue(
+                helper,
+                "⭐ one at its path with another tag gives way to nobody",
+                WarnOnce.saidAny("cue-tag-shared-" + retagged.name()));
+        helper.succeed();
+    }
+
+    /** Each standard effect that shows something names a cue, and the asset that ships for it is there with its FX. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theStandardEffectsThatShowHaveACueThatShips(GameTestHelper helper) {
+        Map<String, String> shown = Map.of(
+                StandardEffects.BURNING, "burning",
+                StandardEffects.POISON, "poisoned",
+                StandardEffects.STUN, "stunned");
+        shown.forEach((effect, name) -> {
+            List<EffectCue> cues = GameplayEffects.def(effect).cues();
+            assertEq(helper, effect + " names one cue", 1, cues.size());
+            GameplayTag tag = GameplayTag.of("cue." + name);
+            assertTrue(helper, effect + ": " + cues, cues.getFirst().tags().hasTagExact(tag));
+
+            String ref = "file(./ldlib2/assets/es/cue/" + name + ".es_gameplay_cue.nbt)";
+            assertTrue(helper, ref + " gives way to an author's", StandardCues.contains(ref, tag));
+            CompoundTag data = AssetFile.read(AssetFile.fileFor(ref), GameplayCueNotifyCodec.TYPE);
+            assertTrue(helper, "⭐ " + ref + " ships", data != null);
+            GameplayCueNotifyDef cue = GameplayCueNotifyCodec.read(data);
+            assertEq(helper, "⭐ and answers the effect", tag, cue.cueTag());
+            assertEq(helper, "for as long as it is on", GameplayCueNotifyDef.Style.LOOPING, cue.style());
+            assertTrue(
+                    helper, "with something to play", !cue.looping().particles().isEmpty());
+            for (CueParticle particle : cue.looping().particles()) {
+                assertTrue(
+                        helper,
+                        "on the body however the effect came to it",
+                        particle.attached() && particle.placement() != CueParticle.Placement.HIT_OR_BODY);
+                ResourceLocation fx = ResourceLocation.parse(particle.fx());
+                assertTrue(
+                        helper,
+                        "⭐ its FX ships: " + fx,
+                        GameplayCueGameTest.class.getResource(
+                                        "/assets/" + fx.getNamespace() + "/fx/" + fx.getPath() + ".fx")
+                                != null);
+            }
+        });
         helper.succeed();
     }
 

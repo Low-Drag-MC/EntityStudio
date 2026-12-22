@@ -12,14 +12,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -33,7 +34,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Notifies come from two places: the library's {@code es_gameplay_cue} assets, read for their tags, and the ones
  * registered from Java ({@link #register}), which win a tag both have — Java first, as everywhere an asset can also be
- * code.
+ * code. Those that ship ({@link StandardCues}) give way to any other.
  *
  * <p>The target is the body: any object of a tree stands for its root, Unreal's actor. Played only on a copy that is
  * drawn — a client's, or a tree with no body in a world (an editor's preview). A server's copy never plays: its clients
@@ -42,14 +43,23 @@ import org.jetbrains.annotations.Nullable;
 public final class GameplayCueManager {
 
     private static final Map<GameplayTag, GameplayCueNotify> REGISTERED = new ConcurrentHashMap<>();
+    /** Counts what changes {@link #REGISTERED}, for the index made of it. */
+    private static final AtomicInteger REGISTRATIONS = new AtomicInteger();
+    /** A tick. */
+    private static final long INDEX_KEPT_NANOS = 50_000_000L;
+
+    @Nullable
+    private static volatile Indexed indexed;
+
     /**
-     * One body's instanced notifies, by the notify's key — Unreal's per-target notify actors.
+     * One body's instanced notifies, by the tag each answers — Unreal's per-target notify actors. By the tag and not by
+     * the notify: another may come to answer it while this one plays, and its removal is still for this one.
      *
      * <p>Released by {@link #endCuesFor} — which the body's tree calls as it is destroyed ({@link #HOOKED}), and its
      * ability system as it stops — and by each instance's own {@link GameplayCueEvent#REMOVED}; not by weak keys,
      * which an instance holding its body and FX holding the tree would defeat.
      */
-    private static final Map<ESObject, Map<String, GameplayCueNotify.Instance>> INSTANCES = new HashMap<>();
+    private static final Map<ESObject, Map<GameplayTag, Running>> INSTANCES = new HashMap<>();
     /**
      * The bodies whose tree tells {@link #endCuesFor} it is going — one with no ability system too, whose montage put a
      * loop on it: Unreal's notify actor hears its target's {@code OnDestroyed}. Once a body, however often its loops
@@ -78,12 +88,13 @@ public final class GameplayCueManager {
     public static void register(GameplayTag tag, GameplayCueNotify notify) {
         if (tag != null && tag.isValid() && notify != null) {
             REGISTERED.put(tag, notify);
+            REGISTRATIONS.incrementAndGet();
         }
     }
 
     public static void unregister(GameplayTag tag) {
-        if (tag != null) {
-            REGISTERED.remove(tag);
+        if (tag != null && REGISTERED.remove(tag) != null) {
+            REGISTRATIONS.incrementAndGet();
         }
     }
 
@@ -109,7 +120,7 @@ public final class GameplayCueManager {
         if (body == null || tags == null || tags.isEmpty() || events.isEmpty() || !playsOn(body)) {
             return;
         }
-        Map<GameplayTag, Found> index = index(libraryOf(body));
+        Map<GameplayTag, GameplayCueNotify> index = index(libraryOf(body));
         for (GameplayCueEvent event : events) {
             for (GameplayTag tag : tags) {
                 route(body, index, tag, event, parameters);
@@ -211,21 +222,12 @@ public final class GameplayCueManager {
         if (body == null || runningOn(body) == 0) {
             return;
         }
-        Map<GameplayTag, Found> index = index(libraryOf(body));
         for (GameplayTag tag : tags) {
             for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
-                Found found = index.get(at);
-                if (found == null) {
-                    continue;
-                }
-                if (!holds(body, at)) {
-                    GameplayCueNotify.Instance running = forget(body, found.key(), null);
-                    if (running != null) {
-                        end(found.key(), running);
-                    }
-                }
-                if (found.handler().isOverride()) {
-                    break;
+                Running running = runningAt(body, at);
+                if (running != null && !holds(body, at)) {
+                    forget(body, at, running);
+                    end(at, running);
                 }
             }
         }
@@ -244,11 +246,11 @@ public final class GameplayCueManager {
      */
     @Nullable
     public static GameplayCueNotify notifyFor(ESAssets assets, GameplayTag tag) {
-        Map<GameplayTag, Found> index = index(assets);
+        Map<GameplayTag, GameplayCueNotify> index = index(assets);
         for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
-            Found found = index.get(at);
+            GameplayCueNotify found = index.get(at);
             if (found != null) {
-                return found.handler();
+                return found;
             }
         }
         return null;
@@ -260,7 +262,7 @@ public final class GameplayCueManager {
      */
     public static void endCuesFor(@Nullable ESObject target) {
         ESObject body = bodyOf(target);
-        Map<String, GameplayCueNotify.Instance> mine;
+        Map<GameplayTag, Running> mine;
         synchronized (INSTANCES) {
             mine = body == null ? null : INSTANCES.remove(body);
         }
@@ -270,11 +272,11 @@ public final class GameplayCueManager {
     }
 
     /** One that throws leaves the others to be ended: nothing would find them again. */
-    private static void end(String key, GameplayCueNotify.Instance running) {
+    private static void end(GameplayTag tag, Running running) {
         try {
-            running.end();
+            running.instance.end();
         } catch (Exception | LinkageError e) {
-            EntityStudio.LOGGER.error("[es] the cue notify {} threw as it was ended", key, e);
+            EntityStudio.LOGGER.error("[es] the cue notify for {} threw as it was ended", tag.name(), e);
         }
     }
 
@@ -282,15 +284,15 @@ public final class GameplayCueManager {
     public static int runningOn(@Nullable ESObject target) {
         ESObject body = bodyOf(target);
         synchronized (INSTANCES) {
-            Map<String, GameplayCueNotify.Instance> mine = body == null ? null : INSTANCES.get(body);
+            Map<GameplayTag, Running> mine = body == null ? null : INSTANCES.get(body);
             return mine == null ? 0 : mine.size();
         }
     }
 
     // ---- routing ----
 
-    /** A notify, and what it is kept under on a body: its asset's reference, or the tag it was registered for. */
-    private record Found(String key, GameplayCueNotify handler) {}
+    /** An instanced notify playing on a body, and the notify it was made by. */
+    private record Running(GameplayCueNotify handler, GameplayCueNotify.Instance instance) {}
 
     /** The body an object belongs to — its tree's root, Unreal's actor. */
     @Nullable
@@ -305,75 +307,77 @@ public final class GameplayCueManager {
 
     private static void route(
             ESObject body,
-            Map<GameplayTag, Found> index,
+            Map<GameplayTag, GameplayCueNotify> index,
             GameplayTag tag,
             GameplayCueEvent event,
             GameplayCueParameters parameters) {
+        boolean overridden = false;
         for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
-            Found found = index.get(at);
-            if (found == null) {
+            Running running = runningAt(body, at);
+            // what plays hears of its cue to the end, whichever notify has come to answer it since
+            GameplayCueNotify notify = running != null ? running.handler : overridden ? null : index.get(at);
+            if (notify == null) {
                 continue;
             }
-            dispatch(body, found, event, parameters.tagged(at, tag));
-            if (found.handler().isOverride()) {
-                return;
+            dispatch(body, at, notify, running, event, parameters.tagged(at, tag));
+            if (notify.isOverride()) {
+                if (event != GameplayCueEvent.REMOVED) {
+                    return;
+                }
+                // one for a parent tag may have been started before the override was there
+                overridden = true;
             }
         }
     }
 
-    private static void dispatch(ESObject body, Found found, GameplayCueEvent event, GameplayCueParameters parameters) {
-        GameplayCueNotify notify = found.handler();
-        GameplayCueNotify.Instance running;
-        synchronized (INSTANCES) {
-            Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
-            running = mine == null ? null : mine.get(found.key());
-        }
-        if (running == null && event == GameplayCueEvent.REMOVED) {
-            // nothing of it here — a static notify still hears it; an instanced one has nothing to stop
-            notify.handle(body, event, parameters);
-            return;
-        }
+    private static void dispatch(
+            ESObject body,
+            GameplayTag at,
+            GameplayCueNotify notify,
+            @Nullable Running running,
+            GameplayCueEvent event,
+            GameplayCueParameters parameters) {
         if (running == null) {
-            running = notify.instantiate(body);
-            if (running == null) {
+            // nothing of it here to remove — a static notify still hears it; an instanced one has nothing to stop
+            GameplayCueNotify.Instance made = event == GameplayCueEvent.REMOVED ? null : notify.instantiate(body);
+            if (made == null) {
                 notify.handle(body, event, parameters);
                 return;
             }
+            running = new Running(notify, made);
             synchronized (INSTANCES) {
-                INSTANCES.computeIfAbsent(body, b -> new HashMap<>()).put(found.key(), running);
+                INSTANCES.computeIfAbsent(body, b -> new HashMap<>()).put(at, running);
             }
             endWithTree(body);
         }
         // Not while the body still holds the tag: two effects playing one cue keep it on until the last of them comes
         // off — Unreal's GameplayCueNotifyTagCheckOnRemove, in AGameplayCueNotify_Actor::HandleGameplayCue
-        if (event == GameplayCueEvent.REMOVED && holds(body, parameters.matchedTagName())) {
+        if (event == GameplayCueEvent.REMOVED && holds(body, at)) {
             return;
         }
-        if (running.handle(event, parameters)) {
-            forget(body, found.key(), running);
+        if (running.instance.handle(event, parameters)) {
+            forget(body, at, running);
         }
     }
 
-    /**
-     * Drops the notify running on {@code body} under {@code key}.
-     *
-     * @param only the one it has to be; null for whichever it is
-     * @return the one dropped, or null
-     */
     @Nullable
-    private static GameplayCueNotify.Instance forget(
-            ESObject body, String key, @Nullable GameplayCueNotify.Instance only) {
+    private static Running runningAt(ESObject body, GameplayTag tag) {
         synchronized (INSTANCES) {
-            Map<String, GameplayCueNotify.Instance> mine = INSTANCES.get(body);
-            GameplayCueNotify.Instance running = mine == null ? null : mine.get(key);
-            if (running == null || (only != null && running != only)) {
-                return null;
+            Map<GameplayTag, Running> mine = INSTANCES.get(body);
+            return mine == null ? null : mine.get(tag);
+        }
+    }
+
+    /** Drops {@code running}, unless another has taken its place. */
+    private static void forget(ESObject body, GameplayTag tag, Running running) {
+        synchronized (INSTANCES) {
+            Map<GameplayTag, Running> mine = INSTANCES.get(body);
+            if (mine != null && mine.get(tag) == running) {
+                mine.remove(tag);
+                if (mine.isEmpty()) {
+                    INSTANCES.remove(body);
+                }
             }
-            mine.remove(key);
-            if (mine.isEmpty()) {
-                INSTANCES.remove(body);
-            }
-            return running;
         }
     }
 
@@ -410,30 +414,62 @@ public final class GameplayCueManager {
         }
     }
 
+    /** What {@link #index} last made: for one library, with what was registered then. */
+    private record Indexed(
+            WeakReference<ESAssets> assets,
+            int registrations,
+            long madeAt,
+            Map<GameplayTag, GameplayCueNotify> index) {}
+
     /**
-     * Every notify this side can play, by tag — asked afresh each time, so an asset just saved plays at once. A
-     * library of a handful of cue notifies is a handful of lookups.
+     * Every notify this side can play, by tag. Made afresh a tick after the last one, so an asset just saved plays; a
+     * crowd that burns asks for all its bodies in one tick.
      */
-    private static Map<GameplayTag, Found> index(ESAssets assets) {
-        Map<GameplayTag, Found> index = new LinkedHashMap<>();
+    private static Map<GameplayTag, GameplayCueNotify> index(ESAssets assets) {
+        int registrations = REGISTRATIONS.get();
+        long now = System.nanoTime();
+        Indexed last = indexed;
+        if (last != null
+                && assets != null
+                && last.registrations == registrations
+                && now - last.madeAt < INDEX_KEPT_NANOS
+                && last.assets.refersTo(assets)) {
+            return last.index;
+        }
+        Map<GameplayTag, GameplayCueNotify> index = makeIndex(assets);
+        indexed = new Indexed(new WeakReference<>(assets), registrations, now, index);
+        return index;
+    }
+
+    private static Map<GameplayTag, GameplayCueNotify> makeIndex(ESAssets assets) {
+        Map<GameplayTag, GameplayCueNotify> index = new HashMap<>();
+        Map<GameplayTag, GameplayCueNotify> standard = new HashMap<>();
+        Map<GameplayTag, String> firsts = new HashMap<>();
         if (assets != null) {
             for (String ref : assets.refs(ESAssetKinds.GAMEPLAY_CUE)) {
                 GameplayCueNotifyDef def = assets.get(ESAssetKinds.GAMEPLAY_CUE, ref);
-                if (def != null && def.cueTag().isValid()) {
-                    Found first = index.putIfAbsent(def.cueTag(), new Found(ref, def));
-                    if (first != null) {
-                        WarnOnce.warn(
-                                "cue-tag-shared-" + def.cueTag().name() + "-" + ref,
-                                "the cue assets '{}' and '{}' both answer '{}': only '{}', listed first, plays",
-                                first.key(),
-                                ref,
-                                def.cueTag().name(),
-                                first.key());
-                    }
+                if (def == null || !def.cueTag().isValid()) {
+                    continue;
+                }
+                if (StandardCues.contains(ref, def.cueTag())) {
+                    standard.put(def.cueTag(), def);
+                    continue;
+                }
+                index.putIfAbsent(def.cueTag(), def);
+                String first = firsts.putIfAbsent(def.cueTag(), ref);
+                if (first != null) {
+                    WarnOnce.warn(
+                            "cue-tag-shared-" + def.cueTag().name() + "-" + ref,
+                            "the cue assets '{}' and '{}' both answer '{}': only '{}', listed first, plays",
+                            first,
+                            ref,
+                            def.cueTag().name(),
+                            first);
                 }
             }
         }
-        REGISTERED.forEach((tag, notify) -> index.put(tag, new Found("java:" + tag.name(), notify)));
+        standard.forEach(index::putIfAbsent);
+        index.putAll(REGISTERED);
         return index;
     }
 }

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyCodec;
+import com.lowdragmc.entitystudio.runtime.cue.StandardCues;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -50,18 +51,20 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
 
     /**
      * A cue saved with a tag another cue asset already answers is told so: only one of them plays, the one the library
-     * lists first, and the other is silent with nothing else saying why. The running game logs it once as well.
+     * lists first, and the other is silent with nothing else saying why. The running game logs it once as well. Not of
+     * one that ships, which gives way ({@link StandardCues}).
      */
     private static void sayIfTagShared(
             InputAssetContainer<GameplayCueDocument> container, IResourcePath path, GameplayCueDocument saved) {
         GameplayTag tag = saved.toDef().cueTag();
         Editor editor = container.getEditor();
-        if (!tag.isValid() || editor == null) {
+        if (!tag.isValid() || editor == null || StandardCues.contains(path.getPathWithType(), tag)) {
             return;
         }
         List<String> others = new ArrayList<>();
         for (var entry : AssetLookup.listEntries(INSTANCE)) {
             if (!entry.getKey().getPathWithType().equals(path.getPathWithType())
+                    && !StandardCues.contains(entry.getKey().getPathWithType(), tag)
                     && tag.equals(entry.getValue().toDef().cueTag())) {
                 others.add(AssetLookup.displayName(entry.getKey()));
             }

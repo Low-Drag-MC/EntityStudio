@@ -386,6 +386,12 @@ public final class EsGameplayTags {
     public static final GameplayTag CUE_HIT = tag("cue.hit", "A blow landing — sparks, a sound");
     public static final GameplayTag CUE_HIT_BLOCKED = tag("cue.hit.blocked", "A blow blocked");
     public static final GameplayTag CUE_HIT_PARRIED = tag("cue.hit.parried", "A blow parried");
+    /** Played by {@code es:burning}, as the two after it are by {@code es:poison} and {@code es:stun}. */
+    public static final GameplayTag CUE_BURNING = tag("cue.burning", "A body burning — played by the built-in burning");
+
+    public static final GameplayTag CUE_POISONED =
+            tag("cue.poisoned", "A body poisoned — played by the built-in poison");
+    public static final GameplayTag CUE_STUNNED = tag("cue.stunned", "A body stunned — played by the built-in stun");
 
     private static boolean bootstrapped;
 
