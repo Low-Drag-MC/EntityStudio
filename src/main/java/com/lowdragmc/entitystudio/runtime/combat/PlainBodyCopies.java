@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.combat;
 
-import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyPayload.CueStep;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyPayload.Step;
@@ -37,7 +37,6 @@ public final class PlainBodyCopies {
 
     private PlainBodyCopies() {}
 
-    /** One entity's copy, and what its cues play on. */
     private record Placed(Copy copy, Stage stage) {}
 
     /** Takes what the server told of a body in {@code level}. One not here is not listened to: seen again, it is told anew. */
@@ -71,7 +70,6 @@ public final class PlainBodyCopies {
         return count;
     }
 
-    /** What {@code entity}'s cues play on now; null for one with none. */
     @Nullable
     public static ESObject stageOf(Entity entity) {
         Placed placed = COPIES.get(entity);
@@ -130,7 +128,7 @@ public final class PlainBodyCopies {
         private GameplayTagContainer own = GameplayTagContainer.EMPTY;
         /** {@link #own} and the held cues'. */
         private GameplayTagContainer all = GameplayTagContainer.EMPTY;
-        /** What the held cues were last played on. */
+
         @Nullable
         private ESObject playedOn;
 
@@ -138,12 +136,10 @@ public final class PlainBodyCopies {
             this.stage = stage;
         }
 
-        /** Every tag the body holds. */
         public GameplayTagContainer tags() {
             return all;
         }
 
-        /** Whether a cue is on. */
         public boolean playsAny() {
             return !held.isEmpty();
         }
@@ -169,9 +165,18 @@ public final class PlainBodyCopies {
         private void take(CueStep step, @Nullable Level level) {
             Held known = step.step().isHeld() ? held.get(step.id()) : null;
             switch (step.step()) {
-                case EXECUTED, AGAIN -> {
+                case EXECUTED -> {
                     ESObject body = stage.get();
                     play(body, step.step(), step.tags(), GameplayCueParameters.read(step.parameters(), level, body));
+                }
+                case AGAIN -> {
+                    if (known != null) {
+                        play(
+                                playedOn,
+                                step.step(),
+                                known.tags,
+                                GameplayCueParameters.read(step.parameters(), level, playedOn));
+                    }
                 }
                 case WENT_ON, IS_ON -> {
                     if (known != null) {
@@ -217,20 +222,33 @@ public final class PlainBodyCopies {
             if (body == playedOn) {
                 return;
             }
-            // all let go of first: one cue two of them play is not held there by the other
-            held.values().forEach(on -> GameplayCueManager.letGo(playedOn, on.tags));
-            held.values().forEach(on -> GameplayCueManager.endCues(playedOn, on.tags));
+            ESObject before = playedOn;
             playedOn = body;
-            for (Held on : List.copyOf(held.values())) {
+            List<Held> moving = List.copyOf(held.values());
+            // all of them before any is played: one cue two of them play is not held there by the other
+            for (Held on : moving) {
+                GameplayCueManager.letGo(before, on.tags);
                 GameplayCueManager.hold(body, on.tags);
+            }
+            for (Held on : moving) {
+                guarded(on.tags, () -> GameplayCueManager.endCues(before, on.tags));
+            }
+            for (Held on : moving) {
                 play(body, Step.IS_ON, on.tags, on.parameters);
             }
         }
 
         private static void play(
                 ESObject body, Step step, GameplayTagContainer tags, GameplayCueParameters parameters) {
-            for (GameplayCueEvent event : step.events) {
-                GameplayCueManager.handle(body, tags, event, parameters);
+            guarded(tags, () -> GameplayCueManager.handle(body, tags, step.events, parameters));
+        }
+
+        /** A mod's notify that throws costs its own cue: the steps after it, a loop's end among them, are not sent again. */
+        private static void guarded(GameplayTagContainer tags, Runnable cue) {
+            try {
+                cue.run();
+            } catch (RuntimeException e) {
+                EntityStudio.LOGGER.error("[es] a gameplay cue threw: {}", tags, e);
             }
         }
 

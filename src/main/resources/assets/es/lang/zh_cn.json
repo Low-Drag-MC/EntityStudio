@@ -15655,7 +15655,7 @@
   "es.pin.parameters": "参数",
   "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.executeGameplayCueOnActor.in.parameters": "告诉它的内容",
   "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor": "在 Actor 上添加 Gameplay 提示（Looping）",
-  "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor.desc": "把一个 Gameplay 提示挂在身体上，直到被移除。在有技能系统的身体上，只有在权威端（对实体来说是服务端）调用时才生效，并由权威端发给每个客户端；在没有技能系统的身体上，只在当前这个副本上播放。",
+  "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor.desc": "把一个 Gameplay 提示挂在身体上，直到被移除。在有技能系统的身体上，只有在权威端（对实体来说是服务端）调用时才生效，并由权威端发给每个客户端；在没有技能系统的身体上，只在当前这个副本上播放。挂了两次，就要移除两次。",
   "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor.in.actor.name": "目标",
   "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor.in.actor": "哪个身体；不连线则是这个脚本自己的",
   "es.member.com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary.addGameplayCueOnActor.in.gameplayCueTag": "要挂上的 Gameplay 提示",

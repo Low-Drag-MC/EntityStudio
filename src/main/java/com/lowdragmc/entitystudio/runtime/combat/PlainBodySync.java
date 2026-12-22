@@ -99,7 +99,6 @@ public final class PlainBodySync implements ActiveEffects.Listener {
     private final PlainBodyTarget keeper;
 
     private final List<Held> held = new ArrayList<>(0);
-    /** The tags its players have been told. */
     private GameplayTagContainer told = GameplayTagContainer.EMPTY;
     /** Let go of: whatever still reaches it is about a body another may keep by now. */
     private boolean released;
@@ -109,15 +108,13 @@ public final class PlainBodySync implements ActiveEffects.Listener {
         this.keeper = keeper;
     }
 
-    // ---- what happened ----
-
     /**
      * A stack that landed brought the effect a spec of its own; its cues come off with what that says, as an ability
      * system's do.
      */
     @Override
     public void applied(EffectSpec landed, int handle) {
-        ActiveEffect effect = held.isEmpty() || keeper == null ? null : keeper.effect(handle);
+        ActiveEffect effect = held.isEmpty() ? null : keeper.effect(handle);
         if (effect == null) {
             return;
         }
@@ -125,10 +122,9 @@ public final class PlainBodySync implements ActiveEffects.Listener {
         for (Held on : held) {
             if (on.effect == handle && on.from != spec) {
                 on.from = spec;
-                on.parameters = GameplayCueParameters.of(
+                on.parameters = told(
                         on.cue,
-                        spec.level(),
-                        spec.context(),
+                        spec,
                         ActiveEffects.modifiedBy(effect),
                         GameplayCueParameters.replicatedSourceTags(spec),
                         null);
@@ -144,11 +140,19 @@ public final class PlainBodySync implements ActiveEffects.Listener {
             return;
         }
         switch (event) {
-            case EXECUTED -> once(Step.EXECUTED, spec, modified);
+            case EXECUTED -> {
+                GameplayTagContainer source = spec.aggregatedSourceTags().frozenCopy();
+                GameplayTagContainer target = spec.capturedTargetTags().frozenCopy();
+                for (EffectCue cue : spec.def().cues()) {
+                    if (!cue.isEmpty()) {
+                        put(new Pending(Step.EXECUTED, 0, cue.tags(), told(cue, spec, modified, source, target)));
+                    }
+                }
+            }
             // While Active always follows, and the step says both
             case ON_ACTIVE -> {
                 if (sent) {
-                    once(Step.AGAIN, spec, modified);
+                    again(spec, handle, modified);
                 } else {
                     goesOn(spec, handle, modified);
                 }
@@ -158,17 +162,22 @@ public final class PlainBodySync implements ActiveEffects.Listener {
         }
     }
 
-    private void once(Step step, EffectSpec spec, Map<String, Float> modified) {
-        // what it was marked with is this execution's alone: taken now
-        GameplayTagContainer source = spec.aggregatedSourceTags().frozenCopy();
-        GameplayTagContainer target = spec.capturedTargetTags().frozenCopy();
-        for (EffectCue cue : spec.def().cues()) {
-            if (!cue.isEmpty()) {
+    private static GameplayCueParameters told(
+            EffectCue cue,
+            EffectSpec spec,
+            Map<String, Float> modified,
+            GameplayTagContainer source,
+            @Nullable GameplayTagContainer target) {
+        return GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, source, target);
+    }
+
+    private void again(EffectSpec landed, int handle, Map<String, Float> modified) {
+        GameplayTagContainer source = landed.aggregatedSourceTags().frozenCopy();
+        GameplayTagContainer target = landed.capturedTargetTags().frozenCopy();
+        for (Held on : held) {
+            if (on.effect == handle) {
                 put(new Pending(
-                        step,
-                        0,
-                        cue.tags(),
-                        GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, source, target)));
+                        Step.AGAIN, on.id, GameplayTagContainer.EMPTY, told(on.cue, landed, modified, source, target)));
             }
         }
     }
@@ -179,12 +188,7 @@ public final class PlainBodySync implements ActiveEffects.Listener {
             if (cue.isEmpty()) {
                 continue;
             }
-            Held on = new Held(
-                    nextId++,
-                    handle,
-                    cue,
-                    spec,
-                    GameplayCueParameters.of(cue, spec.level(), spec.context(), modified, source, null));
+            Held on = new Held(nextId++, handle, cue, spec, told(cue, spec, modified, source, null));
             held.add(on);
             put(new Pending(Step.WENT_ON, on.id, cue.tags(), on.parameters));
         }
@@ -200,7 +204,6 @@ public final class PlainBodySync implements ActiveEffects.Listener {
         }
     }
 
-    /** The tags it holds may have changed: looked at when the tick is told. */
     void tagsMoved() {
         if (released) {
             return;
@@ -241,9 +244,6 @@ public final class PlainBodySync implements ActiveEffects.Listener {
         outbox().steps.add(step);
     }
 
-    // ---- telling ----
-
-    /** Tells the players what became of the bodies on {@code level} this tick. */
     static void flush(Level level) {
         if (WAITING.isEmpty() || !(level instanceof ServerLevel serverLevel)) {
             return;

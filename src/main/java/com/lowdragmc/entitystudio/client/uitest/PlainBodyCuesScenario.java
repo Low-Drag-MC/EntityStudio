@@ -237,12 +237,10 @@ public class PlainBodyCuesScenario implements UIScenario {
         return pig == null ? null : PlainBodyCopies.stageOf(pig);
     }
 
-    /** Loops running on the pig. */
     private static int running(TestContext ctx) {
         return GameplayCueManager.runningOn(stage(ctx));
     }
 
-    /** FX playing on the tree its cues play on. */
     private static int live(TestContext ctx) {
         ESObject stage = stage(ctx);
         LivePhotonFx fx = stage == null ? null : LivePhotonFx.existing(stage.tree());

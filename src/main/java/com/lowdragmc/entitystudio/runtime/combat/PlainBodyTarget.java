@@ -145,11 +145,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * The body's lasting effects when it has some — so an instant hit sees what they made of it, the armour a debuff
      * took and the tags they hold — or else a throwaway for this one hit.
      *
-     * @return null when there is no plain body here — it is one of ours, or not alive
+     * @return null when there is no plain body here — it is one of ours, not alive, or a client's copy
      */
     @Nullable
     public static PlainBodyTarget of(@Nullable Entity victim, @Nullable Entity attacker) {
-        if (!(victim instanceof LivingEntity living) || !living.isAlive()) {
+        if (!(victim instanceof LivingEntity living)
+                || !living.isAlive()
+                || living.level().isClientSide()) {
             return null;
         }
         PlainBodyTarget parked = PlainBodyEffects.of(living);

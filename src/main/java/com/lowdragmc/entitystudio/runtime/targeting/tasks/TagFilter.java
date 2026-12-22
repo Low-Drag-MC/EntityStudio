@@ -27,7 +27,7 @@ public class TagFilter extends FilterTask {
 
     @Override
     protected boolean shouldRemove(TargetingRequest request, TargetingResult result) {
-        GameplayTagContainer held = BodyTags.of(result.actor());
+        GameplayTagContainer held = BodyTags.view(result.actor());
         if (!ignoredTags.isEmpty() && held.hasAny(ignoredTags)) {
             return true;
         }

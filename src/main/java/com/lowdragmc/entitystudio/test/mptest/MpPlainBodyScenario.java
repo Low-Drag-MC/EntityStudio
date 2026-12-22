@@ -301,7 +301,6 @@ public class MpPlainBodyScenario implements MPScenario {
         return id == null || !(sc.server().overworld().getEntity(id) instanceof Pig pig) ? null : pig;
     }
 
-    /** The pig as this client has it. */
     @Nullable
     private static Entity pigHere(TestContext ctx) {
         return EsMpClient.entityNamed(ctx, PIG_NAME);

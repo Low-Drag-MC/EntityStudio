@@ -28,11 +28,13 @@ import org.jetbrains.annotations.Nullable;
  */
 public record PlainBodyPayload(int entityId, @Nullable GameplayTagContainer tags, List<CueStep> cues) {
 
-    /** What a cue did. */
     public enum Step {
         /** Played once and not held: an instant effect, a period's tick. */
         EXECUTED(GameplayCueEvent.EXECUTED),
-        /** Going on again, over one already held: a stack landed. */
+        /**
+         * Going on again, over one already held: a stack landed. Told by id, so that a client which does not hold it — it
+         * came off before they came to see the body — starts no loop nothing would stop.
+         */
         AGAIN(GameplayCueEvent.ON_ACTIVE, GameplayCueEvent.WHILE_ACTIVE),
         /** An effect's went on, and is held until it comes off. */
         WENT_ON(GameplayCueEvent.ON_ACTIVE, GameplayCueEvent.WHILE_ACTIVE),
@@ -44,7 +46,6 @@ public record PlainBodyPayload(int entityId, @Nullable GameplayTagContainer tags
 
         private static final Step[] VALUES = values();
 
-        /** What it plays, in order. */
         final List<GameplayCueEvent> events;
 
         Step(GameplayCueEvent... events) {
@@ -53,11 +54,11 @@ public record PlainBodyPayload(int entityId, @Nullable GameplayTagContainer tags
 
         /** Whether it is told of a cue the client holds, by id. */
         boolean isHeld() {
-            return this == WENT_ON || this == IS_ON || this == RESTATED || this == CAME_OFF;
+            return this != EXECUTED;
         }
 
         private boolean hasTags() {
-            return this != RESTATED && this != CAME_OFF;
+            return this == EXECUTED || this == WENT_ON || this == IS_ON;
         }
 
         private boolean hasParameters() {
@@ -93,7 +94,6 @@ public record PlainBodyPayload(int entityId, @Nullable GameplayTagContainer tags
             return TYPE;
         }
 
-        /** On the thread the tag table is taken up on: the client's. */
         public PlainBodyPayload read() {
             return PlainBodyPayload.read(new FriendlyByteBuf(Unpooled.wrappedBuffer(bytes)));
         }

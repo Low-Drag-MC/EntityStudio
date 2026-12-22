@@ -25,17 +25,23 @@ public final class BodyTags {
         if (body == null || tag == null) {
             return false;
         }
+        // its counts answer without a walk of the tags
         AbilitySystemComponent system = AbilitySystems.of(body);
         return system != null ? system.hasTag(tag) : plain(body).hasTag(tag);
     }
 
     /** Every tag {@code body} holds: a set nobody can change, empty for one that holds none. */
     public static GameplayTagContainer of(@Nullable Entity body) {
+        return view(body).frozenCopy();
+    }
+
+    /** {@link #of} to ask at once and not keep: it changes as the body's tags do. */
+    public static GameplayTagContainer view(@Nullable Entity body) {
         if (body == null) {
             return GameplayTagContainer.EMPTY;
         }
         AbilitySystemComponent system = AbilitySystems.of(body);
-        return (system != null ? system.ownedTags() : plain(body)).frozenCopy();
+        return system != null ? system.ownedTags() : plain(body);
     }
 
     private static GameplayTagContainer plain(Entity body) {

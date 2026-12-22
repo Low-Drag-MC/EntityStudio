@@ -58,7 +58,7 @@ public final class GameplayCueLibrary {
     /**
      * Puts a cue on a body until it is taken off. On a body with an ability system it works only when called on the
      * authority — the server, for an entity — which sends it to every client; on a body without one it plays on this
-     * copy alone.
+     * copy alone. Added twice, it is to be taken off twice.
      *
      * @param actor          the body; unwired, this script's own
      * @param gameplayCueTag the cue

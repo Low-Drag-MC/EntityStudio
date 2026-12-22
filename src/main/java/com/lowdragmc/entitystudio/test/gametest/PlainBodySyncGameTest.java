@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyPayload;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodySync;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueLibrary;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
@@ -154,7 +155,6 @@ public final class PlainBodySyncGameTest {
             return wired(helper, PlainBodySync.take(pig));
         }
 
-        /** The same, taken by the copy. */
         @Nullable
         PlainBodyPayload tell() {
             PlainBodyPayload payload = sent();
@@ -477,6 +477,89 @@ public final class PlainBodySyncGameTest {
                     helper,
                     "⭐ told what the stack brought",
                     s.notify.told.getLast().aggregatedSourceTags().hasTagExact(GIVEN));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A stack that lands on an effect which then comes off, in one tick: a player who came to see the body in between is
+     * told of nothing held and sent that tick's steps all the same, and must not be left with a loop.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLatecomerIsLeftNoLoopByAStackThatIsGone(GameTestHelper helper) {
+        try (Scene s = new Scene(helper, "gameplaycue.pbs.stack_gone")) {
+            EffectDef stacks = GameplayEffects.register(s.lasting("estest:pbs_stack_gone")
+                    .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
+                    .build());
+            s.apply(EffectSpec.of(stacks));
+            s.sent();
+            s.apply(EffectSpec.of(stacks));
+            s.cure("estest:pbs_stack_gone");
+            assertTrue(helper, "nothing on it for a latecomer", PlainBodySync.snapshot(s.pig) == null);
+            assertTrue(helper, "but the tick's steps", s.tell() != null);
+            assertEq(helper, "⭐ which play nothing", List.of(), s.notify.take());
+            assertEq(helper, "⭐ and leave nothing running", 0, GameplayCueManager.runningOn(s.stage));
+        }
+        helper.succeed();
+    }
+
+    /** A notify that throws costs its own cue alone, as it is played and as the body comes to be drawn otherwise. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aThrowingNotifyLosesNoOtherStep(GameTestHelper helper) {
+        GameplayTag bad = GameplayTag.of("gameplaycue.pbs.throws");
+        GameplayCueManager.register(bad, new GameplayCueNotify() {
+            @Override
+            public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
+                throw new IllegalStateException("estest: thrown on purpose");
+            }
+        });
+        try (Scene s = new Scene(helper, "gameplaycue.pbs.after_throw")) {
+            s.apply(EffectDef.builder("estest:pbs_throws")
+                    .lasting(30f)
+                    .cue(EffectCue.of(GameplayTagContainer.of(bad)))
+                    .build());
+            s.apply(s.lasting("estest:pbs_fine").build());
+            s.tell();
+            assertEq(helper, "⭐ the one after it plays", List.of("ON_ACTIVE", "WHILE_ACTIVE"), s.notify.take());
+            s.stage = stage();
+            s.apply(EffectDef.builder("estest:pbs_mute")
+                    .lasting(30f)
+                    .cue(EffectCue.of(GameplayTagContainer.of(bad)))
+                    .build());
+            s.tell();
+            assertEq(helper, "⭐ and moves", List.of("WHILE_ACTIVE"), s.notify.take());
+            s.cure("estest:pbs_throws");
+            s.cure("estest:pbs_mute");
+            s.cure("estest:pbs_fine");
+            s.tell();
+            assertEq(helper, "⭐ and stops", List.of("REMOVED"), s.notify.take());
+            assertTrue(helper, "nothing held", !s.copy.playsAny());
+        } finally {
+            GameplayCueManager.unregister(bad);
+        }
+        helper.succeed();
+    }
+
+    /** A script's Remove takes back a script's Add, one for one, and never what an effect holds. */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aScriptsRemoveStopsNoEffectsCue(GameTestHelper helper) {
+        try (Scene s = new Scene(helper, "gameplaycue.pbs.script")) {
+            s.apply(s.lasting("estest:pbs_script").build());
+            s.tell();
+            s.notify.take();
+            GameplayCueLibrary.removeGameplayCueOnActor(s.stage, s.cue, null);
+            assertEq(helper, "⭐ a Remove without an Add stops nothing", List.of(), s.notify.take());
+            s.cure("estest:pbs_script");
+            s.tell();
+            assertEq(helper, "off with the effect", List.of("REMOVED"), s.notify.take());
+
+            GameplayCueLibrary.addGameplayCueOnActor(s.stage, s.cue, null);
+            GameplayCueLibrary.addGameplayCueOnActor(s.stage, s.cue, null);
+            s.notify.take();
+            GameplayCueLibrary.removeGameplayCueOnActor(s.stage, s.cue, null);
+            assertEq(helper, "added twice, still on", 1, GameplayCueManager.runningOn(s.stage));
+            GameplayCueLibrary.removeGameplayCueOnActor(s.stage, s.cue, null);
+            assertEq(helper, "⭐ taken off twice, off", 0, GameplayCueManager.runningOn(s.stage));
         }
         helper.succeed();
     }

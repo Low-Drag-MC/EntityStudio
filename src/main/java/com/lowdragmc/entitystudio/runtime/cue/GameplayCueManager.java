@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -54,12 +55,21 @@ public final class GameplayCueManager {
      * start again.
      */
     private static final Set<ESObject> HOOKED = Collections.newSetFromMap(new WeakHashMap<>());
+    /** The cue tags held on each body without an ability system's word. Guarded by {@link #INSTANCES}, as {@link #HOOKED} is. */
+    private static final Map<ESObject, Holds> HELD = new WeakHashMap<>();
+
     /**
-     * The cue tags held on each body by what plays here without an ability system's word: a montage's loop, the effects
-     * on a body with no system. Counted together, so that one cue two of them play stays on until both let go. Guarded
-     * by {@link #INSTANCES}, as {@link #HOOKED} is.
+     * Counted apart, so that a script's Remove without an Add does not stop an effect's cue; a cue goes on while either
+     * has it.
+     *
+     * @param effects the effects on a body with no system
+     * @param local   what was {@linkplain #addNonReplicated put on here alone}: a montage's loop, a script's
      */
-    private static final Map<ESObject, GameplayTagCountContainer> HELD = new WeakHashMap<>();
+    private record Holds(GameplayTagCountContainer effects, GameplayTagCountContainer local) {
+        Holds() {
+            this(new GameplayTagCountContainer(), new GameplayTagCountContainer());
+        }
+    }
 
     private GameplayCueManager() {}
 
@@ -85,13 +95,24 @@ public final class GameplayCueManager {
             @Nullable GameplayTagContainer tags,
             GameplayCueEvent event,
             GameplayCueParameters parameters) {
+        handle(target, tags, List.of(event), parameters);
+    }
+
+    /** {@link #handle} for several events, one after the other. */
+    public static void handle(
+            @Nullable ESObject target,
+            @Nullable GameplayTagContainer tags,
+            List<GameplayCueEvent> events,
+            GameplayCueParameters parameters) {
         ESObject body = bodyOf(target);
-        if (body == null || tags == null || tags.isEmpty() || !playsOn(body)) {
+        if (body == null || tags == null || tags.isEmpty() || events.isEmpty() || !playsOn(body)) {
             return;
         }
         Map<GameplayTag, Found> index = index(libraryOf(body));
-        for (GameplayTag tag : tags) {
-            route(body, index, tag, event, parameters);
+        for (GameplayCueEvent event : events) {
+            for (GameplayTag tag : tags) {
+                route(body, index, tag, event, parameters);
+            }
         }
     }
 
@@ -131,9 +152,9 @@ public final class GameplayCueManager {
         if (system != null) {
             system.addLocalCueTag(tag);
         }
-        hold(target, GameplayTagContainer.of(tag));
-        handle(target, tag, GameplayCueEvent.ON_ACTIVE, parameters);
-        handle(target, tag, GameplayCueEvent.WHILE_ACTIVE, parameters);
+        GameplayTagContainer tags = GameplayTagContainer.of(tag);
+        count(target, tags, 1, true);
+        handle(target, tags, List.of(GameplayCueEvent.ON_ACTIVE, GameplayCueEvent.WHILE_ACTIVE), parameters);
     }
 
     /** Takes a cue off, on this copy alone — Unreal's {@code RemoveGameplayCue_NonReplicated}. */
@@ -146,34 +167,36 @@ public final class GameplayCueManager {
         if (system != null) {
             system.removeLocalCueTag(tag);
         }
-        letGo(target, GameplayTagContainer.of(tag));
+        count(target, GameplayTagContainer.of(tag), -1, true);
         handle(target, tag, GameplayCueEvent.REMOVED, parameters);
     }
 
     /**
-     * Marks {@code tags} as on, on this copy's body, once more: {@link GameplayCueEvent#REMOVED} does not stop a notify
-     * whose tag is still held. Plays nothing. Each is to be {@linkplain #letGo let go of} once.
+     * Holds {@code tags} for an effect on a body with no ability system: {@link GameplayCueEvent#REMOVED} does not stop a
+     * notify whose tag is still held. Plays nothing. Each is to be {@linkplain #letGo let go of} once.
      */
     public static void hold(@Nullable ESObject target, GameplayTagContainer tags) {
-        ESObject body = bodyOf(target);
-        if (body == null || tags.isEmpty() || !playsOn(body)) {
-            return;
-        }
-        synchronized (INSTANCES) {
-            HELD.computeIfAbsent(body, b -> new GameplayTagCountContainer()).updateCounts(tags, 1);
-        }
+        count(target, tags, 1, false);
     }
 
     /** Takes back one {@link #hold}; before the {@link GameplayCueEvent#REMOVED} it is for. */
     public static void letGo(@Nullable ESObject target, GameplayTagContainer tags) {
+        count(target, tags, -1, false);
+    }
+
+    private static void count(@Nullable ESObject target, GameplayTagContainer tags, int by, boolean local) {
         ESObject body = bodyOf(target);
+        if (body == null || !playsOn(body)) {
+            return;
+        }
         synchronized (INSTANCES) {
-            GameplayTagCountContainer mine = body == null ? null : HELD.get(body);
-            if (mine != null) {
-                mine.updateCounts(tags, -1);
-                if (mine.isEmpty()) {
-                    HELD.remove(body);
-                }
+            Holds mine = by > 0 ? HELD.computeIfAbsent(body, b -> new Holds()) : HELD.get(body);
+            if (mine == null) {
+                return;
+            }
+            (local ? mine.local : mine.effects).updateCounts(tags, by);
+            if (mine.local.isEmpty() && mine.effects.isEmpty()) {
+                HELD.remove(body);
             }
         }
     }
@@ -372,8 +395,8 @@ public final class GameplayCueManager {
             return true;
         }
         synchronized (INSTANCES) {
-            GameplayTagCountContainer mine = HELD.get(body);
-            return mine != null && mine.hasTag(tag);
+            Holds mine = HELD.get(body);
+            return mine != null && (mine.effects.hasTag(tag) || mine.local.hasTag(tag));
         }
     }
 
