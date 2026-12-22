@@ -87,12 +87,16 @@ class RpcArgTypesBootstrapTest {
                         .replace('/', '.')
                         .replaceAll("\\.class$", "");
                 Class<?> type;
+                Field[] fields;
                 try {
                     type = Class.forName(name, false, RpcArgType.class.getClassLoader());
+                    fields = type.getDeclaredFields();
                 } catch (Throwable notLoadable) {
-                    continue; // a client-only class on a headless run; it declares none of these
+                    // a client-only class on a headless run, or one that does not verify without Iris; it declares
+                    // none of these
+                    continue;
                 }
-                for (Field field : type.getDeclaredFields()) {
+                for (Field field : fields) {
                     if (field.getType() == RpcArgType.class && Modifier.isStatic(field.getModifiers())) {
                         declaring.add(type.getName());
                         break;

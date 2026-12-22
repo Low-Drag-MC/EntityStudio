@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
@@ -18,6 +19,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.lwjgl.opengl.GL20;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL43;
@@ -49,6 +51,8 @@ public final class MeshDrawCall {
     private static final int MAX_BONES = 256;
     /** Three vec4 rows per bone (the class note says why this is not a matrix type). */
     private static final int FLOATS_PER_BONE = 12;
+
+    private static final Matrix4f POSE_VIEW = new Matrix4f();
 
     private static FloatBuffer paletteBuffer;
     private static int paletteLocation = -1;
@@ -114,6 +118,14 @@ public final class MeshDrawCall {
 
         RenderSystem.setShader(() -> shader);
 
+        // what the pose has of the view goes back to the matrix the view is in: ModelMat stands in the world
+        Matrix4f poseView = IrisCompat.poseView(POSE_VIEW);
+        boolean viewInPose = (poseView.properties() & Matrix4fc.PROPERTY_IDENTITY) == 0;
+        if (viewInPose) {
+            RenderSystem.getModelViewStack().pushMatrix().mul(poseView);
+            RenderSystem.applyModelViewMatrix();
+        }
+
         // Let vanilla populate the uniforms it owns (samplers, matrices, fog, colour modulator)
         // instead of copying them by hand: copying read the light directions off whichever shader
         // was bound last, and characters came out lit darker than everything around them.
@@ -131,7 +143,11 @@ public final class MeshDrawCall {
         // the fog distance is computed from it: a character a hundred blocks away never faded.
         var modelMat = shader.getUniform("ModelMat");
         if (modelMat != null) {
-            modelMat.set(new Matrix4f(pose.pose()));
+            modelMat.set(poseView.invert().mul(pose.pose()));
+        }
+        if (viewInPose) {
+            RenderSystem.getModelViewStack().popMatrix();
+            RenderSystem.applyModelViewMatrix();
         }
 
         var vertexColor = shader.getUniform("VertexColor");

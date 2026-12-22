@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
-import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,7 +15,8 @@ import org.lwjgl.opengl.GL11;
  * front culled, under a negated {@code gl_NormalMatrix}; then the front faces. Every face drawn is a front face to the
  * program, which a program that turns the normal round on a back face itself (Complementary's "Inverted Normal
  * Workaround", 5 of the 22 packs read the facing) would otherwise turn back. Back first, so a see-through pass blends
- * its near side over its far one.
+ * its near side over its far one. A graph's code in the program is told which side it is drawing, as the facing no
+ * longer says ({@code es_BackFaces}).
  *
  * <p>Drawn once, as it is: into a shadow map, which lights nothing, and in a sorted order, as what blends writes depth
  * under a pack, and split by side, a near back face of a crossed or folded mesh would hide the far front faces the order
@@ -27,34 +27,58 @@ final class PackBackFaces {
     /** {@code gl_NormalMatrix}, which Iris fills as the program is applied. */
     private static final String NORMAL_MATRIX = "NormalMat";
 
-    private PackBackFaces() {}
+    private final Uniform normalMatrix;
+
+    @Nullable
+    private final GraphSurfaceUniforms surface;
+
+    private final boolean mirrored;
+
+    private PackBackFaces(Uniform normalMatrix, @Nullable GraphSurfaceUniforms surface, boolean mirrored) {
+        this.normalMatrix = normalMatrix;
+        this.surface = surface;
+        this.mirrored = mirrored;
+    }
 
     /**
-     * With the pass's program applied, sets up the back faces of one lit on both sides and returns what
-     * {@link #front} takes once they are drawn; null for a pass drawn once, as it is.
+     * With the pass's program applied, sets up the back faces of one lit on both sides; {@link #front} is called once
+     * they are drawn. Null for a pass drawn once, as it is.
      *
+     * @param surface  the graph's surface the program draws, or null for the pack's own program
      * @param mirrored whether the draw's front winding is already the clockwise one ({@code Winding})
      */
     @Nullable
-    static Uniform back(
-            DrawMaterial material, ShaderInstance shader, boolean shadowPass, boolean sorted, boolean mirrored) {
-        if (!material.twoSided() || material.packKind() != ShaderProgram.PackProgram.ENTITIES || shadowPass || sorted) {
+    static PackBackFaces back(
+            DrawMaterial material,
+            ShaderInstance shader,
+            @Nullable GraphSurfaceUniforms surface,
+            boolean shadowPass,
+            boolean sorted,
+            boolean mirrored) {
+        if (!material.twoSided() || !material.litByPack() || shadowPass || sorted) {
             return null;
         }
         Uniform normalMatrix = shader.getUniform(NORMAL_MATRIX);
         if (normalMatrix == null) {
             return null;
         }
+        PackBackFaces split = new PackBackFaces(normalMatrix, surface, mirrored);
         RenderSystem.enableCull();
-        GL11.glFrontFace(mirrored ? GL11.GL_CCW : GL11.GL_CW);
-        negate(normalMatrix);
-        return normalMatrix;
+        split.turn(true);
+        return split;
     }
 
     /** Sets up the front faces after the back ones. */
-    static void front(Uniform normalMatrix, boolean mirrored) {
+    void front() {
+        turn(false);
+    }
+
+    private void turn(boolean back) {
         negate(normalMatrix);
-        GL11.glFrontFace(mirrored ? GL11.GL_CW : GL11.GL_CCW);
+        GL11.glFrontFace(mirrored == back ? GL11.GL_CCW : GL11.GL_CW);
+        if (surface != null) {
+            surface.backFaces(back);
+        }
     }
 
     private static void negate(Uniform uniform) {

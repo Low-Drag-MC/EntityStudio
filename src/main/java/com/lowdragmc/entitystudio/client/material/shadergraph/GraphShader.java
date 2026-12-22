@@ -12,11 +12,14 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.MaterialUniformLayout;
 import com.lowdragmc.kilagraph.rendertype.compiler.SamplerDefault;
 import com.lowdragmc.kilagraph.rendertype.compiler.StageAffinity;
 import com.lowdragmc.kilagraph.rendertype.compiler.StageError;
+import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceInjector;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -50,13 +53,18 @@ public final class GraphShader {
 
     private final boolean readsObjectSpace;
 
+    @Nullable
+    private final CompiledSurface surface;
+
     private GraphShader(
             ShaderDescription description,
             @Nullable CompiledShaderGraph compiled,
+            @Nullable CompiledSurface surface,
             @Nullable Component error,
             Map<String, String> uniforms) {
         this.description = description;
         this.compiled = compiled;
+        this.surface = surface;
         this.error = error;
         this.uniforms = Map.copyOf(uniforms);
         this.readsObjectSpace = compiled != null && ESShaderCompiler.readsObjectSpace(compiled);
@@ -91,7 +99,8 @@ public final class GraphShader {
         try {
             Map<String, String> uniforms = new HashMap<>();
             List<MaterialParam> params = params(graph, compiled, uniforms);
-            return new GraphShader(describe(id, params, compiled.settings()), compiled, error, uniforms);
+            CompiledSurface surface = error == null && LDLib2.isIrisLoaded() ? surfaceOf(id, graph) : null;
+            return new GraphShader(describe(id, params, compiled.settings()), compiled, surface, error, uniforms);
         } catch (RuntimeException e) {
             // a derived asset that throws is asked for again on every draw, and throws on every one
             EntityStudio.LOGGER.warn("[studio] shader graph '{}' declares nothing a material can set", id, e);
@@ -101,7 +110,35 @@ public final class GraphShader {
 
     /** A graph that could not be read or compiled at all: a shader with nothing to set, drawn as {@code es:lit}. */
     public static GraphShader failed(String id, RenderTypeGraph.Settings settings, Component error) {
-        return new GraphShader(describe(id, List.of(), settings), null, error, Map.of());
+        return new GraphShader(describe(id, List.of(), settings), null, null, error, Map.of());
+    }
+
+    /**
+     * The graph as a surface for a shader pack's own programs (design doc 85), or null for one only ours can draw: it
+     * reads the scene, which the pack is still drawing then; it tests depth its own way (seen through walls, or only
+     * where it lies on something), which in a pack's buffers would light and fog what is behind it as if it were the
+     * surface; it is unlit and writes no depth, which many packs paint the sky over; or KilaGraph has no way to put it
+     * into a pack's program. A lit one that writes none is given a depth there, the pack having to light it.
+     */
+    @Nullable
+    public static CompiledSurface surfaceOf(String id, ESShaderGraph graph) {
+        RenderTypeGraph.Settings settings = graph.getSettings();
+        RenderTypeGraph.Settings.DepthTest depthTest = settings.depthTest();
+        if (depthTest != RenderTypeGraph.Settings.DepthTest.LEQUAL
+                && depthTest != RenderTypeGraph.Settings.DepthTest.LESS) {
+            return null;
+        }
+        if (!settings.isLit() && !settings.depthWrite()) {
+            return null;
+        }
+        try {
+            CompiledSurface surface = graph.createCompiler().compileSurface();
+            return PackSurfaceInjector.unsupportedReason(surface) == null ? surface : null;
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.warn(
+                    "[studio] shader graph '{}' does not go into a shader pack's programs; it is drawn by ours", id, e);
+            return null;
+        }
     }
 
     private static String message(Throwable e) {
@@ -251,6 +288,12 @@ public final class GraphShader {
     @Nullable
     public CompiledShaderGraph compiled() {
         return compiled;
+    }
+
+    /** See {@link #surfaceOf}; null as well with no Iris, whose packs are what draws one. */
+    @Nullable
+    public CompiledSurface surface() {
+        return surface;
     }
 
     /**

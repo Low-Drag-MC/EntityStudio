@@ -102,11 +102,15 @@ public final class FirstPersonBody {
     /**
      * Draws the body looked out of into the hands' pass, if anything on it is set to be drawn there. Called at the top
      * of {@code ItemInHandRenderer.renderHandsWithItems}, so after Minecraft has decided to draw hands at all (first
-     * person, the HUD up, not sleeping or spectating) and before its own.
+     * person, the HUD up, not sleeping or spectating) and before its own. Once a frame: not when Iris calls it again
+     * for a see-through block in a hand.
      *
      * @param handStack the hands' pose stack: the view's space with the view bob on it
      */
     public static void drawLayer(PoseStack handStack, MultiBufferSource.BufferSource buffers, float partialTicks) {
+        if (IrisCompat.drawsHandsAgain()) {
+            return;
+        }
         Entity body = lookedOutOf();
         if (!(body instanceof IESEntity studio)
                 || !studio.hasESContent()

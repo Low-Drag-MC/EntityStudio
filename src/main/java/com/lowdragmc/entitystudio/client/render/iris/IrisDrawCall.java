@@ -1,7 +1,5 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
-import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
-import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.Winding;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
@@ -11,36 +9,28 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
- * Draws one section of one subject with the shader pack's own entity program.
+ * Draws one section of one subject with the shader pack's own programs. The pack's, not the material's: a pack takes
+ * over every program it draws with, vanilla's included, so our shader only declares which of the pack's it means and
+ * which of its textures and colours that one gets (doc 48 §5.3); a shader graph's surface goes into it instead (doc 85).
  *
  * <p>Our meshes go into the pack's gbuffer pass as ordinary scene geometry, so they land in every render target the
  * pack writes (albedo, normals, the material mask) and are lit by its deferred stage. The rejected alternative,
  * drawing our own program into a framebuffer whose other attachments the pack expects it to fill, leaves those
  * attachments undefined for exactly the pixels a character covers.
  *
- * <p>A subject at a time: the pack's program knows nothing of {@code gl_InstanceID} or our instance texture, so
- * batching is off here. A real cost, and still the cheaper side of the trade: Flywheel disables its GPU backends
- * entirely under a pack and falls back to immediate mode.
+ * <p>A subject at a time, for what {@link IrisBatch} cannot take.
  */
 public final class IrisDrawCall {
 
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
-    private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
-    /** The shaders already reported as drawn by the pack's entity program — said once, not built per draw. */
-    private static final Set<String> DEGRADED_SHADERS = ConcurrentHashMap.newKeySet();
+    private static final Matrix4f PLACED = new Matrix4f();
 
     /**
      * Draws that went out while Iris was building the shadow map, this frame and last.
@@ -140,6 +130,7 @@ public final class IrisDrawCall {
     /**
      * @param slot the subject's deformed vertices, or null for rigid geometry. A skinned subject with no slot cannot
      *             be drawn here at all (see the return).
+     * @param customData the drawn object's custom primitive data, or null for none
      * @return false when this subject cannot go through the pack's program, and the caller must then take another
      *         path: drawing nothing is the one outcome that looks like a bug in somebody else's mod.
      */
@@ -153,7 +144,8 @@ public final class IrisDrawCall {
             DrawMaterial material,
             int packedLight,
             int packedOverlay,
-            int sortedIndices) {
+            int sortedIndices,
+            @Nullable float[] customData) {
         // asked once: both counters must agree about which pass this was, or "entries >= draws" stops
         // being an invariant
         boolean shadowPass = IrisCompat.isShadowPass();
@@ -171,66 +163,32 @@ public final class IrisDrawCall {
                             + "rendering.deformPoolBudgetMiB in es-client.toml");
             return false;
         }
-        // The pack's program, not the material's: a pack takes over every program it draws with,
-        // vanilla's included, so our shader only declares which of the pack's programs it means and
-        // which of its textures and colours that program gets (doc 48 §5.3)
-        ShaderProgram.PackProgram packKind = material.packKind();
-        boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
-        boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
-        if ((glint || material.isPackGlow()) && shadowPass) {
-            // a glint never casts, vanilla's included, nor a glow
+        if (shadowPass && !material.castsShadow()) {
             return true;
         }
-        ShaderInstance shader =
-                switch (packKind) {
-                    case GLINT -> IrisCompat.glintShader();
-                    case UNLIT -> IrisCompat.unlitShader();
-                    // a pass of our own program comes here for its shadow alone: the pack's shadow program casts it
-                    case ENTITIES, OWN -> IrisCompat.entityShader(material.blends());
-                };
-        if (shader == null) {
+        PackPass pass = PackPass.of(material, shadowPass);
+        if (pass == null) {
             return false;
         }
-        if (!glint
-                && packKind != ShaderProgram.PackProgram.OWN
-                && !material.program().wholeUnderPack()
-                && DEGRADED_SHADERS.add(material.shader().id())) {
-            IrisCompat.degrade(
-                    "shader_" + material.shader().id(),
-                    "the shader '" + material.shader().id()
-                            + "' is drawn by the pack's entity program — its own GLSL does not run under a pack, only "
-                            + "its main texture and tint reach the screen");
-        }
-        // Iris masks colour and depth while a shader it does not manage is applied; if that lock is
-        // still held, every draw below silently writes nothing.
-        IrisCompat.unlockDepthColorIfLocked();
 
-        Minecraft minecraft = Minecraft.getInstance();
-        ResolvedTexture texture = material.packTexture();
-        minecraft.gameRenderer.lightTexture().turnOnLightLayer();
-        minecraft.gameRenderer.overlayTexture().setupOverlayColor();
-
-        material.applyState();
-        // A pack samples the mesh's own UVs with no rectangle to map them into, so an atlas sprite
-        // (an armor trim) reaches it as a texture matrix, which a pack's
-        // `gl_TextureMatrix[0] * gl_MultiTexCoord0` reads (Iris fills it from this). A pack that
-        // samples the bare UVs shows the whole atlas there; vanilla's trims avoid it by writing
-        // remapped UVs into the vertices, which a shared vertex buffer cannot.
-        boolean spriteMatrix = !glint && !texture.isWhole();
-        if (spriteMatrix) {
-            RenderSystem.setTextureMatrix(SPRITE_MATRIX
-                    .translation(texture.u0(), texture.v0(), 0f)
-                    .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
+        int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
+        int geometryVertex = slot != null ? slot.offset() : 0;
+        // not in the shadow pass, where a pack may take what is at full light for a lamp
+        int light = pass.fullBright() && !shadowPass
+                ? LightTexture.FULL_BRIGHT
+                : packedLight & ~LevelLightVolume.PER_VERTEX;
+        // lit where its vertices are (doc 82): their light written now, a dispatch having a program of its own
+        long lightOffset = -1;
+        if (!pass.fullBright() && !shadowPass && (packedLight & LevelLightVolume.PER_VERTEX) != 0) {
+            lightOffset = IrisVertexLight.write(
+                    geometrySource,
+                    geometryVertex,
+                    data.streams().vertexCount(),
+                    pose.pose(),
+                    pose.normal(),
+                    packedLight);
         }
-        int normalTexId = glint || unlit || shadowPass
-                ? 0
-                : IrisPbrBindings.prepare(material.packNormal(), minecraft.getTextureManager());
-        int specularTexId = glint || unlit || shadowPass
-                ? 0
-                : IrisPbrBindings.prepare(material.packSpecular(), minecraft.getTextureManager());
-        int textureId = texture.prepare(minecraft.getTextureManager()).getId();
-        RenderSystem.setShaderTexture(0, textureId);
-        RenderSystem.setShader(() -> shader);
+        int lightBuffer = lightOffset >= 0 ? IrisVertexLight.buffer() : 0;
 
         // The subject's transform is folded into ModelViewMat here, the opposite of our own programs
         // (they keep it in ModelMat so the fog distance is measured in the right space). It has to
@@ -243,65 +201,27 @@ public final class IrisDrawCall {
         // in is what makes `gl_ModelViewMatrix * gl_Vertex` a true view-space position, so the round
         // trip lands in the right place; gl_NormalMatrix picks up the model rotation correctly too.
         MODEL_VIEW.set(RenderSystem.getModelViewMatrix()).mul(pose.pose());
-        shader.setDefaultUniforms(
-                VertexFormat.Mode.TRIANGLES, MODEL_VIEW, RenderSystem.getProjectionMatrix(), minecraft.getWindow());
-        RenderSystem.setupShaderLights(shader);
-        shader.setSampler("Sampler0", textureId);
-
-        var colorModulator = shader.getUniform("ColorModulator");
-        if (colorModulator != null) {
-            colorModulator.set(material.r(), material.g(), material.b(), material.a());
-        }
-
-        int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
-        int geometryVertex = slot != null ? slot.offset() : 0;
-        int light = unlit ? LightTexture.FULL_BRIGHT : packedLight & ~LevelLightVolume.PER_VERTEX;
-        // lit where its vertices are (doc 82): their light written now, a dispatch having a program of its own
-        long lightOffset = -1;
-        if (!unlit && !shadowPass && (packedLight & LevelLightVolume.PER_VERTEX) != 0) {
-            lightOffset = IrisVertexLight.write(
-                    geometrySource,
-                    geometryVertex,
-                    data.streams().vertexCount(),
-                    pose.pose(),
-                    pose.normal(),
-                    packedLight);
-        }
-        int lightBuffer = lightOffset >= 0 ? IrisVertexLight.buffer() : 0;
-
-        // applies the program and, for an Iris shader, binds the framebuffer holding every render
-        // target the pack's entity program declares, which is the reason this path exists
-        shader.apply();
-        if (unlit && !shadowPass && !material.isPackGlow()) {
-            // a glow keeps the pack's blend for glowing eyes, additive unless the pack names another
-            IrisCompat.releaseProgramBlend();
-        }
-        IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
-
         // a morphed subject's own copy gives only its deformed positions and normals; the rest is the mesh's, held by
         // the shared data, which outlives a copy released frames after its weights go back to zero
         MeshRenderData shared = MeshRenderCache.get(mesh);
         IrisMeshData irisMesh = IrisMeshCache.get(mesh, shared != null ? shared : data);
         int item = IrisCompat.itemId(material.packItem());
+        int program = pass.shader().getId();
         boolean mirrored = Winding.mirrored(pose.pose());
-        Winding.begin(mirrored);
-        Uniform turned = PackBackFaces.back(material, shader, shadowPass, sortedIndices >= 0, mirrored);
-        boolean drawn = irisMesh.draw(
-                section,
-                shader.getId(),
-                geometrySource,
-                geometryVertex,
-                light,
-                lightBuffer,
-                lightOffset,
-                packedOverlay,
-                sortedIndices,
-                item);
-        if (turned != null) {
-            PackBackFaces.front(turned, mirrored);
-            irisMesh.draw(
+        boolean drawn;
+        try {
+            pass.begin(MODEL_VIEW, RenderSystem.getProjectionMatrix());
+            GraphSurfaceUniforms surface = pass.surface();
+            if (surface != null) {
+                // the graph asks where the object stands in the world: what its pose has of the pass's view taken out
+                surface.alone(IrisCompat.poseView(PLACED).invert().mul(pose.pose()), customData);
+            }
+            Winding.begin(mirrored);
+            PackBackFaces split =
+                    PackBackFaces.back(material, pass.shader(), surface, shadowPass, sortedIndices >= 0, mirrored);
+            drawn = irisMesh.draw(
                     section,
-                    shader.getId(),
+                    program,
                     geometrySource,
                     geometryVertex,
                     light,
@@ -310,26 +230,33 @@ public final class IrisDrawCall {
                     packedOverlay,
                     sortedIndices,
                     item);
+            if (split != null) {
+                split.front();
+                irisMesh.draw(
+                        section,
+                        program,
+                        geometrySource,
+                        geometryVertex,
+                        light,
+                        lightBuffer,
+                        lightOffset,
+                        packedOverlay,
+                        sortedIndices,
+                        item);
+            }
+        } finally {
+            Winding.end(mirrored);
+            pass.end();
         }
-        Winding.end(mirrored);
         if (drawn && shadowPass) {
             shadowDraws++;
         }
-        if (drawn && glint) {
+        if (drawn && pass.glint()) {
             glintDraws++;
         }
         if (drawn && material.isPackGlow()) {
             glowDraws++;
         }
-
-        IrisPbrBindings.restore();
-        shader.clear();
-        if (spriteMatrix) {
-            RenderSystem.resetTextureMatrix();
-        }
-        minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
-        minecraft.gameRenderer.lightTexture().turnOffLightLayer();
-        material.clearState();
         return drawn;
     }
 }

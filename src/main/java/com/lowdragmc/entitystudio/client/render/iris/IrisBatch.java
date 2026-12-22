@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
-import com.lowdragmc.entitystudio.client.material.ShaderProgram;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.render.StorageBindings;
@@ -19,12 +19,10 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.lowdraglib2.client.shader.management.ShaderSSBO;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.shaders.Uniform;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -36,7 +34,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -64,6 +61,9 @@ import org.lwjgl.system.MemoryUtil;
  * {@code glMultiDrawElementsBaseVertex}, with the level's ModelViewMat, as vanilla's entities are drawn: every pooled
  * mesh's indices are in one buffer. The subjects drawn as authored are posed in one dispatch for the same reason.
  *
+ * <p>A pack's program with a shader graph in it (doc 85) is batched the same way: the graph's code asks for the object's
+ * own transform and custom primitive data, which it finds by the row its draw carries ({@link IrisSubjectRows}).
+ *
  * <p>Queued while the pack draws the level ({@link IrisCompat#drawsLevel}) and drawn when its entities go out: for the
  * level at {@code AFTER_ENTITIES} ({@link #flushLevel}), queued only from the start of the frame until then, so nothing
  * drawn later (a mob in a spawner, the hands) waits for a submission that already happened; for the shadow pass, which
@@ -77,8 +77,9 @@ import org.lwjgl.system.MemoryUtil;
  *
  * <p>Left to {@link IrisDrawCall}, one by one: depth-sorted indices (the whole subject, as its sort covers every
  * section), morphs, a mesh with no triangles, a subject the deformation pool or this batch's own pool had no room for,
- * and anything drawn outside those two
- * windows (the first-person layer, a body drawn after {@code AFTER_ENTITIES}, an editor's viewport).
+ * a graph's surface where the driver draws no instances from an indirect table or past the rows a buffer texture holds,
+ * and anything drawn outside those two windows (the first-person layer, a body drawn after {@code AFTER_ENTITIES}, an
+ * editor's viewport).
  */
 public final class IrisBatch {
 
@@ -146,6 +147,11 @@ public final class IrisBatch {
         final int entityId;
         /** The pose as the pass gave it, to tell a second draw of the same renderer apart. */
         final Matrix4f given = new Matrix4f();
+        /** Its custom primitive data as it was queued, once one of its passes reads any. */
+        @Nullable
+        float[] customData;
+        /** Its row in {@link #ROWS}, once the pass is posed. */
+        int row;
 
         Subject(
                 Object owner,
@@ -182,7 +188,11 @@ public final class IrisBatch {
             int order,
             boolean mirrored) {}
 
-    private record Entry(Subject subject, MeshSection section, DrawMaterial material, ShaderInstance shader) {
+    private record Entry(Subject subject, MeshSection section, PackPass pass) {
+
+        DrawMaterial material() {
+            return pass.material();
+        }
 
         /** How far its subject stands from the eye, squared: the level pass's poses are camera-relative. */
         float fromEye() {
@@ -221,6 +231,11 @@ public final class IrisBatch {
         final Matrix4f modelView = new Matrix4f();
 
         final Matrix4f projection = new Matrix4f();
+        /** The most texels of custom primitive data any of its passes reads. */
+        int customTexels;
+        /** Whether a graph's surface is among them, which reads its subject's row and so bounds how many there may be. */
+        boolean readsRows;
+
         boolean begun;
         boolean hooked;
 
@@ -236,6 +251,8 @@ public final class IrisBatch {
             subjects.clear();
             order.clear();
             groups.clear();
+            customTexels = 0;
+            readsRows = false;
             begun = false;
             hooked = false;
         }
@@ -261,21 +278,18 @@ public final class IrisBatch {
 
     private static final ScratchCapacity ENTRY_ROOM = new ScratchCapacity(256);
 
-    @Nullable
-    private static ShaderSSBO subjectsBuffer;
+    private static final IrisSubjectRows ROWS = new IrisSubjectRows();
 
     @Nullable
-    private static ShaderSSBO posesBuffer;
+    private static ShaderSSBO subjectsBuffer;
 
     @Nullable
     private static ShaderSSBO chunksBuffer;
 
     private static int subjectsCapacity;
-    private static int posesCapacity;
     private static int chunksCapacity;
 
     private static int[] subjectTable = new int[0];
-    private static float[] poseTable = new float[0];
     private static int[] chunkTable = new int[0];
 
     @Nullable
@@ -287,7 +301,6 @@ public final class IrisBatch {
     @Nullable
     private static IntBuffer baseVertices;
 
-    private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
     private static final Matrix4f MODEL_VIEW = new Matrix4f();
 
     private static boolean warnedUnsubmitted;
@@ -309,6 +322,7 @@ public final class IrisBatch {
      * @param owner        the renderer: what the subject's stretch of the pool is kept for across frames
      * @param deformSlot   the subject's skinned vertices, or null for one drawn as authored
      * @param passes       the section's material passes, base first
+     * @param customData   the renderer's custom primitive data, or null for none; copied when a pass reads it
      * @param bufferSource the pass's buffer source, which a shadow pass's submission is heard through
      * @return false when it cannot, and the caller draws it the other way
      */
@@ -323,6 +337,7 @@ public final class IrisBatch {
             List<DrawMaterial> passes,
             int packedLight,
             int packedOverlay,
+            @Nullable float[] customData,
             MultiBufferSource bufferSource) {
         if (passes.isEmpty() || !IrisCompat.drawsLevel() || !canPose()) {
             return false;
@@ -332,30 +347,18 @@ public final class IrisBatch {
             return false;
         }
         // every pass of the section or none: a pass drawn now under one drawn later would be the wrong way round
-        ShaderInstance[] shaders = new ShaderInstance[passes.size()];
+        PackPass[] drawn = new PackPass[passes.size()];
+        boolean readsRows = false;
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial material = passes.get(p);
-            ShaderProgram.PackProgram packKind = material.packKind();
-            if (packKind == ShaderProgram.PackProgram.OWN) {
-                return false; // drawn after the pack has lit the frame, never in its gbuffers
+            if (shadow && !material.castsShadow()) {
+                continue;
             }
-            if (material.isPackGlow() && shadow) {
-                continue; // nor does a glow
-            }
-            boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
-            ShaderInstance shader =
-                    switch (packKind) {
-                        case GLINT -> IrisCompat.glintShader();
-                        case UNLIT -> IrisCompat.unlitShader();
-                        case ENTITIES, OWN -> IrisCompat.entityShader(material.blends());
-                    };
-            if (shader == null) {
-                if (glint && shadow) {
-                    continue; // a glint never casts, vanilla's included
-                }
+            drawn[p] = PackPass.of(material, shadow);
+            if (drawn[p] == null || drawn[p].variant() != null && !GlCaps.indirectInstances()) {
                 return false;
             }
-            shaders[p] = shader;
+            readsRows |= drawn[p].variant() != null;
         }
         if (skinnedMesh && deformSlot == null) {
             return false;
@@ -367,6 +370,10 @@ public final class IrisBatch {
         Pass pass = shadow ? SHADOW : LEVEL;
         begin(pass);
         Subject subject = pass.subjects.get(owner);
+        if ((readsRows || pass.readsRows)
+                && pass.order.size() + (subject == null ? 1 : 0) > IrisSubjectRows.maxSubjects()) {
+            return false;
+        }
         if (subject == null) {
             // the meshes' vertex arrays for a reloaded pack's deleted programs go now, not at the next lookup, which
             // only a new subject makes
@@ -386,12 +393,17 @@ public final class IrisBatch {
             subject.given.set(pose.pose());
             // the pose as it stands in the level, camera-relative: the pass's own view taken out
             pass.viewInverse.mul(pose.pose(), subject.placed);
-            subject.placed.normal(subject.normal);
+            // the inverse transpose but for its length, which the kernel does not keep; a flattened object has this one
+            subject.placed.cofactor3x3(subject.normal);
+            if (subject.placed.determinant3x3() < 0f) {
+                subject.normal.scale(-1f);
+            }
             pass.subjects.put(owner, subject);
             pass.order.add(subject);
         } else if (!subject.given.equals(pose.pose()) || subject.mesh != data) {
             return false; // the same renderer drawn twice in one pass, somewhere else: one stretch cannot hold both
         }
+        pass.readsRows |= readsRows;
         boolean mirrored = Winding.mirrored(pose.pose());
         int place = -1;
         int order = 0;
@@ -401,14 +413,20 @@ public final class IrisBatch {
             if (!glow) {
                 place++;
             }
-            if (shaders[p] == null) {
+            if (drawn[p] == null) {
                 continue;
+            }
+            if (drawn[p].variant() != null && material.customDataTexels() > 0) {
+                pass.customTexels = Math.max(pass.customTexels, material.customDataTexels());
+                if (subject.customData == null && customData != null) {
+                    subject.customData = customData.clone();
+                }
             }
             // the order vanilla submits in: what is opaque, then what blends, then what goes over either; a glow right
             // after its pass, before what blends writes the depth it would be hidden behind
             order = glow ? order + 1 : place * 4 + (material.blends() && place == 0 ? 2 : 0);
             GroupKey key = new GroupKey(
-                    shaders[p],
+                    drawn[p].shader(),
                     material.batchKey(),
                     material.r(),
                     material.g(),
@@ -418,9 +436,7 @@ public final class IrisBatch {
                     subject.entityId,
                     order,
                     mirrored);
-            pass.groups
-                    .computeIfAbsent(key, k -> new ArrayList<>())
-                    .add(new Entry(subject, section, material, shaders[p]));
+            pass.groups.computeIfAbsent(key, k -> new ArrayList<>()).add(new Entry(subject, section, drawn[p]));
         }
         IrisDrawCall.countBatchedEntry(shadow);
         if (shadow && !pass.hooked) {
@@ -439,7 +455,7 @@ public final class IrisBatch {
             return;
         }
         pass.begun = true;
-        IrisCompat.shadowModelView(pass.view);
+        IrisCompat.poseView(pass.view);
         pass.view.invert(pass.viewInverse);
         pass.modelView.set(RenderSystem.getModelViewMatrix()).mul(pass.view);
         pass.projection.set(RenderSystem.getProjectionMatrix());
@@ -523,8 +539,8 @@ public final class IrisBatch {
         int n = subjects.size();
         if (SUBJECT_ROOM.request(n) || subjectTable.length < n * 8) {
             subjectTable = new int[SUBJECT_ROOM.capacity() * 8];
-            poseTable = new float[SUBJECT_ROOM.capacity() * 24];
         }
+        ROWS.begin(n, pass.customTexels);
         int authored = 0;
         int chunks = 0;
         for (int i = 0; i < n; i++) {
@@ -536,7 +552,8 @@ public final class IrisBatch {
             subjectTable[i * 8 + 3] = subject.light;
             subjectTable[i * 8 + 4] = subject.slot.sourceBase();
             subjectTable[i * 8 + 5] = vertices;
-            rows(subject.placed, subject.normal, poseTable, i * 24);
+            subject.row = i;
+            ROWS.put(i, subject.placed, subject.normal, subject.customData);
             if (subject.deformedBase < 0) {
                 authored++;
                 int groups = (vertices + ComputeProgram.GROUP_SIZE - 1) / ComputeProgram.GROUP_SIZE;
@@ -552,8 +569,6 @@ public final class IrisBatch {
         if (subjectsBuffer == null || subjectsCapacity != SUBJECT_ROOM.capacity() * 8 * Integer.BYTES) {
             subjectsCapacity = SUBJECT_ROOM.capacity() * 8 * Integer.BYTES;
             subjectsBuffer = replace(subjectsBuffer, subjectsCapacity);
-            posesCapacity = SUBJECT_ROOM.capacity() * 24 * Float.BYTES;
-            posesBuffer = replace(posesBuffer, posesCapacity);
         }
         if (chunks > 0 && (chunksBuffer == null || chunksCapacity != CHUNK_ROOM.capacity() * 2 * Integer.BYTES)) {
             chunksCapacity = CHUNK_ROOM.capacity() * 2 * Integer.BYTES;
@@ -563,15 +578,13 @@ public final class IrisBatch {
         GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, subjectsBuffer.id);
         GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, subjectsCapacity, GL15.GL_STREAM_DRAW);
         GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(subjectTable, n * 8));
-        GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, posesBuffer.id);
-        GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, posesCapacity, GL15.GL_STREAM_DRAW);
-        GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(poseTable, n * 24));
         if (chunks > 0) {
             GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, chunksBuffer.id);
             GL15.glBufferData(GL43.GL_SHADER_STORAGE_BUFFER, chunksCapacity, GL15.GL_STREAM_DRAW);
             GL15.glBufferSubData(GL43.GL_SHADER_STORAGE_BUFFER, 0L, Arrays.copyOf(chunkTable, chunks * 2));
         }
         GlStateManager._glBindBuffer(GL43.GL_SHADER_STORAGE_BUFFER, 0);
+        ROWS.upload();
 
         compute.use();
         int pool = DeformScheduler.poolBufferId();
@@ -588,9 +601,10 @@ public final class IrisBatch {
             bind(3, POOL.posedBuffer());
             bind(4, POOL.frameBuffer());
             bind(5, subjectsBuffer.id);
-            bind(6, posesBuffer.id);
+            bind(6, ROWS.buffer());
             // likewise unread when nothing is drawn as authored, when there may be no chunk table
             bind(7, chunksBuffer != null ? chunksBuffer.id : subjectsBuffer.id);
+            compute.setInt("PoseStride", ROWS.stride());
             compute.setInt("Chunked", 1);
             compute.setInt("RigidRangeCount", 0);
             for (int start = 0; start < chunks; start += MAX_GROUPS) {
@@ -622,34 +636,6 @@ public final class IrisBatch {
         }
     }
 
-    /** The pose's rows, then the normal matrix's padded to vec4s: what the posing kernel reads per subject. */
-    private static void rows(Matrix4f pose, Matrix3f normal, float[] out, int at) {
-        out[at] = pose.m00();
-        out[at + 1] = pose.m10();
-        out[at + 2] = pose.m20();
-        out[at + 3] = pose.m30();
-        out[at + 4] = pose.m01();
-        out[at + 5] = pose.m11();
-        out[at + 6] = pose.m21();
-        out[at + 7] = pose.m31();
-        out[at + 8] = pose.m02();
-        out[at + 9] = pose.m12();
-        out[at + 10] = pose.m22();
-        out[at + 11] = pose.m32();
-        out[at + 12] = normal.m00();
-        out[at + 13] = normal.m10();
-        out[at + 14] = normal.m20();
-        out[at + 15] = 0f;
-        out[at + 16] = normal.m01();
-        out[at + 17] = normal.m11();
-        out[at + 18] = normal.m21();
-        out[at + 19] = 0f;
-        out[at + 20] = normal.m02();
-        out[at + 21] = normal.m12();
-        out[at + 22] = normal.m22();
-        out[at + 23] = 0f;
-    }
-
     private static ShaderSSBO replace(@Nullable ShaderSSBO buffer, int bytes) {
         if (buffer != null) {
             buffer.close();
@@ -666,7 +652,6 @@ public final class IrisBatch {
     // ------------------------------------------------------------------ drawing
 
     private static void draw(Pass pass) {
-        Minecraft minecraft = Minecraft.getInstance();
         List<Map.Entry<GroupKey, List<Entry>>> groups = new ArrayList<>(pass.groups.entrySet());
         if (!pass.shadow) {
             for (Map.Entry<GroupKey, List<Entry>> group : groups) {
@@ -677,94 +662,95 @@ public final class IrisBatch {
         }
         // base passes before what goes over them (a glint tests against the depth its base wrote)
         groups.sort(pass.shadow ? BY_ORDER : BY_ORDER_FARTHEST_FIRST);
+        addRowDraws(groups);
+        int rowDraws = 0;
         for (Map.Entry<GroupKey, List<Entry>> group : groups) {
             List<Entry> entries = group.getValue();
-            Entry first = entries.get(0);
-            DrawMaterial material = first.material();
-            ShaderInstance shader = first.shader();
-            ShaderProgram.PackProgram packKind = material.packKind();
-            boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
-            boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
-
-            IrisCompat.unlockDepthColorIfLocked();
-            ResolvedTexture texture = material.packTexture();
-            minecraft.gameRenderer.lightTexture().turnOnLightLayer();
-            minecraft.gameRenderer.overlayTexture().setupOverlayColor();
-            material.applyState();
-            boolean spriteMatrix = !glint && !texture.isWhole();
-            if (spriteMatrix) {
-                RenderSystem.setTextureMatrix(SPRITE_MATRIX
-                        .translation(texture.u0(), texture.v0(), 0f)
-                        .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
-            }
-            int normalTexId = glint || unlit || pass.shadow
-                    ? 0
-                    : IrisPbrBindings.prepare(material.packNormal(), minecraft.getTextureManager());
-            int specularTexId = glint || unlit || pass.shadow
-                    ? 0
-                    : IrisPbrBindings.prepare(material.packSpecular(), minecraft.getTextureManager());
-            int textureId = texture.prepare(minecraft.getTextureManager()).getId();
-            RenderSystem.setShaderTexture(0, textureId);
-            RenderSystem.setShader(() -> shader);
-            shader.setDefaultUniforms(
-                    VertexFormat.Mode.TRIANGLES,
-                    MODEL_VIEW.set(pass.modelView),
-                    pass.projection,
-                    minecraft.getWindow());
-            RenderSystem.setupShaderLights(shader);
-            shader.setSampler("Sampler0", textureId);
-            var colorModulator = shader.getUniform("ColorModulator");
-            if (colorModulator != null) {
-                colorModulator.set(material.r(), material.g(), material.b(), material.a());
-            }
+            PackPass drawn = entries.get(0).pass();
             // read by the program as it is applied: the entity these were drawn for, not whatever was drawn last
             IrisCompat.setCurrentEntityId(group.getKey().entityId());
-            shader.apply();
-            if (unlit && !pass.shadow && !material.isPackGlow()) {
-                // a glow keeps the pack's blend for glowing eyes, additive unless the pack names another
-                IrisCompat.releaseProgramBlend();
+            try {
+                drawn.begin(MODEL_VIEW.set(pass.modelView), pass.projection);
+                drawGroup(drawn, entries, rowDraws, group.getKey().mirrored());
+            } finally {
+                GlStateManager._glBindVertexArray(0);
+                // vanilla's immediate draws skip binding the array they bound last, which is no longer bound: the
+                // shadow pass's own buffers go out right after this (MeshRenderData.unbind)
+                BufferUploader.invalidate();
+                drawn.end();
             }
-            IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
-
-            IrisMeshData.Locations locations = bindArray(shader.getId());
-            if (locations.position >= 0) {
-                GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, POOL.indexBuffer());
-                IrisMeshData.constant(locations.entityId, ENTITY_ID_NONE, 0, IrisCompat.itemId(material.packItem()));
-                boolean overrideLight = unlit && !pass.shadow && locations.uv2 >= 0;
-                if (overrideLight) {
-                    GL20.glDisableVertexAttribArray(locations.uv2);
-                    IrisMeshData.constant(locations.uv2, 240, 240, 0);
-                }
-                boolean mirrored = group.getKey().mirrored();
-                Winding.begin(mirrored);
-                Uniform turned = PackBackFaces.back(material, shader, pass.shadow, false, mirrored);
-                multiDraw(entries);
-                RenderPaths.countDrawCall();
-                if (turned != null) {
-                    PackBackFaces.front(turned, mirrored);
-                    multiDraw(entries);
-                    RenderPaths.countDrawCall();
-                }
-                Winding.end(mirrored);
-                if (overrideLight) {
-                    GL20.glEnableVertexAttribArray(locations.uv2);
-                }
-                IrisDrawCall.countBatchedDraws(pass.shadow, glint, material.isPackGlow(), entries.size());
+            if (drawn.variant() != null) {
+                rowDraws += entries.size();
             }
-            GlStateManager._glBindVertexArray(0);
-            // vanilla's immediate draws skip binding the array they bound last, which is no longer bound: the shadow
-            // pass's own buffers go out right after this (MeshRenderData.unbind)
-            BufferUploader.invalidate();
-
-            IrisPbrBindings.restore();
-            shader.clear();
-            if (spriteMatrix) {
-                RenderSystem.resetTextureMatrix();
-            }
-            minecraft.gameRenderer.overlayTexture().teardownOverlayColor();
-            minecraft.gameRenderer.lightTexture().turnOffLightLayer();
-            material.clearState();
         }
+    }
+
+    /** Draws a group with its pass begun; {@code rowDraws} is where its draws start among those that say their row. */
+    private static void drawGroup(PackPass drawn, List<Entry> entries, int rowDraws, boolean mirrored) {
+        DrawMaterial material = drawn.material();
+        GraphSurfaceUniforms surface = drawn.surface();
+        if (surface != null) {
+            surface.batched(ROWS.stride());
+            drawn.variant().bindBufferTexture(ESShaderCompiler.PACK_SUBJECT_DATA, ROWS.texture());
+        }
+        IrisMeshData.Locations locations = bindArray(drawn.shader().getId());
+        if (locations.position < 0) {
+            return;
+        }
+        GlStateManager._glBindBuffer(GL15.GL_ELEMENT_ARRAY_BUFFER, POOL.indexBuffer());
+        IrisMeshData.constant(locations.entityId, ENTITY_ID_NONE, 0, IrisCompat.itemId(material.packItem()));
+        boolean overrideLight = drawn.fullBright() && !drawn.shadow() && locations.uv2 >= 0;
+        if (overrideLight) {
+            GL20.glDisableVertexAttribArray(locations.uv2);
+            IrisMeshData.constant(locations.uv2, 240, 240, 0);
+        }
+        Winding.begin(mirrored);
+        PackBackFaces split = PackBackFaces.back(material, drawn.shader(), surface, drawn.shadow(), false, mirrored);
+        for (int side = split == null ? 1 : 0; side < 2; side++) {
+            if (split != null && side == 1) {
+                split.front();
+            }
+            if (locations.subject >= 0) {
+                ROWS.multiDraw(rowDraws, entries.size());
+            } else {
+                multiDraw(entries);
+            }
+            RenderPaths.countDrawCall();
+        }
+        Winding.end(mirrored);
+        if (overrideLight) {
+            GL20.glEnableVertexAttribArray(locations.uv2);
+        }
+        IrisDrawCall.countBatchedDraws(drawn.shadow(), drawn.glint(), material.isPackGlow(), entries.size());
+    }
+
+    /** Uploads the draws of every group a graph's surface is drawn in, in order: they say which row is whose. */
+    private static void addRowDraws(List<Map.Entry<GroupKey, List<Entry>>> groups) {
+        int draws = 0;
+        for (Map.Entry<GroupKey, List<Entry>> group : groups) {
+            if (group.getValue().get(0).pass().variant() != null) {
+                draws += group.getValue().size();
+            }
+        }
+        if (draws == 0) {
+            return;
+        }
+        ROWS.beginDraws(draws);
+        for (Map.Entry<GroupKey, List<Entry>> group : groups) {
+            if (group.getValue().get(0).pass().variant() == null) {
+                continue;
+            }
+            for (Entry entry : group.getValue()) {
+                MeshSection section = entry.section();
+                IrisPosedPool.Slot slot = entry.subject().slot;
+                ROWS.addDraw(
+                        section.indexCount(),
+                        slot.indexByteBase() + section.indexByteOffset(),
+                        slot.offset() + section.baseVertex(),
+                        entry.subject().row);
+            }
+        }
+        ROWS.uploadDraws();
     }
 
     private static void multiDraw(List<Entry> entries) {
@@ -808,14 +794,8 @@ public final class IrisBatch {
             subjectsBuffer.close();
             subjectsBuffer = null;
         }
-        if (posesBuffer != null) {
-            posesBuffer.close();
-            posesBuffer = null;
-        }
         subjectsCapacity = 0;
-        posesCapacity = 0;
         subjectTable = new int[0];
-        poseTable = new float[0];
     }
 
     private static void freeChunkTable() {
@@ -893,6 +873,9 @@ public final class IrisBatch {
                     IrisPosedPool.EXTRA_STRIDE,
                     IrisExtraStream.MID_TEX_OFFSET);
         }
+        if (locations.subject >= 0) {
+            ROWS.rowAttribute(locations.subject);
+        }
         GlStateManager._glBindBuffer(GL15.GL_ARRAY_BUFFER, 0);
         GlStateManager._glBindVertexArray(0);
         return array;
@@ -916,6 +899,7 @@ public final class IrisBatch {
             pass.clear();
         }
         POOL.endFrame();
+        ROWS.endFrame();
         if (SUBJECT_ROOM.endFrame()) {
             freeSubjectTables();
         }
@@ -931,7 +915,7 @@ public final class IrisBatch {
     }
 
     public static long gpuBytes() {
-        return POOL.bytes() + subjectsCapacity + posesCapacity + chunksCapacity;
+        return POOL.bytes() + ROWS.gpuBytes() + subjectsCapacity + chunksCapacity;
     }
 
     public static int residentSubjects() {
@@ -945,6 +929,7 @@ public final class IrisBatch {
         freeArrays();
         RIGID_RANGES.clear();
         POOL.close();
+        ROWS.close();
         freeSubjectTables();
         freeChunkTable();
         freeDrawArguments();

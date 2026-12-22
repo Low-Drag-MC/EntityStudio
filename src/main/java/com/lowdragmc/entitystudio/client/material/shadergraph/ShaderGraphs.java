@@ -13,7 +13,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.mojang.blaze3d.systems.RenderSystem;
 import java.util.Map;
+import java.util.Queue;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -52,6 +54,12 @@ public final class ShaderGraphs {
     /** The program is the shader's for as long as the library answers with the same shader: a re-save builds anew. */
     private record Known(@Nullable GraphShader shader, @Nullable GraphProgram program, long checkedAt) {}
 
+    /**
+     * Programs no id names any more: closed between frames, as passes already made for this one may still draw with
+     * them. A graph is registered and taken away on any thread.
+     */
+    private static final Queue<GraphProgram> REPLACED = new ConcurrentLinkedQueue<>();
+
     private ShaderGraphs() {}
 
     /** Makes graphs shaders — from client setup. */
@@ -71,14 +79,48 @@ public final class ShaderGraphs {
      */
     public static CompoundTag register(String id, ESShaderGraph graph) {
         CompoundTag registered = REGISTERED.register(id, ESShaderGraphResource.INSTANCE.serializeGraph(graph));
-        KNOWN.remove(id);
+        replaced(KNOWN.remove(id), null);
         return registered;
     }
 
     /** Takes a {@link #register}ed graph away; materials naming it draw as {@code es:lit} from then on. */
     public static void unregister(String id) {
         REGISTERED.unregister(id);
-        KNOWN.remove(id);
+        replaced(KNOWN.remove(id), null);
+    }
+
+    private static void replaced(@Nullable Known known, @Nullable GraphProgram by) {
+        if (known != null && known.program() != null && known.program() != by) {
+            REPLACED.add(known.program());
+        }
+    }
+
+    /** Frees what the graphs replaced or gone since the last frame held. Render thread, before a frame draws. */
+    public static void beginFrame() {
+        for (GraphProgram program = REPLACED.poll(); program != null; program = REPLACED.poll()) {
+            // a lookup that ran while another thread took the id away has put its program back
+            if (!known(program)) {
+                program.close();
+            }
+        }
+    }
+
+    private static boolean known(GraphProgram program) {
+        for (Known known : KNOWN.values()) {
+            if (known.program() == program) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The resources were read again, and with them the GLSL a graph's code imports. Render thread. */
+    public static void reload() {
+        for (Known known : KNOWN.values()) {
+            if (known.program() != null) {
+                known.program().reload();
+            }
+        }
     }
 
     /**
@@ -106,7 +148,7 @@ public final class ShaderGraphs {
         GraphProgram program = known != null && known.shader() == found
                 ? known.program()
                 : found == null || found.error() != null ? null : new GraphProgram(found);
-        KNOWN.put(id, new Known(found, program, now));
+        replaced(KNOWN.put(id, new Known(found, program, now)), program);
         return found;
     }
 

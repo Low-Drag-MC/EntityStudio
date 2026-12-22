@@ -1,12 +1,15 @@
 package com.lowdragmc.entitystudio.client.render.iris.internal;
 
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurfacePrograms;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBridge;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import it.unimi.dsi.fastutil.objects.Object2IntFunction;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.gl.blending.BlendModeStorage;
 import net.irisshaders.iris.gl.blending.DepthColorStorage;
+import net.irisshaders.iris.pathways.HandRenderer;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.irisshaders.iris.pipeline.WorldRenderingPhase;
@@ -17,14 +20,17 @@ import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.properties.PackShadowDirectives;
 import net.irisshaders.iris.shadows.ShadowRenderer;
 import net.irisshaders.iris.uniforms.CapturedRenderingState;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 
 /**
- * The only EntityStudio class allowed to import {@code net.irisshaders.**}. Instantiated reflectively
- * by {@code IrisCompat}, once, and only when Iris is on the classpath.
+ * The only EntityStudio class, with what it makes ({@link GraphSurfaceProgramsImpl}), allowed to import
+ * {@code net.irisshaders.**}. Instantiated reflectively by {@code IrisCompat}, once, and only when Iris is on the
+ * classpath.
  */
 public final class IrisBridgeImpl implements IrisBridge {
 
@@ -52,6 +58,10 @@ public final class IrisBridgeImpl implements IrisBridge {
      */
     @Override
     public boolean hasShadowPass() {
+        return pipelineHasShadowPass();
+    }
+
+    static boolean pipelineHasShadowPass() {
         return Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline pipeline
                 && pipeline.shouldDisableVanillaEntityShadows();
     }
@@ -91,11 +101,18 @@ public final class IrisBridgeImpl implements IrisBridge {
 
     /**
      * The counter {@code PipelineManager#destroyPipeline} bumps, the one place Iris deletes its programs. Pipelines
-     * kept per dimension are not deleted on a dimension change, so that does not move it.
+     * kept per dimension are not deleted on a dimension change, so that does not move it. And KilaGraph's, which moves as
+     * it deletes a graph's.
      */
     @Override
     public int pipelineGeneration() {
-        return Iris.getPipelineManager().getVersionCounterForSodiumShaderReload();
+        return Iris.getPipelineManager().getVersionCounterForSodiumShaderReload()
+                + GraphSurfaceProgramsImpl.deletions();
+    }
+
+    @Override
+    public GraphSurfacePrograms surfacePrograms(CompiledSurface surface) {
+        return new GraphSurfaceProgramsImpl(surface);
     }
 
     /**
@@ -115,9 +132,17 @@ public final class IrisBridgeImpl implements IrisBridge {
         if (pipeline == null) {
             return null;
         }
-        ShaderKey key = ShadowRenderer.ACTIVE
-                ? ShaderKey.SHADOW_ENTITIES_CUTOUT
-                : translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
+        ShaderKey key;
+        if (ShadowRenderer.ACTIVE) {
+            key = ShaderKey.SHADOW_ENTITIES_CUTOUT;
+        } else if (HandRenderer.INSTANCE.isActive()) {
+            // by the pass and not by the blend, as Iris picks for the entity render types of vanilla's hands
+            key = HandRenderer.INSTANCE.isRenderingSolid()
+                    ? ShaderKey.HAND_CUTOUT_DIFFUSE
+                    : ShaderKey.HAND_WATER_DIFFUSE;
+        } else {
+            key = translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
+        }
         return pipeline.getShaderMap().getShader(key);
     }
 
@@ -179,6 +204,11 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     @Override
+    public boolean drawsHandsAgain() {
+        return HandRenderer.INSTANCE.isActive() && !HandRenderer.INSTANCE.isRenderingSolid();
+    }
+
+    @Override
     public int currentEntityId() {
         return CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
     }
@@ -189,9 +219,18 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     @Override
-    public Matrix4f shadowModelView(Matrix4f dest) {
-        Matrix4f view = ShadowRenderer.MODELVIEW;
-        return ShadowRenderer.ACTIVE && view != null ? dest.set(view) : dest.identity();
+    public Matrix4f poseView(Matrix4f dest) {
+        if (ShadowRenderer.ACTIVE) {
+            Matrix4f view = ShadowRenderer.MODELVIEW;
+            return view != null ? dest.set(view) : dest.identity();
+        }
+        return HandRenderer.INSTANCE.isActive()
+                ? dest.rotation(Minecraft.getInstance()
+                        .gameRenderer
+                        .getMainCamera()
+                        .rotation()
+                        .conjugate(new Quaternionf()))
+                : dest.identity();
     }
 
     @Override

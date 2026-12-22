@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.SceneTextures;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -31,7 +32,9 @@ import org.lwjgl.opengl.GL30;
  *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
  *       take (skinned with no room in the deformation pool), after the particles: the pack draws the level with its own
  *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
- *       depth, and laid over it ({@link IrisLateTarget});
+ *       depth, and laid over it ({@link IrisLateTarget}). A shader graph is one of ours where it reads the scene,
+ *       draws past what is in front of it, or is unlit and writes no depth, and for the moments its programs in the
+ *       pack are being built ({@link GraphSurface}); any other graph is the pack's to draw;
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
  *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
  *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the

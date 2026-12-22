@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.KGSamplerGl;
@@ -39,19 +40,11 @@ import org.lwjgl.opengl.GL20;
  */
 final class GraphProgram implements ShaderProgram.Generated {
 
-    /** The managed uniforms KilaGraph fills itself ({@link KGBuiltinUniforms}); vanilla fills the rest. */
-    private static final Set<String> KILAGRAPH_MANAGED = Set.of(
-            "ModelOffset",
-            "kg_Time",
-            "kg_IProjMat",
-            "kg_ViewMat",
-            "kg_IModelViewMat",
-            "kg_IViewMat",
-            "kg_CameraBlockPos",
-            "kg_CameraBlockPosInt",
-            "kg_CameraOffset");
-
     private final GraphShader shader;
+
+    /** Its surface in a shader pack's programs, which it owns ({@link #close()}); null for one only ours draw. */
+    @Nullable
+    private final GraphSurface surface;
 
     private final ShaderProgram program;
 
@@ -65,11 +58,32 @@ final class GraphProgram implements ShaderProgram.Generated {
 
     GraphProgram(GraphShader shader) {
         this.shader = shader;
+        this.surface = shader.surface() == null ? null : new GraphSurface(shader.surface());
         this.program = ShaderProgram.generated(this).build();
     }
 
     ShaderProgram program() {
         return program;
+    }
+
+    @Nullable
+    @Override
+    public GraphSurface packSurface() {
+        return surface;
+    }
+
+    /** The resources were read again: a pack's programs take the GLSL of our includes from them. */
+    void reload() {
+        if (surface != null) {
+            surface.reload();
+        }
+    }
+
+    /** Frees what a pack's programs were made for it; ours are {@link ShaderPrograms}'s. Render thread, outside a draw. */
+    void close() {
+        if (surface != null) {
+            surface.release();
+        }
     }
 
     /** Why a variant did not compile or link, or null while every one built so far has; read by the editor. */
@@ -200,8 +214,9 @@ final class GraphProgram implements ShaderProgram.Generated {
 
     private static Bindings bindingsOf(CompiledShaderGraph compiled, ShaderInstance instance) {
         Map<String, GlslType> managed = new LinkedHashMap<>();
+        // vanilla fills the rest
         compiled.builtinUniforms().forEach((name, type) -> {
-            if (KILAGRAPH_MANAGED.contains(name) && instance.getUniform(name) != null) {
+            if (KGBuiltinUniforms.manages(name) && instance.getUniform(name) != null) {
                 managed.put(name, type);
             }
         });

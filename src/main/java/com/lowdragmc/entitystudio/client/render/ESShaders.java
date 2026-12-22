@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -38,6 +39,7 @@ public final class ESShaders {
         // every shader's programs are thrown away (the GLSL may have changed), and the lit ones are
         // built again now, with this reload's resources, so a broken GPU path is reported at load
         ShaderPrograms.rebuild(event.getResourceProvider());
+        ShaderGraphs.reload();
         physicsBody = null;
         try {
             ShaderInstance body = new ShaderInstance(

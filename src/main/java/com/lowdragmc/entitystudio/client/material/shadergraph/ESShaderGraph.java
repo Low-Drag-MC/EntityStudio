@@ -8,7 +8,14 @@ import com.lowdragmc.kilagraph.rendertype.compiler.GlslFormat;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.format.VertexFormatPresets;
+import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.vertex.VertexAttributeInputNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexPositionBlock;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
@@ -16,6 +23,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.ArrayList;
@@ -58,20 +67,65 @@ public class ESShaderGraph extends RenderTypeGraph {
     public static Settings normalizeSettings(Settings s) {
         Settings base = s == null ? Settings.defaults() : s;
         return new Settings(
-                VertexFormatPresets.ENTITY,
-                Settings.VertexFormatMode.TRIANGLES,
-                base.blend(),
-                base.depthTest(),
-                base.depthWrite(),
-                base.cull(),
-                Settings.OutputTarget.MAIN,
-                false,
-                false);
+                        VertexFormatPresets.ENTITY,
+                        Settings.VertexFormatMode.TRIANGLES,
+                        base.blend(),
+                        base.depthTest(),
+                        base.depthWrite(),
+                        base.cull(),
+                        Settings.OutputTarget.MAIN,
+                        false,
+                        false)
+                .withShadingModel(base.shadingModel());
     }
 
     @Override
     public void setSettings(Settings settings) {
         super.setSettings(normalizeSettings(settings));
+    }
+
+    /**
+     * What a new graph starts as: a texture times the vertices' own colour, lit, so a shader pack lights it as it
+     * lights {@code es:lit}. A graph saved before there was a shading model is unlit, and has its lighting in its nodes.
+     *
+     * @implNote Unreal's new material is Default Lit too.
+     */
+    @Override
+    protected void initializeDefaultEntityShader() {
+        ContextNodeModel vertex = ShaderGraphBuilder.vertexStage(this);
+        ContextNodeModel fragment = ShaderGraphBuilder.fragmentStage(this);
+        boolean fresh = vertex.getBlocks().isEmpty()
+                && fragment.getBlocks().isEmpty()
+                && graphModel.getNodeModels().stream().allMatch(node -> node == vertex || node == fragment);
+        if (!fresh) {
+            // a loaded graph that lost a stage: given an empty one back
+            return;
+        }
+        NodeModel texture = createDefaultTextureSource();
+        NodeModel sample = ShaderGraphBuilder.node(this, SamplerTexture2DNode.class, 208, -128);
+        NodeModel vertexColor = ShaderGraphBuilder.node(this, VertexColorNode.class, 208, 112);
+        vertexColor.setPreviewExpanded(false);
+        NodeModel color = ShaderGraphBuilder.node(this, MultiplyNode.class, 384, -128);
+        color.setPreviewExpanded(false);
+        NodeModel channels = ShaderGraphBuilder.node(this, SplitNode.class, 544, 0);
+        ShaderGraphBuilder.wire(this, sample, "sampler", ShaderGraphBuilder.out(texture, "sampler"));
+        ShaderGraphBuilder.wire(this, color, "a", ShaderGraphBuilder.out(sample, "color"));
+        ShaderGraphBuilder.wire(this, color, "b", ShaderGraphBuilder.out(vertexColor, "out"));
+        ShaderGraphBuilder.wire(this, channels, "in", ShaderGraphBuilder.out(color, "out"));
+
+        ShaderGraphBuilder.placeStages(this, 704, -320, -128);
+        ShaderGraphBuilder.block(this, vertex, VertexModelPositionBlock.class);
+        ShaderGraphBuilder.wire(
+                this,
+                ShaderGraphBuilder.block(this, fragment, FragmentBaseColorBlock.class),
+                "color",
+                ShaderGraphBuilder.out(color, "out"));
+        ShaderGraphBuilder.wire(
+                this,
+                ShaderGraphBuilder.block(this, fragment, FragmentAlphaBlock.class),
+                "alpha",
+                ShaderGraphBuilder.out(channels, "a"));
+        setSettings(getSettings().withShadingModel(Settings.ShadingModel.LIT));
     }
 
     @Override

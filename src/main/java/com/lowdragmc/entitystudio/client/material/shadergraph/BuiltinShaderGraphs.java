@@ -2,12 +2,11 @@ package com.lowdragmc.entitystudio.client.material.shadergraph;
 
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.nodes.channel.CombineNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.constant.TimeNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.fog.ApplyFogNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.fog.FogUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaDiscardBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
@@ -16,7 +15,6 @@ import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.PositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.VertexColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.fragment.FrontFacingNode;
-import com.lowdragmc.kilagraph.rendertype.nodes.lighting.LightUboNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.BranchNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.DivideNode;
@@ -60,8 +58,8 @@ import org.joml.Vector3f;
  * {@code BaseColor} as {@code es:lit} does — a texture parameter like any other, so the wearer's skin or any registered
  * texture source can go in it.
  *
- * <p>Lit ones are lit as an entity is: the level's light at the vertex times vanilla's two directional lights, then
- * fogged.
+ * <p>Lit ones give the surface's colour and leave the light to whatever draws it: vanilla's entity lighting and fog, or
+ * a shader pack.
  */
 public final class BuiltinShaderGraphs {
 
@@ -281,7 +279,8 @@ public final class BuiltinShaderGraphs {
         g.constant(sparkGlow, "b", 0.8f);
         NodeModel edges = g.binary(AddNode.class, g.out(fresnel), g.out(sparkGlow), -60, 200);
         NodeModel floor = g.binary(AddNode.class, g.out(edges), null, 120, 200);
-        g.constant(floor, "b", 0.08f);
+        // at the pulse's lowest still over the tenth a blended pixel is dropped below, or the middle is a hole
+        g.constant(floor, "b", 0.15f);
 
         NodeModel beat = g.multiply(g.out(time, "time"), null, -1100, 620);
         g.constant(beat, "b", 3f);
@@ -369,7 +368,7 @@ public final class BuiltinShaderGraphs {
 
     // ---- building ----
 
-    /** A lit, fogged colour and the alpha it was drawn with. */
+    /** A lit surface's own colour, before any light, and its alpha. */
     private record Surface(PortModel color, PortModel alpha) {}
 
     /** {@link ShaderGraphBuilder} over one graph, stages on the right and the nodes placed as given. */
@@ -379,6 +378,8 @@ public final class BuiltinShaderGraphs {
         private final ESShaderGraph graph = ShaderGraphBuilder.empty();
         /** The vertex stage's Position block, first on it as on a new graph: unwired, it moves nothing. */
         private final NodeModel position;
+
+        private ShadingModel shading = ShadingModel.UNLIT;
 
         Builder() {
             ShaderGraphBuilder.placeStages(graph, STAGE_X, -420, 0);
@@ -481,61 +482,27 @@ public final class BuiltinShaderGraphs {
         }
 
         /**
-         * {@code BaseColor} times {@code Tint}, lit as {@code es:lit} lights an entity — the vertex colour and the
-         * level's light at the vertex (Vertex Color's Block mode), times vanilla's two directional lights written out
-         * ({@code minecraft_mix_light}: each light's facing, times 0.6, plus 0.4 ambient, at most 1) — and fogged;
-         * and the alpha of the texture times the tint's.
-         *
-         * <p>Written out, not the Mix Light node: before KilaGraph 21.1.0.17.3 it did not declare the light directions
-         * it reads, and the program did not link.
+         * Makes the graph a lit one, its colour {@code BaseColor} times {@code Tint} times the vertex colour, as
+         * {@code es:lit} takes it; and the alpha of the texture times the tint's.
          */
         Surface litSurface(float x, float y) {
+            shading = ShadingModel.LIT;
             PortModel texture = var(BASE_COLOR, RenderTypeGraphTypes.SAMPLER2D, white(), x, y);
             PortModel tint = var(TINT, TypeHandles.COLOR, 0xFFFFFFFF, x, y + 120);
             NodeModel sample = node(SamplerTexture2DNode.class, x + 200, y);
             wire(sample, "sampler", texture);
             NodeModel tinted = multiply(out(sample, "color"), tint, x + 420, y + 40);
-
-            NodeModel level = node(VertexColorNode.class, x + 200, y + 220);
-            option(level, "mode", VertexColorNode.MODE_BLOCK);
-            NodeModel lights = node(LightUboNode.class, x - 860, y + 380);
-            NodeModel normal = node(NormalNode.class, x - 860, y + 540);
-            NodeModel first = node(DotNode.class, x - 640, y + 380);
-            wire(first, "a", out(lights, "Light0_Direction"));
-            wire(first, "b", out(normal));
-            NodeModel second = node(DotNode.class, x - 640, y + 500);
-            wire(second, "a", out(lights, "Light1_Direction"));
-            wire(second, "b", out(normal));
-            NodeModel both = binary(
-                    AddNode.class,
-                    out(unary(SaturateNode.class, out(first), x - 440, y + 380)),
-                    out(unary(SaturateNode.class, out(second), x - 440, y + 500)),
-                    x - 240,
-                    y + 440);
-            NodeModel power = multiply(out(both), null, x - 40, y + 440);
-            constant(power, "b", 0.6f);
-            NodeModel ambient = binary(AddNode.class, out(power), null, x + 160, y + 440);
-            constant(ambient, "b", 0.4f);
-            NodeModel directional = unary(SaturateNode.class, out(ambient), x + 360, y + 440);
-            NodeModel light = multiply(out(level), out(directional), x + 420, y + 260);
-            NodeModel lit = multiply(out(tinted), out(light), x + 640, y + 120);
-
-            NodeModel fog = node(FogUboNode.class, x + 640, y + 280);
-            NodeModel fogged = node(ApplyFogNode.class, x + 860, y + 120);
-            wire(fogged, "inColor", out(lit));
-            wire(fogged, "environmentalStart", out(fog, "FogEnvironmentalStart"));
-            wire(fogged, "environmentalEnd", out(fog, "FogEnvironmentalEnd"));
-            wire(fogged, "renderDistanceStart", out(fog, "FogRenderDistanceStart"));
-            wire(fogged, "renderDistanceEnd", out(fog, "FogRenderDistanceEnd"));
-            wire(fogged, "fogColor", out(fog, "FogColor"));
-
+            NodeModel vertex = node(VertexColorNode.class, x + 420, y + 220);
+            option(vertex, "mode", VertexColorNode.MODE_COLOR);
+            NodeModel color = multiply(out(tinted), out(vertex), x + 640, y + 120);
             NodeModel channels = node(SplitNode.class, x + 640, y - 120);
             wire(channels, "in", out(tinted));
-            return new Surface(out(fogged), out(channels, "a"));
+            return new Surface(out(color), out(channels, "a"));
         }
 
         ESShaderGraph done(BlendMode blend, DepthTest depthTest, boolean depthWrite, boolean cull) {
-            graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull));
+            graph.setSettings(ShaderGraphBuilder.settings(blend, depthTest, depthWrite, cull)
+                    .withShadingModel(shading));
             return graph;
         }
     }

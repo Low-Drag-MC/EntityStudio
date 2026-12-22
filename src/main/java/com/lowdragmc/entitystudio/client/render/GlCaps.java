@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.opengl.ARBInstancedArrays;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL33;
 import org.lwjgl.opengl.GLCapabilities;
 
 /**
@@ -30,6 +32,7 @@ public final class GlCaps {
 
     private static boolean computeShaders;
     private static boolean shaderStorageBuffers;
+    private static boolean indirectInstances;
     private static String description = "(not yet asked)";
 
     private GlCaps() {}
@@ -60,6 +63,24 @@ public final class GlCaps {
         return computeShaders() && shaderStorageBuffers();
     }
 
+    /**
+     * Whether draws can be read from a buffer, each with a base instance for its instanced attributes to start from
+     * ({@link #attributeDivisor}): what a pack's batch tells its subjects apart by.
+     */
+    public static boolean indirectInstances() {
+        decide();
+        return indirectInstances;
+    }
+
+    /** {@code glVertexAttribDivisor}, core only since 3.3: from the extension where the context is Minecraft's 3.2. */
+    public static void attributeDivisor(int location, int divisor) {
+        if (GL.getCapabilities().OpenGL33) {
+            GL33.glVertexAttribDivisor(location, divisor);
+        } else {
+            ARBInstancedArrays.glVertexAttribDivisorARB(location, divisor);
+        }
+    }
+
     /** A line for the log and for Display Info: the context's own account of itself. */
     public static String description() {
         decide();
@@ -81,11 +102,18 @@ public final class GlCaps {
         decidedFor = caps;
         computeShaders = caps.GL_ARB_compute_shader;
         shaderStorageBuffers = caps.GL_ARB_shader_storage_buffer_object;
+        indirectInstances = caps.GL_ARB_multi_draw_indirect
+                && caps.GL_ARB_base_instance
+                && (caps.OpenGL33 || caps.GL_ARB_instanced_arrays);
         // ASCII only: this line is meant to be found by a grep in a build log, and the log is not
         // UTF-8 on every platform (an em dash came back as a replacement character).
         description = GL11.glGetString(GL11.GL_VERSION) + " on " + GL11.glGetString(GL11.GL_RENDERER);
         EntityStudio.LOGGER.info(
-                "[studio] GL context: {} | compute={} ssbo={}", description, computeShaders, shaderStorageBuffers);
+                "[studio] GL context: {} | compute={} ssbo={} indirect={}",
+                description,
+                computeShaders,
+                shaderStorageBuffers,
+                indirectInstances);
         if (!computeShaders) {
             // Loud, because the symptom is not an error but a number: characters still draw, they
             // just cost what they cost before.

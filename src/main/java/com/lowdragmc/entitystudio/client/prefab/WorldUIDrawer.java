@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.light.LevelLightVolume;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIBlendMode;
@@ -127,7 +128,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                     ? new Quaternionf(
                             Minecraft.getInstance().gameRenderer.getMainCamera().rotation())
                     : viewInverse.getNormalizedRotation(new Quaternionf());
-            Matrix4f shadowView = shadowPass ? IrisCompat.shadowModelView(new Matrix4f()) : null;
+            Matrix4f shadowView = shadowPass ? IrisCompat.poseView(new Matrix4f()) : null;
 
             if (!component.materialRef().isEmpty()) {
                 // drawn as a mesh is: the picture is the material's to sample (the World UI source), which is what
@@ -167,7 +168,9 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
                         new Deferred(component, new Matrix4f(poseStack.last().pose()), context.bufferSource(), type));
                 return;
             }
-            emit(component, poseStack.last().pose(), context.bufferSource().getBuffer(type));
+            // a pack may take what is at full light in its shadow pass for a lamp
+            int light = shadowPass ? context.packedLight() & ~LevelLightVolume.PER_VERTEX : LightTexture.FULL_BRIGHT;
+            emit(component, poseStack.last().pose(), context.bufferSource().getBuffer(type), light);
         } finally {
             poseStack.popPose();
         }
@@ -207,7 +210,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
             return;
         }
         for (Deferred each : OVER_BODIES) {
-            emit(each.component(), each.pose(), each.buffers().getBuffer(each.type()));
+            emit(each.component(), each.pose(), each.buffers().getBuffer(each.type()), LightTexture.FULL_BRIGHT);
             if (each.buffers() instanceof MultiBufferSource.BufferSource source) {
                 source.endBatch(each.type());
             }
@@ -271,7 +274,7 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
     /**
      * @param camera     the camera's rotation in the pose's space, which a billboard turns to
-     * @param shadowView a shader pack's shadow view the pose has in it ({@code IrisCompat.shadowModelView}): a
+     * @param shadowView a shader pack's shadow view the pose has in it ({@code IrisCompat.poseView}): a
      *                   billboard is turned inside of it, as it stands in the level
      */
     static void applyFacing(
@@ -346,9 +349,11 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
      * Emits the component's geometry in canvas coordinates, and its back as well, reversed, for a two-sided panel that
      * faces along its object. A billboard is turned to face the camera, so its back would always be culled.
      */
-    private static void emit(WorldUIComponent component, Matrix4f pose, VertexConsumer consumer) {
+    private static void emit(WorldUIComponent component, Matrix4f pose, VertexConsumer consumer, int light) {
         boolean backFace = component.twoSided() && component.facing() == WorldUIFacing.COMPONENT;
-        component.geometry().emit(canvas(component), new Quads(consumer, pose, vertexColor(component), backFace));
+        component
+                .geometry()
+                .emit(canvas(component), new Quads(consumer, pose, vertexColor(component), light, backFace));
     }
 
     /**
@@ -364,14 +369,16 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
         private final VertexConsumer consumer;
         private final Matrix4f pose;
         private final int tint;
+        private final int light;
         private final boolean backFace;
         private final float[] corners = new float[20];
         private int count;
 
-        Quads(VertexConsumer consumer, Matrix4f pose, int tint, boolean backFace) {
+        Quads(VertexConsumer consumer, Matrix4f pose, int tint, int light, boolean backFace) {
             this.consumer = consumer;
             this.pose = pose;
             this.tint = tint;
+            this.light = light;
             this.backFace = backFace;
         }
 
@@ -399,12 +406,12 @@ public final class WorldUIDrawer implements IComponentDrawer<WorldUIComponent> {
 
         private void put(int corner) {
             int at = corner * 5;
-            // Full bright: an interface that dimmed at dusk would be unreadable when a health bar matters most. With
-            // the text shader's lack of shading, this is Unreal's unlit material.
+            // Full bright where it is seen: an interface that dimmed at dusk would be unreadable when a health bar
+            // matters most. With the text shader's lack of shading, this is Unreal's unlit material.
             consumer.addVertex(pose, corners[at], corners[at + 1], corners[at + 2])
                     .setColor(tint)
                     .setUv(corners[at + 3], corners[at + 4])
-                    .setLight(LightTexture.FULL_BRIGHT);
+                    .setLight(light);
         }
     }
 }

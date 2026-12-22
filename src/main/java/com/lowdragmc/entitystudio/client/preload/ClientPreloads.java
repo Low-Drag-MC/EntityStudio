@@ -3,7 +3,10 @@ package com.lowdragmc.entitystudio.client.preload;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.notify.PlaysPhotonFx;
+import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -28,8 +31,9 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * What only a client preloads (doc 66 §5.4): the Photon effects things name, handed to Photon's own preload; a
- * mesh's buffers uploaded; the shader programs a material draws with compiled; its textures read and decoded off the
- * render thread and uploaded on it. All of it otherwise happens in the first frame that draws them.
+ * mesh's buffers uploaded; the shader programs a material draws with compiled, a shader pack's with a graph in them
+ * begun; its textures read and decoded off the render thread and uploaded on it. All of it otherwise happens in the
+ * first frame that draws them.
  */
 public final class ClientPreloads {
 
@@ -101,6 +105,16 @@ public final class ClientPreloads {
                             () -> ShaderPrograms.get(data.shader(), ShaderPrograms.Variant.of(binding, instanced)));
                 }
             }
+            // a graph under a shader pack is drawn by the pack's programs with it in them: started here, and built over
+            // the next frames while whatever wears it is still on its way
+            context.onGameThread(() -> {
+                GraphSurface surface = IrisCompat.isUsingShaderPack()
+                        ? ShaderPrograms.program(data.shader()).packSurface()
+                        : null;
+                if (surface != null) {
+                    surface.prepare(DrawMaterial.blends(data.blend()));
+                }
+            });
         });
     }
 

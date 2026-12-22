@@ -7,17 +7,25 @@ import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderExpr;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
+import com.lowdragmc.kilagraph.rendertype.compiler.ShaderStage;
+import com.lowdragmc.kilagraph.rendertype.compiler.TangentBasis;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElement;
 import com.lowdragmc.kilagraph.rendertype.format.KGVertexElements;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.variable.IVariable;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.Collection;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Compiles a shader graph over our vertex stages ({@code es_vertex.glsl}): a vertex is fetched the way the drawing
  * variant fetches it (rigid, skinned, deformed, one subject or a crowd), and the graph reads it from there (design
  * doc 77 §3.1). The editor's previews draw KilaGraph's own geometry and keep KilaGraph's inputs.
+ *
+ * <p>As a surface ({@link #compileSurface()}) the same graph goes into a shader pack's own program, which places the
+ * vertex and lights the surface: there it reads the vertex through {@code es_pack_vertex.glsl}, the same data in the
+ * same spaces (design doc 85).
  */
 public final class ESShaderCompiler extends ShaderGraphCompiler {
 
@@ -29,10 +37,8 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     /** The uniform a material's cutoff goes up through, as it does for every shader of ours. */
     public static final String ALPHA_CUTOFF = "AlphaCutoff";
 
-    /** Where the generated fragment writes its colour, the line the cutoff test goes in front of. */
-    static final String FRAGMENT_OUTPUT = "    fragColor = vec4(kg_baseColor, kg_alpha);\n";
-
-    static final String FRAGMENT_OUTPUT_DECLARATION = "\nout vec4 fragColor;\n";
+    /** The buffer texture the drawn objects' rows are read from in a pack's program ({@code es_pack_subject.glsl}). */
+    public static final String PACK_SUBJECT_DATA = "es_SubjectData";
 
     @Nullable
     private final ESShaderGraph shaderGraph;
@@ -91,54 +97,96 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     }
 
     /**
-     * The graph's GLSL, with a material's cutoff: a pixel below it is discarded, as in every shader of ours, so a
-     * material's Blend and Cutoff mean the same on a graph (doc 77 §3.1).
-     *
-     * @throws IllegalStateException when the fragment KilaGraph wrote no longer has the shape this edits
+     * A material's cutoff: a pixel below it is discarded, as in every shader of ours, so a material's Blend and Cutoff
+     * mean the same on a graph (doc 77 §3.1).
      */
     @Override
-    public CompiledShaderGraph compile() {
-        CompiledShaderGraph compiled = super.compile();
+    protected String fragmentEpilogue() {
         if (isAnyPreview()) {
-            return compiled;
+            return super.fragmentEpilogue();
         }
-        String fragment = compiled.fragmentSource();
-        int output = fragment.lastIndexOf(FRAGMENT_OUTPUT);
-        int declaration = fragment.indexOf(FRAGMENT_OUTPUT_DECLARATION);
-        if (output < 0 || declaration < 0) {
-            throw new IllegalStateException("the generated fragment stage has no colour output to cut off before");
+        if (isSurfaceTarget()) {
+            addInclude("es:es_pack_fragment.glsl");
+            return "    if (kg_alpha < es_AlphaCutoff) discard;\n";
         }
-        fragment = fragment.substring(0, output)
-                + "    if (kg_alpha < " + ALPHA_CUTOFF + ") discard;\n"
-                + fragment.substring(output);
-        String customData = customDataTexels > 0
-                ? "\n#define ES_CUSTOM_DATA_TEXELS " + customDataTexels
-                        + "\n#define ES_CUSTOM_DATA_FRAGMENT\n#moj_import <es:es_custom_data.glsl>"
-                : "";
-        fragment = fragment.substring(0, declaration)
-                + "\nuniform float " + ALPHA_CUTOFF + ";"
-                + customData
-                + fragment.substring(declaration);
-        Map<String, GlslType> builtins = new LinkedHashMap<>(compiled.builtinUniforms());
-        builtins.put(ALPHA_CUTOFF, GlslType.FLOAT);
-        return new CompiledShaderGraph(
-                compiled.vertexSource(),
-                fragment,
-                compiled.layout(),
-                builtins,
-                compiled.stageErrors(),
-                compiled.settings(),
-                compiled.uniformDefaults(),
-                compiled.samplerDefaults(),
-                compiled.uniformFields(),
-                compiled.variableSamplers(),
-                compiled.usesOverlay(),
-                compiled.usesLightmap(),
-                compiled.usesSceneColor(),
-                compiled.usesSceneDepth(),
-                compiled.missingAttributes(),
-                compiled.tangentBasisDegraded());
+        return "    if (kg_alpha < " + useBuiltinUniform(ALPHA_CUTOFF, GlslType.FLOAT) + ") discard;\n";
     }
+
+    @Override
+    protected String hostPrelude(ShaderStage stage) {
+        // a surface's custom data comes with its includes
+        if (isAnyPreview() || isSurfaceTarget() || stage != ShaderStage.FRAGMENT || customDataTexels == 0) {
+            return super.hostPrelude(stage);
+        }
+        return "\n#define ES_CUSTOM_DATA_TEXELS " + customDataTexels
+                + "\n#define ES_CUSTOM_DATA_FRAGMENT\n#moj_import <es:es_custom_data.glsl>\n";
+    }
+
+    // ---- as a surface in a shader pack's program (design doc 85)
+
+    @Override
+    protected Collection<String> hostSamplers() {
+        return List.of(PACK_SUBJECT_DATA);
+    }
+
+    /**
+     * Our positions are camera-relative, so what turns them is the view alone. In a pack's program the model-view
+     * matrix has the drawn object's transform in it as well (IrisDrawCall), and the view has a uniform of its own.
+     */
+    @Override
+    protected String useBuiltinUniform(String name, GlslType type) {
+        if (isSurfaceTarget()) {
+            switch (name) {
+                case "ModelViewMat":
+                    return super.useBuiltinUniform("kg_ViewMat", type);
+                case "kg_IModelViewMat":
+                    return super.useBuiltinUniform("kg_IViewMat", type);
+                default:
+                    break;
+            }
+        }
+        return super.useBuiltinUniform(name, type);
+    }
+
+    /** A material chooses the blend, and one that does not blend covers its pixels whatever the graph's alpha. */
+    @Override
+    protected String surfaceAlpha() {
+        return "(es_Blends != 0 ? kg_alpha : 1.0)";
+    }
+
+    /** The Emission block is drawn over the pass, in its own colour ({@code DrawMaterial.packGlow}). */
+    @Override
+    protected boolean hostDrawsEmission() {
+        return true;
+    }
+
+    @Override
+    protected ShaderExpr surfacePosition() {
+        if (!isPositionDisplaced()) {
+            return new ShaderExpr(super.attributeRef(KGVertexElements.POSITION), GlslType.VEC3);
+        }
+        return new ShaderExpr(
+                "es_packPosition(" + VERTEX_DATA + ", " + super.modelPosition().code() + ")", GlslType.VEC3);
+    }
+
+    @Override
+    protected ShaderExpr surfaceVertexNormal() {
+        if (!isNormalDisplaced()) {
+            return new ShaderExpr(super.attributeRef(KGVertexElements.NORMAL), GlslType.VEC3);
+        }
+        return new ShaderExpr(
+                "es_packNormal(" + VERTEX_DATA + ", " + super.modelNormal().code() + ")", GlslType.VEC3);
+    }
+
+    /** A pack is made to light a back face by drawing it as a front one ({@code PackBackFaces}). */
+    @Override
+    protected ShaderExpr frontFacing() {
+        return isSurfaceTarget()
+                ? new ShaderExpr("(gl_FrontFacing && es_BackFaces == 0)", GlslType.BOOL)
+                : super.frontFacing();
+    }
+
+    // ---- the vertex
 
     /**
      * The position the vertex stage transforms: the camera-relative one our vertex stage fetched — what every shader of
@@ -158,6 +206,18 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
                     GlslType.VEC3);
         }
         return new ShaderExpr(VERTEX_DATA + ".Position", GlslType.VEC3);
+    }
+
+    /** The world normal, as {@link #modelPosition}: what a Normal block drives is in object space too. */
+    @Override
+    protected ShaderExpr modelNormal() {
+        if (isAnyPreview() || !isNormalDisplaced()) {
+            return super.modelNormal();
+        }
+        return new ShaderExpr(
+                "esNormalToWorld(mat3(" + VERTEX_DATA + ".ObjectToWorld), "
+                        + super.modelNormal().code() + ")",
+                GlslType.VEC3);
     }
 
     /**
@@ -215,6 +275,20 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     protected String vertexPrologue() {
         if (isAnyPreview()) {
             return super.vertexPrologue();
+        }
+        if (isSurfaceTarget()) {
+            addInclude("es:es_pack_vertex.glsl");
+            return "    ESVertexData " + VERTEX_DATA + " = es_packVertex("
+                    + Stream.of(
+                                    KGVertexElements.POSITION,
+                                    KGVertexElements.NORMAL,
+                                    KGVertexElements.COLOR,
+                                    KGVertexElements.UV0,
+                                    KGVertexElements.UV1,
+                                    KGVertexElements.UV2)
+                            .map(super::attributeRef)
+                            .collect(Collectors.joining(", "))
+                    + ");\n";
         }
         return "    ESVertexData " + VERTEX_DATA + " = getESVertexData();\n";
     }
@@ -328,7 +402,8 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
                             GlslType.VEC4);
                 },
                 new ShaderExpr("vec4(1.0)", GlslType.VEC4));
-        return new ShaderExpr("(gl_FrontFacing ? " + front.code() + " : " + back.code() + ")", GlslType.VEC4);
+        return new ShaderExpr(
+                "(" + frontFacing().code() + " ? " + front.code() + " : " + back.code() + ")", GlslType.VEC4);
     }
 
     /**
@@ -339,7 +414,17 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         if (!isFragmentStage()) {
             return normal;
         }
-        return new ShaderExpr("(gl_FrontFacing ? " + normal.code() + " : -(" + normal.code() + "))", GlslType.VEC3);
+        return new ShaderExpr(
+                "(" + frontFacing().code() + " ? " + normal.code() + " : -(" + normal.code() + "))", GlslType.VEC3);
+    }
+
+    /** The normal our vertex stage hands on is the world's already: KilaGraph's turns the object's by the draw's matrices. */
+    @Override
+    protected ShaderExpr worldSpaceNormal() {
+        if (isAnyPreview()) {
+            return super.worldSpaceNormal();
+        }
+        return new ShaderExpr("normalize(" + objectNormal().code() + ")", GlslType.VEC3);
     }
 
     @Override
@@ -350,6 +435,59 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         String mv = useBuiltinUniform("ModelViewMat", GlslType.MAT4);
         return new ShaderExpr(
                 "normalize(mat3(" + mv + ") * " + worldSpaceNormal().code() + ")", GlslType.VEC3);
+    }
+
+    /**
+     * The world's tangent frame is worked out in the world, along the mesh uv: KilaGraph's turns the object's by the
+     * draw's matrices, which have no object transform of ours in them. The view's is the world's, turned.
+     *
+     * <p>In a pack's program both are the pack's own frame, as it is to read a normal back with: its tangent, and the
+     * normal it is handed, turned round where {@code PackBackFaces} turns the pack's and nowhere else. The object's is
+     * that one too, taken back through the transform.
+     */
+    @Override
+    protected TangentBasis buildTangentBasis(String space) {
+        if (isAnyPreview() || ("object".equals(space) && !isSurfaceTarget())) {
+            return super.buildTangentBasis(space);
+        }
+        return switch (space) {
+            case "view" -> {
+                String view = useBuiltinUniform("ModelViewMat", GlslType.MAT4);
+                yield rotate(
+                        tangentBasis("world"),
+                        v -> new ShaderExpr("(mat3(" + view + ") * " + v.code() + ")", GlslType.VEC3));
+            }
+            case "object" -> {
+                String objectToWorld = objectToWorldMatrix().code();
+                yield rotate(
+                        tangentBasis("world"),
+                        v -> new ShaderExpr(
+                                "normalize(transpose(mat3(" + objectToWorld + ")) * " + v.code() + ")", GlslType.VEC3));
+            }
+            default ->
+                isSurfaceTarget()
+                        ? packFrame()
+                        : meshTangentBasis(
+                                hoist(GlslType.VEC3, worldSpaceNormal().code()), this::meshPosition);
+        };
+    }
+
+    private TangentBasis packFrame() {
+        ShaderExpr tangent = varyingInput(
+                "es_packTangent",
+                GlslType.VEC4,
+                () -> new ShaderExpr("es_packTangent(" + surfaceTangentInput() + ")", GlslType.VEC4),
+                new ShaderExpr("vec4(1.0, 0.0, 0.0, 1.0)", GlslType.VEC4));
+        String normal = "normalize(" + super.objectNormal().code() + ")";
+        if (!isFragmentStage()) {
+            return packTangentBasis(hoist(GlslType.VEC3, normal), tangent);
+        }
+        ShaderExpr side = hoist(GlslType.FLOAT, "(es_BackFaces != 0 ? -1.0 : 1.0)");
+        return packTangentBasis(
+                hoist(GlslType.VEC3, "(" + side.code() + " * " + normal + ")"),
+                hoist(
+                        GlslType.VEC4,
+                        "vec4(" + side.code() + " * " + tangent.code() + ".xyz, " + tangent.code() + ".w)"));
     }
 
     @Override

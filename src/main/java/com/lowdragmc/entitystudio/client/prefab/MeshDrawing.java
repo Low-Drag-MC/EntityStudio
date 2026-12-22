@@ -714,53 +714,36 @@ public final class MeshDrawing {
         // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
         // an instanced draw or a pack's batch.
         boolean onTheGpu = gpuMesh != null && !cpuOnly;
-        if (onTheGpu && LatePass.takes(passes.get(0))) {
+        boolean shadowPass = IrisCompat.isShadowPass();
+        if (onTheGpu && !shadowPass && LatePass.takes(passes.get(0))) {
             // the whole section late, its overlays with it in order, so each lands on the pass
             // under it (doc 77 §3.4)
             StudioProfiler.beginSubmit();
             if (sectionSlot != null) {
                 DeformScheduler.runQueuedWork();
             }
-            boolean shadowPass = IrisCompat.isShadowPass();
             boolean beforeTranslucent = LatePass.drawsBeforeTranslucent(passes.get(0));
             for (DrawMaterial pass : passes) {
-                if (!shadowPass) {
-                    LatePass.queue(
-                            gpuMesh,
-                            section,
-                            sectionPalette,
-                            sectionSlot,
-                            pose,
-                            pass,
-                            light,
-                            MeshDrawCall.defaultOverlay(),
-                            sortedIndices,
-                            instanced,
-                            false,
-                            beforeTranslucent,
-                            customData);
-                } else if (pass.castsShadow()) {
-                    // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts
-                    // what ours would draw undistorted
-                    IrisDrawCall.draw(
-                            mesh,
-                            gpuMesh,
-                            section,
-                            skinned,
-                            sectionSlot,
-                            pose,
-                            pass,
-                            light,
-                            MeshDrawCall.defaultOverlay(),
-                            sortedIndices);
-                }
+                LatePass.queue(
+                        gpuMesh,
+                        section,
+                        sectionPalette,
+                        sectionSlot,
+                        pose,
+                        pass,
+                        light,
+                        MeshDrawCall.defaultOverlay(),
+                        sortedIndices,
+                        instanced,
+                        false,
+                        beforeTranslucent,
+                        customData);
             }
             StudioProfiler.endSubmit();
-            // only its shadow is the pack's
-            RenderPaths.count(shadowPass ? RenderPath.SHADER_PACK : path);
+            RenderPaths.count(path);
             return;
         }
-        if (onTheGpu && passes.size() > 1 && !IrisCompat.isShadowPass()) {
+        if (onTheGpu && passes.size() > 1 && !shadowPass) {
             passes = queueLateOverlays(
                     passes,
                     gpuMesh,
@@ -777,15 +760,12 @@ public final class MeshDrawing {
         // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
         // would silently win. A pass of our own left here outside the shadow pass (the hands', a screen's: drawn
         // after the late pass's window) is drawn our way, the section's other passes with it; in the shadow pass
-        // the pack's shadow program casts it.
-        boolean ownPass = false;
-        for (DrawMaterial pass : passes) {
-            ownPass |= pass.ownUnderPack();
-        }
-        if (onTheGpu && IrisCompat.isUsingShaderPack() && (!ownPass || IrisCompat.isShadowPass())) {
+        // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts what ours would
+        // draw undistorted.
+        if (onTheGpu && IrisCompat.isUsingShaderPack() && (shadowPass || !anyOwnUnderPack(passes))) {
             // with the glows the pack's entity program leaves out, for the pack's programs alone: ours, drawing it
             // below when the pack cannot, add the glow themselves
-            List<DrawMaterial> packPasses = IrisCompat.isShadowPass() ? passes : DrawMaterial.withPackGlows(passes);
+            List<DrawMaterial> packPasses = shadowPass ? passes : DrawMaterial.withPackGlows(passes);
             // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
             StudioProfiler.beginSubmit();
             boolean batched = sortedIndices < 0
@@ -801,6 +781,7 @@ public final class MeshDrawing {
                             packPasses,
                             light,
                             MeshDrawCall.defaultOverlay(),
+                            customData,
                             context.bufferSource());
             StudioProfiler.endSubmit();
             if (batched) {
@@ -822,7 +803,8 @@ public final class MeshDrawing {
                     packPasses.get(0),
                     light,
                     MeshDrawCall.defaultOverlay(),
-                    sortedIndices);
+                    sortedIndices,
+                    customData);
             // the rest only over a first pass the pack drew: over our own they would put the pack's lighting on
             // half a section. A pass the pack has no program for is left out rather than drawn our way on top
             for (int p = 1; shaded && p < packPasses.size(); p++) {
@@ -836,7 +818,8 @@ public final class MeshDrawing {
                         packPasses.get(p),
                         light,
                         MeshDrawCall.defaultOverlay(),
-                        sortedIndices)) {
+                        sortedIndices,
+                        customData)) {
                     RenderPaths.countDrawCall();
                 }
             }
@@ -848,9 +831,11 @@ public final class MeshDrawing {
                 return;
             }
             // fell through on purpose: false means this subject cannot go through the pack's program, so ours
-            // draw it, as below
+            // draw it, as below; but into the shadow map, which only the pack's know how to lay out, through vanilla's
+            // render type, whose program there is the pack's
+            onTheGpu = !shadowPass;
         }
-        if (onTheGpu && !IrisCompat.isShadowPass() && LatePass.takesOurs()) {
+        if (onTheGpu && LatePass.takesOurs()) {
             // what the pack's programs cannot take (skinned with no room in the pool) is drawn by ours after the
             // pack, as a pass of ours is
             StudioProfiler.beginSubmit();
@@ -898,8 +883,7 @@ public final class MeshDrawing {
             RenderPaths.count(path);
             return;
         }
-        if (gpuMesh != null
-                && !cpuOnly
+        if (onTheGpu
                 && context.allowInstancing()
                 && sectionPalette == null
                 && !InstanceBatcher.orderFree(passes.get(0))
@@ -922,7 +906,7 @@ public final class MeshDrawing {
             RenderPaths.count(path);
             return;
         }
-        if (gpuMesh != null && !cpuOnly) {
+        if (onTheGpu) {
             StudioProfiler.beginSubmit();
             if (sectionSlot != null) {
                 // This subject's deformation runs now, with its barrier, because a draw that is not batched (an
@@ -1006,6 +990,16 @@ public final class MeshDrawing {
         // Both branches, not just the skinned one: re-submitting a rigid mesh's vertices every frame is the same
         // fault as skinning them on the CPU (the 22 µs a submesh doc 08 §6.2 measured), and went uncounted.
         RenderPaths.count(RenderPath.CPU);
+    }
+
+    /** Whether any of a section's passes is drawn by our own program under the pack in use. */
+    private static boolean anyOwnUnderPack(List<DrawMaterial> passes) {
+        for (int p = 0; p < passes.size(); p++) {
+            if (passes.get(p).ownUnderPack()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

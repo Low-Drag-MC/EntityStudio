@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
@@ -8,9 +9,9 @@ import org.joml.Matrix4f;
 /**
  * The class-loading firewall between EntityStudio and Iris.
  *
- * <p>Only {@code com.lowdragmc.entitystudio.client.render.iris.internal.IrisBridgeImpl} may import
- * {@code net.irisshaders.**}. Everything else talks to Iris through this interface, whose signatures mention only
- * primitives and vanilla types, so a class that calls it verifies and loads with no Iris installed.
+ * <p>Only {@code com.lowdragmc.entitystudio.client.render.iris.internal} may import {@code net.irisshaders.**}.
+ * Everything else talks to Iris through this interface, whose signatures mention only primitives, vanilla types and
+ * KilaGraph's, so a class that calls it verifies and loads with no Iris installed.
  *
  * <p>Copied in shape from Photon's {@code IrisBridge}: referencing Iris types inline only survives because HotSpot
  * resolves constant-pool entries lazily at first execution. That is luck, not design.
@@ -64,6 +65,14 @@ public interface IrisBridge {
     }
 
     /**
+     * Whether Iris is drawing the hands for the second time this frame: with a see-through block in one of them it
+     * calls Minecraft's hand renderer again after the water, for that hand alone.
+     */
+    default boolean drawsHandsAgain() {
+        return false;
+    }
+
+    /**
      * The id a pack's programs read as the entity being drawn ({@code entityId}): what Iris captured for the entity whose
      * renderer is running, from the pack's {@code entity.properties}. Packs choose materials by it, so a batched draw,
      * made after that renderer, puts it back for the program.
@@ -76,12 +85,14 @@ public interface IrisBridge {
     default void setCurrentEntityId(int id) {}
 
     /**
-     * The shadow pass's view, which Iris puts on the pose stack an entity renderer is handed ({@code
-     * ShadowRenderer.MODELVIEW}) where the level's entity pass leaves it to {@code ModelViewMat}.
+     * What the poses of the pass being drawn carry of its view, which the level's entity pass leaves to {@code
+     * ModelViewMat}: in the shadow pass its own view, which Iris puts on the pose stack an entity renderer is handed
+     * ({@code ShadowRenderer.MODELVIEW}); in the hands' pass the camera's rotation, as Iris draws them with none in
+     * {@code ModelViewMat}. A pose with it taken out is where the object stands, camera-relative.
      *
-     * @return {@code dest}, set to it; identity outside the shadow pass
+     * @return {@code dest}, set to it; identity in every other pass
      */
-    default Matrix4f shadowModelView(Matrix4f dest) {
+    default Matrix4f poseView(Matrix4f dest) {
         return dest.identity();
     }
 
@@ -108,9 +119,9 @@ public interface IrisBridge {
     }
 
     /**
-     * Moves every time Iris deletes its pipelines and every program they compiled: a pack switch, an option change,
-     * a reload. GL hands the deleted programs' names out again, so anything keyed on a program name is stale once
-     * this changes.
+     * Moves every time programs of a pack's are deleted: Iris its pipelines and every program they compiled (a pack
+     * switch, an option change, a reload), or a graph's of its own ({@link #surfacePrograms}) as the graph goes. GL
+     * hands the deleted programs' names out again, so anything keyed on a program name is stale once this changes.
      */
     default int pipelineGeneration() {
         return 0;
@@ -126,6 +137,8 @@ public interface IrisBridge {
      *
      * <p>Picks the shadow variant itself when the shadow pass is running: a caller that had to remember would
      * eventually forget, and geometry that lights correctly but casts no shadow reads as a pack bug rather than ours.
+     * Among the hands, the pack's program for hands: their depth is squeezed toward the eye, and a pack that takes it
+     * for the level's lights and fogs them as if they stood somewhere else.
      *
      * @return null when there is no pack, the pack shipped no usable program, or what is being drawn is not the level
      *     into the main target (an editor's viewport), which the pack does not draw either
@@ -167,6 +180,15 @@ public interface IrisBridge {
      */
     @Nullable
     default ShaderInstance glintShader() {
+        return null;
+    }
+
+    /**
+     * A shader graph's surface as the pack's programs draw it: a program of its own for each of the pack's it is drawn
+     * with, compiled from the pack's (design doc 85). Null without Iris. Whoever asks releases it.
+     */
+    @Nullable
+    default GraphSurfacePrograms surfacePrograms(CompiledSurface surface) {
         return null;
     }
 

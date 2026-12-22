@@ -85,9 +85,11 @@ public final class IrisMeshData implements AutoCloseable {
         final int entityId;
         final int midTex;
         final int tangent;
+        /** A graph's surface's own: the row its object's data is in, -1 for one drawn alone (es_pack_vertex.glsl). */
+        final int subject;
 
         private Locations() {
-            position = normal = uv0 = color = uv1 = uv2 = entityId = midTex = tangent = -1;
+            position = normal = uv0 = color = uv1 = uv2 = entityId = midTex = tangent = subject = -1;
         }
 
         Locations(int program) {
@@ -100,6 +102,7 @@ public final class IrisMeshData implements AutoCloseable {
             entityId = IrisProgramAttributes.locate(program, "iris_Entity", "mc_Entity");
             midTex = IrisProgramAttributes.locate(program, "mc_midTexCoord");
             tangent = IrisProgramAttributes.locate(program, "at_tangent");
+            subject = IrisProgramAttributes.locate(program, "es_Subject");
         }
     }
 
@@ -200,6 +203,7 @@ public final class IrisMeshData implements AutoCloseable {
         }
         // (entityId, blockEntityId, currentRenderedItemId) — Iris's EntityPatcher reads the three
         constant(locations.entityId, ENTITY_ID_NONE, 0, itemId);
+        constant(locations.subject, -1, 0, 0);
         GL32.glDrawElementsBaseVertex(
                 GL15.GL_TRIANGLES,
                 section.indexCount(),

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.material;
 
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import java.util.function.BiFunction;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -94,9 +95,13 @@ public final class ShaderProgram {
         return new Builder(fragment, null);
     }
 
-    /** A program whose GLSL the client generates — see {@link Generated}. Drawn under a pack by our own program. */
+    /**
+     * A program whose GLSL the client generates — see {@link Generated}. Drawn under a pack by the pack's programs with
+     * its surface in them, or by our own program when it has none for them.
+     */
     public static Builder generated(Generated generated) {
-        return new Builder(null, generated).pack(PackProgram.OWN, null);
+        PackProgram pack = generated.packSurface() == null ? PackProgram.OWN : PackProgram.SURFACE;
+        return new Builder(null, generated).pack(pack, null);
     }
 
     /** The fragment stage from the resources; null for a {@linkplain #generated() generated} program. */
@@ -132,6 +137,12 @@ public final class ShaderProgram {
      */
     public boolean readsObjectSpace() {
         return generated != null && generated.readsObjectSpace();
+    }
+
+    /** The surface a shader pack's programs draw, for {@link PackProgram#SURFACE}; null for any other. */
+    @Nullable
+    public GraphSurface packSurface() {
+        return generated == null ? null : generated.packSurface();
     }
 
     /** Per draw, after the parameter values: what a generated program reads besides them. */
@@ -230,7 +241,13 @@ public final class ShaderProgram {
          * None of the pack's: our own program, drawn after the pack has lit the frame into a target laid over it, its
          * depth tested and written against the pack's (doc 77 §3.4). Its shadow is the pack's shadow program's.
          */
-        OWN
+        OWN,
+        /**
+         * The pack's own with the shader's surface in them ({@link #packSurface()}): its entity program lights a lit
+         * one, the one for glowing eyes shows an unlit one that does not blend, and its shadow program casts either (doc
+         * 85). As {@link #OWN} while they are being built, where they cannot be, and for an unlit one that blends.
+         */
+        SURFACE
     }
 
     /**
@@ -254,6 +271,10 @@ public final class ShaderProgram {
 
         /** See {@link ShaderProgram#readsObjectSpace()}. */
         boolean readsObjectSpace();
+
+        /** What it is as a surface of a shader pack's programs, or null when only our own can draw it. */
+        @Nullable
+        GraphSurface packSurface();
     }
 
     public static final class Builder {

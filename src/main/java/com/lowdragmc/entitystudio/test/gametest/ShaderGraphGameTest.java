@@ -5,6 +5,9 @@ import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.checkerboard;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.option;
+import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
@@ -15,6 +18,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderCompiler;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.GraphShader;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
@@ -25,12 +29,16 @@ import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.input.TangentNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelNormalBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -404,6 +412,130 @@ public final class ShaderGraphGameTest {
                     core + " is that main, not one of its own",
                     source.contains("#moj_import <es:es_vertex_main.glsl>") && !source.contains("void main"));
         }
+        helper.succeed();
+    }
+
+    /**
+     * A new graph is lit, so a shader pack lights it: it lights and fogs nothing in its own nodes, which the pack would
+     * do over again. One saved unlit comes back as it was saved, given none of a new graph's nodes.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aNewGraphIsLit(GameTestHelper helper) {
+        ESShaderGraph graph = new ESShaderGraph();
+        assertTrue(helper, "it is lit", graph.getSettings().isLit());
+        GraphShader shader = GraphShader.compile("es_test:new", graph);
+        assertTrue(helper, "it compiles", shader.error() == null);
+        assertTrue(helper, "and reads no scene", !shader.samplesScene());
+        CompiledSurface surface = GraphShader.surfaceOf("es_test:new", graph);
+        assertTrue(helper, "a pack takes it", surface != null);
+        for (String own : List.of("FogStart", "FogColor", "minecraft_mix_light", "ColorModulator")) {
+            assertTrue(
+                    helper,
+                    "it leaves " + own + " to what draws it",
+                    !surface.vertexSource().contains(own)
+                            && !surface.fragmentSource().contains(own));
+        }
+
+        ESShaderGraph unlit = emptyGraph();
+        RenderTypeGraph read =
+                ESShaderGraphResource.INSTANCE.deserializeGraph(ESShaderGraphResource.INSTANCE.serializeGraph(unlit));
+        assertTrue(
+                helper, "an unlit one is read back unlit", !read.getSettings().isLit());
+        assertEq(
+                helper,
+                "with the nodes it had",
+                unlit.graphModel.getNodeModels().size(),
+                read.graphModel.getNodeModels().size());
+        helper.succeed();
+    }
+
+    /**
+     * Which graphs a shader pack's programs draw (doc 85): any that lies on the world as a surface does. One seen through
+     * walls, one laid only on what is there, one reading the scene, and an unlit one a pack would paint the sky over are
+     * drawn by our own program after it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whichGraphsAShaderPackDraws(GameTestHelper helper) {
+        ESShaderGraph graph = checkerboard();
+        for (var blend : List.of(
+                RenderTypeGraph.Settings.BlendMode.OPAQUE,
+                RenderTypeGraph.Settings.BlendMode.TRANSLUCENT,
+                RenderTypeGraph.Settings.BlendMode.ADDITIVE)) {
+            for (var shading : RenderTypeGraph.Settings.ShadingModel.values()) {
+                boolean lit = shading == RenderTypeGraph.Settings.ShadingModel.LIT;
+                String which = shading + " " + blend;
+                var lequal = RenderTypeGraph.Settings.DepthTest.LEQUAL;
+                graph.setSettings(settings(blend, lequal, true, true).withShadingModel(shading));
+                assertTrue(helper, which + " goes to the pack", GraphShader.surfaceOf("es_test:g", graph) != null);
+                graph.setSettings(settings(blend, lequal, false, true).withShadingModel(shading));
+                assertEq(
+                        helper,
+                        which + " writing no depth does when the pack has to light it",
+                        lit,
+                        GraphShader.surfaceOf("es_test:g", graph) != null);
+                for (var depthTest :
+                        List.of(RenderTypeGraph.Settings.DepthTest.NONE, RenderTypeGraph.Settings.DepthTest.EQUAL)) {
+                    graph.setSettings(settings(blend, depthTest, true, true).withShadingModel(shading));
+                    assertTrue(
+                            helper,
+                            which + " testing " + depthTest + " stays ours",
+                            GraphShader.surfaceOf("es_test:g", graph) == null);
+                }
+            }
+        }
+
+        ESShaderGraph refracting = emptyGraph();
+        NodeModel scene = addNode(refracting, SceneColorNode.class);
+        wire(refracting, scene, "uv", out(addNode(refracting, ScreenPositionNode.class), "out"));
+        wire(
+                refracting,
+                addBlock(refracting, fragment(refracting), FragmentBaseColorBlock.class),
+                "color",
+                out(scene, "out"));
+        assertTrue(
+                helper,
+                "one reading the scene stays ours",
+                GraphShader.surfaceOf("es_test:refracting", refracting) == null);
+        helper.succeed();
+    }
+
+    /**
+     * A graph's world is the world: a normal its vertex stage drives, given in object space, is turned into it by the
+     * object's own transform; and the world's tangent frame is not worked out from the draw's matrices, which have none
+     * of ours in them.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aGraphsWorldSpaceIsTheWorlds(GameTestHelper helper) {
+        ESShaderGraph driven = emptyGraph();
+        NodeModel object = addNode(driven, NormalNode.class);
+        option(object, "space", "object");
+        wire(
+                driven,
+                addBlock(driven, ShaderGraphBuilder.vertexStage(driven), VertexModelNormalBlock.class),
+                "normal",
+                out(object, "out"));
+        NodeModel normal = addNode(driven, NormalNode.class);
+        option(normal, "space", "world");
+        wire(driven, addBlock(driven, fragment(driven), FragmentBaseColorBlock.class), "color", out(normal, "out"));
+        GraphShader shader = GraphShader.compile("es_test:driven", driven);
+        assertTrue(helper, "a driven normal compiles", shader.error() == null);
+        assertTrue(
+                helper,
+                "and is turned into the world",
+                shader.compiled().vertexSource().contains("esNormalToWorld(mat3(es_vd.ObjectToWorld)"));
+
+        ESShaderGraph framed = emptyGraph();
+        NodeModel tangent = addNode(framed, TangentNode.class);
+        option(tangent, "space", "world");
+        wire(framed, addBlock(framed, fragment(framed), FragmentBaseColorBlock.class), "color", out(tangent, "out"));
+        GraphShader frame = GraphShader.compile("es_test:framed", framed);
+        assertTrue(helper, "a tangent compiles", frame.error() == null);
+        String fragment = frame.compiled().fragmentSource();
+        assertTrue(helper, "it follows the mesh uv", fragment.contains("kg_tangentFrameFromUv("));
+        assertTrue(helper, "in the world, by no matrix of the draw's", !fragment.contains("ModelViewMat"));
         helper.succeed();
     }
 

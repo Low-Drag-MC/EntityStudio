@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -92,6 +93,11 @@ public final class IrisCompat {
         return BRIDGE.drawsLevel();
     }
 
+    /** See {@link IrisBridge#drawsHandsAgain}. */
+    public static boolean drawsHandsAgain() {
+        return BRIDGE.drawsHandsAgain();
+    }
+
     /** See {@link IrisBridge#currentEntityId}. */
     public static int currentEntityId() {
         return BRIDGE.currentEntityId();
@@ -101,9 +107,9 @@ public final class IrisCompat {
         BRIDGE.setCurrentEntityId(id);
     }
 
-    /** See {@link IrisBridge#shadowModelView}. */
-    public static Matrix4f shadowModelView(Matrix4f dest) {
-        return BRIDGE.shadowModelView(dest);
+    /** See {@link IrisBridge#poseView}. */
+    public static Matrix4f poseView(Matrix4f dest) {
+        return BRIDGE.poseView(dest);
     }
 
     public static String packName() {
@@ -138,6 +144,12 @@ public final class IrisCompat {
     @Nullable
     public static ShaderInstance glintShader() {
         return BRIDGE.glintShader();
+    }
+
+    /** See {@link IrisBridge#surfacePrograms}. */
+    @Nullable
+    public static GraphSurfacePrograms surfacePrograms(CompiledSurface surface) {
+        return BRIDGE.surfacePrograms(surface);
     }
 
     /** See {@link IrisBridge#itemId}; 0 for null. */
