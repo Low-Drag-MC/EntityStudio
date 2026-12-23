@@ -168,7 +168,8 @@ final class SequenceHold implements TrackRuntime {
 
     private static void take(Entity entity, Held state) {
         BrainComponent thinking = ESEntityRuntime.find(entity, BrainComponent.class);
-        if (thinking != null && thinking.isRunning() && !thinking.isPaused()) {
+        // one that has not started yet too: its body's first tick would start it
+        if (thinking != null && !thinking.isPaused()) {
             thinking.pauseLogic(REASON);
             state.brain = thinking;
         }

@@ -120,6 +120,7 @@ public final class PrefabInstance {
         this.fitsHost = env.fitsHost;
         this.editor = env.editor;
         this.beingEdited = env.beingEdited;
+        this.standingBy = env.standingBy;
         Level level = level();
         if (level != null && !level.isClientSide()) {
             demoteClientOnly(root);
@@ -221,6 +222,7 @@ public final class PrefabInstance {
         private boolean editor;
         private boolean beingEdited;
         private boolean keepsTemplate;
+        private boolean standingBy;
 
         private Builder(ESAssets assets) {
             this.assets = assets;
@@ -261,6 +263,12 @@ public final class PrefabInstance {
          */
         public Builder keepingTemplate(boolean keepsTemplate) {
             this.keepsTemplate = keepsTemplate;
+            return this;
+        }
+
+        /** Built ahead of its body's tick, to stand by until it: {@link PrefabInstance#isStandingBy()}. */
+        public Builder standingBy(boolean standingBy) {
+            this.standingBy = standingBy;
             return this;
         }
 
@@ -836,6 +844,22 @@ public final class PrefabInstance {
     }
 
     private boolean begunPlay;
+
+    private boolean standingBy;
+
+    /**
+     * Whether it was built for a body that has not ticked since ({@code ESLevelRuntime.standBy}): its parts are there to
+     * be found, stood on and hit, and that is all of it — no Begin Play yet, no script run, its building told to nobody,
+     * its state neither saved nor sent. Until the body's next tick.
+     */
+    public boolean isStandingBy() {
+        return standingBy;
+    }
+
+    /** Its body ticks: what is told of a new tree is told, and it goes into play. */
+    public void endStandBy() {
+        standingBy = false;
+    }
 
     /** Components that started running after the tree was put into play, owed their Begin Play ({@link #started}). */
     private List<ESComponent> owedBeginPlay = List.of();

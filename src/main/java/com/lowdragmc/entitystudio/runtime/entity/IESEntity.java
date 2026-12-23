@@ -80,6 +80,7 @@ public interface IESEntity {
         }
         MountStates.remounted(self, mount.id(), worn, mount);
         self.setData(ESAttachments.MOUNTS, current.with(mount));
+        ESLevelRuntime.arrived(self);
     }
 
     /** The mount with {@code mount}'s id changed where it stands among the others ({@link ESMounts#updated}). */

@@ -134,13 +134,26 @@ public final class MoverPrefabs {
      */
     @Nullable
     public static PrefabInstance giveBody(Entity entity, int flags, ESAssets assets, Supplier<ESObject> build) {
+        mountBody(entity, flags, assets, build);
+        ESLevelRuntime.tick(entity);
+        return ESEntityRuntime.instance(entity, MOUNT);
+    }
+
+    /** The same, standing by for its first tick (doc 97), which is the entity's own to come. */
+    @Nullable
+    public static PrefabInstance giveBodyStandingBy(
+            Entity entity, int flags, ESAssets assets, Supplier<ESObject> build) {
+        mountBody(entity, flags, assets, build);
+        ESLevelRuntime.standByNow(entity);
+        return ESEntityRuntime.instance(entity, MOUNT);
+    }
+
+    private static void mountBody(Entity entity, int flags, ESAssets assets, Supplier<ESObject> build) {
         ESAssets.installServer(ESAssets.builder()
                 .source(onePrefab(ref -> build.get()))
                 .source(ESGameTestHelpers.asSource(assets))
                 .build());
         IESEntity.of(entity).addESMount(new ESMount(MOUNT, REF, flags));
-        ESLevelRuntime.tick(entity);
-        return ESEntityRuntime.instance(entity, MOUNT);
     }
 
     /** The reference the nested prefab is served under. */

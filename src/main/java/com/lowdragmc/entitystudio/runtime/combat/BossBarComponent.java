@@ -121,7 +121,7 @@ public class BossBarComponent extends ESComponent {
     @ScriptProperty(getter = "radius", setter = "setRadius")
     private float radius = 32f;
 
-    /** Every bar switched on on the server, which {@link #refreshAll} brings up to date. */
+    /** Every bar switched on and in play on the server, which {@link #refreshAll} brings up to date. */
     private static final Set<BossBarComponent> ON_THE_SERVER = new LinkedHashSet<>();
 
     /** The bar, on the server, from the first refresh after it is switched on until it is switched off. */
@@ -147,8 +147,7 @@ public class BossBarComponent extends ESComponent {
     }
 
     @Override
-    public void onEnable() {
-        super.onEnable();
+    public void onBeginPlay() {
         if (level() instanceof ServerLevel) {
             ON_THE_SERVER.add(this);
         }

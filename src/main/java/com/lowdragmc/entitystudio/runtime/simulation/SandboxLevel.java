@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -204,6 +205,14 @@ public final class SandboxLevel extends ServerLevel {
             // runsNormally is worked out by tick(), which nothing else calls on this one
             ticks.tick();
             players().forEach(player -> Sandboxes.sendTicks(player, this));
+            if (purpose() == SandboxPurpose.SCENE_EDIT) {
+                // its bodies are only the author's data while it stands
+                if (which == null) {
+                    ESLevelRuntime.dropTrees(this);
+                } else {
+                    ESLevelRuntime.allArrived(this);
+                }
+            }
         }
     }
 

@@ -1096,7 +1096,12 @@ public final class WeatherRoofsGameTest {
         Entity body = roofIn(helper, first);
         SandboxLevel[] again = new SandboxLevel[1];
         helper.startSequence()
-                .thenWaitUntil(() -> assertTrue(helper, "it is in", WeatherRoofs.above(first, 0, 0) == top))
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "it is in, all it moves into ticking",
+                        WeatherRoofs.above(first, 0, 0) == top
+                                && first.isPositionEntityTicking(BlockPos.ZERO)
+                                && first.isPositionEntityTicking(new BlockPos(-1, 0, 0))))
                 .thenExecute(() -> {
                     // chunks -1 and 0 each way, on whole numbers: no eave's column
                     coveredOver(helper, first, BlockPos.ZERO, -10, 10, -10, 10, top, Integer.MIN_VALUE);

@@ -5,9 +5,11 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
@@ -119,22 +122,46 @@ public final class SceneObjects {
 
     /**
      * Saves the loaded entities again over what was noted, riding included (a command changes it unheard): each saved
-     * once, on its own or inside what it rides. One riding a player, whom no save carries, keeps its last noted save.
+     * once, on its own or inside what it rides. One riding a player, whom no save carries, keeps its last noted save;
+     * one a sequence previewed there plays on is as it was before ({@link SequencePreviews#savedAsItWas}).
      */
     public void refresh(ServerLevel level) {
         // what rode the objects as noted: one let off since is an object of its own
         Map<UUID, CompoundTag> carried = new LinkedHashMap<>();
         Map<UUID, CompoundTag> roots = new LinkedHashMap<>();
+        Map<UUID, CompoundTag> asBefore = new HashMap<>();
+        Map<UUID, CompoundTag> rodeBefore = new HashMap<>();
+        for (UUID id : byId.keySet()) {
+            Entity entity = level.getEntity(id);
+            CompoundTag before = entity == null ? null : SequencePreviews.savedAsItWas(entity);
+            if (before != null) {
+                asBefore.put(id, before);
+                ridersIn(before, rodeBefore);
+            }
+        }
         Set<UUID> riding = new HashSet<>();
         for (Map.Entry<UUID, CompoundTag> noted : byId.entrySet()) {
             Entity entity = level.getEntity(noted.getKey());
             if (entity == null || entity.isRemoved()) {
                 continue;
             }
-            Entity root = entity.getRootVehicle();
-            CompoundTag now = roots.containsKey(root.getUUID()) ? roots.get(root.getUUID()) : save(root);
+            CompoundTag before = asBefore.get(noted.getKey());
+            Entity root = before != null ? entity : entity.getRootVehicle();
+            if (rodeBefore.containsKey(noted.getKey())) {
+                riding.add(noted.getKey());
+                continue;
+            }
+            if (root != entity && asBefore.containsKey(root.getUUID())) {
+                continue; // got on for the preview only: as noted
+            }
+            CompoundTag now = before != null
+                    ? before
+                    : roots.containsKey(root.getUUID()) ? roots.get(root.getUUID()) : save(root);
             if (now == null) {
                 continue;
+            }
+            if (before == null && !asBefore.isEmpty()) {
+                letOff(now, rider -> asBefore.containsKey(rider) || rodeBefore.containsKey(rider));
             }
             ridersIn(noted.getValue(), carried);
             roots.put(root.getUUID(), now);
@@ -147,7 +174,7 @@ public final class SceneObjects {
         carried.forEach((id, last) -> {
             Entity rider = level.getEntity(id);
             Entity root = rider == null || rider.isRemoved() ? null : rider.getRootVehicle();
-            if (root == null || byId.containsKey(root.getUUID())) {
+            if (root == null || byId.containsKey(root.getUUID()) || rodeBefore.containsKey(id)) {
                 return;
             }
             CompoundTag now = save(root);
@@ -157,6 +184,13 @@ public final class SceneObjects {
                 byId.putIfAbsent(id, last);
             }
         });
+    }
+
+    /** Takes the riders {@code whose} names out of {@code save}, with what rides them. */
+    private static void letOff(CompoundTag save, Predicate<UUID> whose) {
+        ListTag riders = save.getList(Entity.PASSENGERS_TAG, Tag.TAG_COMPOUND);
+        riders.removeIf(rider -> whose.test(((CompoundTag) rider).getUUID(Entity.UUID_TAG)));
+        riders.forEach(rider -> letOff((CompoundTag) rider, whose));
     }
 
     /** Every rider in {@code save}, riders' riders too, by id. */

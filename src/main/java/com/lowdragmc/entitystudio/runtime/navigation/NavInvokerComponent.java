@@ -55,8 +55,9 @@ public class NavInvokerComponent extends ESComponent {
         return TYPE;
     }
 
+    /** Not as it is switched on: ground is built round a body that is in play. */
     @Override
-    public void onEnable() {
+    public void onBeginPlay() {
         startInvoking();
     }
 
@@ -82,7 +83,7 @@ public class NavInvokerComponent extends ESComponent {
         this.removalRadius = Math.max(0f, removalRadius);
         if (this.generationRadius <= 0f) {
             stopInvoking();
-        } else if (isActive()) {
+        } else if (hasBegunPlay()) {
             startInvoking();
         }
     }

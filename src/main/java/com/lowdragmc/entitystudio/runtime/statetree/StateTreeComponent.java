@@ -195,10 +195,13 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
         setTickEnabled(runsHere());
     }
 
-    /** Unreal's Begin Play. */
+    /**
+     * Unreal's Begin Play. Paused before it, the tree begins as it is resumed: started, it would enter its first states,
+     * which play and move things, under whoever paused it.
+     */
     @Override
     public void onBeginPlay() {
-        if (runsHere() && !begun) {
+        if (runsHere() && !begun && !paused) {
             begin();
         }
     }
@@ -252,7 +255,9 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
             return;
         }
         if (!begun) {
-            begin();
+            if (!paused) {
+                begin();
+            }
             return;
         }
         if (followAsset()) {
@@ -418,14 +423,20 @@ public class StateTreeComponent extends ESComponent implements BrainComponent {
     @Override
     public void pauseLogic(String reason) {
         paused = true;
-        disableTick();
+        if (begun) {
+            disableTick();
+        }
     }
 
     /** Unreal's {@code ResumeLogic}: ticking again as the tree wants. */
     @Override
     public void resumeLogic(String reason) {
         paused = false;
-        if (running && runningTree != null) {
+        if (!begun) {
+            if (isActive() && hasBegunPlay() && runsHere()) {
+                begin();
+            }
+        } else if (running && runningTree != null) {
             scheduleTickFrame(newContext(runningTree).getNextScheduledTick());
         } else {
             disableTick();

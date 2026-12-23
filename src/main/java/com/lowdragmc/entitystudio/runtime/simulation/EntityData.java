@@ -1,25 +1,38 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.commands.data.EntityDataAccessor;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -217,6 +230,95 @@ public final class EntityData {
             return Optional.of(Component.translatable(
                     "es.simulation.data.refused", Objects.requireNonNullElse(e.getMessage(), e.toString())));
         }
+    }
+
+    /**
+     * Puts {@code entity}, and what rode it, back as {@code save} has them: its trees dropped, nothing of them kept,
+     * what it was given since taken off, its data loaded over, and on it who rode it then. The same body; its clients
+     * are to be sent it again ({@link #sendAgain}).
+     *
+     * @param save as {@code SceneObjects.save} makes it, of one riding nothing
+     */
+    public static void putBack(ServerLevel level, Entity entity, CompoundTag save) {
+        entity.stopRiding();
+        putBackWithRiders(level, entity, save);
+    }
+
+    private static void putBackWithRiders(ServerLevel level, Entity entity, CompoundTag save) {
+        ESLevelRuntime.dropTrees(entity);
+        takeOffSince(entity, save);
+        try {
+            new EntityDataAccessor(entity).setData(save);
+        } catch (CommandSyntaxException e) {
+            throw new IllegalStateException(e); // a player's, which nobody saves
+        }
+        Map<Entity, CompoundTag> rode = new LinkedHashMap<>();
+        for (Tag each : save.getList(Entity.PASSENGERS_TAG, Tag.TAG_COMPOUND)) {
+            CompoundTag rider = (CompoundTag) each;
+            Entity there = rider.hasUUID(Entity.UUID_TAG) ? level.getEntity(rider.getUUID(Entity.UUID_TAG)) : null;
+            if (there != null && !there.isRemoved()) {
+                rode.put(there, rider);
+            }
+        }
+        for (Entity on : List.copyOf(entity.getPassengers())) {
+            // a player is in no save, and stays on
+            if (!rode.containsKey(on) && !(on instanceof Player)) {
+                on.stopRiding();
+            }
+        }
+        rode.forEach((rider, its) -> {
+            putBackWithRiders(level, rider, its);
+            if (rider.getVehicle() != entity) {
+                rider.startRiding(entity, true);
+            }
+        });
+    }
+
+    /** Takes off what {@code entity} has and {@code save} does not name, which a load of it would leave as it is. */
+    private static void takeOffSince(Entity entity, CompoundTag save) {
+        CompoundTag now = new EntityDataAccessor(entity).getData();
+        CompoundTag had = save.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY);
+        for (String key : now.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY).getAllKeys()) {
+            AttachmentType<?> given =
+                    had.contains(key) ? null : NeoForgeRegistries.ATTACHMENT_TYPES.get(ResourceLocation.parse(key));
+            if (given != null) {
+                entity.removeData(given);
+            }
+        }
+        if (!save.contains("CustomName")) {
+            entity.setCustomName(null);
+        }
+        if (!save.contains("Tags")) {
+            entity.getTags().clear();
+        }
+        if (!(entity instanceof LivingEntity living)) {
+            return;
+        }
+        // all of them, as a load only adds
+        living.removeAllEffects();
+        if (living.isSleeping() && !save.contains("SleepingX")) {
+            living.stopSleeping();
+        }
+        // an attribute only read is in the save from then on: it stays, at what the body's type has it
+        for (Tag each : now.getList("attributes", Tag.TAG_COMPOUND)) {
+            CompoundTag attribute = (CompoundTag) each;
+            AttributeInstance held = BuiltInRegistries.ATTRIBUTE
+                    .getHolder(ResourceLocation.parse(attribute.getString("id")))
+                    .map(living::getAttribute)
+                    .orElse(null);
+            if (held != null) {
+                // those a save has, not what its equipment gives it, which is given only as that changes
+                for (Tag modifier : attribute.getList("modifiers", Tag.TAG_COMPOUND)) {
+                    held.removeModifier(ResourceLocation.parse(((CompoundTag) modifier).getString("id")));
+                }
+                held.setBaseValue(typesOwn(living).getBaseValue(held.getAttribute()));
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked") // a living body's type is one of a living body
+    private static AttributeSupplier typesOwn(LivingEntity living) {
+        return DefaultAttributes.getSupplier((EntityType<? extends LivingEntity>) living.getType());
     }
 
     /**

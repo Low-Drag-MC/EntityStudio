@@ -482,6 +482,37 @@ public final class RpcGameTest {
         helper.succeed();
     }
 
+    /** The same for a body whose trees stand by for its first tick (doc 97): there to be found, not to be called yet. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCallToABodyStandingByWaitsForItsTick(GameTestHelper helper) {
+        StudioEntity ready = mounted(helper, null);
+        PingComponent ping = pingOf(helper, ready);
+        ESEntityRuntime runtime = ESEntityRuntime.of(ready);
+        StudioEntity fresh = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 2, 3));
+        IESEntity.of(fresh).addESMount(new ESMount(MOUNT, PREFAB, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.standByNow(fresh);
+        assertTrue(
+                helper,
+                "built, to stand by",
+                ESEntityRuntime.of(fresh) != null && ESEntityRuntime.of(fresh).isStandingBy());
+        PingComponent.CALLS.clear();
+        ESStateBytes out = new ESStateBytes();
+        out.varInt(fresh.getId());
+        out.i16(runtime.rpcShapeHash());
+        out.varInt(runtime.rpcSlotOf(ping));
+        out.varInt(ping.rpcSchema().indexOf("shout"));
+        ping.rpcSchema().byName("shout").args().write(out, new Object[] {"stood by", new Vector3f()});
+        ESRpc.receiveOnClient(out.toByteArray(), helper.getLevel());
+        assertTrue(helper, "nothing ran on it yet: " + PingComponent.CALLS, PingComponent.CALLS.isEmpty());
+        ESLevelRuntime.tick(fresh);
+        assertTrue(
+                helper,
+                "its tick ran the call: " + PingComponent.CALLS,
+                PingComponent.CALLS.stream().anyMatch(line -> line.startsWith("shout:stood by")));
+        helper.succeed();
+    }
+
     /**
      * A level unloading mid-game — a simulation's sandbox (doc 63) — lets go of the calls held for its own entities
      * only: one held here still runs when its tree is built.

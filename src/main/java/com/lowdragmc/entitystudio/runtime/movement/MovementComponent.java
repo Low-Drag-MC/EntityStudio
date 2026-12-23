@@ -4597,12 +4597,32 @@ public abstract class MovementComponent extends ESComponent
         super.onBeginPlay();
         Entity entity = hostEntity();
         if (entity != null) {
-            if (target == null) {
-                findTarget(entity);
+            if (target == null || foundStandingBy) {
+                findTarget(entity); // again after standing by: the body may have been turned since
             }
+            foundStandingBy = false;
             syncLocationFromWorld();
         }
         modes();
+    }
+
+    /** Its target was found by {@link #standInLevel}, its play not begun since. */
+    private boolean foundStandingBy;
+
+    /**
+     * In the level before its body's first tick (doc 97), and again each time the body is found moved: whoever asks
+     * where it is and what it faces is answered. Nothing once it has begun play.
+     */
+    public final void standInLevel() {
+        Entity entity = hostEntity();
+        if (entity == null || hasBegunPlay()) {
+            return;
+        }
+        if (target == null || foundStandingBy) {
+            findTarget(entity);
+            foundStandingBy = true;
+        }
+        syncLocationFromWorld();
     }
 
     /**

@@ -4,9 +4,20 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
@@ -42,6 +53,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestSequence;
@@ -57,8 +69,15 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.TickRateManager;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Zombie;
@@ -73,6 +92,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -1045,6 +1065,321 @@ public final class SequencePreviewGameTest {
                 .thenSucceed();
     }
 
+    /** The top of {@link #FLOOR} over its body, and how far over that {@link #WALKER} is put: it falls onto it. */
+    private static final double FLOOR_TOP = 1;
+
+    private static final double DROPPED = 1.5;
+
+    private static final ResourceLocation FLOOR = ResourceLocation.fromNamespaceAndPath("estest", "preview_floor");
+    private static final ResourceLocation WALKER = ResourceLocation.fromNamespaceAndPath("estest", "preview_walker");
+
+    private static void registerFloorAndWalker() {
+        Prefabs.register(FLOOR, () -> {
+            ESObject root = new ESObject("Floor");
+            ColliderComponent collider = new ColliderComponent();
+            collider.shape().kind = EsShape.Kind.BOX;
+            collider.shape().halfExtents.set(3f, (float) FLOOR_TOP / 2, 3f);
+            collider.offset().set(0f, (float) FLOOR_TOP / 2, 0f);
+            collider.setProfile(CollisionProfiles.BLOCK_ALL);
+            root.addComponent(collider);
+            return root;
+        });
+        Prefabs.register(WALKER, () -> {
+            ESObject root = new ESObject("Walker");
+            root.addComponent(new AbilitySystemComponent());
+            root.addComponent(new CharacterMovementComponent());
+            return root;
+        });
+    }
+
+    private static <T extends Entity & StudioBodied> T bodied(T entity, ResourceLocation prefab, Vec3 at) {
+        entity.moveTo(at.x, at.y, at.z, 0f, 0f);
+        entity.setPrefabRef(prefab);
+        return entity;
+    }
+
+    @Nullable
+    private static PrefabInstance treeOf(Entity body) {
+        return ESEntityRuntime.instance(body, ESMount.BODY);
+    }
+
+    private static boolean standsBy(Entity body) {
+        PrefabInstance tree = treeOf(body);
+        return tree != null && tree.isStandingBy();
+    }
+
+    /**
+     * A body previewed in its scene on a floor of the scene's own stands on it: what the scene holds still for the
+     * preview has never ticked, and is there all the same (doc 97).
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyPreviewedInItsSceneStandsOnTheScenesFloor(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        registerFloorAndWalker();
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        level.setBlockAndUpdate(base.below(), Blocks.STONE.defaultBlockState());
+        Vec3 stands = Vec3.atBottomCenterOf(base).add(0, 2, 0);
+        Entity floor = bodied(ESEntities.STUDIO_ENTITY.get().create(level), FLOOR, stands);
+        Entity walker =
+                bodied(ESEntities.STUDIO_LIVING.get().create(level), WALKER, stands.add(0, FLOOR_TOP + DROPPED, 0));
+        walker.setYRot(90f);
+        BoundingBox bounds = BoundingBox.fromCorners(base.offset(-1, -1, -1), base.offset(4, 6, 4));
+        ListTag objects = new ListTag();
+        objects.add(SceneObjects.save(floor));
+        objects.add(SceneObjects.save(walker));
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/sequence_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("hero", STAND_IN.toString(), tracks -> {})
+                .build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("hero").id(), walker.getUUID());
+        ServerPlayer[] player = {SceneGameTest.player(helper)};
+        SandboxLevel[] preview = new SandboxLevel[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    preview[0] = ScenePreviews.open(player[0], scene);
+                    assertTrue(helper, "in the scene's preview", preview[0] != null && player[0].level() == preview[0]);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the scene's objects in its preview",
+                        preview[0].getEntity(walker.getUUID()) != null
+                                && preview[0].getEntity(floor.getUUID()) != null))
+                // a GameTest server's view distance is none: what ticks is the chunk a player is in
+                .thenExecute(() -> {
+                    assertTrue(helper, "beside the walker", PlayerTrips.move(player[0], preview[0], stands, 0f, 0f));
+                    preview[0].getChunkSource().move(player[0]); // as a client's next move would have it
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "the walker's chunk ticks", preview[0].isPositionEntityTicking(walker.blockPosition())))
+                .thenExecute(() -> {
+                    SequencePlayer shown = SequencePreviews.show(
+                            player[0], sequence, 0f, true, cast, new SequencePreviews.Placed(stands, 0f));
+                    assertTrue(helper, "shown", shown != null && !shown.isFinished());
+                    assertTrue(
+                            helper,
+                            "⭐ what it plays on built before it plays",
+                            treeOf(preview[0].getEntity(walker.getUUID())) != null);
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    Entity walkerIn = preview[0].getEntity(walker.getUUID());
+                    Entity floorIn = preview[0].getEntity(floor.getUUID());
+                    assertTrue(helper, "the walker runs", treeOf(walkerIn) != null && !standsBy(walkerIn));
+                    assertTrue(helper, "⭐ the floor stands by, never ticked", standsBy(floorIn));
+                    assertEq(helper, "⭐ stood on", stands.y + FLOOR_TOP, walkerIn.getY(), 0.1);
+                    assertEq(helper, "⭐ facing as the scene has it", 90f, Simulations.yawOf(walkerIn), 0.1f);
+                    SequencePreviews.close(player[0]);
+                    player[0] = ScenePreviews.close(player[0]);
+                    SceneGameTest.leave(helper, player[0]);
+                    level.setBlockAndUpdate(base.below(), Blocks.AIR.defaultBlockState());
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, preview[0].dimension()))
+                .thenSucceed();
+    }
+
+    /**
+     * The same in the edit level of the scene being edited, whose bodies are data and nothing else until then: the
+     * floor holds the body the sequence plays on, a mob of the scene's own is left alone, and what running makes of the
+     * body is none of the scene's — not saved mid-preview, and gone from it after, its trees with it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyPreviewedInTheSceneBeingEditedIsLeftAsTheSceneHasIt(GameTestHelper helper) {
+        if (!CollisionWorld.isAvailable()) {
+            helper.fail("no collision world: MineBox3D did not load");
+            return;
+        }
+        registerFloorAndWalker();
+        ServerPlayer player = SceneGameTest.player(helper);
+        SandboxLevel level = openEditLevel(player);
+        if (level == null) {
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        Vec3 stands = EDIT_GROUND.add(0, 2, 0);
+        Entity floor = bodied(ESEntities.STUDIO_ENTITY.get().create(level), FLOOR, stands);
+        Entity walker =
+                bodied(ESEntities.STUDIO_LIVING.get().create(level), WALKER, stands.add(0, FLOOR_TOP + DROPPED, 0));
+        Entity bystander = bodied(ESEntities.STUDIO_LIVING.get().create(level), WALKER, EDIT_GROUND.add(5, 0, 0));
+        List<Entity> all = List.of(floor, walker, bystander);
+        // an effect whose attribute modifier is saved with it, and somebody on its back
+        ((LivingEntity) walker)
+                .addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, MobEffectInstance.INFINITE_DURATION));
+        Entity rider = EntityType.BLOCK_DISPLAY.create(level);
+        rider.moveTo(walker.position());
+        rider.startRiding(walker, true);
+        all.forEach(level::addFreshEntityWithPassengers);
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("hero", STAND_IN.toString(), tracks -> {})
+                .build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("hero").id(), walker.getUUID());
+        Map<UUID, CompoundTag> before = new HashMap<>();
+        GameTestSequence steps = helper.startSequence()
+                .thenWaitUntil(() -> all.forEach(body -> assertTrue(
+                        helper,
+                        "the scene's objects in its edit level, its chunks ticking",
+                        level.getEntity(body.getUUID()) == body
+                                && level.isPositionEntityTicking(body.blockPosition()))))
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    for (Entity body : all) {
+                        assertTrue(helper, "⭐ nothing built in a scene that only stands", treeOf(body) == null);
+                        before.put(body.getUUID(), SceneObjects.save(body));
+                    }
+                    SequencePlayer shown = SequencePreviews.show(
+                            player, sequence, 0f, true, cast, new SequencePreviews.Placed(stands, 0f));
+                    assertTrue(helper, "shown", shown != null && !shown.isFinished());
+                })
+                .thenIdle(30)
+                .thenExecute(() -> {
+                    assertTrue(helper, "the walker runs", treeOf(walker) != null && !standsBy(walker));
+                    assertEq(helper, "⭐ stood on", stands.y + FLOOR_TOP, walker.getY(), 0.1);
+                    assertTrue(helper, "⭐ the floor stands by", standsBy(floor));
+                    assertTrue(helper, "⭐ the mob left alone", treeOf(bystander) == null);
+                    // what running may make of a body, on top of the state its trees keep
+                    ((LivingEntity) walker).getAttribute(Attributes.MAX_HEALTH).setBaseValue(50);
+                    ((LivingEntity) walker)
+                            .getAttribute(Attributes.MAX_HEALTH)
+                            .addPermanentModifier(
+                                    new AttributeModifier(STAND_IN, 5, AttributeModifier.Operation.ADD_VALUE));
+                    ((LivingEntity) walker).removeEffect(MobEffects.MOVEMENT_SPEED);
+                    ((LivingEntity) walker).addEffect(new MobEffectInstance(MobEffects.GLOWING, 200));
+                    rider.stopRiding();
+                    rider.setPos(EDIT_GROUND.add(6, 0, 6));
+                    walker.setCustomName(Component.literal("previewed"));
+                    walker.addTag("previewed");
+                    assertTrue(
+                            helper,
+                            "running gave it state of its own",
+                            walker.getExistingDataOrNull(ESAttachments.STATE) != null);
+                    ListTag saved =
+                            SceneEditing.captureTerrain(player, EDIT_BOUNDS).objects();
+                    assertEq(helper, "the scene's three", 3, saved.size());
+                    for (int i = 0; i < saved.size(); i++) {
+                        CompoundTag object = saved.getCompound(i);
+                        assertEq(
+                                helper,
+                                "⭐ saved mid-preview as the scene has it",
+                                before.get(object.getUUID(Entity.UUID_TAG)),
+                                object);
+                    }
+                    SequencePreviews.close(player);
+                    assertTrue(helper, "⭐ its rider on it again", rider.getVehicle() == walker);
+                    for (Entity body : all) {
+                        assertTrue(helper, "⭐ no tree left on " + body, treeOf(body) == null);
+                        assertEq(helper, "⭐ as the scene has it", before.get(body.getUUID()), withoutReadOnes(body));
+                    }
+                })
+                .thenIdle(3)
+                .thenExecute(() -> all.forEach(
+                        body -> assertTrue(helper, "⭐ nor built again after", body.isAlive() && treeOf(body) == null)));
+        leaveTheScene(steps, helper, player, level.dimension());
+    }
+
+    /**
+     * A step of the scene's History taken back, and made again, while a preview plays on its object: the preview is
+     * closed first, and the object stays where the step has it, the preview's close not putting it back over that.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aStepUndoneUnderAPreviewStaysUndone(GameTestHelper helper) {
+        ServerPlayer player = SceneGameTest.player(helper);
+        SandboxLevel level = openEditLevel(player);
+        if (level == null) {
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        Vec3 first = EDIT_GROUND.add(3, 0, 0);
+        Vec3 then = EDIT_GROUND.add(-3, 0, 0);
+        UUID id = armourStand(level, first).getUUID();
+        Sequence sequence = role(Sequence.builder().duration(5f), "body", -2f).build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("body").id(), id);
+        int[] step = new int[1];
+        GameTestSequence steps = helper.startSequence()
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "the armour stand in the edit level", level.getEntity(id) != null))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    SceneEditing.entityChanging(level, level.getEntity(id).getId());
+                    Simulations.moveTo(level.getEntity(id), then, 0f, 0f);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> step[0] = SceneEditing.revision(player));
+        for (boolean undo : new boolean[] {true, false}) {
+            Vec3 stays = undo ? first : then;
+            SequencePlayer[] shown = new SequencePlayer[1];
+            steps = steps.thenExecute(() -> {
+                        shown[0] = SequencePreviews.show(
+                                player, sequence, 0f, true, cast, new SequencePreviews.Placed(EDIT_GROUND, 0f));
+                        assertTrue(
+                                helper,
+                                "shown on the armour stand",
+                                shown[0] != null && shown[0].entity("body") == level.getEntity(id));
+                    })
+                    .thenIdle(3)
+                    .thenExecute(() -> {
+                        assertTrue(
+                                helper,
+                                "moved by the sequence",
+                                level.getEntity(id).position().distanceTo(stays) > 1);
+                        assertTrue(
+                                helper,
+                                "the move is step " + step[0],
+                                undo ? SceneEditing.undo(player, step[0]) : SceneEditing.redo(player, step[0]));
+                        assertTrue(helper, "⭐ its preview is closed", shown[0].isFinished() && !level.runsForPreview());
+                    })
+                    .thenIdle(3)
+                    .thenExecute(() -> assertTrue(
+                            helper,
+                            "⭐ where the step has it: " + level.getEntity(id).position(),
+                            level.getEntity(id).position().distanceTo(stays) < NEAR));
+        }
+        leaveTheScene(steps, helper, player, level.dimension());
+    }
+
+    /** Its save without the attributes at their type's own values: one only read is in it from then on. */
+    private static CompoundTag withoutReadOnes(Entity body) {
+        CompoundTag save = SceneObjects.save(body);
+        if (body instanceof LivingEntity living) {
+            save.getList("attributes", Tag.TAG_COMPOUND).removeIf(each -> {
+                CompoundTag attribute = (CompoundTag) each;
+                AttributeInstance held = living.getAttribute(BuiltInRegistries.ATTRIBUTE
+                        .getHolder(ResourceLocation.parse(attribute.getString("id")))
+                        .orElseThrow());
+                return !attribute.contains("modifiers")
+                        && attribute.getDouble("base")
+                                == DefaultAttributes.getSupplier(ESEntities.STUDIO_LIVING.get())
+                                        .getBaseValue(held.getAttribute());
+            });
+        }
+        return save;
+    }
+
     /**
      * A block changed in the scene being edited by what runs there for a preview (doc 69 §36) — a plate the body the
      * sequence moves onto it steps on, in its own tick — is no step of the scene's History, and is put back as the
@@ -1465,8 +1800,12 @@ public final class SequencePreviewGameTest {
         return player;
     }
 
+    /** So far from the test, on the side that stays in its chunk: the one beside is not waited for, nor found in. */
     private static Pig pig(GameTestHelper helper, int x, int z) {
-        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(x, 2, z));
+        BlockPos test = helper.absolutePos(BlockPos.ZERO);
+        Pig pig = helper.spawnWithNoFreeWill(
+                EntityType.PIG,
+                new BlockPos((test.getX() & 15) + x < 16 ? x : -x, 2, (test.getZ() & 15) + z < 16 ? z : -z));
         pig.setNoGravity(true);
         return pig;
     }

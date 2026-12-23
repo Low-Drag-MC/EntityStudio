@@ -106,14 +106,6 @@ public final class SceneEditing {
             return history.revision() != savedRevision || !settings.bounds().equals(savedBounds);
         }
 
-        /** Its objects read again from {@code level}, as the scene has them ({@link SequencePreviews#asItStood}). */
-        void refresh(SandboxLevel level) {
-            SequencePreviews.asItStood(level, () -> {
-                objects.refresh(level);
-                return null;
-            });
-        }
-
         /**
          * Its blocks and objects inside {@code bounds} as a scene file keeps them, with this tick's changes and any
          * paste still going in.
@@ -121,7 +113,7 @@ public final class SceneEditing {
         Captured capture(SandboxLevel level, BoundingBox bounds, @Nullable ServerPlayer owner) {
             ScenePlacing.finish(level);
             history.flush(owner);
-            refresh(level);
+            objects.refresh(level);
             return new Captured(
                     SceneTerrain.capture(level, bounds).write(level.registryAccess()),
                     objects.write(bounds),
@@ -349,7 +341,7 @@ public final class SceneEditing {
         }
         ScenePlacing.finish(old);
         editing.history.flush(player);
-        editing.refresh(old);
+        editing.objects.refresh(old);
         // what was unsaved stays unsaved: the new level's history starts at nothing done
         return switchLevel(
                 player,
@@ -814,7 +806,7 @@ public final class SceneEditing {
         if (snapshot == null || editing == null) {
             return;
         }
-        editing.refresh(level);
+        editing.objects.refresh(level);
         ScenePlacements placements = ScenePlacements.of(copy);
         placements.add(ScenePlacement.asPlayed(
                 placements,
@@ -846,7 +838,7 @@ public final class SceneEditing {
         SequencePreviews.closeAndTell(player);
         ScenePlacing.finish(level);
         editing.history.flush(player);
-        editing.refresh(level);
+        editing.objects.refresh(level);
         try {
             SceneClips.export(level, editing.settings.bounds(), file);
             return null;

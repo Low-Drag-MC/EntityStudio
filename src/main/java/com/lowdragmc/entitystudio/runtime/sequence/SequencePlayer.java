@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -764,6 +765,7 @@ public final class SequencePlayer {
             // stopped as it began (a spawned body's script, the director's Begin Play): nothing is to be started
             return;
         }
+        targets.values().forEach(SequencePlayer::makeReady);
         // first, so last to finish: a body is the sequence's until every track has put back what it put
         for (SequenceBinding binding : sequence.bindings()) {
             TrackContext context = new TrackContext(this, binding);
@@ -813,6 +815,14 @@ public final class SequencePlayer {
         // from the top it is played, so what is keyed at 0 happens; from anywhere else it is arrived at. A seek the
         // director's Begin Play asked for follows this ({@link #seek} while directing)
         evaluate(startAt, startAt <= 0f && !held);
+    }
+
+    /** A body that has not ticked yet has its trees built now: the hold and the tracks look for them as they start. */
+    private static void makeReady(SequenceTarget target) {
+        Entity body = target.entity();
+        if (body != null) {
+            ESLevelRuntime.standByNow(body);
+        }
     }
 
     /**

@@ -721,6 +721,55 @@ public final class StateTreeComponentGameTest {
     }
 
     /**
+     * Paused before its body's first tick, the tree does not start with it, entering nothing: it starts as it is
+     * resumed. A sequence holds a body it plays on before that has ticked this way. Paused while switched off, the same
+     * as it is switched on.
+     */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void pausedBeforeItBeginsItStartsAsItIsResumed(GameTestHelper helper) {
+        registerNodes();
+        CompoundTag asset = StateTreeCodec.write(twoStates());
+        StudioLivingEntity entity = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(2, 2, 2));
+        PrefabInstance tree =
+                MoverPrefabs.giveBodyStandingBy(entity, ESMountFlags.CONTROL_ONLY, library(() -> asset), () -> {
+                    ESObject root = new ESObject("Thinker");
+                    StateTreeComponent brain = new StateTreeComponent();
+                    brain.setStateTree(REF);
+                    root.addComponent(brain);
+                    return root;
+                });
+        helper.assertTrue(tree != null && tree.isStandingBy(), "built, its body yet to tick");
+        StateTreeComponent component = tree.root().getComponent(StateTreeComponent.class);
+        StateTreeLogWatch.watch(helper, entity);
+        component.pauseLogic("held");
+        helper.startSequence()
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    helper.assertTrue(component.hasBegunPlay(), "its body ticks");
+                    helper.assertFalse(component.isRunning(), "⭐ not started");
+                    helper.assertTrue(
+                            heard(owner(component)).isEmpty(), "⭐ nothing entered: " + heard(owner(component)));
+                    component.resumeLogic("held");
+                    helper.assertTrue(component.isRunning() && !component.isPaused(), "⭐ resumed, it starts");
+                })
+                .thenWaitUntil(() -> helper.assertTrue(
+                        heard(owner(component)).equals(List.of("enter A 1")), "in A: " + heard(owner(component))))
+                .thenExecute(() -> {
+                    component.setEnabled(false);
+                    component.pauseLogic("held");
+                    component.setEnabled(true);
+                })
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    helper.assertFalse(component.isRunning(), "⭐ paused while off, on again it waits");
+                    component.resumeLogic("held");
+                    helper.assertTrue(component.isRunning(), "⭐ and starts as it is resumed");
+                })
+                .thenSucceed();
+    }
+
+    /**
      * A parameter set on the component reaches the tree instead of the asset's; it is saved with the component, and one
      * the asset does not have is refused. Set before the component is anywhere — nothing to check it against — one not
      * of the asset's type is taken, and left out as the tree starts.

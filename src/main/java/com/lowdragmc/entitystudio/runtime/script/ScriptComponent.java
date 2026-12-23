@@ -158,7 +158,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         public void runEventEntries(List<NodeModel> entries, ESEventCall call) {
             EsScriptRunner active = runner();
             // nor into a graph that took over as this fired and has not begun: its events are bound as it begins
-            if (active == null || !isActive() || !runsHere() || beginWaits) {
+            if (active == null || !takesCalls() || beginWaits) {
                 return;
             }
             active.executeNow(context(ScriptContext.timeOf(call), call), entries);
@@ -969,7 +969,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      * Unreal's custom event called from Java, from {@code Call Custom Script Event} or from a timer set by event. A
      * parameter not in {@code args} reads its type's default. There and then, inside a run of the script under way
      * too (its chain has run before the calling node goes on, as Unreal's call), and dropped while the component is
-     * switched off.
+     * switched off or its body has yet to tick ({@link #isStandingBy()}).
      *
      * @return whether the script declares such an event, whatever became of the run
      */
@@ -984,7 +984,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
             return true;
         }
         EsScriptRunner active = runner;
-        if (active != null && isActive() && runsHere()) {
+        if (active != null && takesCalls()) {
             active.executeNow(
                     context(0f, new EsLatentNodes.CustomScriptEventCall(name, args == null ? Map.of() : args)),
                     entries);
@@ -1099,6 +1099,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
         return tree != null && !tree.isEditor() && (tree.host() != null || tree.isPlaced());
     }
 
+    /** Whether its entries run when called: on, in the world, and its body's first tick not still to come. */
+    private boolean takesCalls() {
+        return isActive() && runsHere() && !isStandingBy();
+    }
+
     private ScriptContext context(float deltaSeconds, @Nullable Object extra) {
         return ScriptContext.of(owner, this, deltaSeconds, extra);
     }
@@ -1144,7 +1149,7 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
 
     private void runRepNotify(String name) {
         EsScriptRunner active = runner;
-        if (active == null || !isActive() || !runsHere()) {
+        if (active == null || !takesCalls()) {
             return;
         }
         if (beginWaits) {
@@ -1233,8 +1238,8 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
      */
     private void runRpc(NodeModel entry, RpcKind kind, Object[] args, RpcInvocation invocation) {
         EsScriptRunner active = runner;
-        if (active == null || !isActive()) {
-            return; // a switched-off script's entries are as silent as the rest of it
+        if (active == null || !isActive() || isStandingBy()) {
+            return; // a switched-off script's entries are as silent as the rest of it, as is one yet to begin
         }
         if (beginWaits) {
             holdForBegin(() -> runRpc(entry, kind, args, invocation));

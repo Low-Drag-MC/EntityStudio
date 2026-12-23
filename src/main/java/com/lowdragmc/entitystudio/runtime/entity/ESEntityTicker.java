@@ -24,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
@@ -100,6 +101,18 @@ public final class ESEntityTicker {
         }
     }
 
+    /** Last, as one before it may cancel the coming in. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onEntityJoinLevel(EntityJoinLevelEvent event) {
+        ESLevelRuntime.arrived(event.getEntity());
+    }
+
+    /** Before any entity's tick, and in a frozen level too, which has none. */
+    @SubscribeEvent
+    public static void onLevelTickStart(LevelTickEvent.Pre event) {
+        ESLevelRuntime.standBy(event.getLevel());
+    }
+
     /**
      * An entity is leaving its level's tracking: free its trees now if it is gone. {@code EntityLeaveLevelEvent} fires
      * synchronously inside {@code Entity.setRemoved}, on both sides; on the client it is the only despawn hook there is.
@@ -124,10 +137,12 @@ public final class ESEntityTicker {
             ESLevelRuntime.forget(event.getLevel(), entity.getId(), reason);
         } else {
             // untracked and alive: its trees stay, but its volumes leave the world, or a trigger would find one where
-            // it was. Back when it ticks again: the prefab's, and a swing's own Shape, which no tree holds
+            // it was. Back once it is tracked (ESLevelRuntime.standBy), and as it ticks a swing's own Shape, which no
+            // tree holds
             for (var volume : Body.of(entity).volumes()) {
                 volume.leaveWorld();
             }
+            ESLevelRuntime.leftLevel(entity);
             OpenAttackWindows.leaveWorld(entity);
         }
     }

@@ -140,7 +140,12 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         if (SequencePreviews.isBroughtIn(object)) {
             return;
         }
-        CompoundTag save = applying ? null : SceneObjects.save(object);
+        if (applying) {
+            return;
+        }
+        // one a preview plays on, taken out by its own script: it was as the scene has it, not as the sequence does
+        CompoundTag before = SequencePreviews.savedAsItWas(object);
+        CompoundTag save = before != null ? before : SceneObjects.save(object);
         if (save != null) {
             entities.put(object.getUUID(), object);
             pendingObjects.putIfAbsent(object.getUUID(), Optional.of(save));
@@ -292,6 +297,8 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         if (step == null) {
             return false;
         }
+        // a preview playing on one of them would put it back over the step as it closes
+        step.objects().forEach(change -> SequencePreviews.beforeSceneEdit(level, change.id()));
         applying = true;
         try {
             List<Change> changes = step.changes();

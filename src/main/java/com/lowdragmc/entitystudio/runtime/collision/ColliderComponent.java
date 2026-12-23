@@ -1593,6 +1593,22 @@ public class ColliderComponent extends ESComponent {
             release();
             return;
         }
+        place(level);
+        updateOverlaps();
+    }
+
+    /**
+     * In the level where its object is now, before its body's first tick, or wherever that has been put without one
+     * ({@code ESLevelRuntime.standBy}): found, hit, stood on and built on. What it overlaps it finds out in a tick.
+     */
+    public void standInLevel() {
+        Level level = level();
+        if (level != null && live()) {
+            place(level);
+        }
+    }
+
+    private void place(Level level) {
         ensureVolume(level);
         writeTransform();
         placeSolid(level);
@@ -1601,7 +1617,6 @@ public class ColliderComponent extends ESComponent {
         drawnThisFrame = false; // a frame that does not work it out again draws where the tick put it
         drawnWanted = false;
         syncPart(level);
-        updateOverlaps();
     }
 
     // ---- the solid shape: physics on, no rigid body over it ----

@@ -445,7 +445,7 @@ public final class ESRpc {
         }
         Target target = resolve(in, entity, "server", attemptsLeft);
         if (target == null) {
-            if (attemptsLeft > 1 && ESEntityRuntime.of(entity) == null) {
+            if (attemptsLeft > 1 && takesNoneYet(ESEntityRuntime.of(entity))) {
                 hold(entity, message, sender);
             }
             return;
@@ -477,7 +477,7 @@ public final class ESRpc {
         }
         Target target = resolve(in, entity, "client", attemptsLeft);
         if (target == null) {
-            if (attemptsLeft > 1 && ESEntityRuntime.of(entity) == null) {
+            if (attemptsLeft > 1 && takesNoneYet(ESEntityRuntime.of(entity))) {
                 hold(entity, message, null);
             }
             return;
@@ -493,6 +493,11 @@ public final class ESRpc {
         execute(target.component, target.definition, values, RpcInvocation.remote(target.definition.kind(), null));
     }
 
+    /** Whether calls to a body wait for its next tick: it has no tree, or one that has not begun play in one. */
+    private static boolean takesNoneYet(@Nullable ESEntityRuntime runtime) {
+        return runtime == null || runtime.isStandingBy();
+    }
+
     private record Target(ESComponent component, ESRpcSchema.Definition<ESComponent> definition) {}
 
     /** Shape hash, slot and index — the component and the call they name, or null with a reason logged. */
@@ -502,7 +507,7 @@ public final class ESRpc {
         int slot = in.varInt();
         int rpcIndex = in.varInt();
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
-        if (runtime == null) {
+        if (takesNoneYet(runtime)) {
             // warned only once the waiting is over: a call that arrives a tick before its tree is normal and held
             // (Pending); one still homeless after the entity has ticked is a real loss and must reach the log.
             // Keyed without the entity id (here and below): the set is never cleared, ids are never reused, and one

@@ -18,9 +18,9 @@ import org.jetbrains.annotations.Nullable;
  * The saved state of an entity's components, by mount (doc 65 §10.19): their {@code SAVE} fields, in the schema that
  * replicates them ({@link ESStateSync#capture}). An attachment, so any entity wearing a prefab keeps it, not only ours.
  *
- * <p>What was read is applied once per mount, on the server, the first tick its tree exists and before the tree runs
- * ({@code ESEntityTicker}). Until then it is saved back as read: a body never ticked (a frozen world, a chunk loaded but
- * not ticking) would otherwise save its prefab's defaults, or nothing. Kept per mount, so a mount with no tree yet (its
+ * <p>What was read is applied once per mount, on the server, the first tick that finds its tree in play, before the tree
+ * runs ({@code ESEntityTicker}). Until then it is saved back as read: a body never ticked (a frozen world, a chunk loaded
+ * but not ticking), whose tree only stands by, would otherwise save its prefab's defaults. Kept per mount, so a mount with no tree yet (its
  * prefab missing) holds back only its own. State that finds no component of its kind (the prefab re-authored) is
  * dropped, not retried: that would be every tick, undoing what the game changed since.
  *

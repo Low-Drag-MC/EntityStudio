@@ -404,6 +404,9 @@ public final class ESStateSync {
         boolean any = false;
         boolean anyOwned = false;
         for (int i = 0; i < slots.size(); i++) {
+            if (slots.get(i).isStandingBy()) {
+                continue; // its prefab's values, which the client's own copy has; all of it is sent once it ticks
+            }
             masks[i] = slots.get(i).watcherMask(slots.get(i).stateSchema());
             any |= masks[i] != 0L;
             if (owner) {

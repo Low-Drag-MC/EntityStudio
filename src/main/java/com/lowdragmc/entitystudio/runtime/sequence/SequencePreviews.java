@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
 import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
@@ -20,12 +21,13 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Supplier;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -94,8 +96,9 @@ public final class SequencePreviews {
      *
      * @param broughtIn an object a scene keeps for later, brought into the scene's preview to be cast: taken away
      *                  again, not put back
+     * @param root      what it rode as it was cast, itself for nothing: what it is saved with
      */
-    private record Cast(Entity body, Vec3 position, float yaw, float pitch, boolean broughtIn) {}
+    private record Cast(Entity body, Entity root, Vec3 position, float yaw, float pitch, boolean broughtIn) {}
 
     /**
      * Where an editor asks its preview to be laid out: a place in the level and the way the sequence faces there.
@@ -137,6 +140,12 @@ public final class SequencePreviews {
         boolean editLevel;
 
         final Set<Entity> cameIn = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /**
+         * In an edit level, what it plays on as the scene has it ({@link Cast#root}), saved before the preview touched
+         * it, as running gives it state of its own. By the entity: undone meanwhile, the scene's is another one.
+         */
+        final Map<Entity, CompoundTag> savesBefore = new IdentityHashMap<>();
 
         /** In an edit level, each block the preview's run changed, as it first was ({@link #tookBlockChange}). */
         final Map<BlockPos, BlockBefore> blocksBefore = new LinkedHashMap<>();
@@ -237,11 +246,18 @@ public final class SequencePreviews {
      */
     public static void beforeSceneEdit(ServerLevel level, Entity entity) {
         Entity root = entity.getRootVehicle();
+        closePlayingOn(level, cast -> cast.root() == root || cast.body().getRootVehicle() == root);
+    }
+
+    /** The same before a step of the scene's History puts its object {@code id} back, or takes it out. */
+    public static void beforeSceneEdit(ServerLevel level, UUID id) {
+        closePlayingOn(level, cast -> cast.root().getUUID().equals(id));
+    }
+
+    private static void closePlayingOn(ServerLevel level, Predicate<Cast> which) {
         List<UUID> closing = new ArrayList<>();
         SESSIONS.forEach((player, session) -> {
-            if (session.level == level
-                    && session.cast.values().stream()
-                            .anyMatch(cast -> cast.body().getRootVehicle() == root)) {
+            if (session.level == level && session.cast.values().stream().anyMatch(which)) {
                 closing.add(player);
             }
         });
@@ -364,39 +380,20 @@ public final class SequencePreviews {
         }
     }
 
-    private record Pose(Entity body, Vec3 at, float yaw, float pitch) {}
-
     /**
-     * {@code read} — of a scene's edit level, for its file — with the bodies a preview there plays on back where they
-     * stood: a scene saved mid-preview keeps its objects where the scene has them, not where the sequence has them at
-     * that moment. Each is put back where it was after, as the sequence (or its own walking) had it.
+     * What the scene's file has for {@code root}, a body of its edit level a preview there plays on: as it was before,
+     * standing where the scene has it, whatever the sequence and its own running have made of it at the moment. Null for
+     * any other.
      */
-    public static <T> T asItStood(ServerLevel level, Supplier<T> read) {
-        List<Pose> were = new ArrayList<>();
+    @Nullable
+    public static CompoundTag savedAsItWas(Entity root) {
         for (Session session : SESSIONS.values()) {
-            if (session.level != level) {
-                continue;
-            }
-            for (Cast cast : session.cast.values()) {
-                Entity body = cast.body();
-                if (body.isAlive() && body.level() == level) {
-                    were.add(new Pose(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body)));
-                    putBack(session, cast);
-                }
+            CompoundTag before = session.savesBefore.get(root);
+            if (before != null) {
+                return before.copy();
             }
         }
-        if (were.isEmpty()) {
-            return read.get();
-        }
-        try {
-            return read.get();
-        } finally {
-            for (Pose pose : were) {
-                if (pose.body().isAlive() && pose.body().level() == level) {
-                    Simulations.moveTo(pose.body(), pose.at(), pose.yaw(), pose.pitch());
-                }
-            }
-        }
+        return null;
     }
 
     /** Decoding cap: more casts than any sequence has roles is not an editor's request. */
@@ -920,10 +917,23 @@ public final class SequencePreviews {
                 broughtIn = body != null;
             }
             if (body != null && body.isAlive() && mayCast(player, body)) {
+                Entity root = body.getRootVehicle();
+                if (session.editLevel && !session.savesBefore.containsKey(root)) {
+                    CompoundTag before = SceneObjects.save(root);
+                    if (before != null) {
+                        session.savesBefore.put(root, before);
+                    }
+                }
                 // facing as putBack reads it: the mover's own where one drives the body
                 session.cast.put(
                         binding.id(),
-                        new Cast(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body), broughtIn));
+                        new Cast(
+                                body,
+                                root,
+                                body.position(),
+                                Simulations.yawOf(body),
+                                Simulations.pitchOf(body),
+                                broughtIn));
             } else if (broughtIn) {
                 takeAway(body);
             }
@@ -963,9 +973,24 @@ public final class SequencePreviews {
     private static void letGo(Session session, Cast cast) {
         if (cast.broughtIn()) {
             takeAway(cast.body());
-        } else {
-            putBack(session, cast);
+            return;
         }
+        putBack(session, cast);
+        boolean stillPlayedOn =
+                session.cast.values().stream().anyMatch(other -> other != cast && other.root() == cast.root());
+        if (!stillPlayedOn && asItWas(session, cast.root())) {
+            EntityData.sendAgain(session.level, cast.root());
+        }
+    }
+
+    /** In an edit level, {@code root} and what it carries as the scene has them, not only where. */
+    private static boolean asItWas(Session session, Entity root) {
+        CompoundTag before = session.savesBefore.remove(root);
+        if (before == null || !root.isAlive() || root.level() != session.level) {
+            return false;
+        }
+        EntityData.putBack(session.level, root, before);
+        return true;
     }
 
     /** With what rides it: it was brought in with them, and a discarded vehicle only lets them off. */
@@ -1118,13 +1143,26 @@ public final class SequencePreviews {
             }
         });
         session.standIns.values().forEach(standIn -> guarded(standIn::discard));
-        session.cast.values().forEach(cast -> guarded(() -> letGo(session, cast)));
-        List<Entity> ran = new ArrayList<>();
-        session.cast.values().forEach(cast -> ran.add(cast.body()));
+        Set<Entity> ran = new LinkedHashSet<>();
+        for (Cast cast : List.copyOf(session.cast.values())) {
+            ran.add(cast.body());
+            guarded(() -> {
+                if (cast.broughtIn()) {
+                    takeAway(cast.body());
+                } else {
+                    putBack(session, cast);
+                }
+            });
+        }
         session.cast.clear();
+        for (Entity root : List.copyOf(session.savesBefore.keySet())) {
+            guarded(() -> asItWas(session, root));
+        }
+        session.savesBefore.clear();
         if (session.editLevel) {
             // none of it the scene's: an edit level keeps what is in it
-            session.cameIn.stream().filter(Entity::isAlive).toList().forEach(entity -> guarded(() -> takeAway(entity)));
+            // each by itself: one of the scene's own may have got on it
+            session.cameIn.stream().filter(Entity::isAlive).toList().forEach(entity -> guarded(entity::discard));
             session.cameIn.clear();
             // while it still runs for the preview, so that putting them back is no step of History either
             List.copyOf(session.blocksBefore.entrySet())

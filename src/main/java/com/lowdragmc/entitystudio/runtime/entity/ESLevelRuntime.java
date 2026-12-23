@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.BodyEvents;
@@ -9,18 +10,24 @@ import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.prefab.EndPlayReason;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.Reference2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -108,6 +115,12 @@ public final class ESLevelRuntime {
     @Nullable
     EntityRiding.Watch riding;
 
+    /**
+     * Server side: the bodies that came into the level carrying mounts, or were first given one there, since
+     * {@link #standBy} last looked. Weakly held: one whose coming in was cancelled is never heard of again.
+     */
+    private final List<WeakReference<Entity>> arrived = new ArrayList<>(0);
+
     private ESLevelRuntime(Level level) {
         this.level = level;
     }
@@ -134,12 +147,13 @@ public final class ESLevelRuntime {
         if (runtime.mountsTold == null) {
             runtime.mountsTold = new Reference2ObjectOpenHashMap<>();
         } else {
-            runtime.tellMountChanges(entity, entity.getExistingDataOrNull(ESAttachments.MOUNTS));
+            runtime.tellMountChanges(entity, mountsOf(entity));
         }
         runtime.mountsTold.computeIfAbsent(entity, (Entity watched) -> mountsOf(watched));
     }
 
     private static ESMounts mountsOf(Entity entity) {
+        // not getData: it writes and syncs on a miss (see IESEntity)
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         return mounts == null ? ESMounts.EMPTY : mounts;
     }
@@ -150,13 +164,12 @@ public final class ESLevelRuntime {
      *
      * @return whether anything was told — a listener may have changed the mounts again, or ended the entity
      */
-    private boolean tellMountChanges(Entity entity, @Nullable ESMounts mounts) {
+    private boolean tellMountChanges(Entity entity, ESMounts now) {
         Reference2ObjectOpenHashMap<Entity, ESMounts> told = mountsTold;
         ESMounts was = told.get(entity);
         if (was == null) {
             return false;
         }
-        ESMounts now = mounts == null ? ESMounts.EMPTY : mounts;
         if (now == was || now.equals(was)) {
             return false;
         }
@@ -281,31 +294,12 @@ public final class ESLevelRuntime {
             return null;
         }
         ESLevelRuntime runtime = of(entity.level());
-        // getExistingDataOrNull, not getData: the latter writes and syncs on a miss (see IESEntity)
-        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        // before anything is built or released for the change (doc 90 §7); a listener changing them again has that told
-        // too before the build, up to a few rounds of listeners answering each other
-        for (int round = 0;
-                runtime.mountsTold != null && round < 4 && runtime.tellMountChanges(entity, mounts);
-                round++) {
-            if (entity.isRemoved() || entity.level() != runtime.level) {
-                return null; // ended or sent away by a listener, and released as it went
-            }
-            mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        }
-        if (mounts == null || mounts.isEmpty()) {
-            ESEntityRuntime existing = runtime.entities.get(entity.getId());
-            if (existing == null) {
-                return null;
-            }
-            if (existing.hasPendingMessages()) {
-                // state arrived before the mount list did; dropping the runtime would silently lose it
-                return existing;
-            }
-            // it used to carry something and no longer does, and its trees are told: taken off, not ended
-            existing.releaseUnmounted();
-            runtime.entities.remove(entity.getId());
+        ESMounts mounts = runtime.declared(entity);
+        if (mounts == null) {
             return null;
+        }
+        if (mounts.isEmpty()) {
+            return runtime.releaseUnmounted(entity);
         }
         ESEntityRuntime forEntity =
                 runtime.entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
@@ -320,29 +314,225 @@ public final class ESLevelRuntime {
     }
 
     /**
+     * The mounts {@code entity} carries, its listeners told of a change first: before anything is built or released for
+     * it (doc 90 §7). A listener changing them again has that told too, up to a few rounds of listeners answering each
+     * other.
+     *
+     * @return null when a listener ended it or sent it away; it was released as it went
+     */
+    @Nullable
+    private ESMounts declared(Entity entity) {
+        ESMounts mounts = mountsOf(entity);
+        for (int round = 0; mountsTold != null && round < 4 && tellMountChanges(entity, mounts); round++) {
+            if (entity.isRemoved() || entity.level() != level) {
+                return null;
+            }
+            mounts = mountsOf(entity);
+        }
+        return mounts;
+    }
+
+    /** @return its runtime when it has to stay all the same, else null */
+    @Nullable
+    private ESEntityRuntime releaseUnmounted(Entity entity) {
+        ESEntityRuntime existing = entities.get(entity.getId());
+        if (existing == null) {
+            return null;
+        }
+        if (existing.hasPendingMessages()) {
+            // state arrived before the mount list did; dropping the runtime would silently lose it
+            return existing;
+        }
+        // it used to carry something and no longer does, and its trees are told: taken off, not ended
+        existing.releaseUnmounted();
+        entities.remove(entity.getId());
+        return null;
+    }
+
+    /**
      * Builds this entity's trees now without ticking them, so a spawn can reach its tree at once to set what it was
      * spawned with and put it into play ({@code StudioEntities.spawn}). The next tick finds them built and runs them.
      */
     @Nullable
     public static ESEntityRuntime buildNow(Entity entity) {
-        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        if (entity.isRemoved() || mounts == null || mounts.isEmpty()) {
+        if (entity.isRemoved() || mountsOf(entity).isEmpty()) {
             return null;
         }
         ESLevelRuntime runtime = of(entity.level());
-        // told before the build, as a tick would
-        for (int round = 0;
-                runtime.mountsTold != null && round < 4 && runtime.tellMountChanges(entity, mounts);
-                round++) {
-            mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-            if (entity.isRemoved() || entity.level() != runtime.level || mounts == null || mounts.isEmpty()) {
-                return null;
-            }
+        ESMounts mounts = runtime.declared(entity);
+        if (mounts == null || mounts.isEmpty()) {
+            return null;
         }
         ESEntityRuntime forEntity =
                 runtime.entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
         forEntity.buildForSpawn(mounts);
         return forEntity;
+    }
+
+    // ---- in the level before the first tick (doc 97) ----
+
+    /**
+     * {@code entity} came into its level, or was first given a mount in it: built by the next {@link #standBy}. Server
+     * side; does nothing for one carrying nothing, or already carrying.
+     */
+    public static void arrived(Entity entity) {
+        if (!(entity.level() instanceof ServerLevel server)
+                || entity.isRemoved()
+                || mountsOf(entity).isEmpty()
+                || !standsBy(server, entity)) {
+            return;
+        }
+        ESLevelRuntime runtime = of(server);
+        if (!runtime.entities.containsKey(entity.getId())) {
+            runtime.arrived.add(new WeakReference<>(entity));
+        }
+    }
+
+    /**
+     * Puts in the level what is there and has not ticked: once per level tick, before any entity's, in a frozen level
+     * too. A body's trees were built by its own first tick alone, and until then its model was drawn with nothing to
+     * stand on or hit. But an entity is loaded a tick before it ticks, one further off than the simulation distance is
+     * loaded and never ticks, and nothing ticks in a frozen level: what came first fell through the floor it stood on.
+     *
+     * <p>So every body that arrived, or whose trees a reload dropped, is built here, to stand by
+     * ({@link PrefabInstance#isStandingBy()}), and one that does not tick is kept up with: mounted otherwise or moved,
+     * its trees and volumes follow. One that ticks does that itself.
+     *
+     * @implNote Unreal registers a level's components, their collision with them, as the level streams in, whether or
+     *     not its actors tick.
+     */
+    static void standBy(Level level) {
+        ESLevelRuntime runtime = existing(level);
+        if (runtime != null && level instanceof ServerLevel server) {
+            runtime.standBy(server);
+        }
+    }
+
+    private void standBy(ServerLevel server) {
+        List<Entity> due = null;
+        for (int i = 0; i < arrived.size(); i++) {
+            Entity entity = arrived.get(i).get();
+            if (entity != null && !entity.isRemoved() && entity.level() == server) {
+                if (server.getEntity(entity.getId()) != entity) {
+                    continue; // in a chunk not up yet: looked at again
+                }
+                due = due == null ? new ArrayList<>() : due;
+                due.add(entity);
+            }
+            arrived.remove(i--);
+        }
+        for (ESEntityRuntime carrying : entities.values()) {
+            Entity entity = carrying.entity();
+            if (carrying.isBehind(mountsOf(entity))
+                    && !entity.isRemoved()
+                    && server.getEntity(entity.getId()) == entity
+                    && (carrying.isUnbuilt() || !ticks(server, entity))) {
+                due = due == null ? new ArrayList<>() : due;
+                due.add(entity);
+            }
+        }
+        if (due == null) {
+            return;
+        }
+        for (Entity entity : due) {
+            // built before, by its own tick or by one before it in the list
+            if (entity.isRemoved() || entity.level() != server || !standsBy(server, entity)) {
+                continue;
+            }
+            try {
+                standBy(entity);
+            } catch (RuntimeException e) {
+                // not tried again until it is changed or moved. Its own tick, should it get one, meets the same
+                WarnOnce.warn(
+                        "stand-by-threw-" + entity.getType() + e.getClass().getName(),
+                        e,
+                        "{} could not be put in the level before its first tick",
+                        entity.getType());
+            }
+        }
+    }
+
+    private void standBy(Entity entity) {
+        ESMounts mounts = declared(entity);
+        if (mounts == null) {
+            return;
+        }
+        if (mounts.isEmpty()) {
+            releaseUnmounted(entity);
+            return;
+        }
+        ESEntityRuntime carrying = entities.computeIfAbsent(entity.getId(), (int id) -> new ESEntityRuntime(entity));
+        if (carrying.isBehind(mounts)) {
+            carrying.standBy(mounts);
+        }
+    }
+
+    /**
+     * Builds {@code entity}'s trees now if they are not, for something about to play on it that may not wait for its
+     * first tick: a sequence. Server side.
+     */
+    public static void standByNow(Entity entity) {
+        if (entity.isRemoved() || !(entity.level() instanceof ServerLevel server)) {
+            return;
+        }
+        ESMounts mounts = mountsOf(entity);
+        ESEntityRuntime carrying = mounts.isEmpty() ? null : of(server).entities.get(entity.getId());
+        if (!mounts.isEmpty() && (carrying == null || carrying.waitsToBeBuilt(mounts))) {
+            of(server).standBy(entity);
+        }
+    }
+
+    /** Everything in {@code level} that carries mounts is built ahead from now on: an edit level begins to run. */
+    public static void allArrived(ServerLevel level) {
+        for (Entity entity : level.getAllEntities()) {
+            arrived(entity);
+        }
+    }
+
+    /**
+     * Takes {@code entity}'s trees off it, nothing of them kept: its data is about to be put back as it was before they
+     * were built. Its next tick, if it gets one, builds them again.
+     */
+    public static void dropTrees(Entity entity) {
+        ESLevelRuntime runtime = existing(entity.level());
+        ESEntityRuntime carrying = runtime == null ? null : runtime.entities.remove(entity.getId());
+        if (carrying != null) {
+            carrying.releaseForReload();
+        }
+    }
+
+    /** {@link #dropTrees(Entity)} for all but the players in {@code level}: an edit level stands again. */
+    public static void dropTrees(ServerLevel level) {
+        for (ESEntityRuntime carrying : List.copyOf(tracked(level))) {
+            if (!(carrying.entity() instanceof Player)) {
+                dropTrees(carrying.entity());
+            }
+        }
+    }
+
+    /** Its level stopped tracking {@code entity}, which lives on: {@link ESEntityRuntime#leftLevel}. */
+    static void leftLevel(Entity entity) {
+        ESLevelRuntime runtime = existing(entity.level());
+        ESEntityRuntime carrying = runtime == null ? null : runtime.entities.get(entity.getId());
+        if (carrying != null) {
+            carrying.leftLevel();
+        }
+    }
+
+    /** Whether {@code entity} is ticked by {@code level}, as {@code ServerLevel.tick} decides it. */
+    private static boolean ticks(ServerLevel level, Entity entity) {
+        return !level.tickRateManager().isEntityFrozen(entity) && level.isPositionEntityTicking(entity.blockPosition());
+    }
+
+    /**
+     * Whether {@code entity} is built ahead in {@code level}. Not in a scene's edit level, whose bodies are only the
+     * author's data; but for a sequence previewed there, which plays among them: then what is not alive, as an ability
+     * system writes its body's health and ceiling as it is built.
+     */
+    private static boolean standsBy(ServerLevel level, Entity entity) {
+        return !(level instanceof SandboxLevel sandbox)
+                || sandbox.purpose() != SandboxPurpose.SCENE_EDIT
+                || sandbox.runsForPreview() && !(entity instanceof LivingEntity);
     }
 
     /**
@@ -592,6 +782,7 @@ public final class ESLevelRuntime {
             entityRuntime.releaseAll(reason);
         }
         entities.clear();
+        arrived.clear();
         for (PrefabInstance instance : List.copyOf(placed)) {
             instance.destroy(reason);
         }

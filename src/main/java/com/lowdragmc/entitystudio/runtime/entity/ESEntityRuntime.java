@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
@@ -28,6 +29,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -716,7 +718,10 @@ public final class ESEntityRuntime {
      * @return how many components were ticked, for {@code StudioProfiler}
      */
     int sync(ESMounts mounts) {
-        List<ESMount> built = build(mounts);
+        List<ESMount> built = build(mounts, false);
+        if (notInPlay) {
+            built = endStandBy(mounts, built);
+        }
 
         // before the pump, so a mount that arrived this tick is running by the end of it
         int shape = shapeEpoch(mounts);
@@ -728,10 +733,7 @@ public final class ESEntityRuntime {
         // the slots too: a new tree's Begin Play, below, may make remote calls, and they need slots. The refresh a
         // component's own table makes during the build (ScriptComponent.onEnable) comes before this runtime has
         // registered the tree
-        if (shape != builtShape) {
-            builtShape = shape;
-            rebuildSlots(mounts);
-        }
+        numberSlots(mounts, shape);
         tellBuilt(built);
         // timers before any component: a callback sees the world as the components will. Our own order: Unreal ticks
         // its timer manager after the post-physics tick group, once the actors have ticked (UWorld::Tick)
@@ -749,15 +751,117 @@ public final class ESEntityRuntime {
         int componentTicks = ticking.runTick();
 
         // after the pump: a component may add replicating components from its own tick
-        int after = shapeEpoch(mounts);
-        if (after != builtShape) {
-            builtShape = after;
-            rebuildSlots(mounts);
-        }
+        numberSlots(mounts, shapeEpoch(mounts));
         if (resyncCooldown > 0) {
             resyncCooldown--;
         }
+        noteStood();
         return componentTicks;
+    }
+
+    // ---- standing by: built, and not ticked yet ----
+
+    /** Where its volumes were last put, by its tick or {@link #standBy}; null once they have left the level. */
+    @Nullable
+    private Vec3 stoodAt;
+
+    private float stoodYaw;
+    private float stoodPitch;
+
+    private void noteStood() {
+        stoodAt = entity.position();
+        stoodYaw = entity.getYRot();
+        stoodPitch = entity.getXRot();
+    }
+
+    /** Its level stopped tracking it, its volumes out of the world: put back once it is tracked again. */
+    void leftLevel() {
+        stoodAt = null;
+    }
+
+    /**
+     * Whether its trees or its volumes are not what it declares and where it stands now: its mounts changed, its trees
+     * dropped for a reload, or it was moved, since its last tick or {@link #standBy}. A few field reads: asked of every
+     * carrying entity every tick.
+     */
+    boolean isBehind(ESMounts mounts) {
+        return mounts != reconciled
+                // by identity: a position is replaced, never changed
+                || stoodAt != entity.position()
+                || stoodYaw != entity.getYRot()
+                || stoodPitch != entity.getXRot();
+    }
+
+    /** Whether nothing has been built for it since it was made, or dropped for a reload. */
+    boolean isUnbuilt() {
+        return reconciled == null;
+    }
+
+    /**
+     * Builds what is not built, to stand by until the body ticks ({@link PrefabInstance#isStandingBy()}), and has every
+     * volume and mover where the body stands. Nothing is ticked, begun or told.
+     */
+    void standBy(ESMounts mounts) {
+        // noted first: one that throws is not tried again every tick, only once it is changed or moved
+        noteStood();
+        build(mounts, true);
+        if (entity.isRemoved()) {
+            return;
+        }
+        numberSlots(mounts, shapeEpoch(mounts));
+        for (ColliderComponent volume : findAll(ColliderComponent.class, new ArrayList<>())) {
+            volume.standInLevel();
+        }
+        for (MovementComponent mover : findAll(MovementComponent.class, new ArrayList<>())) {
+            mover.standInLevel();
+        }
+    }
+
+    /** Whether any of its trees stands by: what is addressed to them waits for the body's tick. */
+    public boolean isStandingBy() {
+        for (PrefabInstance tree : instanceTrees) {
+            if (tree.isStandingBy()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The trees that stood by are as {@code built} as those just made: from here on told of, begun and saved.
+     *
+     * @return both, in mount order; null for none
+     */
+    @Nullable
+    private List<ESMount> endStandBy(ESMounts mounts, @Nullable List<ESMount> built) {
+        if (!isStandingBy()) {
+            return built;
+        }
+        List<ESMount> all = new ArrayList<>(2);
+        for (ESMount declared : mounts.mounts()) {
+            PrefabInstance tree = instances.get(declared.id());
+            ESMount mount = tree == null ? null : builtFrom.get(declared.id());
+            if (mount != null && (tree.isStandingBy() || built != null && built.contains(mount))) {
+                tree.endStandBy();
+                all.add(mount);
+            }
+        }
+        savesState();
+        return all;
+    }
+
+    /** From now on the body saves what its trees hold, whatever kind of entity it is. */
+    private void savesState() {
+        if (!entity.level().isClientSide()) {
+            entity.getData(ESAttachments.STATE);
+        }
+    }
+
+    private void numberSlots(ESMounts mounts, int shape) {
+        if (shape != builtShape) {
+            builtShape = shape;
+            rebuildSlots(mounts);
+        }
     }
 
     /** Whether {@link #build} made a tree that may not have been put into play yet. */
@@ -788,9 +892,8 @@ public final class ESEntityRuntime {
      * already send. Nothing is ticked.
      */
     void buildForSpawn(ESMounts mounts) {
-        List<ESMount> built = build(mounts);
-        builtShape = shapeEpoch(mounts);
-        rebuildSlots(mounts);
+        List<ESMount> built = endStandBy(mounts, build(mounts, false));
+        numberSlots(mounts, shapeEpoch(mounts));
         tellBuilt(built);
     }
 
@@ -849,12 +952,13 @@ public final class ESEntityRuntime {
 
     /**
      * One mount's components that replicate or save state, in slot order — what its part of the entity's save is
-     * numbered by ({@link MountStates}); null while it has no tree.
+     * numbered by ({@link MountStates}); null while it has no tree, or one that only stands by, whose values are its
+     * prefab's.
      */
     @Nullable
     public List<ESComponent> slotsOf(String mountId) {
         PrefabInstance tree = instances.get(mountId);
-        if (tree == null) {
+        if (tree == null || tree.isStandingBy()) {
             return null;
         }
         List<ESComponent> slots = new ArrayList<>();
@@ -898,10 +1002,11 @@ public final class ESEntityRuntime {
     /**
      * The building half of {@link #sync}: trees made, repointed or dropped to match the mounts; nothing ticked.
      *
+     * @param standBy whether what is made stands by for the body's tick
      * @return the mounts built, to be told once their slots are made ({@link #tellBuilt}); null for none
      */
     @Nullable
-    private List<ESMount> build(ESMounts mounts) {
+    private List<ESMount> build(ESMounts mounts, boolean standBy) {
         boolean treesChanged = removeMountsThatAreGone(mounts);
         if (entity.isRemoved()) {
             return null; // ended by whoever heard a mount released: every tree went with it, nothing is built for it
@@ -940,6 +1045,7 @@ public final class ESEntityRuntime {
                     .fittedToHost(() -> fitsHost(mount.id()))
                     // a scene's edit level tells the values changed on a tree apart from its prefab's (MountAuthoring)
                     .keepingTemplate(Sandboxes.is(entity.level().dimension(), SandboxPurpose.SCENE_EDIT))
+                    .standingBy(standBy)
                     .instantiate(mount.prefab(), mount.overrides());
             if (tree == null) {
                 retries.put(mount.id(), RETRY_TICKS);
@@ -955,9 +1061,8 @@ public final class ESEntityRuntime {
             instancesChanged();
             treesChanged = true;
             notInPlay = true;
-            if (!entity.level().isClientSide()) {
-                // from now on the body saves what its trees hold, whatever kind of entity it is
-                entity.getData(ESAttachments.STATE);
+            if (!standBy) {
+                savesState();
             }
             if (built == null) {
                 built = new ArrayList<>(1);
@@ -1291,7 +1396,10 @@ public final class ESEntityRuntime {
         ESMount builtAs = builtFrom.remove(mountId);
         if (instance != null) {
             instancesChanged();
-            EntityLifecycle.mountReleased(entity, mountId, builtAs, instance, reason);
+            if (!instance.isStandingBy()) {
+                // nobody was told of one that was only standing by
+                EntityLifecycle.mountReleased(entity, mountId, builtAs, instance, reason);
+            }
             instance.destroy(treeReason);
         }
     }

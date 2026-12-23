@@ -188,8 +188,9 @@ public class AIPerceptionComponent extends ESComponent {
         return TYPE;
     }
 
+    /** Not as it is switched on: a listener costs its level every tick, one whose body does not tick yet too. */
     @Override
-    public void onEnable() {
+    public void onBeginPlay() {
         startListening(false);
     }
 
@@ -480,7 +481,7 @@ public class AIPerceptionComponent extends ESComponent {
     public void requestStimuliListenerUpdate() {
         if (system != null) {
             system.updateListener(this);
-        } else if (isActive()) {
+        } else if (hasBegunPlay()) {
             // not listening — no senses when it was switched on: Unreal's UpdateListener takes it on now
             startListening(true);
         }

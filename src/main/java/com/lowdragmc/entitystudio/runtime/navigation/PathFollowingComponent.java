@@ -313,6 +313,11 @@ public class PathFollowingComponent extends ESComponent {
     @Override
     public void onEnable() {
         applySettings();
+    }
+
+    /** As {@link NavInvokerComponent#onBeginPlay()}. */
+    @Override
+    public void onBeginPlay() {
         startInvoking();
     }
 
@@ -350,7 +355,7 @@ public class PathFollowingComponent extends ESComponent {
         this.removalRadius = Math.max(0f, removalRadius);
         if (this.generationRadius <= 0f) {
             stopInvoking();
-        } else if (isActive()) {
+        } else if (hasBegunPlay()) {
             startInvoking();
         }
     }

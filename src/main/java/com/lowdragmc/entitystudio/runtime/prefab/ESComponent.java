@@ -292,6 +292,12 @@ public abstract class ESComponent implements IConfigurable, IPersistedSerializab
         return tree == null ? ESAssets.NONE : tree.assets();
     }
 
+    /** Whether its tree stands by for its body's next tick — {@link PrefabInstance#isStandingBy()}. */
+    public final boolean isStandingBy() {
+        PrefabInstance tree = tree();
+        return tree != null && tree.isStandingBy();
+    }
+
     // ---- the switch ----
 
     /**

@@ -106,6 +106,7 @@ public final class BeginPlayTimingGameTest {
     private static final ResourceLocation GRAFTER = ResourceLocation.fromNamespaceAndPath("estest", "begin_grafter");
     private static final ResourceLocation TARGET = ResourceLocation.fromNamespaceAndPath("estest", "begin_target");
     private static final ResourceLocation SWAP = ResourceLocation.fromNamespaceAndPath("estest", "begin_swap");
+    private static final ResourceLocation POKED = ResourceLocation.fromNamespaceAndPath("estest", "begin_poked");
     private static final ResourceLocation PEEK = ResourceLocation.fromNamespaceAndPath("estest", "begin_peek");
     private static final ResourceLocation READER = ResourceLocation.fromNamespaceAndPath("estest", "begin_reader");
     private static final ResourceLocation MOVER = ResourceLocation.fromNamespaceAndPath("estest", "begin_mover");
@@ -366,6 +367,29 @@ public final class BeginPlayTimingGameTest {
         EsScriptRunner third = script.runner();
         assertTrue(helper, "given the first script back while off", third != null && third != second);
         assertEq(helper, "it began once as it was switched back on", 1f, number(third, "began"), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * A custom event called on a body built to stand by for its first tick (doc 97) does not run, then or later, as on
+     * one switched off; from its first tick on it does.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptOnABodyStandingByIsNotCalled(GameTestHelper helper) {
+        serve();
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        IESEntity.of(pig).addESMount(new ESMount(MOUNT, POKED, ESMountFlags.NONE));
+        ESLevelRuntime.standByNow(pig);
+        ScriptComponent script = ESEntityRuntime.find(pig, ScriptComponent.class);
+        assertTrue(helper, "there, standing by", script != null && script.isStandingBy());
+        script.callCustomScriptEvent("poke");
+        ESLevelRuntime.tick(pig);
+        assertEq(helper, "it began with its first tick", 1f, number(script.runner(), "began"), 1e-4f);
+        assertTrue(helper, "⭐ the call before it never ran", Float.isNaN(number(script.runner(), "beganWhenPoked")));
+        script.callCustomScriptEvent("poke");
+        assertEq(helper, "one after it does", 1f, number(script.runner(), "beganWhenPoked"), 1e-4f);
         helper.succeed();
     }
 
@@ -660,6 +684,11 @@ public final class BeginPlayTimingGameTest {
         if (SWAP.toString().equals(ref)) {
             ESObject root = new ESObject("swap");
             root.addComponent(script(SWAP_A));
+            return root;
+        }
+        if (POKED.toString().equals(ref)) {
+            ESObject root = new ESObject("poked");
+            root.addComponent(script(SWAP_B));
             return root;
         }
         if (PEEK.toString().equals(ref)) {
