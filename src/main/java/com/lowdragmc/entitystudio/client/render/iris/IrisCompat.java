@@ -152,9 +152,9 @@ public final class IrisCompat {
         return BRIDGE.unlitShader();
     }
 
-    /** See {@link IrisBridge#unlitReplaces}. */
-    public static boolean unlitReplaces() {
-        return BRIDGE.unlitReplaces();
+    /** See {@link IrisBridge#glowIsOurs}. */
+    public static boolean glowIsOurs(boolean blends) {
+        return BRIDGE.glowIsOurs(blends);
     }
 
     /** See {@link IrisBridge#releaseProgramBlend}. */

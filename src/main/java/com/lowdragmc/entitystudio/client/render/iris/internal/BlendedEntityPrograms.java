@@ -57,7 +57,7 @@ final class BlendedEntityPrograms {
         }
     }
 
-    /** See {@code IrisBridge.unlitReplaces}. */
+    /** Whether the pack draws glowing eyes in the place of what is under them, rather than adding them to it. */
     static boolean unlitReplaces() {
         if (unavailable) {
             return false;

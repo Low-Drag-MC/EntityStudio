@@ -755,17 +755,17 @@ public final class DrawMaterial {
     }
 
     /**
-     * Whether {@link #lateGlow} is this pass's though the pack draws the pass as it is asked for: it blends, and the
-     * pack's program for glowing eyes would put the glow in its place, and of what shows through it.
+     * Whether {@link #lateGlow} is this pass's though the pack draws the pass as it is asked for: the pack's program for
+     * glowing eyes would lose the glow's colour, or put it in the place of a pass that blends ({@link
+     * IrisCompat#glowIsOurs}).
      */
     public boolean glowsLate() {
         return !glowPass
                 && packKind == ShaderProgram.PackProgram.ENTITIES
-                && blends()
                 && packGlow() != null
                 && LatePass.takesOurs()
-                && IrisCompat.unlitReplaces()
-                && IrisCompat.entityShader(true) != null;
+                && IrisCompat.glowIsOurs(blends())
+                && IrisCompat.entityShader(blends()) != null;
     }
 
     /**

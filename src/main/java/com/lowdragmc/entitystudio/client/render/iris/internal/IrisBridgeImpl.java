@@ -181,8 +181,11 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     @Override
-    public boolean unlitReplaces() {
-        return BlendedEntityPrograms.unlitReplaces();
+    public boolean glowIsOurs(boolean blends) {
+        ShaderInstance eyes = unlitShader();
+        // linking leaves out a uniform nothing drawn depends on
+        return eyes != null
+                && (eyes.getUniform("ColorModulator") == null || blends && BlendedEntityPrograms.unlitReplaces());
     }
 
     @Override
