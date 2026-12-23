@@ -21,9 +21,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 
 /**
- * <b>{@code es:unlit} under a shader pack</b> (design doc 77 D2): lit by nothing, so as bright at night as by day where an
- * {@code es:lit} sphere beside it is not; drawn in its own colour, not added onto the sky behind it; casting a shadow all
- * the same; and cut out below one tenth of alpha, as {@code es:lit} is, under a pack that leaves the cut to Iris.
+ * <b>{@code es:unlit} under a shader pack</b> (design doc 85): drawn by our own program after the pack, lit by nothing,
+ * so as bright at night as by day where an {@code es:lit} sphere beside it is not; in its own colour, not added onto the
+ * sky behind it; casting a shadow all the same; and cut out below one tenth of alpha, as without a pack.
  *
  * <p>Each sphere is measured over the pixels it covers, found by photographing the same frame without it: a pack's
  * exposure and tone curve move everything, the frame without the sphere moves with them.
@@ -57,9 +57,6 @@ public class IrisUnlitScenario implements UIScenario {
     private static final ResourceLocation FAINT_WHITE =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_unlit_faint");
 
-    /** {@link #FAINT_WHITE}'s alpha. */
-    private static final float FAINT_ALPHA = 0x0D / 255f;
-
     private static final float RADIUS = 0.85f;
     private static final long DAY = 6000;
     private static final long NIGHT = 18000;
@@ -79,7 +76,6 @@ public class IrisUnlitScenario implements UIScenario {
         ShaderGraphScenario.takeBackWhatWasWritten(s);
         s.teardown("and the prefab", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
         PackScenes.requirePack(s);
-        PackScenes.capturePrograms(s);
 
         s.step("author an es:lit white sphere, an es:unlit green one, and one nearly transparent between them", ctx -> {
             PackScenes.registerSolidTexture(WHITE, 0xFF_FF_FF_FF);
@@ -170,20 +166,6 @@ public class IrisUnlitScenario implements UIScenario {
                     double[] day = ctx.get(key(true));
                     ctx.log("the nearly transparent sphere changes " + (int) day[7] + " pixels, the same frames with "
                             + "nothing changed " + (int) day[8] + ", the unlit one " + (int) day[3]);
-                    // Iris hands its cut to a program writing gl_FragData as a test it appends, to one that asks as
-                    // alphaTestRef; a program that does neither cuts by a threshold of its own (Kappa's: 0.01)
-                    Float cut = PackScenes.alphaCut(ctx, PackScenes.UNLIT_PROGRAM);
-                    if (cut == null) {
-                        ctx.log("not judged: this pack's program cuts by its own threshold");
-                        return true;
-                    }
-                    if (cut < FAINT_ALPHA) {
-                        // Complementary, Solas: alphaTest.gbuffers_spidereyes=GREATER 0.0001
-                        ctx.log(String.format(
-                                "not judged: this pack cuts spider eyes below %.4f, under the texel's %.3f",
-                                cut, FAINT_ALPHA));
-                        return true;
-                    }
                     // what changes there regardless is the clouds drifting behind it
                     return day[7] - day[8] < day[3] / 10;
                 }));

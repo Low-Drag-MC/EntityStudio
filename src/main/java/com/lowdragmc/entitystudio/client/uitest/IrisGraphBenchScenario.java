@@ -51,8 +51,7 @@ import org.joml.Quaternionf;
 
 /**
  * <b>What a shader graph costs under a shader pack</b> (doc 85): the same {@value #COUNT} spheres on {@code es:lit}, on
- * a lit graph, on {@code es:unlit}, on an unlit graph the pack draws, and on the same graph writing no depth, which our
- * own program draws after the pack, as it drew every graph before a pack's programs took one.
+ * a lit graph, on {@code es:unlit} and on an unlit graph, both drawn by our own programs after the pack.
  *
  * <p>Once each for the longest frame while a graph's programs are built, and what the render thread was doing in it:
  * the graphs are new to the driver in every run, or its cache would answer. Then {@value #ROUNDS} rounds in turn for
@@ -73,18 +72,19 @@ public class IrisGraphBenchScenario implements UIScenario {
 
     private static final String LIT = "es_uitest:bench_lit";
     private static final String UNLIT = "es_uitest:bench_unlit";
-    private static final String UNLIT_LATE = "es_uitest:bench_unlit_late";
 
-    /** @param shader of the spheres' material, or null for no spheres */
+    /**
+     * @param shader of the spheres' material, or null for no spheres
+     * @param late   whether ours draw them after the pack
+     */
     private record Case(String name, @Nullable String shader, boolean late) {}
 
     private static final List<Case> CASES = List.of(
             new Case("nothing", null, false),
             new Case("es:lit", BuiltinShaders.LIT_ID, false),
             new Case("a lit graph", LIT, false),
-            new Case("es:unlit", BuiltinShaders.UNLIT_ID, false),
-            new Case("an unlit graph", UNLIT, false),
-            new Case("an unlit graph after the pack", UNLIT_LATE, true));
+            new Case("es:unlit", BuiltinShaders.UNLIT_ID, true),
+            new Case("an unlit graph", UNLIT, true));
 
     private static final String PLACED = "es.iris_graph_bench.placed";
     private static final String FPS_LIMIT = "es.iris_graph_bench.fps_limit";
@@ -115,7 +115,6 @@ public class IrisGraphBenchScenario implements UIScenario {
             LocalPrefabs.destroy(ctx.get(PLACED));
             ShaderGraphs.unregister(LIT);
             ShaderGraphs.unregister(UNLIT);
-            ShaderGraphs.unregister(UNLIT_LATE);
             Integer limit = ctx.get(FPS_LIMIT);
             Boolean vsync = ctx.get(VSYNC);
             if (limit != null) {
@@ -137,9 +136,8 @@ public class IrisGraphBenchScenario implements UIScenario {
         });
         s.settleMs(3000).step("the graphs; the frame cap off", ctx -> {
             IrisGraphSurfaceScenario.registerTextures();
-            ShaderGraphs.register(LIT, graph(ShadingModel.LIT, true));
-            ShaderGraphs.register(UNLIT, graph(ShadingModel.UNLIT, true));
-            ShaderGraphs.register(UNLIT_LATE, graph(ShadingModel.UNLIT, false));
+            ShaderGraphs.register(LIT, graph(ShadingModel.LIT));
+            ShaderGraphs.register(UNLIT, graph(ShadingModel.UNLIT));
             var options = ctx.mc().options;
             ctx.put(FPS_LIMIT, options.framerateLimit().get());
             ctx.put(VSYNC, options.enableVsync().get());
@@ -211,10 +209,10 @@ public class IrisGraphBenchScenario implements UIScenario {
     }
 
     /** Its base colour a colour of its material's, times a constant no run before had. */
-    private static ESShaderGraph graph(ShadingModel shading, boolean depthWrite) {
+    private static ESShaderGraph graph(ShadingModel shading) {
         ESShaderGraph graph = emptyGraph();
         graph.setSettings(
-                settings(BlendMode.OPAQUE, DepthTest.LEQUAL, depthWrite, true).withShadingModel(shading));
+                settings(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true).withShadingModel(shading));
         NodeModel color = addNode(graph, MultiplyNode.class);
         wire(graph, color, "a", read(graph, exposed(graph, BuiltinShaders.TINT, TypeHandles.COLOR, 0xFFE09040)));
         ShaderGraphBuilder.constant(color, "b", 1f - System.nanoTime() % 100_000 * 1e-7f);

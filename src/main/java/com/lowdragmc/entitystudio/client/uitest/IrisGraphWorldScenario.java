@@ -3,11 +3,9 @@ package com.lowdragmc.entitystudio.client.uitest;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addBlock;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.addNode;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.emptyGraph;
-import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.exposed;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.fragment;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.option;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.out;
-import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.read;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.settings;
 import static com.lowdragmc.entitystudio.test.ShaderGraphFixtures.wire;
 
@@ -17,18 +15,17 @@ import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
-import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.compiler.WorldValue;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.logic.ExpressionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.WorldEnvironmentNode;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -42,7 +39,9 @@ import java.util.stream.IntStream;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.uniforms.CelestialUniforms;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -53,10 +52,8 @@ import org.joml.Vector4f;
  * tilted as the pack tilts it, the time and the weather, each shown as a colour and compared with the same colour worked
  * out from Iris and the level. By day and dry, then at night in the rain.
  *
- * <p>Each graph twice: drawn by the pack's programs, against an {@code es:unlit} sphere of the colour in its place, and
- * writing no depth, so by our own program once the pack has drawn the level, against a graph of that kind with the
- * colour given to it. All of them above the horizon: some packs fog what has no depth as far as the sky, and below the
- * horizon nothing is left of it.
+ * <p>Each graph twice, in the pack's program and in ours: lit, against an {@code es:lit} sphere of the colour in its
+ * place, a light beside it for the night; and unlit, against an {@code es:unlit} one.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graph_world verifyUiTest
@@ -71,16 +68,16 @@ public class IrisGraphWorldScenario implements UIScenario {
 
     private static final List<String> SHOWN = List.of("light", "clock", "weather");
     private static final String GRAPH = "es_uitest:pack_world_";
-    /** The same graph writing no depth. */
-    private static final String LATE = "_late";
-    /** Writes no depth either, its colour its material's. */
-    private static final String REFERENCE = GRAPH + "reference";
+    /** The same graph lit by nothing. */
+    private static final String UNLIT = "_unlit";
 
+    private static final String LIGHT_AT = "es.iris_world.light_at";
     private static final String PLACED = "es.iris_world.placed";
     private static final String NONE = "es.iris_world.none";
     private static final String REFERENCES = "es.iris_world.references";
     private static final String GRAPHS = "es.iris_world.graphs";
     private static final float RADIUS = 0.6f;
+    private static final int AHEAD = 5;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -99,11 +96,15 @@ public class IrisGraphWorldScenario implements UIScenario {
             LocalPrefabs.destroy(ctx.get(PLACED));
             for (String shown : SHOWN) {
                 ShaderGraphs.unregister(GRAPH + shown);
-                ShaderGraphs.unregister(GRAPH + shown + LATE);
+                ShaderGraphs.unregister(GRAPH + shown + UNLIT);
             }
-            ShaderGraphs.unregister(REFERENCE);
         });
-        s.teardownServer("clear skies again", sc -> PackScenes.command(sc, "weather clear"));
+        s.teardownServer("clear skies again, the light gone", sc -> {
+            PackScenes.command(sc, "weather clear");
+            if (sc.get(LIGHT_AT) != null) {
+                sc.level().removeBlock(sc.get(LIGHT_AT), false);
+            }
+        });
         PackScenes.requirePack(s);
         EsUiTest.clearSubjects(s);
 
@@ -115,13 +116,16 @@ public class IrisGraphWorldScenario implements UIScenario {
             PackScenes.command(sc, "time set 3000");
             PackScenes.command(sc, "weather clear 1000000");
             player.connection.teleport(player.getX() + 400, player.getY() + 60, player.getZ(), 0f, -20f);
+            BlockPos light = BlockPos.containing(
+                    player.position().add(0, player.getEyeHeight(), AHEAD).add(new Vec3(at(1, true))));
+            sc.put(LIGHT_AT, light);
+            sc.level().setBlockAndUpdate(light, Blocks.LIGHT.defaultBlockState());
         });
         s.settleMs(2000).step("the graphs", ctx -> {
             for (String shown : SHOWN) {
-                ShaderGraphs.register(GRAPH + shown, graph(shown, true));
-                ShaderGraphs.register(GRAPH + shown + LATE, graph(shown, false));
+                ShaderGraphs.register(GRAPH + shown, graph(shown, ShadingModel.LIT));
+                ShaderGraphs.register(GRAPH + shown + UNLIT, graph(shown, ShadingModel.UNLIT));
             }
-            ShaderGraphs.register(REFERENCE, reference());
         });
         compare(s, "by day", false);
 
@@ -178,11 +182,11 @@ public class IrisGraphWorldScenario implements UIScenario {
         boolean[] referenceSeen = PackScenes.mask(before, ctx.get(NONE));
         Vec3 origin = ctx.<PrefabInstance>get(PLACED).root().levelPosition(1f);
         boolean all = true;
-        for (boolean late : new boolean[] {false, true}) {
+        for (boolean lit : new boolean[] {true, false}) {
             int shown = 0;
             for (int i = 0; i < SHOWN.size(); i++) {
                 Vector3f right = expected(ctx.mc().level, SHOWN.get(i));
-                boolean[] disc = PackScenes.within(ctx, everywhere, origin.add(new Vec3(at(i, late))), RADIUS / 2);
+                boolean[] disc = PackScenes.within(ctx, everywhere, origin.add(new Vec3(at(i, lit))), RADIUS / 2);
                 int pixels = PackScenes.count(disc);
                 int covered = IrisGraphSurfaceScenario.overlap(disc, seen);
                 Vector3f drawn = median(graphs, disc);
@@ -193,14 +197,14 @@ public class IrisGraphWorldScenario implements UIScenario {
                 Vector3f off = new Vector3f(drawn).sub(nearest).absolute();
                 // clouds and rain drift over what a pack draws, a few of 255 between two frames
                 boolean ok = Math.max(off.x, Math.max(off.y, off.z)) < 6f;
-                // a pack's rain may hide es:unlit as well
+                // a pack's rain may hide its reference as well
                 boolean hidden = IrisGraphSurfaceScenario.overlap(disc, referenceSeen) <= pixels / 2;
                 shown += hidden || covered > pixels / 2 ? 1 : 0;
                 ctx.log(String.format(
                         "%s, %s %s: %.3f %.3f %.3f, drawn as %s, expected %s then %s, %d of %d px not the sky's%s",
                         when,
                         SHOWN.get(i),
-                        late ? "after the pack" : "by the pack",
+                        lit ? "by the pack" : "after the pack",
                         right.x,
                         right.y,
                         right.z,
@@ -257,7 +261,7 @@ public class IrisGraphWorldScenario implements UIScenario {
         };
     }
 
-    private static ESShaderGraph graph(String shown, boolean depthWrite) {
+    private static ESShaderGraph graph(String shown, ShadingModel shading) {
         ESShaderGraph graph =
                 switch (shown) {
                     case "light" -> graph("color = a * 0.5 + 0.5;", WorldValue.LIGHT_DIRECTION);
@@ -271,18 +275,8 @@ public class IrisGraphWorldScenario implements UIScenario {
                         graph("color = vec3(a, b, c.y);", WorldValue.RAIN, WorldValue.THUNDER, WorldValue.EYE_LIGHT);
                     default -> throw new IllegalArgumentException(shown);
                 };
-        graph.setSettings(settings(BlendMode.OPAQUE, DepthTest.LEQUAL, depthWrite, true));
-        return graph;
-    }
-
-    private static ESShaderGraph reference() {
-        ESShaderGraph graph = emptyGraph();
-        graph.setSettings(settings(BlendMode.OPAQUE, DepthTest.LEQUAL, false, true));
-        wire(
-                graph,
-                addBlock(graph, fragment(graph), FragmentBaseColorBlock.class),
-                "color",
-                read(graph, exposed(graph, BuiltinShaders.TINT, TypeHandles.COLOR, 0xFFFFFFFF)));
+        graph.setSettings(
+                settings(BlendMode.OPAQUE, DepthTest.LEQUAL, true, true).withShadingModel(shading));
         return graph;
     }
 
@@ -323,18 +317,15 @@ public class IrisGraphWorldScenario implements UIScenario {
             String shown = SHOWN.get(i);
             Vector3f color = expected(ctx.mc().level, shown);
             MaterialData reference = IrisGraphSurfaceScenario.unlit(color.x, color.y, color.z);
-            MaterialData lateReference = MaterialData.defaultMaterial("")
-                    .withShader(REFERENCE)
-                    .withParam(BuiltinShaders.TINT, MaterialValue.color(color.x, color.y, color.z, 1f));
             MaterialData graph = MaterialData.defaultMaterial("").withShader(GRAPH + shown);
-            sphere(ctx, root, sphere, shown, at(i, false), graphs ? graph : reference);
+            sphere(ctx, root, sphere, shown, at(i, true), graphs ? graph : reference.withShader(BuiltinShaders.LIT_ID));
             sphere(
                     ctx,
                     root,
                     sphere,
-                    shown + LATE,
-                    at(i, true),
-                    graphs ? graph.withShader(GRAPH + shown + LATE) : lateReference);
+                    shown + UNLIT,
+                    at(i, false),
+                    graphs ? graph.withShader(GRAPH + shown + UNLIT) : reference);
         }
         var player = ctx.mc().player;
         ctx.put(
@@ -342,13 +333,13 @@ public class IrisGraphWorldScenario implements UIScenario {
                 LocalPrefabs.spawn(
                         ctx.mc().level,
                         root,
-                        new Vec3(player.getX(), player.getEyeY(), player.getZ() + 5),
+                        new Vec3(player.getX(), player.getEyeY(), player.getZ() + AHEAD),
                         new Quaternionf(),
                         null));
     }
 
-    private static Vector3f at(int column, boolean late) {
-        return new Vector3f((1 - column) * 1.8f, late ? 1f : 2.6f, 0f);
+    private static Vector3f at(int column, boolean lit) {
+        return new Vector3f((1 - column) * 1.8f, lit ? 2.6f : 1f, 0f);
     }
 
     private static void sphere(

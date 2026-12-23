@@ -37,7 +37,6 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
-import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaDiscardBlock;
@@ -69,9 +68,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import net.irisshaders.iris.Iris;
-import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
-import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -96,11 +92,11 @@ import org.joml.Vector4f;
  * <p>A colour alone, a metal, a normal map, an emission colour, nothing lighting it; cut out, seen from inside,
  * see-through, pushed out by its vertex stage, coloured by where it is on the object; three with their colours in
  * their renderer's custom data; morphed, skinned; four merged into the static batch; and one under an {@code es:lit}
- * overlay, a glint after that. All of the pack's programs: none left to the late pass.
+ * overlay, a glint after that. All of the pack's programs but the one nothing lights, which is ours as {@code
+ * es:unlit} is.
  *
- * <p>A pack whose glowing eyes replace what is under them lights the emission colour itself, brighter or darker than
- * {@code es:lit}'s, and may light all around with it: there that sphere is away while the rest is compared, and has a
- * check of its own.
+ * <p>The glow of a graph is ours too, where {@code es:lit}'s is what the pack makes of it: the glowing one is away while
+ * the rest is compared, then beside an {@code es:unlit} of the colour it glows in.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graphs verifyUiTest
@@ -167,7 +163,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
     /** One sphere of each kind, by name, where it stands. */
     private final Map<String, Vector3f> places = new LinkedHashMap<>();
 
-    /** Where {@link #GLOW} stands, compared with the others or not. */
+    /** Where {@link #GLOW} stands, which is not among them. */
     private Vector3f glowAt;
 
     /** Whether they stand far from the world's origin, see {@link IrisGraphSurfaceFarScenario}. */
@@ -226,12 +222,8 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             install();
             ctx.put(PLACED, place(ctx));
             show(ctx, GRAPHS, false);
-            glowAt = places.get(GLOW);
-            if (!glowsAlike()) {
-                places.remove(GLOW);
-                child(ctx, REFERENCES, GLOW).setVisible(false);
-                child(ctx, GRAPHS, GLOW).setVisible(false);
-            }
+            glowAt = places.remove(GLOW);
+            showGlow(ctx, false);
         });
         for (boolean day : new boolean[] {true, false}) {
             String when = day ? "by day" : "at night";
@@ -255,8 +247,8 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                 })
                 .timeoutMs(60_000)
                 .waitUntil(
-                        "each drawn by the pack, none late",
-                        ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 0);
+                        "each drawn by the pack, the unlit one late",
+                        ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 1);
         PackScenes.waitUntilStill(s, "the graphs " + when)
                 .step("photograph them", ctx -> {
                     ctx.put(GRAPH, EsUiTest.screenSnapshot());
@@ -326,48 +318,62 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         return all && ok;
     }
 
-    /** At night a graph's glow shows in its own colour, orange, also where {@code es:lit}'s cannot be compared with. */
+    /** At night, the surface under it dark, a graph's glow is as light as {@code es:unlit} of its colour, and that colour. */
     private void glow(ScenarioBuilder s) {
         s.step("the graphs, the glowing one with them", ctx -> {
-                    show(ctx, REFERENCES, false);
-                    show(ctx, GRAPHS, true);
-                    child(ctx, GRAPHS, GLOW).setVisible(true);
-                })
-                .timeoutMs(60_000)
-                .waitUntil("it is drawn by the pack", ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 0);
+            showGlow(ctx, true);
+            show(ctx, REFERENCES, false);
+            show(ctx, GRAPHS, true);
+        });
+        PackScenes.waitUntilPackLights(s, "at night", GLOWING);
         PackScenes.waitUntilStill(s, "the glowing one")
                 .screenshot("45_glow")
-                .check("a graph glows in its own colour", ctx -> {
-                    int[] frame = EsUiTest.screenSnapshot();
-                    boolean[] all = new boolean[frame.length];
-                    Arrays.fill(all, true);
-                    boolean[] middle = PackScenes.within(ctx, all, origin(ctx).add(new Vec3(glowAt)), RADIUS / 2);
-                    double light = PackScenes.luminance(frame, middle);
-                    double warm = 0;
-                    for (int i = 0; i < frame.length; i++) {
-                        if (middle[i]) {
-                            warm += PackScenes.red(frame[i]) - PackScenes.blue(frame[i]);
-                        }
-                    }
-                    warm /= Math.max(1, PackScenes.count(middle));
-                    ctx.log(String.format("its glow: luminance %.1f, red over blue %.1f", light, warm));
-                    // a pack may expose the night so far that it burns out to white
-                    return !glowIsThePacks() || light > 50 && warm > 25 || light > 220;
+                .step("photograph it", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
+                .step("es:unlit in its place", ctx -> {
+                    show(ctx, REFERENCES, true);
+                    show(ctx, GRAPHS, false);
+                });
+        PackScenes.waitUntilStill(s, "es:unlit of that colour")
+                .screenshot("46_glow_reference")
+                .check("a graph glows as es:unlit of that colour is", ctx -> {
+                    Glow glow = Glow.of(ctx, ctx.get(GRAPH), origin(ctx).add(new Vec3(glowAt)));
+                    Glow reference =
+                            Glow.of(ctx, EsUiTest.screenSnapshot(), origin(ctx).add(new Vec3(glowAt)));
+                    ctx.log("its glow: " + glow + "; es:unlit: " + reference);
+                    // no lighter than what is lit of the surface under it makes it: once, not twice
+                    return reference.light() > 40
+                            && glow.light() > reference.light() * 0.8
+                            && glow.light() < reference.light() * 1.4
+                            && glow.warm() > reference.warm() * 0.5;
                 })
-                .step("and away again", ctx -> child(ctx, GRAPHS, GLOW).setVisible(glowsAlike()));
+                .step("and away again", ctx -> showGlow(ctx, false));
     }
 
-    /** Whether the pack in use draws a graph's glow with the surface, and makes of it what it will. */
-    private static boolean glowIsThePacks() {
-        return OfIris.glowIsThePacks();
+    /** How light the middle of a sphere is, and how much redder than blue. */
+    private record Glow(double light, double warm) {
+
+        static Glow of(TestContext ctx, int[] frame, Vec3 centre) {
+            boolean[] all = new boolean[frame.length];
+            Arrays.fill(all, true);
+            boolean[] middle = PackScenes.within(ctx, all, centre, RADIUS / 2);
+            double warm = 0;
+            for (int i = 0; i < frame.length; i++) {
+                if (middle[i]) {
+                    warm += PackScenes.red(frame[i]) - PackScenes.blue(frame[i]);
+                }
+            }
+            return new Glow(PackScenes.luminance(frame, middle), warm / Math.max(1, PackScenes.count(middle)));
+        }
+
+        @Override
+        public String toString() {
+            return String.format(Locale.ROOT, "luminance %.1f, red over blue %.1f", light, warm);
+        }
     }
 
-    /**
-     * Whether a graph's glow can be compared with {@code es:lit}'s: not where {@link #glowIsThePacks}, nor where the
-     * pack's program for glowing eyes loses the colour of the one, which is then drawn by ours after the pack.
-     */
-    static boolean glowsAlike() {
-        return !glowIsThePacks() && OfIris.glowsAreTinted();
+    private static void showGlow(TestContext ctx, boolean visible) {
+        child(ctx, REFERENCES, GLOW).setVisible(visible);
+        child(ctx, GRAPHS, GLOW).setVisible(visible);
     }
 
     /** Three spheres of one graph, each its own colour, one draw; in the shadow pass too, where the pack has one. */
@@ -386,7 +392,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                     Counts one = counts();
                     ctx.log("with three painted: " + three + "; with one: " + one);
                     boolean shadows = !PackScenes.packShadowsEntities() || three.shadows() == one.shadows() + 2;
-                    return three.drawCalls() == one.drawCalls() && three.late() == 0 && shadows;
+                    return three.drawCalls() == one.drawCalls() && three.late() == 1 && shadows;
                 });
     }
 
@@ -461,14 +467,11 @@ public class IrisGraphSurfaceScenario implements UIScenario {
     }
 
     /** {@code shadows} counts subjects, however they were drawn. */
-    private record Counts(int drawCalls, int late, int shadows, int glows) {}
+    private record Counts(int drawCalls, int late, int shadows) {}
 
     private static Counts counts() {
         return new Counts(
-                RenderPaths.drawCallsLastFrame(),
-                LatePass.drawsLastFrame(),
-                IrisDrawCall.shadowDrawsLastFrame(),
-                IrisDrawCall.glowDrawsLastFrame());
+                RenderPaths.drawCallsLastFrame(), LatePass.drawsLastFrame(), IrisDrawCall.shadowDrawsLastFrame());
     }
 
     static int overlap(boolean[] a, boolean[] b) {
@@ -687,6 +690,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         root.addChild(graphs);
 
         Map<String, Look> looks = looks();
+        looks.computeIfPresent(GLOW, (name, look) -> new Look(unlit(GLOW_MAP), look.graph()));
         Look lit = looks.get("Lit");
         int at = 0;
         for (var look : looks.entrySet()) {
@@ -858,10 +862,6 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         return unlit(color);
     }
 
-    /**
-     * {@code es:unlit} in the colour of a texture, not of its tint: some packs' program for glowing eyes reads no
-     * vertex colour, and would draw it white.
-     */
     private static MaterialData unlit(ResourceLocation color) {
         return MaterialData.defaultMaterial("")
                 .withShader(BuiltinShaders.UNLIT_ID)
@@ -903,22 +903,5 @@ public class IrisGraphSurfaceScenario implements UIScenario {
     private static ESObject child(TestContext ctx, String group, @Nullable String name) {
         ESObject found = ctx.<PrefabInstance>get(PLACED).root().findByName(group);
         return name == null ? found : found.findByName(name);
-    }
-
-    /** Everything naming a type that needs Iris, asked only once a pack is known to be in use. */
-    private static final class OfIris {
-
-        private static boolean glowIsThePacks() {
-            return PackSurface.replacesUnderGlow();
-        }
-
-        /** Asked of the pack's programs themselves: {@code IrisCompat} hands none out between frames. */
-        private static boolean glowsAreTinted() {
-            return Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline pipeline
-                    && pipeline.getShaderMap()
-                                    .getShader(ShaderKey.ENTITIES_EYES_TRANS)
-                                    .getUniform("ColorModulator")
-                            != null;
-        }
     }
 }

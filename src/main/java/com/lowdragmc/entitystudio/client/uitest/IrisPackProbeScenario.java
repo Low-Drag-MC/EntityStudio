@@ -376,7 +376,7 @@ public class IrisPackProbeScenario implements UIScenario {
 
     /**
      * A sphere drawn with the variant as an entity is drawn: entity vertices, the level's light where it stands. An unlit
-     * one as {@code IrisDrawCall} draws {@code es:unlit}: full bright, and without the blend the pack gives glowing eyes.
+     * one full bright, and without the blend the pack gives glowing eyes.
      */
     private static void drawSphere(RenderLevelStageEvent event, ShaderInstance shader, Vec3 at, boolean unlit) {
         Minecraft mc = Minecraft.getInstance();

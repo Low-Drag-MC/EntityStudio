@@ -485,9 +485,9 @@ public final class ShaderGraphGameTest {
     }
 
     /**
-     * Which graphs a shader pack's programs draw (doc 85): any that lies on the world as a surface does. One seen through
-     * walls, one laid only on what is there, one reading the scene, and an unlit one a pack would paint the sky over are
-     * drawn by our own program after it.
+     * Which graphs a shader pack's programs take the surface of (doc 85), to light it and cast its shadow, or for one that
+     * is not lit the shadow alone: any that lies on the world as a surface does. One seen through walls, one laid only on
+     * what is there, one reading the scene and an unlit one that writes no depth, so casts no shadow, are ours alone.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)

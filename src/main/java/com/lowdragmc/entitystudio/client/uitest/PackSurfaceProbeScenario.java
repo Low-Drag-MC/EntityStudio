@@ -548,8 +548,7 @@ public class PackSurfaceProbeScenario implements UIScenario {
 
     /**
      * A sphere drawn with the variant as an entity is drawn: entity vertices, the level's light where it stands, and the
-     * pack's albedo texture green. An unlit one as {@code IrisDrawCall} draws {@code es:unlit}: full bright, and without
-     * the blend the pack gives glowing eyes.
+     * pack's albedo texture green. An unlit one full bright, and without the blend the pack gives glowing eyes.
      */
     private static void drawSphere(
             RenderLevelStageEvent event,

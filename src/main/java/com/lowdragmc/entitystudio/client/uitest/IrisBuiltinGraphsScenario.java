@@ -36,7 +36,7 @@ import org.joml.Vector3f;
 /**
  * <b>The built-in shader graphs under a shader pack</b>: each of the eight before the open sky, where a pack has no
  * surface behind it to blend with, and before a wall. Every one has to show, by day and at night; how it looks is for
- * the screenshots.
+ * the screenshots. Three are lit, by the pack, and glow; that and the other five are ours to draw after it.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_builtin_graphs verifyUiTest
@@ -55,9 +55,6 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     /** Those bigger than that sphere, looked for where it is not: before the sky there is nothing of a pack's there. */
     private static final List<String> AROUND = List.of(OUTLINE, ENERGY_SHIELD);
 
-    /** Those our own program draws after the pack: two read the scene or draw through it, two write no depth. */
-    private static final List<String> LATE = List.of(XRAY, CLOAK, HOLOGRAM, ENERGY_SHIELD);
-
     /** From the screen's left. What moves by itself held still, what shows faintly by default made plain. */
     private static final Map<String, Map<String, MaterialValue>> GRAPHS = Map.of(
             RIM_LIGHT, Map.of("Tint", grey(0.25f)),
@@ -72,6 +69,9 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
 
     private static final List<String> COLUMNS =
             List.of(RIM_LIGHT, OUTLINE, XRAY, HOLOGRAM, DISSOLVE, ENERGY_SHIELD, CLOAK, SWEEP);
+
+    /** What is ours of them, the glow of a lit one or the whole of another: in two rows, and of the white rim light. */
+    private static final int OURS = 2 * COLUMNS.size() + 1;
 
     private static final String BODIES = "Bodies";
     private static final String WITH = "Graphs";
@@ -88,10 +88,7 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     /** One more rim light, on a white body, between the two rows. */
     private static final Vector3f WHITE_AT = new Vector3f();
 
-    /**
-     * What one has to change of the picture at the least: a rim or an outline is thin, and at night next to nothing of a
-     * rim is left in packs whose glowing eyes do not glow.
-     */
+    /** What one has to change of the picture at the least: a rim or an outline is thin. */
     private static final int SEEN = 250;
 
     @Override
@@ -145,16 +142,14 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
                 ctx.put(BARE, EsUiTest.screenSnapshot());
                 show(ctx, false, true);
             });
-            s.timeoutMs(60_000)
-                    .waitUntil(
-                            "all but the ones it cannot take by the pack " + when,
-                            ctx -> ctx.attempt() > 10 && LatePass.drawsLastFrame() == 2 * LATE.size());
+            PackScenes.waitUntilPackLights(s, when, RIM_LIGHT, DISSOLVE, SWEEP);
             PackScenes.waitUntilStill(s, "the graphs " + when)
-                    .step("photograph them", ctx -> {
-                        ctx.put(DRAWN, EsUiTest.screenSnapshot());
-                        ctx.log(LatePass.drawsLastFrame() + " drawn late");
-                    })
+                    .step("photograph them", ctx -> ctx.put(DRAWN, EsUiTest.screenSnapshot()))
                     .screenshot(day ? "10_day" : "20_night")
+                    .check("what is not lit is ours, of each " + when, ctx -> {
+                        ctx.log(LatePass.drawsLastFrame() + " drawn late");
+                        return LatePass.drawsLastFrame() == OURS;
+                    })
                     .check("each shows, before the sky and before the wall, " + when, ctx -> eachShows(ctx, when))
                     .check("a faint glow blacks nothing out " + when, ctx -> glowAdds(ctx, when));
             if (!day) {
@@ -195,8 +190,8 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     }
 
     /**
-     * Half way out a rim light hardly glows, so it is as light there as in the middle, where it does not at all. A pack
-     * that replaces what is under a glow rather than adding to it would show a black ring.
+     * Half way out a rim light hardly glows, so it is as light there as in the middle, where it does not at all. A glow
+     * that replaced what is under it rather than adding to it would show as a black ring.
      */
     private static boolean glowAdds(TestContext ctx, String when) {
         int[] drawn = ctx.get(DRAWN);

@@ -64,7 +64,7 @@ import org.joml.Vector3f;
  * glow over them, half a mesh and one behind another; an opaque one beside them shows none of the stripes. Laid over an
  * opaque material they show that; and of one whose texture is clear nothing is seen, not its glow, nor a glint or a
  * decal laid over it. What is ours to draw among them keeps its place: a glow or a see-through one of ours under an
- * opaque overlay is not seen, and a pass of ours under a see-through one is.
+ * opaque overlay is not seen, and a pass of ours under a see-through one is, through it where it left its depth.
  *
  * <p>Then at night, where what glows is told from what does not; under water; and with the pack read again.
  *
@@ -99,14 +99,17 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final int WALL = 12;
 
     /** Those in one draw with others of their kind, and what our own programs draw over them after the pack. */
-    private static final int BATCHED = 18;
+    private static final int BATCHED = 19;
 
     private static final int ALONE = 1;
-    /** What no pack draws, whatever it does with the rest: two red passes, a glint over one, and a section on a blue one. */
-    private static final int OURS = 5;
+    /**
+     * What no pack draws, whatever it does with the rest: three red passes, a glint over one and what is see-through over
+     * another once more, and a section on a blue one.
+     */
+    private static final int OURS = 7;
     /** With three glints and four glows: that of one all under an opaque overlay is not drawn, nor is the one it is on. */
     private static final int OVER = OURS + 7;
-    /** Of the glows, those of {@code es:lit}, that one's too: a graph's own program can have its in it. */
+    /** Of the glows, those of {@code es:lit}, that one's too: the other is a graph's, always ours. */
     private static final int LIT_GLOWS = 4;
 
     private static final String BEHIND = "Behind";
@@ -118,8 +121,10 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final String DECAL = "Decal";
     /** A glowing one all under an opaque overlay. */
     private static final String COVERED = "Covered";
-    /** A dark one under a red pass of ours under a see-through one. */
+    /** A dark one under a red pass of ours that writes no depth, under a see-through one. */
     private static final String STACK = "Stack";
+    /** The same with one that does, so the see-through one goes over it. */
+    private static final String ON_OURS = "OnOurs";
     /** A dark one under such a pass under a glint. */
     private static final String GLINT_ON_OURS = "GlintOnOurs";
     /** A see-through one no pack draws, all under an opaque overlay. */
@@ -252,8 +257,9 @@ public class IrisSeeThroughScenario implements UIScenario {
     }
 
     /**
-     * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. The glows
-     * of {@code es:lit} are the pack's there or ours, all of them: whether by the right one is seen in how they look.
+     * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. A graph's
+     * glow is ours there as well, those of {@code es:lit} the pack's or ours, all of them: whether by the right one is
+     * seen in how they look.
      */
     private static boolean asDrawn(TestContext ctx) {
         int waited = IrisDrawCall.waitedDrawsLastFrame();
@@ -262,7 +268,7 @@ public class IrisSeeThroughScenario implements UIScenario {
         ctx.log(waited + " drawn once the pack lit what is behind, " + batched + " of them batched, " + late
                 + " by ours after the pack");
         return waited == 0
-                ? late == OURS || late == OURS + LIT_GLOWS
+                ? late == OURS + 1 || late == OURS + 1 + LIT_GLOWS
                 : waited == BATCHED + ALONE && batched == BATCHED && late == OVER;
     }
 
@@ -277,7 +283,7 @@ public class IrisSeeThroughScenario implements UIScenario {
         static Shows of(String name) {
             return switch (name) {
                 case BEHIND -> ANY;
-                case OPAQUE, DECAL, COVERED, STACK, GLINT_ON_OURS, WRAPPED -> NONE;
+                case OPAQUE, DECAL, COVERED, STACK, ON_OURS, GLINT_ON_OURS, WRAPPED -> NONE;
                 case CLEAR -> ALL;
                 default -> CLEAR_UNDER.contains(name) ? ALL : LAID.contains(name) ? NONE : SOME;
             };
@@ -360,10 +366,14 @@ public class IrisSeeThroughScenario implements UIScenario {
         Seen decal = seen(ctx, DECAL);
         Seen stack = seen(ctx, STACK);
         Seen wrapped = seen(ctx, WRAPPED);
-        ctx.log("a decal " + decal + ", a pass of ours under a see-through one " + stack
+        Seen onOurs = seen(ctx, ON_OURS);
+        Seen onDark = seen(ctx, LAID.get(1));
+        ctx.log("a decal " + decal + ", a pass of ours under a see-through one " + stack + ", with depth " + onOurs
                 + ", an opaque one over a blue one of ours " + wrapped);
         boolean all = decal.green() > decal.red() + 5
                 && stack.red() > stack.green() + 40
+                && onOurs.green() > stack.green() + 15
+                && onOurs.red() > onDark.red() + 15
                 && wrapped.red() > wrapped.blue() + 5;
         for (int i = 0; i < LAID.size(); i += 2) {
             Seen light = seen(ctx, LAID.get(i));
@@ -387,8 +397,7 @@ public class IrisSeeThroughScenario implements UIScenario {
         Seen opaque = seen(ctx, OPAQUE);
         Seen covered = seen(ctx, COVERED);
         ctx.log("an opaque one " + opaque + ", over a glowing one " + covered);
-        // by half again where a pack's night leaves next to nothing of either: RRe36's graph is 6, and 11 glowing
-        return glow.brightness() > Math.min(graph.brightness() + 5, graph.brightness() * 1.5)
+        return glow.brightness() > graph.brightness() + 5
                 && litGlow.brightness() > lit.brightness() + 5
                 && covered.red() < opaque.red() + 15;
     }
@@ -484,6 +493,8 @@ public class IrisSeeThroughScenario implements UIScenario {
         over(sphere(root, COVERED, 3, 3, ball, litGlow), solid);
         String red = material(ctx, "Red", MaterialData.defaultMaterial("").withShader(RED));
         over(sphere(root, STACK, 4, 3, ball, dark), red, glass);
+        String redWithDepth = material(ctx, "RedWithDepth", IrisGraphSurfaceScenario.unlit(1f, 0.05f, 0.05f));
+        over(sphere(root, ON_OURS, 5, 0, ball, dark), redWithDepth, glass);
         over(sphere(root, GLINT_ON_OURS, 5, 2, ball, dark), red, glint);
         String blue = material(ctx, "Blue", MaterialData.defaultMaterial("").withShader(BLUE));
         over(sphere(root, WRAPPED, 5, 3, ball, blue), solid);
@@ -502,7 +513,7 @@ public class IrisSeeThroughScenario implements UIScenario {
         renderer.setOverlayMaterials(List.of(overlays), false, 0);
     }
 
-    /** Of that colour, unlit and writing no depth: a pass no pack draws. */
+    /** Of that colour, unlit: a pass no pack draws. */
     private static ESShaderGraph unlit(RenderTypeGraph.Settings.BlendMode blend, Vector3f color) {
         ESShaderGraph graph = ShaderGraphFixtures.emptyGraph();
         graph.setSettings(ShaderGraphFixtures.settings(blend, RenderTypeGraph.Settings.DepthTest.LEQUAL, false, true)

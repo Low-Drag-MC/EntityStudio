@@ -99,7 +99,7 @@ public class IrisPbrScenario implements UIScenario {
             EsFixtures.deletePrefab(ctx, ctx.get(GALLERY));
         });
         PackScenes.requirePack(s);
-        PackScenes.capturePrograms(s);
+        PackScenes.captureEntityProgram(s);
 
         eachMapAlone(s);
         gallery(s);
@@ -201,7 +201,7 @@ public class IrisPbrScenario implements UIScenario {
      * location for it, and then nothing of ours is bound to it either.
      */
     private static boolean packReads(TestContext ctx, String sampler) {
-        return PackScenes.reads(ctx, PackScenes.ENTITY_PROGRAM, sampler);
+        return PackScenes.entityProgramReads(ctx, sampler);
     }
 
     private static boolean packReads(TestContext ctx, String sampler, String material, int which) {

@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
+import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -12,7 +15,10 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -39,8 +45,7 @@ final class PackScenes {
 
     static final String SUBJECT_AT = "es.pack_scenes.subject_at";
     static final String DAY_TIME = "es.pack_scenes.day_time";
-    static final String ENTITY_PROGRAM = "es.pack_scenes.entity_program";
-    static final String UNLIT_PROGRAM = "es.pack_scenes.unlit_program";
+    private static final String ENTITY_PROGRAM = "es.pack_scenes.entity_program";
     private static final String STILL = "es.pack_scenes.still";
 
     /** The channel difference beyond which a pixel changed: above dithering and the slow drift of the clouds. */
@@ -64,52 +69,67 @@ final class PackScenes {
     }
 
     /**
-     * Puts the pack's entity program under {@link #ENTITY_PROGRAM} and the one {@code es:unlit} draws with under
-     * {@link #UNLIT_PROGRAM}. The pack hands its programs out only while it draws the level, so a step between frames
-     * cannot ask for them.
+     * Keeps the pack's entity program for {@link #entityProgramReads}. The pack hands its programs out only while it
+     * draws the level, so a step between frames cannot ask for it.
      */
-    static void capturePrograms(ScenarioBuilder s) {
-        int[] programs = new int[2];
+    static void captureEntityProgram(ScenarioBuilder s) {
+        int[] program = new int[1];
         Consumer<RenderLevelStageEvent> listener = event -> {
-            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && programs[0] == 0) {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && program[0] == 0) {
                 ShaderInstance entity = IrisCompat.entityShader(false);
-                ShaderInstance unlit = IrisCompat.unlitShader();
-                programs[0] = entity == null ? 0 : entity.getId();
-                programs[1] = unlit == null ? 0 : unlit.getId();
+                program[0] = entity == null ? 0 : entity.getId();
             }
         };
-        s.teardown("stop listening for the pack's programs", ctx -> NeoForge.EVENT_BUS.unregister(listener));
+        s.teardown("stop listening for the pack's program", ctx -> NeoForge.EVENT_BUS.unregister(listener));
         s.step(
-                        "listen for the pack's programs",
+                        "listen for the pack's entity program",
                         ctx -> NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, listener))
                 .timeoutMs(5_000)
-                .waitUntil("a frame of the pack's names them", ctx -> programs[0] != 0)
-                .step("keep them", ctx -> {
+                .waitUntil("a frame of the pack's names it", ctx -> program[0] != 0)
+                .step("keep it", ctx -> {
                     NeoForge.EVENT_BUS.unregister(listener);
-                    ctx.put(ENTITY_PROGRAM, programs[0]);
-                    ctx.put(UNLIT_PROGRAM, programs[1]);
+                    ctx.put(ENTITY_PROGRAM, program[0]);
                 });
     }
 
-    /** Whether a program kept by {@link #capturePrograms} declares that uniform, and the GLSL compiler kept it. */
-    static boolean reads(TestContext ctx, String program, String uniform) {
-        return GL20.glGetUniformLocation(ctx.<Integer>get(program), uniform) >= 0;
+    /**
+     * Waits until the pack has its program with each of these graphs in it, all lit and none see-through. Drawn whole by
+     * our own while it has not, or never will, one shows and is counted late as its glow alone would be.
+     */
+    static ScenarioBuilder waitUntilPackLights(ScenarioBuilder s, String when, String... graphs) {
+        Set<String> without = new TreeSet<>();
+        Consumer<RenderLevelStageEvent> listener = event -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
+                without.clear();
+                for (String graph : graphs) {
+                    GraphSurface surface = ShaderPrograms.program(MaterialData.defaultMaterial("")
+                                    .withShader(graph)
+                                    .shader())
+                            .packSurface();
+                    if (surface == null || !surface.lit() || surface.program(false) == null) {
+                        without.add(graph);
+                    }
+                }
+            }
+        };
+        s.teardown("stop asking for the graphs' programs", ctx -> NeoForge.EVENT_BUS.unregister(listener));
+        return s.step("ask for the graphs' programs " + when, ctx -> {
+                    without.addAll(List.of(graphs));
+                    NeoForge.EVENT_BUS.addListener(RenderLevelStageEvent.class, listener);
+                })
+                .timeoutMs(60_000)
+                .waitUntil("the pack has its program for each " + when, ctx -> {
+                    if (ctx.attempt() % 100 == 99) {
+                        ctx.log("none yet for " + without);
+                    }
+                    return ctx.attempt() > 10 && without.isEmpty();
+                })
+                .step("stop asking " + when, ctx -> NeoForge.EVENT_BUS.unregister(listener));
     }
 
-    /**
-     * The alpha a kept program cuts below, as Iris last set it: the pack's own {@code alphaTest.} line for that program
-     * where it has one, the key's otherwise. Null when the program asks for neither and cuts by a threshold of its own.
-     */
-    @Nullable
-    static Float alphaCut(TestContext ctx, String program) {
-        int id = ctx.<Integer>get(program);
-        for (String uniform : new String[] {"iris_currentAlphaTest", "alphaTestRef"}) {
-            int location = GL20.glGetUniformLocation(id, uniform);
-            if (location >= 0) {
-                return GL20.glGetUniformf(id, location);
-            }
-        }
-        return null;
+    /** Whether the kept program declares that uniform, and the GLSL compiler kept it. */
+    static boolean entityProgramReads(TestContext ctx, String uniform) {
+        return GL20.glGetUniformLocation(ctx.<Integer>get(ENTITY_PROGRAM), uniform) >= 0;
     }
 
     /** Gives the level its time back when the scenario ends; {@link #lift} remembers it. */
