@@ -114,11 +114,12 @@ public final class GraphShader {
     }
 
     /**
-     * The graph as a surface for a shader pack's own programs (design doc 85), or null for one only ours can draw: it
-     * reads the scene, which the pack is still drawing then; it tests depth its own way (seen through walls, or only
-     * where it lies on something), which in a pack's buffers would light and fog what is behind it as if it were the
-     * surface; it is unlit and writes no depth, which many packs paint the sky over; or KilaGraph has no way to put it
-     * into a pack's program. A lit one that writes none is given a depth there, the pack having to light it.
+     * The graph as a surface for a shader pack's own programs (design doc 85), an unlit one's for its shadow alone; or
+     * null for one only ours can draw: it reads the scene, which the pack is still drawing then; it tests depth its own
+     * way (seen through walls, or only where it lies on something), which in a pack's buffers would light and fog what
+     * is behind it as if it were the surface; it is not lit and writes no depth, which leaves a shadow map nothing of it
+     * either; or KilaGraph has no way to put it into a pack's program. A lit one that writes no depth is given one
+     * there, the pack having to light it.
      */
     @Nullable
     public static CompiledSurface surfaceOf(String id, ESShaderGraph graph) {

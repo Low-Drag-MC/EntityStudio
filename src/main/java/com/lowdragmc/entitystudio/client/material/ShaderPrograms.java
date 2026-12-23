@@ -171,8 +171,7 @@ public final class ShaderPrograms {
         register(
                 BuiltinShaders.UNLIT,
                 ShaderProgram.builder(own("es_unlit"))
-                        .pack(ShaderProgram.PackProgram.UNLIT, null)
-                        .wholeUnderPack()
+                        .pack(ShaderProgram.PackProgram.OWN, null)
                         .build());
         register(
                 BuiltinShaders.LIT_DECAL,

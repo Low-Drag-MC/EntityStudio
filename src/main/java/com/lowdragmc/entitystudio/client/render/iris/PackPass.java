@@ -46,8 +46,8 @@ record PackPass(
 
     /**
      * The {@code p}th of a section's passes drawn at that {@code stage}, with the program that draws it then, or null
-     * when the pack has none for it. A pass of a program of ours, and a graph's while its own is being built, has one
-     * for its shadow alone: the pack's, a silhouette.
+     * when the pack has none for it. A pass of a program of ours has one for its shadow alone, the pack's: the
+     * silhouette of its mesh, or for a graph's, once that is built, of what the graph makes of it.
      */
     @Nullable
     static PackPass of(List<DrawMaterial> passes, int p, boolean shadow, PackStage stage) {
@@ -100,7 +100,7 @@ record PackPass(
         return material.packKind() == ShaderProgram.PackProgram.GLINT;
     }
 
-    /** Whether the pack is handed full light for it. A graph's surface it is not lighting asks for that itself. */
+    /** Whether the pack is handed full light for it. */
     boolean fullBright() {
         return material.packKind() == ShaderProgram.PackProgram.UNLIT;
     }
@@ -190,12 +190,15 @@ record PackPass(
         material.clearState();
     }
 
+    /**
+     * How many steps ({@link LatePass#STEP}) towards the camera it is drawn where another program than its own drew what
+     * it lies over: the two need not put a vertex at the same depth to the last bit. One for each pass under it, as each
+     * may have written its depth a step before the last; 0 for what lies over nothing. A glow as far as its pass: it
+     * draws only where that left its depth.
+     */
     private int lift() {
-        if (variant == null && !stage.lifted()) {
-            return 0; // passes on the pack's own programs lie over each other as vanilla's do
-        }
-        // a glow drawn by one of those as well: only where its pass left its depth
-        return variant == null && material.isPackGlow() ? material.order() : material.stepsOver();
+        // passes on the pack's own programs lie over each other as vanilla's do
+        return variant == null && !stage.lifted() ? 0 : material.order();
     }
 
     /** Not for a graph's surface, which reads its textures by its own uv as our program for it does. */

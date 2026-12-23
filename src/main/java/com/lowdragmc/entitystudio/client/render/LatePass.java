@@ -30,11 +30,11 @@ import org.lwjgl.opengl.GL30;
  *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
  *       take (skinned with no room in the deformation pool), after the particles: the pack draws the level with its own
  *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
- *       depth, and laid over it ({@link IrisLateTarget}). A shader graph is one of ours where it reads the scene,
- *       draws past what is in front of it, or is unlit and writes no depth; what the pack's own programs are to draw
- *       is while the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is what a pack leaves out of a
- *       pass it draws once it starts on what is see-through ({@link DrawMaterial#waitsUnderPack}): its glow, and the
- *       glints and unlit overlays over it;
+ *       depth, and laid over it ({@link IrisLateTarget}). What no light reaches is one of ours ({@code es:unlit}, a
+ *       graph that is not lit), and a graph that reads the scene; what the pack's own programs are to draw is while
+ *       the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is the glow of a lit graph's pass, and
+ *       what a pack leaves out of a pass it draws once it starts on what is see-through ({@link
+ *       DrawMaterial#waitsUnderPack}): its glow whatever it is, and the glints over it;
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
  *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
  *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the

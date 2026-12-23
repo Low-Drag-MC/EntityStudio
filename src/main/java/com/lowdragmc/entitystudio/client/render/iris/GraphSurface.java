@@ -10,11 +10,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A shader graph drawn by a shader pack's own programs (design doc 85): its code goes into the pack's entity program,
- * which lights what the graph says the surface is, shadows it and fogs it as it does everything else; an unlit graph's
- * into the program of vanilla's glowing eyes, which shows it as it is; either's into the pack's shadow program. An unlit
- * one that blends is drawn by ours after the pack has lit the frame, its shadow alone by the pack's. A lit one that
- * blends goes into the pack's water program where the pack draws its entities solid whatever their alpha.
+ * A shader graph drawn by a shader pack's own programs (design doc 85): a lit one's code goes into the pack's entity
+ * program, which lights what the graph says the surface is, shadows it and fogs it as it does everything else, or for
+ * one that blends into its water program, where the pack draws its entities solid whatever their alpha. Its emission
+ * colour, and an unlit graph whole, our own program draws after the pack has lit the frame: what is there to be seen as
+ * it is needs nothing of the pack, and few packs have a program that would show it so. Either's code goes into the
+ * pack's shadow program.
  *
  * <p>One per compiled graph, whatever materials are on it: their values are uniforms ({@code DrawMaterial.packValues}).
  * A program takes a moment to build and is null until then; a pass is drawn by our own program meanwhile, after the pack
@@ -40,7 +41,7 @@ public final class GraphSurface {
         this.defaults = new KGMaterialValues(surface);
     }
 
-    /** Whether the pack lights it, rather than showing it as it is. */
+    /** Whether the pack lights it, rather than leaving it to our own program. */
     public boolean lit() {
         return surface.settings().isLit();
     }
@@ -80,19 +81,6 @@ public final class GraphSurface {
         }
         try {
             return programs.program(blends);
-        } catch (LinkageError e) {
-            return unavailable(e);
-        }
-    }
-
-    /** See {@link GraphSurfacePrograms#emission}. Null once released. */
-    @Nullable
-    public PackSurfaceProgram emission(boolean blends) {
-        if (!emits() || !attached()) {
-            return null;
-        }
-        try {
-            return programs.emission(blends);
         } catch (LinkageError e) {
             return unavailable(e);
         }

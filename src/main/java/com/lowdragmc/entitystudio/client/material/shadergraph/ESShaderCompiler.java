@@ -170,7 +170,7 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         return "(es_Blends != 0 ? kg_alpha : 1.0)";
     }
 
-    /** The Emission block is drawn over the pass, in its own colour ({@code DrawMaterial.packGlow}). */
+    /** The Emission block is drawn over the pass, in its own colour ({@code DrawMaterial.lateGlow}). */
     @Override
     protected boolean hostDrawsEmission() {
         return true;

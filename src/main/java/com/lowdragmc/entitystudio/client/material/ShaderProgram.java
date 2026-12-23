@@ -239,20 +239,24 @@ public final class ShaderProgram {
         ENTITIES,
         /**
          * The pack's program for vanilla's glowing eyes ({@code gbuffers_spidereyes}), full-bright, in the material's
-         * own blend — lit by nothing, casting a shadow all the same (doc 77 D2).
+         * own blend, and fogged and bloomed by the pack; casts a shadow all the same. What it makes of the colour is the
+         * pack's to say: a few light it, or show the texture alone. {@link #OWN} shows it as it is. Also what the glow
+         * of an {@link #ENTITIES} pass is drawn with.
          */
         UNLIT,
         /** The pack's armor glint program ({@code gbuffers_armor_glint}). */
         GLINT,
         /**
          * None of the pack's: our own program, drawn after the pack has lit the frame into a target laid over it, its
-         * depth tested and written against the pack's (doc 77 §3.4). Its shadow is the pack's shadow program's.
+         * depth tested and written against the pack's (doc 77 §3.4), so not seen through the pack's water and glass. Its
+         * shadow is the pack's shadow program's.
          */
         OWN,
         /**
-         * The pack's own with the shader's surface in them ({@link #packSurface()}): its entity program lights a lit
-         * one, the one for glowing eyes shows an unlit one that does not blend, and its shadow program casts either (doc
-         * 85). As {@link #OWN} while they are being built, where they cannot be, and for an unlit one that blends.
+         * The pack's own with the shader's surface in them ({@link #packSurface()}), for a surface that is lit: its
+         * entity program, chosen as for {@link #ENTITIES}, and our own over it for what it gives off (doc 85). As {@link
+         * #OWN} while they are being built, where they cannot be, and for one that is not lit. Its shadow program casts
+         * either.
          */
         SURFACE
     }

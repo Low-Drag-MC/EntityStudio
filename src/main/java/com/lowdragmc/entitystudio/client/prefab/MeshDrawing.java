@@ -1095,7 +1095,9 @@ public final class MeshDrawing {
      *
      * <p>Over what the pack drew, the depth it wrote is not exact for a program of ours, and one of the pack's passes may
      * go over one of ours: what is late is given the depth of those passes by our programs too ({@link
-     * DrawMaterial#depthFor}), of those under it when it draws only where they did, and of those that cover it.
+     * DrawMaterial#depthFor}), of those under it when it draws only where they did, and of those that cover it. What the
+     * pack blends over one of ours that leaves its depth is drawn over that once more ({@link
+     * DrawMaterial#onDepthUnder}): the pack drew it under it.
      *
      * @param from the first that {@linkplain DrawMaterial#waitsUnderPack waits}, as many as there are for none: of
      *             those from there on, what the pack does not draw with it goes there too, every glow its program leaves
@@ -1183,6 +1185,13 @@ public final class MeshDrawing {
             covered = true; // the rest of what they go over too, all of it farther from the camera than their depth
             LatePass.queue(body, late, lift, overBlended);
             overBlended |= !late.depthWrite();
+            for (int over = k;
+                    overPack && !late.blends() && late.writesDepthUnderPack() && over < kept.size();
+                    over++) {
+                if (kept.get(over).blends()) {
+                    LatePass.queue(body, kept.get(over).onDepthUnder(), lift, false);
+                }
+            }
         }
         return kept;
     }
