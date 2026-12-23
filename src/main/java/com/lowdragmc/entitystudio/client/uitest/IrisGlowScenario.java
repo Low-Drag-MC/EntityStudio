@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
@@ -33,7 +34,8 @@ import org.joml.Vector4f;
 
 /**
  * <b>{@code es:lit}'s glow under a shader pack</b>: a pack's entity program reads no {@code EmissionColor}, so a glowing
- * {@code es:lit} pass is drawn again with the pack's glowing-eyes program, over what the pass drew. At night, grey
+ * {@code es:lit} pass is drawn again with the pack's glowing-eyes program, over what the pass drew, or by ours once the
+ * pack is done where that one loses the colour ({@code IrisBridge.glowIsOurs}). At night, grey
  * spheres: one without a glow; two glowing orange, one opaque and batched with the rest, one cutout (es:lit's default)
  * and depth-sorted and so drawn alone; one glowing whose texture is cut out whole; a white one glowing orange through a
  * glow map black all over; and a small see-through one before the batched glowing one.
@@ -80,7 +82,10 @@ public class IrisGlowScenario implements UIScenario {
     private static final String NO_CUT = "es.iris_glow.no_cut";
     private static final String NO_CUT_AGAIN = "es.iris_glow.no_cut_again";
     private static final String OFF = "es.iris_glow.off";
-    /** Glows drawn, then those of them batched: with all, without the batched one, without the sorted one, off. */
+    /**
+     * Glows drawn by the pack, those of them batched, and glows drawn by ours after it: with all, without the batched
+     * one, without the sorted one, off.
+     */
     private static final String DRAWS = "es.iris_glow.draws";
 
     private static final ResourceLocation WHITE =
@@ -219,7 +224,7 @@ public class IrisGlowScenario implements UIScenario {
 
         s.step("photograph them all", ctx -> {
                     ctx.put(ALL, EsUiTest.screenSnapshot());
-                    ctx.put(DRAWS, new int[8]);
+                    ctx.put(DRAWS, new int[4][]);
                     count(ctx, 0);
                 })
                 .screenshot("glow_on");
@@ -269,13 +274,15 @@ public class IrisGlowScenario implements UIScenario {
                 .screenshot("glow_off");
 
         s.group("es:lit's glow under the pack", g -> g.check("both ways of drawing draw it, and only while on", ctx -> {
-                    int[] d = ctx.get(DRAWS);
-                    ctx.log(String.format(
-                            "glows drawn (batched): all %d (%d), without the batched one %d (%d), without the sorted"
-                                    + " one %d (%d), switched off %d (%d)",
-                            d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]));
-                    // all: the batched, the sorted, the cut-out one and the black-mapped one, three of them batched
-                    return d[0] == 4 && d[1] == 3 && d[2] == 3 && d[3] == 2 && d[4] == 3 && d[5] == 3 && d[6] == 0;
+                    int[][] d = ctx.get(DRAWS);
+                    ctx.log("glows by the pack, of them batched, by ours after it: all " + Arrays.toString(d[0])
+                            + ", without the batched one " + Arrays.toString(d[1]) + ", without the sorted one "
+                            + Arrays.toString(d[2]) + ", switched off " + Arrays.toString(d[3]));
+                    // all: the batched, the sorted, the cut-out one and the black-mapped one, three of them batched; or
+                    // each by ours, under a pack that loses their colour
+                    return d[0][2] == 0
+                            ? Arrays.deepEquals(d, new int[][] {{4, 3, 0}, {3, 2, 0}, {3, 3, 0}, {0, 0, 0}})
+                            : Arrays.deepEquals(d, new int[][] {{0, 0, 4}, {0, 0, 3}, {0, 0, 3}, {0, 0, 0}});
                 })
                 .check("the glowing spheres are brighter than the plain one, and warm", ctx -> {
                     double[] m = measurements(ctx);
@@ -313,23 +320,27 @@ public class IrisGlowScenario implements UIScenario {
                 })
                 .check("the batched glow shows through the see-through one before it", ctx -> {
                     double[] m = measurements(ctx);
-                    ctx.log(String.format("warm through it %.2f, over %d px", m[13], (int) m[14]));
-                    return m[14] > 200 && m[13] > 0.5;
+                    ctx.log(String.format(
+                            "through it %.0f warmer than with the glows off, over %d px, beside it %.0f",
+                            m[13], (int) m[14], m[18]));
+                    // how much of it is the pack's: Kappa's see-through things darken what is behind them
+                    return m[14] > 200 && m[13] > 10 && m[13] > m[18] / 5;
                 }));
         EsUiTest.clearSubjects(s);
     }
 
     private static void count(TestContext ctx, int at) {
-        int[] draws = ctx.get(DRAWS);
-        draws[at * 2] = IrisDrawCall.glowDrawsLastFrame();
-        draws[at * 2 + 1] = IrisDrawCall.batchedGlowDrawsLastFrame();
+        ctx.<int[][]>get(DRAWS)[at] = new int[] {
+            IrisDrawCall.glowDrawsLastFrame(), IrisDrawCall.batchedGlowDrawsLastFrame(), LatePass.drawsLastFrame()
+        };
     }
 
     /**
      * {plain luminance, batched glowing luminance, its warm share, sorted glowing luminance, its warm share, the three
      * spheres' pixels, the three luminances with the glows switched off, the pixels the cut-out one changes, the pixels
-     * there change with nothing changed, the warm share through the see-through one, its pixels, the black-mapped one's
-     * luminance, its pixels, its luminance with its own glow switched off}. Read over each sphere's core
+     * there change with nothing changed, how much warmer the glows make what is seen through the see-through one, its
+     * pixels, the black-mapped one's luminance, its pixels, its luminance with its own glow switched off, how much
+     * warmer the batched one's own makes it}. Read over each sphere's core
      * ({@link PackScenes#core}), where a pack's bloom does not reach past the edge, the black-mapped one's over what is
      * {@linkplain #inside well inside} its outline. Warm = red well over
      * blue and not under green: the orange, or the yellow a pack's exposure clips it to (BSL's), and not the moonlit grey
@@ -358,11 +369,12 @@ public class IrisGlowScenario implements UIScenario {
             PackScenes.luminance(off, sorted),
             PackScenes.count(PackScenes.mask(ctx, ctx.get(CUT_BACK), noCut, CUT, RADIUS)),
             PackScenes.count(PackScenes.mask(ctx, ctx.get(NO_CUT_AGAIN), noCut, CUT, RADIUS)),
-            warm(all, lens),
+            warmth(all, lens) - warmth(off, lens),
             PackScenes.count(lens),
             PackScenes.luminance(all, dark),
             PackScenes.count(dark),
-            PackScenes.luminance(ctx.get(CUT_BACK), dark)
+            PackScenes.luminance(ctx.get(CUT_BACK), dark),
+            warmth(all, glow) - warmth(off, glow)
         };
     }
 
@@ -392,6 +404,19 @@ public class IrisGlowScenario implements UIScenario {
             }
         }
         return pixels == 0 ? 0 : (double) warm / pixels;
+    }
+
+    /** How far red is over blue, on the mean. */
+    private static double warmth(int[] frame, boolean[] mask) {
+        double sum = 0;
+        int pixels = 0;
+        for (int i = 0; i < mask.length; i++) {
+            if (mask[i]) {
+                pixels++;
+                sum += PackScenes.red(frame[i]) - PackScenes.blue(frame[i]);
+            }
+        }
+        return pixels == 0 ? 0 : sum / pixels;
     }
 
     private static File unlitMapFile() {

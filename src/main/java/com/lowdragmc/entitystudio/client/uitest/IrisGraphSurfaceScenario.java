@@ -69,6 +69,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.irisshaders.iris.Iris;
+import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
+import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.minecraft.client.CloudStatus;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -224,7 +227,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
             ctx.put(PLACED, place(ctx));
             show(ctx, GRAPHS, false);
             glowAt = places.get(GLOW);
-            if (glowIsThePacks()) {
+            if (!glowsAlike()) {
                 places.remove(GLOW);
                 child(ctx, REFERENCES, GLOW).setVisible(false);
                 child(ctx, GRAPHS, GLOW).setVisible(false);
@@ -351,12 +354,20 @@ public class IrisGraphSurfaceScenario implements UIScenario {
                     // a pack may expose the night so far that it burns out to white
                     return !glowIsThePacks() || light > 50 && warm > 25 || light > 220;
                 })
-                .step("and away again", ctx -> child(ctx, GRAPHS, GLOW).setVisible(!glowIsThePacks()));
+                .step("and away again", ctx -> child(ctx, GRAPHS, GLOW).setVisible(glowsAlike()));
     }
 
     /** Whether the pack in use draws a graph's glow with the surface, and makes of it what it will. */
-    static boolean glowIsThePacks() {
+    private static boolean glowIsThePacks() {
         return OfIris.glowIsThePacks();
+    }
+
+    /**
+     * Whether a graph's glow can be compared with {@code es:lit}'s: not where {@link #glowIsThePacks}, nor where the
+     * pack's program for glowing eyes loses the colour of the one, which is then drawn by ours after the pack.
+     */
+    static boolean glowsAlike() {
+        return !glowIsThePacks() && OfIris.glowsAreTinted();
     }
 
     /** Three spheres of one graph, each its own colour, one draw; in the shadow pass too, where the pack has one. */
@@ -899,6 +910,15 @@ public class IrisGraphSurfaceScenario implements UIScenario {
 
         private static boolean glowIsThePacks() {
             return PackSurface.replacesUnderGlow();
+        }
+
+        /** Asked of the pack's programs themselves: {@code IrisCompat} hands none out between frames. */
+        private static boolean glowsAreTinted() {
+            return Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline pipeline
+                    && pipeline.getShaderMap()
+                                    .getShader(ShaderKey.ENTITIES_EYES_TRANS)
+                                    .getUniform("ColorModulator")
+                            != null;
         }
     }
 }

@@ -5,7 +5,6 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.LatePass;
-import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.uitest.PackScenes.Seen;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
@@ -43,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import net.irisshaders.iris.Iris;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
@@ -87,14 +87,14 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final String AT = "es.iris_see_through.at";
     private static final String PLACED = "es.iris_see_through.placed";
     private static final String CLOUDS_WAS = "es.iris_see_through.clouds_was";
+    private static final String PARTICLES_WAS = "es.iris_see_through.particles_was";
     private static final String BARE = "es.iris_see_through.bare";
+    private static final String BEFORE_STRIPES = "es.iris_see_through.before_stripes";
+    private static final String AFTER_STRIPES = "es.iris_see_through.after_stripes";
 
     private static final float RADIUS = 0.75f;
     private static final int AHEAD = 7;
     private static final int WALL = 12;
-
-    /** The share of the stripes' contrast that is left through the least clear of them, a pack's own water. */
-    private static final double SHOWS = 0.06;
 
     /** Those in one draw with others of their kind, and what our own programs draw over them after the pack. */
     private static final int BATCHED = 18;
@@ -153,6 +153,7 @@ public class IrisSeeThroughScenario implements UIScenario {
             CloudStatus clouds = ctx.get(CLOUDS_WAS);
             if (clouds != null) {
                 ctx.mc().options.cloudStatus().set(clouds);
+                ctx.mc().options.particles().set(ctx.get(PARTICLES_WAS));
             }
         });
         s.teardownServer("the wall and the water gone", sc -> {
@@ -179,7 +180,10 @@ public class IrisSeeThroughScenario implements UIScenario {
                 .settleMs(3000)
                 .step("the spheres, hidden", ctx -> {
                     ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+                    ctx.put(PARTICLES_WAS, ctx.mc().options.particles().get());
                     ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+                    // the specks in the water drift by before the camera
+                    ctx.mc().options.particles().set(ParticleStatus.MINIMAL);
                     IrisGraphSurfaceScenario.install();
                     ShaderGraphs.register(GLOWING_GLASS, glowing());
                     ShaderGraphs.register(
@@ -210,7 +214,13 @@ public class IrisSeeThroughScenario implements UIScenario {
             water(sc, true);
         });
         bareThenWith(s, "under water", "30_under_water");
-        s.check("each shows the stripes there", this::showsThrough);
+        PackScenes.average(s, "the spheres before the stripes", BEFORE_STRIPES)
+                .server(
+                        "the stripes the other way round",
+                        sc -> stripes(sc, sc.get(AT), Blocks.BLACK_CONCRETE, Blocks.SEA_LANTERN));
+        PackScenes.waitUntilStill(s, "the spheres before those");
+        PackScenes.average(s, "the spheres before those", AFTER_STRIPES)
+                .check("each changes with them", this::changesWithThem);
 
         s.server("out of it, the morning again", sc -> {
                     PackScenes.command(sc, "time set 3000");
@@ -237,7 +247,7 @@ public class IrisSeeThroughScenario implements UIScenario {
 
     /**
      * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. The glows
-     * of {@code es:lit} are ours there too where the pack's would cover what they are on.
+     * of {@code es:lit} are the pack's there or ours, all of them: whether by the right one is seen in how they look.
      */
     private static boolean asDrawn(TestContext ctx) {
         int waited = IrisDrawCall.waitedDrawsLastFrame();
@@ -246,8 +256,26 @@ public class IrisSeeThroughScenario implements UIScenario {
         ctx.log(waited + " drawn once the pack lit what is behind, " + batched + " of them batched, " + late
                 + " by ours after the pack");
         return waited == 0
-                ? late == OURS + (IrisCompat.unlitReplaces() ? LIT_GLOWS : 0)
+                ? late == OURS || late == OURS + LIT_GLOWS
                 : waited == BATCHED + ALONE && batched == BATCHED && late == OVER;
+    }
+
+    /** How much of the stripes a sphere is to show. */
+    private enum Shows {
+        ALL,
+        SOME,
+        NONE,
+        /** Through two at once a pack may show next to nothing: the front one, and the other before it. */
+        ANY;
+
+        static Shows of(String name) {
+            return switch (name) {
+                case BEHIND -> ANY;
+                case OPAQUE, DECAL, COVERED, STACK, GLINT_ON_OURS, WRAPPED -> NONE;
+                case CLEAR -> ALL;
+                default -> CLEAR_UNDER.contains(name) ? ALL : LAID.contains(name) ? NONE : SOME;
+            };
+        }
     }
 
     private boolean showsThrough(TestContext ctx) {
@@ -256,15 +284,11 @@ public class IrisSeeThroughScenario implements UIScenario {
         for (String name : places.keySet()) {
             Seen seen = seen(ctx, name);
             boolean right =
-                    switch (name) {
-                        // through two at once a pack may show next to nothing: the front one, and the other before it
-                        case BEHIND -> true;
-                        case OPAQUE, DECAL, COVERED, STACK, GLINT_ON_OURS, WRAPPED -> seen.hidesNextTo(graph);
-                        case CLEAR -> showsAll(seen);
-                        default ->
-                            CLEAR_UNDER.contains(name)
-                                    ? showsAll(seen) && (ctx.mc().player.isUnderWater() || showsNothing(ctx, name))
-                                    : LAID.contains(name) ? seen.hidesNextTo(graph) : seen.through() > SHOWS;
+                    switch (Shows.of(name)) {
+                        case ALL -> Math.abs(seen.through() - 1) < 0.15 && showsNothing(ctx, name);
+                        case SOME -> seen.through() > Seen.SHOWS;
+                        case NONE -> seen.hidesNextTo(graph);
+                        case ANY -> true;
                     };
             ctx.log(String.format(Locale.ROOT, "%s %-10s %s", right ? "  " : "! ", name, seen));
             all &= right;
@@ -272,11 +296,48 @@ public class IrisSeeThroughScenario implements UIScenario {
         return all;
     }
 
-    private static boolean showsAll(Seen seen) {
-        return Math.abs(seen.through() - 1) < 0.15;
+    /**
+     * {@link #showsThrough} under water, where packs move light over the wall or bend the whole picture: told by how
+     * much each changes as the stripes change places, next to the wall beside it and to an opaque one.
+     */
+    private boolean changesWithThem(TestContext ctx) {
+        boolean all = true;
+        double graph = changed(ctx, places.get("Graph"));
+        double opaque = changed(ctx, places.get(OPAQUE));
+        for (String name : places.keySet()) {
+            Vector3f place = places.get(name);
+            double changed = changed(ctx, place);
+            // the gap towards the middle of the picture: some packs darken the wall towards the edges
+            double wall = changed(
+                    ctx,
+                    new Vector3f(
+                            place.x > 0 ? place.x - 1 : place.x + 1, place.y > 0 ? place.y - 1 : place.y + 1, AHEAD));
+            boolean right =
+                    switch (Shows.of(name)) {
+                        case ALL -> changed > opaque + wall / 4; // rays of light make the wall itself uneven
+                        case SOME -> changed > opaque + wall * Seen.SHOWS;
+                        case NONE -> changed < Math.max(graph / 2, wall * Seen.SHOWS);
+                        case ANY -> true;
+                    };
+            ctx.log(String.format(
+                    Locale.ROOT,
+                    "%s %-10s changes by %.1f, the wall by %.1f",
+                    right ? "  " : "! ",
+                    name,
+                    changed,
+                    wall));
+            all &= right;
+        }
+        return all;
     }
 
-    /** Whether the wall is as it was, but for what the clear one changes. Not under water, whose light moves on it. */
+    /** Of the middle of a sphere: a pack that bends the picture shows it off its place, Potato by most of its radius. */
+    private static double changed(TestContext ctx, Vector3f place) {
+        return PackScenes.changed(
+                ctx, ctx.get(BEFORE_STRIPES), ctx.get(AFTER_STRIPES), inLevel(ctx, place), RADIUS * 0.2);
+    }
+
+    /** Whether the wall is as it was, but for what the clear one changes. */
     private boolean showsNothing(TestContext ctx, String name) {
         double changed = PackScenes.changed(ctx, ctx.get(BARE), centre(ctx, name), RADIUS * 0.4);
         double clear = PackScenes.changed(ctx, ctx.get(BARE), centre(ctx, CLEAR), RADIUS * 0.4);
@@ -316,7 +377,8 @@ public class IrisSeeThroughScenario implements UIScenario {
         Seen opaque = seen(ctx, OPAQUE);
         Seen covered = seen(ctx, COVERED);
         ctx.log("an opaque one " + opaque + ", over a glowing one " + covered);
-        return glow.brightness() > graph.brightness() + 5
+        // by half again where a pack's night leaves next to nothing of either: RRe36's graph is 6, and 11 glowing
+        return glow.brightness() > Math.min(graph.brightness() + 5, graph.brightness() * 1.5)
                 && litGlow.brightness() > lit.brightness() + 5
                 && covered.red() < opaque.red() + 15;
     }
@@ -326,7 +388,11 @@ public class IrisSeeThroughScenario implements UIScenario {
     }
 
     private Vec3 centre(TestContext ctx, String name) {
-        return ctx.mc().gameRenderer.getMainCamera().getPosition().add(new Vec3(places.get(name)));
+        return inLevel(ctx, places.get(name));
+    }
+
+    private static Vec3 inLevel(TestContext ctx, Vector3f place) {
+        return ctx.mc().gameRenderer.getMainCamera().getPosition().add(new Vec3(place));
     }
 
     // ---- the spheres

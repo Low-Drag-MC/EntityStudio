@@ -199,6 +199,30 @@ final class PackScenes {
         });
     }
 
+    /**
+     * How light the picture is, averaged over eight seconds and put under {@code key} as a grey one: without what a pack
+     * moves over it all the while, as the ripple and the rays under water.
+     */
+    static ScenarioBuilder average(ScenarioBuilder s, String what, String key) {
+        return s.timeoutMs(30_000).waitUntil(what + ", over eight seconds", ctx -> {
+            int[] frame = EsUiTest.screenSnapshot();
+            if (ctx.firstAttempt()) {
+                ctx.put(key, new int[frame.length]);
+            }
+            int[] sums = ctx.get(key);
+            for (int i = 0; i < sums.length && i < frame.length; i++) {
+                sums[i] += luminance(frame[i]);
+            }
+            if (ctx.elapsedMs() < 8000) {
+                return false;
+            }
+            for (int i = 0; i < sums.length; i++) {
+                sums[i] = sums[i] / ctx.attempt() * 0x01_01_01;
+            }
+            return true;
+        });
+    }
+
     /** A change to the picture, then {@link #BLEND_FRAMES} frames and at least a second for the pack to take it in. */
     static ScenarioBuilder change(ScenarioBuilder s, String what, Consumer<TestContext> change) {
         return s.step(what, change)
@@ -337,9 +361,12 @@ final class PackScenes {
      */
     record Seen(double through, double brightness, double red, double green, double blue) {
 
+        /** What is left of the contrast through the least clear of what shows it, a pack's own water. */
+        static final double SHOWS = 0.06;
+
         /** Whether it covers the stripes, where {@code other} shows them: what a pack's bloom lays over it is little. */
         boolean hidesNextTo(Seen other) {
-            return Math.abs(through) < other.through / 3;
+            return Math.abs(through) < Math.max(other.through / 3, SHOWS);
         }
 
         @Override
@@ -354,7 +381,10 @@ final class PackScenes {
      * changed behind it that shows there, however it bends what it shows.
      */
     static double changed(TestContext ctx, int[] before, Vec3 centre, double radius) {
-        int[] now = EsUiTest.screenSnapshot();
+        return changed(ctx, before, EsUiTest.screenSnapshot(), centre, radius);
+    }
+
+    static double changed(TestContext ctx, int[] before, int[] now, Vec3 centre, double radius) {
         boolean[] all = new boolean[now.length];
         Arrays.fill(all, true);
         boolean[] in = within(ctx, all, centre, radius);

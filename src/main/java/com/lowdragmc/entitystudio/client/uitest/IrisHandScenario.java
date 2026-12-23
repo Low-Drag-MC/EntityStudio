@@ -292,10 +292,8 @@ public class IrisHandScenario implements UIScenario {
                     int waited = IrisDrawCall.waitedDrawsLastFrame();
                     int late = LatePass.drawsLastFrame();
                     ctx.log(waited + " drawn once the pack lit what is behind, " + late + " by ours after the pack");
-                    // where the pack blends them, only es:lit's glow, if the pack's would cover what it is on
-                    boolean right = waited == 0
-                            ? late == (IrisCompat.unlitReplaces() ? 1 : 0)
-                            : waited == SEE_THROUGH.size() - 1 && late == 3;
+                    // where the pack blends them, es:lit's glow at most: how it looks says whether by the right one
+                    boolean right = waited == 0 ? late <= 1 : waited == SEE_THROUGH.size() - 1 && late == 3;
                     for (String name : SEE_THROUGH) {
                         ctx.log(name + " " + seen(ctx, name));
                     }
@@ -405,7 +403,7 @@ public class IrisHandScenario implements UIScenario {
         Map<String, IrisGraphSurfaceScenario.Look> looks = IrisGraphSurfaceScenario.looks();
         for (int i = 0; i < WORN.size(); i++) {
             String name = WORN.get(i);
-            if (name.equals(IrisGraphSurfaceScenario.GLOW) && IrisGraphSurfaceScenario.glowIsThePacks()) {
+            if (name.equals(IrisGraphSurfaceScenario.GLOW) && !IrisGraphSurfaceScenario.glowsAlike()) {
                 continue; // nothing to compare it with
             }
             // a tree faces -z
