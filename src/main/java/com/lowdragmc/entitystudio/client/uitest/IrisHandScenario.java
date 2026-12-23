@@ -266,7 +266,8 @@ public class IrisHandScenario implements UIScenario {
                         ctx.log("looking " + towards + (lit ? ", lit" : ", unlit") + ": drawn " + drawn + ", expected "
                                 + expected);
                         Vector3f off = new Vector3f(drawn).sub(expected).absolute();
-                        all &= Math.max(off.x, Math.max(off.y, off.z)) < 4f;
+                        // a normal of another space is off by a hundred, a pack's own light on the same colour by five
+                        all &= Math.max(off.x, Math.max(off.y, off.z)) < 8f;
                     }
                     return all;
                 });

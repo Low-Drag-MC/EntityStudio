@@ -43,8 +43,9 @@ import net.minecraft.world.phys.Vec3;
  *   <li>Two rigid spheres on a checker graph share one instanced draw, and the target is laid over the frame.</li>
  *   <li>The pack's terrain hides them: stone put in front of one takes its pixels away and leaves the other's.</li>
  *   <li>A graph reading the scene is drawn too, where it stands.</li>
- *   <li>A character wears the graph, deformed as every skinned body is under a pack, and casts its shadow through the
- *       pack's shadow program; with its renderers' Cast Shadow off, nothing of it reaches the shadow map.</li>
+ *   <li>A character wears the graph, deformed as every skinned body is under a pack; writing no depth it casts no shadow.
+ *       In one that does it casts its shadow through the pack's shadow program, and with its renderers' Cast Shadow off
+ *       nothing of it reaches the shadow map.</li>
  * </ul>
  *
  * <p>Each sphere is judged over the pixels it covers, found by photographing the same frame without it and kept to its
@@ -63,7 +64,8 @@ public class IrisCustomShaderScenario implements UIScenario {
 
     private static final String CHECKER = "es_uitest:iris_checker";
     private static final String SEE_THROUGH = "es_uitest:iris_see_through";
-    private static final List<String> GRAPHS = List.of(CHECKER, SEE_THROUGH);
+    private static final String SOLID = "es_uitest:iris_checker_solid";
+    private static final List<String> GRAPHS = List.of(CHECKER, SEE_THROUGH, SOLID);
 
     private static final String CHECKER_A = "CheckerA";
     private static final String CHECKER_B = "CheckerB";
@@ -73,6 +75,7 @@ public class IrisCustomShaderScenario implements UIScenario {
 
     private static final String PREFAB = "es.iris_custom_shader.prefab";
     private static final String CHECKER_MATERIAL = "es.iris_custom_shader.checker_material";
+    private static final String SOLID_MATERIAL = "es.iris_custom_shader.solid_material";
     private static final String CHECKER_SEEN = "es.iris_custom_shader.checker_seen";
     private static final String CHECKER_BEHIND_STONE = "es.iris_custom_shader.checker_behind_stone";
     private static final String STONE = "es.iris_custom_shader.stone";
@@ -136,6 +139,14 @@ public class IrisCustomShaderScenario implements UIScenario {
                     "IrisSgSeeThrough",
                     MaterialData.defaultMaterial("IrisSgSeeThrough").withShader(SEE_THROUGH));
             ctx.put(CHECKER_MATERIAL, checker);
+            ShaderGraphs.register(SOLID, ShaderGraphFixtures.checkerboard());
+            ctx.put(
+                    SOLID_MATERIAL,
+                    ShaderGraphScenario.write(
+                            ctx,
+                            MaterialResource.INSTANCE,
+                            "IrisSgSolid",
+                            MaterialData.defaultMaterial("IrisSgSolid").withShader(SOLID)));
             ESObject root = new ESObject("IrisShaderGraphProps");
             sphere(root, CHECKER_A, -CHECKER_X, mesh, checker);
             sphere(root, CHECKER_B, CHECKER_X, mesh, checker);
@@ -244,13 +255,7 @@ public class IrisCustomShaderScenario implements UIScenario {
                 .timeoutMs(20_000)
                 .waitUntil("its tree reaches the client", ctx -> PackScenes.tree(ctx) != null)
                 .settleMs(800)
-                .step("the checker on every mesh it has", ctx -> {
-                    for (MeshRendererBase renderer : renderers(ctx)) {
-                        String[] materials = new String[Math.max(1, renderer.materials().length)];
-                        Arrays.fill(materials, ctx.<String>get(CHECKER_MATERIAL));
-                        renderer.setMaterials(materials);
-                    }
-                });
+                .step("the checker on every mesh it has", ctx -> wear(ctx, ctx.get(CHECKER_MATERIAL)));
         PackScenes.waitUntilStill(s, "the pack around it")
                 .settleMs(600)
                 .step("count from here", ctx -> RenderPaths.resetTotals())
@@ -274,6 +279,11 @@ public class IrisCustomShaderScenario implements UIScenario {
                             && RenderPaths.total(RenderPath.COMPUTE_DEFORMED) > 0
                             && RenderPaths.plainFallbacks() == 0;
                 })
+                .check(
+                        "writing no depth, it is not drawn into the shadow map",
+                        ctx -> ctx.<Integer>get(SHADOW_DRAWS) == 0);
+        PackScenes.change(s, "a checker that does write it", ctx -> wear(ctx, ctx.get(SOLID_MATERIAL)))
+                .step("count its shadow", IrisCustomShaderScenario::countShadow)
                 .check("it casts its shadow through the pack's shadow program", ctx -> {
                     int draws = ctx.get(SHADOW_DRAWS);
                     int entries = ctx.get(SHADOW_ENTRIES);
@@ -295,6 +305,14 @@ public class IrisCustomShaderScenario implements UIScenario {
                     }
                     return draws == 0 && entries == 0;
                 });
+    }
+
+    private static void wear(TestContext ctx, String material) {
+        for (MeshRendererBase renderer : renderers(ctx)) {
+            String[] materials = new String[Math.max(1, renderer.materials().length)];
+            Arrays.fill(materials, material);
+            renderer.setMaterials(materials);
+        }
     }
 
     private static void countShadow(TestContext ctx) {
