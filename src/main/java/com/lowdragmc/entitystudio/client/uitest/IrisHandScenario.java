@@ -14,10 +14,14 @@ import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
 import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FirstPersonRender;
@@ -25,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
+import com.lowdragmc.kilagraph.rendertype.iris.PackVariants;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.AddNode;
@@ -34,6 +39,7 @@ import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
@@ -58,7 +64,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
@@ -90,7 +98,13 @@ public class IrisHandScenario implements UIScenario {
     private static final String SOUTH = "South";
 
     private static final String WEST = "West";
-    private static final List<String> GROUPS = List.of(REFERENCES, GRAPHS, WORLD, SOUTH, WEST);
+    private static final String THROUGH = "Through";
+    private static final List<String> GROUPS = List.of(REFERENCES, GRAPHS, WORLD, SOUTH, WEST, THROUGH);
+
+    /** What {@link #THROUGH} holds: all but the last see-through. */
+    private static final List<String> SEE_THROUGH = List.of("Graph", "Lit", "Glint", "Glow", "LitGlow", "Opaque");
+
+    private static final String GLOWING_GLASS = "es_uitest:pack_hand_glowing_glass";
 
     /** Shows its world normal as a colour. */
     private static final String WORLD_NORMAL = "es_uitest:pack_hand_world_normal";
@@ -106,6 +120,7 @@ public class IrisHandScenario implements UIScenario {
     private static final String GRAPH = "es.iris_hand.graph";
     private static final String AGAIN = "es.iris_hand.again";
     private static final String DRAWS = "es.iris_hand.draws";
+    private static final String BEFORE_STRIPES = "es.iris_hand.before_stripes";
 
     private static final int DAY = 3000;
 
@@ -136,6 +151,7 @@ public class IrisHandScenario implements UIScenario {
             NeoForge.EVENT_BUS.unregister(listener);
             IrisGraphSurfaceScenario.uninstall();
             ShaderGraphs.unregister(WORLD_NORMAL);
+            ShaderGraphs.unregister(GLOWING_GLASS);
             EsFixtures.deletePrefab(ctx, ctx.get(PREFAB));
             ctx.mc().options.hideGui = true;
         });
@@ -143,6 +159,9 @@ public class IrisHandScenario implements UIScenario {
             PackScenes.command(sc, "es unmount @s " + MOUNT);
             sc.player().getInventory().clearContent();
             platform(sc.get(PLATFORM), sc.level(), true);
+            if (sc.get(PLATFORM) != null) {
+                stripes(sc, null, null);
+            }
         });
         PackScenes.requirePack(s);
         EsUiTest.clearSubjects(s);
@@ -150,6 +169,7 @@ public class IrisHandScenario implements UIScenario {
         s.step("a body of six spheres before the eyes, and the same on graphs", ctx -> {
             IrisGraphSurfaceScenario.install();
             ShaderGraphs.register(WORLD_NORMAL, worldNormal());
+            ShaderGraphs.register(GLOWING_GLASS, IrisSeeThroughScenario.glowing());
             ctx.put(PREFAB, body(ctx));
         });
         s.setGameMode(GameType.CREATIVE)
@@ -202,6 +222,7 @@ public class IrisHandScenario implements UIScenario {
                 .check("the graphs look as what they repeat", IrisHandScenario::same);
         worldSpace(s, SOUTH, 0f);
         worldSpace(s, WEST, 90f);
+        seeThrough(s);
 
         PackScenes.change(s, "the graphs again", ctx -> show(ctx, GRAPHS))
                 .step("count the draws", ctx -> ctx.put(DRAWS, RenderPaths.drawCallsLastFrame()))
@@ -221,13 +242,7 @@ public class IrisHandScenario implements UIScenario {
     /** Looking that way, a graph's world normal is the world's: the face before the eyes looks back at them. */
     private static void worldSpace(ScenarioBuilder s, String towards, float yaw) {
         s.step("look " + towards, ctx -> {
-            LocalPlayer player = ctx.mc().player;
-            player.setXRot(0f);
-            player.xRotO = 0f;
-            player.setYRot(yaw);
-            player.yRotO = yaw;
-            player.setYBodyRot(yaw);
-            player.yBodyRotO = yaw;
+            look(ctx, yaw);
             show(ctx, towards);
         });
         PackScenes.waitUntilStill(s, "the colour looking " + towards)
@@ -242,6 +257,96 @@ public class IrisHandScenario implements UIScenario {
                     Vector3f off = new Vector3f(drawn).sub(expected).absolute();
                     return Math.max(off.x, Math.max(off.y, off.z)) < 4f;
                 });
+    }
+
+    private static void look(TestContext ctx, float yaw) {
+        LocalPlayer player = ctx.mc().player;
+        player.setXRot(0f);
+        player.xRotO = 0f;
+        player.setYRot(yaw);
+        player.yRotO = yaw;
+        player.setYBodyRot(yaw);
+        player.yBodyRotO = yaw;
+    }
+
+    /**
+     * What blends shows the stripes behind it, as in the level ({@link IrisSeeThroughScenario}): drawn once the pack has
+     * lit them where its program for hands is solid, a glint and the glows then ours, over it after the pack. Told by
+     * its changing with them: so near the eyes, a pack that bends what is seen through glass bends it a lot.
+     */
+    private static void seeThrough(ScenarioBuilder s) {
+        s.server("a striped wall", sc -> stripes(sc, Blocks.WHITE_CONCRETE, Blocks.BLACK_CONCRETE))
+                .step("look at it, nothing before the eyes", ctx -> {
+                    look(ctx, 0f);
+                    show(ctx, null);
+                });
+        PackScenes.waitUntilStill(s, "the wall")
+                .step("photograph it", ctx -> ctx.put(NONE, EsUiTest.screenSnapshot()))
+                .step("what is see-through before it", ctx -> show(ctx, THROUGH))
+                .timeoutMs(60_000)
+                .waitUntil("the pack's programs for them", ctx -> ctx.attempt() > 10 && OfIris.pending() == 0);
+        PackScenes.waitUntilStill(s, "what is see-through")
+                .screenshot("27_see_through")
+                .step("photograph it", ctx -> ctx.put(BEFORE_STRIPES, EsUiTest.screenSnapshot()))
+                .check("each drawn by the pack, ours over them alone after it", ctx -> {
+                    int waited = IrisDrawCall.waitedDrawsLastFrame();
+                    int late = LatePass.drawsLastFrame();
+                    ctx.log(waited + " drawn once the pack lit what is behind, " + late + " by ours after the pack");
+                    // where the pack blends them, only es:lit's glow, if the pack's would cover what it is on
+                    boolean right = waited == 0
+                            ? late == (IrisCompat.unlitReplaces() ? 1 : 0)
+                            : waited == SEE_THROUGH.size() - 1 && late == 3;
+                    for (String name : SEE_THROUGH) {
+                        ctx.log(name + " " + seen(ctx, name));
+                    }
+                    if (waited > 0) {
+                        right &= seen(ctx, "Glow").brightness()
+                                        > seen(ctx, "Graph").brightness() + 5
+                                && seen(ctx, "LitGlow").brightness()
+                                        > seen(ctx, "Lit").brightness() + 5;
+                    }
+                    return right;
+                })
+                .server("the stripes the other way round", sc -> {
+                    stripes(sc, Blocks.BLACK_CONCRETE, Blocks.WHITE_CONCRETE);
+                });
+        PackScenes.waitUntilStill(s, "what is see-through before those")
+                .check("each shows the stripes, the opaque one none", ctx -> {
+                    boolean right = true;
+                    double graph = changed(ctx, "Graph");
+                    for (String name : SEE_THROUGH) {
+                        double changed = changed(ctx, name);
+                        boolean shows = name.equals("Opaque") ? changed < graph / 3 : changed > 4;
+                        ctx.log(String.format(
+                                Locale.ROOT, "%s %s changes by %.1f with them", shows ? "  " : "! ", name, changed));
+                        right &= shows;
+                    }
+                    return right;
+                })
+                .server("the wall gone", sc -> stripes(sc, null, null));
+    }
+
+    private static void stripes(ServerContext sc, @Nullable Block first, @Nullable Block second) {
+        IrisSeeThroughScenario.stripes(sc, sc.get(PLATFORM), first, second);
+    }
+
+    private static PackScenes.Seen seen(TestContext ctx, String name) {
+        return PackScenes.seen(ctx, ctx.get(NONE), inLevel(ctx, name), 0.2 * 0.4);
+    }
+
+    private static double changed(TestContext ctx, String name) {
+        return PackScenes.changed(ctx, ctx.get(BEFORE_STRIPES), inLevel(ctx, name), 0.2 * 0.4);
+    }
+
+    private static Vec3 inLevel(TestContext ctx, String name) {
+        Vector3f at = seeThroughAt(SEE_THROUGH.indexOf(name));
+        // looking south, the tree's back is the world's front
+        return ctx.mc().gameRenderer.getMainCamera().getPosition().add(-at.x, at.y - 1.62, -at.z);
+    }
+
+    /** Three to a row before the eyes, clear of Minecraft's own hand. */
+    private static Vector3f seeThroughAt(int i) {
+        return new Vector3f((i % 3 - 1) * 0.55f, 1.9f - i / 3 * 0.45f, -1.5f);
     }
 
     /** The mean colour of the middle of the screen, of 255. */
@@ -322,10 +427,28 @@ public class IrisHandScenario implements UIScenario {
         add(ctx, groups.get(WORLD), "WorldNormal", middle, cube, normal);
         add(ctx, groups.get(SOUTH), "SouthBlock", middle, cube, south);
         add(ctx, groups.get(WEST), "WestBlock", middle, cube, west);
+        MaterialData lit = looks.get("Glass").reference();
+        Map<String, MaterialData> through = Map.of(
+                "Graph", looks.get("Glass").graph(),
+                "Lit", lit,
+                "Glow", lit.withShader(GLOWING_GLASS),
+                "LitGlow", lit.withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.5f, 0.25f, 0.05f, 1f)),
+                "Glint", looks.get("Glass").graph(),
+                "Opaque", looks.get("Lit").graph());
+        for (String name : SEE_THROUGH) {
+            Vector3f at = seeThroughAt(SEE_THROUGH.indexOf(name));
+            MeshRendererComponent renderer =
+                    add(ctx, groups.get(THROUGH), THROUGH + name, at, sphere, through.get(name));
+            if (name.equals("Glint")) {
+                MaterialData glint = MaterialData.defaultMaterial("").withShader(BuiltinShaders.GLINT_ID);
+                renderer.setOverlayMaterials(
+                        List.of(IrisGraphSurfaceScenario.material(ctx, "PackHandGlint", glint)), false, 0);
+            }
+        }
         return EsFixtures.writePrefab("PackHand", root);
     }
 
-    private static void add(
+    private static MeshRendererComponent add(
             TestContext ctx, ESObject parent, String name, Vector3f at, String mesh, MaterialData material) {
         ESObject child = new ESObject(name);
         child.transform().localPosition(at.x, at.y, at.z);
@@ -334,6 +457,7 @@ public class IrisHandScenario implements UIScenario {
         renderer.setMaterials(new String[] {IrisGraphSurfaceScenario.material(ctx, "PackHand" + name, material)});
         renderer.perspectiveSettings().firstPerson = FirstPersonRender.LAYER;
         parent.addChild(child);
+        return renderer;
     }
 
     private static void platform(@Nullable BlockPos at, ServerLevel level, boolean clear) {
@@ -362,6 +486,10 @@ public class IrisHandScenario implements UIScenario {
 
     /** Everything naming Iris's own types, asked only once a pack is known to be in use. */
     private static final class OfIris {
+
+        private static int pending() {
+            return PackVariants.pending();
+        }
 
         private static void look(IrisHandScenario scenario) {
             if (!HandRenderer.INSTANCE.isActive()

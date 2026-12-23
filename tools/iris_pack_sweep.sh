@@ -28,7 +28,8 @@ SCENARIO="${SCENARIO:-es_iris}"
 IFS=',' read -r -a SCENARIOS <<< "$SCENARIO"
 PACKS_DIR="runs/clientIris/shaderpacks"
 CONFIG="runs/clientIris/config/iris.properties"
-OUT="build/iris-packs/${SCENARIO//,/+}"
+# LABEL names the folder instead: with many scenarios their names make a path Windows does not take
+OUT="build/iris-packs/${LABEL:-${SCENARIO//,/+}}"
 SUMMARY="$OUT/summary.txt"
 
 mkdir -p "$OUT"
@@ -60,14 +61,15 @@ EOF
     # A pack's own options, for what a pack draws over the frame by itself and a scenario's before / after pixels
     # would read as ours. iterationT writes its name across the middle of the screen for its first twenty seconds or
     # so and fades it out on its own clock (TITLE), which lands between two frames es_iris compares; iterationRP
-    # draws its name the same way (INFO_1). Derivative and Revoxelation ignore what a material says of its own metal,
-    # smoothness and glow until told to read it (SPECULAR_MAP and EMISSION_MODE, 0 = the blocks it knows only;
-    # RP_SUPPORT), a graph's as any other's. Read by Iris from <pack>.txt beside the pack; written only when the user
-    # has none, and taken away after the run.
+    # draws its name the same way (INFO_1). Derivative, Revoxelation and photon ignore what a material says of its own
+    # metal, smoothness and glow until told to read it (SPECULAR_MAP and EMISSION_MODE, 0 = the blocks it knows only;
+    # RP_SUPPORT; SPECULAR_MAPPING), a graph's as any other's. Read by Iris from <pack>.txt beside the pack; written
+    # only when the user has none, and taken away after the run.
     options=""
     case "$name" in
         Derivative*) options=$'SPECULAR_MAP=true\nEMISSION_MODE=1' ;;
         Revoxelation*) options="RP_SUPPORT=true" ;;
+        photon*) options="SPECULAR_MAPPING=true" ;;
         iterationT*) options="TITLE=false" ;;
         iterationRP*) options="INFO_1=1" ;;
     esac

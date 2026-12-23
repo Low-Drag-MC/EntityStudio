@@ -11,12 +11,16 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.NativeImage;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.FogType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -307,8 +311,11 @@ final class PackScenes {
         RenderTarget target = ctx.mc().getMainRenderTarget();
         int width = target.width;
         int height = target.height;
-        // flying widens the view
+        // flying widens the view, and being under water narrows it
         double fov = ctx.mc().options.fov().get() * ctx.mc().player.getFieldOfViewModifier();
+        if (camera.getFluidInCamera() == FogType.WATER) {
+            fov *= Mth.lerp(ctx.mc().options.fovEffectScale().get(), 1.0, 0.85714287f);
+        }
         double focal = height / 2.0 / Math.tan(Math.toRadians(fov) / 2);
         double x = width / 2.0 - dot(to, camera.getLeftVector()) / depth * focal;
         double y = height / 2.0 - dot(to, camera.getUpVector()) / depth * focal;
@@ -320,6 +327,86 @@ final class PackScenes {
             kept[i] = mask[i] && dx * dx + dy * dy <= reach * reach;
         }
         return kept;
+    }
+
+    /**
+     * What is seen where something is, before a wall of stripes.
+     *
+     * @param through how much of the stripes' contrast: the slope of the picture there over the bare wall's, its own
+     *                shading from side to side taken off, which can run as a stripe does
+     */
+    record Seen(double through, double brightness, double red, double green, double blue) {
+
+        /** Whether it covers the stripes, where {@code other} shows them: what a pack's bloom lays over it is little. */
+        boolean hidesNextTo(Seen other) {
+            return Math.abs(through) < other.through / 3;
+        }
+
+        @Override
+        public String toString() {
+            return String.format(
+                    Locale.ROOT, "through %.2f, mean %.0f (%.0f %.0f %.0f)", through, brightness, red, green, blue);
+        }
+    }
+
+    /**
+     * How much lighter or darker the picture has become since {@code before} within {@code radius} of a point: by what
+     * changed behind it that shows there, however it bends what it shows.
+     */
+    static double changed(TestContext ctx, int[] before, Vec3 centre, double radius) {
+        int[] now = EsUiTest.screenSnapshot();
+        boolean[] all = new boolean[now.length];
+        Arrays.fill(all, true);
+        boolean[] in = within(ctx, all, centre, radius);
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < now.length && i < before.length; i++) {
+            if (in[i]) {
+                sum += Math.abs(luminance(now[i]) - luminance(before[i]));
+                count++;
+            }
+        }
+        return count == 0 ? 0 : sum / count;
+    }
+
+    /** What is on screen now within {@code radius} of a point, {@code bare} being the wall photographed alone. */
+    static Seen seen(TestContext ctx, int[] bare, Vec3 centre, double radius) {
+        int[] now = EsUiTest.screenSnapshot();
+        boolean[] all = new boolean[now.length];
+        Arrays.fill(all, true);
+        boolean[] in = within(ctx, all, centre, radius);
+        int width = ctx.mc().getMainRenderTarget().width;
+        // the products of these five over the pixels: 1, across, down, the bare wall, the picture
+        double[][] sums = new double[5][5];
+        double red = 0;
+        double green = 0;
+        double blue = 0;
+        for (int i = 0; i < now.length && i < bare.length; i++) {
+            if (in[i]) {
+                double[] at = {1, i % width, i / width, luminance(bare[i]), luminance(now[i])};
+                for (int row = 0; row < 5; row++) {
+                    for (int column = 0; column < 5; column++) {
+                        sums[row][column] += at[row] * at[column];
+                    }
+                }
+                red += red(now[i]);
+                green += green(now[i]);
+                blue += blue(now[i]);
+            }
+        }
+        double n = sums[0][0];
+        double brightness = sums[0][4] / n;
+        // what of the wall and the picture the first three account for taken off, one after the other
+        for (int by = 0; by < 3; by++) {
+            for (int row = by + 1; row < 5; row++) {
+                double share = sums[row][by] / sums[by][by];
+                for (int column = by + 1; column < 5; column++) {
+                    sums[row][column] -= share * sums[by][column];
+                }
+            }
+        }
+        double spread = sums[3][3];
+        return new Seen(spread <= 0 ? 0 : sums[3][4] / spread, brightness, red / n, green / n, blue / n);
     }
 
     private static double dot(Vec3 v, Vector3f axis) {

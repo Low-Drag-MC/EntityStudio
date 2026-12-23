@@ -1,0 +1,554 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphBuilder;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphs;
+import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
+import com.lowdragmc.entitystudio.client.uitest.PackScenes.Seen;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.test.ShaderGraphFixtures;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.kilagraph.rendertype.iris.PackVariants;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
+import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.ServerContext;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.irisshaders.iris.Iris;
+import net.minecraft.client.CloudStatus;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+/**
+ * <b>What is lit and blends shows what is behind it, under every pack</b> (doc 85): spheres of see-through material
+ * before a wall of black and white stripes, and how much of the stripes' contrast is left where one is in front. Many
+ * packs draw an entity solid whatever its alpha; there the spheres go through the pack's water program, once it has lit
+ * what is behind them. On a shader graph and on {@code es:lit}, batched and drawn alone, skinned, with a glint and a
+ * glow over them, half a mesh and one behind another; an opaque one beside them shows none of the stripes. Laid over an
+ * opaque material they show that; and of one whose texture is clear nothing is seen, not its glow, nor a glint or a
+ * decal laid over it. What is ours to draw among them keeps its place: a glow or a see-through one of ours under an
+ * opaque overlay is not seen, and a pass of ours under a see-through one is.
+ *
+ * <p>Then at night, where what glows is told from what does not; under water; and with the pack read again.
+ *
+ * <pre>
+ *   ./gradlew runClientIris -PesIris -PldTest=es_iris_see_through verifyUiTest
+ * </pre>
+ */
+@LDLRegisterClient(
+        name = "es_iris_see_through",
+        group = "entitystudio_iris",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class IrisSeeThroughScenario implements UIScenario {
+
+    private static final String GLASS = "es_uitest:pack_glass";
+    private static final String SOLID = "es_uitest:pack_lit";
+    private static final String GLOWING_GLASS = "es_uitest:pack_glowing_glass";
+    private static final String RED = "es_uitest:pack_red_after";
+    private static final String BLUE = "es_uitest:pack_blue_after";
+
+    private static final String AT = "es.iris_see_through.at";
+    private static final String PLACED = "es.iris_see_through.placed";
+    private static final String CLOUDS_WAS = "es.iris_see_through.clouds_was";
+    private static final String BARE = "es.iris_see_through.bare";
+
+    private static final float RADIUS = 0.75f;
+    private static final int AHEAD = 7;
+    private static final int WALL = 12;
+
+    /** The share of the stripes' contrast that is left through the least clear of them, a pack's own water. */
+    private static final double SHOWS = 0.06;
+
+    /** Those in one draw with others of their kind, and what our own programs draw over them after the pack. */
+    private static final int BATCHED = 18;
+
+    private static final int ALONE = 1;
+    /** What no pack draws, whatever it does with the rest: two red passes, a glint over one, and a section on a blue one. */
+    private static final int OURS = 5;
+    /** With three glints and four glows: that of one all under an opaque overlay is not drawn, nor is the one it is on. */
+    private static final int OVER = OURS + 7;
+    /** Of the glows, those of {@code es:lit}, that one's too: a graph's own program can have its in it. */
+    private static final int LIT_GLOWS = 4;
+
+    private static final String BEHIND = "Behind";
+    private static final String OPAQUE = "Opaque";
+    private static final String CLEAR = "Clear";
+    /** Clear as that one, with a glint over it, and with a see-through decal under one. */
+    private static final List<String> CLEAR_UNDER = List.of("ClearGlint", "ClearDecal");
+    /** The decal over the same with nothing cut out. */
+    private static final String DECAL = "Decal";
+    /** A glowing one all under an opaque overlay. */
+    private static final String COVERED = "Covered";
+    /** A dark one under a red pass of ours under a see-through one. */
+    private static final String STACK = "Stack";
+    /** A dark one under such a pass under a glint. */
+    private static final String GLINT_ON_OURS = "GlintOnOurs";
+    /** A see-through one no pack draws, all under an opaque overlay. */
+    private static final String WRAPPED = "Wrapped";
+    /** The see-through graph and {@code es:lit} laid over a light material and over a dark one. */
+    private static final List<String> LAID = List.of("OnLight", "OnDark", "LitOnLight", "LitOnDark");
+
+    private static final ResourceLocation CLEAR_MAP =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest_pack_clear");
+
+    /** Where the middle of what is measured of each is, from the camera, its row and column in the picture. */
+    private final Map<String, Vector3f> places = new LinkedHashMap<>();
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "render", "iris", "shader_graph")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.restorePlayerOnTeardown(s);
+        PackScenes.restoreTimeOnTeardown(s);
+        ShaderGraphScenario.takeBackWhatWasWritten(s);
+        s.teardown("the spheres, the graphs and the clouds gone back", ctx -> {
+            LocalPrefabs.destroy(ctx.get(PLACED));
+            IrisGraphSurfaceScenario.uninstall();
+            ShaderGraphs.unregister(GLOWING_GLASS);
+            ShaderGraphs.unregister(RED);
+            ShaderGraphs.unregister(BLUE);
+            CloudStatus clouds = ctx.get(CLOUDS_WAS);
+            if (clouds != null) {
+                ctx.mc().options.cloudStatus().set(clouds);
+            }
+        });
+        s.teardownServer("the wall and the water gone", sc -> {
+            if (sc.get(AT) != null) {
+                water(sc, false);
+                wall(sc, null);
+            }
+        });
+        PackScenes.requirePack(s);
+        EsUiTest.clearSubjects(s);
+
+        s.setGameMode(GameType.SPECTATOR)
+                .server("in the air in the morning, before a striped wall", sc -> {
+                    var player = sc.player();
+                    if (sc.get(PackScenes.DAY_TIME) == null) {
+                        sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
+                    }
+                    PackScenes.command(sc, "time set 3000");
+                    BlockPos at = BlockPos.containing(player.getX() + 400, player.getY() + 60, player.getZ());
+                    sc.put(AT, at);
+                    player.connection.teleport(at.getX() + 0.5, at.getY() + 0.5 - 1.62, at.getZ() + 0.5, 0f, 0f);
+                    wall(sc, Blocks.WHITE_CONCRETE);
+                })
+                .settleMs(3000)
+                .step("the spheres, hidden", ctx -> {
+                    ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+                    ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+                    IrisGraphSurfaceScenario.install();
+                    ShaderGraphs.register(GLOWING_GLASS, glowing());
+                    ShaderGraphs.register(
+                            RED, unlit(RenderTypeGraph.Settings.BlendMode.OPAQUE, new Vector3f(1f, 0.05f, 0.05f)));
+                    ShaderGraphs.register(
+                            BLUE, unlit(RenderTypeGraph.Settings.BlendMode.TRANSLUCENT, new Vector3f(0.05f, 0.1f, 1f)));
+                    place(ctx);
+                    show(ctx, false);
+                });
+        bareThenWith(s, "by day", "10_day");
+        s.check("each shows the stripes by day", this::showsThrough)
+                .check("laid over an opaque one it shows that", this::showsWhatItIsOn)
+                .check("a glow adds its own colour, not the surface's again", ctx -> {
+                    Seen lit = seen(ctx, "Lit");
+                    Seen glowing = seen(ctx, "LitGlow");
+                    ctx.log("es:lit " + lit + ", glowing orange " + glowing);
+                    return glowing.red() - lit.red() > Math.max(5, glowing.green() - lit.green());
+                });
+
+        s.server("night", sc -> PackScenes.command(sc, "time set 18000"));
+        bareThenWith(s, "at night", "20_night");
+        s.check("what glows does", ctx -> glows(ctx));
+
+        s.server("noon, under water", sc -> {
+            PackScenes.command(sc, "time set 6000");
+            // twelve blocks of water leave next to nothing of what only the sun lights
+            wall(sc, Blocks.SEA_LANTERN);
+            water(sc, true);
+        });
+        bareThenWith(s, "under water", "30_under_water");
+        s.check("each shows the stripes there", this::showsThrough);
+
+        s.server("out of it, the morning again", sc -> {
+                    PackScenes.command(sc, "time set 3000");
+                    water(sc, false);
+                    wall(sc, Blocks.WHITE_CONCRETE);
+                })
+                .step("the pack read again", ctx -> OfIris.reload());
+        bareThenWith(s, "in the pack read again", "40_read_again");
+        s.check("each shows the stripes as before", this::showsThrough);
+    }
+
+    /** The wall alone, then with the spheres before it, each drawn by the program it is to be drawn by. */
+    private void bareThenWith(ScenarioBuilder s, String when, String screenshot) {
+        PackScenes.change(s, "the wall alone " + when, ctx -> show(ctx, false));
+        PackScenes.waitUntilStill(s, "the wall " + when)
+                .step("photograph it", ctx -> ctx.put(BARE, EsUiTest.screenSnapshot()))
+                .step("the spheres before it", ctx -> show(ctx, true))
+                .timeoutMs(60_000)
+                .waitUntil("the pack's programs for them", ctx -> ctx.attempt() > 10 && OfIris.pending() == 0);
+        PackScenes.waitUntilStill(s, "the spheres " + when)
+                .screenshot(screenshot)
+                .check("each drawn by the pack " + when + ", ours over them alone after it", ctx -> asDrawn(ctx));
+    }
+
+    /**
+     * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. The glows
+     * of {@code es:lit} are ours there too where the pack's would cover what they are on.
+     */
+    private static boolean asDrawn(TestContext ctx) {
+        int waited = IrisDrawCall.waitedDrawsLastFrame();
+        int batched = IrisDrawCall.batchedWaitedDrawsLastFrame();
+        int late = LatePass.drawsLastFrame();
+        ctx.log(waited + " drawn once the pack lit what is behind, " + batched + " of them batched, " + late
+                + " by ours after the pack");
+        return waited == 0
+                ? late == OURS + (IrisCompat.unlitReplaces() ? LIT_GLOWS : 0)
+                : waited == BATCHED + ALONE && batched == BATCHED && late == OVER;
+    }
+
+    private boolean showsThrough(TestContext ctx) {
+        boolean all = true;
+        Seen graph = seen(ctx, "Graph");
+        for (String name : places.keySet()) {
+            Seen seen = seen(ctx, name);
+            boolean right =
+                    switch (name) {
+                        // through two at once a pack may show next to nothing: the front one, and the other before it
+                        case BEHIND -> true;
+                        case OPAQUE, DECAL, COVERED, STACK, GLINT_ON_OURS, WRAPPED -> seen.hidesNextTo(graph);
+                        case CLEAR -> showsAll(seen);
+                        default ->
+                            CLEAR_UNDER.contains(name)
+                                    ? showsAll(seen) && (ctx.mc().player.isUnderWater() || showsNothing(ctx, name))
+                                    : LAID.contains(name) ? seen.hidesNextTo(graph) : seen.through() > SHOWS;
+                    };
+            ctx.log(String.format(Locale.ROOT, "%s %-10s %s", right ? "  " : "! ", name, seen));
+            all &= right;
+        }
+        return all;
+    }
+
+    private static boolean showsAll(Seen seen) {
+        return Math.abs(seen.through() - 1) < 0.15;
+    }
+
+    /** Whether the wall is as it was, but for what the clear one changes. Not under water, whose light moves on it. */
+    private boolean showsNothing(TestContext ctx, String name) {
+        double changed = PackScenes.changed(ctx, ctx.get(BARE), centre(ctx, name), RADIUS * 0.4);
+        double clear = PackScenes.changed(ctx, ctx.get(BARE), centre(ctx, CLEAR), RADIUS * 0.4);
+        ctx.log(String.format(Locale.ROOT, "   %s changed the wall by %.1f, %s by %.1f", name, changed, CLEAR, clear));
+        return changed < clear + 5;
+    }
+
+    /** The light one lighter than the dark one, and both in the colour of what is laid over them. */
+    private boolean showsWhatItIsOn(TestContext ctx) {
+        Seen decal = seen(ctx, DECAL);
+        Seen stack = seen(ctx, STACK);
+        Seen wrapped = seen(ctx, WRAPPED);
+        ctx.log("a decal " + decal + ", a pass of ours under a see-through one " + stack
+                + ", an opaque one over a blue one of ours " + wrapped);
+        boolean all = decal.green() > decal.red() + 5
+                && stack.red() > stack.green() + 40
+                && wrapped.red() > wrapped.blue() + 5;
+        for (int i = 0; i < LAID.size(); i += 2) {
+            Seen light = seen(ctx, LAID.get(i));
+            Seen dark = seen(ctx, LAID.get(i + 1));
+            boolean right = light.brightness() > dark.brightness() + 10
+                    && light.green() > light.red() + 5
+                    && dark.green() > dark.red() + 2; // a pack's glass may only tint what is behind it: here near black
+            ctx.log((right ? "   " : "!  ") + LAID.get(i) + " " + light + ", on a dark one " + dark);
+            all &= right;
+        }
+        return all;
+    }
+
+    private boolean glows(TestContext ctx) {
+        Seen graph = seen(ctx, "Graph");
+        Seen glow = seen(ctx, "Glow");
+        Seen lit = seen(ctx, "Lit");
+        Seen litGlow = seen(ctx, "LitGlow");
+        ctx.log("on a graph " + graph + ", glowing " + glow);
+        ctx.log("on es:lit " + lit + ", glowing " + litGlow);
+        Seen opaque = seen(ctx, OPAQUE);
+        Seen covered = seen(ctx, COVERED);
+        ctx.log("an opaque one " + opaque + ", over a glowing one " + covered);
+        return glow.brightness() > graph.brightness() + 5
+                && litGlow.brightness() > lit.brightness() + 5
+                && covered.red() < opaque.red() + 15;
+    }
+
+    private Seen seen(TestContext ctx, String name) {
+        return PackScenes.seen(ctx, ctx.get(BARE), centre(ctx, name), RADIUS * 0.4);
+    }
+
+    private Vec3 centre(TestContext ctx, String name) {
+        return ctx.mc().gameRenderer.getMainCamera().getPosition().add(new Vec3(places.get(name)));
+    }
+
+    // ---- the spheres
+
+    /** The see-through graph, glowing as well. */
+    static ESShaderGraph glowing() {
+        ESShaderGraph graph = IrisGraphSurfaceScenario.graphs().get(GLASS);
+        ShaderGraphBuilder.constant(
+                ShaderGraphFixtures.addBlock(graph, ShaderGraphFixtures.fragment(graph), FragmentEmissionBlock.class),
+                "color",
+                new Vector3f(0.5f, 0.25f, 0.05f));
+        return graph;
+    }
+
+    private void place(TestContext ctx) {
+        MaterialData lit = IrisGraphSurfaceScenario.looks().get("Glass").reference();
+        MaterialData graph = lit.withShader(GLASS);
+        String glass = material(ctx, "Graph", graph);
+        String ball = IrisGraphSurfaceScenario.mesh(
+                ctx, "PackSeeThrough", IrisPbrScenario.uvSphere("PackSeeThrough", RADIUS, 32, 20));
+
+        ESObject root = new ESObject("PackSeeThrough");
+        sphere(root, "Graph", 0, 0, ball, glass);
+        String litGlass = material(ctx, "Lit", lit);
+        sphere(root, "Lit", 1, 0, ball, litGlass);
+        ((MeshRendererComponent) sphere(root, "Sorted", 2, 0, ball, glass)).setSortMode(MeshSortMode.DISTANCE);
+        skinned(root, "Skinned", 3, 0, skinnedMesh(ctx), glass);
+        String glint = material(ctx, "Glint", MaterialData.defaultMaterial("").withShader(BuiltinShaders.GLINT_ID));
+        over(sphere(root, "Glint", 4, 0, ball, glass), glint);
+        sphere(root, "Glow", 0, 1, ball, material(ctx, "Glow", lit.withShader(GLOWING_GLASS)));
+        MaterialData glowingLit =
+                lit.withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(0.5f, 0.25f, 0.05f, 1f));
+        String litGlow = material(ctx, "LitGlow", glowingLit);
+        sphere(root, "LitGlow", 1, 1, ball, litGlow);
+        String solid = material(ctx, "Solid", opaque());
+        sphere(root, "Half", 2, 1, halves(ctx), solid, glass);
+        places.get("Half").add(0f, -RADIUS / 2, 0f);
+        sphere(root, BEHIND, 3, 1, ball, glass);
+        ESObject second = root.findByName(BEHIND);
+        ESObject further = new ESObject("Further");
+        further.transform().localPosition(0f, 0f, 2f);
+        MeshRendererComponent renderer = further.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(ball);
+        renderer.setMaterials(new String[] {
+            material(ctx, "Further", graph.withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.2f, 0.2f, 1f)))
+        });
+        second.addChild(further);
+        sphere(root, OPAQUE, 4, 1, ball, solid);
+        String light = material(
+                ctx, "Light", opaque().withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.9f, 0.9f, 1f)));
+        String dark = material(
+                ctx, "Dark", opaque().withParam(BuiltinShaders.TINT, MaterialValue.color(0.05f, 0.05f, 0.05f, 1f)));
+        for (int i = 0; i < LAID.size(); i++) {
+            over(sphere(root, LAID.get(i), i, 2, ball, i % 2 == 0 ? light : dark), i < 2 ? glass : litGlass);
+        }
+        PackScenes.registerSolidTexture(CLEAR_MAP, 0x00_FF_FF_FF);
+        MaterialValue clear = IrisGraphSurfaceScenario.map(CLEAR_MAP);
+        String clearGlow = material(ctx, "Clear", glowingLit.withParam(BuiltinShaders.BASE_COLOR, clear));
+        sphere(root, CLEAR, 4, 2, ball, clearGlow);
+
+        MaterialData cut = IrisGraphSurfaceScenario.looks()
+                .get("Lit")
+                .reference()
+                .withBlend(BlendMode.CUTOUT)
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.9f, 0.9f, 1f));
+        String decal = material(ctx, "Decal", lit.withShader(BuiltinShaders.LIT_DECAL_ID));
+        over(sphere(root, CLEAR_UNDER.get(0), 0, 3, ball, clearGlow), glint);
+        over(
+                sphere(
+                        root,
+                        CLEAR_UNDER.get(1),
+                        1,
+                        3,
+                        ball,
+                        material(ctx, "ClearCut", cut.withParam(BuiltinShaders.BASE_COLOR, clear))),
+                decal,
+                glint);
+        over(sphere(root, DECAL, 2, 3, ball, material(ctx, "Cut", cut)), decal);
+        over(sphere(root, COVERED, 3, 3, ball, litGlow), solid);
+        String red = material(ctx, "Red", MaterialData.defaultMaterial("").withShader(RED));
+        over(sphere(root, STACK, 4, 3, ball, dark), red, glass);
+        over(sphere(root, GLINT_ON_OURS, 5, 2, ball, dark), red, glint);
+        String blue = material(ctx, "Blue", MaterialData.defaultMaterial("").withShader(BLUE));
+        over(sphere(root, WRAPPED, 5, 3, ball, blue), solid);
+
+        ctx.put(
+                PLACED,
+                LocalPrefabs.spawn(
+                        ctx.mc().level,
+                        root,
+                        ctx.mc().gameRenderer.getMainCamera().getPosition(),
+                        new Quaternionf(),
+                        null));
+    }
+
+    private static void over(MeshRendererBase renderer, String... overlays) {
+        renderer.setOverlayMaterials(List.of(overlays), false, 0);
+    }
+
+    /** Of that colour, unlit and writing no depth: a pass no pack draws. */
+    private static ESShaderGraph unlit(RenderTypeGraph.Settings.BlendMode blend, Vector3f color) {
+        ESShaderGraph graph = ShaderGraphFixtures.emptyGraph();
+        graph.setSettings(ShaderGraphFixtures.settings(blend, RenderTypeGraph.Settings.DepthTest.LEQUAL, false, true)
+                .withShadingModel(RenderTypeGraph.Settings.ShadingModel.UNLIT));
+        ShaderGraphBuilder.constant(
+                ShaderGraphFixtures.addBlock(graph, ShaderGraphFixtures.fragment(graph), FragmentBaseColorBlock.class),
+                "color",
+                color);
+        ShaderGraphBuilder.constant(
+                ShaderGraphFixtures.addBlock(graph, ShaderGraphFixtures.fragment(graph), FragmentAlphaBlock.class),
+                "alpha",
+                0.6f);
+        return graph;
+    }
+
+    private static MaterialData opaque() {
+        return IrisGraphSurfaceScenario.looks().get("Lit").reference().withShader(SOLID);
+    }
+
+    private static String material(TestContext ctx, String name, MaterialData look) {
+        return IrisGraphSurfaceScenario.material(ctx, "PackSeeThrough" + name, look);
+    }
+
+    private static String skinnedMesh(TestContext ctx) {
+        return IrisGraphSurfaceScenario.mesh(
+                ctx, "PackSeeThroughSkinned", CustomPrimitiveDataScenario.skinnedSphere("PackSeeThroughSkinned"));
+    }
+
+    /** A sphere whose lower half is a section of its own. */
+    private static String halves(TestContext ctx) {
+        SubMesh sphere =
+                IrisPbrScenario.uvSphere("PackSeeThroughHalves", RADIUS, 32, 20).submesh(0);
+        int[] indices = sphere.indices();
+        int middle = indices.length / 2;
+        return IrisGraphSurfaceScenario.mesh(
+                ctx,
+                "PackSeeThroughHalves",
+                new Mesh("PackSeeThroughHalves", new String[0], new Matrix4f[0], new SubMesh[] {
+                    half(sphere, 0, Arrays.copyOfRange(indices, 0, middle)),
+                    half(sphere, 1, Arrays.copyOfRange(indices, middle, indices.length))
+                }));
+    }
+
+    private static SubMesh half(SubMesh sphere, int slot, int[] indices) {
+        return new SubMesh(slot, sphere.positions(), sphere.normals(), sphere.uv0(), null, null, null, indices);
+    }
+
+    private MeshRendererBase sphere(ESObject root, String name, int column, int row, String mesh, String... materials) {
+        ESObject child = object(root, name, column, row);
+        MeshRendererComponent renderer = child.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(materials);
+        return renderer;
+    }
+
+    private void skinned(ESObject root, String name, int column, int row, String mesh, String material) {
+        ESObject child = object(root, name, column, row);
+        ESObject bone = new ESObject(CustomPrimitiveDataScenario.BONE);
+        child.addChild(bone);
+        SkinnedMeshRendererComponent renderer = child.addComponent(new SkinnedMeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        renderer.setBones(new ESObject[] {bone});
+    }
+
+    /** One of six across, from the picture's left, and four down. */
+    private ESObject object(ESObject root, String name, int column, int row) {
+        ESObject child = new ESObject(name);
+        Vector3f place = new Vector3f(4f - 2f * column, 3f - 2f * row, AHEAD);
+        places.put(name, place);
+        child.transform().localPosition(place.x, place.y, place.z);
+        root.addChild(child);
+        return child;
+    }
+
+    private static void show(TestContext ctx, boolean visible) {
+        ctx.<PrefabInstance>get(PLACED).root().setVisible(visible);
+    }
+
+    // ---- what is behind them
+
+    private static void wall(ServerContext sc, @Nullable Block white) {
+        stripes(sc, sc.get(AT), white, white == null ? null : Blocks.BLACK_CONCRETE);
+    }
+
+    /** Stripes of the two, that of {@code at} of the first, twelve blocks south of it; none for null. */
+    static void stripes(ServerContext sc, BlockPos at, @Nullable Block first, @Nullable Block second) {
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-16, -8, WALL), at.offset(16, 8, WALL))) {
+            Block block = (pos.getX() - at.getX() & 1) == 0 ? first : second;
+            set(sc, pos, block == null ? Blocks.AIR : block);
+        }
+    }
+
+    /** Water from behind the camera to the wall, held by barriers. */
+    private static void water(ServerContext sc, boolean there) {
+        BlockPos at = sc.get(AT);
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-12, -8, -3), at.offset(12, 8, WALL - 1))) {
+            BlockPos from = pos.subtract(at);
+            boolean edge = Math.abs(from.getX()) == 12 || Math.abs(from.getY()) == 8 || from.getZ() == -3;
+            set(sc, pos, !there ? Blocks.AIR : edge ? Blocks.BARRIER : Blocks.WATER);
+        }
+    }
+
+    private static void set(ServerContext sc, BlockPos pos, Block block) {
+        BlockState state = block.defaultBlockState();
+        // seen by the client, no neighbour told: nothing starts to flow
+        sc.level().setBlock(pos, state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+    }
+
+    /** Everything naming a type that needs Iris, asked only once a pack is known to be in use. */
+    private static final class OfIris {
+
+        private static int pending() {
+            return PackVariants.pending();
+        }
+
+        private static void reload() {
+            try {
+                Iris.reload();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+    }
+}

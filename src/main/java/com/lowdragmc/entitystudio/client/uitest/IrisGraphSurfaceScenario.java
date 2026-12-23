@@ -861,7 +861,7 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         return Math.round(Math.clamp(value, 0f, 1f) * 255);
     }
 
-    private static MaterialValue map(ResourceLocation texture) {
+    static MaterialValue map(ResourceLocation texture) {
         return MaterialValue.texture(TextureBinding.of(new GameTextureSource(texture, false)));
     }
 
