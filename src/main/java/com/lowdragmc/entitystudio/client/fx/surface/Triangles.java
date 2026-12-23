@@ -16,15 +16,25 @@ final class Triangles {
 
     /** The triangle {@code upTo}, the running sum of the areas of the first {@code count}, has at a random height. */
     static int pick(float[] upTo, int count, RandomSource random) {
-        int found = Arrays.binarySearch(upTo, 0, count, random.nextFloat() * upTo[count - 1]);
+        return at(upTo, count, random.nextFloat());
+    }
+
+    /** The triangle {@code upTo} has {@code share} of the way up. */
+    static int at(float[] upTo, int count, float share) {
+        int found = Arrays.binarySearch(upTo, 0, count, share * upTo[count - 1]);
         return Math.min(count - 1, found < 0 ? -found - 1 : found);
     }
 
     /** Shares of a triangle's three corners in a place on it, any as likely as another. */
     static void place(RandomSource random, Vector3f shares) {
-        float r = (float) Math.sqrt(random.nextFloat());
-        float q = random.nextFloat();
-        shares.set(1f - r, r * (1f - q), r * q);
+        float r = random.nextFloat();
+        place(r, random.nextFloat(), shares);
+    }
+
+    /** The same, by two numbers below 1. */
+    static void place(float r, float q, Vector3f shares) {
+        float out = (float) Math.sqrt(r);
+        shares.set(1f - out, out * (1f - q), out * q);
     }
 
     static float mix(Vector3f shares, float a, float b, float c) {

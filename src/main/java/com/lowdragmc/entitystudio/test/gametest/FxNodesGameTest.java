@@ -412,6 +412,18 @@ public final class FxNodesGameTest {
         }
 
         @Override
+        public FxHandle spawnAround(
+                PrefabInstance tree,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
+            return handle;
+        }
+
+        @Override
         public FxHandle spawnAtLocation(
                 PrefabInstance tree,
                 String fx,

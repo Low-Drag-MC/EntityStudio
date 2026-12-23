@@ -17,7 +17,7 @@ import org.joml.Vector3f;
  * @param fx          the Photon FX, {@code namespace:path}
  * @param placement   where it plays
  * @param bone        where on the body, by bone name; empty for the body itself. Not asked
- *                    {@link Placement#ABOVE_BODY}
+ *                    {@link Placement#ABOVE_BODY} nor {@link Placement#AROUND_BODY}
  * @param attached    whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only
  *                    on the body: one played at a hit or a given place stays there, where Unreal's would attach to the
  *                    target at that point
@@ -53,7 +53,12 @@ public record CueParticle(
         /** On the body, wherever the effect landed. */
         BODY,
         /** Over the body's top, upright, larger over a wider body. Not shown over one that is invisible. */
-        ABOVE_BODY
+        ABOVE_BODY,
+        /**
+         * At the body's feet, upright and facing where it faces, larger for a larger body: for what goes round it or
+         * before it. Not shown round one that is invisible.
+         */
+        AROUND_BODY
     }
 
     public CueParticle {
@@ -135,6 +140,9 @@ public record CueParticle(
     private FxHandle spawn(FxPlayback playback, CueSpawnContext spawn, String tag) {
         if (placement == Placement.ABOVE_BODY) {
             return playback.spawnAbove(spawn.tree(), fx, attached, offset, rotation, scale, tag);
+        }
+        if (placement == Placement.AROUND_BODY) {
+            return playback.spawnAround(spawn.tree(), fx, attached, offset, rotation, scale, tag);
         }
         Vec3 place = placement == Placement.HIT_OR_BODY ? spawn.place() : null;
         if (place != null) {

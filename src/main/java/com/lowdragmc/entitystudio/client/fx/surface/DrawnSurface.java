@@ -62,6 +62,8 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     int drawnAt = BodySurfaces.NEVER;
 
     private final Vector3f shares = new Vector3f();
+    private final Vector3f from = new Vector3f();
+    private final Vector3f upToHere = new Vector3f();
 
     DrawnSurface(Entity entity) {
         super(null, Object2ObjectSortedMaps.emptyMap());
@@ -154,6 +156,18 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         private int perFace;
         private int firstTriangle;
 
+        /** What is seen of each face, and where on the texture its corners were when that was found. */
+        private float[][] seen = {};
+
+        private float[][] seenAt = {};
+        private int seenVersion;
+        private int seenPerFace;
+
+        @Nullable
+        private ResourceLocation seenOf;
+
+        private final float[] uv = new float[8];
+
         void start(VertexConsumer next, @Nullable ResourceLocation texture, int perFace) {
             this.next = next;
             this.texture = texture;
@@ -173,6 +187,31 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
             }
             int inQuad = c == 0 ? 0 : (t & 1) + c;
             return ((t >> 1) * 4 + inQuad) * PER_CORNER;
+        }
+
+        /** What can be seen of a face; most have the same place on the same texture each time. */
+        float[] seen(int face, SeenPixels pixels) {
+            if (seenVersion != SeenPixels.version() || seenPerFace != perFace || !Objects.equals(seenOf, texture)) {
+                seenVersion = SeenPixels.version();
+                seenPerFace = perFace;
+                seenOf = texture;
+                Arrays.fill(seen, null);
+            }
+            if (face >= seen.length) {
+                int faces = Math.max(face + 1, size / (perFace * PER_CORNER));
+                seen = Arrays.copyOf(seen, faces);
+                seenAt = Arrays.copyOf(seenAt, faces);
+            }
+            for (int c = 0; c < perFace; c++) {
+                int at = (face * perFace + c) * PER_CORNER;
+                uv[c * 2] = corners[at + 3];
+                uv[c * 2 + 1] = corners[at + 4];
+            }
+            if (seen[face] == null || !Arrays.equals(seenAt[face], uv)) {
+                seen[face] = SeenCorners.of(pixels, uv, perFace);
+                seenAt[face] = uv.clone();
+            }
+            return seen[face];
         }
 
         private void keep(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
@@ -306,9 +345,15 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
 
     @Override
     public float area() {
-        if (triangles == 0 || !isDrawn(wantedAt)) {
-            return 0f;
-        }
+        return triangles == 0 || !isDrawn(wantedAt) ? 0f : lastArea();
+    }
+
+    @Override
+    public float knownArea() {
+        return triangles == 0 ? BoxSurface.of(entity).area() : lastArea();
+    }
+
+    private float lastArea() {
         if (shareOf != looks || shareFrom != SeenPixels.version()) {
             share = seenShare();
             shareOf = looks;
@@ -320,6 +365,72 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     @Override
     public Vec3 origin() {
         return entity.position().add(MoverVisualOffset.of(entity, 1f));
+    }
+
+    @Override
+    public void edges(Edges to) {
+        // out of view it keeps the shape it was last seen in: what is round it may still be in view
+        if (triangles == 0) {
+            BoxSurface.of(entity).edges(to);
+            return;
+        }
+        for (int k = 0; k < used; k++) {
+            Kept one = kept.get(k);
+            SeenPixels pixels = SeenPixels.of(one.texture);
+            if (pixels != null) {
+                seenEdges(one, pixels, to);
+                continue;
+            }
+            float[] p = one.corners;
+            int perFace = one.perFace * PER_CORNER;
+            for (int face = 0; face + perFace <= one.size; face += perFace) {
+                int a = face + perFace - PER_CORNER;
+                for (int b = face; b < face + perFace; b += PER_CORNER) {
+                    to.edge(
+                            p[a] + shift.x,
+                            p[a + 1] + shift.y,
+                            p[a + 2] + shift.z,
+                            p[b] + shift.x,
+                            p[b + 1] + shift.y,
+                            p[b + 2] + shift.z);
+                    a = b;
+                }
+            }
+        }
+    }
+
+    /** Those of what is seen of each face, where not all of the texture can be. */
+    private void seenEdges(Kept one, SeenPixels pixels, Edges to) {
+        int perFace = one.perFace * PER_CORNER;
+        for (int face = 0, i = 0; face + perFace <= one.size; face += perFace, i++) {
+            float[] seen = one.seen(i, pixels);
+            if (seen.length == 0) {
+                continue;
+            }
+            place(one, face, seen[seen.length - 2], seen[seen.length - 1], from);
+            for (int c = 0; c < seen.length; c += 2) {
+                place(one, face, seen[c], seen[c + 1], upToHere);
+                to.edge(from.x, from.y, from.z, upToHere.x, upToHere.y, upToHere.z);
+                from.set(upToHere);
+            }
+        }
+    }
+
+    /** Where the place {@code s, t} of {@link SeenCorners} is on the face whose corners start at {@code face}. */
+    private void place(Kept one, int face, float s, float t, Vector3f dest) {
+        float[] p = one.corners;
+        int b = face + PER_CORNER;
+        int c = face + 2 * PER_CORNER;
+        int d = face + (one.perFace - 1) * PER_CORNER;
+        float far = one.perFace == 4 ? s * t : 0f;
+        float atA = 1f - s - t + far;
+        float atB = s - far;
+        float atD = t - far;
+        dest.set(
+                        atA * p[face] + atB * p[b] + far * p[c] + atD * p[d],
+                        atA * p[face + 1] + atB * p[b + 1] + far * p[c + 1] + atD * p[d + 1],
+                        atA * p[face + 2] + atB * p[b + 2] + far * p[c + 2] + atD * p[d + 2])
+                .add(shift);
     }
 
     @Override

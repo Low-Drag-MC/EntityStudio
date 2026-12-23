@@ -175,6 +175,11 @@ public final class RenderBounds {
 
     /** Whether what {@code entity} draws, however far away, is in {@code frustum}: yes when some of it cannot say where. */
     public static boolean isInView(Entity entity, Frustum frustum) {
+        return isInView(entity, frustum, 0);
+    }
+
+    /** As {@link #isInView(Entity, Frustum)}, or something up to {@code beyond} blocks outside of what it draws. */
+    public static boolean isInView(Entity entity, Frustum frustum, double beyond) {
         AABB box = cullingBox(entity);
         Flags flags = FLAGS.get(entity);
         if (box == NOT_CULLED || flags != null && flags.neverCulled) {
@@ -190,7 +195,7 @@ public final class RenderBounds {
                     entity.getY() + 2.0,
                     entity.getZ() + 2.0);
         }
-        return frustum.isVisible(seen);
+        return frustum.isVisible(beyond > 0 ? seen.inflate(beyond) : seen);
     }
 
     /**

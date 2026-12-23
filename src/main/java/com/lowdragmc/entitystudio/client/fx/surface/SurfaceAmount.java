@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx.surface;
 
 import com.lowdragmc.photon.client.fx.IEffectExecutor;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
 import com.lowdragmc.photon.client.gameobject.RuntimeValue;
 import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.Constant;
@@ -18,11 +17,11 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * How many particles an emitter on a body's surface gives off: as many as its author set on a body of a player's size,
- * more on a larger one, fewer from afar and once there are very many. An emitter's Max Particles is what no body, however
- * large, goes over.
+ * How many particles an emitter on a body gives off: as many as its author set on a body of a player's size, more on a
+ * larger one, fewer from afar and once there are very many. An emitter's Max Particles is what no body, however large,
+ * goes over.
  */
-public final class SurfaceAmount {
+final class SurfaceAmount {
 
     /** Square blocks of a player that can be seen, all round. */
     static final float PLAYER_AREA = 6f;
@@ -64,23 +63,22 @@ public final class SurfaceAmount {
         }
     }
 
-    /** Called for each object of an effect, each tick, before it gives off anything. */
-    public static void apply(IFXObject object, IEffectExecutor executor) {
-        BodySurfaceShape shape = BodySurfaceShape.of(object);
-        if (shape == null || !shape.isAmountByArea() || !(object instanceof ParticleEmitter emitter)) {
+    /** Called each tick for {@code emitter}, before it gives off anything. */
+    static void apply(ParticleEmitter emitter, BodyShape shape, IEffectExecutor executor) {
+        if (!shape.isAmountBySize()) {
             return;
         }
         float times = 1f;
         if (emitter.runtime().shape.isEnable()) {
             // an editor's preview, and what is made up for at once, are as full as they can be
-            boolean live = executor.getLevel() == Minecraft.getInstance().level && !BodySurfaces.isCatchingUp();
-            if (live && COUNTED.add(emitter)) {
-                alive += emitter.getParticleAmount();
+            boolean live = BodySurfaces.isLive(executor);
+            if (live) {
+                count(emitter);
             }
             if (emitter.hasEnded()) {
                 return; // gives off nothing more: its body's surface is not kept for what is still in the air
             }
-            times = times(executor, live);
+            times = times(shape, executor, live);
         }
         var emission = emitter.runtime().emission;
         multiply(emission.emissionRate, times);
@@ -89,13 +87,20 @@ public final class SurfaceAmount {
         }
     }
 
-    private static float times(IEffectExecutor executor, boolean live) {
+    /** Puts {@code emitter}'s particles with those of all the others, once a tick. */
+    static void count(ParticleEmitter emitter) {
+        if (COUNTED.add(emitter)) {
+            alive += emitter.getParticleAmount();
+        }
+    }
+
+    private static float times(BodyShape shape, IEffectExecutor executor, boolean live) {
         if (live && BodySurfaces.isOutOfSight(executor)) {
             return 0f;
         }
-        float area = BodySurfaces.of(executor).area();
-        float times = area / PLAYER_AREA;
-        return live ? times * near(executor.owner(), area) * share : times;
+        BodySurface surface = BodySurfaces.of(executor);
+        float times = shape.times(surface, executor);
+        return live ? times * near(executor.owner(), surface.area()) * share : times;
     }
 
     private static void multiply(RuntimeValue<NumberFunction> rate, float times) {
@@ -108,7 +113,8 @@ public final class SurfaceAmount {
         }
     }
 
-    private static float near(@Nullable Entity entity, float area) {
+    /** 1 near a body, less from afar for its size, 0 from where nothing small on it can be made out. */
+    static float near(@Nullable Entity entity, float area) {
         if (entity == null) {
             return 1f;
         }

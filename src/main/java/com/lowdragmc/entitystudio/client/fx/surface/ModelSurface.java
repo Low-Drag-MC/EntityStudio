@@ -20,6 +20,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ThirdPersonRender;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -39,6 +41,10 @@ final class ModelSurface implements BodySurface {
     private static final int TRIED_FOR_POSE = 32;
     /** Square blocks of the smallest triangle there is anything to see of: those of a hidden bone are drawn to a point. */
     private static final float LEAST_SEEN = 1e-9f;
+    /** Places spread over a body of a player's size. */
+    private static final int SPREAD = 400;
+
+    private static final int MOST_SPREAD = 1600;
 
     /** The running sums of the areas of a section's triangles, as its mesh was made. */
     private static final Map<SubMesh, float[]> AREAS = new MapMaker().weakKeys().makeMap();
@@ -66,6 +72,10 @@ final class ModelSurface implements BodySurface {
     private BoxSurface box;
 
     private int boxedAt;
+
+    private List<Spread> spread = List.of();
+    private float[] spreadAt = new float[0];
+    private int spreadPosedAt = BodySurfaces.NEVER;
 
     private final Vector3f shares = new Vector3f();
     private final Vector3f[] corners = {new Vector3f(), new Vector3f(), new Vector3f()};
@@ -159,6 +169,62 @@ final class ModelSurface implements BodySurface {
             float v = Triangles.mix(shares, uv[a + 1], uv[b + 1], uv[c + 1]);
             return pixels.at(
                     texture.u0() + (texture.u1() - texture.u0()) * u, texture.v0() + (texture.v1() - texture.v0()) * v);
+        }
+    }
+
+    /**
+     * Places spread evenly over a section, which stand for the edges of a mesh of many thousand. The same ones for as long
+     * as it is drawn, so what is drawn round them does not tremble.
+     */
+    private static final class Spread {
+        /** Irrational steps: however many are taken, their places are as far apart as they can be. */
+        private static final float STEP_R = 0.7548777f;
+
+        private static final float STEP_Q = 0.5698403f;
+
+        /** As many times as large as it was made for, a section has too few. */
+        private static final float OUTGROWN = 4f;
+
+        private final MeshRendererBase renderer;
+        private final SubMesh mesh;
+
+        @Nullable
+        private final ResolvedTexture texture;
+
+        private final int from;
+        private final float area;
+        final int[] triangles;
+        final float[] shares;
+        int size;
+
+        Spread(Section section, float area, int count) {
+            renderer = section.posed.renderer;
+            mesh = section.mesh;
+            texture = section.texture;
+            from = SeenPixels.version();
+            this.area = area;
+            triangles = new int[count];
+            shares = new float[count * 3];
+            Vector3f share = new Vector3f();
+            for (int i = 0; i < count; i++) {
+                int triangle = Triangles.at(section.areas, section.areas.length, (i + 0.5f) / count);
+                Triangles.place((i * STEP_R) % 1f, (i * STEP_Q) % 1f, share);
+                if (section.seen(triangle, share)) {
+                    triangles[size] = triangle;
+                    shares[size * 3] = share.x;
+                    shares[size * 3 + 1] = share.y;
+                    shares[size * 3 + 2] = share.z;
+                    size++;
+                }
+            }
+        }
+
+        boolean isOf(Section section, float area) {
+            return mesh == section.mesh
+                    && renderer == section.posed.renderer
+                    && Objects.equals(texture, section.texture)
+                    && (texture == null || from == SeenPixels.version())
+                    && area <= OUTGROWN * this.area;
         }
     }
 
@@ -355,6 +421,87 @@ final class ModelSurface implements BodySurface {
                 origin = origin.add(MoverVisualOffset.of(host, 1f));
             }
         }
+    }
+
+    @Override
+    public void edges(Edges to) {
+        int count = -1;
+        // a renderer given another mesh since they were listed is found out about here, and listed anew
+        for (int tries = 0; tries < 2 && count < 0; tries++) {
+            if (!(area() > 0f)) {
+                return;
+            }
+            spreadOut();
+            count = poseSpread();
+        }
+        for (int i = 0; i < count; i += 3) {
+            float x = spreadAt[i];
+            float y = spreadAt[i + 1];
+            float z = spreadAt[i + 2];
+            to.edge(x, y, z, x, y, z);
+        }
+    }
+
+    private float areaOf(int section) {
+        return upTo[section] - (section == 0 ? 0f : upTo[section - 1]);
+    }
+
+    private void spreadOut() {
+        boolean same = spread.size() == sections.size();
+        for (int i = 0; same && i < spread.size(); i++) {
+            same = spread.get(i).isOf(sections.get(i), areaOf(i));
+        }
+        if (same) {
+            return;
+        }
+        spreadPosedAt = BodySurfaces.NEVER;
+        float all = upTo[sections.size() - 1];
+        // as close on a large body as on a small one, by what is put round it: which is larger too, and further apart
+        float count = Math.min(MOST_SPREAD, SPREAD * Mth.sqrt(Math.max(1f, all / SurfaceAmount.PLAYER_AREA)));
+        List<Spread> spread = new ArrayList<>(sections.size());
+        for (int i = 0; i < sections.size(); i++) {
+            float area = areaOf(i);
+            spread.add(new Spread(sections.get(i), area, area > 0f ? Mth.ceil(count * area / all) : 0));
+        }
+        this.spread = spread;
+    }
+
+    /** Puts {@link #spreadAt} where they are drawn now; how many numbers of it there are, -1 when all is to be listed anew. */
+    private int poseSpread() {
+        int most = 0;
+        for (Spread each : spread) {
+            most += each.size * 3;
+        }
+        if (spreadPosedAt == moment) {
+            return most;
+        }
+        if (spreadAt.length < most) {
+            spreadAt = new float[most];
+        }
+        place();
+        int at = 0;
+        for (int s = 0; s < spread.size(); s++) {
+            Spread each = spread.get(s);
+            Section section = sections.get(s);
+            if (!section.posed.pose(moment)) {
+                listedAt = BodySurfaces.NEVER;
+                return -1;
+            }
+            for (int i = 0; i < each.size; i++) {
+                pose(section, each.triangles[i]);
+                shares.set(each.shares[i * 3], each.shares[i * 3 + 1], each.shares[i * 3 + 2]);
+                scratch.set(
+                        Triangles.mix(shares, corners[0].x, corners[1].x, corners[2].x),
+                        Triangles.mix(shares, corners[0].y, corners[1].y, corners[2].y),
+                        Triangles.mix(shares, corners[0].z, corners[1].z, corners[2].z));
+                toLevel.transformPosition(scratch);
+                spreadAt[at++] = scratch.x;
+                spreadAt[at++] = scratch.y;
+                spreadAt[at++] = scratch.z;
+            }
+        }
+        spreadPosedAt = moment;
+        return most;
     }
 
     @Override

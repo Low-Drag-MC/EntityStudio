@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.fx.IEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.IdentityHashMap;
@@ -19,7 +20,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -27,6 +30,8 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * The surfaces of the bodies with an effect on them that asks for one: nothing is kept of any other body. The client
@@ -37,6 +42,8 @@ public final class BodySurfaces {
 
     /** Ticks a body's is kept after it was last asked for. */
     private static final int KEPT_TICKS = 20;
+    /** The most times its own size anything round a body is drawn. */
+    private static final float LARGEST = 3f;
     /** A tick longer ago than any other, for what has not been yet. */
     static final int NEVER = Integer.MIN_VALUE / 2;
 
@@ -65,10 +72,13 @@ public final class BodySurfaces {
      * <p>{@link BoxSurface#SOMEBODY} for an effect on no body, which is measured from the effect and not from the level.
      */
     static BodySurface of(@Nullable IEffectExecutor executor) {
-        Entity entity = executor == null ? null : executor.owner();
-        PrefabInstance tree = entity != null
-                ? ESEntityRuntime.bodyTree(entity)
-                : executor instanceof PhotonFxExecutor ours ? ours.tree() : null;
+        return of(
+                executor == null ? null : executor.owner(),
+                executor instanceof PhotonFxExecutor ours ? ours.tree() : null);
+    }
+
+    private static BodySurface of(@Nullable Entity entity, @Nullable PrefabInstance on) {
+        PrefabInstance tree = entity != null ? ESEntityRuntime.bodyTree(entity) : on;
         if (tree != null) {
             ModelSurface model = MODELS.computeIfAbsent(tree, ModelSurface::new);
             model.wantedAt = now;
@@ -94,6 +104,61 @@ public final class BodySurfaces {
         return unknown ? BoxSurface.of(entity) : drawn;
     }
 
+    /**
+     * How many times its own size what goes round the body {@code on} is, or its entity's, is drawn: by its surface, as a
+     * thing twice as large round a body with four times as much of it would look lost, and the same thing too coarse.
+     */
+    public static float sizeOf(PrefabInstance on) {
+        return sizeOf(of(on.host(), on));
+    }
+
+    static float sizeOf(BodySurface surface) {
+        float of = surface.knownArea() / SurfaceAmount.PLAYER_AREA;
+        return Mth.clamp((float) Math.sqrt(Math.sqrt(of)), 1f, LARGEST);
+    }
+
+    /** The way {@code executor}'s body faces: level, 1 long. */
+    static void facing(@Nullable IEffectExecutor executor, Vector3f dest) {
+        Entity entity = executor == null ? null : executor.owner();
+        PrefabInstance tree = executor instanceof PhotonFxExecutor ours ? ours.tree() : null;
+        if (tree != null) {
+            tree.hostToWorld(new Matrix4f(), 1f, 0, 0, 0).transformDirection(0f, 0f, -1f, dest);
+        } else {
+            float yaw =
+                    entity instanceof LivingEntity living ? living.yBodyRot : entity == null ? 180f : entity.getYRot();
+            dest.set(-Mth.sin(yaw * Mth.DEG_TO_RAD), 0f, Mth.cos(yaw * Mth.DEG_TO_RAD));
+        }
+        dest.y = 0f;
+        if (dest.lengthSquared() > 1e-6f) {
+            dest.normalize();
+        } else {
+            dest.set(0f, 0f, -1f);
+        }
+    }
+
+    /** Called for each object of an effect, each tick, before it gives off anything. */
+    public static void tick(IFXObject object, IEffectExecutor executor) {
+        BodyShape shape = BodyShape.of(object);
+        if (shape != null) {
+            shape.tick((ParticleEmitter) object, executor);
+        }
+    }
+
+    /** Whether {@code executor} plays in the level, and not in an editor's preview. */
+    static boolean isInLevel(IEffectExecutor executor) {
+        return executor.getLevel() == Minecraft.getInstance().level;
+    }
+
+    /** Whether {@code executor} plays in the level as time goes there, and is not being caught up with. */
+    static boolean isLive(IEffectExecutor executor) {
+        return isInLevel(executor) && !catchingUp;
+    }
+
+    /** Another number each time {@link #of} may answer otherwise. */
+    static int moment() {
+        return moment;
+    }
+
     /** Bodies have been posed anew since the last tick: an editor's playhead was dragged. */
     public static void posedAnew() {
         moment++;
@@ -110,18 +175,13 @@ public final class BodySurfaces {
             if (each.executor != executor) {
                 return false;
             }
-            int left = Math.max(0, each.from - levelNow);
-            each.objects.forEach(object -> object.setDelay(left));
+            each.begin(Math.max(0, each.from - levelNow));
             return true;
         });
     }
 
     public static void endCatchUp() {
         catchingUp = false;
-    }
-
-    static boolean isCatchingUp() {
-        return catchingUp;
     }
 
     /** An effect that is to begin at the level's tick {@code from}, and not before its body has been drawn. */
@@ -138,8 +198,16 @@ public final class BodySurfaces {
             if (left > 0 || (!drawn && left > -DrawnSurface.DRAWN_TICKS)) {
                 return false;
             }
-            objects.forEach(each -> each.setDelay(0));
+            begin(0);
             return true;
+        }
+
+        /** Has it begin in {@code delay} ticks, whatever is known of its body. */
+        void begin(int delay) {
+            if (executor instanceof PhotonFxExecutor ours) {
+                ours.begins();
+            }
+            objects.forEach(each -> each.setDelay(delay));
         }
     }
 
@@ -150,7 +218,7 @@ public final class BodySurfaces {
      */
     public static int delayOf(Collection<IFXObject> objects, IEffectExecutor executor, int delay) {
         for (IFXObject object : objects) {
-            if (BodySurfaceShape.of(object) != null) {
+            if (BodyShape.of(object) != null) {
                 if (!(of(executor) instanceof DrawnSurface) || (delay <= 0 && isReady(executor))) {
                     return delay;
                 }
@@ -168,6 +236,11 @@ public final class BodySurfaces {
 
     /** Whether nothing of {@code executor}'s on its body would be seen: that is out of view, or it is not shown now. */
     static boolean isOutOfSight(@Nullable IEffectExecutor executor) {
+        return isOutOfSight(executor, 0f);
+    }
+
+    /** As {@link #isOutOfSight(IEffectExecutor)}, of what is up to {@code beyond} blocks off the body. */
+    static boolean isOutOfSight(@Nullable IEffectExecutor executor, float beyond) {
         Entity entity = executor == null ? null : executor.owner();
         Minecraft minecraft = Minecraft.getInstance();
         if (entity == null || entity.level() != minecraft.level) {
@@ -179,7 +252,7 @@ public final class BodySurfaces {
         }
         // none before the level's first frame
         Frustum frustum = minecraft.levelRenderer.getFrustum();
-        return frustum != null && !entity.noCulling && !RenderBounds.isInView(entity, frustum);
+        return frustum != null && !entity.noCulling && !RenderBounds.isInView(entity, frustum, beyond);
     }
 
     /**

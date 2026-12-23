@@ -40,7 +40,7 @@ final class SeenPixels {
     private final BitSet seen;
     private final boolean whole;
 
-    private SeenPixels(int width, int height, BitSet seen) {
+    SeenPixels(int width, int height, BitSet seen) {
         this.width = width;
         this.height = height;
         this.seen = seen;
@@ -51,6 +51,12 @@ final class SeenPixels {
         int x = Math.floorMod((int) Math.floor(u * width), width);
         int y = Math.floorMod((int) Math.floor(v * height), height);
         return seen.get(y * width + x);
+    }
+
+    /** How many pixels it is from one place on it to one {@code u, v} further, 1 to {@code most}. */
+    int between(float u, float v, int most) {
+        float pixels = Math.max(Math.abs(u) * width, Math.abs(v) * height);
+        return pixels < most ? Math.max(1, Math.round(pixels)) : most;
     }
 
     /** Null when all of it is there, or it cannot be read. Render thread. */

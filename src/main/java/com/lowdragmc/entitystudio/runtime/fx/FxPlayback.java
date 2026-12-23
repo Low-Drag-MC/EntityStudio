@@ -62,6 +62,21 @@ public interface FxPlayback {
             String tag);
 
     /**
+     * Plays {@code fx} at the feet of the body a tree is, upright and facing where it faces, and larger for a larger
+     * body — for one that goes round it or before it. It follows the body while {@code attached}, and is not shown while
+     * the body is invisible. Null as above.
+     */
+    @Nullable
+    FxHandle spawnAround(
+            PrefabInstance tree,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag);
+
+    /**
      * Plays {@code fx} at a place in the tree's world, for the tree — Unreal's {@code SpawnSystemAtLocation}: it stays
      * there. {@code normal} turns the FX's up out of a surface; zero leaves it upright. Null as above.
      */

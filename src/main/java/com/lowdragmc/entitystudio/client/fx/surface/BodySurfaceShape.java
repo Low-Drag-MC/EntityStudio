@@ -1,18 +1,11 @@
 package com.lowdragmc.entitystudio.client.fx.surface;
 
-import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
-import com.lowdragmc.photon.client.gameobject.IFXObject;
+import com.lowdragmc.photon.client.fx.IEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
-import com.lowdragmc.photon.client.gameobject.emitter.data.shape.IShape;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
-import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
-import net.minecraft.world.phys.Vec3;
-import org.jetbrains.annotations.Nullable;
-import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
@@ -20,7 +13,7 @@ import org.joml.Vector3f;
  * sphere in an emitter's shapes.
  */
 @LDLRegisterClient(name = "es_body_surface", registry = "photon:shape")
-public class BodySurfaceShape implements IShape {
+public class BodySurfaceShape extends BodyShape {
 
     public enum Faces {
         ALL,
@@ -67,17 +60,14 @@ public class BodySurfaceShape implements IShape {
         this.offset = offset;
     }
 
-    public boolean isAmountByArea() {
+    @Override
+    boolean isAmountBySize() {
         return amountByArea;
     }
 
-    /** The one {@code object} gives off its particles from; null for any other emitter, and any other object. */
-    @Nullable
-    static BodySurfaceShape of(IFXObject object) {
-        return object instanceof ParticleEmitter emitter
-                        && emitter.config.shape.getShape() instanceof BodySurfaceShape shape
-                ? shape
-                : null;
+    @Override
+    float times(BodySurface surface, IEffectExecutor executor) {
+        return surface.area() / SurfaceAmount.PLAYER_AREA;
     }
 
     @Override
@@ -92,30 +82,7 @@ public class BodySurfaceShape implements IShape {
         if (direction == Direction.UP) {
             normal.set(0f, 1f, 0f);
         }
-        if (surface != BoxSurface.SOMEBODY) {
-            Vec3 origin = originOf(surface, particle, emitter);
-            point.add((float) (origin.x - emitter.fxOriginX()), (float) (origin.y - emitter.fxOriginY()), (float)
-                    (origin.z - emitter.fxOriginZ()));
-            intoShape(particle, emitter);
-            // an effect scaled to nothing has no way back into its space
-            if (!point.isFinite() || !normal.isFinite()) {
-                particle.setRemoved(true);
-                return;
-            }
-        }
-        particle.setSimPos(point.add(position).add(particle.getSimPosWithoutNoise()), true);
-        // the speed Photon's own shapes start at, for Start Speed to mean the same
-        particle.setInternalVelocity(normal.mul(0.05f));
-    }
-
-    private static Vec3 originOf(BodySurface surface, TileParticle particle, IParticleEmitter emitter) {
-        // what stays with the effect is put in its space as the last frame left it, a tick's way behind the body
-        if (particle.getConfig().getSimulationSpace() == ParticleConfig.Space.Local
-                && emitter.getEffectExecutor() instanceof PhotonFxExecutor ours
-                && ours.ownerPlace() != null) {
-            return ours.ownerPlace();
-        }
-        return surface.origin();
+        put(particle, emitter, surface, point, normal, position);
     }
 
     private boolean find(BodySurface surface, TileParticle particle) {
@@ -128,28 +95,5 @@ public class BodySurfaceShape implements IShape {
             }
         }
         return false;
-    }
-
-    /** From the effect's space into the one a shape puts particles in: back through what Photon is to do with them. */
-    private void intoShape(TileParticle particle, IParticleEmitter emitter) {
-        ParticleConfig.ScalingMode mode = particle.getRuntime().getScalingMode();
-        if (particle.getConfig().getSimulationSpace() == ParticleConfig.Space.Local) {
-            Matrix4f into = emitter.getFxToSim();
-            into.transformPosition(point);
-            into.transformDirection(normal);
-            if (mode == ParticleConfig.ScalingMode.Shape) {
-                point.div(emitter.transform().scale());
-            }
-        } else {
-            Matrix4f from = mode == ParticleConfig.ScalingMode.Local && emitter instanceof ParticleEmitter particles
-                    ? particles.getEffectiveEmitterToFx()
-                    : emitter.fxLocalToWorld();
-            Matrix4f into = from.invert(new Matrix4f());
-            into.transformPosition(point);
-            into.transformDirection(normal);
-        }
-        if (normal.lengthSquared() > 0f) {
-            normal.normalize();
-        }
     }
 }

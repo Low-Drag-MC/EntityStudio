@@ -20,6 +20,8 @@ import org.joml.Vector3f;
 record BoxSurface(List<AABB> boxes, Vec3 origin, Matrix4fc toLevel) implements BodySurface {
 
     private static final Matrix4fc UPRIGHT = new Matrix4f();
+    /** The four that have every edge of a box, by the bits of their corners: x, y, z. */
+    private static final int[][] FACES = {{0, 1, 3, 2}, {4, 5, 7, 6}, {0, 1, 5, 4}, {2, 3, 7, 6}};
 
     /** Somebody the size of a player, standing at the origin: what an effect is looked at on where nobody is. */
     static final BoxSurface SOMEBODY = new BoxSurface(
@@ -70,6 +72,26 @@ record BoxSurface(List<AABB> boxes, Vec3 origin, Matrix4fc toLevel) implements B
     public float area() {
         float scale = (float) Math.cbrt(toLevel.determinant3x3());
         return boxesArea() * scale * scale;
+    }
+
+    @Override
+    public void edges(Edges to) {
+        Vector3f[] corners = new Vector3f[8];
+        for (AABB box : boxes) {
+            for (int i = 0; i < 8; i++) {
+                corners[i] = toLevel.transformPosition(new Vector3f(
+                        (float) ((i & 1) == 0 ? box.minX : box.maxX),
+                        (float) ((i & 2) == 0 ? box.minY : box.maxY),
+                        (float) ((i & 4) == 0 ? box.minZ : box.maxZ)));
+            }
+            for (int[] face : FACES) {
+                for (int i = 0; i < 4; i++) {
+                    Vector3f a = corners[face[i]];
+                    Vector3f b = corners[face[(i + 1) % 4]];
+                    to.edge(a.x, a.y, a.z, b.x, b.y, b.z);
+                }
+            }
+        }
     }
 
     @Override

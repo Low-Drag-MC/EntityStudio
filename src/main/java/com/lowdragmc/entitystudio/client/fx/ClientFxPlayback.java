@@ -86,8 +86,26 @@ public final class ClientFxPlayback implements FxPlayback {
             Vector3f rotationDegrees,
             Vector3f scale,
             String tag) {
-        PhotonFxInstance made =
-                spawn(tree, fx, new AboveBodyAnchor(tree), attached, offset, rotationDegrees, scale, tag);
+        return whileSeen(
+                tree, spawn(tree, fx, new AboveBodyAnchor(tree), attached, offset, rotationDegrees, scale, tag));
+    }
+
+    @Override
+    @Nullable
+    public FxHandle spawnAround(
+            PrefabInstance tree,
+            String fx,
+            boolean attached,
+            Vector3f offset,
+            Vector3f rotationDegrees,
+            Vector3f scale,
+            String tag) {
+        return whileSeen(
+                tree, spawn(tree, fx, new AroundBodyAnchor(tree), attached, offset, rotationDegrees, scale, tag));
+    }
+
+    @Nullable
+    private static PhotonFxInstance whileSeen(PrefabInstance tree, @Nullable PhotonFxInstance made) {
         if (made != null) {
             made.setShownWhile(() -> isSeen(tree.host()));
         }

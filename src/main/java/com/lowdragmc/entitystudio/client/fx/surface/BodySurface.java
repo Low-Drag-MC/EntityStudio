@@ -5,10 +5,18 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /** What can be seen of a body as it is drawn now, for particles to be born on. The client thread's. */
-public interface BodySurface {
+interface BodySurface {
 
     /** Square blocks of it that can be seen, all round; 0 while nothing of it is drawn. */
     float area();
+
+    /** As {@link #area()}, but as much as it last was, or is likely to be, while nothing of it is drawn. */
+    default float knownArea() {
+        return area();
+    }
+
+    /** Hands over the edges round all of it that can be seen, measured from {@link #origin()}. */
+    void edges(Edges to);
 
     /**
      * A place on it, each patch as likely as it is large.

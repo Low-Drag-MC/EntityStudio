@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
-import com.lowdragmc.entitystudio.client.fx.surface.SurfaceAmount;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
@@ -10,7 +9,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
+import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -86,6 +88,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     @Nullable
     private Vec3 ownerPlace;
 
+    private final Map<Class<?>, Object> kept = new IdentityHashMap<>();
+
     /**
      * @param anchor   what the effect hangs from
      * @param attached whether to follow the anchor after spawning, or leave the effect where it spawned
@@ -118,6 +122,11 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     @Nullable
     public PrefabInstance tree() {
         return tree;
+    }
+
+    /** What something of the effect keeps for as long as it plays, one of each {@code kind}; made when first asked for. */
+    public <T> T keep(Class<T> kind, Supplier<T> make) {
+        return kind.cast(kept.computeIfAbsent(kind, key -> make.get()));
     }
 
     /** Whose effect it is, to Photon: what its particles do not collide with, and whose speed they may start at. */
@@ -181,6 +190,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     @Override
     public void start() {
         resetFinishedNotification();
+        kept.clear();
         runtime = fx.createRuntime();
         hiddenHere = false;
         float partialTicks = ClientFrames.partialTicks();
@@ -192,6 +202,22 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         }
         showOrHide();
         runtime.emit(this, BodySurfaces.delayOf(runtime.objects.values(), this, delay));
+    }
+
+    /**
+     * It begins only now, having been put off since {@link #start}: how large its anchor says it is may not have been
+     * known then, and what is given off before the next frame keeps the size it had.
+     */
+    public void begins() {
+        float partialTicks = ClientFrames.partialTicks();
+        if (runtime == null || !anchor.world(anchorMatrix, partialTicks)) {
+            return;
+        }
+        if (follow > 0f) {
+            place(runtime.getRoot(), 1f, partialTicks);
+        } else {
+            runtime.getRoot().updateScale(new Vector3f(scale).mul(anchor.size()));
+        }
     }
 
     /** Stops the effect — {@code force} drops what is visible at once, otherwise it drains. */
@@ -208,7 +234,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     @Override
     public void updateFXObjectTick(IFXObject fxObject) {
-        SurfaceAmount.apply(fxObject, this);
+        BodySurfaces.tick(fxObject, this);
         if (runtime == null || fxObject != runtime.root) {
             return;
         }
