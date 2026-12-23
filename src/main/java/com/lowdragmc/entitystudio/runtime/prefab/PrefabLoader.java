@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFolders;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabTemplates;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
@@ -161,7 +160,7 @@ public final class PrefabLoader {
 
         @Override
         public int generation() {
-            return AssetFile.writes() + ESAssets.reloadGeneration();
+            return PrefabFile.writes() + ESAssets.reloadGeneration();
         }
     };
 

@@ -38,7 +38,7 @@ public final class AssetFile {
     /** How long a file found unchanged is not looked at again: a tick. */
     public static final long RECHECK_NANOS = 50_000_000L;
 
-    /** How many asset files this process has written ({@link #wrote}): what makes a {@link Cache} look again at once. */
+    /** How many asset files this process has written ({@link #write}): what makes a {@link Cache} look again at once. */
     private static final AtomicInteger WRITES = new AtomicInteger();
 
     private AssetFile() {}
@@ -81,22 +81,12 @@ public final class AssetFile {
         nbt.putString("type", type);
         try {
             NbtIo.write(nbt, file.toPath());
-            wrote();
+            WRITES.incrementAndGet();
             return true;
         } catch (IOException e) {
             EntityStudio.LOGGER.error("[es] could not write the {} asset {}", type, file, e);
             return false;
         }
-    }
-
-    /** An asset file was written here: whatever looks at files no more often than once a tick looks again at once. */
-    public static void wrote() {
-        WRITES.incrementAndGet();
-    }
-
-    /** Moves with every {@link #wrote}. */
-    public static int writes() {
-        return WRITES.get();
     }
 
     /**
@@ -274,7 +264,7 @@ public final class AssetFile {
         @Nullable
         public T get(String ref) {
             long now = System.nanoTime();
-            int writes = writes();
+            int writes = WRITES.get();
             Entry<T> known = parsed.get(ref);
             T held = known == null ? null : known.held();
             if (known != null && held == null) {

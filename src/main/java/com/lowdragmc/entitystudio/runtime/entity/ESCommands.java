@@ -294,8 +294,7 @@ public final class ESCommands {
      * the same ({@link ESReloadPrefabsPayload}). A server-only reload would leave the client, the end an author looks
      * at, drawing the old prefab.
      *
-     * <p>It does not re-read files: it asks the library again, which after a save in the editor holds the new asset. An
-     * asset edited on disk behind the editor's back is not covered.
+     * <p>It asks the library again, which reads a prefab whose file has changed, whoever changed it.
      *
      * <p>The mounts are entity data and stay, so nothing has to be worn again; a tree's live state (a montage half
      * played, a layered move) goes with the tree. What was derived from more than its own asset is derived again

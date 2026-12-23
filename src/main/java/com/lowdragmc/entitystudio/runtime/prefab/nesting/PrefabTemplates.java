@@ -74,6 +74,11 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         ESObject held() {
             return released == null ? template : released.get();
         }
+
+        /** Whether this is made of what {@code other} is, or of files looked at after it. */
+        boolean asLateAs(Entry other) {
+            return stamps.equals(other.stamps) || checked.at - other.checked.at > 0;
+        }
     }
 
     /** One thread's bake under way. */
@@ -162,7 +167,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             synchronized (baked) {
                 Entry now = baked.get(id);
                 ESObject theirs = now == null ? null : now.held();
-                if (now != null && now != known && (theirs != null || now.released() == null)) {
+                if (now != null && now != known && now.asLateAs(built) && (theirs != null || now.released() == null)) {
                     known = now;
                     template = theirs;
                 } else {

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabWriter;
 import java.io.File;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
@@ -34,6 +35,8 @@ public record PrefabFile(File file) {
      * <p>An older tree is read as it is, not converted.
      */
     public static final int VERSION = 8;
+
+    private static final AtomicInteger WRITES = new AtomicInteger();
 
     /** Display name: the file name without the extension. */
     public String name() {
@@ -80,12 +83,17 @@ public record PrefabFile(File file) {
         }
         try {
             NbtFiles.writeReplacing(tag, file.toPath(), false);
-            AssetFile.wrote();
+            WRITES.incrementAndGet();
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);
             return false;
         }
+    }
+
+    /** How many prefabs this process has written, on either side. */
+    static int writes() {
+        return WRITES.get();
     }
 
     /**

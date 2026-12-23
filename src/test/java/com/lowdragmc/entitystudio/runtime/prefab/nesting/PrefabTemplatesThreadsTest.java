@@ -33,6 +33,7 @@ class PrefabTemplatesThreadsTest {
     }
 
     private final Map<ResourceLocation, CompoundTag> files = new ConcurrentHashMap<>();
+    private final Map<ResourceLocation, Long> stamps = new ConcurrentHashMap<>();
     private final AtomicInteger reads = new AtomicInteger();
     /** A read of {@link #SLOW} says it has begun, then waits to be let go. */
     private volatile CountDownLatch slowBegun = new CountDownLatch(1);
@@ -52,15 +53,16 @@ class PrefabTemplatesThreadsTest {
                 reads.incrementAndGet();
                 CompoundTag file = files.get(id);
                 if (id.equals(SLOW)) {
+                    CountDownLatch letGo = slowLetGo;
                     slowBegun.countDown();
-                    await(slowLetGo);
+                    await(letGo);
                 }
                 return file == null ? null : file.copy();
             }
 
             @Override
             public long stamp(ResourceLocation id) {
-                return files.containsKey(id) ? 1L : -1L;
+                return files.containsKey(id) ? stamps.getOrDefault(id, 1L) : -1L;
             }
 
             @Override
@@ -134,5 +136,32 @@ class PrefabTemplatesThreadsTest {
         before.get(5, TimeUnit.SECONDS);
 
         assertEquals("saved again", templates.template(SLOW).name(), "the stamp did not move, the save is still read");
+    }
+
+    /** Saved by the other side between the two, whichever ends first: what is there now is handed out and kept. */
+    @Test
+    void ofTwoBakesTheOneThatReadTheSaveIsKept() throws Exception {
+        for (boolean olderEndsFirst : new boolean[] {true, false}) {
+            templates.clear();
+            save(SLOW, "slow");
+            CountDownLatch olderLetGo = slowLetGo = new CountDownLatch(1);
+            slowBegun = new CountDownLatch(1);
+            Future<ESObject> older = pool.submit(() -> templates.template(SLOW));
+            await(slowBegun);
+
+            save(SLOW, "saved again");
+            stamps.merge(SLOW, 2L, Long::sum);
+            CountDownLatch newerLetGo = slowLetGo = new CountDownLatch(1);
+            slowBegun = new CountDownLatch(1);
+            Future<ESObject> newer = pool.submit(() -> templates.template(SLOW));
+            await(slowBegun);
+
+            (olderEndsFirst ? olderLetGo : newerLetGo).countDown();
+            (olderEndsFirst ? older : newer).get(5, TimeUnit.SECONDS);
+            (olderEndsFirst ? newerLetGo : olderLetGo).countDown();
+            older.get(5, TimeUnit.SECONDS);
+            assertEquals("saved again", newer.get(5, TimeUnit.SECONDS).name());
+            assertSame(newer.get(), templates.template(SLOW));
+        }
     }
 }

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
+import java.lang.ref.Reference;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -165,6 +166,17 @@ class PrefabTemplatesRecheckTest {
         assertNotNull(templates.template(later));
     }
 
+    @Test
+    void aDeletedPrefabIsMissedATickLater() throws Exception {
+        assertEquals("steel", bladeOf(KNIGHT));
+        assertEquals("steel", bladeOf(SWORD));
+        files.remove(SWORD);
+        stamps.remove(SWORD);
+        waitATick();
+        assertNull(templates.template(SWORD));
+        assertTrue(Objects.requireNonNull(templates.template(KNIGHT)).findByName("steel") == null, "the knight's too");
+    }
+
     /** Let go of and held again, it is still what was checked: no look more, and a change still seen. */
     @Test
     void lettingGoOfATemplateKeepsWhatWasChecked() {
@@ -184,6 +196,6 @@ class PrefabTemplatesRecheckTest {
         saveHere(SWORD, sword("iron"));
         templates.keep(KNIGHT);
         assertEquals("iron", bladeOf(KNIGHT));
-        assertNotNull(knight);
+        Reference.reachabilityFence(knight);
     }
 }
