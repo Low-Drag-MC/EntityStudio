@@ -285,9 +285,8 @@ public class IrisHandScenario implements UIScenario {
 
     /**
      * What blends shows the stripes behind it, as in the level ({@link IrisSeeThroughScenario}): drawn once the pack has
-     * lit them where its program for hands is solid, a glint and {@code es:lit}'s glow then ours, over it after the pack,
-     * as the glow of a graph always is. Told by its changing with them: so near the eyes, a pack that bends what is seen
-     * through glass bends it a lot.
+     * lit them where its program for hands is solid, a glint and the glows then ours, over it after the pack. Told by its
+     * changing with them: so near the eyes, a pack that bends what is seen through glass bends it a lot.
      */
     private static void seeThrough(ScenarioBuilder s) {
         s.server("a striped wall", sc -> stripes(sc, Blocks.WHITE_CONCRETE, Blocks.BLACK_CONCRETE))
@@ -306,11 +305,15 @@ public class IrisHandScenario implements UIScenario {
                 .check("each drawn by the pack, ours over them alone after it", ctx -> {
                     int waited = IrisDrawCall.waitedDrawsLastFrame();
                     int late = LatePass.drawsLastFrame();
-                    ctx.log(waited + " drawn once the pack lit what is behind, " + late + " by ours after the pack");
-                    // where the pack blends them, the graphs' glows and maybe es:lit's
+                    boolean glowIsOurs = PackScenes.graphGlowIsOurs();
+                    ctx.log(waited + " drawn once the pack lit what is behind, " + late
+                            + " by ours after the pack, a graph's glow by " + (glowIsOurs ? "ours" : "the pack"));
+                    // the opaque graph's glow where it is ours; where the pack blends them the other's then too, and
+                    // maybe es:lit's; where they wait, both of those and a glint
+                    int glows = glowIsOurs ? 1 : 0;
                     boolean right = waited == 0
-                            ? late == 2 || late == 3
-                            : waited == SEE_THROUGH.size() - OPAQUE.size() && late == 4;
+                            ? late == 2 * glows || late == 2 * glows + 1
+                            : waited == SEE_THROUGH.size() - OPAQUE.size() && late == 3 + glows;
                     for (String name : SEE_THROUGH) {
                         ctx.log(name + " " + seen(ctx, name));
                     }
@@ -346,9 +349,15 @@ public class IrisHandScenario implements UIScenario {
         return PackScenes.seen(ctx, ctx.get(NONE), inLevel(ctx, name), 0.2 * 0.4);
     }
 
-    /** Whether it is lighter than the same with no glow. */
+    /**
+     * Whether it is lighter than the same with no glow, or as orange as that is: a pack told of the glow with its surface
+     * may have it take the place of the surface's own colour, which by day is as light.
+     */
     private static boolean glows(TestContext ctx, String name, String without) {
-        return seen(ctx, name).brightness() > seen(ctx, without).brightness() + 5;
+        PackScenes.Seen glowing = seen(ctx, name);
+        PackScenes.Seen plain = seen(ctx, without);
+        return glowing.brightness() > plain.brightness() + 5
+                || glowing.red() - glowing.blue() > plain.red() - plain.blue() + 25;
     }
 
     private static double changed(TestContext ctx, String name) {

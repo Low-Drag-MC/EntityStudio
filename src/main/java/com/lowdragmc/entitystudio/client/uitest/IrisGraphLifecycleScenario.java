@@ -95,6 +95,9 @@ public class IrisGraphLifecycleScenario implements UIScenario {
     private int lateFrames;
     private int emptyFrames;
 
+    /** Whether what is {@linkplain #place placed} is the graph that glows. */
+    private boolean glowing;
+
     /** Of the packs seen so far, the programs of {@code setup} and {@code begin}, which Iris never frees: not counted. */
     private final Set<Integer> setups = new HashSet<>();
 
@@ -102,7 +105,8 @@ public class IrisGraphLifecycleScenario implements UIScenario {
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "render", "iris", "shader_graph")
                 .guiScale(2)
-                .scenarioTimeoutMs(420_000)
+                .scenarioTimeoutMs(
+                        720_000) // in a pack whose picture is never still each wait for that runs its 20 s out
                 .settleAfterAssertions(false);
     }
 
@@ -189,7 +193,9 @@ public class IrisGraphLifecycleScenario implements UIScenario {
         drawnByThePack(s, "with its graph again").check("as it was", ctx -> same(ctx));
 
         s.step("a prefab on a graph never drawn, preloaded", ctx -> {
-                    ResourceLocation prefab = EsFixtures.writePrefab("PackLifecycle", sphere(ctx, "Glowing"));
+                    // a glow can take a program of its own; ours adding it would be taken for the whole sphere's
+                    String look = PackScenes.graphGlowIsOurs() ? "Metal" : IrisGraphSurfaceScenario.GLOW;
+                    ResourceLocation prefab = EsFixtures.writePrefab("PackLifecycle", sphere(ctx, look));
                     ctx.put(PREFAB, prefab);
                     ctx.put(HANDLE, ESPreload.client().preload(prefab));
                 })
@@ -232,7 +238,20 @@ public class IrisGraphLifecycleScenario implements UIScenario {
                 .settleMs(3000)
                 .step("a sphere there", ctx -> place(ctx, "Lit"));
         drawnByThePack(s, "in the Nether").screenshot("60_nether");
-        asEsLit(s, "in the Nether")
+        // nothing casts a shadow there: a pack that lights as it draws reads no shadow map to be told by
+        asEsLit(s, "in the Nether").step("one that glows there", ctx -> {
+            ctx.put(BASE, mean(ctx));
+            place(ctx, IrisGraphSurfaceScenario.GLOW);
+        });
+        drawnByThePack(s, "glowing in the Nether")
+                .screenshot("61_nether_glow")
+                .check("it glows there", ctx -> {
+                    float[] glow = mean(ctx);
+                    float[] unlike = ctx.get(BASE);
+                    ctx.log("mean " + Arrays.toString(glow) + ", without " + Arrays.toString(unlike));
+                    // not in which colour: some packs expose the dark there until its orange is white
+                    return glow[0] - unlike[0] > 15;
+                })
                 .server("and home", sc -> travel(sc.player(), Level.OVERWORLD, sc.get(HOME)))
                 .timeoutMs(60_000)
                 .waitUntil(
@@ -262,7 +281,9 @@ public class IrisGraphLifecycleScenario implements UIScenario {
                     watch();
                 });
         drawnByThePack(s, "with the pack back");
-        asEsLit(s, "with the pack back").step("another pack", ctx -> {
+        // kept from one pack to the next, which may be told of it another way
+        asEsLit(s, "with the pack back").step("one that glows", ctx -> place(ctx, IrisGraphSurfaceScenario.GLOW));
+        drawnByThePack(s, "glowing").step("another pack", ctx -> {
             String other = OfIris.another(ctx.get(PACK_WAS));
             ctx.log("the other pack: " + other);
             if (other != null) {
@@ -270,12 +291,13 @@ public class IrisGraphLifecycleScenario implements UIScenario {
             }
             watch();
         });
-        drawnByThePack(s, "in the other pack")
+        drawnByThePack(s, "glowing in the other pack")
                 .screenshot("50_other_pack_" + time)
                 .step("the first pack again", ctx -> {
                     OfIris.use(ctx.get(PACK_WAS));
                     watch();
                 });
+        drawnByThePack(s, "glowing in the first pack again").step("the first sphere again", ctx -> place(ctx, "Lit"));
         drawnByThePack(s, "in the first pack again");
         asEsLit(s, "in the first pack again")
                 .step(
@@ -303,16 +325,19 @@ public class IrisGraphLifecycleScenario implements UIScenario {
         }
     }
 
-    /** Until the pack has drawn it for a while with nothing left to build, and what the pack blends has settled. */
+    /**
+     * Until the pack has drawn it for a while with nothing left to build, and what the pack blends has settled: all but
+     * the glow of the one that glows, where the pack cannot be told of it.
+     */
     private ScenarioBuilder drawnByThePack(ScenarioBuilder s, String what) {
         s.timeoutMs(60_000).waitUntil("drawn by the pack " + what, ctx -> {
             boolean drawn = IrisCompat.isUsingShaderPack()
                     && ctx.attempt() > 20
-                    && LatePass.drawsLastFrame() == 0
+                    && LatePass.drawsLastFrame() == (glowing && PackScenes.graphGlowIsOurs() ? 1 : 0)
                     && RenderPaths.drawCallsLastFrame() > 0
                     && OfIris.pending() == 0;
             if (drawn) {
-                ctx.log(what + ": " + watched());
+                ctx.log(what + ": " + watched() + (glowing ? ", told of its glow " + PackScenes.graphGlow() : ""));
                 OfIris.addSetups(setups);
             }
             return drawn;
@@ -416,9 +441,11 @@ public class IrisGraphLifecycleScenario implements UIScenario {
 
     private void place(TestContext ctx, String look) {
         place(ctx, sphere(ctx, look));
+        glowing = look.equals(IrisGraphSurfaceScenario.GLOW);
     }
 
     private void place(TestContext ctx, ESObject sphere) {
+        glowing = false;
         LocalPrefabs.destroy(ctx.get(PLACED));
         ctx.put(PLACED, LocalPrefabs.spawn(ctx.mc().level, sphere, before(ctx), new Quaternionf(), null));
         watch();

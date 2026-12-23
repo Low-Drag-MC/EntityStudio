@@ -36,7 +36,8 @@ import org.joml.Vector3f;
 /**
  * <b>The built-in shader graphs under a shader pack</b>: each of the eight before the open sky, where a pack has no
  * surface behind it to blend with, and before a wall. Every one has to show, by day and at night; how it looks is for
- * the screenshots. Three are lit, by the pack, and glow; that and the other five are ours to draw after it.
+ * the screenshots. Three are lit, by the pack, and glow; the other five are ours to draw after it, and that glow in a
+ * pack that cannot be told of it.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_builtin_graphs verifyUiTest
@@ -70,8 +71,11 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
     private static final List<String> COLUMNS =
             List.of(RIM_LIGHT, OUTLINE, XRAY, HOLOGRAM, DISSOLVE, ENERGY_SHIELD, CLOAK, SWEEP);
 
-    /** What is ours of them, the glow of a lit one or the whole of another: in two rows, and of the white rim light. */
-    private static final int OURS = 2 * COLUMNS.size() + 1;
+    private static final String[] LIT = {RIM_LIGHT, DISSOLVE, SWEEP};
+    /** Those that are not, in two rows. */
+    private static final int UNLIT_DRAWS = 2 * (COLUMNS.size() - LIT.length);
+    /** The glows of those that are, and of the white rim light. */
+    private static final int GLOWS = 2 * LIT.length + 1;
 
     private static final String BODIES = "Bodies";
     private static final String WITH = "Graphs";
@@ -142,13 +146,15 @@ public class IrisBuiltinGraphsScenario implements UIScenario {
                 ctx.put(BARE, EsUiTest.screenSnapshot());
                 show(ctx, false, true);
             });
-            PackScenes.waitUntilPackLights(s, when, RIM_LIGHT, DISSOLVE, SWEEP);
+            PackScenes.waitUntilPackLights(s, when, LIT);
             PackScenes.waitUntilStill(s, "the graphs " + when)
                     .step("photograph them", ctx -> ctx.put(DRAWN, EsUiTest.screenSnapshot()))
                     .screenshot(day ? "10_day" : "20_night")
-                    .check("what is not lit is ours, of each " + when, ctx -> {
-                        ctx.log(LatePass.drawsLastFrame() + " drawn late");
-                        return LatePass.drawsLastFrame() == OURS;
+                    .check("what is not lit is ours, and a glow the pack cannot be told of, " + when, ctx -> {
+                        boolean glowIsOurs = PackScenes.graphGlowIsOurs();
+                        ctx.log(LatePass.drawsLastFrame() + " drawn late, the glows by "
+                                + (glowIsOurs ? "ours" : "the pack"));
+                        return LatePass.drawsLastFrame() == UNLIT_DRAWS + (glowIsOurs ? GLOWS : 0);
                     })
                     .check("each shows, before the sky and before the wall, " + when, ctx -> eachShows(ctx, when))
                     .check("a faint glow blacks nothing out " + when, ctx -> glowAdds(ctx, when));

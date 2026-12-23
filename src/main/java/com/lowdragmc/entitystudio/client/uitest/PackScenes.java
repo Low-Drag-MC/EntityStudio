@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.kilagraph.rendertype.iris.PackGlow;
+import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -125,6 +127,24 @@ final class PackScenes {
                     return ctx.attempt() > 10 && without.isEmpty();
                 })
                 .step("stop asking " + when, ctx -> NeoForge.EVENT_BUS.unregister(listener));
+    }
+
+    /** Whether the pack in use cannot be told that a graph glows, which is then ours to add once it is done. */
+    static boolean graphGlowIsOurs() {
+        return graphGlow() == PackGlow.UNTOLD;
+    }
+
+    /** How the pack in use is told that a graph glows. */
+    static PackGlow graphGlow() {
+        return OfIris.graphGlow();
+    }
+
+    /** Everything naming a type that needs Iris, asked only once a pack is known to be in use. */
+    private static final class OfIris {
+
+        private static PackGlow graphGlow() {
+            return PackSurface.glow();
+        }
     }
 
     /** Whether the kept program declares that uniform, and the GLSL compiler kept it. */

@@ -37,6 +37,7 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.BlendMode;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.DepthTest;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph.Settings.ShadingModel;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
+import com.lowdragmc.kilagraph.rendertype.iris.PackGlow;
 import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaDiscardBlock;
@@ -95,8 +96,8 @@ import org.joml.Vector4f;
  * overlay, a glint after that. All of the pack's programs but the one nothing lights, which is ours as {@code
  * es:unlit} is.
  *
- * <p>The glow of a graph is ours too, where {@code es:lit}'s is what the pack makes of it: the glowing one is away while
- * the rest is compared, then beside an {@code es:unlit} of the colour it glows in.
+ * <p>The glowing one is away while the rest is compared. How bright it is the pack says, which may light all around with
+ * it; where the pack cannot be told that it glows ours does it, as light as an {@code es:unlit} of the colour it glows in.
  *
  * <pre>
  *   ./gradlew runClientIris -PesIris -PldTest=es_iris_graphs verifyUiTest
@@ -318,7 +319,10 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         return all && ok;
     }
 
-    /** At night, the surface under it dark, a graph's glow is as light as {@code es:unlit} of its colour, and that colour. */
+    /**
+     * At night, the surface under it dark, a graph's glow is light and in its own colour: as light as {@code es:unlit} of
+     * it where ours draws it.
+     */
     private void glow(ScenarioBuilder s) {
         s.step("the graphs, the glowing one with them", ctx -> {
             showGlow(ctx, true);
@@ -329,17 +333,31 @@ public class IrisGraphSurfaceScenario implements UIScenario {
         PackScenes.waitUntilStill(s, "the glowing one")
                 .screenshot("45_glow")
                 .step("photograph it", ctx -> ctx.put(GRAPH, EsUiTest.screenSnapshot()))
+                .check("its glow drawn once, and as the pack can be told of it", ctx -> {
+                    PackGlow told = PackScenes.graphGlow();
+                    int late = LatePass.drawsLastFrame();
+                    int overThePacks = IrisDrawCall.glowDrawsLastFrame();
+                    ctx.log(told + ": " + late + " by ours after the pack, the unlit graph among them, " + overThePacks
+                            + " by the pack's program for glowing eyes");
+                    return late == (told == PackGlow.UNTOLD ? 2 : 1)
+                            && overThePacks == (told == PackGlow.OVER_SURFACE ? 1 : 0);
+                })
                 .step("es:unlit in its place", ctx -> {
                     show(ctx, REFERENCES, true);
                     show(ctx, GRAPHS, false);
                 });
         PackScenes.waitUntilStill(s, "es:unlit of that colour")
                 .screenshot("46_glow_reference")
-                .check("a graph glows as es:unlit of that colour is", ctx -> {
+                .check("a graph glows in its own colour", ctx -> {
+                    boolean ours = PackScenes.graphGlowIsOurs();
                     Glow glow = Glow.of(ctx, ctx.get(GRAPH), origin(ctx).add(new Vec3(glowAt)));
                     Glow reference =
                             Glow.of(ctx, EsUiTest.screenSnapshot(), origin(ctx).add(new Vec3(glowAt)));
-                    ctx.log("its glow: " + glow + "; es:unlit: " + reference);
+                    ctx.log("its glow, " + (ours ? "ours" : "the pack's") + ": " + glow + "; es:unlit: " + reference);
+                    if (!ours) {
+                        // a pack may expose the night so far that it burns out to white
+                        return glow.light() > 50 && glow.warm() > 25 || glow.light() > 220;
+                    }
                     // no lighter than what is lit of the surface under it makes it: once, not twice
                     return reference.light() > 40
                             && glow.light() > reference.light() * 0.8

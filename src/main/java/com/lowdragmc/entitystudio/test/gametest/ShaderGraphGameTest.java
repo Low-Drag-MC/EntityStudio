@@ -202,8 +202,9 @@ public final class ShaderGraphGameTest {
     }
 
     /**
-     * What glows on a lit graph can be drawn alone, over what a shader pack drew of the rest: a switch leaves the lit
-     * colour out before the glow is added. A graph that nothing lights has no such rest.
+     * What glows on a lit graph can be drawn alone, over what a shader pack drew of the rest, and the rest without it: a
+     * switch leaves the lit colour out before the glow is added, or the glow. A graph that nothing lights has no such
+     * rest.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -220,17 +221,22 @@ public final class ShaderGraphGameTest {
                     GraphShader.compile("es_test:glow", graph).compiled();
             assertTrue(helper, shading + " compiles", compiled != null);
             String source = compiled.fragmentSource();
-            int off = source.indexOf("if (" + ESShaderCompiler.EMISSION_ONLY + " != 0) kg_baseColor = vec3(0.0);");
+            int alone = source.indexOf("if (" + ESShaderCompiler.EMISSION_MODE + " > 0) kg_baseColor = vec3(0.0);");
+            int unlessLeftOut = source.indexOf("if (" + ESShaderCompiler.EMISSION_MODE + " >= 0) {");
             int added = source.indexOf("kg_baseColor += ");
             assertTrue(helper, shading + " adds its glow", added >= 0);
             assertTrue(
                     helper,
                     shading + ": the rest left out before that, if it is lit",
-                    lit ? off >= 0 && off < added : off < 0);
+                    lit ? alone >= 0 && alone < unlessLeftOut : alone < 0);
+            assertTrue(
+                    helper,
+                    shading + ": the glow only unless it is left out, if it is lit",
+                    lit ? unlessLeftOut < added : unlessLeftOut < 0);
             assertTrue(
                     helper,
                     shading + ": the program is told to expect the switch",
-                    compiled.builtinUniforms().containsKey(ESShaderCompiler.EMISSION_ONLY) == lit);
+                    compiled.builtinUniforms().containsKey(ESShaderCompiler.EMISSION_MODE) == lit);
         }
         helper.succeed();
     }

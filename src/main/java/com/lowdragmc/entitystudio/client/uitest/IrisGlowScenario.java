@@ -35,7 +35,7 @@ import org.joml.Vector4f;
 /**
  * <b>{@code es:lit}'s glow under a shader pack</b>: a pack's entity program reads no {@code EmissionColor}, so a glowing
  * {@code es:lit} pass is drawn again with the pack's glowing-eyes program, over what the pass drew, or by ours once the
- * pack is done where that one loses the colour ({@code IrisBridge.glowIsOurs}). At night, grey
+ * pack is done where that one would show it wrong ({@code IrisBridge.glowIsOurs}). At night, grey
  * spheres: one without a glow; two glowing orange, one opaque and batched with the rest, one cutout (es:lit's default)
  * and depth-sorted and so drawn alone; one glowing whose texture is cut out whole; a white one glowing orange through a
  * glow map black all over; and a small see-through one before the batched glowing one.
@@ -48,7 +48,8 @@ import org.joml.Vector4f;
  *   <li>the one with the black glow map is no darker than with its own glow switched off: under a pack whose
  *       glowing-eyes program does not blend (Photon, iterationRP), a glow drawn from the map as it is painted it black
  *       (doc 37 §11);</li>
- *   <li>the batched glow shows through the see-through one before it, which writes depth under a pack.</li>
+ *   <li>the batched glow shows through the see-through one before it, which writes depth under a pack: not one of ours,
+ *       which that depth hides.</li>
  * </ul>
  *
  * <p>Each sphere is measured over the pixels it covers, found by photographing the same frame without it; the one with
@@ -279,7 +280,7 @@ public class IrisGlowScenario implements UIScenario {
                             + ", without the batched one " + Arrays.toString(d[1]) + ", without the sorted one "
                             + Arrays.toString(d[2]) + ", switched off " + Arrays.toString(d[3]));
                     // all: the batched, the sorted, the cut-out one and the black-mapped one, three of them batched; or
-                    // each by ours, under a pack that loses their colour
+                    // each by ours, under a pack that would show them wrong
                     return d[0][2] == 0
                             ? Arrays.deepEquals(d, new int[][] {{4, 3, 0}, {3, 2, 0}, {3, 3, 0}, {0, 0, 0}})
                             : Arrays.deepEquals(d, new int[][] {{0, 0, 4}, {0, 0, 3}, {0, 0, 3}, {0, 0, 0}});
@@ -323,6 +324,10 @@ public class IrisGlowScenario implements UIScenario {
                     ctx.log(String.format(
                             "through it %.0f warmer than with the glows off, over %d px, beside it %.0f",
                             m[13], (int) m[14], m[18]));
+                    if (ctx.<int[][]>get(DRAWS)[0][2] > 0) {
+                        ctx.log("not judged: ours comes after the see-through one, which left its depth before it");
+                        return m[14] > 200;
+                    }
                     // how much of it is the pack's: Kappa's see-through things darken what is behind them
                     return m[14] > 200 && m[13] > 10 && m[13] > m[18] / 5;
                 }));

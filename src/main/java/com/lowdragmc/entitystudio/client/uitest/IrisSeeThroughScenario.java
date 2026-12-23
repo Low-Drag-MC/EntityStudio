@@ -99,18 +99,18 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final int WALL = 12;
 
     /** Those in one draw with others of their kind, and what our own programs draw over them after the pack. */
-    private static final int BATCHED = 19;
+    private static final int BATCHED = 21;
 
     private static final int ALONE = 1;
     /**
-     * What no pack draws, whatever it does with the rest: three red passes, a glint over one and what is see-through over
-     * another once more, and a section on a blue one.
+     * What no pack draws, whatever it does with the rest: five red passes, a glint over one and what is see-through over
+     * three others once more, a glow laid over that of one, a section on a blue one, and four of {@code es:unlit}.
      */
-    private static final int OURS = 7;
-    /** With three glints and four glows: that of one all under an opaque overlay is not drawn, nor is the one it is on. */
-    private static final int OVER = OURS + 7;
-    /** Of the glows, those of {@code es:lit}, that one's too: the other is a graph's, always ours. */
-    private static final int LIT_GLOWS = 4;
+    private static final int OURS = 16;
+    /** With three glints and five glows: that of one all under an opaque overlay is not drawn, nor is the one it is on. */
+    private static final int OVER = OURS + 8;
+    /** Of the glows, those of {@code es:lit}, that one's too: the other is a graph's. */
+    private static final int LIT_GLOWS = 5;
 
     private static final String BEHIND = "Behind";
     private static final String OPAQUE = "Opaque";
@@ -125,10 +125,19 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final String STACK = "Stack";
     /** The same with one that does, so the see-through one goes over it. */
     private static final String ON_OURS = "OnOurs";
+    /** That once more with {@code es:lit} see-through and glowing, and with the glow an unlit pass over it instead. */
+    private static final String GLOW_ON_OURS = "GlowOnOurs";
+
+    private static final String GLOW_LAID_ON_OURS = "LaidOnOurs";
     /** A dark one under such a pass under a glint. */
     private static final String GLINT_ON_OURS = "GlintOnOurs";
     /** A see-through one no pack draws, all under an opaque overlay. */
     private static final String WRAPPED = "Wrapped";
+    /** {@code es:unlit}, see-through, before another such one, and opaque on the same half clear texture. */
+    private static final String UNLIT = "Unlit";
+
+    private static final String UNLIT_TWICE = "UnlitTwice";
+    private static final String UNLIT_OPAQUE = "UnlitOpaque";
     /** The see-through graph and {@code es:lit} laid over a light material and over a dark one. */
     private static final List<String> LAID = List.of("OnLight", "OnDark", "LitOnLight", "LitOnDark");
 
@@ -207,6 +216,13 @@ public class IrisSeeThroughScenario implements UIScenario {
         bareThenWith(s, "by day", "10_day");
         s.check("each shows the stripes by day", this::showsThrough)
                 .check("laid over an opaque one it shows that", this::showsWhatItIsOn)
+                .check("one of es:unlit shows them, two at once less", ctx -> {
+                    Seen one = seen(ctx, UNLIT);
+                    Seen two = seen(ctx, UNLIT_TWICE);
+                    ctx.log("one " + one + ", two " + two);
+                    return one.through() > 0.03 && two.through() < one.through() * 0.75;
+                })
+                .check("its glow over a pass of ours is there once", this::glowsOnce)
                 .check("a glow adds its own colour, not the surface's again", ctx -> {
                     Seen lit = seen(ctx, "Lit");
                     Seen glowing = seen(ctx, "LitGlow");
@@ -258,17 +274,18 @@ public class IrisSeeThroughScenario implements UIScenario {
 
     /**
      * All that wait do, the most in batches; or in a pack that blends its entities none, and the glint its. A graph's
-     * glow is ours there as well, those of {@code es:lit} the pack's or ours, all of them: whether by the right one is
-     * seen in how they look.
+     * glow is ours there where the pack cannot be told of it, those of {@code es:lit} the pack's or ours, all of them:
+     * whether by the right one is seen in how they look.
      */
     private static boolean asDrawn(TestContext ctx) {
         int waited = IrisDrawCall.waitedDrawsLastFrame();
         int batched = IrisDrawCall.batchedWaitedDrawsLastFrame();
         int late = LatePass.drawsLastFrame();
+        int glow = PackScenes.graphGlowIsOurs() ? 1 : 0;
         ctx.log(waited + " drawn once the pack lit what is behind, " + batched + " of them batched, " + late
-                + " by ours after the pack");
+                + " by ours after the pack, " + glow + " a graph's glow the pack cannot be told of");
         return waited == 0
-                ? late == OURS + 1 || late == OURS + 1 + LIT_GLOWS
+                ? late == OURS + glow || late == OURS + glow + LIT_GLOWS
                 : waited == BATCHED + ALONE && batched == BATCHED && late == OVER;
     }
 
@@ -277,13 +294,25 @@ public class IrisSeeThroughScenario implements UIScenario {
         ALL,
         SOME,
         NONE,
-        /** Through two at once a pack may show next to nothing: the front one, and the other before it. */
+        /**
+         * Through two at once a pack may show next to nothing: the front one, and the other before it. And through what
+         * no light reaches, where it is laid into a frame yet to be exposed: next to it the wall is dark.
+         */
         ANY;
 
         static Shows of(String name) {
             return switch (name) {
-                case BEHIND -> ANY;
-                case OPAQUE, DECAL, COVERED, STACK, ON_OURS, GLINT_ON_OURS, WRAPPED -> NONE;
+                case BEHIND, UNLIT, UNLIT_TWICE -> ANY;
+                case OPAQUE,
+                        DECAL,
+                        COVERED,
+                        STACK,
+                        ON_OURS,
+                        GLOW_ON_OURS,
+                        GLOW_LAID_ON_OURS,
+                        GLINT_ON_OURS,
+                        WRAPPED,
+                        UNLIT_OPAQUE -> NONE;
                 case CLEAR -> ALL;
                 default -> CLEAR_UNDER.contains(name) ? ALL : LAID.contains(name) ? NONE : SOME;
             };
@@ -387,6 +416,20 @@ public class IrisSeeThroughScenario implements UIScenario {
         return all;
     }
 
+    /**
+     * What is drawn over a pass of ours once more has its glow in it, unless that is drawn by itself: as light as the
+     * same one with no glow under an unlit pass of the glow's colour. By their green, which the red under them leaves
+     * room for.
+     */
+    private boolean glowsOnce(TestContext ctx) {
+        Seen without = seen(ctx, ON_OURS);
+        Seen glowing = seen(ctx, GLOW_ON_OURS);
+        Seen laid = seen(ctx, GLOW_LAID_ON_OURS);
+        double added = laid.green() - without.green();
+        ctx.log("without a glow " + without + ", glowing " + glowing + ", an unlit glow over it " + laid);
+        return added > 8 && Math.abs(glowing.green() - laid.green()) < added / 2;
+    }
+
     private boolean glows(TestContext ctx) {
         Seen graph = seen(ctx, "Graph");
         Seen glow = seen(ctx, "Glow");
@@ -450,15 +493,21 @@ public class IrisSeeThroughScenario implements UIScenario {
         sphere(root, "Half", 2, 1, halves(ctx), solid, glass);
         places.get("Half").add(0f, -RADIUS / 2, 0f);
         sphere(root, BEHIND, 3, 1, ball, glass);
-        ESObject second = root.findByName(BEHIND);
-        ESObject further = new ESObject("Further");
-        further.transform().localPosition(0f, 0f, 2f);
-        MeshRendererComponent renderer = further.addComponent(new MeshRendererComponent());
-        renderer.setMeshName(ball);
-        renderer.setMaterials(new String[] {
-            material(ctx, "Further", graph.withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.2f, 0.2f, 1f)))
-        });
-        second.addChild(further);
+        behind(
+                root.findByName(BEHIND),
+                new Vector3f(0f, 0f, 2f),
+                ball,
+                material(
+                        ctx,
+                        "Further",
+                        graph.withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.2f, 0.2f, 1f))));
+        MaterialData unlit = lit.withShader(BuiltinShaders.UNLIT_ID);
+        String unlitGlass = material(ctx, "Unlit", unlit);
+        sphere(root, UNLIT, -1, 3, ball, unlitGlass);
+        sphere(root, UNLIT_TWICE, 5, 1, ball, unlitGlass);
+        // where the eyes see it right behind the other
+        behind(root.findByName(UNLIT_TWICE), places.get(UNLIT_TWICE).mul(2f / AHEAD, new Vector3f()), ball, unlitGlass);
+        sphere(root, UNLIT_OPAQUE, -1, 0, ball, material(ctx, "UnlitOpaque", unlit.withBlend(BlendMode.OPAQUE)));
         sphere(root, OPAQUE, 4, 1, ball, solid);
         String light = material(
                 ctx, "Light", opaque().withParam(BuiltinShaders.TINT, MaterialValue.color(0.9f, 0.9f, 0.9f, 1f)));
@@ -495,6 +544,17 @@ public class IrisSeeThroughScenario implements UIScenario {
         over(sphere(root, STACK, 4, 3, ball, dark), red, glass);
         String redWithDepth = material(ctx, "RedWithDepth", IrisGraphSurfaceScenario.unlit(1f, 0.05f, 0.05f));
         over(sphere(root, ON_OURS, 5, 0, ball, dark), redWithDepth, glass);
+        over(sphere(root, GLOW_ON_OURS, -1, 2, ball, dark), redWithDepth, litGlow);
+        String glowAlone = material(
+                ctx,
+                "GlowAlone",
+                MaterialData.defaultMaterial("")
+                        .withShader(BuiltinShaders.UNLIT_ID)
+                        .withBlend(BlendMode.ADDITIVE)
+                        // as clear as what it lies on
+                        .withParam(BuiltinShaders.BASE_COLOR, lit.param(BuiltinShaders.BASE_COLOR))
+                        .withParam(BuiltinShaders.TINT, glowingLit.param(BuiltinShaders.EMISSION_COLOR)));
+        over(sphere(root, GLOW_LAID_ON_OURS, -1, 1, ball, dark), redWithDepth, litGlass, glowAlone);
         over(sphere(root, GLINT_ON_OURS, 5, 2, ball, dark), red, glint);
         String blue = material(ctx, "Blue", MaterialData.defaultMaterial("").withShader(BLUE));
         over(sphere(root, WRAPPED, 5, 3, ball, blue), solid);
@@ -507,6 +567,15 @@ public class IrisSeeThroughScenario implements UIScenario {
                         ctx.mc().gameRenderer.getMainCamera().getPosition(),
                         new Quaternionf(),
                         null));
+    }
+
+    private static void behind(ESObject front, Vector3f by, String mesh, String material) {
+        ESObject further = new ESObject("Further");
+        further.transform().localPosition(by.x, by.y, by.z);
+        MeshRendererComponent renderer = further.addComponent(new MeshRendererComponent());
+        renderer.setMeshName(mesh);
+        renderer.setMaterials(new String[] {material});
+        front.addChild(further);
     }
 
     private static void over(MeshRendererBase renderer, String... overlays) {
@@ -579,7 +648,7 @@ public class IrisSeeThroughScenario implements UIScenario {
         renderer.setBones(new ESObject[] {bone});
     }
 
-    /** One of six across, from the picture's left, and four down. */
+    /** One of six across, from the picture's left, and four down; one before the first there is room for as well. */
     private ESObject object(ESObject root, String name, int column, int row) {
         ESObject child = new ESObject(name);
         Vector3f place = new Vector3f(4f - 2f * column, 3f - 2f * row, AHEAD);
