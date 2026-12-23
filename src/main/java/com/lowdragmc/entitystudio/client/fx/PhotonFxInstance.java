@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.animation.PoseCopy;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.BoundsSettings;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -120,6 +121,15 @@ public final class PhotonFxInstance implements FxHandle {
     public void setPerspective(@Nullable EffectPerspectiveSettings settings, @Nullable Entity body) {
         if (executor != null) {
             executor.setPerspective(settings, body);
+        }
+    }
+
+    @Override
+    public void setFirstPerson(FirstPersonEffect shown) {
+        if (executor != null) {
+            EffectPerspectiveSettings settings = new EffectPerspectiveSettings();
+            settings.firstPerson = shown;
+            executor.setPerspective(settings, executor.owner());
         }
     }
 

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.prefab.ThirdPersonRender;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 

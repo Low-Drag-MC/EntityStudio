@@ -13,8 +13,12 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyCopies;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -27,8 +31,12 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.CameraType;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Entity;
@@ -37,11 +45,13 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * What the standard burning, poison and stun look like, played by the cues that ship: on Minecraft's own bodies of four
  * sizes, which have no ability system, and on the player's prefab, which has one. Each is there while its effect is on
- * the body and drained soon after; the stun's ring is over the top of each, larger over a wider one.
+ * the body and drained soon after; the stun's ring is over the top of each, larger over a wider one. None of it is seen
+ * out of the player's own eyes, unless a cue says it is.
  */
 @LDLRegisterClient(
         name = "es_status_cues",
@@ -108,6 +118,65 @@ public class StatusCuesScenario implements UIScenario {
         look(s, StandardEffects.POISON, EsGameplayTags.CUE_POISONED, "Mist");
         look(s, StandardEffects.STUN, EsGameplayTags.CUE_STUNNED, "Motes");
         s.check("no surface is kept", ctx -> BodySurfaces.count() == 0);
+
+        s.teardown("the cues that ship again", ctx -> {
+            GameplayCueManager.unregister(EsGameplayTags.CUE_BURNING);
+            GameplayCueManager.unregister(EsGameplayTags.CUE_STUNNED);
+        });
+        s.step("out of the player's own eyes", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
+        for (FirstPersonEffect shown : List.of(FirstPersonEffect.HIDE, FirstPersonEffect.WORLD)) {
+            fromInside(s, shown);
+        }
+        s.server("and with Minecraft's own body", sc -> command(sc, "es unmount @s " + ESMount.BODY));
+        s.timeoutMs(10_000).waitUntil("the prefab's gone", ctx -> ESEntityRuntime.bodyTree(ctx.mc().player) == null);
+        fromInside(s, FirstPersonEffect.WORLD);
+    }
+
+    /** What the player sees of the burning and the stun on their own body: the cues that ship say none of it. */
+    private static void fromInside(ScenarioBuilder s, FirstPersonEffect shown) {
+        boolean shows = shown == FirstPersonEffect.WORLD;
+        if (shows) {
+            s.step("the cues said to show in first person", ctx -> {
+                showInFirstPerson(EsGameplayTags.CUE_BURNING, "es:status/burning", CueParticle.Placement.BODY);
+                showInFirstPerson(EsGameplayTags.CUE_STUNNED, "es:status/stunned", CueParticle.Placement.ABOVE_BODY);
+            });
+        }
+        s.server("burning and stunned", sc -> {
+            apply(sc.player(), StandardEffects.BURNING);
+            apply(sc.player(), StandardEffects.STUN);
+        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "both play",
+                        ctx -> !playing(ctx.mc().player, EsGameplayTags.CUE_BURNING)
+                                        .isEmpty()
+                                && !playing(ctx.mc().player, EsGameplayTags.CUE_STUNNED)
+                                        .isEmpty());
+        s.waitMs(1_500);
+        s.check("⭐ " + (shows ? "flames round the eyes, a ring over them" : "neither seen"), ctx -> {
+            int flames = particles(ctx.mc().player, EsGameplayTags.CUE_BURNING, "Flames");
+            ctx.log(flames + " flames");
+            return shows ? flames >= 3 && ringShows(ctx.mc().player) : flames == 0 && !ringShows(ctx.mc().player);
+        });
+        s.screenshot("first_person_" + shown.name().toLowerCase(Locale.ROOT));
+        s.server("taken off", sc -> {
+            command(sc, "es effect remove @s \"" + StandardEffects.BURNING + "\"");
+            command(sc, "es effect remove @s \"" + StandardEffects.STUN + "\"");
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "off again",
+                        ctx -> playing(ctx.mc().player, EsGameplayTags.CUE_BURNING)
+                                        .isEmpty()
+                                && playing(ctx.mc().player, EsGameplayTags.CUE_STUNNED)
+                                        .isEmpty());
+    }
+
+    private static void showInFirstPerson(GameplayTag cue, String fx, CueParticle.Placement placement) {
+        GameplayCueManager.register(
+                cue,
+                GameplayCueNotifyDef.looping(
+                        cue, List.of(CueParticle.following(fx, placement).inFirstPerson(FirstPersonEffect.WORLD))));
     }
 
     private static void look(ScenarioBuilder s, String effect, GameplayTag cue, String emitter) {
@@ -121,6 +190,9 @@ public class StatusCuesScenario implements UIScenario {
                 .allMatch(body -> playing(body, cue).size() == 1));
         if (cue == EsGameplayTags.CUE_STUNNED) {
             s.check("⭐ over the top of each, larger over a wider one", StatusCuesScenario::overEach);
+            s.check(
+                    "⭐ each mote's trail is behind it",
+                    ctx -> trailsBehind(ctx, bodies(ctx).getFirst()));
         }
         s.screenshot(cue.name());
         if (cue == EsGameplayTags.CUE_STUNNED) {
@@ -183,6 +255,35 @@ public class StatusCuesScenario implements UIScenario {
             smaller = size;
         }
         return smaller > 1.4f;
+    }
+
+    /** Ahead of it, the ring looks as if it turned the other way. */
+    private static boolean trailsBehind(TestContext ctx, Entity body) {
+        List<TileParticle> motes = tiles(emitter(body, EsGameplayTags.CUE_STUNNED, "Motes"));
+        boolean behind = motes.size() == 3;
+        for (int i = 1; i <= 3; i++) {
+            for (TileParticle trail : tiles(emitter(body, EsGameplayTags.CUE_STUNNED, "Trail " + i))) {
+                Vector3f at = trail.getSimPos(1f);
+                TileParticle mote = motes.stream()
+                        .min(Comparator.comparingDouble(
+                                each -> each.getSimPos(1f).distanceSquared(at)))
+                        .orElseThrow();
+                Vector3f now = mote.getSimPos(1f);
+                Vector3f way = new Vector3f(now).sub(mote.getSimPos(0f));
+                float ahead = at.sub(now).dot(way.normalize());
+                ctx.log("trail " + i + " is " + ahead + " ahead of its mote");
+                behind &= ahead < -0.01f;
+            }
+        }
+        return behind;
+    }
+
+    private static List<TileParticle> tiles(ParticleEmitter emitter) {
+        return emitter.getParticles().values().stream()
+                .flatMap(Collection::stream)
+                .filter(TileParticle.class::isInstance)
+                .map(TileParticle.class::cast)
+                .toList();
     }
 
     /** Whether an eye by the body's feet, eight blocks from its middle, sees the ring past the near edge of its top. */

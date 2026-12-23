@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector3f;
@@ -29,6 +30,7 @@ class GameplayCueNotifyCodecTest {
                 new Vector3f(0f, 0.5f, 0f),
                 new Vector3f(0f, 90f, 0f),
                 new Vector3f(2f),
+                FirstPersonEffect.HIDE,
                 new CueSpawnCondition(
                         0.25f,
                         CueSpawnCondition.LocallyControlledSource.TARGET,

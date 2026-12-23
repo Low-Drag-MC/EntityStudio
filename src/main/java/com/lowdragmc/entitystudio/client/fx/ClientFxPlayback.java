@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.client.fx;
 
-import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
@@ -95,10 +94,9 @@ public final class ClientFxPlayback implements FxPlayback {
         return made;
     }
 
-    /** As what is given off by a body's surface: none of one that is not there to be seen, nor of one looked out of. */
     private static boolean isSeen(@Nullable Entity body) {
         LocalPlayer player = Minecraft.getInstance().player;
-        return body == null || !(FirstPersonBody.isLookedOutOf(body) || (player != null && body.isInvisibleTo(player)));
+        return body == null || player == null || !body.isInvisibleTo(player);
     }
 
     @Nullable

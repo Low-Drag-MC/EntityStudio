@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.asset.TagNbt;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -105,6 +106,9 @@ public final class GameplayCueNotifyCodec {
         putVector(each, "offset", particle.offset(), 0f);
         putVector(each, "rotation", particle.rotation(), 0f);
         putVector(each, "scale", particle.scale(), 1f);
+        if (particle.firstPerson() != FirstPersonEffect.WORLD) {
+            each.putString("firstPerson", particle.firstPerson().name());
+        }
         putCondition(each, particle.condition());
         return each;
     }
@@ -118,6 +122,7 @@ public final class GameplayCueNotifyCodec {
                 vector(each, "offset", 0f),
                 vector(each, "rotation", 0f),
                 vector(each, "scale", 1f),
+                byName(FirstPersonEffect.class, each.getString("firstPerson"), FirstPersonEffect.WORLD),
                 condition(each));
     }
 

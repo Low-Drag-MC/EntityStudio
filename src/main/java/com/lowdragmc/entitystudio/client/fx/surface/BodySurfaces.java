@@ -82,7 +82,9 @@ public final class BodySurfaces {
         }
         DrawnSurface drawn = DRAWN.computeIfAbsent(entity, DrawnSurface::new);
         drawn.wantedAt = levelNow;
-        return drawn.isDrawn(levelNow) && drawn.isUnknown() ? BoxSurface.of(entity) : drawn;
+        // Minecraft does not draw the body looked out of
+        boolean unknown = drawn.isDrawn(levelNow) ? drawn.isUnknown() : FirstPersonBody.isLookedOutOf(entity);
+        return unknown ? BoxSurface.of(entity) : drawn;
     }
 
     /** An effect that is to begin at the level's tick {@code from}, and not before its body has been drawn. */
@@ -127,14 +129,14 @@ public final class BodySurfaces {
         return !(of(executor) instanceof DrawnSurface drawn) || drawn.isDrawn(levelNow) || isOutOfSight(executor);
     }
 
-    /** Whether nothing on {@code executor}'s body would be seen: it is out of view, or it is looked out of. */
+    /** Whether nothing of {@code executor}'s on its body would be seen: that is out of view, or it is not shown now. */
     static boolean isOutOfSight(@Nullable IEffectExecutor executor) {
         Entity entity = executor == null ? null : executor.owner();
         Minecraft minecraft = Minecraft.getInstance();
         if (entity == null || entity.level() != minecraft.level) {
             return false;
         }
-        if (FirstPersonBody.isLookedOutOf(entity) || entity.isInvisible()) {
+        if (entity.isInvisible() || (executor instanceof PhotonFxExecutor ours && !ours.isShownInThisPerspective())) {
             return true;
         }
         // none before the level's first frame

@@ -12,6 +12,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -313,6 +314,9 @@ public final class FxNodesGameTest {
         public void setPlayRate(float rate) {
             this.rate = rate;
         }
+
+        @Override
+        public void setFirstPerson(FirstPersonEffect shown) {}
 
         @Override
         public boolean set(String object, String path, Object value) {

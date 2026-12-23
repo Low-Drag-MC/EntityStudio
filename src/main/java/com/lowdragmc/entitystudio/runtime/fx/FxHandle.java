@@ -11,7 +11,8 @@ import org.jetbrains.annotations.Nullable;
  * One playing FX, in a type both sides can load. The only implementation is the client's {@code PhotonFxInstance},
  * over a Photon runtime a dedicated server never has; scripts and components that run on both sides hold this
  * instead. On a server nothing hands one out ({@link FxPlayback} is absent) and every node that would ask for one
- * answers null. It offers what Photon offers a running FX and nothing invented over it.
+ * answers null. It offers what Photon offers a running FX, and what takes a body to answer: its pose, and whether it is
+ * looked out of.
  *
  * <p>Not an asset: it lives as long as its particles, and a variable cannot save it.
  */
@@ -45,6 +46,13 @@ public interface FxHandle {
      */
     @ScriptCallable(name = "setFXPlayRate")
     void setPlayRate(@ScriptPin(defaultValue = "1") float rate);
+
+    /**
+     * Whether it shows to who looks out of the body it was started on, in first person; shown until set.
+     *
+     * @implNote Unreal's {@code SetOwnerNoSee}, keyed to the perspective a player switches rather than to who owns it.
+     */
+    void setFirstPerson(FirstPersonEffect shown);
 
     /**
      * Overrides one of the FX's runtime slots: {@code object} is an object's name in the FX editor,

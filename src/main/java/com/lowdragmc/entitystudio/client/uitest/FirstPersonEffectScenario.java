@@ -1,11 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ThirdPersonRender;
@@ -84,8 +84,7 @@ public class FirstPersonEffectScenario implements UIScenario {
                 .timeoutMs(15_000)
                 .waitUntil("it plays on this client", ctx -> fxRoot(ctx) != null);
 
-        // waited for rather than looked at once: a looping effect starts over, and a fresh one is shown until its
-        // first frame says otherwise
+        // waited for rather than looked at once: a looping effect starts over
         s.group("first person: hidden as it comes, shown when it says the world", g -> {
             g.step("look out of the body", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON));
             g.timeoutMs(3_000)

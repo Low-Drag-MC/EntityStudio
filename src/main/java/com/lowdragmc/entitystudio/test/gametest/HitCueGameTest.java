@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -203,6 +204,52 @@ public class HitCueGameTest {
 
             body.applyEffect(new EffectSpec(blow, 1, EffectContext.NONE, body.attributes()), 0);
             assertEq(helper, "and with no hit", List.of("object", "object", "above"), fx.take());
+        } finally {
+            FxPlaybacks.install(before);
+            GameplayCueManager.unregister(tag);
+        }
+        helper.succeed();
+    }
+
+    /** Whether an FX shows in first person is told to what plays, wherever it was put; shown, for one that does not say. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anFxIsToldWhetherItShowsInFirstPerson(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.hcgt.first_person");
+        CueParticle blow = CueParticle.of("photon:hcgt_blow", "", true);
+        CueParticle state = CueParticle.following("photon:hcgt_state", CueParticle.Placement.BODY);
+        CueParticle over = CueParticle.following("photon:hcgt_over", CueParticle.Placement.ABOVE_BODY);
+        GameplayCueManager.register(
+                tag,
+                GameplayCueNotifyDef.burst(
+                        tag,
+                        List.of(
+                                blow,
+                                blow.inFirstPerson(FirstPersonEffect.HIDE),
+                                state.inFirstPerson(FirstPersonEffect.HIDE),
+                                over.inFirstPerson(FirstPersonEffect.HIDE),
+                                over)));
+        FxPlayback before = FxPlaybacks.current();
+        Placed fx = new Placed();
+        FxPlaybacks.install(fx);
+        try {
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            EffectContext struck = EffectContext.NONE.withHitResult(sweptInto(pig(helper, new BlockPos(1, 2, 1))));
+            EffectDef effect = GameplayEffects.register(EffectDef.builder("estest:hcgt_first_person")
+                    .cue(EffectCue.atHit(GameplayTagContainer.of(tag)))
+                    .build());
+            body.applyEffect(new EffectSpec(effect, 1, struck, body.attributes()), 0);
+            assertEq(helper, "where each is", List.of("location", "location", "object", "above", "above"), fx.take());
+            assertEq(
+                    helper,
+                    "⭐ and what it was told",
+                    List.of(
+                            FirstPersonEffect.WORLD,
+                            FirstPersonEffect.HIDE,
+                            FirstPersonEffect.HIDE,
+                            FirstPersonEffect.HIDE,
+                            FirstPersonEffect.WORLD),
+                    fx.playing.stream().map(each -> each.firstPerson).toList());
         } finally {
             FxPlaybacks.install(before);
             GameplayCueManager.unregister(tag);
@@ -408,6 +455,7 @@ public class HitCueGameTest {
     /** A playback that writes down how each FX was put, and plays nothing. */
     private static final class Placed implements FxPlayback {
         final List<String> how = new ArrayList<>();
+        final List<Running> playing = new ArrayList<>();
 
         @Nullable
         Vec3 position;
@@ -422,7 +470,9 @@ public class HitCueGameTest {
 
         private FxHandle put(String way) {
             how.add(way);
-            return new Running();
+            Running made = new Running();
+            playing.add(made);
+            return made;
         }
 
         @Override
@@ -495,6 +545,9 @@ public class HitCueGameTest {
     private static final class Running implements FxHandle {
         boolean alive = true;
 
+        @Nullable
+        FirstPersonEffect firstPerson;
+
         @Override
         public boolean isAlive() {
             return alive;
@@ -510,6 +563,11 @@ public class HitCueGameTest {
 
         @Override
         public void setPlayRate(float rate) {}
+
+        @Override
+        public void setFirstPerson(FirstPersonEffect shown) {
+            firstPerson = shown;
+        }
 
         @Override
         public boolean set(String object, String path, Object value) {

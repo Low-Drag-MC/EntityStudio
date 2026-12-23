@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlayback;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
@@ -13,16 +14,18 @@ import org.joml.Vector3f;
  * One FX a cue plays — Unreal's {@code FGameplayCueNotify_ParticleInfo} with its placement
  * ({@code FGameplayCueNotify_PlacementInfo}) and spawn condition ({@link CueSpawnCondition}).
  *
- * @param fx        the Photon FX, {@code namespace:path}
- * @param placement where it plays
- * @param bone      where on the body, by bone name; empty for the body itself. Not asked {@link Placement#ABOVE_BODY}
- * @param attached  whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only on
- *                  the body: one played at a hit or a given place stays there, where Unreal's would attach to the
- *                  target at that point
- * @param offset    from where it spawns, in that place's own frame
- * @param rotation  Euler degrees, XYZ, on top of the place's
- * @param scale     how large
- * @param condition whether it plays — its chance, whose control, and the cue's tags
+ * @param fx          the Photon FX, {@code namespace:path}
+ * @param placement   where it plays
+ * @param bone        where on the body, by bone name; empty for the body itself. Not asked
+ *                    {@link Placement#ABOVE_BODY}
+ * @param attached    whether it follows the body — Unreal's {@code AttachPolicy}; off, it stays where it spawned. Only
+ *                    on the body: one played at a hit or a given place stays there, where Unreal's would attach to the
+ *                    target at that point
+ * @param offset      from where it spawns, in that place's own frame
+ * @param rotation    Euler degrees, XYZ, on top of the place's
+ * @param scale       how large
+ * @param firstPerson whether it shows to who looks out of the body the cue is on, wherever it plays
+ * @param condition   whether it plays — its chance, whose control, and the cue's tags
  */
 public record CueParticle(
         String fx,
@@ -32,6 +35,7 @@ public record CueParticle(
         Vector3f offset,
         Vector3f rotation,
         Vector3f scale,
+        FirstPersonEffect firstPerson,
         CueSpawnCondition condition) {
 
     /**
@@ -48,10 +52,7 @@ public record CueParticle(
         HIT_OR_BODY,
         /** On the body, wherever the effect landed. */
         BODY,
-        /**
-         * Over the body's top, upright, larger over a wider body. Not shown over one that is invisible, nor over one's
-         * own in first person.
-         */
+        /** Over the body's top, upright, larger over a wider body. Not shown over one that is invisible. */
         ABOVE_BODY
     }
 
@@ -62,6 +63,7 @@ public record CueParticle(
         offset = offset == null ? new Vector3f() : new Vector3f(offset);
         rotation = rotation == null ? new Vector3f() : new Vector3f(rotation);
         scale = scale == null ? new Vector3f(1f) : new Vector3f(scale);
+        firstPerson = firstPerson == null ? FirstPersonEffect.WORLD : firstPerson;
         condition = condition == null ? CueSpawnCondition.ALWAYS : condition;
     }
 
@@ -74,7 +76,7 @@ public record CueParticle(
             Vector3f rotation,
             Vector3f scale,
             CueSpawnCondition condition) {
-        this(fx, Placement.HIT_OR_BODY, bone, attached, offset, rotation, scale, condition);
+        this(fx, Placement.HIT_OR_BODY, bone, attached, offset, rotation, scale, null, condition);
     }
 
     /** An FX at a bone, played every time. */
@@ -84,13 +86,26 @@ public record CueParticle(
 
     /** An FX that goes where the body goes, played every time. */
     public static CueParticle following(String fx, Placement placement) {
-        return new CueParticle(fx, placement, "", true, null, null, null, null);
+        return new CueParticle(fx, placement, "", true, null, null, null, null, null);
     }
 
     /** The same, played only when the cue's tags meet these — see {@link CueSpawnCondition}. */
     public CueParticle onlyWhen(@Nullable GameplayTagRequirements source, @Nullable GameplayTagRequirements target) {
         return new CueParticle(
-                fx, placement, bone, attached, offset, rotation, scale, condition.withTagRequirements(source, target));
+                fx,
+                placement,
+                bone,
+                attached,
+                offset,
+                rotation,
+                scale,
+                firstPerson,
+                condition.withTagRequirements(source, target));
+    }
+
+    /** The same, shown or not to who looks out of the body the cue is on. */
+    public CueParticle inFirstPerson(FirstPersonEffect shown) {
+        return new CueParticle(fx, placement, bone, attached, offset, rotation, scale, shown, condition);
     }
 
     /** A half-filled row — skipped. */
@@ -109,7 +124,15 @@ public record CueParticle(
         if (isEmpty() || playback == null || spawn == null || !condition.allows(spawn, parameters)) {
             return null;
         }
-        String tag = parameters.matchedTagName().name();
+        FxHandle made = spawn(playback, spawn, parameters.matchedTagName().name());
+        if (made != null) {
+            made.setFirstPerson(firstPerson);
+        }
+        return made;
+    }
+
+    @Nullable
+    private FxHandle spawn(FxPlayback playback, CueSpawnContext spawn, String tag) {
         if (placement == Placement.ABOVE_BODY) {
             return playback.spawnAbove(spawn.tree(), fx, attached, offset, rotation, scale, tag);
         }

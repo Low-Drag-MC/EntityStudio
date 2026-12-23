@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.CueSound;
 import com.lowdragmc.entitystudio.runtime.cue.CueSpawnCondition;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -62,6 +63,9 @@ public class GameplayCueDocument implements IConfigurable {
         @Configurable(name = "es.cue.scale", tips = "es.cue.scale.tips")
         public Vector3f scale = new Vector3f(1f);
 
+        @Configurable(name = "es.perspective.first_person", tips = "es.cue.first_person.tips")
+        public FirstPersonEffect firstPerson = FirstPersonEffect.WORLD;
+
         @Configurable(name = "es.cue.chance_to_play", tips = "es.cue.chance_to_play.tips")
         @ConfigNumber(range = {0, 1})
         public float chanceToPlay = 1f;
@@ -96,6 +100,7 @@ public class GameplayCueDocument implements IConfigurable {
             this.offset = new Vector3f(particle.offset());
             this.rotation = new Vector3f(particle.rotation());
             this.scale = new Vector3f(particle.scale());
+            this.firstPerson = particle.firstPerson();
             CueSpawnCondition condition = particle.condition();
             this.chanceToPlay = condition.chanceToPlay();
             this.locallyControlledSource = condition.locallyControlledSource();
@@ -113,6 +118,7 @@ public class GameplayCueDocument implements IConfigurable {
                     offset,
                     rotation,
                     scale,
+                    firstPerson,
                     new CueSpawnCondition(
                             chanceToPlay,
                             locallyControlledSource,

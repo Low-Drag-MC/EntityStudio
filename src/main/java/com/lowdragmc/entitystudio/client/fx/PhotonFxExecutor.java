@@ -144,11 +144,14 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     /**
      * Shown or hidden by perspective (doc 67 §6.3): in first person while {@code body} is looked out of, in third
-     * person otherwise; read every frame. Null settings for always shown.
+     * person otherwise; read now and every frame. Null settings for always shown.
      */
     public void setPerspective(@Nullable EffectPerspectiveSettings settings, @Nullable Entity body) {
         this.perspective = settings;
         this.body = body;
+        if (runtime != null) {
+            showOrHide();
+        }
     }
 
     /** Hidden while {@code shown} says no, and keeps simulating; asked now and every frame. Null for always shown. */
@@ -252,7 +255,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     private void showOrHide() {
         boolean shown = (shownWhile == null || shownWhile.getAsBoolean())
                 && withinDrawDistances(runtime.root)
-                && shownInThisPerspective();
+                && isShownInThisPerspective();
         if (!shown || hiddenHere) {
             runtime.root.setSelfVisible(shown);
             hiddenHere = !shown;
@@ -263,7 +266,7 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
      * By the perspective settings, against whether its body is looked out of. World only: an editor's preview shows
      * every effect, as its viewport draws every renderer.
      */
-    private boolean shownInThisPerspective() {
+    public boolean isShownInThisPerspective() {
         return perspective == null
                 || getLevel() != Minecraft.getInstance().level
                 || perspective.shown(FirstPersonBody.isLookedOutOf(body));

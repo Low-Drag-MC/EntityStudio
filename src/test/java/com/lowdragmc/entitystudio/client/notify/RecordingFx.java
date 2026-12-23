@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.notify;
 
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTarget;
 import java.util.Arrays;
@@ -40,6 +41,9 @@ final class RecordingFx implements FxHandle {
     public void setPlayRate(float rate) {
         this.rate = rate;
     }
+
+    @Override
+    public void setFirstPerson(FirstPersonEffect shown) {}
 
     @Override
     public boolean set(String object, String path, Object value) {

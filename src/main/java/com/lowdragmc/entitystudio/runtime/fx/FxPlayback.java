@@ -49,7 +49,7 @@ public interface FxPlayback {
 
     /**
      * Plays {@code fx} just above the body a tree is, upright, and larger over a wider body — it follows the body while
-     * {@code attached}, and is not shown while the body is invisible or looked out of. Null as above.
+     * {@code attached}, and is not shown while the body is invisible. Null as above.
      */
     @Nullable
     FxHandle spawnAbove(

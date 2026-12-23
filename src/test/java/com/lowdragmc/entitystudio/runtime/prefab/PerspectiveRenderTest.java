@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.client.fx.EffectPerspectiveSettings;
-import com.lowdragmc.entitystudio.client.fx.FirstPersonEffect;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
 import com.lowdragmc.entitystudio.client.prefab.PerspectivePass;
+import com.lowdragmc.entitystudio.runtime.fx.FirstPersonEffect;
 import org.junit.jupiter.api.Test;
 
 /**
