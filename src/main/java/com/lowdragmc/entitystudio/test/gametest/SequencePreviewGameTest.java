@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -1185,6 +1186,87 @@ public final class SequencePreviewGameTest {
                     assertTrue(helper, "⭐ the floor stands by, never ticked", standsBy(floorIn));
                     assertEq(helper, "⭐ stood on", stands.y + FLOOR_TOP, walkerIn.getY(), 0.1);
                     assertEq(helper, "⭐ facing as the scene has it", 90f, Simulations.yawOf(walkerIn), 0.1f);
+                    SequencePreviews.close(player[0]);
+                    player[0] = ScenePreviews.close(player[0]);
+                    SceneGameTest.leave(helper, player[0]);
+                    level.setBlockAndUpdate(base.below(), Blocks.AIR.defaultBlockState());
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, preview[0].dimension()))
+                .thenSucceed();
+    }
+
+    /**
+     * Asked for as the scene is entered, before its objects have come in with their chunks: shown once they have, on the
+     * scene's own body, and never on a stand-in beside it; given up before that, never shown.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewAskedForBeforeItsSceneHasComeInPlaysOnTheScenesBody(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        level.setBlockAndUpdate(base.below(), Blocks.STONE.defaultBlockState());
+        BoundingBox bounds = BoundingBox.fromCorners(base.offset(-1, -1, -1), base.offset(4, 6, 4));
+        // where the player comes in, so in a chunk that is made whatever the server's view distance
+        Vec3 middle = Vec3.atBottomCenterOf(bounds.getCenter());
+        Entity walker = bodied(ESEntities.STUDIO_LIVING.get().create(level), STAND_IN, middle);
+        ListTag objects = new ListTag();
+        objects.add(SceneObjects.save(walker));
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/sequence_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        Sequence sequence = Sequence.builder()
+                .duration(5f)
+                .role("hero", STAND_IN.toString(), tracks -> {})
+                .build();
+        UUID hero = sequence.binding("hero").id();
+        Map<UUID, UUID> cast = Map.of(hero, walker.getUUID());
+        // shown directly: asking is for operators, which a test's player is not
+        Consumer<ServerPlayer> show = to -> SequencePreviews.show(to, sequence, 0f, true, cast);
+        ServerPlayer[] player = {SceneGameTest.player(helper)};
+        SandboxLevel[] preview = new SandboxLevel[1];
+        Runnable ask = () -> {
+            preview[0] = ScenePreviews.open(player[0], scene);
+            assertTrue(helper, "in the scene's preview", preview[0] != null && player[0].level() == preview[0]);
+            assertTrue(helper, "its object not in yet", preview[0].getEntity(walker.getUUID()) == null);
+            SequencePreviews.onceIn(player[0], show);
+            assertTrue(
+                    helper,
+                    "⭐ no stand-in",
+                    SequencePreviews.standInsOf(player[0]).isEmpty());
+        };
+        helper.startSequence()
+                .thenExecute(() -> {
+                    ask.run();
+                    SequencePreviews.close(player[0]);
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "its object in", preview[0].getEntity(walker.getUUID()) != null))
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ given up, not shown", Set.of(), SequencePreviews.castOf(player[0]));
+                    player[0] = ScenePreviews.close(player[0]);
+                    ask.run();
+                })
+                .thenWaitUntil(() -> assertEq(helper, "⭐ on it", Set.of(hero), SequencePreviews.castOf(player[0])))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "⭐ still no stand-in",
+                            SequencePreviews.standInsOf(player[0]).isEmpty());
                     SequencePreviews.close(player[0]);
                     player[0] = ScenePreviews.close(player[0]);
                     SceneGameTest.leave(helper, player[0]);

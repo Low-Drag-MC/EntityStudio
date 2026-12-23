@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -62,6 +63,11 @@ public final class SceneChunkGenerator extends ChunkGenerator {
         this.background = background;
         this.terrain = terrain;
         this.objects = objects;
+    }
+
+    /** The chunks the scene's objects come in with, as {@code ChunkPos#toLong}. */
+    public LongSet objectChunks() {
+        return objects.byColumn().keySet();
     }
 
     @Override

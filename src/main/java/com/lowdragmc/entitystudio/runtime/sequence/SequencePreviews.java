@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
+import com.lowdragmc.entitystudio.runtime.scene.SceneChunkGenerator;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -34,11 +36,14 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ChunkTrackingView;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -378,6 +383,10 @@ public final class SequencePreviews {
         if (!SESSIONS.isEmpty() || !HELD.isEmpty()) {
             noteHeld();
         }
+        if (!WAITING.isEmpty()) {
+            // after that: a body letDrivenTickOnce lets go has the next tick to send its move in
+            showWaiting(event.getServer());
+        }
     }
 
     /**
@@ -640,10 +649,68 @@ public final class SequencePreviews {
                 (still, context) -> stillShown = Set.copyOf(still.objects()));
     }
 
+    /** What an editor asked for, put off until the scene it plays in has come in ({@link #hasComeIn}). */
+    private record Waiting(Consumer<ServerPlayer> show, int until) {}
+
+    /** By player, the last asked for. */
+    private static final Map<UUID, Waiting> WAITING = new HashMap<>();
+
+    /** Ticks it waits at most; then it is shown with what is there. */
+    private static final int COMES_IN_TICKS = 200;
+
     private static void show(Show show, IPayloadContext context) {
-        if (!(context.player() instanceof ServerPlayer player)) {
+        if (context.player() instanceof ServerPlayer player) {
+            // the editor waits for its answer, however long the scene takes
+            onceIn(player, shownTo -> showAndAnswer(shownTo, show));
+        }
+    }
+
+    /**
+     * Does {@code show} once the scene {@code player} has just entered has its objects, now where it has them already:
+     * they come in with their chunks, after the player, and a role whose body is not there yet would be played by a
+     * stand-in beside it, over a floor still missing. Asked again meanwhile, only the last is done; none once the
+     * preview is closed.
+     */
+    public static void onceIn(ServerPlayer player, Consumer<ServerPlayer> show) {
+        Waiting before = WAITING.remove(player.getUUID());
+        Session session = SESSIONS.get(player.getUUID());
+        if (session != null && session.level == player.serverLevel() || hasComeIn(player)) {
+            show.accept(player);
             return;
         }
+        int until = before != null ? before.until() : player.server.getTickCount() + COMES_IN_TICKS;
+        WAITING.put(player.getUUID(), new Waiting(show, until));
+    }
+
+    /** Whether the scene {@code player} stands in has its objects, as far as they see; true for any other level. */
+    private static boolean hasComeIn(ServerPlayer player) {
+        ServerLevel level = player.serverLevel();
+        if (!(level.getChunkSource().getGenerator() instanceof SceneChunkGenerator scene)) {
+            return true;
+        }
+        ChunkTrackingView seen = player.getChunkTrackingView();
+        for (long chunk : scene.objectChunks()) {
+            if (seen.isInViewDistance(ChunkPos.getX(chunk), ChunkPos.getZ(chunk)) && !level.areEntitiesLoaded(chunk)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void showWaiting(MinecraftServer server) {
+        for (Map.Entry<UUID, Waiting> each : List.copyOf(WAITING.entrySet())) {
+            ServerPlayer player = server.getPlayerList().getPlayer(each.getKey());
+            if (player == null) {
+                WAITING.remove(each.getKey());
+            } else if (hasComeIn(player)
+                    || server.getTickCount() >= each.getValue().until()) {
+                WAITING.remove(each.getKey());
+                each.getValue().show().accept(player);
+            }
+        }
+    }
+
+    private static void showAndAnswer(ServerPlayer player, Show show) {
         Placed on = show.origin() == null ? null : placedOn(player.serverLevel(), show.origin());
         // answered whatever comes of it: an editor left with no answer would wait for one for ever
         SequencePlayer playing =
@@ -1096,6 +1163,7 @@ public final class SequencePreviews {
 
     /** Stops {@code player}'s preview, removes its stand-ins and puts cast bodies back where they stood. */
     public static void close(ServerPlayer player) {
+        WAITING.remove(player.getUUID());
         Session session = finish(player.getUUID());
         if (session != null && !session.still.isEmpty()) {
             ESPackets.sendTo(player, new StillObjects(Set.of()));
@@ -1203,6 +1271,7 @@ public final class SequencePreviews {
     public static void onServerStopping(ServerStoppingEvent event) {
         List.copyOf(SESSIONS.keySet()).forEach(SequencePreviews::finish);
         SESSIONS.clear();
+        WAITING.clear();
         HELD.clear();
         ticking = null;
     }
