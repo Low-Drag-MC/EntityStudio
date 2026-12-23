@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.render.DrawMaterial;
 import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.photon.client.compat.iris.IrisCompositeMode;
 import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
@@ -28,6 +29,10 @@ import org.lwjgl.opengl.GL30;
  * depth, so what it draws is hidden behind the lit world and writes its depth into it, then laid over the pack's frame
  * as Photon lays its particles — into the pack's target when the pack composites after particles, or over the finished
  * frame before the HUD when it does not. Render thread.
+ *
+ * <p>Its alpha is how much of the pack's frame is still seen past what was drawn into it, all of it at first ({@link
+ * DrawMaterial#applyLayerAlpha}). Not how much was drawn, which an opaque pass could not write: its shader puts out the
+ * alpha of its texture, whatever that is.
  */
 public final class IrisLateTarget {
 
@@ -106,7 +111,7 @@ public final class IrisLateTarget {
         // a pack's lock would hold the mask, the clear would clear nothing and last frame's layer be laid over again
         IrisCompat.unlockDepthColorIfLocked();
         RenderSystem.colorMask(true, true, true, true);
-        RenderSystem.clearColor(0f, 0f, 0f, 0f);
+        RenderSystem.clearColor(0f, 0f, 0f, 1f);
         GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
         return framebuffer;
     }

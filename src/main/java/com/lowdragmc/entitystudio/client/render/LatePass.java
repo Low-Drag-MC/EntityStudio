@@ -192,6 +192,8 @@ public final class LatePass {
     private static Lift lift = Lift.NONE;
     /** What the flush draws into: the main target, or the pack's late target. */
     private static int framebuffer;
+    /** Whether that is the late target, laid over the pack's frame after. */
+    private static boolean layer;
 
     private static int draws;
     private static int drawsLastFrame;
@@ -305,6 +307,9 @@ public final class LatePass {
         IrisCompat.unlockDepthColorIfLocked();
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         material.applyState();
+        if (layer) {
+            material.applyLayerAlpha();
+        }
         if (lift.any()) {
             RenderSystem.polygonOffset(-lift.pixels(), -lift.units());
         }
@@ -397,9 +402,11 @@ public final class LatePass {
 
         Matrix4f savedProjection = RenderSystem.getProjectionMatrix();
         useMatrices(modelViewMatrix, projectionMatrix);
+        layer = pack;
         try {
             drawQueued(queued, sceneColor, sceneDepth);
         } finally {
+            layer = false;
             doneWithMatrices(savedProjection);
             restoreFramebuffer(savedFbo, savedViewport);
         }

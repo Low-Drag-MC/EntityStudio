@@ -152,6 +152,11 @@ public final class ShaderProgram {
         }
     }
 
+    /** Whether {@link #setup()} does anything. */
+    public boolean setsUp() {
+        return setup != null;
+    }
+
     /** Runs after the material's state is applied and before the uniforms are filled — a texture matrix, a blend function. */
     public void setup() {
         if (setup != null) {

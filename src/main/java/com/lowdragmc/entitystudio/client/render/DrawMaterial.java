@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
@@ -32,6 +33,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL14;
 
 /**
  * What one pass of a material means to one draw: the shader's program, every texture parameter resolved for this
@@ -1004,6 +1006,32 @@ public final class DrawMaterial {
                 });
         RenderSystem.depthMask(depthWrite || depthForMasks || shader.depthWrite() && IrisCompat.isUsingShaderPack());
         program.setup();
+    }
+
+    /**
+     * After {@link #applyState()}, in a target laid over the frame later, its alpha how much of the frame is still seen
+     * past what was drawn into it ({@link IrisLateTarget}): as much as this pass leaves of the colour under it. None
+     * where it does not blend, whatever alpha its texture has.
+     */
+    public void applyLayerAlpha() {
+        if (depthOnly || glowPass) {
+            return;
+        }
+        int source;
+        int under;
+        if (program.setsUp()) {
+            boolean blends = GL11.glIsEnabled(GL11.GL_BLEND); // its own way, whatever the material says
+            source = blends ? GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB) : GL11.GL_ONE;
+            under = blends ? GL11.glGetInteger(GL14.GL_BLEND_DST_RGB) : GL11.GL_ZERO;
+        } else if (blend == BlendMode.ADDITIVE) {
+            return;
+        } else {
+            source = blends() ? GL11.GL_SRC_ALPHA : GL11.GL_ONE;
+            under = blends() ? GL11.GL_ONE_MINUS_SRC_ALPHA : GL11.GL_ZERO;
+        }
+        boolean byAlpha = under == GL11.GL_ZERO || under == GL11.GL_ONE_MINUS_SRC_ALPHA || under == GL11.GL_SRC_ALPHA;
+        RenderSystem.enableBlend();
+        RenderSystem.blendFuncSeparate(source, under, GL11.GL_ZERO, byAlpha ? under : GL11.GL_ONE);
     }
 
     /**
