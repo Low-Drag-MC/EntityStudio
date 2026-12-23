@@ -6,7 +6,8 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.Map;
 
 /**
- * The cue assets that ship, one for each standard effect that shows: how a body on fire, poisoned or stunned looks.
+ * The cue assets that ship, one for each standard effect that shows: how a body on fire, poisoned or stunned looks, one
+ * healed, rooted or silenced, and one whose guard or poise is broken.
  *
  * <p>Looks to start from, so any other notify for the same tag plays instead: an asset, or one registered from Java. One
  * that plays nothing turns the look off. A file or a resource pack's at the same path replaces the asset itself.
@@ -16,7 +17,12 @@ public final class StandardCues {
     private static final Map<String, GameplayTag> TAGS = Map.of(
             ref("burning"), EsGameplayTags.CUE_BURNING,
             ref("poisoned"), EsGameplayTags.CUE_POISONED,
-            ref("stunned"), EsGameplayTags.CUE_STUNNED);
+            ref("stunned"), EsGameplayTags.CUE_STUNNED,
+            ref("healed"), EsGameplayTags.CUE_HEALED,
+            ref("rooted"), EsGameplayTags.CUE_ROOTED,
+            ref("silenced"), EsGameplayTags.CUE_SILENCED,
+            ref("guard_broken"), EsGameplayTags.CUE_GUARD_BROKEN,
+            ref("poise_broken"), EsGameplayTags.CUE_POISE_BROKEN);
 
     private StandardCues() {}
 

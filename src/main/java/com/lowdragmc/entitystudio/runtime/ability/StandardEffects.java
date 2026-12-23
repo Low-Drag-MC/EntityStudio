@@ -191,6 +191,7 @@ public final class StandardEffects {
                         ModOp.ADD_BASE,
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_HEALING)))
                 .component(assetTags(EsGameplayTags.EFFECT_HEALING))
+                .cue(shows(EsGameplayTags.CUE_HEALED))
                 .build());
         GameplayEffects.register(EffectDef.builder(COOLDOWN)
                 .lasting(duration(1f))
@@ -230,14 +231,16 @@ public final class StandardEffects {
                 .component(unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.STATE_INVULNERABLE))
                 .build());
         // moves no more, acts as it likes
-        GameplayEffects.register(
-                control(ROOT, 2f, EsGameplayTags.STATE_CC_ROOTED, true).build());
+        GameplayEffects.register(control(ROOT, 2f, EsGameplayTags.STATE_CC_ROOTED, true)
+                .cue(shows(EsGameplayTags.CUE_ROOTED))
+                .build());
         // acts and moves, casts nothing
         GameplayEffects.register(control(SILENCE, 3f, EsGameplayTags.STATE_CC_SILENCED, false)
                 .component(new EffectComponents.BlockAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .component(new EffectComponents.CancelAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
+                .cue(shows(EsGameplayTags.CUE_SILENCED))
                 .build());
         // moves and casts, attacks nothing
         GameplayEffects.register(control(DISARM, 3f, EsGameplayTags.STATE_CC_DISARMED, false)
@@ -289,6 +292,7 @@ public final class StandardEffects {
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_PARRY)))
                         .component(new EffectComponents.CancelAbilityTags(
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_PARRY)))
+                        .cue(shows(EsGameplayTags.CUE_GUARD_BROKEN))
                         .build());
         GameplayEffects.register(EffectDef.builder(CLEANSE)
                 .component(new EffectComponents.RemoveOtherEffects(
@@ -312,6 +316,7 @@ public final class StandardEffects {
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
                 .component(grants(EsGameplayTags.STATE_POISE_BROKEN))
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of(POISE_REFILL)))
+                .cue(shows(EsGameplayTags.CUE_POISE_BROKEN))
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .stackPolicies(
                         Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,

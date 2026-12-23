@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.tiles;
+
 import com.lowdragmc.entitystudio.client.fx.FxAnchor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
@@ -22,6 +24,7 @@ import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.photon.client.fx.FX;
+import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
@@ -36,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -68,7 +72,17 @@ public class BodySurfaceScenario implements UIScenario {
     private static final String AT_ONCE = "es.surface.at_once";
     private static final String WHOLE = "es.surface.whole";
 
-    private record On(Entity entity) implements FxAnchor {
+    /** @param times how many times its own size an effect is drawn there, now */
+    private record On(Entity entity, float[] times) implements FxAnchor {
+        On(Entity entity) {
+            this(entity, new float[] {1f});
+        }
+
+        @Override
+        public float size() {
+            return times[0];
+        }
+
         @Override
         public boolean world(Matrix4f dest, float partialTicks) {
             Vec3 at = entity.getPosition(partialTicks);
@@ -236,6 +250,39 @@ public class BodySurfaceScenario implements UIScenario {
             List<Vec3> at = places(ctx);
             return at.size() > 20 && onItsBox(ctx, VILLAGER, at) < at.size() / 10;
         });
+        stops(s);
+
+        // ---- a body found to be larger only when it is drawn, which an effect waits for
+        s.step("one begun before that is known", ctx -> {
+            ctx.require("nothing is known of it", BodySurfaces.count() == 0);
+            On anchor = new On(on(ctx, PIG));
+            PhotonFxExecutor executor = new PhotonFxExecutor(effect(2f, 50), ctx.mc().level, anchor, true);
+            ctx.put(PLAYING, executor);
+            executor.start();
+            anchor.times[0] = 2f;
+        });
+        s.waitMs(1_000);
+        s.check("⭐ what it gave off first is as large as what it did later", ctx -> {
+            List<Float> sizes = tiles((ParticleEmitter) playing(ctx).getRuntime().objects.values().stream()
+                            .filter(ParticleEmitter.class::isInstance)
+                            .findFirst()
+                            .orElseThrow())
+                    .stream()
+                    .map(particle -> particle.getRealSize(1f).x)
+                    .toList();
+            ctx.log(sizes.size() + " there, " + sizes.stream().distinct().toList() + " large");
+            return sizes.size() > 60 && sizes.stream().distinct().count() == 1;
+        });
+        stops(s);
+
+        s.step("chains on it, a second of them at once", ctx -> {
+            play(ctx, on(ctx, VILLAGER), FXHelper.getFX(ResourceLocation.parse("es:status/rooted")));
+            ctx.put(AT_ONCE, places(ctx).size());
+            new PhotonFxInstance(playing(ctx), new PhotonFxSource.Script(PLAYING)).advance(20, null);
+            ctx.log(ctx.<Integer>get(AT_ONCE) + " before, " + places(ctx).size() + " after");
+            ctx.put(AT_ONCE, places(ctx).size());
+        });
+        s.check("⭐ they have grown to their full length", ctx -> ctx.<Integer>get(AT_ONCE) > 30);
         stops(s);
 
         // ---- scaled to nothing

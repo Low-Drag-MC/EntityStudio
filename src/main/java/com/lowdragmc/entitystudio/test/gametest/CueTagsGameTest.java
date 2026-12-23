@@ -664,6 +664,19 @@ public class CueTagsGameTest {
         }
 
         @Override
+        public FxHandle spawnAround(
+                PrefabInstance tree,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
+            spawned.add(fx);
+            return null;
+        }
+
+        @Override
         public FxHandle spawnAtLocation(
                 PrefabInstance tree,
                 String fx,

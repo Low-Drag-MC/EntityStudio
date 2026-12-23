@@ -501,6 +501,18 @@ public class LooseGameplayCueGameTest {
         }
 
         @Override
+        public FxHandle spawnAround(
+                PrefabInstance tree,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
+            return null;
+        }
+
+        @Override
         public FxHandle spawnAtLocation(
                 PrefabInstance tree,
                 String fx,

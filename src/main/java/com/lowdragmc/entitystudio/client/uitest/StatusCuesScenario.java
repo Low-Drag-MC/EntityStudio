@@ -278,7 +278,7 @@ public class StatusCuesScenario implements UIScenario {
         return behind;
     }
 
-    private static List<TileParticle> tiles(ParticleEmitter emitter) {
+    static List<TileParticle> tiles(ParticleEmitter emitter) {
         return emitter.getParticles().values().stream()
                 .flatMap(Collection::stream)
                 .filter(TileParticle.class::isInstance)
@@ -292,15 +292,23 @@ public class StatusCuesScenario implements UIScenario {
         return (top + above) / (8 - 0.45 * size) > top / (8 - body.getBbWidth() / 2);
     }
 
-    private static int particles(Entity body, GameplayTag cue, String emitter) {
-        return playing(body, cue).isEmpty() ? 0 : emitter(body, cue, emitter).getParticleAmount();
+    static int particles(Entity body, GameplayTag cue, String emitter) {
+        ParticleEmitter found = emitter(body, cue, emitter);
+        return found == null ? 0 : found.getParticleAmount();
     }
 
-    private static ParticleEmitter emitter(Entity body, GameplayTag cue, String name) {
-        return (ParticleEmitter) playing(body, cue).getFirst().object(name);
+    /** Null while none of what plays for the cue has one of that name. */
+    @Nullable
+    static ParticleEmitter emitter(Entity body, GameplayTag cue, String name) {
+        for (PhotonFxInstance playing : playing(body, cue)) {
+            if (playing.object(name) instanceof ParticleEmitter emitter) {
+                return emitter;
+            }
+        }
+        return null;
     }
 
-    private static List<PhotonFxInstance> playing(Entity body, GameplayTag cue) {
+    static List<PhotonFxInstance> playing(Entity body, GameplayTag cue) {
         PrefabInstance tree = treeOf(body);
         LivePhotonFx live = tree == null ? null : LivePhotonFx.existing(tree);
         return live == null ? List.of() : live.ofTag(cue.name());
@@ -317,14 +325,15 @@ public class StatusCuesScenario implements UIScenario {
     }
 
     /** For as long as it takes to look, and with no damage: a flash of red would hide it. */
-    private static void apply(Entity body, String effect) {
+    static void apply(Entity body, String effect) {
         EffectDef def = GameplayEffects.def(effect);
         EffectSpec spec = new EffectSpec(def, 1, EffectContext.NONE, null)
                 .setByCaller(EsGameplayTags.DATA_DURATION, 120f)
+                .setByCaller(EsGameplayTags.DATA_HEALING, 1f)
                 .setByCaller(EsGameplayTags.DATA_DAMAGE, 0f);
         AbilitySystemComponent system = AbilitySystems.of(body);
         boolean landed =
-                system == null ? PlainBodyTarget.applyTo(body, null, spec, 0) : system.applyEffect(spec, 0) > 0;
+                system == null ? PlainBodyTarget.applyTo(body, null, spec, 0) : system.applyEffect(spec, 0) >= 0;
         if (!landed) {
             throw new IllegalStateException(effect + " did not land on " + body);
         }
@@ -345,7 +354,7 @@ public class StatusCuesScenario implements UIScenario {
         return bodies;
     }
 
-    private static int stand(ServerContext sc, EntityType<? extends Mob> type, Vec3 at, float yaw) {
+    static int stand(ServerContext sc, EntityType<? extends Mob> type, Vec3 at, float yaw) {
         Mob mob = type.create(sc.level());
         mob.moveTo(at.x, at.y, at.z, yaw, 0f);
         mob.setYBodyRot(yaw);
@@ -357,7 +366,7 @@ public class StatusCuesScenario implements UIScenario {
         return mob.getId();
     }
 
-    private static void command(ServerContext sc, String command) {
+    static void command(ServerContext sc, String command) {
         var source = sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
         sc.server().getCommands().performPrefixedCommand(source, command);
     }

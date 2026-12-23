@@ -176,7 +176,7 @@ public class HitCueGameTest {
 
     /**
      * An FX that says where on the body it belongs plays there however the effect landed: the same blow leaves one said
-     * to play at the hit at the hit, one for the body on the body and one for above it above it.
+     * to play at the hit at the hit, one for the body on the body, one for above it above it and one for round it round it.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -189,7 +189,8 @@ public class HitCueGameTest {
                         List.of(
                                 CueParticle.of("photon:hcgt_blow", "", true),
                                 CueParticle.following("photon:hcgt_state", CueParticle.Placement.BODY),
-                                CueParticle.following("photon:hcgt_over", CueParticle.Placement.ABOVE_BODY))));
+                                CueParticle.following("photon:hcgt_over", CueParticle.Placement.ABOVE_BODY),
+                                CueParticle.following("photon:hcgt_round", CueParticle.Placement.AROUND_BODY))));
         FxPlayback before = FxPlaybacks.current();
         Placed fx = new Placed();
         FxPlaybacks.install(fx);
@@ -200,10 +201,10 @@ public class HitCueGameTest {
                     .cue(EffectCue.atHit(GameplayTagContainer.of(tag)))
                     .build());
             body.applyEffect(new EffectSpec(blow, 1, struck, body.attributes()), 0);
-            assertEq(helper, "⭐ each where it says", List.of("location", "object", "above"), fx.take());
+            assertEq(helper, "⭐ each where it says", List.of("location", "object", "above", "around"), fx.take());
 
             body.applyEffect(new EffectSpec(blow, 1, EffectContext.NONE, body.attributes()), 0);
-            assertEq(helper, "and with no hit", List.of("object", "object", "above"), fx.take());
+            assertEq(helper, "and with no hit", List.of("object", "object", "above", "around"), fx.take());
         } finally {
             FxPlaybacks.install(before);
             GameplayCueManager.unregister(tag);
@@ -510,6 +511,18 @@ public class HitCueGameTest {
                 Vector3f scale,
                 String tag) {
             return put("above");
+        }
+
+        @Override
+        public FxHandle spawnAround(
+                PrefabInstance tree,
+                String fx,
+                boolean attached,
+                Vector3f offset,
+                Vector3f rotationDegrees,
+                Vector3f scale,
+                String tag) {
+            return put("around");
         }
 
         @Override

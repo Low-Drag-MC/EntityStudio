@@ -390,6 +390,14 @@ public final class EsGameplayTags {
     public static final GameplayTag CUE_POISONED =
             tag("cue.poisoned", "A body poisoned — played by the built-in poison");
     public static final GameplayTag CUE_STUNNED = tag("cue.stunned", "A body stunned — played by the built-in stun");
+    public static final GameplayTag CUE_HEALED = tag("cue.healed", "A body healed — played by the built-in healing");
+    public static final GameplayTag CUE_ROOTED = tag("cue.rooted", "A body rooted — played by the built-in root");
+    public static final GameplayTag CUE_SILENCED =
+            tag("cue.silenced", "A body silenced — played by the built-in silence");
+    public static final GameplayTag CUE_GUARD_BROKEN =
+            tag("cue.guard_broken", "A body's guard broken — played by the built-in guard break");
+    public static final GameplayTag CUE_POISE_BROKEN =
+            tag("cue.poise_broken", "A body's poise broken — played by the built-in poise break");
 
     private static boolean bootstrapped;
 
