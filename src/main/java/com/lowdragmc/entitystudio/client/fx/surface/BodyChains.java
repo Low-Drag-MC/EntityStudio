@@ -6,10 +6,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Set;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
@@ -57,6 +54,8 @@ final class BodyChains {
     private static final float SAG = 0.05f;
     /** How far off the body any of it is. */
     private static final float BEYOND = 1.5f;
+    /** How far a body may get before its chains snap at once: it was teleported, and they would be drawn all that way. */
+    private static final float TORN = 3f;
 
     @Nullable
     private Level level;
@@ -70,9 +69,7 @@ final class BodyChains {
     private final Vector3f facing = new Vector3f();
     private final Vector3f right = new Vector3f();
 
-    /** How far the body goes along where it faces, to its right, and up. */
     private final Extent extent = new Extent();
-
     private final Cut cut = new Cut();
 
     private final List<Hold> holds = new ArrayList<>();
@@ -80,14 +77,16 @@ final class BodyChains {
     private float builtLength;
     private int builtAt;
 
-    /** What has been let go of and falls. */
     private final List<TileParticle> loose = new ArrayList<>();
 
     private int moment = BodySurfaces.NEVER;
-    /** The effect's own, any number of which may go by in one moment as it is caught up with. */
+    /** The effect's own, at the rate it plays: none or any number of them may go by in one moment. */
     private int ticks;
-    /** The emitters called in this tick so far. */
-    private final Set<ParticleEmitter> called = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    @Nullable
+    private ParticleEmitter clock;
+
+    private int clockAt;
 
     private int laidAt;
     private final Drawer links = new Drawer();
@@ -96,10 +95,15 @@ final class BodyChains {
     private boolean anew = true;
 
     private boolean hidden;
+    private int unseenAt = BodySurfaces.NEVER;
     private boolean ended;
 
     @Nullable
     private List<TileParticle> adopting;
+
+    private Vector3f base = new Vector3f();
+    private Matrix4f into = new Matrix4f();
+    private final Quaternionf turnInto = new Quaternionf();
 
     private final Vector3f point = new Vector3f();
     private final Vector3f angles = new Vector3f();
@@ -123,16 +127,14 @@ final class BodyChains {
 
     private static final class Extent implements Edges {
         private final Vector3f forth = new Vector3f();
-        private final Vector3f side = new Vector3f();
         float back;
         float front;
         float low;
         float high;
         boolean any;
 
-        void of(BodySurface surface, Vector3f facing, Vector3f right) {
+        void of(BodySurface surface, Vector3f facing) {
             forth.set(facing);
-            side.set(right);
             back = low = Float.POSITIVE_INFINITY;
             front = high = Float.NEGATIVE_INFINITY;
             surface.edges(this);
@@ -182,7 +184,6 @@ final class BodyChains {
             this.slack = slack;
         }
 
-        /** Looks for ground to be made fast to, and puts what it finds in {@code found}. */
         void shoot(Stake[] found) {}
 
         /** Where in the level what of the body it holds is. */
@@ -190,21 +191,29 @@ final class BodyChains {
             return origin;
         }
 
+        /** Whether the {@code i}th stake is one it has use for on the body as it is. */
+        boolean needs(int i) {
+            return true;
+        }
+
         /** Whether the body has gone too far from where it was as this was made fast. */
         boolean isOff() {
+            return hasMoved(slack * size, reach());
+        }
+
+        private boolean hasMoved(float aside, float up) {
             for (int i = 0; i < stakes.length; i++) {
                 if (stakes[i] == null) {
                     continue;
                 }
                 Vec3 moved = held().subtract(stakes[i].at()).subtract(shotFrom[i]);
-                if (moved.horizontalDistance() > slack * size || Math.abs(moved.y) > reach()) {
+                if (moved.horizontalDistance() > aside || Math.abs(moved.y) > up) {
                     return true;
                 }
             }
             return false;
         }
 
-        /** Lays its chains from where its stakes are to where the body is. */
         abstract void lay();
 
         final void begin() {
@@ -220,14 +229,14 @@ final class BodyChains {
         }
 
         final void tend() {
-            if (stakes.length == 0 || ticks - triedAt < PATIENCE) {
+            if (stakes.length == 0 || ticks - triedAt < PATIENCE && !hasMoved(TORN * size, TORN * size)) {
                 return;
             }
             boolean off = isOff();
             boolean missing = false;
-            for (Stake stake : stakes) {
-                missing |= stake == null;
-                off |= stake != null && !stake.holds(level);
+            for (int i = 0; i < stakes.length; i++) {
+                missing |= stakes[i] == null && needs(i);
+                off |= stakes[i] != null && !stakes[i].holds(level);
             }
             boolean worthALook =
                     ticks - triedAt >= LOOK_AGAIN || triedFrom.distanceToSqr(origin) > Mth.square(0.3 * size);
@@ -329,7 +338,6 @@ final class BodyChains {
             return far;
         }
 
-        /** The middle of the ring, at the body's feet. */
         @Override
         Vec3 held() {
             Vector2f middle = ring.line.middle();
@@ -383,7 +391,7 @@ final class BodyChains {
         private final float slant;
         /** How far the body may turn under it, in degrees. */
         private final float mostTurned;
-        /** How far it was turned from straight across the body as it was made fast. */
+
         private float shotTurned;
 
         private boolean winged;
@@ -434,6 +442,11 @@ final class BodyChains {
                 float half = core + 0.1f * size;
                 cut.within(middle - half, middle + half);
             }
+        }
+
+        @Override
+        boolean needs(int i) {
+            return winged || i <= RIGHT;
         }
 
         @Override
@@ -530,7 +543,6 @@ final class BodyChains {
             }
         }
 
-        /** From {@code stake} to what of the body is furthest out to {@code side}. */
         private void layTip(int side, @Nullable Stake stake, float at) {
             Vector2f tip = cut.furthest(side == RIGHT);
             if (stake != null && Float.isFinite(tip.x)) {
@@ -540,7 +552,6 @@ final class BodyChains {
             }
         }
 
-        /** Round the body there, and to what stakes there are. */
         private void layRound() {
             cutAcross();
             withoutWings(middle);
@@ -581,7 +592,6 @@ final class BodyChains {
         return dest.set((float) (at.x - origin.x), (float) (at.y - origin.y), (float) (at.z - origin.z));
     }
 
-    /** Lays all of them anew by how {@code executor}'s body is posed now. */
     private void lay(@Nullable IEffectExecutor executor) {
         surface = executor == null ? BoxSurface.SOMEBODY : BodySurfaces.of(executor);
         origin = surface.origin();
@@ -593,7 +603,7 @@ final class BodyChains {
         size = BodySurfaces.sizeOf(surface);
         BodySurfaces.facing(executor, facing);
         facing.cross(UP, right);
-        extent.of(surface, facing, right);
+        extent.of(surface, facing);
         if (!extent.any) {
             // a body given another mesh may have no pose for a tick
             if (ticks - laidAt > PATIENCE) {
@@ -685,27 +695,31 @@ final class BodyChains {
 
     // ---- what is seen of them
 
-    /**
-     * Called each tick for each emitter that has to do with them, before it gives off anything.
-     *
-     * @param draws whether it draws a part of them, and they are gone when it ends
-     */
-    void tick(ParticleEmitter emitter, IEffectExecutor executor, boolean draws) {
+    /** Called each tick for each emitter that has to do with them, before it gives off anything. */
+    void tick(ParticleEmitter emitter, IEffectExecutor executor, BodyChainsShape.Part part) {
         boolean live = BodySurfaces.isLive(executor);
         if (live) {
             SurfaceAmount.count(emitter);
         }
-        if (called.isEmpty() || !called.add(emitter)) {
-            called.clear();
-            called.add(emitter);
-            ticks++;
-            spin();
+        passTime(emitter);
+        Drawer drawer =
+                switch (part) {
+                    case LINKS -> links;
+                    case STAKES -> stakes;
+                    case ALONG -> null;
+                };
+        if (drawer != null && drawer.is(emitter) && drawer.startsOver()) {
+            removeLinks();
+            removeStakes();
+            holds.clear();
+            loose.clear();
         }
-        if (draws && !ended && emitter.hasEnded()) {
-            ended = true;
+        boolean over = links.hasEnded() || stakes.hasEnded();
+        if (over && !ended) {
             holds.forEach(Hold::letGo);
             holds.clear();
         }
+        ended = over;
         if (moment == BodySurfaces.moment()) {
             return;
         }
@@ -713,18 +727,40 @@ final class BodyChains {
         if (ended) {
             return;
         }
-        boolean unseen = live && BodySurfaces.isOutOfSight(executor, BEYOND * size);
-        if (!unseen) {
-            lay(executor);
-            // or links too small to be made out
-            unseen = live && SurfaceAmount.near(entity, surface.area()) < 0.5f;
-        }
         anew |= hidden;
-        hidden = unseen;
+        hidden = live && isHidden(executor);
         if (hidden) {
             removeLinks();
             removeStakes();
+        } else {
+            lay(executor);
         }
+    }
+
+    private void passTime(ParticleEmitter emitter) {
+        boolean stands = clock == null
+                || clock.getAge() == 0 && emitter.getAge() > 0
+                || clock.hasEnded() && (!emitter.hasEnded() || clock.getParticleAmount() == 0);
+        if (stands) {
+            clock = emitter;
+            clockAt = emitter.getAge();
+        }
+        if (clock == emitter) {
+            ticks += Math.max(0, emitter.getAge() - clockAt);
+            clockAt = emitter.getAge();
+            spin();
+        }
+    }
+
+    private boolean isHidden(IEffectExecutor executor) {
+        // or too far away for a link to be made out
+        if (BodySurfaces.isOutOfSight(executor, BEYOND * size)
+                || SurfaceAmount.near(entity, surface.knownArea()) < 0.5f) {
+            unseenAt = BodySurfaces.now();
+            return true;
+        }
+        // until a body come back into view is drawn, no more than its box is known, which they would be built anew for
+        return hidden && BodySurfaces.now() - unseenAt < DrawnSurface.DRAWN_TICKS && !BodySurfaces.isReady(executor);
     }
 
     private void removeLinks() {
@@ -754,11 +790,28 @@ final class BodyChains {
         /** How many times its own size it drew what it has given off so far, which stays that large. */
         private float scale;
 
+        private int age;
+
         boolean is(ParticleEmitter emitter) {
             if (this.emitter == null) {
                 this.emitter = emitter;
             }
             return this.emitter == emitter;
+        }
+
+        boolean hasEnded() {
+            return emitter != null && emitter.hasEnded();
+        }
+
+        /** Whether it has been started again since it was last asked, by a timeline: what it had given off is gone. */
+        boolean startsOver() {
+            int was = age;
+            age = emitter.getAge();
+            return age < was;
+        }
+
+        boolean hasBegun() {
+            return emitter.getAge() > 0;
         }
 
         /** Whether what it gives off from now on is seen to be larger or smaller than what it has so far. */
@@ -774,20 +827,17 @@ final class BodyChains {
     }
 
     /**
-     * Has {@code emitter} draw the links.
-     *
-     * @param spacing blocks from one to the next, where they are drawn at their own size
+     * @param spacing blocks from one link to the next, where they are drawn at their own size
      * @param twist   how far each is turned about the chain against the next, in radians
      */
     void drawLinks(ParticleEmitter emitter, float spacing, float twist) {
-        if (hidden || ended || !links.is(emitter)) {
+        if (hidden || ended || !links.is(emitter) || !links.hasBegun()) {
             return;
         }
         if (links.isResized()) {
             removeLinks();
         }
-        Vector3f base = base(emitter);
-        Matrix4f into = emitter.getFxToSim();
+        enter(emitter);
         for (int h = 0; h < holds.size(); h++) {
             for (Rope rope : holds.get(h).ropes) {
                 rope.links.removeIf(link -> !link.isAlive());
@@ -802,24 +852,21 @@ final class BodyChains {
                 float tug = tug(rope, h);
                 for (int i = 0; i < rope.links.size(); i++) {
                     rope.link(i, count, twist, point, turn);
-                    point.add(base).fma(tug, right);
-                    put(rope.links.get(i), point, turn, into, anew || i >= before);
+                    put(rope.links.get(i), point.fma(tug, right), turn, anew || i >= before);
                 }
             }
         }
         anew = false;
     }
 
-    /** Has {@code emitter} draw the stakes. */
     void drawStakes(ParticleEmitter emitter) {
-        if (hidden || ended || !stakes.is(emitter)) {
+        if (hidden || ended || !stakes.is(emitter) || !stakes.hasBegun()) {
             return;
         }
         if (stakes.isResized()) {
             removeStakes();
         }
-        Vector3f base = base(emitter);
-        Matrix4f into = emitter.getFxToSim();
+        enter(emitter);
         List<TileParticle> made = new ArrayList<>(1);
         for (Hold hold : holds) {
             for (Stake stake : hold.stakes) {
@@ -834,7 +881,7 @@ final class BodyChains {
                 }
                 if (stake.particle != null) {
                     stand(stake, turn);
-                    put(stake.particle, fromOrigin(stake, point).add(base), turn, into, isNew);
+                    put(stake.particle, fromOrigin(stake, point), turn, isNew);
                 }
             }
         }
@@ -855,11 +902,19 @@ final class BodyChains {
 
     /** What every place measured from the body's origin is moved by to be in the effect's space. */
     private Vector3f base(ParticleEmitter emitter) {
-        return surface == BoxSurface.SOMEBODY
-                ? new Vector3f(emitter.fxPosition())
-                : new Vector3f(
-                        (float) (origin.x - emitter.fxOriginX()), (float) (origin.y - emitter.fxOriginY()), (float)
-                                (origin.z - emitter.fxOriginZ()));
+        if (surface == BoxSurface.SOMEBODY) {
+            return new Vector3f(emitter.fxPosition());
+        }
+        Vec3 from = BodyShape.originOf(surface, emitter.config, emitter);
+        return new Vector3f((float) (from.x - emitter.fxOriginX()), (float) (from.y - emitter.fxOriginY()), (float)
+                (from.z - emitter.fxOriginZ()));
+    }
+
+    /** What is {@link #put} from now on is {@code emitter}'s, whose particles may be in a space of their own. */
+    private void enter(ParticleEmitter emitter) {
+        base = base(emitter);
+        into = emitter.getFxToSim();
+        emitter.getSimSpaceRotation().conjugate(turnInto);
     }
 
     /** Now and then the body strains at one, at the {@code hold}th another time than at the next. */
@@ -884,11 +939,12 @@ final class BodyChains {
         return adopting != null && adopting.add(particle);
     }
 
-    private void put(TileParticle particle, Vector3f place, Quaternionf turn, Matrix4f into, boolean isNew) {
-        into.transformPosition(place);
+    /** Both are written over. */
+    private void put(TileParticle particle, Vector3f place, Quaternionf turn, boolean isNew) {
+        into.transformPosition(place.add(base));
         particle.setRawSimPos(place, false);
         particle.setInternalVelocity(way.zero());
-        turn.getEulerAnglesYXZ(angles);
+        turnInto.mul(turn, turn).getEulerAnglesYXZ(angles);
         if (!isNew) {
             particle.getRealRotation(1f, way);
             // the short way round from how it was turned
@@ -904,23 +960,25 @@ final class BodyChains {
         return to + Mth.wrapDegrees((angle - to) * Mth.RAD_TO_DEG) * Mth.DEG_TO_RAD;
     }
 
-    /** Lets {@code particle} fly off its body and fall. */
     private void launch(TileParticle particle) {
-        if (!particle.isAlive()) {
+        if (!particle.isAlive() || !(particle.getEmitter() instanceof ParticleEmitter emitter)) {
+            return;
+        }
+        // one that lives until it is removed would never stop falling
+        if (particle.getLifetime() <= 0f) {
+            particle.setRemoved(true);
             return;
         }
         RandomSource random = particle.getRandomSource();
-        particle.getRawSimPos(1f, point);
         way.set(random.nextFloat() - 0.5f, 0f, random.nextFloat() - 0.5f).mul(0.06f * size);
-        if (particle.getEmitter() instanceof ParticleEmitter emitter) {
-            point.sub(base(emitter));
-            point.y = 0f;
-            if (point.lengthSquared() > 1e-6f) {
-                way.add(point.normalize().mul(0.045f * size * (0.6f + 0.8f * random.nextFloat())));
-            }
+        particle.getRawSimPos(1f, point);
+        emitter.getSimToFx().transformPosition(point).sub(base(emitter));
+        point.y = 0f;
+        if (point.lengthSquared() > 1e-6f) {
+            way.add(point.normalize().mul(0.045f * size * (0.6f + 0.8f * random.nextFloat())));
         }
         way.y = 0.07f * size * (0.5f + random.nextFloat());
-        particle.setInternalVelocity(way);
+        particle.setInternalVelocity(emitter.getFxToSim().transformDirection(way));
         particle.markRingDisplaced(false);
         loose.add(particle);
     }
@@ -986,7 +1044,7 @@ final class BodyChains {
     boolean link(int index, float spacing, float twist, Vector3f point, Vector3f degrees) {
         for (Hold hold : holds) {
             for (Rope rope : hold.ropes) {
-                int count = rope.isEmpty() ? 0 : rope.count(spacing * size);
+                int count = rope.isEmpty() ? 0 : rope.fitting(spacing * size);
                 if (index < count) {
                     rope.link(index, count, twist, point, turn);
                     turn.getEulerAnglesYXZ(degrees).mul(Mth.RAD_TO_DEG);
@@ -998,7 +1056,6 @@ final class BodyChains {
         return false;
     }
 
-    /** As {@link #link}, of the stakes. */
     boolean stake(int index, Vector3f point, Vector3f degrees) {
         for (Hold hold : holds) {
             for (Stake stake : hold.stakes) {

@@ -54,6 +54,7 @@ class RopeTest {
         assertEquals(10, rope.count(0.5f));
         rope.hang(new Vector3f(), new Vector3f(5.6f, 0, 0), 0f);
         assertEquals(10, rope.count(0.5f));
+        assertEquals(11, rope.fitting(0.5f), "one that is only looked at has as many as fit it best");
         rope.hang(new Vector3f(), new Vector3f(7f, 0, 0), 0f);
         assertEquals(14, rope.count(0.5f));
     }

@@ -53,7 +53,6 @@ final class TightLine {
         return this;
     }
 
-    /** Whether there is nothing to draw it round. */
     boolean isEmpty() {
         return empty;
     }
@@ -176,16 +175,31 @@ final class TightLine {
         if (closed) {
             far = length > 0f ? Mth.positiveModulo(far + start, length) : 0f;
         }
+        if (size < 2) {
+            return size == 0 ? dest.set(0f) : dest.set(x[0], y[0]);
+        }
+        int i = piece(upTo, size, far);
+        float t = share(upTo, i, far);
+        return dest.set(Mth.lerp(t, x[i - 1], x[i]), Mth.lerp(t, y[i - 1], y[i]));
+    }
+
+    /**
+     * The corner at the end of the piece {@code far} along a line is on.
+     *
+     * @param upTo how far along it each of its {@code size} corners is, of which it has two or more
+     */
+    static int piece(float[] upTo, int size, float far) {
         int i = 1;
         while (i < size - 1 && upTo[i] < far) {
             i++;
         }
-        if (i >= size) {
-            return size == 0 ? dest.set(0f) : dest.set(x[0], y[0]);
-        }
+        return i;
+    }
+
+    /** How much of the piece that ends at corner {@code i} is before {@code far}. */
+    static float share(float[] upTo, int i, float far) {
         float piece = upTo[i] - upTo[i - 1];
-        float t = piece > 0f ? Mth.clamp((far - upTo[i - 1]) / piece, 0f, 1f) : 0f;
-        return dest.set(Mth.lerp(t, x[i - 1], x[i]), Mth.lerp(t, y[i - 1], y[i]));
+        return piece > 0f ? Mth.clamp((far - upTo[i - 1]) / piece, 0f, 1f) : 0f;
     }
 
     /** The place where it is met going from its middle {@code wayX, wayY}. */

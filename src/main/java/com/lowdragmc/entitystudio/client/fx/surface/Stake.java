@@ -8,8 +8,10 @@ import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -37,8 +39,9 @@ final class Stake {
     @Nullable
     private final BlockPos block;
 
+    /** The block's as this was put in: one that only looks otherwise since, grass under snow, still holds it. */
     @Nullable
-    private final BlockState state;
+    private final VoxelShape shape;
 
     /** What it is drawn as, once it is. */
     @Nullable
@@ -49,12 +52,12 @@ final class Stake {
             Vector3f up,
             @Nullable ColliderComponent in,
             @Nullable BlockPos block,
-            @Nullable BlockState state) {
+            @Nullable VoxelShape shape) {
         this.at = at;
         this.up = up;
         this.in = in;
         this.block = block;
-        this.state = state;
+        this.shape = shape;
     }
 
     /** One in a floor that is flat and stays there. */
@@ -95,7 +98,7 @@ final class Stake {
         Vec3 out = floor.location().add(new Vec3(up).scale(OUT));
         if (in == null) {
             BlockPos block = floor.blockPos();
-            return new Stake(out, up, null, block, block == null ? null : level.getBlockState(block));
+            return new Stake(out, up, null, block, block == null ? null : shapeOf(level, block));
         }
         Quaternionf back = in.worldRotation().conjugate(new Quaternionf());
         Vector3f at = back.transform(out.subtract(in.worldPositionAbsolute()).toVector3f());
@@ -120,15 +123,21 @@ final class Stake {
                 .single();
     }
 
-    /** Whether what it is in is still there, as it was. */
     boolean holds(@Nullable Level level) {
         if (in != null) {
             return in.isInWorld() && !in.isDestroyed();
         }
-        return block == null || level == null || level.getBlockState(block) == state;
+        if (block == null || shape == null || level == null) {
+            return true;
+        }
+        VoxelShape now = shapeOf(level, block);
+        return now == shape || !Shapes.joinIsNotEmpty(now, shape, BooleanOp.NOT_SAME);
     }
 
-    /** Where in the level it comes out of the ground. */
+    private static VoxelShape shapeOf(Level level, BlockPos block) {
+        return level.getBlockState(block).getCollisionShape(level, block);
+    }
+
     Vec3 at() {
         if (in == null) {
             return at;

@@ -5,11 +5,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.photon.client.fx.IEffectExecutor;
+import com.lowdragmc.photon.client.gameobject.RuntimeValue;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction3;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -62,7 +64,7 @@ public class BodyChainsShape extends BodyShape {
             return;
         }
         BodyChains chains = BodyChains.of(ours);
-        chains.tick(emitter, executor, part != Part.ALONG);
+        chains.tick(emitter, executor, part);
         switch (part) {
             case LINKS -> chains.drawLinks(emitter, spacing, twist * Mth.DEG_TO_RAD);
             case STAKES -> chains.drawStakes(emitter);
@@ -107,9 +109,24 @@ public class BodyChainsShape extends BodyShape {
             return;
         }
         if (emitter instanceof ParticleEmitter particles) {
-            // read for this particle right after its place
-            particles.runtime().startRotation.set(new NumberFunction3(way.x, way.y, way.z));
+            particles.runtime().startRotation.set(new Once(particles.runtime().startRotation, way));
         }
         put(particle, emitter, chains.surface(), point, way.zero(), position);
+    }
+
+    /** The start rotation of the one particle being placed, which Photon asks for right after its place. */
+    private static final class Once extends NumberFunction3 {
+        private final RuntimeValue<NumberFunction3> of;
+
+        Once(RuntimeValue<NumberFunction3> of, Vector3f degrees) {
+            super(degrees.x, degrees.y, degrees.z);
+            this.of = of;
+        }
+
+        @Override
+        public Vector3f get(RandomSource random, float t) {
+            of.clear();
+            return super.get(random, t);
+        }
     }
 }

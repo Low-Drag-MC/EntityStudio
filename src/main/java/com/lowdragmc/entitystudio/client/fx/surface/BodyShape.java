@@ -53,7 +53,7 @@ abstract class BodyShape implements IShape {
             Vector3f way,
             Vector3f position) {
         if (surface != BoxSurface.SOMEBODY) {
-            Vec3 origin = originOf(surface, particle, emitter);
+            Vec3 origin = originOf(surface, particle.getConfig(), emitter);
             point.add((float) (origin.x - emitter.fxOriginX()), (float) (origin.y - emitter.fxOriginY()), (float)
                     (origin.z - emitter.fxOriginZ()));
             intoShape(particle, emitter, point, way);
@@ -68,9 +68,10 @@ abstract class BodyShape implements IShape {
         particle.setInternalVelocity(way.mul(0.05f));
     }
 
-    private static Vec3 originOf(BodySurface surface, TileParticle particle, IParticleEmitter emitter) {
+    /** Where in the level places on {@code surface} are measured from, for the particles of {@code emitter}. */
+    static Vec3 originOf(BodySurface surface, ParticleConfig config, IParticleEmitter emitter) {
         // what stays with the effect is put in its space as the last frame left it, a tick's way behind the body
-        if (particle.getConfig().getSimulationSpace() == ParticleConfig.Space.Local
+        if (config.getSimulationSpace() == ParticleConfig.Space.Local
                 && emitter.getEffectExecutor() instanceof PhotonFxExecutor ours
                 && ours.ownerPlace() != null) {
             return ours.ownerPlace();

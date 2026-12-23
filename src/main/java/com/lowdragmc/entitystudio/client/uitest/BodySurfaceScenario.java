@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HealthBarPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.PhysBodyOp;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
@@ -32,7 +33,9 @@ import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +74,7 @@ public class BodySurfaceScenario implements UIScenario {
     private static final String FAST = "es.surface.fast";
     private static final String AT_ONCE = "es.surface.at_once";
     private static final String WHOLE = "es.surface.whole";
+    private static final String BONES = "es.surface.bones";
 
     /** @param times how many times its own size an effect is drawn there, now */
     private record On(Entity entity, float[] times) implements FxAnchor {
@@ -373,6 +377,31 @@ public class BodySurfaceScenario implements UIScenario {
             });
             s.step("shown again", ctx -> meshes(ctx).forEach(mesh -> mesh.unHideBoneByName(arm)));
             s.waitMs(1_500);
+        }
+        // several times, for it to come at any time since they were last looked at
+        for (int i = 0; i < 4; i++) {
+            s.step("its meshes in no pose, as those just given another mesh", ctx -> {
+                Map<SkinnedMeshRendererComponent, ESObject[]> bones = new IdentityHashMap<>();
+                meshes(ctx).forEach(mesh -> {
+                    bones.put(
+                            mesh,
+                            Arrays.stream(mesh.bones())
+                                    .map(bone -> bone.resolve(mesh.owner().root()))
+                                    .toArray(ESObject[]::new));
+                    mesh.setBones(new ESObject[0]);
+                });
+                ctx.put(BONES, bones);
+            });
+            s.waitMs(300);
+            s.step("and in one again", ctx -> ctx.<Map<SkinnedMeshRendererComponent, ESObject[]>>get(BONES)
+                    .forEach(SkinnedMeshRendererComponent::setBones));
+            s.waitMs(150);
+            s.check("⭐ none was given off by its box meanwhile", ctx -> {
+                int onBox = onItsBox(ctx.mc().player, places(ctx));
+                ctx.log(places(ctx).size() + " there, " + onBox + " on its box");
+                return places(ctx).size() > 50 && onBox < places(ctx).size() / 10;
+            });
+            s.waitMs(400 + i * 110);
         }
         s.step("⭐ its meshes taken off it", ctx -> {
             List<SkinnedMeshRendererComponent> meshes = meshes(ctx);

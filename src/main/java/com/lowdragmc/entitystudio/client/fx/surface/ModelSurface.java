@@ -60,7 +60,12 @@ final class ModelSurface implements BodySurface {
     /** The running sum of the sections' areas that can be seen. */
     private float[] upTo = new float[0];
 
+    private float lastArea;
+
     private int listedAt = BodySurfaces.NEVER;
+    /** Since when one of its renderers has been in no pose. */
+    private int lostAt = BodySurfaces.NEVER;
+
     int wantedAt;
     int moment;
 
@@ -234,10 +239,8 @@ final class ModelSurface implements BodySurface {
         if (now - listedAt < LIST_TICKS && now >= listedAt) {
             return;
         }
-        listedAt = now;
         // a pose still being worked out on the frame's workers
         ESAnimParallel.await();
-        sections.clear();
         List<MeshRendererBase> drawn = new ArrayList<>();
         collect(tree.root(), drawn, true);
         if (drawn.isEmpty()) {
@@ -245,12 +248,28 @@ final class ModelSurface implements BodySurface {
         }
         List<Posed> posed = new ArrayList<>(drawn.size());
         for (MeshRendererBase renderer : drawn) {
-            Mesh mesh = renderer.mesh();
-            Posed one = posedOf(renderer, mesh);
-            if (!one.pose(moment)) {
-                continue;
+            Posed one = posedOf(renderer, renderer.mesh());
+            if (one.pose(moment)) {
+                posed.add(one);
             }
-            posed.add(one);
+        }
+        if (posed.size() == drawn.size()) {
+            lostAt = BodySurfaces.NEVER;
+        } else if (!sections.isEmpty()) {
+            if (lostAt == BodySurfaces.NEVER) {
+                lostAt = now;
+            }
+            // one just given another mesh has no pose for a moment, and that is no reason to forget the body
+            if (now - lostAt <= LIST_TICKS) {
+                listedAt = BodySurfaces.NEVER;
+                return;
+            }
+        }
+        listedAt = now;
+        sections.clear();
+        for (Posed one : posed) {
+            MeshRendererBase renderer = one.renderer;
+            Mesh mesh = one.mesh;
             for (int s = 0; s < mesh.submeshCount(); s++) {
                 SubMesh submesh = mesh.submesh(s);
                 if (submesh.indices().length < 3 || !shows(renderer, mesh, s)) {
@@ -272,6 +291,11 @@ final class ModelSurface implements BodySurface {
             sum += seenArea(sections.get(i));
             upTo[i] = sum;
         }
+        if (sum > 0f) {
+            lastArea = sum;
+        }
+        // a frame may have listed them, and the pose of a frame is not that of the tick after it
+        posed.forEach(each -> each.at = BodySurfaces.NEVER);
     }
 
     private Posed posedOf(MeshRendererBase renderer, Mesh mesh) {
@@ -403,6 +427,12 @@ final class ModelSurface implements BodySurface {
     public float area() {
         list(wantedAt);
         return sections.isEmpty() ? 0f : upTo[sections.size() - 1];
+    }
+
+    @Override
+    public float knownArea() {
+        float area = area();
+        return area > 0f ? area : lastArea;
     }
 
     @Override

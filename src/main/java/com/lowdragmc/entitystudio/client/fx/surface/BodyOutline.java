@@ -42,6 +42,10 @@ final class BodyOutline implements Edges {
 
     private BodyOutline() {}
 
+    static void clear() {
+        OTHERS.clear();
+    }
+
     /**
      * That of {@code surface}, {@code executor}'s, from its share {@code from} of its height to that of {@code to}; all of
      * it when it has nothing between them.
@@ -92,7 +96,6 @@ final class BodyOutline implements Edges {
         }
     }
 
-    /** Whether nothing of the body is there to go round. */
     boolean isEmpty() {
         return line.isEmpty();
     }
@@ -102,12 +105,10 @@ final class BodyOutline implements Edges {
         return Mth.lerp(share, low, high);
     }
 
-    /** How many times its own size what goes round this body is. */
     float size() {
         return size;
     }
 
-    /** How long the line {@code off} outside the body is. */
     float length(float off) {
         lay(off);
         return line.length();

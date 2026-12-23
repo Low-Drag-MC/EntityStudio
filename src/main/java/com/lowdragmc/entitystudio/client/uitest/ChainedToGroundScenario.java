@@ -1,22 +1,19 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.apply;
+import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.command;
 import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.emitter;
 import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.playing;
 import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.stand;
 import static com.lowdragmc.entitystudio.client.uitest.StatusCuesScenario.tiles;
 
-import com.lowdragmc.entitystudio.core.collision.CollisionMesh;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.dev.MeshHill;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -48,7 +45,6 @@ import org.joml.Vector3d;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ChainedToGroundScenario implements UIScenario {
 
-    private static final String HILL_MESH = "estest:chained_hill";
     private static final String AT = "es.chained.at";
     private static final String HILL = "es.chained.hill";
     private static final String BOX = "es.chained.box";
@@ -59,46 +55,11 @@ public class ChainedToGroundScenario implements UIScenario {
     private static final String DUG = "es.chained.dug";
     private static final String WERE = "es.chained.were";
 
-    private static final int CELLS = 20;
-    private static final float WIDE = 10f;
     private static final double GOES = 1.5;
     private static final double BOX_UP = 0.5;
     private static final float GROWS = 1.3f;
     /** How far a chain's own end may be from the surface it is in. */
     private static final double OFF = 0.08;
-
-    private static boolean registered;
-
-    private static double height(double x, double z) {
-        return 0.8 + 0.4 * Math.sin(x * 0.9 + 0.4) + 0.3 * Math.cos(z * 1.1);
-    }
-
-    private static synchronized void registerHill() {
-        if (registered) {
-            return;
-        }
-        registered = true;
-        int row = CELLS + 1;
-        float[] p = new float[row * row * 3];
-        int[] t = new int[CELLS * CELLS * 6];
-        int at = 0;
-        for (int i = 0; i <= CELLS; i++) {
-            for (int j = 0; j <= CELLS; j++) {
-                int v = i * row + j;
-                p[v * 3] = (i / (float) CELLS - 0.5f) * WIDE;
-                p[v * 3 + 2] = (j / (float) CELLS - 0.5f) * WIDE;
-                p[v * 3 + 1] = (float) height(p[v * 3], p[v * 3 + 2]);
-                if (i < CELLS && j < CELLS) {
-                    for (int c : new int[] {v, v + 1, v + row + 1, v, v + row + 1, v + row}) {
-                        t[at++] = c;
-                    }
-                }
-            }
-        }
-        CollisionMesh hill = CollisionMesh.of(p, t);
-        ESAssets.registerSource(
-                AssetSource.of(ESAssetKinds.COLLISION_MESH, ref -> ref.equals(HILL_MESH) ? hill : null));
-    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -119,22 +80,13 @@ public class ChainedToGroundScenario implements UIScenario {
                 sc.level().setBlockAndUpdate(dug, Blocks.GRASS_BLOCK.defaultBlockState());
             }
         });
-        s.teardown("the prefabs gone", ctx -> {
-            EsFixtures.deletePrefabNamed(ctx, "ChainedHill");
-            EsFixtures.deletePrefabNamed(ctx, "ChainedBox");
-        });
+        s.teardownServer("no effect left on", sc -> command(sc, "es looks off"));
+        s.teardown("the prefab gone", ctx -> EsFixtures.deletePrefabNamed(ctx, "ChainedBox"));
         EsUiTest.restorePlayerOnTeardown(s);
         EsUiTest.untilEntitiesTick(s, 12);
         s.step("a hill of a mesh, and a box", ctx -> {
-            registerHill();
-            ESObject hill = new ESObject("ChainedHill");
-            ColliderComponent mesh = new ColliderComponent();
-            mesh.shape().kind = EsShape.Kind.MESH;
-            mesh.shape().mesh = AssetRef.of(HILL_MESH);
-            mesh.shape().meshTwoSided = true;
-            mesh.setProfile(CollisionProfiles.BLOCK_ALL);
-            hill.addComponent(mesh);
-            ctx.put(HILL + "_id", EsFixtures.writePrefab("ChainedHill", hill));
+            MeshHill.register();
+            ctx.put(HILL + "_id", MeshHill.PREFAB);
 
             ESObject box = new ESObject("ChainedBox");
             ColliderComponent cube = new ColliderComponent();
@@ -250,6 +202,45 @@ public class ChainedToGroundScenario implements UIScenario {
                                         .size()
                                 >= 20);
         s.screenshot("chained_anew");
+
+        s.server("off by the command", sc -> {
+            for (String each : List.of(HILL, ON_HILL, LONG_ON_HILL)) {
+                sc.level().getEntity(sc.<Integer>get(each)).discard();
+            }
+            command(sc, "es looks off");
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ none is chained", ctx -> List.of(ON_BOX, ON_BLOCKS).stream()
+                .allMatch(each ->
+                        playing(entity(ctx, each), EsGameplayTags.CUE_ROOTED).isEmpty()));
+        s.server("a hill of the command's, and all near rooted by it", sc -> {
+            command(sc, "es looks hill");
+            for (Entity entity : sc.level().getAllEntities()) {
+                if (entity.getTags().contains(MeshHill.TAG)) {
+                    sc.put(
+                            entity.getType() == EntityType.VILLAGER
+                                    ? ON_HILL
+                                    : entity.getType() == EntityType.HORSE ? LONG_ON_HILL : HILL,
+                            entity.getId());
+                }
+            }
+            command(sc, "es looks root");
+        });
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ both on it are, to it, and one that was there",
+                        ctx -> List.of(HILL, ON_HILL, LONG_ON_HILL).stream().allMatch(each -> entity(ctx, each) != null)
+                                && isIn(ctx, ON_HILL, 4, on(ctx, HILL))
+                                && isIn(ctx, LONG_ON_HILL, 4, on(ctx, HILL))
+                                && stakes(ctx, ON_BOX).size() == 4);
+        s.waitMs(500);
+        s.screenshot("chained_by_command");
+        s.server("off again", sc -> command(sc, "es looks off"));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ nothing of it left",
+                        ctx -> List.of(HILL, ON_HILL, LONG_ON_HILL).stream().allMatch(each -> entity(ctx, each) == null)
+                                && playing(entity(ctx, ON_BOX), EsGameplayTags.CUE_ROOTED)
+                                        .isEmpty());
     }
 
     private interface Surface {
@@ -259,7 +250,9 @@ public class ChainedToGroundScenario implements UIScenario {
     /** The top of that body, or of the grass. */
     private static Surface on(TestContext ctx, String body) {
         Vec3 at = body == null ? ctx.get(AT) : entity(ctx, body).position();
-        return body == null ? (x, z) -> at.y : (x, z) -> at.y + (body.equals(HILL) ? height(x - at.x, z - at.z) : 0.5);
+        return body == null
+                ? (x, z) -> at.y
+                : (x, z) -> at.y + (body.equals(HILL) ? MeshHill.height(x - at.x, z - at.z) : 0.5);
     }
 
     private static boolean isIn(TestContext ctx, String body, int least, Surface surface) {
@@ -284,7 +277,7 @@ public class ChainedToGroundScenario implements UIScenario {
     }
 
     private static Vec3 onHill(Vec3 at, double x, double z) {
-        return at.add(x, 0.6 + height(x, z), -9 + z);
+        return at.add(x, 0.6 + MeshHill.height(x, z), -9 + z);
     }
 
     private static void put(ServerContext sc, String prefab, Vec3 at) {

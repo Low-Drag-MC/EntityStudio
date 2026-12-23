@@ -44,7 +44,6 @@ final class Rope {
         this.fromBothEnds = fromBothEnds;
     }
 
-    /** Lies nowhere until it is laid again. */
     void clear() {
         size = 0;
     }
@@ -115,22 +114,22 @@ final class Rope {
         if (closed && length > 0f) {
             far = Mth.positiveModulo(far + start, length);
         }
-        int i = 1;
-        while (i < size - 1 && upTo[i] < far) {
-            i++;
-        }
-        float piece = upTo[i] - upTo[i - 1];
-        float t = piece > 0f ? Mth.clamp((far - upTo[i - 1]) / piece, 0f, 1f) : 0f;
+        int i = TightLine.piece(upTo, size, far);
+        float t = TightLine.share(upTo, i, far);
         return dest.set(Mth.lerp(t, x[i - 1], x[i]), Mth.lerp(t, y[i - 1], y[i]), Mth.lerp(t, z[i - 1], z[i]));
     }
 
-    /** How many links {@code spacing} apart it is made of now. */
+    /** How many links {@code spacing} apart it is made of now: as many as before, until it is clearly longer or shorter. */
     int count(float spacing) {
-        float length = length();
-        if (count == 0 || Math.abs(length / (count * spacing) - 1f) > SLACK) {
-            count = Math.max(2, Math.round(length / spacing));
+        if (count == 0 || Math.abs(length() / (count * spacing) - 1f) > SLACK) {
+            count = fitting(spacing);
         }
         return count;
+    }
+
+    /** How many links {@code spacing} apart fit it best. */
+    int fitting(float spacing) {
+        return Math.max(2, Math.round(length() / spacing));
     }
 
     /**

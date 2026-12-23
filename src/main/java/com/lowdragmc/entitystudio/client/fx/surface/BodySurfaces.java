@@ -230,7 +230,7 @@ public final class BodySurfaces {
     }
 
     /** Whether there is nothing to wait for before particles are put on {@code executor}'s body. */
-    private static boolean isReady(IEffectExecutor executor) {
+    static boolean isReady(IEffectExecutor executor) {
         return !(of(executor) instanceof DrawnSurface drawn) || drawn.isDrawn(levelNow) || isOutOfSight(executor);
     }
 
@@ -319,6 +319,7 @@ public final class BodySurfaces {
             DRAWN.clear();
             MODELS.clear();
             PUT_OFF.clear();
+            BodyOutline.clear();
             SeenPixels.clear();
         }
     }
