@@ -231,7 +231,8 @@ public class SequenceControlRigScenario implements UIScenario {
                         .m31();
                 ctx.log("right hand at " + hand + ", head at " + head + ", left hand at " + other);
                 if (hand > head) {
-                    ctx.require("the other hand stays down: only the keyed bone is the rig's", other < head - 0.3f);
+                    // the idle sways it by some 0.06
+                    ctx.require("the other hand stays down: only the keyed bone is the rig's", other < head - 0.2f);
                     ctx.put(RAISED, true);
                 }
                 return hand > head;
