@@ -64,6 +64,11 @@ public interface IrisBridge {
         return false;
     }
 
+    /** Whether the pack is drawing the first-person hands right now, which it does before the level's water. */
+    default boolean drawsHands() {
+        return false;
+    }
+
     /**
      * Whether Iris is drawing the hands for the second time this frame: with a see-through block in one of them it
      * calls Minecraft's hand renderer again after the water, for that hand alone.
@@ -149,6 +154,22 @@ public interface IrisBridge {
     }
 
     /**
+     * Whether a surface that blends, asked for now, is drawn later in the frame, once the pack starts on what is
+     * see-through ({@code PackTranslucentsEvent}): with {@link #waitingEntityShader}, never {@link #entityShader}, whose
+     * program would have it cover what is behind it whatever its alpha. The pack's own declarations decide
+     * ({@code PackSurfaceKeys}). Not once that program is known to have failed.
+     */
+    default boolean blendedEntitiesWait() {
+        return false;
+    }
+
+    /** The program for it then; null while that is still being built. */
+    @Nullable
+    default ShaderInstance waitingEntityShader() {
+        return null;
+    }
+
+    /**
      * The pack's program for a surface no light reaches: the one it draws vanilla's glowing eyes with
      * ({@code gbuffers_spidereyes}, which Iris draws with its full-bright lighting model), so neither the sun nor the
      * lightmap nor a shadow darkens it. In the shadow pass, the pack's shadow program, as {@link #entityShader} picks:
@@ -163,6 +184,14 @@ public interface IrisBridge {
     @Nullable
     default ShaderInstance unlitShader() {
         return null;
+    }
+
+    /**
+     * Whether the pack puts what {@link #unlitShader} draws in the place of what is there, rather than adding it: over a
+     * surface that blends, that leaves nothing of it or of what is behind it.
+     */
+    default boolean unlitReplaces() {
+        return false;
     }
 
     /**

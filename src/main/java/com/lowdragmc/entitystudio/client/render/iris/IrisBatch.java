@@ -71,9 +71,13 @@ import org.lwjgl.system.MemoryUtil;
  * own: the shadow pass hands an entity renderer a pose with its own view in it ({@code ShadowRenderer.MODELVIEW}), which
  * is taken out to pose and put back to draw.
  *
+ * <p>What is lit and blends, in a pack whose entity program would have it cover what is behind it, is drawn once the pack
+ * starts on what is see-through ({@link #flushWaiting}), in front of the opaque world the pack has lit by then and behind
+ * its water. What {@link IrisDrawCall} draws on its own waits with the batch and is drawn in one order with it.
+ *
  * <p>A batch goes out in vanilla's order: everything opaque, then everything that blends, then what is laid over either
  * (a glint). Better than the subject-by-subject order it replaces, where a blended part was drawn before the opaque
- * parts of the subjects after it. Blended crowds are not sorted among themselves, as they were not before.
+ * parts of the subjects after it. Those that blend go farthest first, but for what one draw holds of others between.
  *
  * <p>Left to {@link IrisDrawCall}, one by one: depth-sorted indices (the whole subject, as its sort covers every
  * section), morphs, a mesh with no triangles, a subject the deformation pool or this batch's own pool had no room for,
@@ -107,8 +111,14 @@ public final class IrisBatch {
     /** GL's guaranteed minimum for GL_MAX_COMPUTE_WORK_GROUP_COUNT[0]. */
     private static final int MAX_GROUPS = 65535;
 
-    /** Those drawn as authored first; then by mesh, which is all a skinned mesh's dispatch needs of the order. */
+    /**
+     * Those drawn as authored first; then by mesh, which is all a skinned mesh's dispatch needs of the order; then those
+     * with nothing left to pose.
+     */
     private static final Comparator<Subject> POSING_ORDER = (x, y) -> {
+        if (x.posed != y.posed) {
+            return x.posed ? 1 : -1;
+        }
         boolean xAuthored = x.deformedBase < 0;
         boolean yAuthored = y.deformedBase < 0;
         if (xAuthored != yAuthored) {
@@ -152,6 +162,8 @@ public final class IrisBatch {
         float[] customData;
         /** Its row in {@link #ROWS}, once the pass is posed. */
         int row;
+        /** Whether its stretch holds it as this pass draws it already, from another pass of this frame. */
+        boolean posed;
 
         Subject(
                 Object owner,
@@ -169,15 +181,25 @@ public final class IrisBatch {
             this.overlay = overlay;
             this.entityId = entityId;
         }
+
+        boolean posedAs(Subject other) {
+            return slot == other.slot
+                    && deformedBase == other.deformedBase
+                    && light == other.light
+                    && overlay == other.overlay
+                    && given.equals(other.given);
+        }
     }
 
     /**
-     * What may share a draw: one program, one material as it batches, one tint, item and entity, and which winding is
-     * the front ({@link Winding}). Any mesh and section, as every pooled mesh's indices are in one buffer
-     * ({@link IrisPosedPool#indexBuffer}).
+     * What may share a draw: one program, one material as it batches, one tint, item and entity, which winding is the
+     * front ({@link Winding}), and how it lies over passes drawn before (by its {@link PackStage}, and whether their
+     * depth was drawn for it). Any mesh and section, as every pooled mesh's indices are in one buffer ({@link
+     * IrisPosedPool#indexBuffer}).
      */
     private record GroupKey(
             ShaderInstance shader,
+            PackStage stage,
             Object material,
             float r,
             float g,
@@ -186,6 +208,7 @@ public final class IrisBatch {
             @Nullable ResourceLocation item,
             int entityId,
             int order,
+            boolean exact,
             boolean mirrored) {}
 
     private record Entry(Subject subject, MeshSection section, PackPass pass) {
@@ -217,7 +240,7 @@ public final class IrisBatch {
                 return farthest.material().blends() ? -farthest.fromEye() : Double.NEGATIVE_INFINITY;
             });
 
-    /** One pass's queue: the level's or the shadow map's. */
+    /** One pass's queue: the level's, what waits in it for the pack to have lit the rest, or the shadow map's. */
     private static final class Pass {
         final boolean shadow;
         final Map<Object, Subject> subjects = new IdentityHashMap<>();
@@ -259,6 +282,7 @@ public final class IrisBatch {
     }
 
     private static final Pass LEVEL = new Pass(false);
+    private static final Pass WAITING = new Pass(false);
     private static final Pass SHADOW = new Pass(true);
 
     /** Sections of each skinned mesh drawn as authored, as (first vertex, count) pairs; null for too many. */
@@ -321,8 +345,9 @@ public final class IrisBatch {
      *
      * @param owner        the renderer: what the subject's stretch of the pool is kept for across frames
      * @param deformSlot   the subject's skinned vertices, or null for one drawn as authored
-     * @param passes       the section's material passes, base first
+     * @param passes       those of the section's material passes drawn at that {@code stage}, base first
      * @param customData   the renderer's custom primitive data, or null for none; copied when a pass reads it
+     * @param stage        when they are drawn
      * @param bufferSource the pass's buffer source, which a shadow pass's submission is heard through
      * @return false when it cannot, and the caller draws it the other way
      */
@@ -338,15 +363,17 @@ public final class IrisBatch {
             int packedLight,
             int packedOverlay,
             @Nullable float[] customData,
+            PackStage stage,
             MultiBufferSource bufferSource) {
         if (passes.isEmpty() || !IrisCompat.drawsLevel() || !canPose()) {
             return false;
         }
         boolean shadow = IrisCompat.isShadowPass();
-        if (!shadow && !levelOpen) {
+        boolean waits = stage.waits();
+        if (!shadow && !waits && !levelOpen) {
             return false;
         }
-        // every pass of the section or none: a pass drawn now under one drawn later would be the wrong way round
+        // all of them or none: one drawn on its own now would be under one the batch draws later
         PackPass[] drawn = new PackPass[passes.size()];
         boolean readsRows = false;
         for (int p = 0; p < passes.size(); p++) {
@@ -354,7 +381,7 @@ public final class IrisBatch {
             if (shadow && !material.castsShadow()) {
                 continue;
             }
-            drawn[p] = PackPass.of(material, shadow);
+            drawn[p] = PackPass.of(passes, p, shadow, stage);
             if (drawn[p] == null || drawn[p].variant() != null && !GlCaps.indirectInstances()) {
                 return false;
             }
@@ -367,7 +394,7 @@ public final class IrisBatch {
         if (skinnedMesh && rigid == null) {
             return false;
         }
-        Pass pass = shadow ? SHADOW : LEVEL;
+        Pass pass = shadow ? SHADOW : waits ? WAITING : LEVEL;
         begin(pass);
         Subject subject = pass.subjects.get(owner);
         if ((readsRows || pass.readsRows)
@@ -375,6 +402,10 @@ public final class IrisBatch {
             return false;
         }
         if (subject == null) {
+            Subject other = shadow ? null : (waits ? LEVEL : WAITING).subjects.get(owner);
+            if (other != null && (other.mesh != data || !other.given.equals(pose.pose()))) {
+                return false; // as below, the other half of the level's draws holding its stretch
+            }
             // the meshes' vertex arrays for a reloaded pack's deleted programs go now, not at the next lookup, which
             // only a new subject makes
             IrisMeshCache.noticePipeline();
@@ -405,14 +436,8 @@ public final class IrisBatch {
         }
         pass.readsRows |= readsRows;
         boolean mirrored = Winding.mirrored(pose.pose());
-        int place = -1;
-        int order = 0;
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial material = passes.get(p);
-            boolean glow = material.isPackGlow();
-            if (!glow) {
-                place++;
-            }
             if (drawn[p] == null) {
                 continue;
             }
@@ -422,11 +447,9 @@ public final class IrisBatch {
                     subject.customData = customData.clone();
                 }
             }
-            // the order vanilla submits in: what is opaque, then what blends, then what goes over either; a glow right
-            // after its pass, before what blends writes the depth it would be hidden behind
-            order = glow ? order + 1 : place * 4 + (material.blends() && place == 0 ? 2 : 0);
             GroupKey key = new GroupKey(
                     drawn[p].shader(),
+                    stage,
                     material.batchKey(),
                     material.r(),
                     material.g(),
@@ -434,7 +457,8 @@ public final class IrisBatch {
                     material.a(),
                     material.packItem(),
                     subject.entityId,
-                    order,
+                    drawn[p].order(),
+                    drawn[p].exact(),
                     mirrored);
             pass.groups.computeIfAbsent(key, k -> new ArrayList<>()).add(new Entry(subject, section, drawn[p]));
         }
@@ -493,9 +517,30 @@ public final class IrisBatch {
         flush(LEVEL);
     }
 
+    /**
+     * What waited for the pack to start on what is see-through, from {@code PackTranslucentsEvent}: the batch, and among
+     * it what {@link IrisDrawCall} kept.
+     */
+    public static void flushWaiting() {
+        if (WAITING.isEmpty() && !IrisDrawCall.anyWaiting()) {
+            return;
+        }
+        IrisDrawCall.sortWaiting();
+        try {
+            flush(WAITING);
+        } finally {
+            IrisDrawCall.clearWaiting();
+            // as Iris leaves it for the terrain it draws next
+            RenderSystem.enableBlend();
+        }
+    }
+
     /** Opens the level's window for the frame. From {@code RenderFrameEvent.Pre}, before anything is drawn. */
     public static void beginFrame() {
         levelOpen = true;
+        dropUnsubmitted(WAITING, "see-through");
+        IrisDrawCall.clearWaiting();
+        IrisDrawCall.beginFrame();
     }
 
     private static void flushShadow() {
@@ -503,7 +548,7 @@ public final class IrisBatch {
     }
 
     private static void flush(Pass pass) {
-        if (pass.isEmpty()) {
+        if (pass.isEmpty() && (pass != WAITING || !IrisDrawCall.anyWaiting())) {
             pass.clear();
             return;
         }
@@ -514,9 +559,17 @@ public final class IrisBatch {
         try {
             // everything the pass asked to have skinned, in one dispatch per mesh and one barrier
             DeformScheduler.runQueuedWork();
-            pose(pass);
-            ComputeProgram.barrierBeforeDrawing();
+            if (!pass.isEmpty()) {
+                pose(pass);
+                ComputeProgram.barrierBeforeDrawing();
+            }
             draw(pass);
+            if (pass == LEVEL) {
+                for (Subject waiting : WAITING.order) {
+                    Subject posed = LEVEL.subjects.get(waiting.owner);
+                    waiting.posed = posed != null && posed.posedAs(waiting);
+                }
+            }
         } finally {
             pass.clear();
             RenderSystem.setShader(() -> previous);
@@ -542,10 +595,14 @@ public final class IrisBatch {
         }
         ROWS.begin(n, pass.customTexels);
         int authored = 0;
+        int unposed = 0;
         int chunks = 0;
         for (int i = 0; i < n; i++) {
             Subject subject = subjects.get(i);
             int vertices = subject.slot.vertices();
+            if (!subject.posed) {
+                unposed++;
+            }
             subjectTable[i * 8] = subject.deformedBase;
             subjectTable[i * 8 + 1] = subject.slot.offset();
             subjectTable[i * 8 + 2] = subject.overlay;
@@ -554,7 +611,7 @@ public final class IrisBatch {
             subjectTable[i * 8 + 5] = vertices;
             subject.row = i;
             ROWS.put(i, subject.placed, subject.normal, subject.customData);
-            if (subject.deformedBase < 0) {
+            if (subject.deformedBase < 0 && !subject.posed) {
                 authored++;
                 int groups = (vertices + ComputeProgram.GROUP_SIZE - 1) / ComputeProgram.GROUP_SIZE;
                 if (CHUNK_ROOM.request(chunks + groups) || chunkTable.length < (chunks + groups) * 2) {
@@ -612,10 +669,10 @@ public final class IrisBatch {
                 GL43.glDispatchCompute(Math.min(MAX_GROUPS, chunks - start), 1, 1);
             }
             compute.setInt("Chunked", 0);
-            for (int start = authored; start < n; ) {
+            for (int start = authored; start < unposed; ) {
                 MeshRenderData mesh = subjects.get(start).mesh;
                 int end = start + 1;
-                while (end < n && subjects.get(end).mesh == mesh) {
+                while (end < unposed && subjects.get(end).mesh == mesh) {
                     end++;
                 }
                 compute.setInt("SubjectBase", start);
@@ -667,6 +724,9 @@ public final class IrisBatch {
         for (Map.Entry<GroupKey, List<Entry>> group : groups) {
             List<Entry> entries = group.getValue();
             PackPass drawn = entries.get(0).pass();
+            if (pass == WAITING) {
+                IrisDrawCall.drawWaiting(group.getKey().order(), entries.get(0).fromEye());
+            }
             // read by the program as it is applied: the entity these were drawn for, not whatever was drawn last
             IrisCompat.setCurrentEntityId(group.getKey().entityId());
             try {
@@ -682,6 +742,9 @@ public final class IrisBatch {
             if (drawn.variant() != null) {
                 rowDraws += entries.size();
             }
+        }
+        if (pass == WAITING) {
+            IrisDrawCall.drawWaiting(Integer.MAX_VALUE, 0f);
         }
     }
 
@@ -706,22 +769,29 @@ public final class IrisBatch {
         }
         Winding.begin(mirrored);
         PackBackFaces split = PackBackFaces.back(material, drawn.shader(), surface, drawn.shadow(), false, mirrored);
-        for (int side = split == null ? 1 : 0; side < 2; side++) {
-            if (split != null && side == 1) {
-                split.front();
+        // what blends writes depth as well: a back face of a near one would hide the front of one behind it
+        int together = split != null && material.blends() ? 1 : entries.size();
+        for (int from = 0; from < entries.size(); from += together) {
+            if (from > 0) {
+                split.next();
             }
-            if (locations.subject >= 0) {
-                ROWS.multiDraw(rowDraws, entries.size());
-            } else {
-                multiDraw(entries);
+            for (int side = split == null ? 1 : 0; side < 2; side++) {
+                if (split != null && side == 1) {
+                    split.front();
+                }
+                if (locations.subject >= 0) {
+                    ROWS.multiDraw(rowDraws + from, together);
+                } else {
+                    multiDraw(entries.subList(from, from + together));
+                }
+                RenderPaths.countDrawCall();
             }
-            RenderPaths.countDrawCall();
         }
         Winding.end(mirrored);
         if (overrideLight) {
             GL20.glEnableVertexAttribArray(locations.uv2);
         }
-        IrisDrawCall.countBatchedDraws(drawn.shadow(), drawn.glint(), material.isPackGlow(), entries.size());
+        IrisDrawCall.countBatchedDraws(drawn, entries.size());
     }
 
     /** Uploads the draws of every group a graph's surface is drawn in, in order: they say which row is whose. */
@@ -884,20 +954,13 @@ public final class IrisBatch {
     // ------------------------------------------------------------------ upkeep
 
     /**
-     * Ends the frame: a batch never submitted is dropped (and said so), stretches nobody asked for are let go, and
-     * what is held for the passes shrinks to what they have needed lately, all of it once nothing is batched.
+     * Ends the frame at {@code AFTER_ENTITIES}: a batch never submitted is dropped (and said so), stretches nobody asked
+     * for are let go, and what is held for the passes shrinks to what they have needed lately, all of it once nothing is
+     * batched. What waits is still to be drawn, and keeps its stretches, asked for in this frame.
      */
     public static void endFrame() {
-        for (Pass pass : new Pass[] {LEVEL, SHADOW}) {
-            if (!pass.isEmpty() && !warnedUnsubmitted) {
-                warnedUnsubmitted = true;
-                IrisCompat.degrade(
-                        "batch_not_submitted",
-                        "a batch of subjects queued under the shader pack was never submitted ("
-                                + (pass.shadow ? "shadow pass" : "level") + ") and was not drawn");
-            }
-            pass.clear();
-        }
+        dropUnsubmitted(LEVEL, "level");
+        dropUnsubmitted(SHADOW, "shadow pass");
         POOL.endFrame();
         ROWS.endFrame();
         if (SUBJECT_ROOM.endFrame()) {
@@ -914,6 +977,17 @@ public final class IrisBatch {
         }
     }
 
+    private static void dropUnsubmitted(Pass pass, String name) {
+        if (!pass.isEmpty() && !warnedUnsubmitted) {
+            warnedUnsubmitted = true;
+            IrisCompat.degrade(
+                    "batch_not_submitted",
+                    "a batch of subjects queued under the shader pack was never submitted (" + name
+                            + ") and was not drawn");
+        }
+        pass.clear();
+    }
+
     public static long gpuBytes() {
         return POOL.bytes() + ROWS.gpuBytes() + subjectsCapacity + chunksCapacity;
     }
@@ -925,7 +999,9 @@ public final class IrisBatch {
     /** Frees everything, through {@code ESRenderCaches}. */
     public static void releaseAll() {
         LEVEL.clear();
+        WAITING.clear();
         SHADOW.clear();
+        IrisDrawCall.clearWaiting();
         freeArrays();
         RIGID_RANGES.clear();
         POOL.close();

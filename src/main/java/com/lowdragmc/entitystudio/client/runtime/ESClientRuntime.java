@@ -75,6 +75,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
 import com.lowdragmc.entitystudio.runtime.targeting.Targeting;
+import com.lowdragmc.kilagraph.rendertype.iris.PackTranslucentsEvent;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -298,6 +299,12 @@ public final class ESClientRuntime {
             event.registerEntityRenderer(ESEntities.STUDIO_LIVING.get(), StudioEntityRenderer::new);
             event.registerEntityRenderer(ESEntities.SCENE_ANCHOR.get(), SceneAnchorRenderer::new);
         }
+    }
+
+    /** Draws what is seen through under a shader pack, once the pack has lit what is behind it (doc 85). */
+    @SubscribeEvent
+    public static void onPackTranslucents(PackTranslucentsEvent event) {
+        IrisBatch.flushWaiting();
     }
 
     /**

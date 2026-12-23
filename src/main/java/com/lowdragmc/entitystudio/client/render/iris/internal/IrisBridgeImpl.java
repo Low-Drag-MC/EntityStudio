@@ -28,9 +28,9 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
 /**
- * The only EntityStudio class, with what it makes ({@link GraphSurfaceProgramsImpl}), allowed to import
- * {@code net.irisshaders.**}. Instantiated reflectively by {@code IrisCompat}, once, and only when Iris is on the
- * classpath.
+ * The only EntityStudio class, with what it makes and asks in this package ({@link GraphSurfaceProgramsImpl}, {@link
+ * BlendedEntityPrograms}), allowed to import {@code net.irisshaders.**}. Instantiated reflectively by
+ * {@code IrisCompat}, once, and only when Iris is on the classpath.
  */
 public final class IrisBridgeImpl implements IrisBridge {
 
@@ -141,9 +141,24 @@ public final class IrisBridgeImpl implements IrisBridge {
                     ? ShaderKey.HAND_CUTOUT_DIFFUSE
                     : ShaderKey.HAND_WATER_DIFFUSE;
         } else {
+            ShaderInstance water = translucent ? BlendedEntityPrograms.now() : null;
+            if (water != null) {
+                return water;
+            }
             key = translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
         }
         return pipeline.getShaderMap().getShader(key);
+    }
+
+    @Override
+    public boolean blendedEntitiesWait() {
+        return BlendedEntityPrograms.waits();
+    }
+
+    @Override
+    @Nullable
+    public ShaderInstance waitingEntityShader() {
+        return BlendedEntityPrograms.waiting();
     }
 
     /**
@@ -163,6 +178,11 @@ public final class IrisBridgeImpl implements IrisBridge {
             return entityShader(false);
         }
         return pipeline.getShaderMap().getShader(ShaderKey.ENTITIES_EYES_TRANS);
+    }
+
+    @Override
+    public boolean unlitReplaces() {
+        return BlendedEntityPrograms.unlitReplaces();
     }
 
     @Override
@@ -201,6 +221,13 @@ public final class IrisBridgeImpl implements IrisBridge {
         }
         WorldRenderingPhase phase = pipeline.getPhase();
         return phase != WorldRenderingPhase.HAND_SOLID && phase != WorldRenderingPhase.HAND_TRANSLUCENT;
+    }
+
+    @Override
+    public boolean drawsHands() {
+        return HandRenderer.INSTANCE.isActive()
+                && HandRenderer.INSTANCE.isRenderingSolid()
+                && overridingPipeline() != null;
     }
 
     @Override

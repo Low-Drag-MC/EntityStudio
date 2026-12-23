@@ -2,12 +2,10 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.client.material.shadergraph.SceneTextures;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
-import com.lowdragmc.entitystudio.client.render.iris.GraphSurface;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
-import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -33,8 +31,10 @@ import org.lwjgl.opengl.GL30;
  *       take (skinned with no room in the deformation pool), after the particles: the pack draws the level with its own
  *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
  *       depth, and laid over it ({@link IrisLateTarget}). A shader graph is one of ours where it reads the scene,
- *       draws past what is in front of it, or is unlit and writes no depth, and for the moments its programs in the
- *       pack are being built ({@link GraphSurface}); any other graph is the pack's to draw;
+ *       draws past what is in front of it, or is unlit and writes no depth; what the pack's own programs are to draw
+ *       is while the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is what a pack leaves out of a
+ *       pass it draws once it starts on what is see-through ({@link DrawMaterial#waitsUnderPack}): its glow, and the
+ *       glints and unlit overlays over it;
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
  *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
  *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the
@@ -49,14 +49,17 @@ import org.lwjgl.opengl.GL30;
  * <p>What such a pass samples is a copy made before the first of them is drawn, never the target being drawn into. A
  * section's passes follow its first: when that one comes here, its overlays come with it, in order, so each lands on
  * the pass under it. An overlay of ours over a pass the pack drew is drawn here alone, pulled towards the camera: the
- * pack's vertex stage is not ours, and no depth test lands one program's surface exactly on the other's.
+ * pack's vertex stage is not ours, and no depth test lands one program's surface exactly on the other's. Where one has to
+ * (a glint, a decal; a pass the pack drew over one of ours), our programs draw that pass's depth first ({@link
+ * DrawMaterial#depthFor}).
  *
  * <p>Queued while the level is drawn ({@link #openLevel} to the flush), whoever draws the body: a studio entity, or a
  * vanilla one wearing a prefab, which vanilla's hooks draw with no word of which pass it is. An editor's viewport opens
  * a window of its own around its prefab ({@link #openViewport}), where only the passes that read the scene wait, for
- * what the viewport holds once the rest of the prefab is drawn, its particles between them as in the level. An
- * inventory doll, the first-person hands and a camera's preview are drawn outside both, and draw such a pass at once:
- * with the scene black, and under a pack into the pack's own buffers. Render thread.
+ * what the viewport holds once the rest of the prefab is drawn, its particles between them as in the level. A pack
+ * draws the first-person hands within the level's window, and their passes wait with its own; without one Minecraft
+ * draws them after it. Those hands, an inventory doll and a camera's preview draw such a pass at once: with the scene
+ * black, and a doll under a pack into the pack's own buffers. Render thread.
  */
 public final class LatePass {
 
@@ -72,28 +75,104 @@ public final class LatePass {
             int packedOverlay,
             int sortedIndices,
             boolean instanced,
-            boolean overPack,
+            Lift lift,
+            int phase,
             boolean beforeTranslucent,
             @Nullable float[] customData,
-            float depth) {
+            float depth,
+            @Nullable KeptPlace inHands) {
 
-        /**
-         * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in
-         * pass order.
-         */
-        int phase() {
-            return overPack ? OVER_PACK : material.depthWrite() ? 0 : 2;
+        /** Whether it may be drawn among those {@code other} is, over the pack's: a depth goes before what it is for. */
+        boolean goesWith(QueuedDraw other) {
+            return lift.equals(other.lift)
+                    && material.order() == other.material.order()
+                    && material.isDepthOnly() == other.material.isDepthOnly();
         }
     }
 
-    private static final int OVER_PACK = 1;
+    /**
+     * A section of a body to be drawn, whatever pass of it is.
+     *
+     * @param first      the first of its passes drawn here: the rest go with it ({@link #drawsBeforeTranslucent})
+     * @param instanced  whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
+     * @param customData the drawn object's custom primitive data, or null for none; copied when a pass reads it
+     */
+    public record Body(
+            DrawMaterial first,
+            MeshRenderData data,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot deformSlot,
+            PoseStack.Pose pose,
+            int packedLight,
+            int packedOverlay,
+            int sortedIndices,
+            boolean instanced,
+            @Nullable float[] customData) {}
 
     /**
-     * Within a phase and a pass order, what does not blend first, then what blends farthest first, as the batcher
-     * orders it (doc 77 §8.15.2). Only the draws made here: the batched ones go in the batcher's order.
+     * How much nearer than a surface, in polygon offset units, what lies over it is drawn when another program drew it:
+     * vanilla's own, for a decal over a block.
+     */
+    public static final int STEP = 10;
+
+    /** The same between two passes of ours, which put a vertex at the same depth. */
+    private static final int OWN_STEP = 4;
+
+    /**
+     * How far a pass is pulled over those of its section the pack drew: a polygon offset.
+     *
+     * @param pixels as far as the surface comes nearer over that many: a pack that smooths its edges over the frames
+     *               moves all it draws by part of one, each frame another way, and nothing moves ours
+     */
+    public record Lift(int pixels, int units) {
+
+        /** That of one that lies over none of them. */
+        public static final Lift NONE = new Lift(0, 0);
+
+        /**
+         * That of a pass of that {@code order}, {@code last} the order of the last the pack drew: past the depth each
+         * of them left, a {@link #STEP} nearer than the one under it at most and all but the first a pixel, and over the
+         * passes of ours under this one.
+         */
+        public static Lift over(int last, int order) {
+            return new Lift(last > 0 ? 2 : 1, STEP * (last + 1) + OWN_STEP * order);
+        }
+
+        /**
+         * That of the depth of a pass the pack drew that goes over ours: past those of ours under it, short of those
+         * over it.
+         */
+        public static Lift hiding(int last, int order) {
+            Lift over = over(last, order);
+            return new Lift(over.pixels, over.units - OWN_STEP / 2);
+        }
+
+        boolean any() {
+            return units > 0;
+        }
+    }
+
+    /**
+     * Depth writers first, then the passes of ours over the pack's, then the rest, which blend over both; each in pass
+     * order. Those in the hands after all of the level's, in front of which they are.
+     */
+    private static final int WRITE_DEPTH = 0;
+
+    private static final int OVER_PACK = 1;
+    private static final int BLEND = 2;
+    /** How many the level's are drawn in, and the hands' again. */
+    private static final int PHASES = 3;
+
+    /**
+     * Within a phase and a pass order, depths before the passes they are for, together what is pulled as far, then what
+     * does not blend, then what blends farthest first, as the batcher orders it (doc 77 §8.15.2): of sections with as
+     * many passes. Only the draws made here: the batched ones go in the batcher's order.
      */
     private static final Comparator<QueuedDraw> ORDER = Comparator.comparingInt(QueuedDraw::phase)
             .thenComparingInt(draw -> draw.material().order())
+            .thenComparingInt(draw -> draw.material().isDepthOnly() ? 0 : 1)
+            .thenComparingInt(draw -> draw.lift().units())
             .thenComparingDouble(draw -> draw.material().blends() ? -draw.depth() : Double.NEGATIVE_INFINITY);
 
     private static final List<QueuedDraw> QUEUE = new ArrayList<>();
@@ -109,8 +188,8 @@ public final class LatePass {
     private static boolean viewportOpen;
 
     private static boolean flushing;
-    /** Drawing the passes of ours over the pack's: depth-tested LEQUAL, with polygon offset. */
-    private static boolean overPack;
+    /** That of what is being drawn. */
+    private static Lift lift = Lift.NONE;
     /** What the flush draws into: the main target, or the pack's late target. */
     private static int framebuffer;
 
@@ -156,55 +235,56 @@ public final class LatePass {
 
     /**
      * Whether a section drawn with our programs whatever its materials are — skinned with no room in the deformation
-     * pool — is drawn here: under a pack, while it draws the level, it has nowhere else to go.
+     * pool — is drawn here: under a pack, while it draws the level or the hands, it has nowhere else to go.
      */
     public static boolean takesOurs() {
-        return levelOpen && IrisCompat.isUsingShaderPack() && IrisCompat.drawsLevel();
+        return levelOpen && IrisCompat.isUsingShaderPack() && (IrisCompat.drawsLevel() || IrisCompat.drawsHands());
+    }
+
+    /** Queues a section to be drawn late whole, in all its {@code passes}. */
+    public static void queue(Body body, List<DrawMaterial> passes) {
+        boolean overBlended = false;
+        for (DrawMaterial pass : passes) {
+            queue(body, pass, Lift.NONE, overBlended);
+            overBlended |= !pass.depthWrite();
+        }
     }
 
     /**
      * Queues a pass to draw late.
      *
-     * @param instanced whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
-     * @param overPack  an overlay of ours over a pass the pack drew
-     * @param beforeTranslucent what {@link #drawsBeforeTranslucent} said of the first pass the section queued
-     * @param customData the drawn object's custom primitive data, or null for none; copied when the pass reads it
+     * @param overBlended whether one of the section's under it, drawn here as well, writes no depth: it goes after that
+     *                    one, which would be drawn over it
      */
-    public static void queue(
-            MeshRenderData data,
-            MeshSection section,
-            @Nullable SkinPalette palette,
-            @Nullable DeformPool.Slot deformSlot,
-            PoseStack.Pose pose,
-            DrawMaterial material,
-            int packedLight,
-            int packedOverlay,
-            int sortedIndices,
-            boolean instanced,
-            boolean overPack,
-            boolean beforeTranslucent,
-            @Nullable float[] customData) {
+    public static void queue(Body body, DrawMaterial material, Lift lift, boolean overBlended) {
+        PoseStack.Pose pose = body.pose();
+        int phase = lift.any() ? OVER_PACK : material.depthWrite() && !overBlended ? WRITE_DEPTH : BLEND;
+        float[] customData = body.customData();
+        // the flush draws with the level's matrices, which are not the hands'
+        KeptPlace inHands = IrisCompat.drawsHands() ? KeptPlace.of(pose) : null;
         QUEUE.add(new QueuedDraw(
-                data,
-                section,
-                palette,
-                deformSlot,
-                new Matrix4f(pose.pose()),
-                new Matrix3f(pose.normal()),
+                body.data(),
+                body.section(),
+                body.palette(),
+                body.deformSlot(),
+                inHands != null ? inHands.pose() : new Matrix4f(pose.pose()),
+                inHands != null ? inHands.normal() : new Matrix3f(pose.normal()),
                 material,
-                packedLight,
-                packedOverlay,
-                sortedIndices,
-                instanced && sortedIndices < 0,
-                overPack,
-                beforeTranslucent,
+                body.packedLight(),
+                body.packedOverlay(),
+                body.sortedIndices(),
+                body.instanced() && body.sortedIndices() < 0 && inHands == null,
+                lift,
+                inHands != null ? PHASES + phase : phase,
+                drawsBeforeTranslucent(body.first()),
                 customData != null && material.customDataTexels() > 0 ? customData.clone() : null,
                 InstanceBatcher.fromEye(
                         RenderSystem.getModelViewMatrix(),
                         InstanceBatcher.orthographic(),
                         pose.pose().m30(),
                         pose.pose().m31(),
-                        pose.pose().m32())));
+                        pose.pose().m32()),
+                inHands));
     }
 
     /**
@@ -212,8 +292,8 @@ public final class LatePass {
      * locks the depth and colour masks as any program not its own is applied, and with unknown shaders allowed binds
      * its own framebuffer instead (doc 77 §1 #2, #10). Both put back for the passes drawn here.
      *
-     * <p>Outside the flush only the masks, for a pass of ours drawn where the pack has nothing of ours to take (the
-     * first-person layer, drawn at the pack's hand pass): into the pack's buffers, better than not at all.
+     * <p>Outside the flush only the masks, for a pass of ours drawn where the pack has nothing of ours to take (a body
+     * drawn into a screen): into the pack's buffers, better than not at all.
      */
     public static void afterApply(DrawMaterial material) {
         if (!flushing) {
@@ -225,9 +305,8 @@ public final class LatePass {
         IrisCompat.unlockDepthColorIfLocked();
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
         material.applyState();
-        if (overPack && material.depthTest() == ShaderDescription.DepthTest.EQUAL) {
-            // the pack's vertex stage is not ours: no surface of ours lands exactly on its
-            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+        if (lift.any()) {
+            RenderSystem.polygonOffset(-lift.pixels(), -lift.units());
         }
     }
 
@@ -316,23 +395,30 @@ public final class LatePass {
             main.bindWrite(true);
         }
 
-        var modelViewStack = RenderSystem.getModelViewStack();
-        modelViewStack.pushMatrix();
-        modelViewStack.set(modelViewMatrix);
-        RenderSystem.applyModelViewMatrix();
-        Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
-        RenderSystem.setProjectionMatrix(new Matrix4f(projectionMatrix), VertexSorting.DISTANCE_TO_ORIGIN);
+        Matrix4f savedProjection = RenderSystem.getProjectionMatrix();
+        useMatrices(modelViewMatrix, projectionMatrix);
         try {
             drawQueued(queued, sceneColor, sceneDepth);
         } finally {
-            modelViewStack.popMatrix();
-            RenderSystem.applyModelViewMatrix();
-            RenderSystem.setProjectionMatrix(savedProjection, VertexSorting.DISTANCE_TO_ORIGIN);
+            doneWithMatrices(savedProjection);
             restoreFramebuffer(savedFbo, savedViewport);
         }
         if (pack) {
             IrisLateTarget.composite(target, size);
         }
+    }
+
+    private static void useMatrices(Matrix4f modelView, Matrix4f projection) {
+        RenderSystem.getModelViewStack().pushMatrix().set(modelView);
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
+    }
+
+    /** Puts back the matrices {@link #useMatrices} took the place of, {@code projection} the one there was. */
+    private static void doneWithMatrices(Matrix4f projection) {
+        RenderSystem.getModelViewStack().popMatrix();
+        RenderSystem.applyModelViewMatrix();
+        RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
     }
 
     /**
@@ -411,17 +497,17 @@ public final class LatePass {
         flushing = true;
         try {
             queued.sort(ORDER);
-            for (int phase = 0; phase <= 2; phase++) {
+            for (int phase = 0; phase < 2 * PHASES; phase++) {
                 drawPhase(queued, phase);
-                if (phase == OVER_PACK) {
-                    overPack = false;
+                if (lift.any()) {
+                    lift = Lift.NONE;
                     RenderSystem.polygonOffset(0f, 0f);
                     RenderSystem.disablePolygonOffset();
                 }
             }
         } finally {
             flushing = false;
-            overPack = false;
+            lift = Lift.NONE;
             RenderSystem.polygonOffset(0f, 0f);
             RenderSystem.disablePolygonOffset();
             SceneTextures.clear();
@@ -430,19 +516,24 @@ public final class LatePass {
     }
 
     private static void drawPhase(List<QueuedDraw> queued, int phase) {
-        overPack = phase == OVER_PACK;
-        if (overPack) {
-            // as vanilla draws a decal over the block under it
-            RenderSystem.enablePolygonOffset();
-            RenderSystem.polygonOffset(-1f, -10f);
-        }
         boolean canBatch = InstanceBatcher.isAvailable();
         PoseStack scratch = new PoseStack();
         int batched = 0;
+        QueuedDraw last = null;
         for (QueuedDraw draw : queued) {
             if (draw.phase() != phase) {
                 continue;
             }
+            if (draw.lift().any() && (last == null || !draw.goesWith(last))) {
+                if (batched > 0) {
+                    flushBatched();
+                    batched = 0;
+                }
+                lift = draw.lift();
+                RenderSystem.enablePolygonOffset(); // how far, afterApply says
+                last = draw;
+            }
+            int counted = draw.material().isDepthOnly() ? 0 : 1;
             if (canBatch && draw.instanced()) {
                 InstanceBatcher.enqueue(
                         draw.data(),
@@ -455,33 +546,48 @@ public final class LatePass {
                         draw.packedOverlay(),
                         draw.customData());
                 batched++;
-                draws++;
+                draws += counted;
                 continue;
             }
             scratch.pushPose();
             scratch.last().pose().set(draw.pose());
             scratch.last().normal().set(draw.normal());
-            if (MeshDrawCall.draw(
-                    draw.data(),
-                    draw.section(),
-                    draw.palette(),
-                    draw.deformSlot(),
-                    scratch.last(),
-                    draw.material(),
-                    draw.packedLight(),
-                    draw.packedOverlay(),
-                    draw.sortedIndices(),
-                    draw.customData())) {
-                draws++;
-                batches++;
-                RenderPaths.countDrawCall();
+            KeptPlace inHands = draw.inHands();
+            Matrix4f projection = RenderSystem.getProjectionMatrix();
+            if (inHands != null) {
+                useMatrices(inHands.modelView(), inHands.projection());
+            }
+            try {
+                if (MeshDrawCall.draw(
+                        draw.data(),
+                        draw.section(),
+                        draw.palette(),
+                        draw.deformSlot(),
+                        scratch.last(),
+                        draw.material(),
+                        draw.packedLight(),
+                        draw.packedOverlay(),
+                        draw.sortedIndices(),
+                        draw.customData())) {
+                    draws += counted;
+                    batches++;
+                    RenderPaths.countDrawCall();
+                }
+            } finally {
+                if (inHands != null) {
+                    doneWithMatrices(projection);
+                }
             }
             scratch.popPose();
         }
         if (batched > 0) {
-            InstanceBatcher.flush();
-            batches += InstanceBatcher.drawnOrdersLastFlush().length;
+            flushBatched();
         }
+    }
+
+    private static void flushBatched() {
+        InstanceBatcher.flush();
+        batches += InstanceBatcher.drawnOrdersLastFlush().length;
     }
 
     /** Binds back what was bound before, as the main target binds itself when it was that. */
@@ -503,7 +609,7 @@ public final class LatePass {
         IrisLateTarget.endFrame();
     }
 
-    /** Passes drawn here last frame. */
+    /** Passes drawn here last frame, but for the depths drawn for them ({@link DrawMaterial#depthFor}). */
     public static int drawsLastFrame() {
         return drawsLastFrame;
     }
@@ -520,7 +626,7 @@ public final class LatePass {
         levelOpen = false;
         viewportOpen = false;
         flushing = false;
-        overPack = false;
+        lift = Lift.NONE;
         SCENE_COLOR.release();
         SCENE_DEPTH.release();
         IrisLateTarget.release();

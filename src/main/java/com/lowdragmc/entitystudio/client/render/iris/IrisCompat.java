@@ -93,6 +93,11 @@ public final class IrisCompat {
         return BRIDGE.drawsLevel();
     }
 
+    /** See {@link IrisBridge#drawsHands}. */
+    public static boolean drawsHands() {
+        return BRIDGE.drawsHands();
+    }
+
     /** See {@link IrisBridge#drawsHandsAgain}. */
     public static boolean drawsHandsAgain() {
         return BRIDGE.drawsHandsAgain();
@@ -130,10 +135,26 @@ public final class IrisCompat {
         return BRIDGE.entityShader(translucent);
     }
 
+    /** See {@link IrisBridge#blendedEntitiesWait}. */
+    public static boolean blendedEntitiesWait() {
+        return BRIDGE.blendedEntitiesWait();
+    }
+
+    /** See {@link IrisBridge#waitingEntityShader}. */
+    @Nullable
+    public static ShaderInstance waitingEntityShader() {
+        return BRIDGE.waitingEntityShader();
+    }
+
     /** See {@link IrisBridge#unlitShader}. */
     @Nullable
     public static ShaderInstance unlitShader() {
         return BRIDGE.unlitShader();
+    }
+
+    /** See {@link IrisBridge#unlitReplaces}. */
+    public static boolean unlitReplaces() {
+        return BRIDGE.unlitReplaces();
     }
 
     /** See {@link IrisBridge#releaseProgramBlend}. */

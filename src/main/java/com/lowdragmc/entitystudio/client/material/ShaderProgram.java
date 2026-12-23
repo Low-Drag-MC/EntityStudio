@@ -200,7 +200,8 @@ public final class ShaderProgram {
 
     /**
      * The texture parameter of the glow a shader pack's entity program leaves out, which is drawn again over the pass
-     * with the pack's glowing-eyes program. Null for {@code Emission} (if the shader declares it).
+     * with the pack's glowing-eyes program, or after the pack with ours where that would not do ({@code
+     * DrawMaterial.lateGlow}). Null for {@code Emission} (if the shader declares it).
      */
     @Nullable
     public String packGlowTexture() {
@@ -226,9 +227,15 @@ public final class ShaderProgram {
         return cpuFallback.apply(texture, blends);
     }
 
-    /** Which pack program a shader maps to. */
+    /**
+     * Which pack program a shader maps to. Over a pass that waits for the pack to start on what is see-through, {@link
+     * #UNLIT} and {@link #GLINT} are drawn as {@link #OWN} (doc 85 §8.8).
+     */
     public enum PackProgram {
-        /** The pack's entity program — cutout or translucent by the material's blend, with LabPBR _n/_s. */
+        /**
+         * The pack's entity program — cutout or translucent by the material's blend, with LabPBR _n/_s. For one that
+         * blends the pack's water program, in a pack whose entity program covers what is behind whatever the alpha.
+         */
         ENTITIES,
         /**
          * The pack's program for vanilla's glowing eyes ({@code gbuffers_spidereyes}), full-bright, in the material's

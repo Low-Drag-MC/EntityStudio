@@ -3,15 +3,19 @@ package com.lowdragmc.entitystudio.client.render.iris;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.LatePass;
+import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceProgram;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexFormat;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.lwjgl.opengl.GL11;
 
 /**
  * A material's pass drawn with one of the shader pack's programs: which one, and the state it is drawn in. What a
@@ -21,8 +25,19 @@ import org.joml.Matrix4f;
  * @param shader  the program: the pack's own, or its with the material's shader graph in it
  * @param variant the latter, or null for the former
  * @param shadow  whether it goes into the pack's shadow map
+ * @param stage   when it is drawn: later for one that {@linkplain DrawMaterial#waitsUnderPack waits} and those after it
+ * @param order   where it goes among all that are drawn together, as vanilla submits: what is opaque, then what blends,
+ *                then what goes over either
+ * @param exact   whether the depth it lies over was {@linkplain DrawMaterial#depthFor drawn for it}
  */
-record PackPass(DrawMaterial material, ShaderInstance shader, @Nullable PackSurfaceProgram variant, boolean shadow) {
+record PackPass(
+        DrawMaterial material,
+        ShaderInstance shader,
+        @Nullable PackSurfaceProgram variant,
+        boolean shadow,
+        PackStage stage,
+        int order,
+        boolean exact) {
 
     private static final Matrix4f SPRITE_MATRIX = new Matrix4f();
 
@@ -30,21 +45,55 @@ record PackPass(DrawMaterial material, ShaderInstance shader, @Nullable PackSurf
     private static final Set<String> DEGRADED_SHADERS = ConcurrentHashMap.newKeySet();
 
     /**
-     * The pass with the program that draws it now, or null when the pack has none for it. A pass of a program of ours,
-     * and a graph's while its own is being built, has one for its shadow alone: the pack's, a silhouette.
+     * The {@code p}th of a section's passes drawn at that {@code stage}, with the program that draws it then, or null
+     * when the pack has none for it. A pass of a program of ours, and a graph's while its own is being built, has one
+     * for its shadow alone: the pack's, a silhouette.
      */
     @Nullable
-    static PackPass of(DrawMaterial material, boolean shadow) {
-        PackSurfaceProgram variant = material.packProgram();
+    static PackPass of(List<DrawMaterial> passes, int p, boolean shadow, PackStage stage) {
+        DrawMaterial material = passes.get(p);
+        boolean waits = stage.waits();
+        PackSurfaceProgram variant = waits ? material.waitingPackProgram() : material.packProgram();
         ShaderInstance shader =
                 switch (material.packKind()) {
-                    case GLINT -> IrisCompat.glintShader();
-                    case UNLIT -> IrisCompat.unlitShader();
-                    case ENTITIES -> IrisCompat.entityShader(material.blends());
+                    case GLINT -> waits ? null : IrisCompat.glintShader();
+                    case UNLIT ->
+                        !waits
+                                ? IrisCompat.unlitShader()
+                                : material.isDepthOnly() ? IrisCompat.waitingEntityShader() : null;
+                    case ENTITIES ->
+                        waits ? IrisCompat.waitingEntityShader() : IrisCompat.entityShader(material.blends());
                     case SURFACE, OWN ->
                         variant != null ? variant.shader() : shadow ? IrisCompat.entityShader(material.blends()) : null;
                 };
-        return shader == null ? null : new PackPass(material, shader, variant, shadow);
+        if (shader == null) {
+            return null;
+        }
+        boolean exact = p > 0 && !material.isDepthOnly() && passes.get(p - 1).isDepthOnly();
+        return new PackPass(material, shader, variant, shadow, stage, order(passes, p), exact);
+    }
+
+    private static int order(List<DrawMaterial> passes, int p) {
+        DrawMaterial material = passes.get(p);
+        if (material.isPackGlow()) {
+            // right after its pass, before what blends writes the depth it would be hidden behind
+            return order(passes, p - 1) + 1;
+        }
+        if (material.isDepthOnly()) {
+            int over = p + 1;
+            while (passes.get(over).isDepthOnly()) {
+                over++;
+            }
+            return order(passes, over) - 1;
+        }
+        // among those drawn then: the first that waits may lie over one that does not, and goes with the firsts of
+        // others
+        int place = material.order() - passes.get(0).order();
+        return place * 4 + (material.blends() && place == 0 ? 2 : 0);
+    }
+
+    boolean waits() {
+        return stage.waits();
     }
 
     boolean glint() {
@@ -78,8 +127,12 @@ record PackPass(DrawMaterial material, ShaderInstance shader, @Nullable PackSurf
         if (lift() > 0) {
             // as vanilla draws a decal over the block under it
             RenderSystem.enablePolygonOffset();
-            RenderSystem.polygonOffset(-1f, -10f * lift());
-            RenderSystem.depthMask(material.ownDepthUnderPack());
+            RenderSystem.polygonOffset(-1f, -LatePass.STEP * lift());
+            // a pack can find what is see-through by its depth, before that of what is opaque behind it
+            RenderSystem.depthMask(stage.lifted() && !material.isPackGlow() || material.ownDepthUnderPack());
+            if (material.depthTest() == ShaderDescription.DepthTest.EQUAL && !exact) {
+                RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            }
         } else if (variant != null && material.litByPack()) {
             // whatever the graph says: many packs find by its depth what they light, and paint the sky over what has
             // none
@@ -138,7 +191,11 @@ record PackPass(DrawMaterial material, ShaderInstance shader, @Nullable PackSurf
     }
 
     private int lift() {
-        return variant == null ? 0 : material.liftUnderPack();
+        if (variant == null && !stage.lifted()) {
+            return 0; // passes on the pack's own programs lie over each other as vanilla's do
+        }
+        // a glow drawn by one of those as well: only where its pass left its depth
+        return variant == null && material.isPackGlow() ? material.order() : material.stepsOver();
     }
 
     /** Not for a graph's surface, which reads its textures by its own uv as our program for it does. */

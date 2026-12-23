@@ -154,6 +154,7 @@ public final class ShaderPrograms {
         base("FogColor", UniformSpec.floats(0f, 0f, 0f, 0f));
         base("FogShape", UniformSpec.ints(0));
         base("AlphaCutoff", UniformSpec.floats(0.1f));
+        base("EmissionOnly", UniformSpec.ints(0));
         base("PoolBase", UniformSpec.ints(0));
         base("InstanceStride", UniformSpec.ints(5));
         base("InstanceBase", UniformSpec.ints(0));

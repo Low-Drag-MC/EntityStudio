@@ -24,7 +24,21 @@ public interface GraphSurfacePrograms {
      * pack where {@link #program} draws the colour with the surface.
      */
     @Nullable
-    PackSurfaceProgram emission();
+    PackSurfaceProgram emission(boolean blends);
+
+    /**
+     * Whether the surface, blended and asked for now, is drawn later in the frame, once the pack starts on what is
+     * see-through ({@code PackTranslucentsEvent}): with {@link #waiting}, never {@link #program}. Not once that program
+     * is known to have failed.
+     */
+    boolean waits();
+
+    /**
+     * The program to draw it with then; null while that is still being built. Not its emission colour, which our own
+     * program draws over it after the pack ({@code DrawMaterial.lateGlow}).
+     */
+    @Nullable
+    PackSurfaceProgram waiting();
 
     /** Starts building what drawing it in the level takes. */
     void prepare(boolean blends);

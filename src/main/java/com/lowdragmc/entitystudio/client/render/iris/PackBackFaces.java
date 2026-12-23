@@ -73,6 +73,11 @@ final class PackBackFaces {
         turn(false);
     }
 
+    /** Sets up the back faces after the front ones, for the next body drawn in the same pass. */
+    void next() {
+        turn(true);
+    }
+
     private void turn(boolean back) {
         negate(normalMatrix);
         GL11.glFrontFace(mirrored == back ? GL11.GL_CCW : GL11.GL_CW);

@@ -13,7 +13,8 @@ import org.jetbrains.annotations.Nullable;
  * A shader graph drawn by a shader pack's own programs (design doc 85): its code goes into the pack's entity program,
  * which lights what the graph says the surface is, shadows it and fogs it as it does everything else; an unlit graph's
  * into the program of vanilla's glowing eyes, which shows it as it is; either's into the pack's shadow program. An unlit
- * one that blends is drawn by ours after the pack has lit the frame, its shadow alone by the pack's.
+ * one that blends is drawn by ours after the pack has lit the frame, its shadow alone by the pack's. A lit one that
+ * blends goes into the pack's water program where the pack draws its entities solid whatever their alpha.
  *
  * <p>One per compiled graph, whatever materials are on it: their values are uniforms ({@code DrawMaterial.packValues}).
  * A program takes a moment to build and is null until then; a pass is drawn by our own program meanwhile, after the pack
@@ -86,12 +87,38 @@ public final class GraphSurface {
 
     /** See {@link GraphSurfacePrograms#emission}. Null once released. */
     @Nullable
-    public PackSurfaceProgram emission() {
+    public PackSurfaceProgram emission(boolean blends) {
         if (!emits() || !attached()) {
             return null;
         }
         try {
-            return programs.emission();
+            return programs.emission(blends);
+        } catch (LinkageError e) {
+            return unavailable(e);
+        }
+    }
+
+    /** See {@link GraphSurfacePrograms#waits}. False once released. */
+    public boolean waits() {
+        if (!attached()) {
+            return false;
+        }
+        try {
+            return programs.waits();
+        } catch (LinkageError e) {
+            unavailable(e);
+            return false;
+        }
+    }
+
+    /** See {@link GraphSurfacePrograms#waiting}. Null once released. */
+    @Nullable
+    public PackSurfaceProgram waiting() {
+        if (!attached()) {
+            return null;
+        }
+        try {
+            return programs.waiting();
         } catch (LinkageError e) {
             return unavailable(e);
         }
