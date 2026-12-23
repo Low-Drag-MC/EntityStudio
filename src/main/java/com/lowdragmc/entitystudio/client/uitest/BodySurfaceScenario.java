@@ -2,13 +2,17 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.fx.FxAnchor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
+import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaceShape;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HealthBarPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.PhysBodyOp;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseBoneLocator;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -41,6 +45,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
+import org.joml.Vector3f;
 
 /**
  * Particles born on the surface of a body, whatever draws it: a pig Minecraft draws, from the first tick on; a prefab's
@@ -59,6 +64,9 @@ public class BodySurfaceScenario implements UIScenario {
     private static final String VILLAGER = "es.surface.villager";
     private static final String GIANT = "es.surface.giant";
     private static final String PLAYING = "es.surface.playing";
+    private static final String FAST = "es.surface.fast";
+    private static final String AT_ONCE = "es.surface.at_once";
+    private static final String WHOLE = "es.surface.whole";
 
     private record On(Entity entity) implements FxAnchor {
         @Override
@@ -194,6 +202,61 @@ public class BodySurfaceScenario implements UIScenario {
         s.server("and back", sc -> turn(sc, 180f));
         s.timeoutMs(5_000).waitUntil("⭐ and again", ctx -> places(ctx).size() > 20);
         stops(s);
+        s.step("half as many, played four times as fast", ctx -> {
+            play(ctx, on(ctx, GIANT), effect(2.5f, 0));
+            new PhotonFxInstance(playing(ctx), new PhotonFxSource.Script(PLAYING)).setPlayRate(4f);
+        });
+        s.waitMs(2_500);
+        s.step("how many of those", ctx -> ctx.put(FAST, places(ctx).size()));
+        stops(s);
+        s.step("and at its own speed", ctx -> play(ctx, on(ctx, GIANT), effect(2.5f, 0)));
+        s.waitMs(2_500);
+        s.check("⭐ as many: one played fast is not taken for several", ctx -> {
+            int fast = ctx.<Integer>get(FAST);
+            int own = places(ctx).size();
+            ctx.log(fast + " played fast, " + own + " at its own speed");
+            // four times as many would be over what all the bodies may have together, and thinned out
+            return own > 600 && own < 1_900 && fast > own * 0.8;
+        });
+        stops(s);
+
+        // ---- run on at once to where it would be by now, as a sequence begun in its middle does
+        s.step("on a body not looked at so far, a second of it at once", ctx -> {
+            ctx.require("nothing is known of it", BodySurfaces.count() == 0);
+            play(ctx, on(ctx, VILLAGER), effect(20f, 0));
+            new PhotonFxInstance(playing(ctx), new PhotonFxSource.Script(PLAYING)).advance(20, null);
+            ctx.put(AT_ONCE, places(ctx).size());
+        });
+        s.check("⭐ it is as far as that, in the same moment", ctx -> {
+            ctx.log(ctx.<Integer>get(AT_ONCE) + " there");
+            return ctx.<Integer>get(AT_ONCE) > 20;
+        });
+        s.waitMs(1_500);
+        s.check("⭐ and goes on, on the body as it is drawn", ctx -> {
+            List<Vec3> at = places(ctx);
+            return at.size() > 20 && onItsBox(ctx, VILLAGER, at) < at.size() / 10;
+        });
+        stops(s);
+
+        // ---- scaled to nothing
+        for (ParticleConfig.Space space : ParticleConfig.Space.values()) {
+            s.step("one scaled to nothing, in " + space, ctx -> {
+                FX fx = effect(5f, 200);
+                ((ParticleEmitter) fx.getFxData().objects().getFirst()).config.setSimulationSpace(space);
+                PhotonFxExecutor executor = new PhotonFxExecutor(fx, ctx.mc().level, new On(on(ctx, PIG)), true);
+                executor.setScale(new Vector3f());
+                ctx.put(PLAYING, executor);
+                executor.start();
+            });
+            s.waitMs(1_000);
+            s.check(
+                    "⭐ no particle of it is nowhere",
+                    ctx -> playing(ctx).isRunning()
+                            && places(ctx).stream()
+                                    .allMatch(at ->
+                                            Double.isFinite(at.x) && Double.isFinite(at.y) && Double.isFinite(at.z)));
+            stops(s);
+        }
 
         // ---- with a beam
         s.step("on the crystal, its beam out", ctx -> play(ctx, on(ctx, CRYSTAL), effect(0f, 200)));
@@ -237,11 +300,35 @@ public class BodySurfaceScenario implements UIScenario {
             return at.size() > 290 && onBox < at.size() / 10 && outside > 10 && allWithin(at, ctx.mc().player, 0.8);
         });
         stops(s);
-        s.step("one that goes on", ctx -> play(ctx, ctx.mc().player, effect(5f, 0)));
+        s.step("one that goes on", ctx -> play(ctx, ctx.mc().player, effect(80f, 0)));
         s.timeoutMs(5_000).waitUntil("it goes on", ctx -> places(ctx).size() >= 10);
+        s.waitMs(1_500);
+        s.check("by both of its hands too", ctx -> by(ctx, "hand_l", 0.25) > 0 && by(ctx, "hand_r", 0.25) > 0);
+        for (String side : List.of("l", "r")) {
+            String arm = "upper_arm_" + side;
+            s.step(arm + " hidden", ctx -> {
+                ctx.put(WHOLE, places(ctx).size());
+                meshes(ctx).forEach(mesh -> mesh.hideBoneByName(arm, PhysBodyOp.NONE));
+                ctx.require("a mesh of it hides that", meshes(ctx).stream().anyMatch(m -> m.isBoneHiddenByName(arm)));
+            });
+            s.waitMs(1_500);
+            // the section both arms are in is as large as what is left of it, whichever of them its first corner is on
+            s.check("⭐ none by that hand nor at the point the arm is drawn to, as before by the other", ctx -> {
+                int whole = ctx.<Integer>get(WHOLE);
+                int left = places(ctx).size();
+                int gone = by(ctx, "hand_" + side, 0.25);
+                int other = by(ctx, side.equals("l") ? "hand_r" : "hand_l", 0.25);
+                int at = by(ctx, arm, 0.005);
+                ctx.log(whole + " with it, " + left + " without; " + gone + " by its hand, " + other + " by the other, "
+                        + at + " at its point");
+                // a hand hangs by a thigh, which gives off one there now and then
+                return left > whole * 0.6 && left < whole && gone < other / 4 && at == 0;
+            });
+            s.step("shown again", ctx -> meshes(ctx).forEach(mesh -> mesh.unHideBoneByName(arm)));
+            s.waitMs(1_500);
+        }
         s.step("⭐ its meshes taken off it", ctx -> {
-            List<SkinnedMeshRendererComponent> meshes = new ArrayList<>();
-            meshesOf(ESEntityRuntime.bodyTree(ctx.mc().player).root(), meshes);
+            List<SkinnedMeshRendererComponent> meshes = meshes(ctx);
             ctx.require("it has some", !meshes.isEmpty());
             meshes.forEach(each -> each.owner().removeComponent(each));
         });
@@ -324,13 +411,24 @@ public class BodySurfaceScenario implements UIScenario {
         return !places.isEmpty() && places.stream().allMatch(box::contains);
     }
 
-    private static void meshesOf(ESObject object, List<SkinnedMeshRendererComponent> into) {
-        object.components().forEach(each -> {
-            if (each instanceof SkinnedMeshRendererComponent mesh) {
-                into.add(mesh);
-            }
-        });
-        object.childObjects().forEach(child -> meshesOf(child, into));
+    private static List<SkinnedMeshRendererComponent> meshes(TestContext ctx) {
+        return ESEntityRuntime.bodyTree(ctx.mc().player)
+                .root()
+                .getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>());
+    }
+
+    /** How many are within {@code around} of the player's {@code bone}. */
+    private static int by(TestContext ctx, String bone, double around) {
+        PoseSourceComponent pose = ESEntityRuntime.bodyTree(ctx.mc().player)
+                .root()
+                .getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>())
+                .getFirst();
+        Matrix4f at = new Matrix4f();
+        ctx.require("it has a " + bone, new PoseBoneLocator(pose).boneWorld(bone, at));
+        Vec3 joint = new Vec3(at.m30(), at.m31(), at.m32());
+        return (int) places(ctx).stream()
+                .filter(each -> each.distanceTo(joint) < around)
+                .count();
     }
 
     private static Entity on(TestContext ctx, String key) {

@@ -1,14 +1,25 @@
 package com.lowdragmc.entitystudio.client.fx.surface;
 
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.RenderBox;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
 
-/** A surface made up of boxes, for what is drawn by means that show no faces, or is not there at all. */
-record BoxSurface(List<AABB> boxes, Vec3 origin) implements BodySurface {
+/**
+ * A surface made up of boxes, for what is drawn by means that show no faces, or is not there at all.
+ *
+ * @param toLevel from the boxes' space to the level's, measured from {@code origin}
+ */
+record BoxSurface(List<AABB> boxes, Vec3 origin, Matrix4fc toLevel) implements BodySurface {
+
+    private static final Matrix4fc UPRIGHT = new Matrix4f();
 
     /** Somebody the size of a player, standing at the origin: what an effect is looked at on where nobody is. */
     static final BoxSurface SOMEBODY = new BoxSurface(
@@ -19,11 +30,25 @@ record BoxSurface(List<AABB> boxes, Vec3 origin) implements BodySurface {
                     new AABB(0.23, 0.7, -0.12, 0.46, 1.4, 0.12),
                     new AABB(-0.23, 0, -0.12, 0, 0.7, 0.12),
                     new AABB(0, 0, -0.12, 0.23, 0.7, 0.12)),
-            Vec3.ZERO);
+            Vec3.ZERO,
+            UPRIGHT);
 
     static BoxSurface of(Entity entity) {
         Vec3 at = entity.position();
-        return new BoxSurface(List.of(entity.getBoundingBox().move(at.reverse())), at);
+        return new BoxSurface(List.of(entity.getBoundingBox().move(at.reverse())), at, UPRIGHT);
+    }
+
+    /** The box round what {@code tree} draws on {@code entity}; the entity's own when it draws nothing. */
+    static BoxSurface drawnBy(PrefabInstance tree, Entity entity) {
+        RenderBox box = new RenderBox();
+        if (!RenderBounds.boxOf(tree, box)) {
+            return of(entity);
+        }
+        Vec3 at = entity.position();
+        return new BoxSurface(
+                List.of(new AABB(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ())),
+                at,
+                tree.hostToWorld(new Matrix4f(), 1f, at.x, at.y, at.z));
     }
 
     private static float area(AABB box) {
@@ -33,8 +58,7 @@ record BoxSurface(List<AABB> boxes, Vec3 origin) implements BodySurface {
                         + box.getZsize() * box.getXsize()));
     }
 
-    @Override
-    public float area() {
+    private float boxesArea() {
         float sum = 0;
         for (AABB box : boxes) {
             sum += area(box);
@@ -43,8 +67,14 @@ record BoxSurface(List<AABB> boxes, Vec3 origin) implements BodySurface {
     }
 
     @Override
+    public float area() {
+        float scale = (float) Math.cbrt(toLevel.determinant3x3());
+        return boxesArea() * scale * scale;
+    }
+
+    @Override
     public boolean sample(RandomSource random, Vector3f point, Vector3f normal) {
-        float at = random.nextFloat() * area();
+        float at = random.nextFloat() * boxesArea();
         AABB box = boxes.getFirst();
         for (AABB each : boxes) {
             box = each;
@@ -74,6 +104,8 @@ record BoxSurface(List<AABB> boxes, Vec3 origin) implements BodySurface {
             normal.set(0, side * 2 - 1, 0);
         }
         point.add((float) box.minX, (float) box.minY, (float) box.minZ);
+        toLevel.transformPosition(point);
+        toLevel.transformDirection(normal).normalize();
         return true;
     }
 }

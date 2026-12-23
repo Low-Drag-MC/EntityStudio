@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.fx.surface;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.fx.ClientFxPlayback;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
@@ -47,6 +48,10 @@ public final class BodySurfaces {
     private static int now;
     /** Those the level's effects have ticked in. */
     private static int levelNow;
+    /** Another number each time bodies may be posed otherwise than before: a tick, or a replay within one. */
+    private static int moment;
+
+    private static boolean catchingUp;
 
     private BodySurfaces() {}
 
@@ -67,11 +72,12 @@ public final class BodySurfaces {
         if (tree != null) {
             ModelSurface model = MODELS.computeIfAbsent(tree, ModelSurface::new);
             model.wantedAt = now;
+            model.moment = moment;
             // asked first: it is what looks
             if (model.area() > 0f || !model.isUnknown()) {
                 return model;
             }
-            return entity == null ? BoxSurface.SOMEBODY : BoxSurface.of(entity);
+            return entity == null ? BoxSurface.SOMEBODY : model.box(entity);
         }
         if (entity == null) {
             return BoxSurface.SOMEBODY;
@@ -83,8 +89,39 @@ public final class BodySurfaces {
         DrawnSurface drawn = DRAWN.computeIfAbsent(entity, DrawnSurface::new);
         drawn.wantedAt = levelNow;
         // Minecraft does not draw the body looked out of
-        boolean unknown = drawn.isDrawn(levelNow) ? drawn.isUnknown() : FirstPersonBody.isLookedOutOf(entity);
+        boolean unknown =
+                drawn.isDrawn(levelNow) ? drawn.isUnknown() : catchingUp || FirstPersonBody.isLookedOutOf(entity);
         return unknown ? BoxSurface.of(entity) : drawn;
+    }
+
+    /** Bodies have been posed anew since the last tick: an editor's playhead was dragged. */
+    public static void posedAnew() {
+        moment++;
+    }
+
+    /**
+     * {@code executor}'s effect is about to be run through many ticks at once, to where it would have got to by now. No
+     * frame comes between them, so its body is not waited for. {@link #endCatchUp} is to follow.
+     */
+    public static void beginCatchUp(IEffectExecutor executor) {
+        posedAnew();
+        catchingUp = true;
+        PUT_OFF.removeIf(each -> {
+            if (each.executor != executor) {
+                return false;
+            }
+            int left = Math.max(0, each.from - levelNow);
+            each.objects.forEach(object -> object.setDelay(left));
+            return true;
+        });
+    }
+
+    public static void endCatchUp() {
+        catchingUp = false;
+    }
+
+    static boolean isCatchingUp() {
+        return catchingUp;
     }
 
     /** An effect that is to begin at the level's tick {@code from}, and not before its body has been drawn. */
@@ -136,7 +173,8 @@ public final class BodySurfaces {
         if (entity == null || entity.level() != minecraft.level) {
             return false;
         }
-        if (entity.isInvisible() || (executor instanceof PhotonFxExecutor ours && !ours.isShownInThisPerspective())) {
+        if (!ClientFxPlayback.isSeen(entity)
+                || (executor instanceof PhotonFxExecutor ours && !ours.isShownInThisPerspective())) {
             return true;
         }
         // none before the level's first frame
@@ -187,6 +225,7 @@ public final class BodySurfaces {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         now++;
+        moment++;
         if (!MODELS.isEmpty()) {
             MODELS.values().removeIf(model -> model.isDestroyed() || now - model.wantedAt > KEPT_TICKS);
         }

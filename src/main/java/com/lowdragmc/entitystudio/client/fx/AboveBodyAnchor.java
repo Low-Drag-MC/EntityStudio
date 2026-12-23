@@ -40,14 +40,16 @@ final class AboveBodyAnchor implements FxAnchor {
     public boolean world(Matrix4f dest, float partialTicks) {
         Entity host = tree.host();
         float width;
-        if (host != null) {
+        // a body nothing moves has no box: then what it draws
+        boolean boxed = host != null && host.getBbHeight() > 0f;
+        if (!boxed && RenderBounds.boxOf(tree, box)) {
+            top.set((box.minX() + box.maxX()) / 2f, box.maxY(), (box.minZ() + box.maxZ()) / 2f);
+            tree.hostToWorld(dest, partialTicks).transformPosition(top);
+            width = Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ()) * tree.hostScale();
+        } else if (host != null) {
             Vec3 at = host.getPosition(partialTicks);
             top.set((float) at.x, (float) at.y + host.getBbHeight(), (float) at.z);
             width = host.getBbWidth();
-        } else if (RenderBounds.boxOf(tree, box)) {
-            top.set((box.minX() + box.maxX()) / 2f, box.maxY(), (box.minZ() + box.maxZ()) / 2f);
-            tree.hostToWorld(dest, partialTicks).transformPosition(top);
-            width = Math.max(box.maxX() - box.minX(), box.maxZ() - box.minZ());
         } else {
             return false;
         }

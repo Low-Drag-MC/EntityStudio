@@ -124,6 +124,8 @@ final class SeenPixels {
         int h = Math.max(1, Math.round(height * share));
         int drawing = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         int reading = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        // an editor's viewport is drawn clipped to its panel, and so would this be
+        boolean clipped = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
         int small = GlStateManager._genTexture();
         int from = GlStateManager.glGenFramebuffers();
         int to = GlStateManager.glGenFramebuffers();
@@ -143,10 +145,14 @@ final class SeenPixels {
                             != GL30.GL_FRAMEBUFFER_COMPLETE) {
                 return null;
             }
+            GlStateManager._disableScissorTest();
             GlStateManager._glBlitFrameBuffer(
                     0, 0, width, height, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
             return download(w, h);
         } finally {
+            if (clipped) {
+                GlStateManager._enableScissorTest();
+            }
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, reading);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawing);
             GlStateManager._glDeleteFramebuffers(from);

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.fx.FxSpawns;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
+import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipDocument;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -188,6 +189,7 @@ public final class PreviewFxScrub {
                 dropAll(fx);
                 started.clear();
                 handoff.clear();
+                BodySurfaces.posedAnew();
             }
 
             @Override

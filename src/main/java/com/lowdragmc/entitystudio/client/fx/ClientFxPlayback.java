@@ -94,7 +94,8 @@ public final class ClientFxPlayback implements FxPlayback {
         return made;
     }
 
-    private static boolean isSeen(@Nullable Entity body) {
+    /** Whether this player would see {@code body}: an invisible one is seen by a spectator, or by its own team. */
+    public static boolean isSeen(@Nullable Entity body) {
         LocalPlayer player = Minecraft.getInstance().player;
         return body == null || player == null || !body.isInvisibleTo(player);
     }

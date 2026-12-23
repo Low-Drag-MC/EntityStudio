@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.objects.Object2ObjectSortedMaps;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -28,7 +29,8 @@ import org.joml.Vector3f;
  */
 final class DrawnSurface extends MultiBufferSource.BufferSource implements BodySurface {
 
-    private static final int PER_CORNER = 5;
+    /** Where it is, its place on the texture, and the way it was said to face. */
+    private static final int PER_CORNER = 8;
     /** Ticks what was drawn is good for: the most the game runs between two frames, and then some. */
     static final int DRAWN_TICKS = 12;
     /** Drawn with a body's own faces, from it to somewhere else. */
@@ -46,6 +48,8 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     private float[] upTo = new float[128];
 
     private int triangles;
+    /** One number for how many triangles there are and which textures are on them. */
+    private int looks;
     /** How much of the triangles' area can be seen, and what that was found from: not while drawing. */
     private float share;
 
@@ -54,9 +58,7 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     /** From what the corners were measured from, the camera, to the body's own place. */
     private final Vector3f shift = new Vector3f();
 
-    /** The tick it was last asked for, and last drawn in. */
     int wantedAt;
-
     int drawnAt = BodySurfaces.NEVER;
 
     private final Vector3f shares = new Vector3f();
@@ -150,18 +152,13 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         private ResourceLocation texture;
 
         private int perFace;
-        /** The way its first corner was said to face, to tell which side of a triangle is out. */
-        private final Vector3f facing = new Vector3f();
-
         private int firstTriangle;
-        private int outward = 1;
 
         void start(VertexConsumer next, @Nullable ResourceLocation texture, int perFace) {
             this.next = next;
             this.texture = texture;
             this.perFace = perFace;
             size = 0;
-            facing.zero();
         }
 
         int triangles() {
@@ -178,19 +175,7 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
             return ((t >> 1) * 4 + inQuad) * PER_CORNER;
         }
 
-        private void face(float x, float y, float z) {
-            if (size <= PER_CORNER && facing.x == 0f && facing.y == 0f && facing.z == 0f) {
-                facing.set(x, y, z);
-            }
-        }
-
-        /** 1 when its triangles' corners go round their outside, else -1. */
-        private int winding(Vector3f scratch) {
-            Triangles.across(corners, 0, corner(0, 1), corner(0, 2), scratch);
-            return scratch.dot(facing) < 0f ? -1 : 1;
-        }
-
-        private void keep(float x, float y, float z, float u, float v) {
+        private void keep(float x, float y, float z, float u, float v, float nx, float ny, float nz) {
             if (size + PER_CORNER > corners.length) {
                 corners = Arrays.copyOf(corners, corners.length * 2);
             }
@@ -201,6 +186,9 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
             to[i + 2] = z;
             to[i + 3] = u;
             to[i + 4] = v;
+            to[i + 5] = nx;
+            to[i + 6] = ny;
+            to[i + 7] = nz;
             size = i + PER_CORNER;
         }
 
@@ -217,14 +205,13 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
                 float normalX,
                 float normalY,
                 float normalZ) {
-            face(normalX, normalY, normalZ);
-            keep(x, y, z, u, v);
+            keep(x, y, z, u, v, normalX, normalY, normalZ);
             next.addVertex(x, y, z, color, u, v, packedOverlay, packedLight, normalX, normalY, normalZ);
         }
 
         @Override
         public VertexConsumer addVertex(float x, float y, float z) {
-            keep(x, y, z, 0f, 0f);
+            keep(x, y, z, 0f, 0f, 0f, 0f, 0f);
             next.addVertex(x, y, z);
             return this;
         }
@@ -238,8 +225,8 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         @Override
         public VertexConsumer setUv(float u, float v) {
             if (size >= PER_CORNER) {
-                corners[size - 2] = u;
-                corners[size - 1] = v;
+                corners[size - 5] = u;
+                corners[size - 4] = v;
             }
             next.setUv(u, v);
             return this;
@@ -259,7 +246,11 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
 
         @Override
         public VertexConsumer setNormal(float normalX, float normalY, float normalZ) {
-            face(normalX, normalY, normalZ);
+            if (size >= PER_CORNER) {
+                corners[size - 3] = normalX;
+                corners[size - 2] = normalY;
+                corners[size - 1] = normalZ;
+            }
             next.setNormal(normalX, normalY, normalZ);
             return this;
         }
@@ -274,12 +265,11 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         if (upTo.length < triangles) {
             upTo = new float[Math.max(triangles, upTo.length * 2)];
         }
+        looks = triangles;
         float sum = 0;
         for (int k = 0; k < used; k++) {
             Kept one = kept.get(k);
-            if (one.triangles() > 0) {
-                one.outward = one.winding(shares);
-            }
+            looks = 31 * looks + Objects.hashCode(one.texture);
             for (int t = 0, count = one.triangles(); t < count; t++) {
                 sum += Triangles.area(one.corners, one.corner(t, 0), one.corner(t, 1), one.corner(t, 2), shares);
                 upTo[one.firstTriangle + t] = sum;
@@ -319,9 +309,9 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         if (triangles == 0 || !isDrawn(wantedAt)) {
             return 0f;
         }
-        if (shareOf != triangles || shareFrom != SeenPixels.version()) {
+        if (shareOf != looks || shareFrom != SeenPixels.version()) {
             share = seenShare();
-            shareOf = triangles;
+            shareOf = looks;
             shareFrom = SeenPixels.version();
         }
         return upTo[triangles - 1] * share;
@@ -377,7 +367,8 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
         if (!(normal.lengthSquared() > 0f) || !point.isFinite()) {
             return false;
         }
-        normal.normalize(one.outward);
+        // some corners go round their face the other way
+        normal.normalize(normal.dot(p[a + 5], p[a + 6], p[a + 7]) < 0f ? -1f : 1f);
         return true;
     }
 }

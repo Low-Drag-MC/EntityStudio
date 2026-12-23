@@ -22,7 +22,6 @@ import org.joml.Vector3f;
 @LDLRegisterClient(name = "es_body_surface", registry = "photon:shape")
 public class BodySurfaceShape implements IShape {
 
-    /** Which of a body's faces particles are born on. */
     public enum Faces {
         ALL,
         NOT_DOWN,
@@ -37,7 +36,6 @@ public class BodySurfaceShape implements IShape {
         }
     }
 
-    /** The way particles start out. */
     public enum Direction {
         UP,
         OUTWARD
@@ -99,6 +97,11 @@ public class BodySurfaceShape implements IShape {
             point.add((float) (origin.x - emitter.fxOriginX()), (float) (origin.y - emitter.fxOriginY()), (float)
                     (origin.z - emitter.fxOriginZ()));
             intoShape(particle, emitter);
+            // an effect scaled to nothing has no way back into its space
+            if (!point.isFinite() || !normal.isFinite()) {
+                particle.setRemoved(true);
+                return;
+            }
         }
         particle.setSimPos(point.add(position).add(particle.getSimPosWithoutNoise()), true);
         // the speed Photon's own shapes start at, for Start Speed to mean the same

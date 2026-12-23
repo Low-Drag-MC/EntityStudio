@@ -7,6 +7,9 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.Constant;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -32,6 +35,9 @@ public final class SurfaceAmount {
     static final int MANY = 2000;
     /** How much of the way to where it should be {@link #share} goes in a tick: what it changes is seen only later. */
     private static final float APPROACH = 0.05f;
+
+    /** Those in {@link #alive}: an effect played fast ticks several times in one of the client's. */
+    private static final Set<ParticleEmitter> COUNTED = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static int alive;
     private static float share = 1f;
@@ -66,19 +72,30 @@ public final class SurfaceAmount {
         }
         float times = 1f;
         if (emitter.runtime().shape.isEnable()) {
-            alive += emitter.getParticleAmount();
-            if (emitter.isWindingDown()) {
+            // an editor's preview, and what is made up for at once, are as full as they can be
+            boolean live = executor.getLevel() == Minecraft.getInstance().level && !BodySurfaces.isCatchingUp();
+            if (live && COUNTED.add(emitter)) {
+                alive += emitter.getParticleAmount();
+            }
+            if (emitter.hasEnded()) {
                 return; // gives off nothing more: its body's surface is not kept for what is still in the air
             }
-            times = BodySurfaces.isOutOfSight(executor)
-                    ? 0f
-                    : BodySurfaces.of(executor).area() / PLAYER_AREA * near(executor.owner()) * share;
+            times = times(executor, live);
         }
         var emission = emitter.runtime().emission;
         multiply(emission.emissionRate, times);
         if (emission.getDistanceMode() == EmissionSetting.DistanceMode.Density) {
             multiply(emission.distanceRate, times);
         }
+    }
+
+    private static float times(IEffectExecutor executor, boolean live) {
+        if (live && BodySurfaces.isOutOfSight(executor)) {
+            return 0f;
+        }
+        float area = BodySurfaces.of(executor).area();
+        float times = area / PLAYER_AREA;
+        return live ? times * near(executor.owner(), area) * share : times;
     }
 
     private static void multiply(RuntimeValue<NumberFunction> rate, float times) {
@@ -91,24 +108,27 @@ public final class SurfaceAmount {
         }
     }
 
-    private static float near(@Nullable Entity entity) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (entity == null || entity.level() != minecraft.level) {
+    private static float near(@Nullable Entity entity, float area) {
+        if (entity == null) {
             return 1f;
         }
-        double size = Math.max(1.0, Math.max(entity.getBbHeight() / 1.8, entity.getBbWidth()));
+        // a body nothing moves has no box
+        double size = entity.getBbHeight() > 0f
+                ? Math.max(entity.getBbHeight() / 1.8, entity.getBbWidth())
+                : Math.sqrt(area / PLAYER_AREA);
         double away = Math.sqrt(entity.distanceToSqr(
-                        minecraft.gameRenderer.getMainCamera().getPosition()))
-                / (size * Entity.getViewScale());
+                        Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()))
+                / (Math.max(1.0, size) * Entity.getViewScale());
         return (float) Mth.clamp((NONE_FROM - away) / (NONE_FROM - ALL_WITHIN), 0.0, 1.0);
     }
 
     /** @param running false while the level's effects stand still, and there are as many as before without being counted */
     static void onClientTick(boolean running) {
-        if (running || alive > 0) {
+        if (running) {
             share = next(share, alive);
         }
         alive = 0;
+        COUNTED.clear();
     }
 
     /** The share after {@code share}, with which there are {@code alive}: towards the one there would be {@link #MANY} with. */

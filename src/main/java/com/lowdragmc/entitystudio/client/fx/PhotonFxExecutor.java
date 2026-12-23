@@ -80,7 +80,6 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
 
     private final Vector3f boundsCenter = new Vector3f();
 
-    /** The tree the effect plays on, whose entity is its owner. */
     @Nullable
     private PrefabInstance tree;
     /** Where the owner was in the frame that last placed the effect. */

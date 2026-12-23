@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.client.bars;
 
 import com.lowdragmc.entitystudio.ESClientConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.RenderBox;
 import com.lowdragmc.entitystudio.client.prefab.UIProviders;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.LeavingWorldEvent;
@@ -15,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -59,6 +62,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.lwjgl.opengl.GL11C;
@@ -121,6 +125,8 @@ public final class WorldBars {
     private static final float[] READ = new float[3];
     private static final Vector3f SCREEN = new Vector3f();
     private static final Vector4f CLIP = new Vector4f();
+    private static final Vector2f SIZE = new Vector2f();
+    private static final RenderBox BOX = new RenderBox();
 
     /** What each UI reference was last found to be, and on which frame. */
     private static final Map<String, Source> SOURCES = new HashMap<>();
@@ -348,9 +354,13 @@ public final class WorldBars {
             }
             noteHurt(entity, seen, now);
             float alpha = alpha(mode, now, seen.hurtAt, seen.aimedAt, linger);
-            float above = component != null ? component.height() : 0.5f;
-            if (alpha <= 0f
-                    || !frustum.isVisible(entity.getBoundingBoxForCulling().expandTowards(0, Math.max(0f, above), 0))) {
+            if (alpha <= 0f) {
+                continue;
+            }
+            Vector2f size = sizeOf(entity);
+            float up = size.y + (component != null ? component.height() : 0.5f);
+            if (!frustum.isVisible(
+                    entity.getBoundingBoxForCulling().expandTowards(0, Math.max(0f, up - entity.getBbHeight()), 0))) {
                 continue;
             }
             // as the body itself is drawn: a frozen one stands where it was last ticked
@@ -360,7 +370,7 @@ public final class WorldBars {
                     modelView,
                     projection,
                     (float) (at.x - eye.x),
-                    (float) (at.y + entity.getBbHeight() + above - eye.y),
+                    (float) (at.y + up - eye.y),
                     (float) (at.z - eye.z),
                     width,
                     height,
@@ -370,7 +380,7 @@ public final class WorldBars {
             double distance = Math.sqrt(distanceSqr);
             float scale = scale(distance);
             float pixelsPerBlock = projection.m00() * width / (2f * SCREEN.z);
-            float barWidth = width(scale, entity.getBbWidth(), pixelsPerBlock);
+            float barWidth = width(scale, size.x, pixelsPerBlock);
             Component name =
                     component != null && component.showsName() && !(entity instanceof Player) && !entity.hasCustomName()
                             ? entity.getDisplayName()
@@ -391,6 +401,17 @@ public final class WorldBars {
         }
         // the nearest on top
         DRAWN.sort(FAR_TO_NEAR);
+    }
+
+    /** How wide and how high: its box, or what its prefab draws for one with none (a StudioEntity nothing moves). */
+    private static Vector2f sizeOf(Entity entity) {
+        SIZE.set(entity.getBbWidth(), entity.getBbHeight());
+        PrefabInstance tree = SIZE.y > 0f ? null : ESEntityRuntime.bodyTree(entity);
+        if (tree != null && RenderBounds.boxOf(tree, BOX)) {
+            SIZE.set(Math.max(BOX.maxX() - BOX.minX(), BOX.maxZ() - BOX.minZ()), BOX.maxY())
+                    .mul(tree.hostScale());
+        }
+        return SIZE;
     }
 
     /** A loss of health or poise is a hurt, shown or not; so is vanilla's own hurt flash. */

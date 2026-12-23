@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx;
 
+import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.client.prefab.MeshDrawing;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
@@ -208,6 +209,7 @@ public final class PhotonFxInstance implements FxHandle {
         // signal run over while silenced is not fired late.
         runtime.timelinePlayer.setAudioDispatch(false);
         runtime.timelinePlayer.setSignalDispatch(false);
+        BodySurfaces.beginCatchUp(executor);
         try {
             for (int tick = 0; tick < ticks && executor.isRunning(); tick++) {
                 if (before != null) {
@@ -225,6 +227,7 @@ public final class PhotonFxInstance implements FxHandle {
                 }
             }
         } finally {
+            BodySurfaces.endCatchUp();
             PhotonParticleManager.setFastSimulation(false);
             // back on: an FX playing in a world is always live
             runtime.timelinePlayer.setAudioDispatch(true);

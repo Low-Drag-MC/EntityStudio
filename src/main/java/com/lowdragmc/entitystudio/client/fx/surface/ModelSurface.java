@@ -35,6 +35,10 @@ final class ModelSurface implements BodySurface {
 
     /** How often what is drawn is looked for again: armour put on, a section hidden. */
     private static final int LIST_TICKS = 10;
+    /** Triangles posed to tell how much larger or smaller a section is drawn than its mesh was made. */
+    private static final int TRIED_FOR_POSE = 32;
+    /** Square blocks of the smallest triangle there is anything to see of: those of a hidden bone are drawn to a point. */
+    private static final float LEAST_SEEN = 1e-9f;
 
     /** The running sums of the areas of a section's triangles, as its mesh was made. */
     private static final Map<SubMesh, float[]> AREAS = new MapMaker().weakKeys().makeMap();
@@ -52,10 +56,16 @@ final class ModelSurface implements BodySurface {
 
     private int listedAt = BodySurfaces.NEVER;
     int wantedAt;
+    int moment;
 
     private final Matrix4f toLevel = new Matrix4f();
     private int placedAt = BodySurfaces.NEVER;
     private Vec3 origin = Vec3.ZERO;
+
+    @Nullable
+    private BoxSurface box;
+
+    private int boxedAt;
 
     private final Vector3f shares = new Vector3f();
     private final Vector3f[] corners = {new Vector3f(), new Vector3f(), new Vector3f()};
@@ -65,7 +75,7 @@ final class ModelSurface implements BodySurface {
         this.tree = tree;
     }
 
-    /** The bones of one renderer, worked out for a tick when the first place on it is asked for. */
+    /** The bones of one renderer, worked out for a {@link BodySurfaces#moment} when the first place on it is asked for. */
     private static final class Posed {
         final MeshRendererBase renderer;
         final Mesh mesh;
@@ -89,8 +99,8 @@ final class ModelSurface implements BodySurface {
         }
 
         /** False when it has no pose to be in, or is not what it was listed as. */
-        boolean pose(int now) {
-            if (at == now) {
+        boolean pose(int moment) {
+            if (at == moment) {
                 return true;
             }
             if (!isStill(renderer)) {
@@ -105,7 +115,7 @@ final class ModelSurface implements BodySurface {
                 }
                 palette.update(bones);
             }
-            at = now;
+            at = moment;
             return true;
         }
     }
@@ -125,14 +135,12 @@ final class ModelSurface implements BodySurface {
             this.texture = texture;
         }
 
-        /** How many times larger than in its mesh what is at {@code vertex} is drawn; below 0 where it is mirrored. */
-        float volume(int vertex) {
+        boolean isMirrored(int vertex) {
             if (posed.palette == null) {
-                return posed.still.determinant3x3();
+                return posed.still.determinant3x3() < 0f;
             }
             return mesh.isSkinned()
-                    ? posed.palette.matrix(mesh.joints()[vertex * 4] & 0xFF).determinant3x3()
-                    : 1f;
+                    && posed.palette.matrix(mesh.joints()[vertex * 4] & 0xFF).determinant3x3() < 0f;
         }
 
         boolean seen(int triangle, Vector3f shares) {
@@ -173,7 +181,7 @@ final class ModelSurface implements BodySurface {
         for (MeshRendererBase renderer : drawn) {
             Mesh mesh = renderer.mesh();
             Posed one = posedOf(renderer, mesh);
-            if (!one.pose(now)) {
+            if (!one.pose(moment)) {
                 continue;
             }
             posed.add(one);
@@ -237,30 +245,51 @@ final class ModelSurface implements BodySurface {
 
     private static float[] areasOf(SubMesh mesh) {
         return AREAS.computeIfAbsent(mesh, key -> {
-            float[] p = key.positions();
-            int[] corner = key.indices();
-            float[] areas = new float[corner.length / 3];
+            float[] areas = new float[key.indices().length / 3];
             Vector3f scratch = new Vector3f();
             float sum = 0;
             for (int t = 0; t < areas.length; t++) {
-                sum += Triangles.area(p, corner[t * 3] * 3, corner[t * 3 + 1] * 3, corner[t * 3 + 2] * 3, scratch);
+                sum += madeArea(key, t, scratch);
                 areas[t] = sum;
             }
             return areas;
         });
     }
 
+    private static float madeArea(SubMesh mesh, int triangle, Vector3f scratch) {
+        int[] corner = mesh.indices();
+        int t = triangle * 3;
+        return Triangles.area(mesh.positions(), corner[t] * 3, corner[t + 1] * 3, corner[t + 2] * 3, scratch);
+    }
+
     private float seenArea(Section section) {
         float whole = section.areas[section.areas.length - 1];
-        float scale = (float) Math.cbrt(Math.abs(section.volume(section.mesh.indices()[0]))) * tree.hostScale();
-        float area = whole * scale * scale * seenShare(section);
+        if (!(whole > 0f)) {
+            return 0f;
+        }
+        float scale = tree.hostScale();
+        float area = whole * posedTimes(section) * scale * scale * seenShare(section);
         return Float.isFinite(area) ? area : 0f;
     }
 
+    /** How many times its made area a section has as it is posed: any of its bones may be scaled, or hidden. */
+    private float posedTimes(Section section) {
+        RandomSource random = RandomSource.create(section.areas.length);
+        float sum = 0;
+        for (int i = 0; i < TRIED_FOR_POSE; i++) {
+            int triangle = Triangles.pick(section.areas, section.areas.length, random);
+            float made = madeArea(section.mesh, triangle, scratch);
+            pose(section, triangle);
+            float times = across(scratch).length() / 2f / made;
+            if (Float.isFinite(times)) {
+                sum += times;
+            }
+        }
+        return sum / TRIED_FOR_POSE;
+    }
+
     private float seenShare(Section section) {
-        if (section.texture == null
-                || !(section.areas[section.areas.length - 1] > 0f)
-                || SeenPixels.of(section.texture.texture()) == null) {
+        if (section.texture == null || SeenPixels.of(section.texture.texture()) == null) {
             return 1f;
         }
         Share known = SHARES.get(section.mesh);
@@ -292,6 +321,18 @@ final class ModelSurface implements BodySurface {
         return sections.isEmpty();
     }
 
+    /** What stands for it on {@code host} while it is unknown: the host's box, or what is drawn when it has none. */
+    BoxSurface box(Entity host) {
+        if (host.getBbHeight() > 0f) {
+            return BoxSurface.of(host);
+        }
+        if (box == null || boxedAt != moment) {
+            boxedAt = moment;
+            box = BoxSurface.drawnBy(tree, host);
+        }
+        return box;
+    }
+
     @Override
     public float area() {
         list(wantedAt);
@@ -305,8 +346,8 @@ final class ModelSurface implements BodySurface {
     }
 
     private void place() {
-        if (placedAt != wantedAt) {
-            placedAt = wantedAt;
+        if (placedAt != moment) {
+            placedAt = moment;
             origin = tree.levelOrigin(1f);
             tree.hostToWorld(toLevel, 1f, origin.x, origin.y, origin.z);
             Entity host = tree.host();
@@ -325,12 +366,12 @@ final class ModelSurface implements BodySurface {
             Section section = sections.get(Triangles.pick(upTo, sections.size(), random));
             int triangle = Triangles.pick(section.areas, section.areas.length, random);
             Triangles.place(random, shares);
-            if (!section.posed.pose(wantedAt)) {
+            if (!section.posed.pose(moment)) {
                 listedAt = BodySurfaces.NEVER;
                 return false;
             }
-            if (section.seen(triangle, shares)) {
-                return put(section, triangle, point, normal);
+            if (section.seen(triangle, shares) && put(section, triangle, point, normal)) {
+                return true;
             }
         }
         return false;
@@ -338,9 +379,9 @@ final class ModelSurface implements BodySurface {
 
     private boolean put(Section section, int triangle, Vector3f point, Vector3f normal) {
         place();
-        for (int c = 0; c < 3; c++) {
-            corner(section, section.mesh.indices()[triangle * 3 + c], corners[c]);
-            toLevel.transformPosition(corners[c]);
+        pose(section, triangle);
+        for (Vector3f corner : corners) {
+            toLevel.transformPosition(corner);
         }
         Vector3f a = corners[0];
         Vector3f b = corners[1];
@@ -349,16 +390,28 @@ final class ModelSurface implements BodySurface {
                 Triangles.mix(shares, a.x, b.x, c.x),
                 Triangles.mix(shares, a.y, b.y, c.y),
                 Triangles.mix(shares, a.z, b.z, c.z));
-        Triangles.across(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, normal);
-        if (!(normal.lengthSquared() > 0f) || !point.isFinite()) {
+        if (!(across(normal).length() / 2f > LEAST_SEEN) || !point.isFinite()) {
             return false;
         }
         // a mirrored part's corners go round the other way
-        normal.normalize(section.volume(section.mesh.indices()[triangle * 3]) < 0f ? -1f : 1f);
+        normal.normalize(section.isMirrored(section.mesh.indices()[triangle * 3]) ? -1f : 1f);
         return true;
     }
 
-    /** A corner where it is drawn now, in the tree's space. */
+    /** Puts {@link #corners} where the triangle's are drawn now, in the tree's space. */
+    private void pose(Section section, int triangle) {
+        for (int c = 0; c < 3; c++) {
+            corner(section, section.mesh.indices()[triangle * 3 + c], corners[c]);
+        }
+    }
+
+    private Vector3f across(Vector3f dest) {
+        Vector3f a = corners[0];
+        Vector3f b = corners[1];
+        Vector3f c = corners[2];
+        return Triangles.across(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, dest);
+    }
+
     private void corner(Section section, int vertex, Vector3f dest) {
         SubMesh mesh = section.mesh;
         float[] p = mesh.positions();
