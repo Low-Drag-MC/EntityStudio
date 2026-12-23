@@ -48,6 +48,8 @@ public final class DrawMaterial {
     /** What every cutout and translucent entity shader in the game discards below. */
     static final float BLEND_FLOOR = 0.1f;
 
+    private static final float[] NO_FOG_COLOR = {0f, 0f, 0f, 1f};
+
     /**
      * What an unassigned material slot draws as: the missing texture, untinted, two-sided.
      *
@@ -767,6 +769,11 @@ public final class DrawMaterial {
         Uniform alphaCutoff = instance.getUniform("AlphaCutoff");
         if (alphaCutoff != null) {
             alphaCutoff.set(cutoff);
+        }
+        if (instance.FOG_COLOR != null) {
+            // what is added over what is behind it fades out in the fog, as vanilla's glowing eyes do: mixed towards
+            // the fog's colour it would add that too. A graph that asks for that colour is told black there as well
+            instance.FOG_COLOR.set(blend == BlendMode.ADDITIVE ? NO_FOG_COLOR : RenderSystem.getShaderFogColor());
         }
         program.bind(instance);
     }
