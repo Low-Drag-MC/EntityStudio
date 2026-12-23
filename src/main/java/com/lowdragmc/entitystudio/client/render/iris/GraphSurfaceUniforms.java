@@ -41,7 +41,7 @@ final class GraphSurfaceUniforms {
 
     void material(DrawMaterial material) {
         GL20.glUniform1f(alphaCutoff, material.cutoff());
-        GL20.glUniform1i(blends, material.blends() ? 1 : 0);
+        GL20.glUniform1i(blends, material.baseBlends() ? 1 : 0);
         GL20.glUniform1i(backFaces, 0);
     }
 

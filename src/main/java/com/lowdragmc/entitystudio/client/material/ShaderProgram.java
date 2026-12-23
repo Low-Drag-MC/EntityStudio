@@ -259,9 +259,9 @@ public final class ShaderProgram {
         OWN,
         /**
          * The pack's own with the shader's surface in them ({@link #packSurface()}), for a surface that is lit: its
-         * entity program, chosen as for {@link #ENTITIES}, and our own over it for what it gives off (doc 85). As {@link
-         * #OWN} while they are being built, where they cannot be, and for one that is not lit. Its shadow program casts
-         * either.
+         * entity program, chosen as for {@link #ENTITIES}, told of what the surface gives off as the pack can be, or our
+         * own over it for that (doc 85). As {@link #OWN} while they are being built, where they cannot be, and for one
+         * that is not lit. Its shadow program casts either.
          */
         SURFACE
     }

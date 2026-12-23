@@ -159,15 +159,18 @@ public final class DrawMaterial {
 
     /**
      * A glow's: whether it draws on every pixel its triangles cover — its pass does, cutting nothing out and testing
-     * depth as usual, or our own program draws it, and cuts the same pixels out itself.
+     * depth as usual, or what draws it is our own program or a graph's, and cuts the same pixels out itself.
      */
     private final boolean glowOverWhole;
 
-    /** A glow's: whether it is added as it is, whatever alpha the pixel has: ours over a pass that does not blend. */
-    private final boolean glowWhole;
+    /** See {@link #baseBlends()}. */
+    private final boolean baseBlends;
 
     /** See {@link #depthFor}. */
     private final boolean depthOnly;
+
+    /** See {@link #onDepthUnder}. */
+    private final boolean withoutGlow;
 
     /** The shader's; equal for a pass drawn where one under it left its depth ({@link #onDepthUnder}). */
     private final ShaderDescription.DepthTest depthTest;
@@ -271,8 +274,9 @@ public final class DrawMaterial {
         this.glowPass = false;
         this.glowOverWhole = false;
         this.glowMasked = false;
-        this.glowWhole = false;
+        this.baseBlends = blends();
         this.depthOnly = false;
+        this.withoutGlow = false;
         this.packKind = program.pack();
         this.samplesScene = program.samplesScene();
         this.depthWrite =
@@ -286,11 +290,12 @@ public final class DrawMaterial {
      * no shadow; its alpha is the base's tint's.
      *
      * @param late whether {@code base}'s own program draws it, over what a pack drew ({@link #lateGlow()}): that works
-     *             the glow out itself, and takes {@code base}'s texture and tint. The pack's is given its glow texture
-     *             and its glow colour
+     *             the glow out itself, as a graph's does in the pack's, and takes {@code base}'s texture and tint. The
+     *             pack's own is given its glow texture and its glow colour
      */
     private DrawMaterial(
             DrawMaterial base, ResolvedTexture texture, boolean masked, float r, float g, float b, boolean late) {
+        boolean surface = base.packKind == ShaderProgram.PackProgram.SURFACE;
         this.material = base.material;
         this.shader = base.shader;
         this.program = base.program;
@@ -305,26 +310,29 @@ public final class DrawMaterial {
         this.a = base.a;
         this.blend = BlendMode.ADDITIVE;
         this.twoSided = base.twoSided;
-        this.cutoff = late ? base.cutoff : BLEND_FLOOR;
+        this.cutoff = late || surface ? base.cutoff : BLEND_FLOOR;
         this.backThenFront = false;
         this.overlay = true;
         this.packItem = base.packItem;
         this.order = base.order;
         this.fixed = base.fixed;
-        this.packKind = late ? ShaderProgram.PackProgram.OWN : ShaderProgram.PackProgram.UNLIT;
+        this.packKind = late
+                ? ShaderProgram.PackProgram.OWN
+                : surface ? ShaderProgram.PackProgram.SURFACE : ShaderProgram.PackProgram.UNLIT;
         this.samplesScene = false;
         this.depthWrite = false;
         this.glowPass = true;
-        this.glowOverWhole = late ? base.depthTest != ShaderDescription.DepthTest.EQUAL : base.coversWhole();
+        this.glowOverWhole = late || surface ? base.depthTest != ShaderDescription.DepthTest.EQUAL : base.coversWhole();
         this.glowMasked = masked;
-        this.glowWhole = late && !base.blends();
+        this.baseBlends = base.blends();
         this.depthOnly = false;
+        this.withoutGlow = false;
         this.depthTest = base.depthTest;
         this.batchKey = new BatchKey(this);
     }
 
     /** {@code base} once more, over what the pack drew: its depth alone ({@link #depthFor}), or {@link #onDepthUnder}. */
-    private DrawMaterial(DrawMaterial base, int order, boolean depthOnly) {
+    private DrawMaterial(DrawMaterial base, int order, boolean depthOnly, boolean withoutGlow) {
         this.material = base.material;
         this.shader = base.shader;
         this.program = base.program;
@@ -356,8 +364,9 @@ public final class DrawMaterial {
         this.glowPass = false;
         this.glowOverWhole = false;
         this.glowMasked = false;
-        this.glowWhole = false;
+        this.baseBlends = blends();
         this.depthOnly = depthOnly;
+        this.withoutGlow = withoutGlow;
         this.depthTest = depthOnly ? ShaderDescription.DepthTest.LEQUAL : ShaderDescription.DepthTest.EQUAL;
         this.batchKey = new BatchKey(this);
     }
@@ -405,7 +414,7 @@ public final class DrawMaterial {
         if (depthOnly) {
             return drawn.depthFor(order);
         }
-        return depthTest != shader.depthTest() ? drawn.onDepthUnder() : drawn;
+        return depthTest != shader.depthTest() ? drawn.onDepthUnder(withoutGlow) : drawn;
     }
 
     /** What {@code es:lit} takes of this pass's material, tinted {@code tint}. */
@@ -602,8 +611,8 @@ public final class DrawMaterial {
     }
 
     /**
-     * Which of a shader pack's programs draws this pass: its program's say, for a glow the glowing-eyes one ({@link
-     * #packGlow()}) or none ({@link #lateGlow()}).
+     * Which of a shader pack's programs draws this pass: its program's say, for a glow the glowing-eyes one, with the
+     * graph's surface in it for a graph's ({@link #packGlow()}), or none ({@link #lateGlow()}).
      */
     public ShaderProgram.PackProgram packKind() {
         return packKind;
@@ -612,17 +621,28 @@ public final class DrawMaterial {
     /**
      * The pack's program with this pass's graph in it, for what the pack is drawing now (the level, the hands, its
      * shadow map). Null while it is being built, when it cannot be, for a graph no light reaches but in the shadow map,
-     * and for a pass that is no graph's surface.
+     * for a graph's glow that is not drawn apart from it, and for a pass that is no graph's surface.
      */
     @Nullable
     public PackSurfaceProgram packProgram() {
+        if (glowPass) {
+            return packKind == ShaderProgram.PackProgram.SURFACE
+                    ? program.packSurface().emission(baseBlends)
+                    : null;
+        }
         GraphSurface surface = packSurface();
         return surface == null ? null : surface.program(blends());
     }
 
+    /** The surface a pack draws of this pass; null for a glow, which is no surface. */
     @Nullable
     private GraphSurface packSurface() {
-        return packKind == ShaderProgram.PackProgram.SURFACE ? program.packSurface() : null;
+        return packKind == ShaderProgram.PackProgram.SURFACE && !glowPass ? program.packSurface() : null;
+    }
+
+    /** Whether this pass blends, or for a glow the pass it lies over: what its alpha means there. */
+    public boolean baseBlends() {
+        return baseBlends;
     }
 
     /** What the graph's surface reads of this pass there. */
@@ -656,7 +676,7 @@ public final class DrawMaterial {
                 return made;
             }
         }
-        DrawMaterial made = new DrawMaterial(this, order, true);
+        DrawMaterial made = new DrawMaterial(this, order, true, false);
         made.depth = depth;
         depth = made;
         return made;
@@ -665,10 +685,12 @@ public final class DrawMaterial {
     /**
      * This pass once more, by our own program and only where a pass of ours under it left its depth: for one the pack
      * drew under that pass, which goes over it. In our own light, not the pack's.
+     *
+     * @param withoutGlow whether its glow is left out: it has one that is drawn late by itself, over all of this
      */
-    public DrawMaterial onDepthUnder() {
-        if (onDepth == null) {
-            onDepth = new DrawMaterial(this, order, false);
+    public DrawMaterial onDepthUnder(boolean withoutGlow) {
+        if (onDepth == null || onDepth.withoutGlow != withoutGlow) {
+            onDepth = new DrawMaterial(withoutGlow ? withGlowApart() : this, order, false, withoutGlow);
         }
         return onDepth;
     }
@@ -716,9 +738,9 @@ public final class DrawMaterial {
     /**
      * What a shader pack's entity program leaves out of this pass: its glow ({@link ShaderProgram#packGlowTexture()}),
      * which our own program adds on top of the light and the pack's does not read. Drawn after it with the pack's
-     * glowing-eyes program, full-bright in whatever the pack makes of it, as vanilla draws a spider's eyes. Null when
-     * the pack does not light it, its glow colour is black, or it is a graph's, whose glow is only ours to draw ({@link
-     * #lateGlow}).
+     * glowing-eyes program, full-bright in whatever the pack makes of it, as vanilla draws a spider's eyes. A lit
+     * graph's is its Emission block's colour, which some packs are told of with the rest of it instead ({@link
+     * GraphSurface#emission}). Null when the pack does not light it, or its glow colour is black.
      */
     @Nullable
     public DrawMaterial packGlow() {
@@ -726,6 +748,13 @@ public final class DrawMaterial {
             return glow;
         }
         glowAsked = true;
+        GraphSurface surface = packSurface();
+        if (surface != null) {
+            if (surface.lit() && surface.emits()) {
+                glow = new DrawMaterial(this, packTexture, false, r, g, b, false);
+            }
+            return glow;
+        }
         if (packKind != ShaderProgram.PackProgram.ENTITIES) {
             return null;
         }
@@ -750,26 +779,18 @@ public final class DrawMaterial {
     }
 
     /**
-     * Whether {@link #lateGlow} is this pass's though the pack draws the pass as it is asked for. A graph's always is;
-     * another's where the pack's program for glowing eyes would lose the glow's colour, or put it in the place of a pass
-     * that blends ({@link IrisCompat#glowIsOurs}). Not that of a pass our own program draws, which has it in it.
+     * Whether {@link #lateGlow} is this pass's though the pack draws the pass as it is asked for: a pack that cannot be
+     * told that it glows ({@link GraphSurface#glowsLate}), or whose program for glowing eyes would show it wrong ({@link
+     * IrisCompat#glowIsOurs}). Not that of a pass our own program draws, which has it in it.
      */
     public boolean glowsLate() {
-        return switch (packKind) {
-            case SURFACE -> glows() && LatePass.takesOurs() && !ownUnderPack();
-            case ENTITIES ->
-                glows()
-                        && LatePass.takesOurs()
-                        && IrisCompat.glowIsOurs(blends())
-                        && IrisCompat.entityShader(blends()) != null;
-            case OWN, UNLIT, GLINT -> false;
-        };
-    }
-
-    /** Whether it glows over what a pack draws of it. */
-    private boolean glows() {
+        if (packGlow() == null || !LatePass.takesOurs()) {
+            return false;
+        }
         GraphSurface surface = packSurface();
-        return surface != null ? surface.emits() : packGlow() != null;
+        return surface != null
+                ? surface.glowsLate(blends()) && !ownUnderPack()
+                : IrisCompat.glowIsOurs(blends()) && IrisCompat.entityShader(blends()) != null;
     }
 
     /**
@@ -779,27 +800,35 @@ public final class DrawMaterial {
      */
     @Nullable
     public DrawMaterial lateGlow() {
-        if (lateGlow != null || !glows()) {
-            return lateGlow;
-        }
-        // by a program that can be told to draw that alone, where the pass covers and as much as it does: a graph's
-        // own, or es:lit's, given for another shader's material what a pack is given of it
         DrawMaterial pack = packGlow();
-        boolean decal = shader.depthTest() == ShaderDescription.DepthTest.EQUAL;
-        DrawMaterial of = pack == null || shader == BuiltinShaders.LIT || shader == BuiltinShaders.LIT_DECAL
-                ? this
-                : new DrawMaterial(
-                        plain(MaterialValue.color(r, g, b, a))
-                                .withParam(
-                                        BuiltinShaders.EMISSION_COLOR, MaterialValue.color(pack.r, pack.g, pack.b, 1f)),
-                        decal ? BuiltinShaders.LIT_DECAL : BuiltinShaders.LIT,
-                        MaterialDrawContext.NONE,
-                        overlay,
-                        packItem,
-                        order,
-                        Map.of(BuiltinShaders.BASE_COLOR, packTexture, BuiltinShaders.EMISSION, pack.packTexture));
-        lateGlow = new DrawMaterial(of, packTexture, false, r, g, b, true);
+        if (lateGlow == null && pack != null) {
+            lateGlow = new DrawMaterial(withGlowApart(), packTexture, false, r, g, b, true);
+        }
         return lateGlow;
+    }
+
+    /**
+     * This pass by a program of ours that can be told to draw its glow alone or leave it out, where the pass covers and
+     * as much as it does: a graph's own, or {@code es:lit}'s, given for another shader's material what a pack is given
+     * of it. For one with a {@linkplain #packGlow() glow}.
+     */
+    private DrawMaterial withGlowApart() {
+        if (packKind == ShaderProgram.PackProgram.SURFACE
+                || shader == BuiltinShaders.LIT
+                || shader == BuiltinShaders.LIT_DECAL) {
+            return this;
+        }
+        DrawMaterial pack = Objects.requireNonNull(packGlow());
+        boolean decal = shader.depthTest() == ShaderDescription.DepthTest.EQUAL;
+        return new DrawMaterial(
+                plain(MaterialValue.color(r, g, b, a))
+                        .withParam(BuiltinShaders.EMISSION_COLOR, MaterialValue.color(pack.r, pack.g, pack.b, 1f)),
+                decal ? BuiltinShaders.LIT_DECAL : BuiltinShaders.LIT,
+                MaterialDrawContext.NONE,
+                overlay,
+                packItem,
+                order,
+                Map.of(BuiltinShaders.BASE_COLOR, packTexture, BuiltinShaders.EMISSION, pack.packTexture));
     }
 
     /**
@@ -811,6 +840,9 @@ public final class DrawMaterial {
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial pass = passes.get(p);
             DrawMaterial glow = pass.glowsLate() ? null : pass.packGlow();
+            if (glow != null && glow.packKind == ShaderProgram.PackProgram.SURFACE && glow.packProgram() == null) {
+                glow = null; // the pack draws it with its pass, or our own program does both
+            }
             if (glow != null && with == null) {
                 with = new ArrayList<>(passes.size() + 1);
                 with.addAll(passes.subList(0, p));
@@ -971,9 +1003,11 @@ public final class DrawMaterial {
                 RenderSystem.defaultBlendFunc();
             }
             case ADDITIVE -> {
+                // our own glow over a pass that does not blend is added as it is, whatever alpha the pixel has
+                boolean whole = glowPass && packKind == ShaderProgram.PackProgram.OWN && !baseBlends;
                 RenderSystem.enableBlend();
                 RenderSystem.blendFuncSeparate(
-                        glowWhole ? GlStateManager.SourceFactor.ONE : GlStateManager.SourceFactor.SRC_ALPHA,
+                        whole ? GlStateManager.SourceFactor.ONE : GlStateManager.SourceFactor.SRC_ALPHA,
                         GlStateManager.DestFactor.ONE,
                         GlStateManager.SourceFactor.ZERO,
                         GlStateManager.DestFactor.ONE);
@@ -1096,9 +1130,9 @@ public final class DrawMaterial {
         if (alphaCutoff != null) {
             alphaCutoff.set(cutoff);
         }
-        Uniform emissionOnly = instance.getUniform("EmissionOnly");
-        if (emissionOnly != null) {
-            emissionOnly.set(glowPass ? 1 : 0);
+        Uniform emissionMode = instance.getUniform("EmissionMode");
+        if (emissionMode != null) {
+            emissionMode.set(glowPass ? 1 : withoutGlow ? -1 : 0);
         }
         if (instance.FOG_COLOR != null) {
             // what is added over what is behind it fades out in the fog, as vanilla's glowing eyes do: mixed towards
@@ -1139,8 +1173,9 @@ public final class DrawMaterial {
             h = 31 * h + Boolean.hashCode(of.overlay);
             h = 31 * h + Boolean.hashCode(of.glowPass);
             h = 31 * h + Boolean.hashCode(of.glowOverWhole);
-            h = 31 * h + Boolean.hashCode(of.glowWhole);
+            h = 31 * h + Boolean.hashCode(of.baseBlends);
             h = 31 * h + Boolean.hashCode(of.depthOnly);
+            h = 31 * h + Boolean.hashCode(of.withoutGlow);
             h = 31 * h + of.depthTest.ordinal();
             this.hash = h;
         }
@@ -1165,8 +1200,9 @@ public final class DrawMaterial {
                     && x.overlay == y.overlay
                     && x.glowPass == y.glowPass
                     && x.glowOverWhole == y.glowOverWhole
-                    && x.glowWhole == y.glowWhole
+                    && x.baseBlends == y.baseBlends
                     && x.depthOnly == y.depthOnly
+                    && x.withoutGlow == y.withoutGlow
                     && x.depthTest == y.depthTest
                     && sameValuesButTint(x, y);
         }

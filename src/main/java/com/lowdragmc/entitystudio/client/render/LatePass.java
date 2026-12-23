@@ -32,9 +32,9 @@ import org.lwjgl.opengl.GL30;
  *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
  *       depth, and laid over it ({@link IrisLateTarget}). What no light reaches is one of ours ({@code es:unlit}, a
  *       graph that is not lit), and a graph that reads the scene; what the pack's own programs are to draw is while
- *       the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is the glow of a lit graph's pass, and
- *       what a pack leaves out of a pass it draws once it starts on what is see-through ({@link
- *       DrawMaterial#waitsUnderPack}): its glow whatever it is, and the glints over it;
+ *       the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is the glow of a pass in a pack that
+ *       cannot be told of it ({@link DrawMaterial#glowsLate}), and what a pack leaves out of a pass it draws once it
+ *       starts on what is see-through ({@link DrawMaterial#waitsUnderPack}): its glow, and the glints over it;
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
  *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
  *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the

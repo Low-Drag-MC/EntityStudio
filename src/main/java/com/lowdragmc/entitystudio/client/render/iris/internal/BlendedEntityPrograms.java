@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.render.iris.internal;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.kilagraph.rendertype.iris.PackGlow;
 import com.lowdragmc.kilagraph.rendertype.iris.PackProgramKey;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceKeys;
@@ -57,13 +58,16 @@ final class BlendedEntityPrograms {
         }
     }
 
-    /** Whether the pack draws glowing eyes in the place of what is under them, rather than adding them to it. */
-    static boolean unlitReplaces() {
+    /**
+     * Whether the pack's program for glowing eyes, over a surface that {@code blends} or not, shows no glow on it: it is
+     * drawn in the place of what blends, or only gives the surface another colour, for the pack to light with the rest.
+     */
+    static boolean unlitShowsNoGlow(boolean blends) {
         if (unavailable) {
             return false;
         }
         try {
-            return PackSurface.replacesUnderGlow();
+            return PackSurface.replacesUnderGlow() ? blends : PackSurface.glow() == PackGlow.UNTOLD;
         } catch (LinkageError e) {
             unavailable(e);
             return false;

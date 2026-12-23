@@ -2,10 +2,12 @@ package com.lowdragmc.entitystudio.client.render.iris.internal;
 
 import com.lowdragmc.entitystudio.client.render.iris.GraphSurfacePrograms;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
+import com.lowdragmc.kilagraph.rendertype.iris.PackGlow;
 import com.lowdragmc.kilagraph.rendertype.iris.PackProgramKey;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurface;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceKeys;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceKeys.Kind;
+import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceOutput;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceProgram;
 import org.jetbrains.annotations.Nullable;
 
@@ -18,9 +20,20 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     private final boolean lit;
     private final PackSurface surface;
 
+    /** The surface with its emission colour in it, for a pack told of the two at once; null with no such colour. */
+    @Nullable
+    private final PackSurface glowing;
+
+    /** That colour alone, for a pack told of it over the surface. */
+    @Nullable
+    private final PackSurface emission;
+
     GraphSurfaceProgramsImpl(CompiledSurface compiled) {
         this.lit = compiled.settings().isLit();
         this.surface = PackSurface.of(compiled);
+        boolean emits = lit && compiled.emitsColor();
+        this.glowing = emits ? PackSurface.of(compiled, PackSurfaceOutput.SURFACE_AND_EMISSION, false) : null;
+        this.emission = emits ? PackSurface.of(compiled, PackSurfaceOutput.EMISSION, false) : null;
         any = true;
     }
 
@@ -33,7 +46,51 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     @Nullable
     public PackSurfaceProgram program(boolean blends) {
         PackProgramKey key = PackSurfaceKeys.current(kind(blends));
-        return key == null || !lit && !key.isShadow() ? null : surface.program(key);
+        if (key == null || !lit && !key.isShadow()) {
+            return null;
+        }
+        if (key.isShadow()) {
+            return surface.program(key);
+        }
+        PackGlow glow = glow(key);
+        PackSurfaceProgram program = (glow == PackGlow.IN_SURFACE ? glowing : surface).program(key);
+        // not before its glow, which would come up a moment after it
+        return glow != PackGlow.OVER_SURFACE || emission.program(eyes()) != null ? program : null;
+    }
+
+    @Override
+    @Nullable
+    public PackSurfaceProgram emission(boolean blends) {
+        PackProgramKey key = PackSurfaceKeys.current(kind(blends));
+        return key != null && !key.isShadow() && glow(key) == PackGlow.OVER_SURFACE ? emission.program(eyes()) : null;
+    }
+
+    @Override
+    public boolean glowsLate(boolean blends) {
+        PackProgramKey key = PackSurfaceKeys.current(kind(blends));
+        return emission != null && key != null && !key.isShadow() && glow(key) == PackGlow.UNTOLD;
+    }
+
+    /** How the pack is told of the emission colour of what it draws under {@code key}; untold where there is none. */
+    private PackGlow glow(PackProgramKey key) {
+        // a pack's water glows by which block it is, not by what the surface says, and over it many a pack's program
+        // for glowing eyes shows nothing
+        if (emission == null || key == PackProgramKey.WATER_AS_ENTITY) {
+            return PackGlow.UNTOLD;
+        }
+        PackGlow glow = PackSurface.glow();
+        boolean failed =
+                switch (glow) {
+                    case IN_SURFACE -> glowing.failed(key);
+                    case OVER_SURFACE -> emission.failed(eyes());
+                    case UNTOLD -> false;
+                };
+        return failed ? PackGlow.UNTOLD : glow;
+    }
+
+    /** The program for glowing eyes, the same in every pass but the shadow's. */
+    private static PackProgramKey eyes() {
+        return PackSurfaceKeys.level(Kind.UNLIT);
     }
 
     @Override
@@ -52,7 +109,13 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     @Override
     public void prepare(boolean blends) {
         if (lit) {
-            surface.program(PackSurfaceKeys.level(kind(blends)));
+            Kind kind = kind(blends);
+            PackProgramKey key = PackSurfaceKeys.level(kind);
+            PackGlow glow = PackSurfaceKeys.waitsInLevel(kind) ? PackGlow.UNTOLD : glow(key);
+            (glow == PackGlow.IN_SURFACE ? glowing : surface).program(key);
+            if (glow == PackGlow.OVER_SURFACE) {
+                emission.program(eyes());
+            }
         }
         if (IrisBridgeImpl.pipelineHasShadowPass()) {
             surface.program(PackSurfaceKeys.shadow());
@@ -66,5 +129,9 @@ final class GraphSurfaceProgramsImpl implements GraphSurfacePrograms {
     @Override
     public void release() {
         surface.release();
+        if (emission != null) {
+            glowing.release();
+            emission.release();
+        }
     }
 }

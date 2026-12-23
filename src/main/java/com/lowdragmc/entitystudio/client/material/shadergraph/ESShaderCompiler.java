@@ -37,8 +37,8 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     /** The uniform a material's cutoff goes up through, as it does for every shader of ours. */
     public static final String ALPHA_CUTOFF = "AlphaCutoff";
 
-    /** The uniform that leaves only the Emission block's colour of a lit graph. */
-    public static final String EMISSION_ONLY = "EmissionOnly";
+    /** The uniform for where a lit graph's Emission block goes: with the rest (0), by itself (1) or left out (-1). */
+    public static final String EMISSION_MODE = "EmissionMode";
 
     /** The buffer texture the drawn objects' rows are read from in a pack's program ({@code es_pack_subject.glsl}). */
     public static final String PACK_SUBJECT_DATA = "es_SubjectData";
@@ -116,16 +116,20 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     }
 
     /**
-     * Over a surface a shader pack drew, our program draws the glow alone ({@code DrawMaterial.lateGlow}). A switch
-     * rather than a program of its own: only while a pack is in use is it ever turned.
+     * Over a surface a shader pack drew, our program draws the glow alone ({@code DrawMaterial.lateGlow}), or the rest
+     * without it ({@code DrawMaterial.onDepthUnder}). A switch rather than programs of their own: only while a pack is
+     * in use is it ever turned.
      */
     @Override
     protected String addEmission(ShaderExpr emission) {
         if (isAnyPreview() || !isLit()) {
             return super.addEmission(emission);
         }
-        return "    if (" + useBuiltinUniform(EMISSION_ONLY, GlslType.INT) + " != 0) kg_baseColor = vec3(0.0);\n"
-                + super.addEmission(emission);
+        String mode = useBuiltinUniform(EMISSION_MODE, GlslType.INT);
+        return "    if (" + mode + " > 0) kg_baseColor = vec3(0.0);\n"
+                + "    if (" + mode + " >= 0) {\n"
+                + super.addEmission(emission)
+                + "    }\n";
     }
 
     @Override
@@ -170,7 +174,10 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
         return "(es_Blends != 0 ? kg_alpha : 1.0)";
     }
 
-    /** The Emission block is drawn over the pass, in its own colour ({@code DrawMaterial.lateGlow}). */
+    /**
+     * The plain surface says nothing to the pack of its Emission block's colour, which goes to it in a program of its own
+     * ({@code PackSurfaceOutput}), or is ours to add.
+     */
     @Override
     protected boolean hostDrawsEmission() {
         return true;

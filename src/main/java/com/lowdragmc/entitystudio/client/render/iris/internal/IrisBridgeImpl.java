@@ -185,7 +185,7 @@ public final class IrisBridgeImpl implements IrisBridge {
         ShaderInstance eyes = unlitShader();
         // linking leaves out a uniform nothing drawn depends on
         return eyes != null
-                && (eyes.getUniform("ColorModulator") == null || blends && BlendedEntityPrograms.unlitReplaces());
+                && (eyes.getUniform("ColorModulator") == null || BlendedEntityPrograms.unlitShowsNoGlow(blends));
     }
 
     @Override

@@ -188,9 +188,10 @@ public interface IrisBridge {
 
     /**
      * Whether the glow of a textured surface is ours to draw once the pack is done, {@link #unlitShader} showing it
-     * wrong: a program that reads no tint shows every glow in the colour of its texture alone; and over a surface that
-     * {@code blends}, one the pack draws in the place of what is there, rather than adding it, leaves nothing of the
-     * surface or of what is behind it.
+     * wrong: a program that reads no tint shows every glow in the colour of its texture alone; one that adds to a
+     * surface the pack is still to light only gives it another colour; and over a surface that {@code blends}, one the
+     * pack draws in the place of what is there, rather than adding it, leaves nothing of the surface or of what is
+     * behind it.
      */
     default boolean glowIsOurs(boolean blends) {
         return false;

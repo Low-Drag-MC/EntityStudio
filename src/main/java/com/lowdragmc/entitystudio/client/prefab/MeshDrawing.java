@@ -1188,8 +1188,10 @@ public final class MeshDrawing {
             for (int over = k;
                     overPack && !late.blends() && late.writesDepthUnderPack() && over < kept.size();
                     over++) {
-                if (kept.get(over).blends()) {
-                    LatePass.queue(body, kept.get(over).onDepthUnder(), lift, false);
+                DrawMaterial blended = kept.get(over);
+                if (blended.blends()) {
+                    boolean glowsApart = lateGlow(blended, passes.indexOf(blended) >= from) != null;
+                    LatePass.queue(body, blended.onDepthUnder(glowsApart), lift, false);
                 }
             }
         }

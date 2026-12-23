@@ -100,7 +100,7 @@ record PackPass(
         return material.packKind() == ShaderProgram.PackProgram.GLINT;
     }
 
-    /** Whether the pack is handed full light for it. */
+    /** Whether the pack is handed full light for it. A graph's glow asks for that itself. */
     boolean fullBright() {
         return material.packKind() == ShaderProgram.PackProgram.UNLIT;
     }
@@ -193,12 +193,14 @@ record PackPass(
     /**
      * How many steps ({@link LatePass#STEP}) towards the camera it is drawn where another program than its own drew what
      * it lies over: the two need not put a vertex at the same depth to the last bit. One for each pass under it, as each
-     * may have written its depth a step before the last; 0 for what lies over nothing. A glow as far as its pass: it
-     * draws only where that left its depth.
+     * may have written its depth a step before the last; 0 for what lies over nothing. A glow as far as its pass, where
+     * it draws only where that left its depth; a graph's, over what another program drew, one more.
      */
     private int lift() {
-        // passes on the pack's own programs lie over each other as vanilla's do
-        return variant == null && !stage.lifted() ? 0 : material.order();
+        if (variant == null) {
+            return stage.lifted() ? material.order() : 0; // the pack's own programs lie over each other as vanilla's do
+        }
+        return material.isPackGlow() ? material.order() + 1 : material.order();
     }
 
     /** Not for a graph's surface, which reads its textures by its own uv as our program for it does. */

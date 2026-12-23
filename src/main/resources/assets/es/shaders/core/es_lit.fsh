@@ -19,8 +19,9 @@ uniform vec4 FogColor;
 // blending mode (vanilla's floor), zero for opaque. Which is why this stage never learns what a blend mode is.
 uniform float AlphaCutoff;
 
-// Leaves the emission alone, for the pass that adds it over a surface a shader pack drew without.
-uniform int EmissionOnly;
+// Where the emission goes: with the rest (0), by itself (1) for the pass that adds it over a surface drawn without, by a
+// shader pack or by this one told to leave it out (-1).
+uniform int EmissionMode;
 
 in float vertexDistance;
 in vec4 vertexColor;
@@ -41,10 +42,12 @@ void main() {
     color *= (gl_FrontFacing ? vertexColor : vertexColorBack) * ColorModulator;
     color.rgb = mix(overlayColor.rgb, color.rgb, overlayColor.a);
     color *= lightMapColor;
-    if (EmissionOnly != 0) {
+    if (EmissionMode > 0) {
         color.rgb = vec3(0.0);
     }
-    // unlit by the world: a glow is as bright in a cave as at noon
-    color.rgb += texture(Emission, mix(EmissionRect.xy, EmissionRect.zw, texCoord0)).rgb * EmissionColor.rgb;
+    if (EmissionMode >= 0) {
+        // unlit by the world: a glow is as bright in a cave as at noon
+        color.rgb += texture(Emission, mix(EmissionRect.xy, EmissionRect.zw, texCoord0)).rgb * EmissionColor.rgb;
+    }
     fragColor = linear_fog(color, vertexDistance, FogStart, FogEnd, FogColor);
 }

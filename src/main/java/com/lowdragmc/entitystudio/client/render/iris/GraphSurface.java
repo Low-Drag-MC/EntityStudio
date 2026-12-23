@@ -13,9 +13,10 @@ import org.jetbrains.annotations.Nullable;
  * A shader graph drawn by a shader pack's own programs (design doc 85): a lit one's code goes into the pack's entity
  * program, which lights what the graph says the surface is, shadows it and fogs it as it does everything else, or for
  * one that blends into its water program, where the pack draws its entities solid whatever their alpha. Its emission
- * colour, and an unlit graph whole, our own program draws after the pack has lit the frame: what is there to be seen as
- * it is needs nothing of the pack, and few packs have a program that would show it so. Either's code goes into the
- * pack's shadow program.
+ * colour goes in with it, or into the pack's program for glowing eyes over it, so that it glows as the pack's own lamps
+ * do; our own program adds it after the pack has lit the frame where the pack can be told of it neither way. That draws
+ * an unlit graph whole: what is there to be seen as it is needs nothing of the pack, and few packs have a program that
+ * would show it so. Either's code goes into the pack's shadow program.
  *
  * <p>One per compiled graph, whatever materials are on it: their values are uniforms ({@code DrawMaterial.packValues}).
  * A program takes a moment to build and is null until then; a pass is drawn by our own program meanwhile, after the pack
@@ -83,6 +84,32 @@ public final class GraphSurface {
             return programs.program(blends);
         } catch (LinkageError e) {
             return unavailable(e);
+        }
+    }
+
+    /** See {@link GraphSurfacePrograms#emission}. Null once released. */
+    @Nullable
+    public PackSurfaceProgram emission(boolean blends) {
+        if (!attached()) {
+            return null;
+        }
+        try {
+            return programs.emission(blends);
+        } catch (LinkageError e) {
+            return unavailable(e);
+        }
+    }
+
+    /** See {@link GraphSurfacePrograms#glowsLate}. False once released. */
+    public boolean glowsLate(boolean blends) {
+        if (!attached()) {
+            return false;
+        }
+        try {
+            return programs.glowsLate(blends);
+        } catch (LinkageError e) {
+            unavailable(e);
+            return false;
         }
     }
 
