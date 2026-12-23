@@ -3,16 +3,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.fx.LivePhotonFx;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
-import com.lowdragmc.entitystudio.core.effects.EffectContext;
-import com.lowdragmc.entitystudio.core.effects.EffectDef;
-import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.dev.LooksCommand;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyCopies;
-import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
@@ -326,15 +321,7 @@ public class StatusCuesScenario implements UIScenario {
 
     /** For as long as it takes to look, and with no damage: a flash of red would hide it. */
     static void apply(Entity body, String effect) {
-        EffectDef def = GameplayEffects.def(effect);
-        EffectSpec spec = new EffectSpec(def, 1, EffectContext.NONE, null)
-                .setByCaller(EsGameplayTags.DATA_DURATION, 120f)
-                .setByCaller(EsGameplayTags.DATA_HEALING, 1f)
-                .setByCaller(EsGameplayTags.DATA_DAMAGE, 0f);
-        AbilitySystemComponent system = AbilitySystems.of(body);
-        boolean landed =
-                system == null ? PlainBodyTarget.applyTo(body, null, spec, 0) : system.applyEffect(spec, 0) >= 0;
-        if (!landed) {
+        if (!LooksCommand.put(body, effect, 120f)) {
             throw new IllegalStateException(effect + " did not land on " + body);
         }
     }

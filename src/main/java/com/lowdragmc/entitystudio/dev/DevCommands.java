@@ -83,6 +83,7 @@ public final class DevCommands {
         return Commands.literal("es")
                 .requires(source -> source.hasPermission(2))
                 .then(Commands.literal("nav").then(NavBenchCommands.create()))
+                .then(LooksCommand.create())
                 .then(Commands.literal("bench")
                         .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                 .suggests((context, builder) ->
