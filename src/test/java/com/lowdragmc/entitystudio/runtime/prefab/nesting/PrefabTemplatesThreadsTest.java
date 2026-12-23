@@ -62,6 +62,11 @@ class PrefabTemplatesThreadsTest {
             public long stamp(ResourceLocation id) {
                 return files.containsKey(id) ? 1L : -1L;
             }
+
+            @Override
+            public int generation() {
+                return 0;
+            }
         });
         pool = Executors.newFixedThreadPool(2);
     }

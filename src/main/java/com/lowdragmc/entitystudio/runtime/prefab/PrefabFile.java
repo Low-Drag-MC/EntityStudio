@@ -80,6 +80,7 @@ public record PrefabFile(File file) {
         }
         try {
             NbtFiles.writeReplacing(tag, file.toPath(), false);
+            AssetFile.wrote();
             return true;
         } catch (Exception e) {
             EntityStudio.LOGGER.error("Failed to write prefab {}", file, e);

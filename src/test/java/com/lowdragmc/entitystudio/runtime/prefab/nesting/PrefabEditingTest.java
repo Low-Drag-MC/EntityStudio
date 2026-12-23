@@ -133,6 +133,11 @@ class PrefabEditingTest {
             public long stamp(ResourceLocation id) {
                 return 0; // never moves: only an explicit invalidation can make a template stale
             }
+
+            @Override
+            public int generation() {
+                return 0;
+            }
         });
         library = new PrefabUtility.Library() {
             @Nullable

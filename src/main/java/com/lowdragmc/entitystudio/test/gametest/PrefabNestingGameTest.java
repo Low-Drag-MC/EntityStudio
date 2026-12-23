@@ -169,6 +169,41 @@ public final class PrefabNestingGameTest {
     }
 
     /**
+     * What one side saves the other sees at once, though it looked at the file this very tick: the editor's save reaches
+     * the server's next spawn. A file put there by another program is seen at once by a reload.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSaveOrAReloadIsSeenByTheOtherSideAtOnce(GameTestHelper helper) {
+        ESCommonComponents.register();
+        ResourceLocation sword = id("at_once_sword");
+        try {
+            ESObject root = swordWithMaterials("a");
+            write(sword, root);
+            touch(sword, -9);
+            PrefabLoader.Cache server = new PrefabLoader.Cache();
+            PrefabLoader.Cache client = new PrefabLoader.Cache();
+            assertEq(helper, "as first saved", List.of("a"), materials(server.template(sword)));
+
+            root.getComponent(MeshRendererComponent.class).setMaterials(new String[] {"b"});
+            assertTrue(helper, "saved", client.write(sword, PrefabFile.toTag(root)));
+            assertEq(helper, "saved by the other side", List.of("b"), materials(server.template(sword)));
+
+            ESObject before = server.template(sword);
+            touch(sword, 3);
+            ESAssets.reloaded();
+            assertTrue(helper, "looked at again by a reload", server.template(sword) != before);
+        } finally {
+            delete(sword);
+        }
+        helper.succeed();
+    }
+
+    private static List<String> materials(ESObject sword) {
+        return Arrays.asList(sword.getComponent(MeshRendererComponent.class).materials());
+    }
+
+    /**
      * One material slot, overridden in the knight, is one change — and the other slots go on
      * following the sword. The materials are an annotated array that LDLib2 writes, so this is the
      * positional override of doc 42 §5.2 on the shape the game really saves.

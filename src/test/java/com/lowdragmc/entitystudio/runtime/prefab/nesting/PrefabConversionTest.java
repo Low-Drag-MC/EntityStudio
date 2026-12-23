@@ -148,6 +148,11 @@ class PrefabConversionTest {
             public long stamp(ResourceLocation id) {
                 return 0;
             }
+
+            @Override
+            public int generation() {
+                return 0;
+            }
         });
         library = new PrefabUtility.Library() {
             @Nullable

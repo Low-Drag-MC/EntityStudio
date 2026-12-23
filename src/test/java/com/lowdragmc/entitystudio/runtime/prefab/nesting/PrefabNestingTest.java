@@ -138,6 +138,11 @@ class PrefabNestingTest {
             public long stamp(ResourceLocation id) {
                 return stamps.getOrDefault(id, -1L);
             }
+
+            @Override
+            public int generation() {
+                return stamps.values().stream().mapToInt(Long::intValue).sum();
+            }
         });
     }
 

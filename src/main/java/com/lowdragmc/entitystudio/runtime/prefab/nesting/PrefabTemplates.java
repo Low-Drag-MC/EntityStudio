@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab.nesting;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import java.lang.ref.WeakReference;
@@ -35,17 +36,39 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
 
         /** Changes whenever the file does (e.g. modification time); constant while absent. */
         long stamp(ResourceLocation id);
+
+        /**
+         * Moves whenever a change has to be seen at once: a file written here, a reload. Any other is seen within a tick,
+         * as a template's stamps are looked at no more often than that ({@link AssetFile#RECHECK_NANOS}).
+         */
+        int generation();
+    }
+
+    /** When a template's stamps were last found as they were, and {@link Source#generation} then. Guarded by {@link #baked}. */
+    private static final class Checked {
+        private long at;
+        private int generation;
+
+        Checked(long at, int generation) {
+            found(at, generation);
+        }
+
+        void found(long at, int generation) {
+            this.at = at;
+            this.generation = generation;
+        }
+
+        boolean holds(long now, int generation) {
+            return this.generation == generation && now - at < AssetFile.RECHECK_NANOS;
+        }
     }
 
     /** {@code template} held, or {@code released} for it once {@link #release} let go of it. */
     private record Entry(
             @Nullable ESObject template,
             @Nullable WeakReference<ESObject> released,
-            Map<ResourceLocation, Long> stamps) {
-
-        Entry(@Nullable ESObject template, Map<ResourceLocation, Long> stamps) {
-            this(template, null, stamps);
-        }
+            Map<ResourceLocation, Long> stamps,
+            Checked checked) {
 
         @Nullable
         ESObject held() {
@@ -120,13 +143,21 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         }
         Entry known;
         long dropsBefore;
+        boolean checked;
+        long asked = System.nanoTime();
+        int generation = source.generation();
         synchronized (baked) {
             known = baked.get(id);
             dropsBefore = drops;
+            // nested in a bake, looked at again: what holds it may be baked because of this very file
+            checked =
+                    known != null && bake.building.isEmpty() && known.checked().holds(asked, generation);
         }
         ESObject template = known == null ? null : known.held();
-        if (known == null || (known.released() != null && template == null) || !fresh(known)) {
-            Entry built = build(id, bake);
+        if (known == null
+                || (known.released() != null && template == null)
+                || !(checked || fresh(known, asked, generation))) {
+            Entry built = build(id, bake, new Checked(asked, generation));
             boolean cut = bake.cutByALoop.remove(id);
             synchronized (baked) {
                 Entry now = baked.get(id);
@@ -160,7 +191,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             if (entry.template() == null) {
                 baked.remove(id);
             } else {
-                baked.put(id, new Entry(null, new WeakReference<>(entry.template()), entry.stamps()));
+                baked.put(id, new Entry(null, new WeakReference<>(entry.template()), entry.stamps(), entry.checked()));
             }
         }
     }
@@ -176,12 +207,12 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             if (held == null) {
                 baked.remove(id);
             } else {
-                baked.put(id, new Entry(held, entry.stamps()));
+                baked.put(id, new Entry(held, null, entry.stamps(), entry.checked()));
             }
         }
     }
 
-    private Entry build(ResourceLocation id, Bake bake) {
+    private Entry build(ResourceLocation id, Bake bake, Checked checked) {
         bake.building.addLast(id);
         Map<ResourceLocation, Long> stamps = new HashMap<>();
         bake.reading.addLast(stamps);
@@ -189,7 +220,7 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
             stamps.put(id, source.stamp(id));
             CompoundTag tag = source.read(id);
             ESObject template = tag == null ? null : PrefabFile.fromTag(tag, this);
-            return new Entry(template, Map.copyOf(stamps));
+            return new Entry(template, null, Map.copyOf(stamps), checked);
         } finally {
             bake.reading.removeLast();
             bake.building.removeLast();
@@ -203,11 +234,14 @@ public final class PrefabTemplates implements PrefabBaker.Templates {
         }
     }
 
-    private boolean fresh(Entry entry) {
+    private boolean fresh(Entry entry, long asked, int generation) {
         for (Map.Entry<ResourceLocation, Long> stamp : entry.stamps().entrySet()) {
             if (source.stamp(stamp.getKey()) != stamp.getValue()) {
                 return false;
             }
+        }
+        synchronized (baked) {
+            entry.checked().found(asked, generation);
         }
         return true;
     }
