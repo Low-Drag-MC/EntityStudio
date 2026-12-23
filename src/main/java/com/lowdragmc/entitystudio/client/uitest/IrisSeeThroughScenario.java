@@ -45,6 +45,7 @@ import net.minecraft.client.CloudStatus;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -88,6 +89,7 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final String PLACED = "es.iris_see_through.placed";
     private static final String CLOUDS_WAS = "es.iris_see_through.clouds_was";
     private static final String PARTICLES_WAS = "es.iris_see_through.particles_was";
+    private static final String DAYLIGHT_WAS = "es.iris_see_through.daylight_was";
     private static final String BARE = "es.iris_see_through.bare";
     private static final String BEFORE_STRIPES = "es.iris_see_through.before_stripes";
     private static final String AFTER_STRIPES = "es.iris_see_through.after_stripes";
@@ -160,6 +162,7 @@ public class IrisSeeThroughScenario implements UIScenario {
             if (sc.get(AT) != null) {
                 water(sc, false);
                 wall(sc, null);
+                daylight(sc).set(sc.<Boolean>get(DAYLIGHT_WAS), sc.server());
             }
         });
         PackScenes.requirePack(s);
@@ -172,6 +175,9 @@ public class IrisSeeThroughScenario implements UIScenario {
                         sc.put(PackScenes.DAY_TIME, sc.level().getDayTime());
                     }
                     PackScenes.command(sc, "time set 3000");
+                    // under water the sun's rays would move from one sphere to the next
+                    sc.put(DAYLIGHT_WAS, daylight(sc).get());
+                    daylight(sc).set(false, sc.server());
                     BlockPos at = BlockPos.containing(player.getX() + 400, player.getY() + 60, player.getZ());
                     sc.put(AT, at);
                     player.connection.teleport(at.getX() + 0.5, at.getY() + 0.5 - 1.62, at.getZ() + 0.5, 0f, 0f);
@@ -298,12 +304,16 @@ public class IrisSeeThroughScenario implements UIScenario {
 
     /**
      * {@link #showsThrough} under water, where packs move light over the wall or bend the whole picture: told by how
-     * much each changes as the stripes change places, next to the wall beside it and to an opaque one.
+     * much each changes as the stripes change places, next to the wall beside it and to those that hide them.
      */
     private boolean changesWithThem(TestContext ctx) {
         boolean all = true;
         double graph = changed(ctx, places.get("Graph"));
-        double opaque = changed(ctx, places.get(OPAQUE));
+        double hidden = places.keySet().stream()
+                .filter(name -> Shows.of(name) == Shows.NONE)
+                .mapToDouble(name -> changed(ctx, places.get(name)))
+                .average()
+                .orElseThrow();
         for (String name : places.keySet()) {
             Vector3f place = places.get(name);
             double changed = changed(ctx, place);
@@ -314,8 +324,8 @@ public class IrisSeeThroughScenario implements UIScenario {
                             place.x > 0 ? place.x - 1 : place.x + 1, place.y > 0 ? place.y - 1 : place.y + 1, AHEAD));
             boolean right =
                     switch (Shows.of(name)) {
-                        case ALL -> changed > opaque + wall / 4; // rays of light make the wall itself uneven
-                        case SOME -> changed > opaque + wall * Seen.SHOWS;
+                        case ALL -> changed > hidden + wall / 4; // rays of light make the wall itself uneven
+                        case SOME -> changed > hidden + wall * Seen.SHOWS / 2; // dimmed by the water behind it too
                         case NONE -> changed < Math.max(graph / 2, wall * Seen.SHOWS);
                         case ANY -> true;
                     };
@@ -572,7 +582,11 @@ public class IrisSeeThroughScenario implements UIScenario {
         ctx.<PrefabInstance>get(PLACED).root().setVisible(visible);
     }
 
-    // ---- what is behind them
+    // ---- what is behind them, and what lights it
+
+    private static GameRules.BooleanValue daylight(ServerContext sc) {
+        return sc.level().getGameRules().getRule(GameRules.RULE_DAYLIGHT);
+    }
 
     private static void wall(ServerContext sc, @Nullable Block white) {
         stripes(sc, sc.get(AT), white, white == null ? null : Blocks.BLACK_CONCRETE);
