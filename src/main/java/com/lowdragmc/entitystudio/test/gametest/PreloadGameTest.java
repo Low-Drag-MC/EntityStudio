@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -82,6 +83,23 @@ public class PreloadGameTest {
         });
     }
 
+    /**
+     * Succeeds once {@code preload} is done and {@code check} holds. One done without it is asked for again: another
+     * test reloading the library stops what is under way.
+     */
+    private static void succeedWhenPreloaded(GameTestHelper helper, Supplier<PreloadHandle> preload, Runnable check) {
+        AtomicReference<PreloadHandle> handle = new AtomicReference<>(preload.get());
+        helper.succeedWhen(() -> {
+            assertTrue(helper, "the preload finished", handle.get().isDone());
+            try {
+                check.run();
+            } catch (GameTestAssertException missing) {
+                handle.set(preload.get());
+                throw missing;
+            }
+        });
+    }
+
     private static CompoundTag namesItsObject() {
         EsScriptGraph graph = new EsScriptGraph();
         var model = graph.graphModel;
@@ -98,9 +116,7 @@ public class PreloadGameTest {
         CompoundTag saved = namesItsObject();
         PRELOADED_GRAPH.set(saved);
         Thread server = Thread.currentThread();
-        PreloadHandle handle = ESPreload.server().preload(PRELOADED, "estest:graph");
-        helper.succeedWhen(() -> {
-            assertTrue(helper, "the preload finished", handle.isDone());
+        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(PRELOADED, "estest:graph"), () -> {
             assertTrue(helper, "read for the server thread", SharedScriptGraphs.isRead(saved, server));
             EsScriptGraph read = SharedScriptGraphs.get(saved, EsScriptGraph::new);
             assertTrue(helper, "and the one it runs", read.isShared());
@@ -114,9 +130,7 @@ public class PreloadGameTest {
         OWN_GRAPH.set(namesItsObject());
         ON_PRELOAD_THREAD.set(false);
         KEPT_FOR_ITSELF.set(true);
-        PreloadHandle handle = ESPreload.server().preload(READ_ON_ITS_THREAD, "estest:own");
-        helper.succeedWhen(() -> {
-            assertTrue(helper, "the preload finished", handle.isDone());
+        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(READ_ON_ITS_THREAD, "estest:own"), () -> {
             assertTrue(helper, "walked on the preload thread", ON_PRELOAD_THREAD.get());
             assertTrue(helper, "it runs no graph: nothing kept for it", !KEPT_FOR_ITSELF.get());
         });
@@ -151,9 +165,7 @@ public class PreloadGameTest {
     @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void anAbilitySetPreloadsItsAbilitiesAndEffects(GameTestHelper helper) {
-        PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.ABILITY_SET, SET);
-        helper.succeedWhen(() -> {
-            assertTrue(helper, "the preload finished", handle.isDone());
+        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(ESAssetKinds.ABILITY_SET, SET), () -> {
             assertTrue(helper, "its ability: " + ASKED, ASKED.contains("estest:preload_set_ability"));
             assertTrue(helper, "⭐ and its effect: " + ASKED, ASKED.contains("estest:preload_set_effect"));
         });
@@ -201,9 +213,7 @@ public class PreloadGameTest {
     @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void aSequencePreloadsWhatItPlays(GameTestHelper helper) {
-        PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.SEQUENCE, SEQUENCE);
-        helper.succeedWhen(() -> {
-            assertTrue(helper, "the preload finished", handle.isDone());
+        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(ESAssetKinds.SEQUENCE, SEQUENCE), () -> {
             for (String played : List.of("director", "clip", "montage", "prefab")) {
                 assertTrue(helper, "⭐ its " + played + ": " + ASKED, ASKED.contains("estest:preload_" + played));
             }
@@ -267,9 +277,7 @@ public class PreloadGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilityInJavaPreloadsWhatItSays(GameTestHelper helper) {
         GameplayAbilities.register(WRITTEN, Written::new);
-        PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.ABILITY, WRITTEN);
-        helper.succeedWhen(() -> {
-            assertTrue(helper, "the preload finished", handle.isDone());
+        succeedWhenPreloaded(helper, () -> ESPreload.server().preload(ESAssetKinds.ABILITY, WRITTEN), () -> {
             assertTrue(helper, "⭐ on a field: " + ASKED, ASKED.contains("estest:preload_written_montage"));
             assertTrue(helper, "⭐ when asked: " + ASKED, ASKED.contains("estest:preload_written_effect"));
         });
