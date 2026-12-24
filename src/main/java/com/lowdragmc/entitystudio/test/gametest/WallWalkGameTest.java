@@ -4,8 +4,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.movement.*;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -651,6 +654,61 @@ public final class WallWalkGameTest {
         assertTrue(helper, "touching no block", entity.level().noCollision(entity, box.deflate(1.0E-7)));
         assertTrue(helper, "and no higher than it stood, got " + entity.getY(), entity.getY() <= feetY + 1e-4);
         helper.succeed();
+    }
+
+    /**
+     * A body standing on a prefab's solid is not turned through it: flipped to fall up, its box would hang from its feet
+     * down through the floor it stood on, and it fell on under that floor. Its place is looked for against all that its
+     * sweep stops at, blocks or not.
+     */
+    @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyFlippedOffAPrefabsFloorStaysOverIt(GameTestHelper helper) {
+        turnedOnASolid(helper, 0f, 1f, 0f);
+    }
+
+    /** Pulled along the floor instead, it lies down on it, not half in it. */
+    @GameTest(template = "empty", batch = "es_turn_on_a_solid", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyPulledAlongAPrefabsFloorLiesOnIt(GameTestHelper helper) {
+        turnedOnASolid(helper, 0f, 0f, 1f);
+    }
+
+    /** A body on a prefab's slab, its gravity turned to {@code x, y, z}: no part of it is under the slab's top. */
+    private static void turnedOnASolid(GameTestHelper helper, float x, float y, float z) {
+        Pig carrier = ESGameTestHelpers.pig(helper, new BlockPos(3, 3, 3));
+        ColliderComponent slab = ColliderGameTest.mounted(helper, carrier, c -> {
+            c.setProfile(CollisionProfiles.BLOCK_ALL);
+            c.shape().kind = EsShape.Kind.BOX;
+            c.shape().halfExtents.set(2f, 0.25f, 2f);
+            c.offset().set(0f, 1.5f, 0f);
+        });
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 5, 3));
+        MoverPrefabs.give(entity);
+        helper.runAfterDelay(20, () -> {
+            double top = slab.worldPositionAbsolute().y + 0.25;
+            assertTrue(helper, "the slab is solid", slab.hasSolid());
+            assertEq(helper, "it stands on the slab", top, entity.getY(), 1e-2);
+            entity.movement().setGravityOverride(true, new Vector3f(x, y, z).mul(MoveEnv.VANILLA_GRAVITY));
+        });
+        for (int i = 21; i < 26; i++) {
+            helper.runAfterDelay(i, () -> {
+                double top = slab.worldPositionAbsolute().y + 0.25;
+                AABB box = entity.getBoundingBox();
+                assertTrue(
+                        helper, "over the slab's top at " + top + ", its lowest at " + box.minY, box.minY > top - 1e-2);
+            });
+        }
+        helper.runAfterDelay(26, () -> {
+            assertTrue(
+                    helper,
+                    "turned",
+                    entity.movement().upDirection(new Vector3f()).dot(x, y, z) < -0.999f);
+            // out of reach of the cleaning up after a test, and in that of the next one's searches
+            entity.discard();
+            carrier.discard();
+            helper.succeed();
+        });
     }
 
     /**

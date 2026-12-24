@@ -857,30 +857,29 @@ public final class EntityMovementTarget implements IMovementTarget {
      * <p>Vanilla's {@code findFreePosition}, which its pose change uses: the nearest centre at which the box, as it now
      * stands, touches no block, between its centre on the same feet and its centre as it stood along {@code was}. On a
      * wall given its gravity back that is upright against the wall's face; on a ceiling, hanging where it hung.
+     *
+     * <p>That search knows blocks alone. Where its answer is inside something else the sweeps stop at (a prefab's solid,
+     * a rigid body, a boat), the box turns about its middle, which was clear, and is swept from there to its place on the
+     * same feet as far as it goes: a body flipped off a floor that is a prefab's hung head down through that floor, and
+     * fell out of the room.
      */
     @Override
     public boolean fitAfterTurn(Vector3fc was, Vector3fc up) {
         double halfWidth = entity.getBbWidth() * 0.5;
         double halfHeight = entity.getBbHeight() * 0.5;
+        double x0 = entity.getX();
+        double y0 = entity.getY();
+        double z0 = entity.getZ();
         OrientedBox before = new OrientedBox()
-                .standing(
-                        entity.getX(),
-                        entity.getY(),
-                        entity.getZ(),
-                        MovementUtils.worldToGravity(was, new Quaternionf()),
-                        halfWidth,
-                        halfHeight);
+                .standing(0, 0, 0, MovementUtils.worldToGravity(was, new Quaternionf()), halfWidth, halfHeight);
         OrientedBox after = new OrientedBox()
-                .standing(
-                        entity.getX(),
-                        entity.getY(),
-                        entity.getZ(),
-                        MovementUtils.worldToGravity(up, new Quaternionf()),
-                        halfWidth,
-                        halfHeight);
-        Vec3 standing = new Vec3(after.x, after.y, after.z);
+                .standing(0, 0, 0, MovementUtils.worldToGravity(up, new Quaternionf()), halfWidth, halfHeight);
+        double standingX = after.x;
+        double standingY = after.y;
+        double standingZ = after.z;
+        Vec3 standing = new Vec3(x0 + standingX, y0 + standingY, z0 + standingZ);
         // a hair thick, as vanilla's: a box flat along an axis is no shape at all
-        AABB between = new AABB(standing, new Vec3(before.x, before.y, before.z)).inflate(1.0E-6);
+        AABB between = new AABB(standing, new Vec3(x0 + before.x, y0 + before.y, z0 + before.z)).inflate(1.0E-6);
         Vec3 free = entity.level()
                 .findFreePosition(
                         entity,
@@ -890,13 +889,33 @@ public final class EntityMovementTarget implements IMovementTarget {
                         after.reach(1) * 2,
                         after.reach(2) * 2)
                 .orElse(null);
-        if (free == null || free.distanceToSqr(standing) < 1.0E-12) {
+        if (free != null) {
+            after.offset(free.x - standing.x, free.y - standing.y, free.z - standing.z);
+        }
+        Vector3f back = new Vector3f(
+                (float) (standingX - before.x), (float) (standingY - before.y), (float) (standingZ - before.z));
+        OrientedBox middle = new OrientedBox().set(after);
+        middle.x = before.x;
+        middle.y = before.y;
+        middle.z = before.z;
+        try {
+            collectObstacles(middle, back, 0.0, x0, y0, z0);
+            SweepHit inside = PROBE.get();
+            if (OBSTACLES.get().sweep(after, 0.0, 0.0, 0.0, inside) && inside.startPenetrating) {
+                OrientedMover.move(
+                        middle, OBSTACLES.get(), back.x, back.y, back.z, 0.0, false, new OrientedMover.Result());
+                after.set(middle);
+            }
+        } finally {
+            releaseObstacles();
+        }
+        double movedX = after.x - standingX;
+        double movedY = after.y - standingY;
+        double movedZ = after.z - standingZ;
+        if (movedX * movedX + movedY * movedY + movedZ * movedZ < 1.0E-12) {
             return false;
         }
-        entity.setPos(
-                entity.getX() + free.x - standing.x,
-                entity.getY() + free.y - standing.y,
-                entity.getZ() + free.z - standing.z);
+        entity.setPos(x0 + movedX, y0 + movedY, z0 + movedZ);
         return true;
     }
 
