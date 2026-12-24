@@ -9,6 +9,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.BlockPos;
@@ -26,6 +27,9 @@ import org.jetbrains.annotations.Nullable;
  */
 final class SequenceSceneObjects {
 
+    /** How often the file is looked at: every row asks every tick, and a look at a file may take milliseconds. */
+    private static final long LOOKS_EVERY_MS = 500;
+
     private SequenceSceneObjects() {}
 
     /**
@@ -42,6 +46,7 @@ final class SequenceSceneObjects {
     private static ResourceLocation readScene;
 
     private static long readStamp;
+    private static long lookedAt;
     private static List<Entry> read = List.of();
 
     /** Its objects, anchors and bodies alike, in the file's order; empty with no scene, or one that cannot be read. */
@@ -49,12 +54,17 @@ final class SequenceSceneObjects {
         if (scene == null) {
             return List.of();
         }
+        long now = Util.getMillis();
+        if (scene.equals(readScene) && now - lookedAt < LOOKS_EVERY_MS) {
+            return read;
+        }
         File file;
         try {
             file = SceneLoader.fileFor(SceneLoader.checkId(scene));
         } catch (IllegalArgumentException e) {
             return List.of();
         }
+        lookedAt = now;
         long stamp = AssetFiles.isFile(file) ? AssetFiles.lastModified(file) : -1L;
         if (scene.equals(readScene) && stamp == readStamp) {
             return read;
