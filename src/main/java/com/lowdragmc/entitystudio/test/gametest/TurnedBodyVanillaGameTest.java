@@ -6,6 +6,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -16,6 +17,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.projectile.Arrow;
@@ -61,6 +63,29 @@ public final class TurnedBodyVanillaGameTest {
                 pig.getY(),
                 1e-4);
         return pig;
+    }
+
+    /** Where damage came from is an angle off the way the body faces, about its own up: what a guard and a flinch go by. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void damageComesFromASideOfABodyOnACeiling(GameTestHelper helper) {
+        Pig pig = onTheCeiling(helper);
+        for (float yaw : new float[] {0f, 30f, 120f}) {
+            pig.setYRot(yaw);
+            pig.setXRot(0f);
+            pig.yBodyRot = yaw;
+            Vec3 ahead = pig.getLookAngle();
+            Vec3 right = ahead.cross(new Vec3(0, -1, 0));
+            assertEq(helper, "⭐ from ahead, at " + yaw, 0f, hitFrom(pig, ahead), 0.5f);
+            assertEq(helper, "⭐ from its right, at " + yaw, 90f, hitFrom(pig, right), 0.5f);
+            assertEq(helper, "⭐ from its left, at " + yaw, -90f, hitFrom(pig, right.reverse()), 0.5f);
+        }
+        helper.succeed();
+    }
+
+    private static float hitFrom(Pig pig, Vec3 offset) {
+        Vec3 from = pig.position().add(offset.scale(2));
+        return EsDamage.angleFrom(new DamageSource(pig.damageSources().generic().typeHolder(), from), pig);
     }
 
     /**

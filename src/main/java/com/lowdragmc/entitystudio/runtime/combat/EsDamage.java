@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -43,6 +44,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -744,6 +746,14 @@ public final class EsDamage {
         }
         double dx = from.x - victim.getX();
         double dz = from.z - victim.getZ();
+        IESEntity body = IESEntity.of(victim);
+        if (body.esTurnedUp() != null) {
+            // its facing is measured about its own up
+            Vector3f offset = new Vector3f((float) dx, (float) (from.y - victim.getY()), (float) dz);
+            body.esGravityFrame(1f, new Quaternionf()).transformInverse(offset);
+            dx = offset.x;
+            dz = offset.z;
+        }
         if (dx * dx + dz * dz < 1.0E-8) {
             return Float.NaN;
         }
