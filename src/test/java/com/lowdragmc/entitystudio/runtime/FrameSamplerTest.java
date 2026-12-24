@@ -165,10 +165,15 @@ class FrameSamplerTest {
         assertTrue(asleep[0] > 60, "it slept: " + spikes.getFirst().causes());
         assertTrue(seen <= spikes.getFirst().wallMs(), "no more than there was: " + seen + " of " + spikes.getFirst());
 
-        for (int i = 0; i < 200 && !Files.exists(log); i++) {
+        // it is written as a frame begins: they go on, as a game's do
+        String name = "aSlowFrameSaysWhatItWasSpentOnAndIsWrittenDown";
+        String written = "";
+        for (int i = 0; i < 1_000 && !written.contains(name); i++) {
             Thread.sleep(10);
+            StudioProfiler.onFrame(0);
+            written = Files.exists(log) ? Files.readString(log) : "";
         }
-        assertTrue(Files.readString(log).contains("aSlowFrameSaysWhatItWasSpentOnAndIsWrittenDown"), "with its stack");
+        assertTrue(written.contains(name), "with its stack: " + written);
     }
 
     /** Nobody watches: no thread of it. */
