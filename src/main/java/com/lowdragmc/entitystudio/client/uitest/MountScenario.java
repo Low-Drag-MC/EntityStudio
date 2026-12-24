@@ -61,6 +61,7 @@ public class MountScenario implements UIScenario {
                                 "prefab " + ctx.put(EsFixtures.SUBJECT_PREFAB, EsFixtures.createPrefabFromFox())))
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
 
+        EsUiTest.restorePlayerOnTeardown(s);
         s.setGameMode(GameType.SPECTATOR)
                 .server("drop a pig on the ground", sc -> {
                     var source = sc.player()
