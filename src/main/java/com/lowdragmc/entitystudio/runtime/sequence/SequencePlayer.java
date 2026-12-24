@@ -126,6 +126,9 @@ public final class SequencePlayer {
     /** The tick count of the frame before; NaN for none yet. */
     private double lastFrame = Double.NaN;
 
+    /** The last update was read after a long frame and not compared ({@link #STALL}). */
+    private boolean passedOver;
+
     /** The bindings there only part of the time, by id ({@link LifetimeTrack}); the rest are there throughout. */
     private final Map<UUID, LifetimeTrack> lifetimes = new HashMap<>();
 
@@ -1247,12 +1250,15 @@ public final class SequencePlayer {
             syncedTick = nowTicks;
         }
         float now = Mth.clamp(syncedTime + (float) ((nowTicks - syncedTick) / 20.0) * rate, 0f, sequence.duration());
-        if (!stalled && Math.abs(now - said) > RESYNC) {
-            syncedTime = said;
-            syncedTick = nowTicks;
-            // told, not played: whatever is between here and there was the server's to say
-            evaluate(said, false);
-            return;
+        if (!Float.isNaN(said)) {
+            passedOver = stalled && !passedOver;
+            if (!passedOver && Math.abs(now - said) > RESYNC) {
+                syncedTime = said;
+                syncedTick = nowTicks;
+                // told, not played: whatever is between here and there was the server's to say
+                evaluate(said, false);
+                return;
+            }
         }
         evaluate(now, now >= evaluated);
     }
@@ -1262,7 +1268,8 @@ public final class SequencePlayer {
 
     /**
      * Ticks between two frames past which an update read in the second is not compared: it may have waited out the
-     * whole of the long frame, and says where the server was then. The next one, a second later, is as good.
+     * whole of the long frame, and says where the server was then. The next one, a second later, is, long frame or
+     * not: a client whose every frame is long is still put right.
      */
     private static final double STALL = 2.0;
 
