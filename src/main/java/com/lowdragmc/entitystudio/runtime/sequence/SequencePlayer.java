@@ -111,7 +111,20 @@ public final class SequencePlayer {
     /** A client's clock: where the server said the sequence was, and this client's tick count when it said so. */
     private float syncedTime;
 
+    /** {@link #NEXT_FRAME} from when the server says it until this client's next frame. */
     private double syncedTick;
+
+    /**
+     * A packet comes in before its frame's ticks are run, when the tick count is short of the time that has passed by
+     * all of them, so what it says is anchored, and compared, only once they are.
+     */
+    private static final double NEXT_FRAME = Double.NaN;
+
+    /** What a regular update last said, until the next frame has compared it; NaN for nothing. */
+    private float heard = Float.NaN;
+
+    /** The tick count of the frame before; NaN for none yet. */
+    private double lastFrame = Double.NaN;
 
     /** The bindings there only part of the time, by id ({@link LifetimeTrack}); the rest are there throughout. */
     private final Map<UUID, LifetimeTrack> lifetimes = new HashMap<>();
@@ -752,10 +765,9 @@ public final class SequencePlayer {
     /**
      * Fills the slots this side fills for itself, makes what plays each track here, and evaluates where it starts.
      *
-     * @param startAt  seconds; above 0 for a client told of a playback already under way
-     * @param nowTicks a client's tick count now ({@link #frame}); 0 on a server
+     * @param startAt seconds; above 0 for a client told of a playback already under way
      */
-    void begin(float startAt, float startRate, boolean paused, double nowTicks) {
+    void begin(float startAt, float startRate, boolean paused) {
         this.rate = startRate;
         this.status = paused ? Status.PAUSED : Status.PLAYING;
         spawnOwn();
@@ -806,7 +818,7 @@ public final class SequencePlayer {
             start(track, own);
         }
         syncedTime = startAt;
-        syncedTick = nowTicks;
+        syncedTick = NEXT_FRAME;
         // as it is now: the director's Begin Play may have paused it
         boolean held = status == Status.PAUSED;
         if (held) {
@@ -1220,6 +1232,10 @@ public final class SequencePlayer {
      *                 never steps back, unlike the level's own time, which the server corrects every second
      */
     void frame(double nowTicks) {
+        boolean stalled = nowTicks - lastFrame > STALL;
+        lastFrame = nowTicks;
+        float said = heard;
+        heard = Float.NaN;
         if (status == Status.FINISHED) {
             return;
         }
@@ -1227,12 +1243,28 @@ public final class SequencePlayer {
             evaluate(time, false);
             return;
         }
+        if (Double.isNaN(syncedTick)) {
+            syncedTick = nowTicks;
+        }
         float now = Mth.clamp(syncedTime + (float) ((nowTicks - syncedTick) / 20.0) * rate, 0f, sequence.duration());
+        if (!stalled && Math.abs(now - said) > RESYNC) {
+            syncedTime = said;
+            syncedTick = nowTicks;
+            // told, not played: whatever is between here and there was the server's to say
+            evaluate(said, false);
+            return;
+        }
         evaluate(now, now >= evaluated);
     }
 
     /** Seconds of drift past which a client's playback is put where the server's is: Unreal's 200 ms. */
     private static final float RESYNC = 0.2f;
+
+    /**
+     * Ticks between two frames past which an update read in the second is not compared: it may have waited out the
+     * whole of the long frame, and says where the server was then. The next one, a second later, is as good.
+     */
+    private static final double STALL = 2.0;
 
     int seeks() {
         return seeks;
@@ -1255,7 +1287,7 @@ public final class SequencePlayer {
      * @param serverSeeks the server's count of its seeks: a different count from this client's means a seek, the same
      *                    a regular update or a pause
      */
-    void sync(float serverTime, float serverRate, boolean paused, int serverSeeks, double nowTicks) {
+    void sync(float serverTime, float serverRate, boolean paused, int serverSeeks) {
         if (status == Status.FINISHED) {
             return;
         }
@@ -1271,15 +1303,14 @@ public final class SequencePlayer {
         if (!seek && wasPaused == paused && !paused && serverRate == rate) {
             // a regular update: followed only past RESYNC of drift, so a playback in step is not jerked about by a
             // packet that took a little longer than the last
-            float here = syncedTime + (float) ((nowTicks - syncedTick) / 20.0) * rate;
-            if (Math.abs(here - serverTime) <= RESYNC) {
-                return;
-            }
+            heard = serverTime;
+            return;
         }
+        heard = Float.NaN;
         rate = serverRate;
         status = paused ? Status.PAUSED : Status.PLAYING;
         syncedTime = serverTime;
-        syncedTick = nowTicks;
+        syncedTick = NEXT_FRAME;
         if (wasPaused != paused) {
             pausedChanged();
         }

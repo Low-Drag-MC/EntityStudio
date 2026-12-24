@@ -242,7 +242,7 @@ public final class Sequences {
         playback.finished.forEach(player::onFinished);
         add(player);
         // part-way in is arrived at, not played to: nothing before it is said
-        begin(player, Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused, 0);
+        begin(player, Math.min(playback.startAt, sequence.duration()), playback.rate, playback.paused);
         if (!player.isFinished()) {
             tell(player);
         }
@@ -286,9 +286,9 @@ public final class Sequences {
      * spawned prefab's script) must not leave a half-made playback ticking on and holding its bodies with nobody who
      * knows to stop it.
      */
-    private static void begin(SequencePlayer player, float startAt, float rate, boolean paused, double nowTicks) {
+    private static void begin(SequencePlayer player, float startAt, float rate, boolean paused) {
         try {
-            player.begin(startAt, rate, paused, nowTicks);
+            player.begin(startAt, rate, paused);
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.error("[es] sequence '{}' threw as it began; the playback is stopped", player.ref(), e);
             player.end(false);
@@ -635,7 +635,7 @@ public final class Sequences {
         player.approach(start.approach());
         add(player);
         player.seeks(start.seeks());
-        begin(player, start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
+        begin(player, start.time(), start.rate(), start.paused());
     }
 
     static void receive(Level level, SequencePayloads.Rebind rebind) {
@@ -649,7 +649,7 @@ public final class Sequences {
     static void receive(Level level, SequencePayloads.State state) {
         SequencePlayer player = byId(level, state.id());
         if (player != null) {
-            player.sync(state.time(), state.rate(), state.paused(), state.seeks(), clientClock.getAsDouble());
+            player.sync(state.time(), state.rate(), state.paused(), state.seeks());
         }
     }
 

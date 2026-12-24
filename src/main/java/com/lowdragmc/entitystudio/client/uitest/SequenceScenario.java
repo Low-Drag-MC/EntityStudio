@@ -48,6 +48,7 @@ import com.lowdragmc.photon.client.postfx.PhotonPostFX;
 import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.GraphicsStatus;
@@ -68,6 +69,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.ClientHooks;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -467,6 +470,7 @@ public class SequenceScenario implements UIScenario {
 
         followedEveryFrame(s);
         effects(s);
+        aFrameHeldUp(s);
         throughAnObjectWithNoCamera(s);
         throughPhoton(s);
         fromAScript(s);
@@ -701,6 +705,69 @@ public class SequenceScenario implements UIScenario {
         EsUiTest.esCommand(s, "sequence stop");
         s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
     }
+
+    /**
+     * A long frame, with the server's once-a-second word of where it is coming in during it: the playback goes on by
+     * the time that passed, and no more, and is not put back a second later. Said late in the long frame, it is read
+     * before that frame's ticks have run; said early, it is old by the time it is read.
+     */
+    private static void aFrameHeldUp(ScenarioBuilder s) {
+        s.server("play a long, empty sequence", sc -> Sequences.play(
+                        sc.player().serverLevel(),
+                        Sequence.builder().duration(60f).light(LAMP, lamp -> {}).build())
+                .origin(sc.player())
+                .start());
+        s.timeoutMs(20_000)
+                .waitUntil("this client is told of it", ctx -> playing(ctx) != null)
+                .settleMs(1_500);
+        s.step("watch every frame", ctx -> {
+            FRAMES.clear();
+            NeoForge.EVENT_BUS.addListener(WATCH);
+        });
+        s.teardown("no longer watch", ctx -> NeoForge.EVENT_BUS.unregister(WATCH));
+        for (int from : new int[] {12, 18}) {
+            s.timeoutMs(20_000).waitUntil("hold a frame up from " + from + " ticks past the word", ctx -> {
+                if (ctx.mc().getSingleplayerServer().overworld().getGameTime() % 20 != from) {
+                    return false;
+                }
+                try {
+                    Thread.sleep(440);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return true;
+            });
+            s.waitMs(2_200);
+        }
+        s.check("⭐ the playback kept to the time that passed", ctx -> {
+            float worst = 0f;
+            float longest = 0f;
+            for (int i = 1; i < FRAMES.size(); i++) {
+                float passed = (FRAMES.get(i).nanos - FRAMES.get(i - 1).nanos) / 1e9f;
+                float played = FRAMES.get(i).time - FRAMES.get(i - 1).time;
+                longest = Math.max(longest, passed);
+                if (Math.abs(played - passed) > Math.abs(worst)) {
+                    worst = played - passed;
+                }
+            }
+            ctx.log(FRAMES.size() + " frames, the longest " + longest + " s, furthest off its time by " + worst + " s");
+            return longest > 0.4f && Math.abs(worst) < 0.12f;
+        });
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("the sequence is over here too", ctx -> playing(ctx) == null);
+    }
+
+    private record Frame(long nanos, float time) {}
+
+    private static final List<Frame> FRAMES = new ArrayList<>();
+
+    private static final Consumer<RenderFrameEvent.Pre> WATCH = event -> {
+        Minecraft minecraft = Minecraft.getInstance();
+        List<SequencePlayer> playing = minecraft.level == null ? List.of() : Sequences.playing(minecraft.level);
+        if (!playing.isEmpty()) {
+            FRAMES.add(new Frame(System.nanoTime(), playing.get(0).time()));
+        }
+    };
 
     /**
      * A shot through an object that has no camera on it — a light, here — looks from where the object stands, the way
