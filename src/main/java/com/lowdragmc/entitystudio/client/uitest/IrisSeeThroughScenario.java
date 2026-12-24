@@ -111,6 +111,10 @@ public class IrisSeeThroughScenario implements UIScenario {
     private static final int OVER = OURS + 8;
     /** Of the glows, those of {@code es:lit}, that one's too: the other is a graph's. */
     private static final int LIT_GLOWS = 5;
+    /** How much what is in a pack's glowing picture may change with it, and what is only near that. */
+    private static final double GLOW_UNDER_WATER = 20;
+
+    private static final double GLOW_OF_OTHERS = 3;
 
     private static final String BEHIND = "Behind";
     private static final String OPAQUE = "Opaque";
@@ -294,6 +298,8 @@ public class IrisSeeThroughScenario implements UIScenario {
         ALL,
         SOME,
         NONE,
+        /** None, and drawn by ours: where that goes into a pack's picture, it glows and is glowed over as all of it. */
+        NONE_BY_OURS,
         /**
          * Through two at once a pack may show next to nothing: the front one, and the other before it. And through what
          * no light reaches, where it is laid into a frame yet to be exposed: next to it the wall is dark.
@@ -303,16 +309,9 @@ public class IrisSeeThroughScenario implements UIScenario {
         static Shows of(String name) {
             return switch (name) {
                 case BEHIND, UNLIT, UNLIT_TWICE -> ANY;
-                case OPAQUE,
-                        DECAL,
-                        COVERED,
-                        STACK,
-                        ON_OURS,
-                        GLOW_ON_OURS,
-                        GLOW_LAID_ON_OURS,
-                        GLINT_ON_OURS,
-                        WRAPPED,
-                        UNLIT_OPAQUE -> NONE;
+                case OPAQUE, DECAL, COVERED -> NONE;
+                case STACK, ON_OURS, GLOW_ON_OURS, GLOW_LAID_ON_OURS, GLINT_ON_OURS, WRAPPED, UNLIT_OPAQUE ->
+                    NONE_BY_OURS;
                 case CLEAR -> ALL;
                 default -> CLEAR_UNDER.contains(name) ? ALL : LAID.contains(name) ? NONE : SOME;
             };
@@ -328,7 +327,7 @@ public class IrisSeeThroughScenario implements UIScenario {
                     switch (Shows.of(name)) {
                         case ALL -> Math.abs(seen.through() - 1) < 0.15 && showsNothing(ctx, name);
                         case SOME -> seen.through() > Seen.SHOWS;
-                        case NONE -> seen.hidesNextTo(graph);
+                        case NONE, NONE_BY_OURS -> seen.hidesNextTo(graph);
                         case ANY -> true;
                     };
             ctx.log(String.format(Locale.ROOT, "%s %-10s %s", right ? "  " : "! ", name, seen));
@@ -339,7 +338,8 @@ public class IrisSeeThroughScenario implements UIScenario {
 
     /**
      * {@link #showsThrough} under water, where packs move light over the wall or bend the whole picture: told by how
-     * much each changes as the stripes change places, next to the wall beside it and to those that hide them.
+     * much each changes as the stripes change places, next to the wall beside it and to those that hide them. The glow
+     * changes with them too, which there is up to half of the picture.
      */
     private boolean changesWithThem(TestContext ctx) {
         boolean all = true;
@@ -361,7 +361,8 @@ public class IrisSeeThroughScenario implements UIScenario {
                     switch (Shows.of(name)) {
                         case ALL -> changed > hidden + wall / 4; // rays of light make the wall itself uneven
                         case SOME -> changed > hidden + wall * Seen.SHOWS / 2; // dimmed by the water behind it too
-                        case NONE -> changed < Math.max(graph / 2, wall * Seen.SHOWS);
+                        case NONE -> changed < Math.max(graph / 2, wall * Seen.SHOWS) + GLOW_OF_OTHERS;
+                        case NONE_BY_OURS -> changed < GLOW_UNDER_WATER;
                         case ANY -> true;
                     };
             ctx.log(String.format(

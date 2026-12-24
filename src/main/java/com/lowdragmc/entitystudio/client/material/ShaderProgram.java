@@ -136,6 +136,11 @@ public final class ShaderProgram {
         return generated != null && generated.samplesScene(purpose);
     }
 
+    /** Whether the surface's colour is made of what is behind it: Scene Color, not only Scene Depth. */
+    public boolean readsSceneColor() {
+        return generated != null && generated.readsSceneColor();
+    }
+
     /** Whether it has a program that bends what is seen through the surface ({@link ShaderPrograms.Purpose#REFRACTION}). */
     public boolean refracts() {
         return generated != null && generated.refracts();
@@ -294,6 +299,9 @@ public final class ShaderProgram {
 
         /** See {@link ShaderProgram#samplesScene()}. */
         boolean samplesScene(ShaderPrograms.Purpose purpose);
+
+        /** See {@link ShaderProgram#readsSceneColor()}. */
+        boolean readsSceneColor();
 
         /** See {@link ShaderProgram#refracts()}. */
         boolean refracts();

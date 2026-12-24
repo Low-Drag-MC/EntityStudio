@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.render.iris;
 
 import com.lowdragmc.entitystudio.client.render.DrawMaterial;
+import com.lowdragmc.entitystudio.client.render.ScratchCapacity;
 import com.lowdragmc.entitystudio.client.render.ScreenPass;
-import com.lowdragmc.photon.client.compat.iris.IrisCompositeMode;
 import com.lowdragmc.photon.client.compat.iris.IrisFrameTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,39 +16,33 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GL30;
 
 /**
- * Where the late pass draws under a shader pack (design doc 77 §3.4): an HDR framebuffer of its own over the pack's
- * depth, so what it draws is hidden behind the lit world and writes its depth into it, then laid over the pack's frame
- * as Photon lays its particles — into the pack's target when the pack composites after particles, or over the finished
- * frame before the HUD when it does not. Render thread.
+ * A layer the late pass draws into under a shader pack (design doc 77 §3.4): a colour of its own that can hold more than
+ * white, over a depth that is the pack's own, so that what is drawn is hidden behind the lit world and hides what comes
+ * after it, or a copy of that. It is as large as the part of its buffers the pack draws the level into, and laid over
+ * the pack's picture when that is lit. Render thread.
  *
- * <p>Its alpha is how much of the pack's frame is still seen past what was drawn into it, all of it at first ({@link
+ * <p>Its alpha is how much of the picture is still seen past what was drawn into it, all of it at first ({@link
  * DrawMaterial#applyLayerAlpha}). Not how much was drawn, which an opaque pass could not write: its shader puts out the
  * alpha of its texture, whatever that is.
  */
 public final class IrisLateTarget {
 
-    private static int framebuffer;
-    private static int colorTexture;
-    private static int attachedDepthTexture;
-    private static boolean attachedDepthStencil;
-    /** GL gives a deleted depth texture's name out again: what tells a pack's new depth from its old one. */
-    private static int attachedDepthVersion;
-    /** What {@link IrisCompat#pipelineGeneration} was when the framebuffer was made. */
-    private static int pipelineGeneration = -1;
-
-    private static int fboWidth;
-    private static int fboHeight;
-
-    private static boolean pendingAfterPack;
-    private static float pendingUvScaleX = 1f;
-    private static float pendingUvScaleY = 1f;
-
     private static final ScreenPass COMPOSITE = new ScreenPass("es_iris_composite");
 
-    private static int composites;
-    private static int compositesLastFrame;
+    private int framebuffer;
+    private int colorTexture;
+    private int width;
+    private int height;
+    private int attachedDepthTexture;
+    private boolean attachedDepthStencil;
+    /** GL gives a deleted depth texture's name out again: what tells a pack's new depth from its old one. */
+    private int attachedDepthVersion;
+    /** What {@link IrisCompat#pipelineGeneration} was when the framebuffer was made. */
+    private int pipelineGeneration = -1;
 
-    private IrisLateTarget() {}
+    private int framesUnused;
+
+    // ---- the pack's side
 
     /** This frame's target as the pack lays it out, or null when there is nowhere to composite into. */
     @Nullable
@@ -57,21 +51,9 @@ public final class IrisLateTarget {
         return target == null || !target.canComposite() ? null : target;
     }
 
-    /**
-     * The size the late pass draws at: the pack's buffers, scaled as the pack scales its gbuffers. Composited after the
-     * pack too: its depth still holds the world in the scaled corner, and the composite stretches that corner out.
-     */
-    public static int[] drawSize(IrisFrameTarget target) {
-        boolean afterPack = target.compositeMode() == IrisCompositeMode.AFTER_PACK;
-        var main = Minecraft.getInstance().getMainRenderTarget();
-        return drawSize(afterPack ? main.width : target.width(), afterPack ? main.height : target.height());
-    }
-
-    /** {@code width} and {@code height}, then how much of that the pack draws the level into, from the lower left. */
-    public static int[] drawSize(int width, int height) {
-        float scale = com.lowdragmc.photon.client.compat.iris.IrisCompat.gbufferRenderScale();
-        return new int[] {width, height, Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))
-        };
+    /** How much of a buffer that is {@code whole} pixels long the pack draws the level into, from the lower left. */
+    public static int drawn(int whole, float scale) {
+        return Math.max(1, Math.round(whole * scale));
     }
 
     /** The pack's depth this frame: what the late pass is depth-tested against and writes into. */
@@ -81,176 +63,100 @@ public final class IrisLateTarget {
                 : Minecraft.getInstance().getMainRenderTarget().getDepthTextureId();
     }
 
+    // ---- a layer
+
+    /** {@link #bind} over the pack's own depth. */
+    public boolean bind(IrisFrameTarget target, int width, int height) {
+        return bind(
+                depthTexture(target),
+                target.depthTexture() != 0 && target.depthStencil(),
+                target.depthBufferVersion(),
+                width,
+                height);
+    }
+
     /**
-     * Makes the framebuffer ready for {@code target}, binds it and clears its colour; the depth is the pack's live one.
+     * Makes the layer ready over a depth at least as large, from its lower left corner on, and binds it. What it holds
+     * stays: {@link #clear}.
      *
-     * @return the framebuffer, or 0 when one cannot be made over the pack's depth
+     * @param depthVersion another once {@code depth} is the name of another texture
+     * @return false when it cannot be drawn into over that depth
      */
-    public static int bind(IrisFrameTarget target, int[] size) {
+    public boolean bind(int depth, boolean depthStencil, int depthVersion, int width, int height) {
+        framesUnused = 0;
         int generation = IrisCompat.pipelineGeneration();
         if (generation != pipelineGeneration) {
             // the depth attached may be gone, and its name another texture's
-            releaseFramebuffer();
+            release();
             pipelineGeneration = generation;
         }
-        int depth = depthTexture(target);
-        boolean depthStencil = target.depthTexture() != 0 && target.depthStencil();
-        if (!ensureFramebuffer(size[0], size[1], depth, depthStencil, target.depthBufferVersion())) {
-            return 0;
+        ensureColor(width, height);
+        if (!attachDepth(depth, depthStencil, depthVersion)) {
+            return false;
         }
+        bindAgain();
+        return true;
+    }
+
+    /** As {@link #bind} left it. */
+    public void bindAgain() {
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
-        RenderSystem.viewport(0, 0, size[2], size[3]);
+        RenderSystem.viewport(0, 0, width, height);
+    }
+
+    /** Empties the colour of the layer, which is bound; the depth is not touched. */
+    public void clear() {
         // a pack's lock would hold the mask, the clear would clear nothing and last frame's layer be laid over again
         IrisCompat.unlockDepthColorIfLocked();
         RenderSystem.colorMask(true, true, true, true);
         RenderSystem.clearColor(0f, 0f, 0f, 1f);
         GL11.glClear(GL11.GL_COLOR_BUFFER_BIT);
+    }
+
+    public int framebuffer() {
         return framebuffer;
     }
 
-    /** Lays what was drawn over the pack's frame: now, or before the HUD when the pack composites after particles. */
-    public static void composite(IrisFrameTarget target, int[] size) {
-        int width = size[0], height = size[1], drawW = size[2], drawH = size[3];
-        if (target.compositeMode() == IrisCompositeMode.AFTER_PACK) {
-            pendingAfterPack = true;
-            pendingUvScaleX = (float) drawW / width;
-            pendingUvScaleY = (float) drawH / height;
-            return;
-        }
-        int compositeFbo = com.lowdragmc.photon.client.compat.iris.IrisCompat.compositeFramebuffer(target);
-        if (compositeFbo != 0) {
-            compositeInto(
-                    compositeFbo,
-                    drawW,
-                    drawH,
-                    (float) drawW / width,
-                    (float) drawH / height,
-                    !target.primaryIsSceneColor());
-        }
+    public int colorTexture() {
+        return colorTexture;
     }
 
-    /** The composite left for after the pack's own passes, before the HUD. */
-    public static void flushAfterPack() {
-        if (!pendingAfterPack) {
-            return;
-        }
-        pendingAfterPack = false;
-        if (colorTexture == 0) {
-            return;
-        }
-        var mainTarget = Minecraft.getInstance().getMainRenderTarget();
-        compositeInto(
-                mainTarget.frameBufferId, mainTarget.width, mainTarget.height, pendingUvScaleX, pendingUvScaleY, false);
+    public int width() {
+        return width;
     }
 
-    private static void compositeInto(
-            int dstFbo, int dstW, int dstH, float uvScaleX, float uvScaleY, boolean writeAlpha) {
+    public int height() {
+        return height;
+    }
+
+    /**
+     * Lays it over what a framebuffer shows, stretched over the first {@code width} by {@code height} pixels of it.
+     *
+     * @param coverage whether the alpha there is how much is covered, and grows by what the layer covers
+     */
+    public void layOver(int framebuffer, int width, int height, boolean coverage) {
         ShaderInstance shader = COMPOSITE.shader();
-        if (shader == null) {
+        if (shader == null || colorTexture == 0) {
             return;
         }
         shader.setSampler("DiffuseSampler", colorTexture);
-        var uvScale = shader.getUniform("UvScale");
-        if (uvScale != null) {
-            uvScale.set(uvScaleX, uvScaleY);
-        }
-        ScreenPass.draw(shader, dstFbo, 0, 0, dstW, dstH, () -> {
-            GlStateManager._colorMask(true, true, true, writeAlpha);
+        ScreenPass.draw(shader, framebuffer, 0, 0, width, height, () -> {
+            GlStateManager._colorMask(true, true, true, coverage);
             GlStateManager._enableBlend();
             GlStateManager._blendEquation(GL14.GL_FUNC_ADD);
             GlStateManager._blendFuncSeparate(
                     GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA, GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
         });
-        composites++;
     }
 
-    /** The resources were read again: its shader is too, when next drawn with. */
-    public static void reloadShader() {
-        COMPOSITE.release();
-    }
-
-    private static boolean ensureFramebuffer(
-            int width, int height, int depthTex, boolean depthStencil, int depthVersion) {
-        boolean resized = framebuffer == 0 || width != fboWidth || height != fboHeight;
-        if (resized) {
-            if (colorTexture != 0) {
-                GlStateManager._deleteTexture(colorTexture);
-            }
-            if (framebuffer == 0) {
-                framebuffer = GlStateManager.glGenFramebuffers();
-            }
-            colorTexture = GlStateManager._genTexture();
-            GlStateManager._bindTexture(colorTexture);
-            GL11.glTexImage2D(
-                    GL11.GL_TEXTURE_2D,
-                    0,
-                    GL30.GL_RGBA16F,
-                    width,
-                    height,
-                    0,
-                    GL11.GL_RGBA,
-                    GL30.GL_HALF_FLOAT,
-                    (ByteBuffer) null);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
-            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
-            GlStateManager._bindTexture(0);
-
-            int saved = GlStateManager.getBoundFramebuffer();
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
-            GlStateManager._glFramebufferTexture2D(
-                    GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colorTexture, 0);
-            GL30.glDrawBuffers(GL30.GL_COLOR_ATTACHMENT0);
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
-            fboWidth = width;
-            fboHeight = height;
-            attachedDepthTexture = 0;
-        }
-        if (attachedDepthTexture != depthTex
-                || attachedDepthStencil != depthStencil
-                || attachedDepthVersion != depthVersion) {
-            int saved = GlStateManager.getBoundFramebuffer();
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
-            // the other attachment cleared first: a pack reloaded may have gone from depth to depth-stencil
-            int attachment = depthStencil ? GL30.GL_DEPTH_STENCIL_ATTACHMENT : GL30.GL_DEPTH_ATTACHMENT;
-            int other = depthStencil ? GL30.GL_DEPTH_ATTACHMENT : GL30.GL_DEPTH_STENCIL_ATTACHMENT;
-            GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, other, GL11.GL_TEXTURE_2D, 0, 0);
-            GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, attachment, GL11.GL_TEXTURE_2D, depthTex, 0);
-            int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
-            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
-            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
-                attachedDepthTexture = 0;
-                return false;
-            }
-            attachedDepthTexture = depthTex;
-            attachedDepthStencil = depthStencil;
-            attachedDepthVersion = depthVersion;
-        }
-        return true;
-    }
-
-    public static void endFrame() {
-        compositesLastFrame = composites;
-        composites = 0;
-        if (framebuffer != 0 && !IrisCompat.isUsingShaderPack()) {
+    /** Lets go of what it holds once it was not bound for a while. */
+    public void endFrame() {
+        if (framebuffer != 0 && ++framesUnused > ScratchCapacity.KEEP_FRAMES) {
             release();
         }
     }
 
-    public static int compositesLastFrame() {
-        return compositesLastFrame;
-    }
-
-    public static void release() {
-        releaseFramebuffer();
-        COMPOSITE.release();
-        composites = 0;
-        compositesLastFrame = 0;
-    }
-
-    private static void releaseFramebuffer() {
-        pendingAfterPack = false;
+    public void release() {
         if (colorTexture != 0) {
             GlStateManager._deleteTexture(colorTexture);
             colorTexture = 0;
@@ -259,11 +165,69 @@ public final class IrisLateTarget {
             GlStateManager._glDeleteFramebuffers(framebuffer);
             framebuffer = 0;
         }
-        fboWidth = 0;
-        fboHeight = 0;
+        width = 0;
+        height = 0;
         attachedDepthTexture = 0;
         attachedDepthStencil = false;
         attachedDepthVersion = 0;
         pipelineGeneration = -1;
+    }
+
+    private void ensureColor(int width, int height) {
+        if (framebuffer != 0 && width == this.width && height == this.height) {
+            return;
+        }
+        if (colorTexture != 0) {
+            GlStateManager._deleteTexture(colorTexture);
+        }
+        if (framebuffer == 0) {
+            framebuffer = GlStateManager.glGenFramebuffers();
+        }
+        colorTexture = GlStateManager._genTexture();
+        GlStateManager._bindTexture(colorTexture);
+        GL11.glTexImage2D(
+                GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0, GL11.GL_RGBA, GL30.GL_HALF_FLOAT, (ByteBuffer)
+                        null);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+        GlStateManager._bindTexture(0);
+
+        int saved = GlStateManager.getBoundFramebuffer();
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        GlStateManager._glFramebufferTexture2D(
+                GL30.GL_FRAMEBUFFER, GL30.GL_COLOR_ATTACHMENT0, GL11.GL_TEXTURE_2D, colorTexture, 0);
+        GL30.glDrawBuffers(GL30.GL_COLOR_ATTACHMENT0);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
+        this.width = width;
+        this.height = height;
+    }
+
+    private boolean attachDepth(int depth, boolean depthStencil, int depthVersion) {
+        if (attachedDepthTexture == depth
+                && attachedDepthStencil == depthStencil
+                && attachedDepthVersion == depthVersion) {
+            return true;
+        }
+        int saved = GlStateManager.getBoundFramebuffer();
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, framebuffer);
+        // the other attachment cleared first: a pack reloaded may have gone from depth to depth-stencil
+        int attachment = depthStencil ? GL30.GL_DEPTH_STENCIL_ATTACHMENT : GL30.GL_DEPTH_ATTACHMENT;
+        int other = depthStencil ? GL30.GL_DEPTH_ATTACHMENT : GL30.GL_DEPTH_STENCIL_ATTACHMENT;
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, other, GL11.GL_TEXTURE_2D, 0, 0);
+        GlStateManager._glFramebufferTexture2D(GL30.GL_FRAMEBUFFER, attachment, GL11.GL_TEXTURE_2D, depth, 0);
+        int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+        GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, saved);
+        boolean complete = status == GL30.GL_FRAMEBUFFER_COMPLETE;
+        attachedDepthTexture = complete ? depth : 0;
+        attachedDepthStencil = depthStencil;
+        attachedDepthVersion = depthVersion;
+        return complete;
+    }
+
+    /** The resources were read again: the shader every layer is laid over with is too, when next drawn with. */
+    public static void reloadShader() {
+        COMPOSITE.release();
     }
 }

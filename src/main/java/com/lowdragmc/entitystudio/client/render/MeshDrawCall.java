@@ -168,6 +168,7 @@ public final class MeshDrawCall {
             poolBase.set(slot.offset());
         }
 
+        LatePass.beforeApply(shader);
         shader.apply();
         LatePass.afterApply(material);
         if ((packedLight & LevelLightVolume.PER_VERTEX) != 0) {

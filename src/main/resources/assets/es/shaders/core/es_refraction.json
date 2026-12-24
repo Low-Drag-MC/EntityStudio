@@ -4,7 +4,8 @@
   "samplers": [
     { "name": "Picture" },
     { "name": "Offsets" },
-    { "name": "Depth" }
+    { "name": "Depth" },
+    { "name": "Waited" }
   ],
   "uniforms": [
     { "name": "InverseProjection", "type": "matrix4x4", "count": 16, "values": [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0] },

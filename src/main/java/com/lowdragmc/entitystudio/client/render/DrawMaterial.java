@@ -188,6 +188,9 @@ public final class DrawMaterial {
     private DrawMaterial depth;
 
     @Nullable
+    private DrawMaterial depthAlone;
+
+    @Nullable
     private DrawMaterial onDepth;
 
     private final boolean refracts;
@@ -327,8 +330,8 @@ public final class DrawMaterial {
         this.batchKey = new BatchKey(this);
     }
 
-    /** {@code base} once more, over what the pack drew: its depth alone ({@link #depthFor}), or {@link #onDepthUnder}. */
-    private DrawMaterial(DrawMaterial base, int order, boolean depthOnly, boolean withoutGlow) {
+    /** {@code base} once more: its depth alone ({@link #depthFor}, {@link #depthAlone}), or {@link #onDepthUnder}. */
+    private DrawMaterial(DrawMaterial base, int order, float cutoff, boolean depthOnly, boolean withoutGlow) {
         this.material = base.material;
         this.shader = base.shader;
         this.program = base.program;
@@ -343,12 +346,7 @@ public final class DrawMaterial {
         this.a = base.a;
         this.blend = depthOnly ? BlendMode.OPAQUE : base.blend;
         this.twoSided = base.twoSided;
-        // the pack's own programs cut out below that, whatever the material says
-        this.cutoff = depthOnly
-                        && (base.packKind == ShaderProgram.PackProgram.ENTITIES
-                                || base.packKind == ShaderProgram.PackProgram.UNLIT)
-                ? Math.min(base.cutoff, BLEND_FLOOR)
-                : base.cutoff;
+        this.cutoff = cutoff;
         this.backThenFront = false;
         this.overlay = true;
         this.packItem = base.packItem;
@@ -705,10 +703,22 @@ public final class DrawMaterial {
                 return made;
             }
         }
-        DrawMaterial made = new DrawMaterial(this, order, true, false);
+        // the pack's own programs cut out below that, whatever the material says
+        float cutoff = packKind == ShaderProgram.PackProgram.ENTITIES || packKind == ShaderProgram.PackProgram.UNLIT
+                ? Math.min(this.cutoff, BLEND_FLOOR)
+                : this.cutoff;
+        DrawMaterial made = new DrawMaterial(this, order, cutoff, true, false);
         made.depth = depth;
         depth = made;
         return made;
+    }
+
+    /** This pass's depth alone, exactly as our own program leaves it with its colour. */
+    DrawMaterial depthAlone() {
+        if (depthAlone == null) {
+            depthAlone = new DrawMaterial(this, order, cutoff, true, false);
+        }
+        return depthAlone;
     }
 
     /**
@@ -719,7 +729,8 @@ public final class DrawMaterial {
      */
     public DrawMaterial onDepthUnder(boolean withoutGlow) {
         if (onDepth == null || onDepth.withoutGlow != withoutGlow) {
-            onDepth = new DrawMaterial(withoutGlow ? withGlowApart() : this, order, false, withoutGlow);
+            DrawMaterial base = withoutGlow ? withGlowApart() : this;
+            onDepth = new DrawMaterial(base, order, base.cutoff, false, withoutGlow);
         }
         return onDepth;
     }
@@ -957,6 +968,11 @@ public final class DrawMaterial {
         return samplesScene;
     }
 
+    /** Whether what it draws is made of the colours of what is behind it (a shader graph's Scene Color). */
+    public boolean readsSceneColor() {
+        return samplesScene && !depthOnly && !refractionPass && program.readsSceneColor();
+    }
+
     /**
      * Whether a draw writes depth: the shader's say, but none where a material turns blending on over a shader that
      * does not blend. A see-through surface that wrote depth would stand in for what is behind it in everything that reads the
@@ -964,9 +980,9 @@ public final class DrawMaterial {
      * seen through a windscreen lit the glass rather than the road. Unreal's translucent never writes scene depth
      * either. A shader made to blend that still writes depth was made so and keeps it.
      *
-     * <p>Not under a shader pack: there the shader's say holds ({@link #applyState()}), as vanilla's translucent
-     * entities write depth. Seven packs of twenty-two read a pixel with no depth as sky and paint over it, and the
-     * see-through prop vanished whole (doc 77 §8.15).
+     * <p>Not in a picture a shader pack has yet to finish: there the shader's say holds ({@link #applyState()}), as
+     * vanilla's translucent entities write depth. Seven packs of twenty-two read a pixel with no depth as sky and paint
+     * over it, and the see-through prop vanished whole (doc 77 §8.15).
      */
     public boolean depthWrite() {
         return depthWrite;
@@ -1035,8 +1051,9 @@ public final class DrawMaterial {
      * draw a character through a wall. Unreal draws the same line: {@code FMaterialInstanceBasePropertyOverrides}
      * covers blend mode, two-sidedness, the mask clip value and some shading options, but nothing about depth. What
      * the blend mode it does override takes with it is the depth write ({@link #depthWrite()}), as in Unreal, where
-     * an instance made translucent draws in the translucent pass and writes no depth. Under a shader pack, its shadow
-     * map included, it is the shader's again, as {@link #depthWrite()} says why.
+     * an instance made translucent draws in the translucent pass and writes no depth. In a shader pack's picture, its
+     * shadow map included, it is the shader's again, as {@link #depthWrite()} says why; not in a layer that goes over
+     * one ({@link LatePass#overPicture()}), where a pack would leave the sky out behind it.
      */
     public void applyState() {
         if (twoSided) {
@@ -1096,7 +1113,9 @@ public final class DrawMaterial {
                     case EQUAL -> GL11.GL_EQUAL;
                     case ALWAYS -> GL11.GL_ALWAYS;
                 });
-        RenderSystem.depthMask(depthWrite || depthForMasks || shader.depthWrite() && IrisCompat.isUsingShaderPack());
+        RenderSystem.depthMask(depthWrite
+                || depthForMasks
+                || shader.depthWrite() && IrisCompat.isUsingShaderPack() && !LatePass.overPicture());
         program.setup();
     }
 

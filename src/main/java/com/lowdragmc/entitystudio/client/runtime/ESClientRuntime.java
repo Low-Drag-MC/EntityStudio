@@ -86,7 +86,6 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
@@ -174,12 +173,6 @@ public final class ESClientRuntime {
             // and the server's word of this client's own physics body, which of others' near it are run here, and the
             // run of the physics again all that asks for (doc 61 §3.16)
             PhysicsProxy.beforeTheEntitiesTick(minecraft.level);
-        }
-
-        /** What a pack's finished frame still waits for: once the pack's own passes are done, before the HUD. */
-        @SubscribeEvent(priority = EventPriority.HIGHEST)
-        public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
-            LatePass.finishAfterPack();
         }
     }
 
@@ -318,22 +311,29 @@ public final class ESClientRuntime {
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_BLOCK_ENTITIES) {
-            // the passes reading the scene that do not blend, before anything translucent (doc 77 §8.7)
+            // the passes reading the scene that do not blend, before anything translucent (doc 77 §8.7); under a pack
+            // only what they hide of the effects drawn with the opaque world, right after this
             LatePass.flushBeforeTranslucent(event.getModelViewMatrix(), event.getProjectionMatrix());
+            return;
+        }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
+            LatePass.layDepths(event.getModelViewMatrix(), event.getProjectionMatrix());
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             // the passes drawn over the finished world: under a pack, after its deferred lighting, so what they draw
             // is not lit over again (doc 77 §3.4)
             LatePass.flush(event.getModelViewMatrix(), event.getProjectionMatrix());
-            LatePass.endFrame();
-            // after the late passes, which may have drawn cuts queued earlier in the frame
-            PackFaceSplit.endFrame();
             return;
         }
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL
-                && event.getCamera() == Minecraft.getInstance().gameRenderer.getMainCamera()) {
-            LatePass.afterLevel();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
+            // under a pack its passes, and what waits for them of the late ones, are drawn by now
+            LatePass.endFrame();
+            // the late ones may have drawn cuts queued earlier in the frame
+            PackFaceSplit.endFrame();
+            if (event.getCamera() != Minecraft.getInstance().gameRenderer.getMainCamera()) {
+                return;
+            }
             // The Control Rigs the debugger is looking at: their controls, and what their nodes asked to have
             // drawn (doc 70). Over the whole world and not with the outlines below: a body's meshes are drawn
             // after the entities' stage, and a rig is inside its body.

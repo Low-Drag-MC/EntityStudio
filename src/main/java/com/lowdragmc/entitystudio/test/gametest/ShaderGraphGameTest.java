@@ -48,6 +48,7 @@ import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelNormalBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
 import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -500,6 +501,32 @@ public final class ShaderGraphGameTest {
                         && contents.getArgs()[1] instanceof Component reason
                         && reason.getContents() instanceof TranslatableContents reasonKey
                         && reasonKey.getKey().equals("rendertypegraph.error.refraction_scene_color"));
+        helper.succeed();
+    }
+
+    /** The editor warns of a refraction only where nothing bends: a graph of ours is drawn with it, unless it is opaque. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aRefractionIsWarnedOfOnlyWhereNothingBends(GameTestHelper helper) {
+        for (var blend : RenderTypeGraph.Settings.BlendMode.values()) {
+            ESShaderGraph graph = emptyGraph();
+            graph.setSettings(settings(blend, RenderTypeGraph.Settings.DepthTest.LEQUAL, true, true));
+            addBlock(graph, fragment(graph), FragmentRefractionBlock.class);
+            GraphLogger log = new GraphLogger();
+            graph.onGraphChanged(log);
+            List<String> warnings = log.getEntries().stream()
+                    .filter(entry -> entry.message().getContents() instanceof TranslatableContents contents
+                            && contents.getKey().startsWith("rendertypegraph.warn.refraction"))
+                    .map(entry -> ((TranslatableContents) entry.message().getContents()).getKey())
+                    .toList();
+            assertEq(
+                    helper,
+                    blend + " warns of",
+                    blend == RenderTypeGraph.Settings.BlendMode.OPAQUE
+                            ? List.of("rendertypegraph.warn.refraction_opaque")
+                            : List.of(),
+                    warnings);
+        }
         helper.succeed();
     }
 

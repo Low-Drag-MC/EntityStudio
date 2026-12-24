@@ -197,6 +197,12 @@ final class GraphProgram implements ShaderProgram.Generated {
     }
 
     @Override
+    public boolean readsSceneColor() {
+        CompiledShaderGraph surface = shader.compiled();
+        return surface != null && surface.usesSceneColor();
+    }
+
+    @Override
     public boolean refracts() {
         return shader.refraction() != null && shader.error() == null;
     }

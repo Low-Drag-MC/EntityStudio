@@ -2,10 +2,12 @@
 
 // Bends a finished picture by what the surfaces that refract left in Offsets (Refraction): xy how far to read the
 // picture from, in heights of it, added up; z their depth biases, added up; w the eye depth of the nearest, its bias
-// on it, or farther than anything where there is none. Depth is the scene's, texel for texel with Offsets.
+// on it, or farther than anything where there is none. Depth is the scene's, texel for texel with Offsets; Waited the
+// same with what was drawn into the picture since (LateUnderPack), and without what the scene has gained since.
 uniform sampler2D Picture;
 uniform sampler2D Offsets;
 uniform sampler2D Depth;
+uniform sampler2D Waited;
 
 uniform mat4 InverseProjection;
 // a corner and a size: of the picture in its pixels, and of the same in the texels of Offsets
@@ -24,7 +26,8 @@ ivec2 texelAt(vec2 at) {
 }
 
 float eyeDepth(ivec2 texel) {
-    vec4 view = InverseProjection * vec4(0.0, 0.0, texelFetch(Depth, texel, 0).r * 2.0 - 1.0, 1.0);
+    float depth = min(texelFetch(Depth, texel, 0).r, texelFetch(Waited, texel, 0).r);
+    vec4 view = InverseProjection * vec4(0.0, 0.0, depth * 2.0 - 1.0, 1.0);
     return -(view.z / view.w);
 }
 

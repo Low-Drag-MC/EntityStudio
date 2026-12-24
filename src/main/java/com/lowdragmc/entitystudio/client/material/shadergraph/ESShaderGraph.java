@@ -140,6 +140,11 @@ public class ESShaderGraph extends RenderTypeGraph {
     }
 
     @Override
+    protected boolean drawsRefraction() {
+        return true;
+    }
+
+    @Override
     public List<Class<? extends Node>> getSupportNodes() {
         var nodes = new ArrayList<Class<? extends Node>>();
         for (var node : RenderTypeGraph.NODE_REGISTRY.getNodeClasses()) {

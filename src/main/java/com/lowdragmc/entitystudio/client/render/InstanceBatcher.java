@@ -1162,6 +1162,7 @@ public final class InstanceBatcher {
                 minecraft.getWindow());
         RenderSystem.setupShaderLights(shader);
         material.upload(shader);
+        LatePass.beforeApply(shader);
         shader.apply();
         strideSet = -1;
         LatePass.afterApply(material);

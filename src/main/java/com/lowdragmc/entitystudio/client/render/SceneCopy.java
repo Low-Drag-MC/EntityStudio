@@ -9,7 +9,8 @@ import org.lwjgl.opengl.GL30;
  * A copy of a framebuffer's colour or depth as it was before the passes that sample it (design doc 77 §3.4): what a
  * shader graph's Scene Color and Scene Depth read, and what {@link Refraction} bends, so a pass never samples the
  * target it is drawn into — reading and writing one texture in a draw is undefined. The copy keeps the source's own
- * size and format, so the depth a pack wrote with its stencil is copied as it is. Render thread.
+ * format, so the depth a pack wrote with its stencil is copied as it is, and can be drawn over in its place. Render
+ * thread.
  */
 final class SceneCopy {
 
@@ -19,6 +20,8 @@ final class SceneCopy {
     private int width;
     private int height;
     private int format;
+    private int version;
+    private int framesUnused;
 
     SceneCopy(boolean depth) {
         this(depth, GL11.GL_NEAREST);
@@ -30,17 +33,24 @@ final class SceneCopy {
         this.filter = filter;
     }
 
+    /** All of it, see {@link #copy(int, int, int, int)}. */
+    int copy(int framebuffer, int attached) {
+        return copy(framebuffer, attached, Integer.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
     /**
      * Copies what {@code framebuffer} holds — its first colour attachment, or its depth — into this copy, made again
      * when the size or the format changed.
      *
-     * @param attached the texture attached there, whose size and format the copy takes
+     * @param attached the texture attached there, whose format the copy takes
+     * @param width    the size of the part copied, from the lower left corner on; no more of it than there is
      * @return the copy's texture
      */
-    int copy(int framebuffer, int attached) {
+    int copy(int framebuffer, int attached, int width, int height) {
+        framesUnused = 0;
         GlStateManager._bindTexture(attached);
-        int width = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH);
-        int height = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT);
+        width = Math.min(width, GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_WIDTH));
+        height = Math.min(height, GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_HEIGHT));
         int format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
         int savedRead = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, framebuffer);
@@ -60,12 +70,30 @@ final class SceneCopy {
             this.width = width;
             this.height = height;
             this.format = format;
+            version++;
         } else {
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
         }
         GlStateManager._bindTexture(0);
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, savedRead);
         return texture;
+    }
+
+    /** What was last copied, or 0. */
+    int texture() {
+        return texture;
+    }
+
+    /** Another after each time the texture was made or changed its size or format, which its name does not tell. */
+    int version() {
+        return version;
+    }
+
+    /** Lets go of the texture once nothing was copied for a while. */
+    void endFrame() {
+        if (texture != 0 && ++framesUnused > ScratchCapacity.KEEP_FRAMES) {
+            release();
+        }
     }
 
     void release() {

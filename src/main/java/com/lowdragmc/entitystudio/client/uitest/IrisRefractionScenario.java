@@ -13,7 +13,9 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.compat.iris.IrisCompat;
 import net.minecraft.client.CloudStatus;
+import net.minecraft.client.ParticleStatus;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 
@@ -37,6 +39,7 @@ public class IrisRefractionScenario implements UIScenario {
 
     private static final String BARE = "es.iris_refraction.bare";
     private static final String CLOUDS_WAS = "es.iris_refraction.clouds_was";
+    private static final String PARTICLES_WAS = "es.iris_refraction.particles_was";
     private static final String DAYLIGHT_WAS = "es.iris_refraction.daylight_was";
 
     /** A pack that blends frames shakes the picture by up to a pixel from one to the next. */
@@ -89,6 +92,7 @@ public class IrisRefractionScenario implements UIScenario {
             CloudStatus clouds = ctx.get(CLOUDS_WAS);
             if (clouds != null) {
                 ctx.mc().options.cloudStatus().set(clouds);
+                ctx.mc().options.particles().set(ctx.get(PARTICLES_WAS));
             }
         });
         s.teardownServer("the days go on", sc -> {
@@ -114,21 +118,27 @@ public class IrisRefractionScenario implements UIScenario {
                 .settleMs(2500)
                 .step("the wall alone", ctx -> {
                     ctx.put(CLOUDS_WAS, ctx.mc().options.cloudStatus().get());
+                    ctx.put(PARTICLES_WAS, ctx.mc().options.particles().get());
                     ctx.mc().options.cloudStatus().set(CloudStatus.OFF);
+                    // the Nether's ash drifts by before the camera
+                    ctx.mc().options.particles().set(ParticleStatus.MINIMAL);
                     RefractionScenes.registerGraphs();
                     IrisGraphSurfaceScenario.registerTextures();
                     place(ctx);
                 });
     }
 
-    static void place(TestContext ctx) {
-        RefractionScenes.everyGlass(
-                        ctx,
-                        RefractionScenes.patches(BuiltinShaders.LIT_ID),
-                        RefractionScenes.patches(BuiltinShaders.UNLIT_ID),
-                        IrisGraphSurfaceScenario.lit("")
-                                .withParam(BuiltinShaders.TINT, MaterialValue.color(0.05f, 0.8f, 0.1f, 1f)))
-                .place();
+    private static void place(TestContext ctx) {
+        everyGlass(ctx).place();
+    }
+
+    static RefractionScenes.Stage everyGlass(TestContext ctx) {
+        return RefractionScenes.everyGlass(
+                ctx,
+                RefractionScenes.patches(BuiltinShaders.LIT_ID),
+                RefractionScenes.patches(BuiltinShaders.UNLIT_ID),
+                IrisGraphSurfaceScenario.lit("")
+                        .withParam(BuiltinShaders.TINT, MaterialValue.color(0.05f, 0.8f, 0.1f, 1f)));
     }
 
     /** The wall alone, which {@link #shown} compares with. */
@@ -148,11 +158,19 @@ public class IrisRefractionScenario implements UIScenario {
                 .check("each moves what is behind it as far as it should " + when, IrisRefractionScenario::eachMoved);
     }
 
-    /** Shows the surfaces until the pack's programs with their graphs in them are made. */
+    /** Shows the surfaces until the pack's programs with their graphs in them are made, and its picture is measured. */
     static void showWithPrograms(ScenarioBuilder s, String what) {
         s.step(what, ctx -> RefractionScenes.show(ctx, true))
                 .timeoutMs(60_000)
-                .waitUntil("the programs for " + what, ctx -> ctx.attempt() > 10 && OfIris.pending() == 0);
+                .waitUntil(
+                        "the programs for " + what,
+                        ctx -> ctx.attempt() > 10 && OfIris.pending() == 0 && pictureMeasured());
+    }
+
+    /** Whether Photon has found out how the pack shows its picture, or that it cannot, if it goes about it at all. */
+    private static boolean pictureMeasured() {
+        String status = IrisCompat.packSceneStatus();
+        return status == null || !status.startsWith("checking") && !status.startsWith("not yet");
     }
 
     private static boolean eachMoved(TestContext ctx) {

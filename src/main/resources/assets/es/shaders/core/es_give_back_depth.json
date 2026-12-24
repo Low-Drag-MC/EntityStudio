@@ -1,0 +1,10 @@
+{
+  "vertex": "es:es_iris_composite",
+  "fragment": "es:es_give_back_depth",
+  "samplers": [
+    { "name": "Now" },
+    { "name": "Laid" },
+    { "name": "Before" }
+  ],
+  "uniforms": []
+}

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.photon.client.compat.iris.PackScene;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -16,9 +17,9 @@ import org.lwjgl.opengl.GL30;
 /**
  * What is seen through a surface that refracts (a shader graph's Refraction block), moved. The surfaces draw how far
  * into a buffer of offsets, each by a program of its own ({@link DrawMaterial#refraction}) and tested against the
- * scene's depth; the finished picture is then read by them, once for all. So a graph need not read the scene for it, the
- * picture under a shader pack is the one the pack made, and all there is in it is bent: the surfaces' own colour, and
- * what was drawn over them.
+ * scene's depth; the finished picture is then read by them, once for all. So a graph need not read the scene for it, and
+ * all there is in the picture is bent: the surfaces' own colour, and what was drawn over them. A shader pack's picture
+ * is bent once the pack has lit it, long after the offsets are drawn ({@link LateUnderPack#bendPicture}).
  *
  * <p>The buffer holds the sum of the offsets and of the depth biases, and the nearest depth, so what overlaps adds up
  * whatever the order it is drawn in. Made when something refracts, at the size of the scene, and let go when nothing
@@ -46,7 +47,6 @@ public final class Refraction {
     }
 
     private static final SceneCopy PICTURE = new SceneCopy(false, GL11.GL_LINEAR);
-    private static final SceneCopy LEVEL_DEPTH = new SceneCopy(true);
     private static final ScreenPass BEND = new ScreenPass("es_refraction");
 
     private static int offsets;
@@ -68,11 +68,6 @@ public final class Refraction {
     private static int drawnHeight;
     private static boolean surfacesInDepth;
 
-    /** Whether the offsets are the level's, for a frame its pack is not done with. */
-    private static boolean waiting;
-    /** That level's depth ({@link #keepLevelDepth}), zero until then. */
-    private static int levelDepth;
-
     private static int framesUnused;
     private static int bends;
     private static int bendsLastFrame;
@@ -91,7 +86,6 @@ public final class Refraction {
     static int begin(
             int width, int height, int depth, int x, int y, int drawnWidth, int drawnHeight, boolean ownDepths) {
         framesUnused = 0;
-        waiting = false;
         ensureBuffers(width, height);
         depthAttachment = hasStencil(depth) ? GL30.GL_DEPTH_STENCIL_ATTACHMENT : GL30.GL_DEPTH_ATTACHMENT;
         GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, offsetsFramebuffer);
@@ -136,20 +130,40 @@ public final class Refraction {
         bend(picture, 0);
     }
 
+    /** Bends the frame a pack has finished, by the offsets of its level. */
+    static void bendFrame() {
+        RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
+        // a pack that blends its frames shakes each by up to a pixel, and smooths edges over one more
+        bend(Picture.of(main, main.getDepthTextureId()), 1);
+    }
+
+    /** Bends a pack's picture, {@code width} by {@code height} pixels, by the offsets of the level it is of. */
+    static void bend(PackScene.Canvas picture, int width, int height) {
+        ShaderInstance shader = BEND.shader();
+        if (shader == null || offsets == 0) {
+            return;
+        }
+        int depth = Minecraft.getInstance().getMainRenderTarget().getDepthTextureId();
+        prepare(shader, picture.copy(), depth, 0, 0, width, height, 0);
+        picture.draw(shader);
+        bends++;
+    }
+
     /** @param spread how many pixels a colour of the picture may be off its depth */
     private static void bend(Picture picture, int spread) {
         ShaderInstance shader = BEND.shader();
         if (shader == null || offsets == 0) {
             return;
         }
-        shader.setSampler("Picture", PICTURE.copy(picture.framebuffer(), picture.color()));
-        shader.setSampler("Offsets", offsets);
-        shader.setSampler("Depth", picture.depth());
-        shader.safeGetUniform("InverseProjection").set(INVERSE_PROJECTION);
-        shader.safeGetUniform("Region").set(picture.x(), picture.y(), picture.width(), (float) picture.height());
-        shader.safeGetUniform("Drawn").set(drawnX, drawnY, drawnWidth, (float) drawnHeight);
-        shader.safeGetUniform("SurfacesInDepth").set(surfacesInDepth ? 1 : 0);
-        shader.safeGetUniform("Spread").set(spread);
+        prepare(
+                shader,
+                PICTURE.copy(picture.framebuffer(), picture.color()),
+                picture.depth(),
+                picture.x(),
+                picture.y(),
+                picture.width(),
+                picture.height(),
+                spread);
         attach(bendFramebuffer, GL30.GL_COLOR_ATTACHMENT0, picture.color());
         try {
             ScreenPass.draw(
@@ -163,37 +177,18 @@ public final class Refraction {
         }
     }
 
-    // ---- under a shader pack, whose picture is finished long after the offsets are drawn
-
-    /** The offsets just drawn are the level's, for {@link #bendWaiting}. */
-    static void waitForPack() {
-        waiting = true;
-        levelDepth = 0;
-    }
-
-    /**
-     * Copies the depth of the level a pack has drawn, for the offsets that wait: vanilla clears the depth for its hands
-     * right after, whether they are drawn or not, and again before the HUD.
-     */
-    static void keepLevelDepth() {
-        if (waiting) {
-            RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
-            levelDepth = LEVEL_DEPTH.copy(main.frameBufferId, main.getDepthTextureId());
-        }
-    }
-
-    /** Bends the main target by the offsets that wait for a pack to be done with it, if any do. */
-    static void bendWaiting() {
-        if (waiting && levelDepth != 0) {
-            // a pack that blends its frames shakes each by up to a pixel, and smooths edges over one more
-            bend(Picture.of(Minecraft.getInstance().getMainRenderTarget(), levelDepth), 1);
-        }
-        waiting = false;
-    }
-
-    /** Drops the offsets that wait: their frame broke off. */
-    static void forgetWaiting() {
-        waiting = false;
+    private static void prepare(
+            ShaderInstance shader, int picture, int depth, int x, int y, int width, int height, int spread) {
+        shader.setSampler("Picture", picture);
+        shader.setSampler("Offsets", offsets);
+        shader.setSampler("Depth", depth);
+        int waited = LateUnderPack.waitedDepth();
+        shader.setSampler("Waited", waited != 0 ? waited : depth);
+        shader.safeGetUniform("InverseProjection").set(INVERSE_PROJECTION);
+        shader.safeGetUniform("Region").set(x, y, width, (float) height);
+        shader.safeGetUniform("Drawn").set(drawnX, drawnY, drawnWidth, (float) drawnHeight);
+        shader.safeGetUniform("SurfacesInDepth").set(surfacesInDepth ? 1 : 0);
+        shader.safeGetUniform("Spread").set(spread);
     }
 
     // ---- what it holds
@@ -239,8 +234,6 @@ public final class Refraction {
         bends = 0;
         if (offsets != 0 && ++framesUnused > ScratchCapacity.KEEP_FRAMES) {
             releaseBuffers();
-        } else if (!waiting) {
-            LEVEL_DEPTH.release(); // the pack is off
         }
     }
 
@@ -263,7 +256,6 @@ public final class Refraction {
     }
 
     private static void releaseBuffers() {
-        waiting = false;
         if (offsets != 0) {
             GlStateManager._deleteTexture(offsets);
             offsets = 0;
@@ -277,8 +269,6 @@ public final class Refraction {
             bendFramebuffer = 0;
         }
         PICTURE.release();
-        LEVEL_DEPTH.release();
-        levelDepth = 0;
         framesUnused = 0;
     }
 }

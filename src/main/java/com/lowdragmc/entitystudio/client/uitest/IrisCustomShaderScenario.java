@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.client.render.LatePass;
 import com.lowdragmc.entitystudio.client.render.RenderPath;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
-import com.lowdragmc.entitystudio.client.render.iris.IrisLateTarget;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
@@ -25,6 +24,8 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.photon.client.compat.iris.IrisCompat;
+import com.lowdragmc.photon.client.compat.iris.IrisCompositeMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -173,11 +174,14 @@ public class IrisCustomShaderScenario implements UIScenario {
                         "the checkers in one instanced draw, the scene reader in one of its own, laid over the frame",
                         ctx -> {
                             ctx.log("late draws " + LatePass.drawsLastFrame() + ", batches "
-                                    + LatePass.batchesLastFrame() + ", composites "
-                                    + IrisLateTarget.compositesLastFrame());
+                                    + LatePass.batchesLastFrame() + ", layers "
+                                    + LatePass.layersLastFrame());
+                            // where it waits for the pack's picture, its depth goes ahead of it into the pack's
+                            var target = IrisCompat.diagnosticsTarget();
+                            boolean waits = target != null && target.compositeMode() == IrisCompositeMode.AFTER_PACK;
                             return LatePass.drawsLastFrame() == 3
-                                    && LatePass.batchesLastFrame() == 2
-                                    && IrisLateTarget.compositesLastFrame() > 0;
+                                    && LatePass.batchesLastFrame() == (waits ? 3 : 2)
+                                    && LatePass.layersLastFrame() > 0;
                         })
                 .check("and nothing fell back to the plain lit shader", ctx -> {
                     ctx.log(RenderPaths.summary() + ", plain " + RenderPaths.plainFallbacks());
