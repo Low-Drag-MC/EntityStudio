@@ -8,6 +8,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -210,6 +211,13 @@ public class StudioLivingEntity extends LivingEntity implements StudioBodied {
 
     public void setPrefabRef(@Nullable ResourceLocation prefabRef) {
         body.setPrefabRef(prefabRef);
+    }
+
+    @Override
+    protected Component getTypeName() {
+        // null while a superclass's constructor is still telling others of it, who may ask what it is called
+        Component name = body == null ? null : body.typeName();
+        return name != null ? name : super.getTypeName();
     }
 
     @Nullable

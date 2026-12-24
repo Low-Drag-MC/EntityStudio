@@ -53,9 +53,9 @@ public final class DebugNames {
     }
 
     /**
-     * A body: one the studio spawned by the prefab it is, named as the editor names that prefab (the entity type would
-     * call every one of them the same thing; Unreal's debug object picker names the Actor too). Anything else by its
-     * own name, and a custom name wins over both, as it does everywhere else in the game.
+     * A body: one the studio spawned by the prefab it is, named as the editor names that prefab, not as players read it
+     * (Unreal's debug object picker names the Actor too). Anything else by its own name, and a custom name wins over
+     * both, as it does everywhere else in the game.
      */
     public static String entity(Entity entity) {
         if (!entity.hasCustomName() && entity instanceof StudioBodied body) {

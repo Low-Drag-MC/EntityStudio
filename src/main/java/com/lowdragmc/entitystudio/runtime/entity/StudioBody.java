@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import java.util.function.Consumer;
+import net.minecraft.Util;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -27,6 +30,13 @@ public final class StudioBody {
 
     private final Entity entity;
 
+    /** The name of {@link #namedFor}, kept: a renderer asks for it at every body it draws, whether it shows or not. */
+    @Nullable
+    private Component typeName;
+
+    @Nullable
+    private ResourceLocation namedFor;
+
     /** What a spawn asked for, until a tick has a tree to put it on. */
     @Nullable
     private String pendingBlueprint;
@@ -38,10 +48,7 @@ public final class StudioBody {
     /** The prefab this entity is, or null: the {@link ESMount#BODY} mount's. */
     @Nullable
     public ResourceLocation prefabRef() {
-        ESMount body = IESEntity.of(entity).esMounts().stream()
-                .filter(mount -> ESMount.BODY.equals(mount.id()))
-                .findFirst()
-                .orElse(null);
+        ESMount body = IESEntity.of(entity).esMount(ESMount.BODY);
         return body == null ? null : body.prefab();
     }
 
@@ -51,6 +58,25 @@ public final class StudioBody {
         } else {
             IESEntity.of(entity).addESMount(ESMount.body(prefabRef));
         }
+    }
+
+    /**
+     * What this entity is called where nobody named it (a death message, {@code /kill}): its prefab, since its type says
+     * only that it is one. The translation is {@code entity.<namespace>.<path>}, as for an entity type; without one,
+     * the file's name in words. Null with no prefab: the type's name stands.
+     */
+    @Nullable
+    public Component typeName() {
+        ResourceLocation prefab = prefabRef();
+        if (prefab == null) return null;
+        if (!prefab.equals(namedFor)) {
+            String path = prefab.getPath();
+            typeName = Component.translatableWithFallback(
+                    Util.makeDescriptionId("entity", prefab),
+                    MemberDocs.words(path.substring(path.lastIndexOf('/') + 1)));
+            namedFor = prefab;
+        }
+        return typeName;
     }
 
     /**

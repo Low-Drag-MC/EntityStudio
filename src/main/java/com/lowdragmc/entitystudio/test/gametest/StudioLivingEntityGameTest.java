@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -18,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -97,6 +100,37 @@ public class StudioLivingEntityGameTest {
         body.hurt(body.level().damageSources().mobAttack(attacker), 1000f);
 
         assertTrue(helper, "it is dead", body.isDeadOrDying());
+        helper.succeed();
+    }
+
+    /** It is called what its prefab is, in the words of the file until somebody translates it; its type until it has one. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void itIsNamedForItsPrefab(GameTestHelper helper) {
+        registerBare();
+        buildFloor(helper);
+        for (var type : java.util.List.of(ESEntities.STUDIO_LIVING.get(), ESEntities.STUDIO_ENTITY.get())) {
+            var body = helper.spawn(type, new BlockPos(2, 2, 2));
+            assertEq(helper, "with no prefab, its type", type.getDescription(), body.getName());
+
+            ((StudioBodied) body).setPrefabRef(BARE);
+
+            assertEq(
+                    helper,
+                    "its prefab's file",
+                    "Spawn Command Bare",
+                    body.getName().getString());
+            assertTrue(
+                    helper,
+                    "which a translation replaces",
+                    body.getName().getContents() instanceof TranslatableContents text
+                            && text.getKey().equals("entity.estest.spawn_command_bare"));
+            ((StudioBodied) body).setPrefabRef(null);
+            assertEq(helper, "taken away, its type again", type.getDescription(), body.getName());
+            body.setCustomName(Component.literal("Ash"));
+            assertEq(helper, "and a given name wins", "Ash", body.getName().getString());
+            body.discard();
+        }
         helper.succeed();
     }
 

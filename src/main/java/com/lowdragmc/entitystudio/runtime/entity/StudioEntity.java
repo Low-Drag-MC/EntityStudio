@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.collision.VanillaHits;
 import com.lowdragmc.entitystudio.runtime.movement.*;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -192,6 +193,13 @@ public class StudioEntity extends Entity implements StudioBodied {
 
     public void setPrefabRef(@Nullable ResourceLocation prefabRef) {
         body.setPrefabRef(prefabRef);
+    }
+
+    @Override
+    protected Component getTypeName() {
+        // null while a superclass's constructor is still telling others of it, who may ask what it is called
+        Component name = body == null ? null : body.typeName();
+        return name != null ? name : super.getTypeName();
     }
 
     // ---- client-side smoothing lives elsewhere, for every entity ----
