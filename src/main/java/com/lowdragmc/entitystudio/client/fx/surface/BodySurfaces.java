@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.runtime.FirstPersonBody;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.photon.client.fx.IEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.IFXObject;
@@ -22,7 +23,6 @@ import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -31,6 +31,7 @@ import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -64,6 +65,10 @@ public final class BodySurfaces {
 
     static int now() {
         return now;
+    }
+
+    static int levelNow() {
+        return levelNow;
     }
 
     /**
@@ -117,17 +122,26 @@ public final class BodySurfaces {
         return Mth.clamp((float) Math.sqrt(Math.sqrt(of)), 1f, LARGEST);
     }
 
-    /** The way {@code executor}'s body faces: level, 1 long. */
-    static void facing(@Nullable IEffectExecutor executor, Vector3f dest) {
+    /** The way {@code executor}'s body faces {@code partialTicks} into the tick: level, 1 long. */
+    public static void facing(@Nullable IEffectExecutor executor, float partialTicks, Vector3f dest) {
         Entity entity = executor == null ? null : executor.owner();
-        PrefabInstance tree = executor instanceof PhotonFxExecutor ours ? ours.tree() : null;
-        if (tree != null) {
-            tree.hostToWorld(new Matrix4f(), 1f, 0, 0, 0).transformDirection(0f, 0f, -1f, dest);
-        } else {
-            float yaw =
-                    entity instanceof LivingEntity living ? living.yBodyRot : entity == null ? 180f : entity.getYRot();
-            dest.set(-Mth.sin(yaw * Mth.DEG_TO_RAD), 0f, Mth.cos(yaw * Mth.DEG_TO_RAD));
+        if (entity != null) {
+            facing(entity, partialTicks, dest);
+            return;
         }
+        dest.set(0f, 0f, -1f);
+        if (executor instanceof PhotonFxExecutor ours && ours.tree() != null) {
+            ours.tree().hostToWorld(new Matrix4f(), partialTicks, 0, 0, 0).transformDirection(dest);
+        }
+        level(dest);
+    }
+
+    static void facing(Entity entity, float partialTicks, Vector3f dest) {
+        IESEntity.of(entity).esOrientation(partialTicks, new Quaternionf()).transform(dest.set(0f, 0f, 1f));
+        level(dest);
+    }
+
+    private static void level(Vector3f dest) {
         dest.y = 0f;
         if (dest.lengthSquared() > 1e-6f) {
             dest.normalize();

@@ -6,7 +6,9 @@ import com.lowdragmc.entitystudio.client.fx.FxAnchor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxExecutor;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
+import com.lowdragmc.entitystudio.client.fx.surface.AroundBodyShape;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaceShape;
+import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaceShape.Timing;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
@@ -28,6 +30,8 @@ import com.lowdragmc.photon.client.fx.FX;
 import com.lowdragmc.photon.client.fx.FXHelper;
 import com.lowdragmc.photon.client.gameobject.emitter.data.EmissionSetting;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleConfig;
 import com.lowdragmc.photon.client.gameobject.emitter.particle.ParticleEmitter;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
@@ -43,8 +47,10 @@ import java.util.concurrent.locks.LockSupport;
 import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
@@ -58,6 +64,7 @@ import org.joml.Vector3f;
  * Particles born on the surface of a body, whatever draws it: a pig Minecraft draws, from the first tick on; a prefab's
  * skinned mesh in its pose, whose renderer may go at any time; an end crystal without the beam it throws; a villager with
  * a panel drawn through it. As many as the body is large, none while it is out of view, and nothing kept once it is over.
+ * Those kept on a line round a body that goes on, and those that show or go from its feet to its top.
  */
 @LDLRegisterClient(
         name = "es_body_surface",
@@ -71,6 +78,8 @@ public class BodySurfaceScenario implements UIScenario {
     private static final String VILLAGER = "es.surface.villager";
     private static final String GIANT = "es.surface.giant";
     private static final String PLAYING = "es.surface.playing";
+    private static final String RINGS = "es.surface.rings";
+    private static final String TURNING = "es.surface.turning";
     private static final String FAST = "es.surface.fast";
     private static final String AT_ONCE = "es.surface.at_once";
     private static final String WHOLE = "es.surface.whole";
@@ -91,12 +100,60 @@ public class BodySurfaceScenario implements UIScenario {
         public boolean world(Matrix4f dest, float partialTicks) {
             Vec3 at = entity.getPosition(partialTicks);
             dest.translation((float) at.x, (float) at.y, (float) at.z);
+            if (entity instanceof LivingEntity living) {
+                dest.rotateY(-Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot) * Mth.DEG_TO_RAD);
+            }
             return true;
         }
 
         @Override
         public boolean alive() {
             return !entity.isRemoved();
+        }
+    }
+
+    /** The pig turned in the client's own ticks, and how far round it from where it faces each of the rings' goes. */
+    private static final class Turning {
+        private static final float A_TICK = 30f;
+
+        final Map<TileParticle, Double> angles = new IdentityHashMap<>();
+        int looks;
+        double turned;
+        double off;
+        private int tick = -1;
+        private float faced;
+
+        void look(TestContext ctx) {
+            LivingEntity pig = (LivingEntity) on(ctx, PIG);
+            if (pig.tickCount == tick) {
+                return;
+            }
+            if (tick >= 0) {
+                turned += Math.abs(Mth.wrapDegrees(pig.yBodyRot - faced));
+                looks++;
+            }
+            tick = pig.tickCount;
+            faced = pig.yBodyRot;
+            for (PhotonFxExecutor ring : ctx.<List<PhotonFxExecutor>>get(RINGS)) {
+                ParticleEmitter emitter = (ParticleEmitter) ring.getRuntime().objects.values().stream()
+                        .filter(ParticleEmitter.class::isInstance)
+                        .findFirst()
+                        .orElseThrow();
+                boolean stays = emitter.config.getSimulationSpace() == ParticleConfig.Space.Local;
+                for (TileParticle particle : tiles(emitter)) {
+                    Vector3f in = particle.getRawSimPosWithoutNoise(1f);
+                    Vector3d at = stays
+                            ? new Vector3d(in)
+                            : particle.getWorldPosition(1f, new Vector3d()).sub(pig.getX(), pig.getY(), pig.getZ());
+                    double angle = Math.toDegrees(Math.atan2(at.x, at.z)) + (stays ? 0 : pig.yBodyRot);
+                    Double before = angles.put(particle, angle);
+                    off = before == null ? off : Math.max(off, Math.abs(Mth.wrapDegrees(angle - before)));
+                }
+                ctx.log(emitter.config.getSimulationSpace() + ", facing " + faced + ": at most " + off);
+            }
+            // its body turns only as it goes, and its outline is another with its head to the side
+            pig.lerpTo(pig.getX() + 0.01, pig.getY(), pig.getZ(), pig.getYRot() + A_TICK, 0f, 1);
+            pig.lerpHeadTo(pig.getYRot() + A_TICK, 1);
         }
     }
 
@@ -123,6 +180,38 @@ public class BodySurfaceScenario implements UIScenario {
         return fx;
     }
 
+    /** A ring that goes from the feet of a body to its top in 60 ticks. */
+    private static FX ring(ParticleConfig.Space space, ParticleConfig.ScalingMode mode) {
+        FX fx = effect(0f, 40);
+        ParticleEmitter emitter = (ParticleEmitter) fx.getFxData().objects().getFirst();
+        emitter.transform().localScale(new Vector3f(1.5f));
+        ParticleConfig config = emitter.config;
+        config.setLooping(false);
+        config.setDuration(4);
+        config.setStartLifetime(NumberFunction.constant(60));
+        config.setSimulationSpace(space);
+        config.setScalingMode(mode);
+        config.shape.setShape(new AroundBodyShape(upTo(1f), NumberFunction.constant(0f), NumberFunction.constant(0.4f))
+                .spacing(0.4f)
+                .overLifetime());
+        return fx;
+    }
+
+    private static FX timed(Timing timing) {
+        FX fx = effect(0f, 300);
+        ParticleEmitter emitter = (ParticleEmitter) fx.getFxData().objects().getFirst();
+        emitter.config.setLooping(false);
+        emitter.config.setDuration(4);
+        emitter.config.shape.setShape(
+                new BodySurfaceShape(BodySurfaceShape.Faces.ALL, BodySurfaceShape.Direction.OUTWARD, 0f)
+                        .timed(timing, upTo(20f)));
+        return fx;
+    }
+
+    private static NumberFunction upTo(float most) {
+        return new Curve(0f, most, 0f, most, "", "", new ECBCurves(0f, 0f, 1f / 3f, 1f / 3f, 2f / 3f, 2f / 3f, 1f, 1f));
+    }
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "runtime", "fx")
@@ -132,7 +221,10 @@ public class BodySurfaceScenario implements UIScenario {
 
     @Override
     public void define(ScenarioBuilder s) {
-        s.teardown("nothing plays", BodySurfaceScenario::stop);
+        s.teardown("nothing plays", ctx -> {
+            stop(ctx);
+            stopRings(ctx);
+        });
         s.teardownServer("nothing frozen, the bodies gone", sc -> {
             sc.server().tickRateManager().setFrozen(false);
             command(sc, "es unmount @s " + ESMount.BODY);
@@ -289,6 +381,89 @@ public class BodySurfaceScenario implements UIScenario {
         s.check("⭐ they have grown to their full length", ctx -> ctx.<Integer>get(AT_ONCE) > 30);
         stops(s);
 
+        // ---- kept on the line round a body that goes on, whatever an emitter measures its particles in
+        s.step("rings going up the pig", ctx -> {
+            List<PhotonFxExecutor> rings = new ArrayList<>();
+            for (ParticleConfig.Space space : ParticleConfig.Space.values()) {
+                for (ParticleConfig.ScalingMode mode : ParticleConfig.ScalingMode.values()) {
+                    PhotonFxExecutor executor =
+                            new PhotonFxExecutor(ring(space, mode), ctx.mc().level, new On(on(ctx, PIG)), true);
+                    executor.setScale(new Vector3f(2f));
+                    rings.add(executor);
+                    executor.start();
+                }
+            }
+            ctx.put(RINGS, rings);
+            ctx.put(TURNING, new Turning());
+        });
+        s.ticks(3);
+        s.timeoutMs(5_000).waitUntil("the pig turns fast, there", ctx -> {
+            Turning turning = ctx.get(TURNING);
+            turning.look(ctx);
+            return turning.looks > 6 && turning.turned > 150;
+        });
+        s.check("⭐ all turn with it, in step", ctx -> {
+            Turning turning = ctx.get(TURNING);
+            ctx.log("the pig turned by " + turning.turned + " in " + turning.looks + " looks, " + turning.angles.size()
+                    + " particles at most " + turning.off + " otherwise");
+            return turning.angles.size() > 72 && turning.off < 6;
+        });
+        s.server("the pig goes on and turns", sc -> {
+            Entity pig = sc.level().getEntity(sc.<Integer>get(PIG));
+            pig.setPos(pig.position().add(0.7, 0, 0.4));
+            pig.setYRot(70f);
+            pig.setYBodyRot(70f);
+            pig.setYHeadRot(70f);
+        });
+        s.ticks(8);
+        // its body goes on turning to where its head is for a while
+        s.timeoutMs(5_000).waitUntil("it stands still", ctx -> {
+            LivingEntity pig = (LivingEntity) on(ctx, PIG);
+            return pig.yBodyRot == pig.yBodyRotO && pig.getX() == pig.xo && pig.getZ() == pig.zo;
+        });
+        s.ticks(2);
+        s.check("⭐ all are round it where it is now, as high as each other", ctx -> {
+            Entity pig = on(ctx, PIG);
+            List<List<Vec3>> rings = ctx.<List<PhotonFxExecutor>>get(RINGS).stream()
+                    .map(BodySurfaceScenario::places)
+                    .toList();
+            List<Vec3> first = rings.getFirst();
+            boolean all = first.size() > 8;
+            for (List<Vec3> ring : rings) {
+                double apart = ring.size() == first.size() ? 0 : 99;
+                double low = 99;
+                double high = -99;
+                double x = 0;
+                double z = 0;
+                for (int i = 0; i < ring.size(); i++) {
+                    Vec3 at = ring.get(i);
+                    apart = Math.max(apart, i < first.size() ? at.distanceTo(first.get(i)) : 99);
+                    low = Math.min(low, (at.y - pig.getY()) / pig.getBbHeight());
+                    high = Math.max(high, (at.y - pig.getY()) / pig.getBbHeight());
+                    x += (at.x - pig.getX()) / ring.size();
+                    z += (at.z - pig.getZ()) / ring.size();
+                }
+                ctx.log(ring.size() + " at most " + apart + " from the first ring's, " + low + " to " + high
+                        + " up it, their middle " + x + ", " + z + " from its own");
+                all &= apart < 0.02 && high - low < 0.02 && low > 0.3 && high < 0.9 && Math.hypot(x, z) < 0.25;
+            }
+            return all;
+        });
+        s.step("no more rings", ctx -> stopRings(ctx));
+
+        // ---- one end of a body after the other
+        s.step(
+                "particles that show one after another up the pig",
+                ctx -> play(ctx, on(ctx, PIG), timed(Timing.APPEAR)));
+        s.ticks(10);
+        s.check("⭐ those that show are the lower ones", ctx -> isSplit(ctx, true));
+        stops(s);
+        s.step("and some that go like that", ctx -> play(ctx, on(ctx, PIG), timed(Timing.DISAPPEAR)));
+        s.ticks(10);
+        s.check("⭐ those left are the upper ones", ctx -> isSplit(ctx, false));
+        s.timeoutMs(5_000).waitUntil("⭐ and in the end none", ctx -> places(ctx).isEmpty());
+        stops(s);
+
         // ---- scaled to nothing
         for (ParticleConfig.Space space : ParticleConfig.Space.values()) {
             s.step("one scaled to nothing, in " + space, ctx -> {
@@ -443,12 +618,44 @@ public class BodySurfaceScenario implements UIScenario {
         return ctx.get(PLAYING);
     }
 
+    private static void stopRings(TestContext ctx) {
+        if (ctx.state().remove(RINGS) instanceof List<?> rings) {
+            rings.forEach(each -> ((PhotonFxExecutor) each).stop(true));
+        }
+    }
+
+    /** Whether those there are to be seen half way up {@link #timed} are below its middle and all others above it. */
+    private static boolean isSplit(TestContext ctx, boolean below) {
+        Entity pig = on(ctx, PIG);
+        ParticleEmitter emitter = (ParticleEmitter) playing(ctx).getRuntime().objects.values().stream()
+                .filter(ParticleEmitter.class::isInstance)
+                .findFirst()
+                .orElseThrow();
+        int shown = 0;
+        double low = 99;
+        double high = -99;
+        for (TileParticle particle : tiles(emitter)) {
+            if (particle.isAlive() && particle.getDelay() <= 0f) {
+                double up = (particle.getWorldPosition(1f, new Vector3d()).y - pig.getY()) / pig.getBbHeight();
+                shown++;
+                low = Math.min(low, up);
+                high = Math.max(high, up);
+            }
+        }
+        ctx.log(shown + " to be seen, from " + low + " to " + high + " up it");
+        return shown > 30 && shown < 270 && (below ? low < 0.1 && high < 0.75 : low > 0.3 && high > 0.9);
+    }
+
     private static List<Vec3> places(TestContext ctx) {
+        return places(playing(ctx));
+    }
+
+    private static List<Vec3> places(PhotonFxExecutor playing) {
         List<Vec3> places = new ArrayList<>();
         try {
             Field field = ParticleEmitter.class.getDeclaredField("particles");
             field.setAccessible(true);
-            for (var object : playing(ctx).getRuntime().objects.values()) {
+            for (var object : playing.getRuntime().objects.values()) {
                 if (object instanceof ParticleEmitter emitter) {
                     for (Object queue : ((Map<?, ?>) field.get(emitter)).values()) {
                         for (Object each : (Collection<?>) queue) {

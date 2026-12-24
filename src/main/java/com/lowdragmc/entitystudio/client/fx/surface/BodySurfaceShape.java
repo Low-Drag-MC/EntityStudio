@@ -5,6 +5,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.photon.client.fx.IEffectExecutor;
 import com.lowdragmc.photon.client.gameobject.emitter.IParticleEmitter;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.Constant;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunctionConfig;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.RandomConstant;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.CurveConfig;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.RandomCurve;
 import com.lowdragmc.photon.client.gameobject.particle.TileParticle;
 import org.joml.Vector3f;
 
@@ -34,6 +41,13 @@ public class BodySurfaceShape extends BodyShape {
         OUTWARD
     }
 
+    /** What is up to how high on the body a particle is, for what goes over the body from one end to the other. */
+    public enum Timing {
+        TOGETHER,
+        APPEAR,
+        DISAPPEAR
+    }
+
     @Configurable(name = "es.body_surface.faces", tips = "es.body_surface.faces.tips")
     private Faces faces = Faces.NOT_DOWN;
 
@@ -49,6 +63,20 @@ public class BodySurfaceShape extends BodyShape {
     @Configurable(name = "es.body_surface.amount_by_area", tips = "es.body_surface.amount_by_area.tips")
     private boolean amountByArea = true;
 
+    @Configurable(name = "es.body_surface.timing", tips = "es.body_surface.timing.tips")
+    private Timing timing = Timing.TOGETHER;
+
+    @Configurable(name = "es.body_surface.time", tips = "es.body_surface.time.tips")
+    @NumberFunctionConfig(
+            types = {Constant.class, RandomConstant.class, Curve.class, RandomCurve.class},
+            min = 0,
+            curveConfig =
+                    @CurveConfig(
+                            bound = {0, 20},
+                            xAxis = "height",
+                            yAxis = "ticks"))
+    private NumberFunction time = NumberFunction.constant(0f);
+
     private final Vector3f point = new Vector3f();
     private final Vector3f normal = new Vector3f();
 
@@ -58,6 +86,13 @@ public class BodySurfaceShape extends BodyShape {
         this.faces = faces;
         this.direction = direction;
         this.offset = offset;
+    }
+
+    /** @param time in how many ticks one at a height comes or goes, from 0 at the feet to 1 at the top */
+    public BodySurfaceShape timed(Timing timing, NumberFunction time) {
+        this.timing = timing;
+        this.time = time;
+        return this;
     }
 
     @Override
@@ -77,6 +112,17 @@ public class BodySurfaceShape extends BodyShape {
         if (!find(surface, particle)) {
             particle.setRemoved(true);
             return;
+        }
+        if (timing != Timing.TOGETHER) {
+            float high =
+                    BodyOutline.of(emitter.getEffectExecutor(), surface, 0f, 1f).share(point.y);
+            float ticks = time.get(particle.getRandomSource(), high).floatValue();
+            if (timing == Timing.APPEAR) {
+                particle.setDelay(particle.getDelay() + Math.max(0f, ticks));
+            } else {
+                // one that lives 0 lives for ever
+                particle.setLifetime(Math.max(1f, ticks));
+            }
         }
         point.fma(offset, normal);
         if (direction == Direction.UP) {

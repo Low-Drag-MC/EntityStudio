@@ -26,7 +26,13 @@ final class BodyOutline implements Edges {
 
     private final Cut cut = new Cut();
     private final TightLine line = new TightLine();
+    /** The way the body faces in this tick. */
+    private final Vector3f faces = new Vector3f();
+    /** The way it faces as the line is measured. */
     private final Vector3f facing = new Vector3f();
+
+    private float turnCos = 1f;
+    private float turnSin;
     private final Vector2f place = new Vector2f();
 
     @Nullable
@@ -62,9 +68,19 @@ final class BodyOutline implements Edges {
                 || outline.from != from
                 || outline.to != to) {
             outline.find(surface, from, to);
-            BodySurfaces.facing(executor, outline.facing);
+            BodySurfaces.facing(executor, 1f, outline.faces);
+            Vector3fc faced = surface.faced();
+            outline.facing.set(faced == null ? outline.faces : faced);
+            outline.turnTo(null);
         }
         return outline;
+    }
+
+    /** Has it be round the body as it would be facing {@code way}; null for as it does in this tick. */
+    void turnTo(@Nullable Vector3fc way) {
+        Vector3fc to = way == null ? faces : way;
+        turnCos = facing.x * to.x() + facing.z * to.z();
+        turnSin = facing.x * to.z() - facing.z * to.x();
     }
 
     private void find(BodySurface surface, float from, float to) {
@@ -105,6 +121,11 @@ final class BodyOutline implements Edges {
         return Mth.lerp(share, low, high);
     }
 
+    /** The other way round: from 0 at its feet to 1 at its top. */
+    float share(float height) {
+        return high > low ? Mth.clamp((height - low) / (high - low), 0f, 1f) : 0f;
+    }
+
     float size() {
         return size;
     }
@@ -133,6 +154,14 @@ final class BodyOutline implements Edges {
         } else {
             out.set(facing);
         }
+        turn(point);
+        turn(out);
+    }
+
+    private void turn(Vector3f place) {
+        float x = place.x;
+        place.x = x * turnCos - place.z * turnSin;
+        place.z = x * turnSin + place.z * turnCos;
     }
 
     private void lay(float off) {

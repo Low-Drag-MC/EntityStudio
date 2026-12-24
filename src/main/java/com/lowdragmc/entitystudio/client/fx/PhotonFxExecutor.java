@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Plays a Photon FX at an {@link FxAnchor}, with an offset, a rotation and a scale in the
@@ -88,6 +89,8 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     @Nullable
     private Vec3 ownerPlace;
 
+    private final Vector3f ownerFacing = new Vector3f();
+
     private final Map<Class<?>, Object> kept = new IdentityHashMap<>();
 
     /**
@@ -143,6 +146,11 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
     @Nullable
     public Vec3 ownerPlace() {
         return ownerPlace;
+    }
+
+    /** The way {@link #owner} faced then, level and 1 long; of no meaning while {@link #ownerPlace} is null. */
+    public Vector3fc ownerFacing() {
+        return ownerFacing;
     }
 
     /** Out of these draw distances the whole effect is hidden and keeps simulating; read every frame. Null for none. */
@@ -328,6 +336,9 @@ public final class PhotonFxExecutor extends FXEffectExecutor {
         Entity owner = owner();
         ownerPlace =
                 owner == null ? null : owner.getPosition(partialTicks).add(MoverVisualOffset.of(owner, partialTicks));
+        if (owner != null) {
+            BodySurfaces.facing(this, partialTicks, ownerFacing);
+        }
         FxAnchor.place(anchorMatrix, offset, rotation, position, orientation);
         if (weight < 1f) {
             if (!holding) {

@@ -2,7 +2,9 @@ package com.lowdragmc.entitystudio.client.fx.surface;
 
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /** What can be seen of a body as it is drawn now, for particles to be born on. The client thread's. */
 interface BodySurface {
@@ -29,4 +31,10 @@ interface BodySurface {
 
     /** Where in the level {@link #sample}'s places are measured from. */
     Vec3 origin();
+
+    /** The way the body faced as all this is measured, level and 1 long; null for as it does in this tick. */
+    @Nullable
+    default Vector3fc faced() {
+        return null;
+    }
 }

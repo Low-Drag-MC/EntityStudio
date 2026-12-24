@@ -601,7 +601,7 @@ final class BodyChains {
                 ? executor.getLevel()
                 : null;
         size = BodySurfaces.sizeOf(surface);
-        BodySurfaces.facing(executor, facing);
+        BodySurfaces.facing(executor, 1f, facing);
         facing.cross(UP, right);
         extent.of(surface, facing);
         if (!extent.any) {

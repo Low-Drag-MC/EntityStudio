@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.fx.surface;
 
+import com.lowdragmc.entitystudio.client.fx.ClientFrames;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.lowdraglib2.core.mixins.accessor.CompositeRenderTypeAccessor;
 import com.lowdragmc.lowdraglib2.core.mixins.accessor.CompositeStateAccessor;
@@ -22,6 +23,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * The surface of a body somebody else draws — Minecraft, another mod: the faces its renderer hands over, kept as they go
@@ -58,6 +60,8 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     /** From what the corners were measured from, the camera, to the body's own place. */
     private final Vector3f shift = new Vector3f();
 
+    private final Vector3f faced = new Vector3f();
+
     int wantedAt;
     int drawnAt = BodySurfaces.NEVER;
 
@@ -85,6 +89,7 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     void end(double x, double y, double z, int now) {
         keeping = false;
         shift.set((float) -x, (float) -y, (float) -z);
+        BodySurfaces.facing(entity, ClientFrames.partialTicks(), faced);
         measure();
         drawnAt = now;
     }
@@ -365,6 +370,12 @@ final class DrawnSurface extends MultiBufferSource.BufferSource implements BodyS
     @Override
     public Vec3 origin() {
         return entity.position().add(MoverVisualOffset.of(entity, 1f));
+    }
+
+    @Override
+    @Nullable
+    public Vector3fc faced() {
+        return triangles == 0 ? null : faced;
     }
 
     @Override
