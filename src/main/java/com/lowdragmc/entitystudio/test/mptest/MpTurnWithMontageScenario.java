@@ -178,12 +178,14 @@ public class MpTurnWithMontageScenario implements MPScenario {
     private static void dash(MPScenarioBuilder s, String label, boolean together) {
         s.server(label + ": the driver back at the start", EsMpStage::resetDriver);
         s.serverSettle(10);
-        if (together) {
-            // the last dash left the body a quarter right of the view, where a facing set by its walk stays
-            s.client(EsMpStage.DRIVER, label + ": turn the view to the body", b -> b.step(
-                            "turn the view a quarter right", ctx -> EsMpClient.turnViewBy(ctx, 90f))
-                    .ticks(5));
-        }
+        // a facing set by its walk stays where the last dash, or the last scenario, left it
+        s.client(EsMpStage.DRIVER, label + ": turn the view to the body", b -> b.step(
+                        "turn the view",
+                        ctx -> EsMpClient.turnViewBy(
+                                ctx,
+                                Mth.wrapDegrees(BodyFacing.actorYaw(driver(ctx))
+                                        - driver(ctx).getYRot())))
+                .ticks(5));
         s.server(label + ": watch the server's copy", MpTurnWithMontageScenario::watchOnTheServer);
         s.allClients(label + ": watch the driver here", b -> b.step("watch", MpTurnWithMontageScenario::watch));
         s.client(EsMpStage.DRIVER, label + ": the driver dashes", b -> {
