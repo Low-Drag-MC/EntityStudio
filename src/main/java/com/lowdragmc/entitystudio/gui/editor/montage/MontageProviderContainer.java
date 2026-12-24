@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -80,6 +82,8 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
     }
 
     private void open(Editor editor, IResourcePath path, Montage montage) {
+        // what it plays loads behind the tab, not as the playhead first gets there
+        ESPreload.client().preload(ESAssetKinds.MONTAGE, path.getPathWithType());
         MontageDocument fromDisk = path instanceof FilePath filePath ? MontageFiles.read(filePath.file) : null;
         MontageDocument document = fromDisk != null ? fromDisk : MontageDocument.fromAsset(montage);
         MontageEditorState state = new MontageEditorState(document, isWritable(path));

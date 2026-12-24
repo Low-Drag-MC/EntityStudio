@@ -8,7 +8,10 @@ import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -21,6 +24,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
 
@@ -94,6 +98,15 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
             EntityStudio.LOGGER.warn("sequence editor: nothing to open at {}", path.getPathWithType());
             return null;
         }
+        // what it plays loads behind the tab, not as the playhead first gets there
+        ESPreload.client().preload(ESAssetKinds.SEQUENCE, path.getPathWithType());
+        // nor the stand-ins for its roles, which only a preview makes
+        ESPreload.client()
+                .preload(sequence.bindings().stream()
+                        .filter(binding -> binding.kind() == SequenceBinding.Kind.ROLE)
+                        .map(binding -> ResourceLocation.tryParse(binding.prefab()))
+                        .filter(prefab -> prefab != null && !prefab.getPath().isEmpty())
+                        .toList());
         SequenceDocument document = SequenceDocument.of(sequence);
         document.setClipLink(read == null ? null : ClipLink.OnSequence.read(read.editor()));
         SequenceEditorState state = new SequenceEditorState(document, isWritable(path));

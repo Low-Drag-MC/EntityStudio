@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.preload;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -203,6 +204,13 @@ final class PreloadBatch implements PreloadContext {
             }
             release();
         });
+    }
+
+    @Override
+    public void cue(@Nullable GameplayTag tag) {
+        if (tag != null && !stale() && seen.add("cue|" + tag)) {
+            PreloadContext.super.cue(tag);
+        }
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.preload;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -30,6 +32,13 @@ public interface PreloadContext {
 
     /** A Photon effect by id ({@code photon:fire}), preloaded by Photon. Nothing on a server. */
     void fx(@Nullable String fx);
+
+    /** What answers a gameplay cue here, and what it shows. Cues play on clients only: nothing on a server. */
+    default void cue(@Nullable GameplayTag tag) {
+        if (clientSide()) {
+            GameplayCueManager.notifiesFor(library(), tag).forEach(notify -> Preloads.walkObject(notify, this));
+        }
+    }
 
     /**
      * A saved script graph, read for sharing ({@code SharedScriptGraphs}) by the game thread that runs it, and every

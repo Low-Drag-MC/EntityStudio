@@ -5,6 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
@@ -20,6 +23,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.minecraft.nbt.CompoundTag;
@@ -508,6 +512,11 @@ class PreloadTest {
             }
 
             @Override
+            public void cue(@Nullable GameplayTag tag) {
+                found.add("cue:" + tag);
+            }
+
+            @Override
             public void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type) {}
 
             @Override
@@ -522,6 +531,7 @@ class PreloadTest {
         nodes.add(node("montage", constant("ES_ASSET_MONTAGE", "value", "es:attack")));
         nodes.add(node("fx", constant("ES_FX_ASSET", "value", "photon:slash")));
         nodes.add(node("number", constant("FLOAT", "value", "1")));
+        nodes.add(node("cue", constant("ES_GAMEPLAY_TAG", "value", "cue.estest.slash")));
         graph.put("nodes", nodes);
         CompoundTag sub = new CompoundTag();
         ListTag subNodes = new ListTag();
@@ -537,12 +547,61 @@ class PreloadTest {
         GraphConstants.walk(graph, recording);
 
         assertEquals(
-                List.of("montage:es:attack", "fx:photon:slash", "prefab:es:arrow", "effect:es:burn"),
+                List.of(
+                        "montage:es:attack",
+                        "fx:photon:slash",
+                        "cue:cue.estest.slash",
+                        "prefab:es:arrow",
+                        "effect:es:burn"),
                 found.stream().sorted((a, b) -> order(a) - order(b)).toList());
     }
 
+    /** Two cues that name each other end; one that plays beside its parent's brings the parent's. */
+    @Test
+    void aCueIsAskedOnceAndSoAreTheParentsItPlaysWith() throws Exception {
+        GameplayTag parent = GameplayTag.of("cue.estest_preload.loop");
+        GameplayTag child = GameplayTag.of("cue.estest_preload.loop.child");
+        ESAssetKind<String> cued = ESAssetKinds.register(
+                ESAssetKind.builder("estest_preload_cued", String.class).build());
+        Preloads.kind(cued, (value, ref, context) -> context.cue(child));
+        Preloads.object(Telling.class, Telling::preload);
+        List<String> told = Collections.synchronizedList(new ArrayList<>());
+        GameplayCueManager.register(child, new Telling(false, context -> {
+            told.add("child");
+            context.cue(child);
+        }));
+        GameplayCueManager.register(parent, new Telling(true, context -> {
+            told.add("parent");
+            context.cue(child);
+        }));
+        try {
+            ESAssets library = ESAssets.of(AssetSource.of(cued, ref -> "x"));
+            new Preloader(true, () -> library, new PreloadLanes.GameLane())
+                    .preload(cued, "x")
+                    .done()
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(List.of("child", "parent"), told);
+            told.clear();
+            new Preloader(false, () -> library, new PreloadLanes.GameLane())
+                    .preload(cued, "x")
+                    .done()
+                    .get(10, TimeUnit.SECONDS);
+            assertEquals(List.of(), told, "a server plays none");
+        } finally {
+            GameplayCueManager.unregister(child);
+            GameplayCueManager.unregister(parent);
+        }
+    }
+
+    private record Telling(boolean isOverride, Consumer<PreloadContext> tells) implements GameplayCueNotify {
+        @Override
+        public void preload(PreloadContext context) {
+            tells.accept(context);
+        }
+    }
+
     private static int order(String entry) {
-        return List.of("montage", "fx", "prefab", "effect").indexOf(entry.substring(0, entry.indexOf(':')));
+        return List.of("montage", "fx", "cue", "prefab", "effect").indexOf(entry.substring(0, entry.indexOf(':')));
     }
 
     private static CompoundTag node(String port, CompoundTag constant) {

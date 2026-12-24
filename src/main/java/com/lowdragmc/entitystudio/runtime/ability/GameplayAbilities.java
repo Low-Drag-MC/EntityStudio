@@ -40,8 +40,9 @@ public final class GameplayAbilities {
      *                activation for {@code InstancedPerExecution} (Unreal's default), so an ability may keep
      *                per-cast state in fields — and once more per grant, for the object the grant-time hooks are
      *                asked on (Unreal's class default object), on the server and on the owner's client; once per grant
-     *                for {@code InstancedPerActor}, so its fields are kept between activations. A stateless one can
-     *                return the same object every time.
+     *                for {@code InstancedPerActor}, so its fields are kept between activations; and once per preload,
+     *                on the game thread, for the object asked what it needs ({@link GameplayAbility#preload}). A
+     *                stateless one can return the same object every time.
      * @return the definition, so that a caller granting it directly does not have to look it up
      */
     public static AbilityDef register(String id, AbilitySettings settings, Supplier<GameplayAbility> factory) {

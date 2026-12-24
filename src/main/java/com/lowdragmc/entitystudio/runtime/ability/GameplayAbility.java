@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
@@ -31,9 +32,20 @@ import org.jetbrains.annotations.Nullable;
  *       exists — {@link #onGiveAbility}, {@link #onRemoveAbility}, {@link #shouldRespondToEvent} — are asked of that
  *       one object, or for a Per Execution ability of one made for the grant, where Unreal asks its class default
  *       object.</li>
+ *   <li>What it plays and spawns is preloaded with whoever has it (doc 66), so that its first run does not stall on
+ *       loading: a graph's asset pins say what, and a Java ability says it itself ({@link #preload}).</li>
  * </ul>
  */
 public interface GameplayAbility {
+
+    /**
+     * Says what it plays, spawns and puts on: its montages, prefabs, effects and cues. A field annotated {@link
+     * com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef} is said already. What nobody says loads as it is first
+     * used, in the middle of a frame.
+     *
+     * <p>Asked on the game thread, of one made for the asking: it is on no body and nothing is running.
+     */
+    default void preload(PreloadContext context) {}
 
     /**
      * It was given to a body — Unreal's {@code OnGiveAbility}, told on the server as it grants it and on the owner's

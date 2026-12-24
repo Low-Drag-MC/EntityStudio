@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -254,6 +255,22 @@ public final class GameplayCueManager {
             }
         }
         return null;
+    }
+
+    /** Every notify that plays when {@code tag} does: the nearest, and past one that is no override, its parents'. */
+    public static List<GameplayCueNotify> notifiesFor(ESAssets assets, @Nullable GameplayTag tag) {
+        List<GameplayCueNotify> found = new ArrayList<>();
+        Map<GameplayTag, GameplayCueNotify> index = index(assets);
+        for (GameplayTag at = tag; at != null && at.isValid(); at = at.parent()) {
+            GameplayCueNotify notify = index.get(at);
+            if (notify != null) {
+                found.add(notify);
+                if (notify.isOverride()) {
+                    break;
+                }
+            }
+        }
+        return found;
     }
 
     /**

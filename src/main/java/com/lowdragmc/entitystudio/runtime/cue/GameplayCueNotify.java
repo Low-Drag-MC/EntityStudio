@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -26,6 +27,12 @@ public interface GameplayCueNotify {
     default boolean isOverride() {
         return true;
     }
+
+    /**
+     * Says what it shows, for a preload of whoever may play it: its effects are loaded before it first plays. May be
+     * asked on a worker thread, while it plays: read only.
+     */
+    default void preload(PreloadContext context) {}
 
     /** A static notify's whole job — Unreal's {@code UGameplayCueNotify_Static::HandleGameplayCue}. */
     default void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {}

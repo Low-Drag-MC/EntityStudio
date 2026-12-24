@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -176,6 +178,8 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     private static ClipEditorView build(Editor editor, IResourcePath path, Clip clip, Consumer<IResourcePath> saved) {
+        // what it plays loads behind the tab, not as the playhead first gets there
+        ESPreload.client().preload(ESAssetKinds.CLIP, path.getPathWithType());
         // The file first, for its editor segment; the parsed clip is the fallback for a path that is
         // not a file at all (a pack tier entry, a built-in). See ClipFiles.read.
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;

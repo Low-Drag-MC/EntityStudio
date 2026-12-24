@@ -2,20 +2,19 @@ package com.lowdragmc.entitystudio.runtime.preload;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
-import com.lowdragmc.entitystudio.runtime.cue.CueEffects;
-import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
-import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
-import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
@@ -24,6 +23,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsSenseGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsStateTreeNodeGraph;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -52,6 +55,13 @@ public final class BuiltinPreloads {
                 Preloads.walkObject(montage.notify(i).instance(), context);
             }
         });
+        // what a blow does as it lands
+        Preloads.object(AttackNotify.class, (attack, context) -> {
+            AttackActions actions = attack.actions();
+            actions.effects.forEach(entry -> context.asset(ESAssetKinds.EFFECT, entry.effect()));
+            actions.cues.forEach(context::cue);
+            actions.more.forEach(action -> Preloads.walkObject(action, context));
+        });
         Preloads.kind(ESAssetKinds.CLIP, (clip, ref, context) -> {
             context.asset(ESAssetKinds.CLIP, clip.additive().baseClipRef());
             for (int i = 0; i < clip.notifyCount(); i++) {
@@ -71,7 +81,12 @@ public final class BuiltinPreloads {
             context.asset(ESAssetKinds.EFFECT, settings.cooldownEffect());
             settings.additionalCosts().forEach(cost -> context.asset(ESAssetKinds.EFFECT, cost.effect()));
             context.asset(ESAssetKinds.COMBO_GRAPH, settings.comboGraph());
+            // one written in Java says what it uses itself; its factory is the game thread's to call
+            if (GameplayAbilities.has(ability.id())) {
+                context.onGameThread(() -> Preloads.walkObject(GameplayAbilities.create(ability.id()), context));
+            }
         });
+        Preloads.object(GameplayAbility.class, GameplayAbility::preload);
         Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> {
             set.abilities().forEach(entry -> context.asset(ESAssetKinds.ABILITY, entry.ability()));
             set.effects().forEach(entry -> context.asset(ESAssetKinds.EFFECT, entry.effect()));
@@ -85,11 +100,12 @@ public final class BuiltinPreloads {
         Preloads.kind(ESAssetKinds.EFFECT, (effect, ref, context) -> {
             effect.executions().forEach(execution -> context.asset(ESAssetKinds.CALCULATION, execution.calculation()));
             effect.overflowEffects().forEach(overflow -> context.asset(ESAssetKinds.EFFECT, overflow));
-            effect.cues().forEach(cue -> cue.tags().forEach(tag -> cue(tag, context)));
+            effect.cues().forEach(cue -> cue.tags().forEach(context::cue));
         });
-        Preloads.kind(ESAssetKinds.GAMEPLAY_CUE, (cue, ref, context) -> effects(cue, context));
-        Preloads.object(GameplayCueNotifies.Burst.class, (notify, context) -> cue(notify.gameplayCue(), context));
-        Preloads.object(GameplayCueNotifies.Looping.class, (notify, context) -> cue(notify.gameplayCue(), context));
+        Preloads.kind(ESAssetKinds.GAMEPLAY_CUE, (cue, ref, context) -> Preloads.walkObject(cue, context));
+        Preloads.object(GameplayCueNotify.class, GameplayCueNotify::preload);
+        Preloads.object(GameplayCueNotifies.Burst.class, (notify, context) -> context.cue(notify.gameplayCue()));
+        Preloads.object(GameplayCueNotifies.Looping.class, (notify, context) -> context.cue(notify.gameplayCue()));
 
         Preloads.kind(ESAssetKinds.SCRIPT, (graph, ref, context) -> context.script(graph, EsScriptGraph::new));
         Preloads.kind(
@@ -129,6 +145,28 @@ public final class BuiltinPreloads {
         Preloads.kind(ESAssetKinds.SCENE, (scene, ref, context) -> scene.entities()
                 .forEach(object -> prefabsWorn(object.save(), context)));
 
+        Preloads.kind(ESAssetKinds.SEQUENCE, (sequence, ref, context) -> {
+            context.asset(ESAssetKinds.SCRIPT, sequence.director());
+            sequence.tracks().forEach(track -> Preloads.walkObject(track, context));
+            for (SequenceBinding binding : sequence.played().bindings()) {
+                if (context.clientSide() || !binding.clientOnly()) {
+                    // a role's is only what an editor shows in its place
+                    if (binding.kind() == SequenceBinding.Kind.SPAWN) {
+                        context.asset(ESAssetKinds.PREFAB, binding.prefab());
+                    }
+                    binding.tracks().forEach(track -> Preloads.walkObject(track, context));
+                }
+            }
+        });
+        Preloads.object(AnimationTrack.class, (track, context) -> track.sections()
+                .forEach(section -> context.asset(
+                        section.kind() == AnimationTrack.Kind.MONTAGE ? ESAssetKinds.MONTAGE : ESAssetKinds.CLIP,
+                        section.animation())));
+        Preloads.object(
+                ControlRigTrack.class, (track, context) -> context.asset(ESAssetKinds.CONTROL_RIG, track.rig()));
+        Preloads.object(
+                FxTrack.class, (track, context) -> track.sections().forEach(section -> context.fx(section.fx())));
+
         Preloads.object(AnimationBlueprintComponent.class, AnimationBlueprintComponent::preload);
         Preloads.object(AIPerceptionComponent.class, (perception, context) -> perception
                 .senseConfigs()
@@ -150,29 +188,6 @@ public final class BuiltinPreloads {
         ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
         for (int i = 0; i < riders.size(); i++) {
             prefabsWorn(riders.getCompound(i), context);
-        }
-    }
-
-    /** The cue that answers {@code tag} on this side, and what it shows. Cues play on clients only. */
-    private static void cue(GameplayTag tag, PreloadContext context) {
-        if (!context.clientSide() || tag == null || !tag.isValid()) {
-            return;
-        }
-        GameplayCueNotify notify = GameplayCueManager.notifyFor(context.library(), tag);
-        if (notify instanceof GameplayCueNotifyDef def) {
-            effects(def, context);
-        }
-    }
-
-    private static void effects(GameplayCueNotifyDef cue, PreloadContext context) {
-        for (CueEffects effects :
-                new CueEffects[] {cue.burst(), cue.application(), cue.looping(), cue.recurring(), cue.removal()}) {
-            if (effects == null) {
-                continue;
-            }
-            for (CueParticle particle : effects.particles()) {
-                context.fx(particle.fx());
-            }
         }
     }
 }

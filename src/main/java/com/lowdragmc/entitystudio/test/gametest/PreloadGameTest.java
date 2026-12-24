@@ -6,10 +6,20 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
@@ -21,6 +31,8 @@ import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.SharedScriptGraphs;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
@@ -144,6 +156,191 @@ public class PreloadGameTest {
         });
     }
 
+    private static final String SEQUENCE = "estest:preload_sequence";
+    private static final String WRITTEN = "estest:preload_written";
+
+    /** An ability written in Java that says what it plays, one on a field and the other when asked. */
+    private static final class Written implements GameplayAbility {
+        @ESAssetRef(ESAssetKinds.MONTAGE_ID)
+        private final String plays = "estest:preload_written_montage";
+
+        @Override
+        public void preload(PreloadContext context) {
+            context.asset(ESAssetKinds.EFFECT, "estest:preload_written_effect");
+        }
+
+        @Override
+        public void onActivate(AbilityActivation run) {}
+    }
+
+    static {
+        Sequence sequence = Sequence.builder()
+                .director("estest:preload_director")
+                .role(
+                        "role",
+                        "estest:preload_stand_in",
+                        body -> body.animation("slot", track -> track.clip("estest:preload_clip", 0f, 1f)
+                                .montage("estest:preload_montage", 1f, 1f)))
+                .spawn("spawned", "estest:preload_prefab", body -> {})
+                .spawnOnClient(
+                        "local",
+                        "estest:preload_local_prefab",
+                        body -> body.animation("slot", track -> track.clip("estest:preload_local_clip", 0f, 1f)))
+                .build();
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.SEQUENCE, ref -> SEQUENCE.equals(ref) ? sequence : null));
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.SCRIPT, PreloadGameTest::asked));
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.CLIP, PreloadGameTest::asked));
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.MONTAGE, PreloadGameTest::asked));
+        ESAssets.registerSource(AssetSource.of(ESAssetKinds.PREFAB, PreloadGameTest::asked));
+    }
+
+    /** What a sequence plays and spawns is loaded with it, on a server only what the server has a part in. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSequencePreloadsWhatItPlays(GameTestHelper helper) {
+        PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.SEQUENCE, SEQUENCE);
+        helper.succeedWhen(() -> {
+            assertTrue(helper, "the preload finished", handle.isDone());
+            for (String played : List.of("director", "clip", "montage", "prefab")) {
+                assertTrue(helper, "⭐ its " + played + ": " + ASKED, ASKED.contains("estest:preload_" + played));
+            }
+            assertTrue(
+                    helper,
+                    "nothing of what each client makes for itself: " + ASKED,
+                    ASKED.stream().noneMatch(ref -> ref.startsWith("estest:preload_local_")));
+            assertTrue(
+                    helper,
+                    "⭐ nor what an editor shows for a role: " + ASKED,
+                    !ASKED.contains("estest:preload_stand_in"));
+        });
+    }
+
+    /** What a blow does as it lands is on none of the window's own fields. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatABlowDoesIsPreloaded(GameTestHelper helper) {
+        AttackNotify attack = new AttackNotify();
+        attack.actions().effect("estest:preload_wound").cue(SHOWN);
+        List<String> walked = new ArrayList<>();
+        Preloads.walkObject(attack, new Told() {
+            @Override
+            public void asset(ESAssetKind<?> kind, @Nullable String ref) {
+                if (kind == ESAssetKinds.EFFECT) {
+                    walked.add(ref);
+                }
+            }
+
+            @Override
+            public void cue(@Nullable GameplayTag tag) {
+                walked.add(String.valueOf(tag));
+            }
+        });
+        assertTrue(
+                helper,
+                "⭐ its effect and its cue: " + walked,
+                walked.equals(List.of("estest:preload_wound", SHOWN.toString())));
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSequencesEffectsArePreloaded(GameTestHelper helper) {
+        List<String> walked = new ArrayList<>();
+        Preloads.walkObject(
+                new FxTrack(List.of(
+                        FxTrack.Section.burst(0f, "estest:burst"), FxTrack.Section.of(1f, 1f, "estest:lasting"))),
+                new Told() {
+                    @Override
+                    public void fx(@Nullable String fx) {
+                        walked.add(fx);
+                    }
+                });
+        assertTrue(helper, "⭐ both: " + walked, walked.equals(List.of("estest:burst", "estest:lasting")));
+        helper.succeed();
+    }
+
+    /** An ability in Java has no graph to read. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityInJavaPreloadsWhatItSays(GameTestHelper helper) {
+        GameplayAbilities.register(WRITTEN, Written::new);
+        PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.ABILITY, WRITTEN);
+        helper.succeedWhen(() -> {
+            assertTrue(helper, "the preload finished", handle.isDone());
+            assertTrue(helper, "⭐ on a field: " + ASKED, ASKED.contains("estest:preload_written_montage"));
+            assertTrue(helper, "⭐ when asked: " + ASKED, ASKED.contains("estest:preload_written_effect"));
+        });
+    }
+
+    private static final GameplayTag SHOWN = GameplayTag.of("cue.estest.preload.shown");
+    private static final GameplayTag WRITTEN_CUE = GameplayTag.of("cue.estest.preload.written");
+
+    /** A cue is found by its tag alone, whether an asset or Java answers it; each says its own effects. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCuesEffectsArePreloaded(GameTestHelper helper) {
+        GameplayCueManager.register(
+                SHOWN, GameplayCueNotifyDef.burst(SHOWN, List.of(CueParticle.of("estest:shown", "", false))));
+        GameplayCueManager.register(WRITTEN_CUE, new GameplayCueNotify() {
+            @Override
+            public void preload(PreloadContext context) {
+                context.fx("estest:written");
+            }
+        });
+        try {
+            List<String> walked = new ArrayList<>();
+            PreloadContext client = new Told() {
+                @Override
+                public boolean clientSide() {
+                    return true;
+                }
+
+                @Override
+                public void fx(@Nullable String fx) {
+                    walked.add(fx);
+                }
+            };
+            client.cue(SHOWN);
+            client.cue(WRITTEN_CUE);
+            assertTrue(helper, "⭐ both: " + walked, walked.equals(List.of("estest:shown", "estest:written")));
+        } finally {
+            GameplayCueManager.unregister(SHOWN);
+            GameplayCueManager.unregister(WRITTEN_CUE);
+        }
+        helper.succeed();
+    }
+
+    /** A preload that loads nothing, for what a walk says. */
+    private static class Told implements PreloadContext {
+        @Override
+        public ESAssets library() {
+            return ESAssets.server();
+        }
+
+        @Override
+        public boolean clientSide() {
+            return false;
+        }
+
+        @Override
+        public void asset(ESAssetKind<?> kind, @Nullable String ref) {}
+
+        @Override
+        public void prefab(@Nullable ResourceLocation prefab) {}
+
+        @Override
+        public void fx(@Nullable String fx) {}
+
+        @Override
+        public void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type) {}
+
+        @Override
+        public void onGameThread(Runnable job, Runnable dropped) {}
+
+        @Override
+        public void loaded(Preloaded preloaded) {}
+    }
+
     /** The Ability System's own rows are preloaded as its sets are, though each is an object rather than a reference. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -153,38 +350,13 @@ public class PreloadGameTest {
                 new AbilitySetDef.Entry("estest:preload_row_a", AbilitySpec.NO_INPUT),
                 new AbilitySetDef.Entry("estest:preload_row_b", 2)));
         List<String> walked = new ArrayList<>();
-        Preloads.walkObject(system, new PreloadContext() {
-            @Override
-            public ESAssets library() {
-                return ESAssets.server();
-            }
-
-            @Override
-            public boolean clientSide() {
-                return false;
-            }
-
+        Preloads.walkObject(system, new Told() {
             @Override
             public void asset(ESAssetKind<?> kind, @Nullable String ref) {
                 if (kind == ESAssetKinds.ABILITY) {
                     walked.add(ref);
                 }
             }
-
-            @Override
-            public void prefab(@Nullable ResourceLocation prefab) {}
-
-            @Override
-            public void fx(@Nullable String fx) {}
-
-            @Override
-            public void script(@Nullable CompoundTag graph, Supplier<? extends EsScriptGraph> type) {}
-
-            @Override
-            public void onGameThread(Runnable job, Runnable dropped) {}
-
-            @Override
-            public void loaded(Preloaded preloaded) {}
         });
         assertTrue(
                 helper,

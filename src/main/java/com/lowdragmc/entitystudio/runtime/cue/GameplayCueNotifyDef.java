@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
@@ -64,6 +65,13 @@ public record GameplayCueNotifyDef(
     /** FX that play while the cue is on. */
     public static GameplayCueNotifyDef looping(GameplayTag tag, List<CueParticle> looping) {
         return new GameplayCueNotifyDef(tag, Style.LOOPING, true, null, null, CueEffects.of(looping), null, null);
+    }
+
+    @Override
+    public void preload(PreloadContext context) {
+        for (CueEffects effects : List.of(burst, application, looping, recurring, removal)) {
+            effects.particles().forEach(particle -> context.fx(particle.fx()));
+        }
     }
 
     /** {@link Style#BURST}'s whole job — Unreal's {@code UGameplayCueNotify_Burst::OnExecute}. */
