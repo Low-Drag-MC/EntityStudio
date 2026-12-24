@@ -182,8 +182,10 @@ public final class PreviewWornGameTest {
         AnimationBlueprintComponent weapon = rigged(library, "Weapon");
         weapon.owner().setAttachment(ESMount.BODY, "");
         PrefabGroup group = new PrefabGroup();
-        group.join(WORN_AS, weapon.owner().tree(), false);
-        group.join(ESMount.BODY, body.owner().tree(), false);
+        group.join(
+                new ESMount(WORN_AS, SWORD, ESMountFlags.NONE), weapon.owner().tree());
+        group.join(
+                new ESMount(ESMount.BODY, BODY, ESMountFlags.NONE), body.owner().tree());
 
         frames(group);
         assertTrue(helper, "the weapon's graph built", weapon.instance() != null);

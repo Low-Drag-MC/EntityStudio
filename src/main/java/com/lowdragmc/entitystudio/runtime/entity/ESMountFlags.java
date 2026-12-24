@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
  *   <tr><td>rendering</td><td>{@link #HIDE_HOST_RENDER}</td><td>the host's own model</td></tr>
  *   <tr><td>rendering</td><td>{@link #HIDE_SELF_RENDER}</td><td>this mount's own tree</td></tr>
  *   <tr><td>size</td><td>{@link #FIT_HOST}</td><td>scale this tree to the host's height</td></tr>
+ *   <tr><td>the other mounts</td><td>{@link #FALLBACK}</td><td>this one makes way for them</td></tr>
  * </table>
  *
  * <p>Bits, not an ordered enum: this was {@code ADDITIVE < MODIFY < REPLACE_RENDER}, but behaviour and rendering are
@@ -85,6 +86,19 @@ public final class ESMountFlags {
      */
     public static final int SUPPRESS_HOST_AI = 1 << 4;
 
+    /**
+     * Give way to the other mounts. What a whole kind of entity is given ({@link DefaultMounts}) always has it.
+     *
+     * <ul>
+     *   <li>One hung on the entity: where the entity uses one component of a kind (an ability system, an animation
+     *       blueprint) and another mount has one too, that one is used.
+     *   <li>One worn as the entity itself ({@link #CONTROL}, {@link #HIDE_HOST_RENDER}): it goes as a whole, neither
+     *       driving nor drawn, once another is worn so ({@link ESMounts#isReplaced}) — a zombie given a character of
+     *       its own is that character. Not for what is only hung on it: a sword's blueprint is no body's.
+     * </ul>
+     */
+    public static final int FALLBACK = 1 << 5;
+
     /** First bit a third party may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 8;
 
@@ -142,7 +156,8 @@ public final class ESMountFlags {
             new Named("hide_host_render", HIDE_HOST_RENDER),
             new Named("hide_self_render", HIDE_SELF_RENDER),
             new Named("fit_host", FIT_HOST),
-            new Named("suppress_host_ai", SUPPRESS_HOST_AI));
+            new Named("suppress_host_ai", SUPPRESS_HOST_AI),
+            new Named("fallback", FALLBACK));
 
     /** Every name {@code /es mount} suggests, presets first. */
     public static List<String> names() {

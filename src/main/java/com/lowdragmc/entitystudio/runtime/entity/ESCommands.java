@@ -596,11 +596,12 @@ public final class ESCommands {
             source.sendFailure(Component.literal("no entity to report on"));
             return 0;
         }
-        if (!(entity instanceof IESEntity studio)) {
+        if (!(entity instanceof IESEntity)) {
             source.sendFailure(Component.literal("that is not an entity EntityStudio can reach"));
             return 0;
         }
-        var mounts = studio.esMounts();
+        ESMounts worn = ESMounts.of(entity);
+        var mounts = worn.mounts();
         source.sendSuccess(
                 () -> Component.literal("#" + entity.getId() + " "
                         + BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())
@@ -617,6 +618,10 @@ public final class ESCommands {
             var instance = ESEntityRuntime.instance(entity, mount.id());
             StringBuilder line = new StringBuilder(
                     "  '" + mount.id() + "' " + ESMountFlags.describe(mount.flags()) + " -> " + mount.prefab());
+            boolean drives = worn.drives(mount);
+            if (worn.isReplaced(mount)) {
+                line.append("\n      not drawn, not driving: gives way to another mount worn as the body");
+            }
             if (instance == null) {
                 line.append("\n      NO TREE — the server could not read that prefab, or it has " + "not ticked yet");
             } else {
@@ -632,13 +637,13 @@ public final class ESCommands {
                                         ? "none"
                                         : mover.type() + " (" + mover.modeId() + ", "
                                                 + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
-                if (mover != null && !mount.controls()) {
+                if (mover != null && !drives && !worn.isReplaced(mount)) {
                     // worn as a skin: the mover runs but vanilla still moves the body, so its facing is not the body's
                     line.append(" (not driving: worn without control)");
                 }
                 var input = instance.root().getComponentInChildren(InputProducerComponent.class);
                 line.append(", producer: ").append(input == null ? "none" : input.type());
-                if (mover != null && mount.controls()) {
+                if (mover != null && drives) {
                     // side by side, so they come from one tick: where the body points, where the steering looks, and
                     // which of the two the body follows
                     line.append("\n      facing: ")
@@ -646,7 +651,7 @@ public final class ESCommands {
                                     "body %.1f, look %.1f, facing %s",
                                     mover.yaw(), mover.controlYaw(), facingRule(input)));
                 }
-                if (mount.controls() && mover != null) {
+                if (drives && mover != null) {
                     line.append("\n      driving this entity: ").append(DrivenEntities.isDriven(entity));
                 }
             }

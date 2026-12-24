@@ -72,6 +72,16 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
         return ESMountFlags.has(flags, ESMountFlags.SUPPRESS_HOST_AI);
     }
 
+    /** Whether it is worn to make way for others — see {@link ESMountFlags#FALLBACK}. */
+    public boolean givesWay() {
+        return ESMountFlags.has(flags, ESMountFlags.FALLBACK);
+    }
+
+    /** Whether it is worn as the entity itself, rather than hung on it: it may write to it, or is drawn for it. */
+    public boolean standsForHost() {
+        return controls() || hidesHostRender();
+    }
+
     /**
      * Persisted by name, one bit per entry: {@code ["control", "hide_host_render"]} rather than {@code 3}, because saves
      * and hand-edited NBT are read by people. Absent means {@link ESMountFlags#NONE}. Bits, never preset names

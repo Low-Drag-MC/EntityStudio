@@ -160,6 +160,17 @@ public final class ESAttachments {
                     .copyOnDeath()
                     .build());
 
+    /**
+     * The mounts an entity was given for being of its kind, as they were given ({@link DefaultMounts}), so one taken off
+     * since is not put on again. Saved; {@code copyOnDeath}, or a respawned player would be given back what they took
+     * off. Not sent.
+     */
+    public static final Supplier<AttachmentType<ESMounts>> DEFAULT_MOUNTS_GIVEN =
+            TYPES.register("default_mounts_given", () -> AttachmentType.builder(() -> ESMounts.EMPTY)
+                    .serialize(ESMounts.CODEC, mounts -> !mounts.isEmpty())
+                    .copyOnDeath()
+                    .build());
+
     private ESAttachments() {}
 
     public static void register(IEventBus modEventBus) {

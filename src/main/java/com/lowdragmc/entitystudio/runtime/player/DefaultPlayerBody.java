@@ -17,7 +17,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
  *
  * <p>Once per player, kept on the player ({@link ESAttachments#FIRST_JOIN_DONE}): taken off or replaced afterwards, it
  * is not put back, and a player who first joined with the setting off does not get it when it is turned on. A player
- * who already wears something on their first join (a datapack, another mod) is left as they are.
+ * who already wears something on their first join (a datapack, another mod) is left as they are — but for what every
+ * player is given ({@code DefaultMounts}) that is no body.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class DefaultPlayerBody {
@@ -46,11 +47,16 @@ public final class DefaultPlayerBody {
         }
         player.setData(ESAttachments.FIRST_JOIN_DONE, true);
         IESEntity body = IESEntity.of(player);
-        if (!wear || !body.esMounts().isEmpty()) {
+        if (!wear || !body.esMounts().stream().allMatch(DefaultPlayerBody::goesUnder)) {
             return false;
         }
         // as its root says it is worn (PlayerPrefab.build): over vanilla's player, which goes on moving it
         body.addESMount(new ESMount(MOUNT, PlayerPrefab.ID, ESMountFlags.SKIN));
         return true;
+    }
+
+    /** Whether the built-in player goes with {@code worn}: given to every player, and no body of theirs itself. */
+    private static boolean goesUnder(ESMount worn) {
+        return worn.givesWay() && !worn.standsForHost() && !worn.id().equals(MOUNT);
     }
 }

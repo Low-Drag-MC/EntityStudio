@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
+import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumberPresets;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnPresets;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
@@ -48,6 +49,8 @@ public final class Prefabs {
         LockOnPresets.register();
         // damage numbers on their own (doc 87 §22)
         DamageNumberPresets.register();
+        // mobs that stand up to crowd control, the bosses' among them (doc 87 §36)
+        BodyPresets.register();
         // Unreal's native target actor classes (doc 41 §17.10.9): Wait Target Data spawns them on either side
         TargetActorClasses.register();
         // the built-in player (doc 71 §11): its model comes from PlayerModelAssets, a source common setup registers

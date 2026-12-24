@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -18,25 +19,29 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PrefabGroup {
 
-    private record Member(String id, PrefabInstance tree, boolean controls) {}
+    private record Member(ESMount mount, PrefabInstance tree) {
+        String id() {
+            return mount.id();
+        }
+    }
 
     private final List<Member> members = new ArrayList<>(3);
+    /** What the members are worn as, in their order. */
+    private ESMounts mounts = ESMounts.EMPTY;
 
     private PrefabInstance[] frameOrder = new PrefabInstance[0];
     private int frameOrderKey;
 
     /**
-     * Puts a tree in, under {@code mountId}; one already under that id is replaced, as a mount put on again is.
-     *
-     * @param controls whether it is worn to drive the others ({@code ESMountFlags.CONTROL}): {@link #find} answers off
-     *     it first
+     * Puts a tree in, worn as {@code mount} says; one already under that id is replaced, as a mount put on again is.
      */
-    public void join(String mountId, PrefabInstance tree, boolean controls) {
+    public void join(ESMount mount, PrefabInstance tree) {
         if (tree.entity() != null) {
             throw new IllegalArgumentException(tree + " is mounted on an entity, which already answers for it");
         }
-        members.removeIf(member -> member.id.equals(mountId) || member.tree == tree);
-        members.add(new Member(mountId, tree, controls));
+        members.removeIf(member -> member.id().equals(mount.id()) || member.tree == tree);
+        members.add(new Member(mount, tree));
+        mounts = new ESMounts(members.stream().map(Member::mount).toList());
         tree.setGroup(this);
         frameOrderKey = 0;
     }
@@ -45,7 +50,7 @@ public final class PrefabGroup {
     @Nullable
     public PrefabInstance get(String mountId) {
         for (Member member : members) {
-            if (member.id.equals(mountId)) {
+            if (member.id().equals(mountId)) {
                 return member.tree.isDestroyed() ? null : member.tree;
             }
         }
@@ -56,7 +61,7 @@ public final class PrefabGroup {
     public String idOf(PrefabInstance tree) {
         for (Member member : members) {
             if (member.tree == tree) {
-                return member.id;
+                return member.id();
             }
         }
         return "";
@@ -72,8 +77,8 @@ public final class PrefabGroup {
     }
 
     /**
-     * A running component of {@code type} on any of the trees, ranked as {@link ESEntityRuntime#find} ranks an entity's:
-     * one worn to drive the others first, then the {@link ESMount#BODY}, then the order they joined.
+     * A running component of {@code type} on any of the trees, ranked as {@link ESEntityRuntime#find} ranks an entity's
+     * ({@link ESMounts#rank}).
      */
     @Nullable
     public <T> T find(Class<T> type) {
@@ -81,21 +86,15 @@ public final class PrefabGroup {
         int bestRank = Integer.MAX_VALUE;
         for (int i = 0; i < members.size(); i++) {
             Member member = members.get(i);
-            if (member.tree.isDestroyed()) {
+            int rank = mounts.rank(i);
+            if (member.tree.isDestroyed() || rank >= bestRank) {
                 continue;
             }
             T found = member.tree
                     .root()
                     .getComponentInChildren(
                             type, candidate -> !(candidate instanceof ESComponent component) || component.isActive());
-            if (found == null) {
-                continue;
-            }
-            if (member.controls) {
-                return found;
-            }
-            int rank = ESMount.BODY.equals(member.id) ? -1 : i;
-            if (best == null || rank < bestRank) {
+            if (found != null) {
                 best = found;
                 bestRank = rank;
             }
@@ -143,7 +142,7 @@ public final class PrefabGroup {
         String mount = object.attachedMount();
         if (!mount.isEmpty()) {
             for (int j = 0; j < members.size(); j++) {
-                if (j != self && members.get(j).id.equals(mount)) {
+                if (j != self && members.get(j).id().equals(mount)) {
                     into[j] = true;
                 }
             }

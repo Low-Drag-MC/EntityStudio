@@ -162,8 +162,8 @@ public class AbilityGrantComponent extends ESComponent {
 
     /**
      * Keeps the grants on the component they belong on. Cheap when nothing changed — one number per mount, the
-     * entity's shape; the search itself only when that moves, or now and then while there is nothing to give to (a
-     * body switched back on does not change the shape).
+     * entity's shape; the search itself only when that moves, when what it gave to stops or leaves the body to another,
+     * or now and then while there is nothing to give to (a body switched back on does not change the shape).
      */
     private void follow() {
         PrefabInstance tree = owner() == null ? null : owner().tree();
@@ -173,7 +173,7 @@ public class AbilityGrantComponent extends ESComponent {
         ESEntityRuntime entity = tree.entity();
         int shape = entity != null ? entity.shapeEpoch() : tree.root().structureEpoch();
         if (shape == searchedShape) {
-            if (target != null ? target.isActive() : --ticksToSearch > 0) {
+            if (target != null ? target.isActive() && !target.isStandingAside() : --ticksToSearch > 0) {
                 return;
             }
         }

@@ -116,6 +116,19 @@ public final class StandardEffects {
      * {@code event.poise.broken}.
      */
     public static final String POISE_BROKEN = "es:poise_broken";
+    /**
+     * {@link #POISE_BROKEN} and a stagger in one, 2 seconds unsaid: for a Poise Break Effect whose break is the opening
+     * itself. A stagger beside the break would be refused by a body whose poise is its super armour
+     * ({@link #POISE_ARMOR}), which this ends.
+     */
+    public static final String POISE_BROKEN_STAGGER = "es:poise_broken_stagger";
+    /**
+     * Super armour for as long as the body's poise holds: put on once and for good, asleep while the poise is broken.
+     * Not a buff, so nothing that takes buffs off takes it.
+     */
+    public static final String POISE_ARMOR = "es:poise_armor";
+    /** {@link #CC_IMMUNE} for good, as a body born with it: not a buff either. */
+    public static final String CC_IMMUNE_INNATE = "es:cc_immune_innate";
     /** The target's poise back to its {@code es:max_poise} at once — how a break ends. */
     public static final String POISE_REFILL = "es:poise_refill";
     /**
@@ -283,9 +296,13 @@ public final class StandardEffects {
         GameplayEffects.register(state(SUPER_ARMOR, 1f, EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.EFFECT_BUFF)
                 .build());
         GameplayEffects.register(state(CC_IMMUNE, 2f, EsGameplayTags.STATE_CC_IMMUNE, EsGameplayTags.EFFECT_BUFF)
-                // by what an effect gives, so a mod's own crowd control is refused too
-                .component(new EffectComponents.Immunity(
-                        List.of(EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(EsGameplayTags.STATE_CC)))))
+                .component(refusesControls())
+                .build());
+        GameplayEffects.register(EffectDef.builder(CC_IMMUNE_INNATE)
+                .infinite()
+                .component(grants(EsGameplayTags.STATE_CC_IMMUNE))
+                .component(refusesControls())
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .build());
         GameplayEffects.register(
                 state(GUARD_BROKEN, 1.5f, EsGameplayTags.STATE_GUARD_BROKEN, EsGameplayTags.EFFECT_DEBUFF)
@@ -312,18 +329,22 @@ public final class StandardEffects {
                 .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.STATE_POISE_BROKEN))
                 .component(new EffectComponents.AdditionalEffects(List.of(POISE_REGEN_PAUSE), List.of()))
                 .build());
-        // a state as the defensive ones are, and gone with its body as a crowd control is
-        GameplayEffects.register(EffectDef.builder(POISE_BROKEN)
-                .lasting(duration(3f))
-                .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+        GameplayEffects.register(poiseBreak(POISE_BROKEN, 3f)
                 .component(grants(EsGameplayTags.STATE_POISE_BROKEN))
-                .component(new EffectComponents.AdditionalEffects(List.of(), List.of(POISE_REFILL)))
-                .cue(shows(EsGameplayTags.CUE_POISE_BROKEN))
+                .build());
+        GameplayEffects.register(poiseBreak(POISE_BROKEN_STAGGER, 2f)
+                .component(grants(
+                        EsGameplayTags.STATE_POISE_BROKEN,
+                        EsGameplayTags.STATE_CC_STAGGERED,
+                        EsGameplayTags.STATE_MOVEMENT_STOPPED))
+                .component(blocksActions())
+                .component(cancelsActions())
+                .build());
+        GameplayEffects.register(EffectDef.builder(POISE_ARMOR)
+                .infinite()
+                .component(grants(EsGameplayTags.STATE_SUPER_ARMOR))
+                .component(sleepsWhileTargetHas(EsGameplayTags.STATE_POISE_BROKEN))
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
-                .stackPolicies(
-                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
-                        Stacking.PeriodPolicy.NEVER_RESET,
-                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
                 .build());
         GameplayEffects.register(EffectDef.builder(POISE_REFILL)
                 .modifier(EffectModifier.of(AttributeSets.POISE, ModOp.OVERRIDE, ofTarget(AttributeSets.MAX_POISE, 1f)))
@@ -394,11 +415,7 @@ public final class StandardEffects {
                 .infinite()
                 .every(REGEN_PERIOD, false)
                 .modifier(EffectModifier.of(value, ModOp.ADD_BASE, ofTarget(rate, REGEN_PERIOD)))
-                .component(new EffectComponents.TargetTagRequirements(
-                        null,
-                        new GameplayTagRequirements(
-                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(asleepWhile), null),
-                        null))
+                .component(sleepsWhileTargetHas(asleepWhile))
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .build();
     }
@@ -477,6 +494,29 @@ public final class StandardEffects {
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK);
     }
 
+    /**
+     * What a body's poise running out puts on it, for {@code data.duration}: a state as the defensive ones are, gone with
+     * its body as a crowd control is, the poise refilled as it comes off.
+     */
+    private static EffectDef.Builder poiseBreak(String id, float seconds) {
+        return EffectDef.builder(id)
+                .lasting(duration(seconds))
+                .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of(POISE_REFILL)))
+                .cue(shows(EsGameplayTags.CUE_POISE_BROKEN))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK);
+    }
+
+    /** Refuses whatever gives a {@code state.cc} tag — by what an effect gives, so a mod's own crowd control too. */
+    private static EffectComponents.Immunity refusesControls() {
+        return new EffectComponents.Immunity(
+                List.of(EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(EsGameplayTags.STATE_CC))));
+    }
+
     /** What the body looks like while the effect is on it ({@code StandardCues} answers it). */
     private static EffectCue shows(GameplayTag cue) {
         return EffectCue.of(GameplayTagContainer.of(cue));
@@ -516,6 +556,14 @@ public final class StandardEffects {
         return new EffectComponents.TargetTagRequirements(
                 new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(tags), null),
                 null,
+                null);
+    }
+
+    /** On the body still, and doing nothing, while it holds any of {@code tags}. */
+    private static EffectComponents.TargetTagRequirements sleepsWhileTargetHas(GameplayTag... tags) {
+        return new EffectComponents.TargetTagRequirements(
+                null,
+                new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(tags), null),
                 null);
     }
 

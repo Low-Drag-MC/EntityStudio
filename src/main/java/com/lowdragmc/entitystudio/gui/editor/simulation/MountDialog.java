@@ -211,6 +211,7 @@ public final class MountDialog {
         rows.add(flag("hide_host_render", ESMountFlags.HIDE_HOST_RENDER, flags, set, editable, idPrefix));
         rows.add(flag("hide_self_render", ESMountFlags.HIDE_SELF_RENDER, flags, set, editable, idPrefix));
         rows.add(flag("fit_host", ESMountFlags.FIT_HOST, flags, set, editable, idPrefix));
+        rows.add(flag("fallback", ESMountFlags.FALLBACK, flags, set, editable, idPrefix));
         // greyed while it may not be changed, checked as it is drawn: whether it may can change while it is shown
         for (Configurator row : rows) {
             row.addEventListener(UIEvents.TICK, e -> row.inlineContainer.setActive(editable.getAsBoolean()));

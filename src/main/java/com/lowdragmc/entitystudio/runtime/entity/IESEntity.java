@@ -70,7 +70,7 @@ public interface IESEntity {
      */
     default void addESMount(ESMount mount) {
         Entity self = esSelf();
-        ESMounts current = current(self);
+        ESMounts current = ESMounts.of(self);
         ESMount worn = current.find(mount.id());
         // the same prefab worn again keeps its tree and its overrides, taking only the new flags
         if (worn != null
@@ -86,14 +86,14 @@ public interface IESEntity {
     /** The mount with {@code mount}'s id changed where it stands among the others ({@link ESMounts#updated}). */
     default void updateESMount(ESMount mount) {
         Entity self = esSelf();
-        MountStates.remounted(self, mount.id(), current(self).find(mount.id()), mount);
-        self.setData(ESAttachments.MOUNTS, current(self).updated(mount));
+        MountStates.remounted(self, mount.id(), ESMounts.of(self).find(mount.id()), mount);
+        self.setData(ESAttachments.MOUNTS, ESMounts.of(self).updated(mount));
     }
 
     /** @return false when nothing had that id, in which case no sync was provoked either */
     default boolean removeESMount(String id) {
         Entity self = esSelf();
-        ESMounts current = current(self);
+        ESMounts current = ESMounts.of(self);
         ESMounts next = current.without(id);
         if (next == current) {
             return false;
@@ -435,12 +435,6 @@ public interface IESEntity {
     default boolean hasESContent() {
         ESMounts mounts = esSelf().getExistingDataOrNull(ESAttachments.MOUNTS);
         return mounts != null && !mounts.isEmpty();
-    }
-
-    /** The current set without materialising an attachment on an entity that has none. */
-    private static ESMounts current(Entity entity) {
-        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        return mounts == null ? ESMounts.EMPTY : mounts;
     }
 
     /** Convenience for the common "is this entity one of ours" test at a call site with an Entity. */

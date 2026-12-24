@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.client.fx.PhotonFxInstance;
 import com.lowdragmc.entitystudio.client.fx.PhotonFxSource;
 import com.lowdragmc.entitystudio.client.fx.surface.BodySurfaces;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -145,6 +147,8 @@ public class ChainsHoldScenario implements UIScenario {
                 sc.level().getEntity(sc.<Integer>get(each)).discard();
             }
             sc.put(DRAGON, stand(sc, EntityType.ENDER_DRAGON, sc.<Vec3>get(AT).add(0, 0, -17), 35));
+            // one no root is refused by
+            IESEntity.of(sc.level().getEntity(sc.<Integer>get(DRAGON))).removeESMount(DefaultMounts.DEFAULT_ID);
         });
         winged(s);
         farAway(s);

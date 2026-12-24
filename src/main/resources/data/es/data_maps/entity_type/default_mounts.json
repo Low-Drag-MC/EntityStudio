@@ -1,0 +1,7 @@
+{
+  "values": {
+    "#c:bosses": [
+      { "prefab": "es:cc_immune_body" }
+    ]
+  }
+}

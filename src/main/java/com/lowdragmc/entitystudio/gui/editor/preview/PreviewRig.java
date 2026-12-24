@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
@@ -175,7 +176,7 @@ public final class PreviewRig {
             // the copy is the tree's root, as on an entity: an Attach To path is walked from the root down
             PrefabInstance tree =
                     PrefabInstance.forEditor(playing).adopt(each.mount().prefab(), copy);
-            group.join(each.mount().id(), tree, each.mount().controls());
+            group.join(each.mount(), tree);
             trees.add(tree);
             if (each == playedOn) {
                 driven = tree;
@@ -196,8 +197,8 @@ public final class PreviewRig {
      * One tree of a prefab worn with its Pre-mounts.
      *
      * @param own  the prefab itself, not one of its Pre-mounts
-     * @param rank where it comes when a rig is looked for: the prefab itself, then one worn to drive the others, the
-     *             body, the rest in order — {@code ESEntityRuntime.find}'s ranking after the prefab's own
+     * @param rank where it comes when a rig is looked for: the prefab itself, then as on an entity
+     *             ({@link ESMounts#rank})
      */
     private record Worn(ESMount mount, ESObject template, boolean own, int rank) {}
 
@@ -216,17 +217,16 @@ public final class PreviewRig {
         if (plan.first().isEmpty()) {
             return List.of();
         }
-        List<ESMount> mounts = Simulations.placed(id, template, plan, new ArrayList<>());
-        List<Worn> worn = new ArrayList<>(mounts.size());
-        for (int i = 0; i < mounts.size(); i++) {
-            ESMount mount = mounts.get(i);
+        ESMounts mounts = new ESMounts(Simulations.placed(id, template, plan, new ArrayList<>()));
+        List<Worn> worn = new ArrayList<>(mounts.mounts().size());
+        for (int i = 0; i < mounts.mounts().size(); i++) {
+            ESMount mount = mounts.mounts().get(i);
             boolean own = mount.prefab().equals(id);
             ESObject each = own ? template : template(mount.prefab());
             if (each == null) {
                 continue;
             }
-            int rank = own ? -3 : mount.controls() ? -2 : ESMount.BODY.equals(mount.id()) ? -1 : i;
-            worn.add(new Worn(mount, each, own, rank));
+            worn.add(new Worn(mount, each, own, own ? Integer.MIN_VALUE : mounts.rank(i)));
         }
         return worn;
     }

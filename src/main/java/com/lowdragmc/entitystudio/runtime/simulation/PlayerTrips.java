@@ -161,7 +161,9 @@ public final class PlayerTrips {
         }
     }
 
+    /** Everything off, and what its type gives forgotten with it: given again where it goes, not taken for taken off. */
     public static void unmountNow(ServerPlayer player) {
+        player.removeData(ESAttachments.DEFAULT_MOUNTS_GIVEN);
         if (player.hasData(ESAttachments.MOUNTS)) {
             player.removeData(ESAttachments.MOUNTS);
             ESLevelRuntime.tick(player);

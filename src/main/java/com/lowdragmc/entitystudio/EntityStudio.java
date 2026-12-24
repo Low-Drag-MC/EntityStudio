@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.collision.BodyProfiles;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionSettingsTables;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentCommands;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentReadings;
+import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity;
@@ -84,6 +85,7 @@ public class EntityStudio {
         ESAttachments.register(modEventBus);
         SceneRegistries.register(modEventBus);
         modEventBus.addListener(BodyProfiles::register);
+        modEventBus.addListener(DefaultMounts::register);
         modEventBus.addListener(
                 FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {

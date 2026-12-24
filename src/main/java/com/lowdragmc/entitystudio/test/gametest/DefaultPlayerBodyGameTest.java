@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -86,6 +87,28 @@ public final class DefaultPlayerBodyGameTest {
                     body.esMounts().size() == 1 && body.esMount("hat") != null);
             body.removeESMount("hat");
             assertTrue(helper, "and the first join is over", !DefaultPlayerBody.firstJoin(player, true));
+        } finally {
+            leave(helper, player);
+        }
+        helper.succeed();
+    }
+
+    /** What every player is given is under the built-in player, unless it is a body of theirs itself. */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void whatEveryPlayerIsGivenGoesWithIt(GameTestHelper helper) {
+        ServerPlayer player = newcomer(helper);
+        IESEntity body = IESEntity.of(player);
+        try {
+            body.addESMount(new ESMount("by_type", BodyPresets.POISE, ESMountFlags.FALLBACK));
+            assertTrue(helper, "⭐ put on beside it", DefaultPlayerBody.firstJoin(player, true));
+            assertTrue(helper, "both worn", body.esMounts().size() == 2);
+
+            player.removeData(ESAttachments.FIRST_JOIN_DONE);
+            body.removeESMount(DefaultPlayerBody.MOUNT);
+            body.updateESMount(
+                    new ESMount("by_type", BodyPresets.POISE, ESMountFlags.HIDE_HOST_RENDER | ESMountFlags.FALLBACK));
+            assertTrue(helper, "⭐ not beside one drawn for the player", !DefaultPlayerBody.firstJoin(player, true));
         } finally {
             leave(helper, player);
         }

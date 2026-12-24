@@ -5,6 +5,7 @@ import io.netty.buffer.ByteBuf;
 import java.util.*;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -44,14 +45,78 @@ public record ESMounts(List<ESMount> mounts) {
         return mounts.isEmpty();
     }
 
+    /** What {@code entity} wears, without putting the attachment on one that has none. */
+    public static ESMounts of(Entity entity) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        return mounts == null ? EMPTY : mounts;
+    }
+
     /** Whether any mount in this set asks for the host mob's vanilla AI to be suppressed. */
     public boolean suppressesHostAi() {
         for (int i = 0; i < mounts.size(); i++) {
-            if (mounts.get(i).suppressesHostAi()) {
+            ESMount mount = mounts.get(i);
+            if (mount.suppressesHostAi() && !isReplaced(mount)) {
                 return true;
             }
         }
         return false;
+    }
+
+    /** Whether {@code mount}, one of these or null, may write to the entity, and does. */
+    public boolean drives(@Nullable ESMount mount) {
+        return mount != null && mount.controls() && !isReplaced(mount);
+    }
+
+    /** Whether the tree of {@code mount}, one of these, is drawn. */
+    public boolean draws(ESMount mount) {
+        return !mount.hidesSelfRender() && !isReplaced(mount);
+    }
+
+    /** Whether {@code mount}, one of these, takes the place of the entity's own model. */
+    public boolean hidesHostRender(ESMount mount) {
+        return mount.hidesHostRender() && !isReplaced(mount);
+    }
+
+    /**
+     * Whether {@code mount}, one of these, stands for the entity in vain: it gives way ({@link ESMountFlags#FALLBACK}),
+     * and one that does not stands for it too.
+     */
+    public boolean isReplaced(ESMount mount) {
+        if (!mount.givesWay() || !mount.standsForHost()) {
+            return false;
+        }
+        for (int i = 0; i < mounts.size(); i++) {
+            ESMount other = mounts.get(i);
+            if (other.standsForHost() && !other.givesWay()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether of a component {@code mount}, one of these, and another both have, the other's is the entity's. */
+    public boolean yields(ESMount mount) {
+        return mount.givesWay() && (!mount.standsForHost() || isReplaced(mount));
+    }
+
+    /**
+     * Where the mount at {@code index} comes when a component of the entity is looked for ({@code ESEntityRuntime.find}),
+     * lowest first: what drives the entity, the {@link ESMount#BODY}, what is drawn in place of its own model, what is
+     * hung on it, each in mount order; after all of them those that yield.
+     */
+    public int rank(int index) {
+        ESMount mount = mounts.get(index);
+        int count = mounts.size();
+        if (yields(mount)) {
+            return index + count;
+        }
+        if (drives(mount)) {
+            return index - 2 * count - 1;
+        }
+        if (ESMount.BODY.equals(mount.id())) {
+            return -count - 1;
+        }
+        return hidesHostRender(mount) ? index - count : index;
     }
 
     /** By index, so no iterator: asked several times a tick for every body (who drives it). */

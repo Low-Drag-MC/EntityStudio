@@ -167,7 +167,7 @@ public class PreMountsScenario implements UIScenario {
                                     .allMatch(found -> found.element() instanceof ConfiguratorGroup group
                                             && group.isCollapse()
                                             && !group.configuratorContainer.isDisplayed()
-                                            && group.getConfigurators().size() == 5);
+                                            && group.getConfigurators().size() == 6);
                 })
                 .check("the first header whole, not cut where there is room", ctx -> {
                     Label header = header(idFields(ctx).getFirst());

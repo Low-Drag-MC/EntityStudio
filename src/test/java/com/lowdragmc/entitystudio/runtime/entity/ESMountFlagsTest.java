@@ -111,7 +111,8 @@ class ESMountFlagsTest {
             ESMountFlags.SKIN,
             ESMountFlags.LOGIC,
             ESMountFlags.REPLACE,
-            ESMountFlags.SUPPRESS_HOST_AI
+            ESMountFlags.SUPPRESS_HOST_AI,
+            ESMountFlags.SKIN | ESMountFlags.FALLBACK
         }) {
             assertEquals(flags, ESMountFlags.fromNames(ESMountFlags.toNames(flags)));
         }
@@ -131,7 +132,8 @@ class ESMountFlagsTest {
                 | ESMountFlags.HIDE_HOST_RENDER
                 | ESMountFlags.HIDE_SELF_RENDER
                 | ESMountFlags.FIT_HOST
-                | ESMountFlags.SUPPRESS_HOST_AI;
+                | ESMountFlags.SUPPRESS_HOST_AI
+                | ESMountFlags.FALLBACK;
         assertTrue(ESMountFlags.CUSTOM_0 > ours, "third-party bits start above ours");
         assertEquals(
                 0,

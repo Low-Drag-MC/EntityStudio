@@ -152,11 +152,18 @@ public final class VanillaAttributeBridge {
 
         /** Our bases of {@code ids} were set afresh — the sets', a level's — and hold none of Minecraft's side now. */
         public void forget(Collection<String> ids) {
+            forget(ids, false);
+        }
+
+        /** @param gone whether the body has lost them, rather than been given new bases */
+        void forget(Collection<String> ids, boolean gone) {
             if (agreed == null) {
                 return;
             }
             for (int i = 0; i < agreed.length; i++) {
-                if (ids.contains(LINKS.get(i).ours())) {
+                // a VALUE link's base is not on top of Minecraft's: the one a level set stands
+                if ((gone || LINKS.get(i).unit() == Unit.TOTAL)
+                        && ids.contains(LINKS.get(i).ours())) {
                     agreed[i] = Float.NaN;
                 }
             }
@@ -394,7 +401,7 @@ public final class VanillaAttributeBridge {
         if (!(system.hostEntity() instanceof LivingEntity living)) {
             return;
         }
-        system.totals().forget(ids);
+        system.totals().forget(ids, true);
         for (Link link : LINKS) {
             AttributeInstance instance = living.getAttribute(link.theirs());
             if (instance != null && ids.contains(link.ours()) && (link.unit() != Unit.TOTAL || system.isAuthority())) {
@@ -448,12 +455,15 @@ public final class VanillaAttributeBridge {
      * play did to it, which is the body's to keep: a level gained ({@link AbilitySystemComponent#initAttributeSetDefaults}),
      * a permanent change of ours. The number to compare is kept on the body ({@link ESAttachments#VITALS_SETS_MAX_HEALTH});
      * a body started before it was kept takes its sets' number as it is now, and follows from there.
+     *
+     * <p>Not for a system that keeps the body's numbers ({@link AbilitySystemComponent#keepsBodyNumbers}): its sets start
+     * at the body's.
      */
     private static void startVitals(AbilitySystemComponent system, LivingEntity living) {
         var attributes = system.attributes();
         boolean health = attributes.has(AttributeSets.HEALTH);
         boolean max = attributes.has(AttributeSets.MAX_HEALTH);
-        if (!health && !max) {
+        if ((!health && !max) || system.keepsBodyNumbers()) {
             return;
         }
         AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
@@ -677,6 +687,10 @@ public final class VanillaAttributeBridge {
      *
      * <p>Pushed again even when our number did not move, as nobody is told then: a body an effect holds at 0 armour that
      * puts armour on stays at 0, and the push has to take the new armour back off Minecraft's side.
+     *
+     * <p>For a system that keeps the body's numbers ({@link AbilitySystemComponent#keepsBodyNumbers}) the
+     * {@link Unit#VALUE} links too, where the first time — for one that loaded with no body — takes the place of the
+     * sets' number: a zombie strikes for its 3, not for the 3 on top of ours.
      */
     public static void reconcileTotals(AbilitySystemComponent system, LivingEntity living) {
         AttributeContainer attributes = system.attributes();
@@ -684,7 +698,9 @@ public final class VanillaAttributeBridge {
         float[] agreed = totals.agreed();
         for (int i = 0; i < LINKS.size(); i++) {
             Link link = LINKS.get(i);
-            if (link.unit() != Unit.TOTAL || !attributes.has(link.ours())) {
+            boolean total = link.unit() == Unit.TOTAL;
+            boolean kept = system.keepsBodyNumbers() && keeps(link);
+            if ((!total && !kept) || !attributes.has(link.ours())) {
                 continue;
             }
             AttributeInstance instance = living.getAttribute(link.theirs());
@@ -697,9 +713,43 @@ public final class VanillaAttributeBridge {
                 continue;
             }
             agreed[i] = theirs;
-            attributes.setBase(link.ours(), attributes.base(link.ours()) + (Float.isNaN(was) ? theirs : theirs - was));
+            boolean first = Float.isNaN(was);
+            float ours = first && kept ? 0f : attributes.base(link.ours());
+            attributes.setBase(link.ours(), ours + (first ? theirs : theirs - was));
             push(attributes, living, i, totals);
         }
+    }
+
+    /**
+     * The body's health, its ceiling and its {@link Unit#VALUE} numbers as the bases of a system that keeps them
+     * ({@link AbilitySystemComponent#keepsBodyNumbers}), before its sets' effects work on them: 10% more attack is 10%
+     * of the body's. Nothing is pushed, as the system may not be the body's ({@link #install} is what makes it so); nor
+     * is the ceiling agreed on, or an effect of its sets raising it for good would raise it again with every load.
+     */
+    static void seedBodyNumbers(AbilitySystemComponent system, LivingEntity living) {
+        AttributeContainer attributes = system.attributes();
+        AttributeInstance ceiling = living.getAttribute(Attributes.MAX_HEALTH);
+        if (ceiling != null && attributes.has(AttributeSets.MAX_HEALTH)) {
+            attributes.setBase(AttributeSets.MAX_HEALTH, theirs(ceiling));
+        }
+        if (attributes.has(AttributeSets.HEALTH)) {
+            attributes.setBase(AttributeSets.HEALTH, living.getHealth());
+        }
+        float[] agreed = system.totals().agreed();
+        for (int i = 0; i < LINKS.size(); i++) {
+            Link link = LINKS.get(i);
+            AttributeInstance instance =
+                    keeps(link) && attributes.has(link.ours()) ? living.getAttribute(link.theirs()) : null;
+            if (instance != null) {
+                agreed[i] = system.totals().others(i).of(instance).theirs(instance);
+                attributes.setBase(link.ours(), agreed[i]);
+            }
+        }
+    }
+
+    /** Whether a system that keeps the body's numbers keeps this link's; the ceiling is {@link #reconcileVitals}'s. */
+    private static boolean keeps(Link link) {
+        return link.unit() == Unit.VALUE && !AttributeSets.MAX_HEALTH.equals(link.ours());
     }
 
     /**

@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.mixin.client.EntityRendererInvoker;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -52,7 +53,8 @@ public final class ESMountRenderer {
      * Cancelled before the vanilla model when any mount asks for the host to be hidden.
      *
      * <p>Any mount, deliberately: hiding the host is an effect on the entity, and one prefab that wants to be the body
-     * is not overruled by another that only wants to hang off it.
+     * is not overruled by another that only wants to hang off it. Unless it is a default one another body replaces
+     * ({@link ESMounts#isReplaced}).
      *
      * <p>Cancelling takes the entity's whole layer stack with it — armour, held items, the red damage flash — which is
      * why it is opt-in per mount rather than implied by carrying anything at all. The name tag is drawn back
@@ -69,8 +71,9 @@ public final class ESMountRenderer {
             return;
         }
         boolean replaced = false;
-        for (ESMount mount : studio.esMounts()) {
-            if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
+        ESMounts mounts = ESMounts.of(entity);
+        for (ESMount mount : mounts.mounts()) {
+            if (mounts.hidesHostRender(mount) && studio.esInstance(mount.id()) != null) {
                 replaced = true;
                 break;
             }
@@ -236,13 +239,14 @@ public final class ESMountRenderer {
         RenderBounds.Cull cull = pass == PerspectivePass.FIRST_PERSON_LAYER
                 ? null
                 : RenderBounds.cullFor(entity, IrisCompat.isShadowPass());
-        for (ESMount mount : studio.esMounts()) {
+        ESMounts mounts = ESMounts.of(entity);
+        for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = handle.instance(mount.id());
             // A hidden mount is skipped here and nowhere else: it keeps its tree, its components and
             // its control over the host, and only stops being drawn. Its playhead keeps moving,
             // unlike an entity that walked off screen: "was anyone looking" is answered per entity
             // (noteDrawn below), and a hidden mount belongs to an entity that is being drawn.
-            if (instance == null || mount.hidesSelfRender()) {
+            if (instance == null || !mounts.draws(mount)) {
                 continue;
             }
             poseStack.pushPose();
@@ -297,8 +301,9 @@ public final class ESMountRenderer {
 
     /** Whether the loop above draws any mount — the same test it skips a mount by. */
     private static boolean drawsAnyMount(IESEntity studio, ESEntityRuntime handle) {
-        for (ESMount mount : studio.esMounts()) {
-            if (handle.instance(mount.id()) != null && !mount.hidesSelfRender()) {
+        ESMounts mounts = ESMounts.of(studio.esSelf());
+        for (ESMount mount : mounts.mounts()) {
+            if (handle.instance(mount.id()) != null && mounts.draws(mount)) {
                 return true;
             }
         }
@@ -315,9 +320,10 @@ public final class ESMountRenderer {
         if (handle == null || handle.isEmpty()) {
             return false;
         }
-        for (ESMount mount : studio.esMounts()) {
+        ESMounts mounts = ESMounts.of(studio.esSelf());
+        for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = handle.instance(mount.id());
-            if (instance != null && !mount.hidesSelfRender() && PrefabRenderWalk.anyIn(instance.root(), pass)) {
+            if (instance != null && mounts.draws(mount) && PrefabRenderWalk.anyIn(instance.root(), pass)) {
                 return true;
             }
         }

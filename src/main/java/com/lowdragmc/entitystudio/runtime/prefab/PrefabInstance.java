@@ -81,6 +81,7 @@ public final class PrefabInstance {
     private final BooleanSupplier playGate;
     private final BooleanSupplier controls;
     private final BooleanSupplier fitsHost;
+    private final BooleanSupplier givesWay;
     private final boolean editor;
     private final boolean beingEdited;
 
@@ -118,6 +119,7 @@ public final class PrefabInstance {
         this.playGate = env.playGate;
         this.controls = env.controls;
         this.fitsHost = env.fitsHost;
+        this.givesWay = env.givesWay;
         this.editor = env.editor;
         this.beingEdited = env.beingEdited;
         this.standingBy = env.standingBy;
@@ -219,6 +221,7 @@ public final class PrefabInstance {
         private BooleanSupplier playGate = () -> true;
         private BooleanSupplier controls = () -> false;
         private BooleanSupplier fitsHost = () -> false;
+        private BooleanSupplier givesWay = () -> false;
         private boolean editor;
         private boolean beingEdited;
         private boolean keepsTemplate;
@@ -241,6 +244,12 @@ public final class PrefabInstance {
         /** Whether this mount asked to be scaled to its host — see {@link ESMountFlags#FIT_HOST}. */
         public Builder fittedToHost(BooleanSupplier fitsHost) {
             this.fitsHost = fitsHost;
+            return this;
+        }
+
+        /** Whether this mount gives way to the entity's others — see {@link ESMountFlags#FALLBACK}. */
+        public Builder givingWay(BooleanSupplier givesWay) {
+            this.givesWay = givesWay;
             return this;
         }
 
@@ -727,6 +736,11 @@ public final class PrefabInstance {
         }
         PrefabGroup group = this.group;
         return group == null ? "" : group.idOf(this);
+    }
+
+    /** Whether what this tree's entity also has on another mount is taken from there ({@code ESMounts.yields}). */
+    public boolean givesWay() {
+        return givesWay.getAsBoolean();
     }
 
     /**

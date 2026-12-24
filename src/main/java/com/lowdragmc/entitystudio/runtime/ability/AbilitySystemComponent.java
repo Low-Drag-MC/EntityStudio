@@ -399,6 +399,14 @@ public class AbilitySystemComponent extends ESComponent
     @ConfigNumber(range = {1, 10000})
     private int attributeLevel = 1;
 
+    /**
+     * Whether the numbers Minecraft keeps of the body start this system's attributes, rather than the sets' starting the
+     * body: health and its ceiling, attack, knockback resistance and attack speed. For a system put on whatever body
+     * comes, whose set of 20 health is no dragon's. Off by default, as a body with sets is what its sets say.
+     */
+    @Configurable(name = "es.ability_system.keep_body_numbers", tips = "es.ability_system.keep_body_numbers.tips")
+    private boolean keepsBodyNumbers;
+
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
 
@@ -598,7 +606,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /** Takes the locks or gives them back as the body holds the tag and has a mover — see {@link #stoppedMover}. */
     private void stopMovement() {
-        MovementComponent want = isActive() && hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED) ? mirroredMover : null;
+        MovementComponent want =
+                isActive() && !standingAside && hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED) ? mirroredMover : null;
         if (want == stoppedMover) {
             return;
         }
@@ -647,7 +656,7 @@ public class AbilitySystemComponent extends ESComponent
      * speed scale is worked out again, from the gravity and the authored jump speed as they are now.
      */
     private void scaleMovement() {
-        MovementComponent want = isActive() && isAuthority() ? mirroredMover : null;
+        MovementComponent want = isActive() && isAuthority() && !standingAside ? mirroredMover : null;
         float speed = want == null ? 1f : scaleOf(AttributeSets.MOVE_SPEED);
         float jumpHeight = want == null ? 1f : scaleOf(AttributeSets.JUMP_HEIGHT_SCALE);
         float jump = jumpHeight == 1f ? 1f : jumpSpeedScale(want, jumpHeight);
@@ -1602,6 +1611,9 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void onLoaded() {
         super.onLoaded();
+        // one that gives way waits for the entity's other trees, built after it in the same pass (onBeginPlay)
+        PrefabInstance tree = tree();
+        standingAside = tree != null && tree.givesWay();
         List<AbilitySetDef> abilitySets = new ArrayList<>();
         Set<String> attributeRefs = new LinkedHashSet<>(attributeSets());
         for (String ref : abilitySetRefs()) {
@@ -1635,6 +1647,9 @@ public class AbilitySystemComponent extends ESComponent
         // now, before a level is gained or the bridge takes Minecraft's ceiling in: the sets' own number
         setsMaxHealthBase =
                 attributes.has(AttributeSets.MAX_HEALTH) ? attributes.base(AttributeSets.MAX_HEALTH) : Float.NaN;
+        if (keepsBodyNumbers && isAuthority() && hostEntity() instanceof LivingEntity living) {
+            VanillaAttributeBridge.seedBodyNumbers(this, living);
+        }
         // the container never looks an asset up itself, so it stays testable without a library
         effects.setResolver(this::resolveEffect);
         effects.setClock(this::gameTick);
@@ -1687,7 +1702,54 @@ public class AbilitySystemComponent extends ESComponent
             layer.addListener(EsGameplayTags.STATE_SUPER_ARMOR, EventType.NEW_OR_REMOVED, firm);
         }
         moverTags.addListener(EsGameplayTags.STATE_SUPER_ARMOR, EventType.NEW_OR_REMOVED, firm);
-        attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+        if (!standingAside) {
+            bridge();
+        }
+    }
+
+    /** Whether another ability system is the entity's while this is mounted to give way — asked again by {@link #bridge}. */
+    private boolean standingAside;
+
+    /** Whether it leaves the body to another ability system: the one {@link AbilitySystems#of} answers with instead. */
+    public boolean isStandingAside() {
+        return standingAside;
+    }
+
+    /**
+     * Takes the body's health, armour and the rest as its own ({@link VanillaAttributeBridge#install}), or lets go of
+     * them while it stands aside. Asked every tick, as there is no event for "the body is in a world now" (a component
+     * built before its entity exists has nothing to bridge to at onLoaded) nor for another system mounted.
+     *
+     * @return whether it has had them since before this
+     */
+    private boolean bridge() {
+        AbilitySystemComponent instead = insteadOfThis();
+        if (standingAside != (instead != null)) {
+            standingAside = instead != null;
+            stopMovement();
+        }
+        if (attributeBridgeInstalled && instead == null) {
+            return true;
+        }
+        if (instead == null) {
+            attributeBridgeInstalled = VanillaAttributeBridge.install(this);
+        } else if (attributeBridgeInstalled) {
+            VanillaAttributeBridge.withdraw(this);
+            attributeBridgeInstalled = false;
+            // both push under one name, so its went too
+            if (instead.attributeBridgeInstalled) {
+                VanillaAttributeBridge.install(instead);
+            }
+        }
+        return false;
+    }
+
+    @Nullable
+    private AbilitySystemComponent insteadOfThis() {
+        PrefabInstance tree = tree();
+        ESEntityRuntime entity = tree == null || !tree.givesWay() ? null : tree.entity();
+        AbilitySystemComponent bodys = entity == null ? null : entity.findCached(AbilitySystemComponent.class);
+        return bodys == null || bodys.tree() == tree ? null : bodys;
     }
 
     /**
@@ -1745,9 +1807,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Override
     public void onBeginPlay() {
-        if (!attributeBridgeInstalled) {
-            attributeBridgeInstalled = VanillaAttributeBridge.install(this);
-        }
+        bridge();
     }
 
     @Override
@@ -2334,6 +2394,8 @@ public class AbilitySystemComponent extends ESComponent
             // a removed attribute tells no listener: what it pushed onto Minecraft's would stay
             if (attributeBridgeInstalled) {
                 VanillaAttributeBridge.released(this, removed);
+            } else {
+                totals.forget(removed, true);
             }
         }
     }
@@ -2372,6 +2434,15 @@ public class AbilitySystemComponent extends ESComponent
     /** The level its attributes start at, set before it loads — the Attribute Level an author sets in the inspector. */
     public void setAttributeLevel(int level) {
         attributeLevel = Math.max(1, level);
+    }
+
+    /** Whether the body's own numbers start the attributes Minecraft keeps too, set before it loads. */
+    public boolean keepsBodyNumbers() {
+        return keepsBodyNumbers;
+    }
+
+    public void setKeepsBodyNumbers(boolean keeps) {
+        keepsBodyNumbers = keeps;
     }
 
     /**
@@ -7634,12 +7705,9 @@ public class AbilitySystemComponent extends ESComponent
         }
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
+        boolean bridged = bridge();
         scaleMovement();
-        // retried here because there is no event for "the body is in a world now": a component built before its entity
-        // exists (every prefab assembled in code) has nothing to bridge to at onLoaded
-        if (!attributeBridgeInstalled) {
-            attributeBridgeInstalled = VanillaAttributeBridge.install(this);
-        } else if (isAuthority() && hostEntity() instanceof LivingEntity living) {
+        if (bridged && isAuthority() && hostEntity() instanceof LivingEntity living) {
             VanillaAttributeBridge.reconcileVitals(this, living);
             if (living instanceof Player player) {
                 VanillaAttributeBridge.reconcileHunger(this, player);
@@ -8151,9 +8219,15 @@ public class AbilitySystemComponent extends ESComponent
      *
      * <p>Writing {@code es:max_health}'s base moves Minecraft's ceiling with it at once — a permanent change to the
      * ceiling is the body's (doc 52 §4.18.3 item 4).
+     *
+     * <p>While it stands aside its numbers are not the body's, and stay its own.
      */
     @Override
     public void writeBase(String attributeId, float value) {
+        if (standingAside) {
+            EffectComponent.EffectTarget.super.writeBase(attributeId, value);
+            return;
+        }
         if (AttributeSets.HEALTH.equals(attributeId) && hostEntity() instanceof LivingEntity living) {
             writeHealth(living, value);
             return;
@@ -8556,7 +8630,8 @@ public class AbilitySystemComponent extends ESComponent
      * killer, as Lyra's health component sends its {@code GameplayEvent.Death} — so a death ability that event triggers
      * starts after the teardown, on a body already dead. Last, {@code event.kill} to the killer's ability system, the
      * same event the other way round: what Lyra broadcasts as its elimination message, here sent where an ability can
-     * be triggered by it.
+     * be triggered by it. The two events are the body's ability system's to tell, once: one that stands aside only
+     * tears down.
      */
     @Override
     public void onBodyDied(DamageSource source) {
@@ -8573,6 +8648,9 @@ public class AbilitySystemComponent extends ESComponent
         }
         addReplicatedTag(EsGameplayTags.STATE_DEAD);
         markStateDirty();
+        if (standingAside) {
+            return;
+        }
         GameplayEventData death =
                 deathEvent(source, hostEntity(), source == lastDamageSource ? lastDamageTaken : 0f, wasTags);
         handleGameplayEvent(death);

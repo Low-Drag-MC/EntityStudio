@@ -120,7 +120,7 @@ public final class ESEntityRuntime {
      *
      * <p>Two prefabs on one entity can carry the same kind of component; the one mounted with
      * {@code ESMountFlags.CONTROL} describes the entity rather than itself, and after it the {@link ESMount#BODY} — a
-     * skin worn as the body still describes it over what is hung on it ({@link #observerRank}). Within a rank, mount
+     * skin worn as the body still describes it over what is hung on it ({@link ESMounts#rank}). Within a rank, mount
      * order, so the answer depends on what was attached, not on iteration.
      *
      * <p>The running filter is inside the walk, not after it: filtering afterwards would let one switched-off component
@@ -139,34 +139,42 @@ public final class ESEntityRuntime {
      * {@link #findCached}'s answers by type, in the shape they were found in. Replaced whole, never changed: an
      * Animation Blueprint on a worker may ask while the render thread does.
      */
-    private record CachedFinds(int shape, Map<Class<?>, ESComponent> byType) {}
+    private record CachedFinds(int shape, @Nullable ESMounts mounts, Map<Class<?>, ESComponent> byType) {}
 
-    private volatile CachedFinds cachedFinds = new CachedFinds(Integer.MIN_VALUE, Map.of());
+    private volatile CachedFinds cachedFinds = new CachedFinds(Integer.MIN_VALUE, null, Map.of());
 
     /**
      * {@link #find}, for a component asked for every tick or frame: the answer is kept while the entity's shape stays
-     * ({@link #shapeEpoch}) and the component runs, as {@code MovementComponent.refreshWarpSources} keeps its own. An
-     * absence is not kept, so a component switched on is found the next time it is asked for; but while the kept one
-     * runs, a higher-ranked one switched on later in the same shape is not looked for.
+     * and its mounts stay ({@link #shapeEpoch}) and the component runs, as {@code MovementComponent.refreshWarpSources}
+     * keeps its own. An absence is not kept, so a component switched on is found the next time it is asked for; nor is
+     * one on a mount that gives way while another is switched off, as that one may be switched on again. But while the
+     * kept one runs, a higher-ranked one switched on later in the same shape is not looked for.
      */
     @Nullable
     public <T extends ESComponent> T findCached(Class<T> type) {
-        int shape = shapeEpoch();
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        int shape = shapeEpoch(mounts);
         CachedFinds cached = cachedFinds;
-        Map<Class<?>, ESComponent> byType = cached.shape() == shape ? cached.byType() : Map.of();
+        // the mounts themselves too: how they are worn ranks them, and is in no epoch
+        boolean current = cached.shape() == shape && cached.mounts() == mounts;
+        Map<Class<?>, ESComponent> byType = current ? cached.byType() : Map.of();
         ESComponent kept = byType.get(type);
-        if (kept != null && kept.isActive()) {
+        if (kept != null
+                && kept.isActive()
+                && (instances.size() == 1
+                        || !kept.owner().tree().givesWay()
+                        || findAllCached(type).size() == 1)) {
             return type.cast(kept);
         }
         T found = find(type);
-        if (found != null || kept != null || byType != cached.byType()) {
+        if (found != kept || !current) {
             Map<Class<?>, ESComponent> next = new IdentityHashMap<>(byType);
             if (found != null) {
                 next.put(type, found);
             } else {
                 next.remove(type);
             }
-            cachedFinds = new CachedFinds(shape, next);
+            cachedFinds = new CachedFinds(shape, mounts, next);
         }
         return found;
     }
@@ -188,8 +196,7 @@ public final class ESEntityRuntime {
             if (found == null) {
                 continue;
             }
-            ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
-            if (mount != null && mount.controls()) {
+            if (mounts != null && mounts.drives(mounts.find(entry.getKey()))) {
                 return found;
             }
             int rank = observerRank(mounts, entry.getKey());
@@ -202,9 +209,8 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * What {@code lookup} finds on its trees, ranked as {@link #find} ranks: on a tree mounted to drive it first, else on
-     * the body, else the first of the rest in mount order. For a lookup that walks a tree itself (an object by path) and wants the same
-     * answer; asked every frame, so nothing is gathered on the way.
+     * What {@code lookup} finds on its trees, ranked as {@link #find} ranks. For a lookup that walks a tree itself (an
+     * object by path) and wants the same answer; asked every frame, so nothing is gathered on the way.
      */
     @Nullable
     public <T> T findIn(Function<PrefabInstance, T> lookup) {
@@ -216,8 +222,7 @@ public final class ESEntityRuntime {
             if (found == null) {
                 continue;
             }
-            ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
-            if (mount != null && mount.controls()) {
+            if (mounts != null && mounts.drives(mounts.find(entry.getKey()))) {
                 return found;
             }
             int rank = observerRank(mounts, entry.getKey());
@@ -236,33 +241,32 @@ public final class ESEntityRuntime {
      */
     public boolean ranksFirst(@Nullable PrefabInstance tree) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        boolean anyControls = false;
-        String id = null;
+        boolean anyDrives = false;
+        boolean body = false;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
             ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
-            boolean controls = mount != null && mount.controls();
+            boolean drives = mounts != null && mounts.drives(mount);
             if (entry.getValue() == tree) {
-                if (controls) {
+                if (drives) {
                     return true;
                 }
-                id = entry.getKey();
+                body = ESMount.BODY.equals(entry.getKey()) && (mount == null || !mounts.yields(mount));
             }
-            anyControls |= controls;
+            anyDrives |= drives;
         }
-        return ESMount.BODY.equals(id) && !anyControls;
+        return body && !anyDrives;
     }
 
     /**
-     * Where a tree not mounted to drive the entity comes among the others: the {@link ESMount#BODY} first, as the prefab
-     * that is the entity rather than something hung on it, then mount order. Not the order the trees were built in,
-     * which a body mounted again, or one built late on one side, moves behind what is hung on it.
+     * Where a tree not mounted to drive the entity comes among the others ({@link ESMounts#rank}). Not the order the
+     * trees were built in, which a body mounted again, or one built late on one side, moves behind what is hung on it.
      */
     private static int observerRank(@Nullable ESMounts mounts, String id) {
-        if (ESMount.BODY.equals(id)) {
-            return -1;
-        }
         int index = mounts == null ? -1 : mounts.indexOf(id);
-        return index < 0 ? Integer.MAX_VALUE : index;
+        if (index < 0) {
+            return ESMount.BODY.equals(id) ? -1 : Integer.MAX_VALUE;
+        }
+        return mounts.rank(index);
     }
 
     /**
@@ -280,35 +284,38 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Every component of {@code type} on this entity's trees, running or not, for a caller that asks every frame: the
-     * walk is kept while the entity's shape stays ({@link #shapeEpoch}) and no tree is rebuilt, and handed out whole —
-     * never changed, so a caller may walk it while what it calls changes the tree. Switched-off components are in it
-     * (switching one on changes no shape): the caller skips what is not {@link ESComponent#isActive}.
+     * Every component of {@code type} on this entity's trees, running or not, in mount then document order, for a caller
+     * that asks every frame: the walk is kept while the entity's shape and its mounts stay ({@link #shapeEpoch}) and no
+     * tree is rebuilt, and handed out whole — never changed, so a caller may walk it while what it calls changes the
+     * tree. Switched-off components are in it (switching one on changes no shape): the caller skips what is not
+     * {@link ESComponent#isActive}.
      */
     @SuppressWarnings("unchecked")
     public <T extends ESComponent> List<T> findAllCached(Class<T> type) {
-        int shape = shapeEpoch();
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        int shape = shapeEpoch(mounts);
         CachedLists cached = cachedLists;
-        boolean current = cached.shape() == shape && cached.trees() == treesRebuilt;
+        // the mounts themselves too: two of one shape changing places change no epoch
+        boolean current = cached.shape() == shape && cached.trees() == treesRebuilt && cached.mounts() == mounts;
         List<?> kept = current ? cached.byType().get(type) : null;
         if (kept != null) {
             return (List<T>) kept;
         }
         List<T> found = new ArrayList<>(1);
-        for (PrefabInstance instance : instances.values()) {
+        for (PrefabInstance instance : all()) {
             instance.root().getComponentsInChildren(type, found);
         }
         Map<Class<?>, List<?>> next = current ? new IdentityHashMap<>(cached.byType()) : new IdentityHashMap<>();
         List<T> whole = List.copyOf(found);
         next.put(type, whole);
-        cachedLists = new CachedLists(shape, treesRebuilt, next);
+        cachedLists = new CachedLists(shape, treesRebuilt, mounts, next);
         return whole;
     }
 
-    /** {@link #findAllCached}'s walks by type, in the shape and trees they were made in. Replaced whole. */
-    private record CachedLists(int shape, int trees, Map<Class<?>, List<?>> byType) {}
+    /** {@link #findAllCached}'s walks by type, in the shape, trees and mounts they were made in. Replaced whole. */
+    private record CachedLists(int shape, int trees, @Nullable ESMounts mounts, Map<Class<?>, List<?>> byType) {}
 
-    private CachedLists cachedLists = new CachedLists(Integer.MIN_VALUE, 0, Map.of());
+    private CachedLists cachedLists = new CachedLists(Integer.MIN_VALUE, 0, null, Map.of());
 
     /**
      * Bumped whenever a tree is put in or taken out ({@link #instancesChanged}): a mount repointed at a prefab of the
@@ -348,8 +355,7 @@ public final class ESEntityRuntime {
         String[] ids = instanceIds;
         PrefabInstance[] trees = instanceTrees;
         for (int i = 0; i < ids.length; i++) {
-            ESMount mount = mounts.find(ids[i]);
-            if (mount == null || !mount.controls()) {
+            if (!mounts.drives(mounts.find(ids[i]))) {
                 continue;
             }
             for (MovementComponent mover : drivingParts(trees, i).movers) {
@@ -413,8 +419,7 @@ public final class ESEntityRuntime {
         String[] ids = instanceIds;
         PrefabInstance[] trees = instanceTrees;
         for (int i = 0; i < ids.length; i++) {
-            ESMount mount = mounts.find(ids[i]);
-            if (mount == null || !mount.controls()) {
+            if (!mounts.drives(mounts.find(ids[i]))) {
                 continue;
             }
             for (ControllerComponent controller : drivingParts(trees, i).controllers) {
@@ -471,13 +476,14 @@ public final class ESEntityRuntime {
     @Nullable
     public PrefabInstance bodyTree() {
         PrefabInstance body = instances.get(ESMount.BODY);
-        if (body != null) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        ESMount asBody = mounts == null ? null : mounts.find(ESMount.BODY);
+        if (body != null && (asBody == null || !mounts.isReplaced(asBody))) {
             return body;
         }
-        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         if (mounts != null) {
             for (ESMount mount : mounts.mounts()) {
-                PrefabInstance tree = mount.hidesHostRender() ? instances.get(mount.id()) : null;
+                PrefabInstance tree = mounts.hidesHostRender(mount) ? instances.get(mount.id()) : null;
                 if (tree != null) {
                     return tree;
                 }
@@ -1045,6 +1051,7 @@ public final class ESEntityRuntime {
             }
             PrefabInstance tree = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
+                    .givingWay(() -> yields(mount.id()))
                     // a scene's edit level tells the values changed on a tree apart from its prefab's (MountAuthoring)
                     .keepingTemplate(Sandboxes.is(entity.level().dimension(), SandboxPurpose.SCENE_EDIT))
                     .standingBy(standBy)
@@ -1482,8 +1489,7 @@ public final class ESEntityRuntime {
      */
     private boolean controls(String mountId) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
-        ESMount mount = mounts == null ? null : mounts.find(mountId);
-        return mount != null && mount.controls();
+        return mounts != null && mounts.drives(mounts.find(mountId));
     }
 
     /** As above, for {@link ESMountFlags#FIT_HOST} — read live for the same reason. */
@@ -1491,6 +1497,13 @@ public final class ESEntityRuntime {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         ESMount mount = mounts == null ? null : mounts.find(mountId);
         return mount != null && mount.fitsHost();
+    }
+
+    /** As above, for {@link ESMounts#yields}. */
+    private boolean yields(String mountId) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        ESMount mount = mounts == null ? null : mounts.find(mountId);
+        return mount != null && mounts.yields(mount);
     }
 
     // ---- replication slots: entity-wide, because a slot number spans every mount ----

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
@@ -485,9 +486,10 @@ public final class RenderBounds {
         if (handle == null) {
             return false;
         }
-        for (ESMount mount : IESEntity.of(entity).esMounts()) {
+        ESMounts mounts = ESMounts.of(entity);
+        for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = handle.instance(mount.id());
-            if (instance != null && !mount.hidesSelfRender() && neverDistanceCulled(instance.root())) {
+            if (instance != null && mounts.draws(mount) && neverDistanceCulled(instance.root())) {
                 return true;
             }
         }
@@ -535,10 +537,10 @@ public final class RenderBounds {
         // where it is drawn: the mover's smoothing of a correction moves it off where it is
         // (EntityRenderDispatcherMixin)
         Vec3 drawn = MoverVisualOffset.of(entity, partialTicks);
-        List<ESMount> mounts = IESEntity.of(entity).esMounts();
-        for (ESMount mount : mounts) {
+        ESMounts mounts = ESMounts.of(entity);
+        for (ESMount mount : mounts.mounts()) {
             PrefabInstance instance = handle.instance(mount.id());
-            if (instance == null || mount.hidesSelfRender()) {
+            if (instance == null || !mounts.draws(mount)) {
                 continue;
             }
             instance.hostToWorld(TO_WORLD, partialTicks, ox, oy, oz);
