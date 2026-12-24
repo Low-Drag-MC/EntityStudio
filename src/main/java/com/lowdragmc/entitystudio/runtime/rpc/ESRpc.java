@@ -13,7 +13,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.server.level.ServerLevel;
@@ -269,7 +269,7 @@ public final class ESRpc {
 
     /** Two of the entity's ticks: the tree is built by the first one after the call arrives. */
     private static final int PENDING_ATTEMPTS = 2;
-    /** Small on purpose — this is a one-tick gap, not a queue. Oldest goes first, as the inbox does. */
+    /** Of one entity's. Small on purpose — this is a one-tick gap, not a queue. Oldest goes first, as the inbox does. */
     private static final int MAX_PENDING = 32;
 
     /**
@@ -279,31 +279,24 @@ public final class ESRpc {
      */
     private static final int PENDING_TTL_TICKS = 40;
 
-    // insertion-ordered, so "the oldest" below is the oldest, not whichever hashes first
-    private static final Map<Integer, List<Pending>> PENDING_SERVER = new LinkedHashMap<>();
-    private static final Map<Integer, List<Pending>> PENDING_CLIENT = new LinkedHashMap<>();
+    private static final Map<Integer, List<Pending>> PENDING_SERVER = new HashMap<>();
+    private static final Map<Integer, List<Pending>> PENDING_CLIENT = new HashMap<>();
 
     private static Map<Integer, List<Pending>> pendingFor(boolean clientSide) {
         return clientSide ? PENDING_CLIENT : PENDING_SERVER;
     }
 
     private static void hold(Entity entity, byte[] message, @Nullable ServerPlayer sender) {
-        var pending = pendingFor(entity.level().isClientSide);
-        int total = 0;
-        for (var list : pending.values()) {
-            total += list.size();
-        }
-        if (total >= MAX_PENDING) {
+        List<Pending> calls =
+                pendingFor(entity.level().isClientSide).computeIfAbsent(entity.getId(), id -> new ArrayList<>(1));
+        if (calls.size() >= MAX_PENDING) {
             warnOnce(
-                    "rpc-pending-full", "more than {} rpcs are waiting for trees; the oldest are dropped", MAX_PENDING);
-            var oldest = pending.entrySet().iterator();
-            if (oldest.hasNext()) {
-                oldest.next();
-                oldest.remove();
-            }
+                    "rpc-pending-full",
+                    "more than {} rpcs are waiting for one entity's trees; the oldest are dropped",
+                    MAX_PENDING);
+            calls.removeFirst();
         }
-        pending.computeIfAbsent(entity.getId(), id -> new ArrayList<>(1))
-                .add(new Pending(message, sender, entity.level(), PENDING_ATTEMPTS, PENDING_TTL_TICKS));
+        calls.add(new Pending(message, sender, entity.level(), PENDING_ATTEMPTS, PENDING_TTL_TICKS));
     }
 
     /**
