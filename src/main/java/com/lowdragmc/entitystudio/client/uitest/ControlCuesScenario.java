@@ -37,9 +37,10 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3d;
 
 /**
- * What the standard root, silence, broken guard and healing look like, played by the cues that ship: on Minecraft's own
- * bodies of four sizes and on the player's prefab. The first three are there once for as long as their effect is on the
- * body and gone soon after, the last goes by itself. None shows on what is invisible, nor on the body looked out of.
+ * What the standard root, silence, disarm, broken guard, healing and cleanse look like, played by the cues that ship: on
+ * Minecraft's own bodies of four sizes and on the player's prefab. All but the last two are there once for as long as their
+ * effect is on the body and gone soon after, those go by themselves. None shows on what is invisible, nor on the body
+ * looked out of.
  */
 @LDLRegisterClient(
         name = "es_control_cues",
@@ -51,6 +52,8 @@ public class ControlCuesScenario implements UIScenario {
     private static final String BODIES = "es.control.bodies";
     private static final String IN_THE_AIR = "es.control.in_the_air";
     private static final String HIGHEST = "es.control.highest";
+    private static final String LOWEST = "es.control.lowest";
+    private static final String ABOVE = "es.control.above";
     private static final String DIFFICULTY = "es.control.difficulty";
     private static final String TIME = "es.control.time";
 
@@ -135,10 +138,25 @@ public class ControlCuesScenario implements UIScenario {
         s.waitMs(400);
         onceOnEach(s, EsGameplayTags.CUE_SILENCED);
         s.check("⭐ runes all round each, off it, and at its middle", ctx -> bodies(ctx).stream()
-                .allMatch(body -> isRinged(ctx, body)));
+                .allMatch(body -> isRinged(ctx, body, EsGameplayTags.CUE_SILENCED, "Runes", 0.45, 0.75)));
         s.screenshot("silenced");
         onlyOnWhatIsSeen(s, EsGameplayTags.CUE_SILENCED, "Runes");
         off(s, StandardEffects.SILENCE, EsGameplayTags.CUE_SILENCED, "Runes");
+
+        on(s, StandardEffects.DISARM, EsGameplayTags.CUE_DISARMED, "Hilt", 4);
+        onceOnEach(s, EsGameplayTags.CUE_DISARMED);
+        s.timeoutMs(5_000).waitUntil("⭐ whole swords all round each, off it", ctx -> bodies(ctx).stream()
+                .allMatch(body ->
+                        areWhole(ctx, body) && isRinged(ctx, body, EsGameplayTags.CUE_DISARMED, "Hilt", 0.1, 0.55)));
+        s.screenshot("disarmed");
+        s.step("nothing seen yet", ctx -> {
+            ctx.put(HIGHEST, new HashMap<Integer, Double>());
+            ctx.put(LOWEST, new HashMap<Integer, Double>());
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ then cut in two, and fallen to its feet", ctx -> bodies(ctx).stream()
+                .allMatch(body -> haveFallen(ctx, body)));
+        onlyOnWhatIsSeen(s, EsGameplayTags.CUE_DISARMED, "Hilt");
+        off(s, StandardEffects.DISARM, EsGameplayTags.CUE_DISARMED, "Hilt");
 
         on(s, StandardEffects.GUARD_BROKEN, EsGameplayTags.CUE_GUARD_BROKEN, "Shards", 4);
         s.screenshot("guard_shattering");
@@ -159,6 +177,28 @@ public class ControlCuesScenario implements UIScenario {
         s.screenshot("healed");
         s.timeoutMs(5_000).waitUntil("⭐ and is gone by itself", ctx -> bodies(ctx).stream()
                 .allMatch(body -> playing(body, EsGameplayTags.CUE_HEALED).isEmpty()));
+        noneIsKept(s);
+
+        s.step("nothing seen yet", ctx -> {
+            ctx.put(HIGHEST, new HashMap<Integer, Double>());
+            ctx.put(LOWEST, new HashMap<Integer, Double>());
+            ctx.put(ABOVE, new HashMap<Integer, Double>());
+        });
+        on(s, StandardEffects.CLEANSE, EsGameplayTags.CUE_CLEANSED, "Water", 8);
+        // all of them looked at each time, which allMatch would not do
+        s.timeoutMs(5_000).waitUntil("⭐ water goes down each from its top to its feet", ctx -> !bodies(ctx).stream()
+                .map(body -> isWashed(ctx, body))
+                .toList()
+                .contains(false));
+        s.check("⭐ and leaves no dirt above it", ctx -> {
+            Map<Integer, Double> above = ctx.get(ABOVE);
+            ctx.log("dirt over the water, by body: " + above);
+            // dirt was seen on each, right under the water
+            return above.size() == bodies(ctx).size()
+                    && above.values().stream().allMatch(over -> over > -0.3 && over < 0.15);
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ and is gone by itself", ctx -> bodies(ctx).stream()
+                .allMatch(body -> playing(body, EsGameplayTags.CUE_CLEANSED).isEmpty()));
         noneIsKept(s);
     }
 
@@ -271,8 +311,10 @@ public class ControlCuesScenario implements UIScenario {
         return stakes.size() >= 4 && off < 0.06 && apart < 0.35 && on >= 8;
     }
 
-    private static boolean isRinged(TestContext ctx, Entity body) {
-        List<Vector3d> runes = places(body, EsGameplayTags.CUE_SILENCED, "Runes");
+    /** @param from how high up a body all of them are, at the least; {@code to} at the most */
+    private static boolean isRinged(
+            TestContext ctx, Entity body, GameplayTag cue, String emitter, double from, double to) {
+        List<Vector3d> runes = places(body, cue, emitter);
         boolean[] sides = new boolean[4];
         double nearest = 99;
         double low = 99;
@@ -285,11 +327,65 @@ public class ControlCuesScenario implements UIScenario {
             low = Math.min(low, (rune.y - body.getY()) / body.getBbHeight());
             high = Math.max(high, (rune.y - body.getY()) / body.getBbHeight());
         }
-        ctx.log(name(body) + ": " + runes.size() + " runes, the nearest " + nearest + " from its middle, " + low
-                + " to " + high + " up it");
+        ctx.log(name(body) + ": " + runes.size() + " " + emitter + ", the nearest " + nearest + " from its middle, "
+                + low + " to " + high + " up it");
         // a ghast's middle is lower than its box's, by its tentacles
-        boolean middle = high < 0.75 && low > (body == inTheAir(ctx) ? 0.1 : 0.45);
+        boolean middle = high < to && low > (body == inTheAir(ctx) ? from - 0.35 : from);
         return sides[0] && sides[1] && sides[2] && sides[3] && nearest > 0.35 && middle;
+    }
+
+    /** Whether each blade is where its hilt is. */
+    private static boolean areWhole(TestContext ctx, Entity body) {
+        List<Vector3d> blades = places(body, EsGameplayTags.CUE_DISARMED, "Blade");
+        List<Vector3d> hilts = places(body, EsGameplayTags.CUE_DISARMED, "Hilt");
+        double apart = hilts.stream()
+                .mapToDouble(hilt ->
+                        blades.stream().mapToDouble(hilt::distance).min().orElse(99))
+                .max()
+                .orElse(99);
+        ctx.log(name(body) + ": " + hilts.size() + " hilts, " + blades.size() + " blades, at most " + apart + " apart");
+        return hilts.size() == blades.size() && apart < 0.01;
+    }
+
+    private static boolean haveFallen(TestContext ctx, Entity body) {
+        Map<Integer, Double> whole = ctx.get(HIGHEST);
+        Map<Integer, Double> cut = ctx.get(LOWEST);
+        List<Vector3d> blades = places(body, EsGameplayTags.CUE_DISARMED, "Blade");
+        for (Vector3d hilt : places(body, EsGameplayTags.CUE_DISARMED, "Hilt")) {
+            double up = (hilt.y - body.getY()) / body.getBbHeight();
+            if (blades.stream().mapToDouble(hilt::distance).min().orElse(0) > 0.03) {
+                cut.merge(body.getId(), up, Math::min);
+            } else {
+                whole.merge(body.getId(), up, Math::max);
+            }
+        }
+        Double from = whole.get(body.getId());
+        Double to = cut.get(body.getId());
+        ctx.log(name(body) + ": hilts from " + from + " up it, to " + to + " cut off");
+        return from != null && to != null && from - to > 0.2;
+    }
+
+    private static boolean isWashed(TestContext ctx, Entity body) {
+        Map<Integer, Double> highest = ctx.get(HIGHEST);
+        Map<Integer, Double> lowest = ctx.get(LOWEST);
+        if (!playing(body, EsGameplayTags.CUE_CLEANSED).isEmpty()) {
+            List<Vector3d> ring = places(body, EsGameplayTags.CUE_CLEANSED, "Water");
+            if (!ring.isEmpty()) {
+                double water = (ring.stream().mapToDouble(each -> each.y).min().orElseThrow() - body.getY())
+                        / body.getBbHeight();
+                if (highest.merge(body.getId(), water, Math::max) > 0.8) {
+                    lowest.merge(body.getId(), water, Math::min);
+                }
+                for (Vector3d dirt : places(body, EsGameplayTags.CUE_CLEANSED, "Dirt")) {
+                    double over = (dirt.y - body.getY()) / body.getBbHeight() - water;
+                    ctx.<Map<Integer, Double>>get(ABOVE).merge(body.getId(), over, Math::max);
+                }
+            }
+        }
+        double top = highest.getOrDefault(body.getId(), 0.0);
+        double feet = lowest.getOrDefault(body.getId(), 1.0);
+        ctx.log(name(body) + ": water from " + top + " to " + feet + " up it so far");
+        return top > 0.8 && feet < 0.15;
     }
 
     private static boolean isUnderShield(TestContext ctx, Entity body) {

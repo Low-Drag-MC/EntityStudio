@@ -248,6 +248,7 @@ public final class StandardEffects {
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK), USABLE_WHILE_CC))
                 .component(new EffectComponents.CancelAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_ATTACK), USABLE_WHILE_CC))
+                .cue(shows(EsGameplayTags.CUE_DISARMED))
                 .build());
 
         GameplayEffects.register(overTime(
@@ -297,6 +298,7 @@ public final class StandardEffects {
         GameplayEffects.register(EffectDef.builder(CLEANSE)
                 .component(new EffectComponents.RemoveOtherEffects(
                         GameplayTagQuery.matchingAny(GameplayTagContainer.of(EsGameplayTags.EFFECT_DEBUFF))))
+                .cue(shows(EsGameplayTags.CUE_CLEANSED))
                 .build());
 
         // poise: worn, broken at 0 (the one rule in code, AbilitySystemComponent.breakPoise), refilled as the break
