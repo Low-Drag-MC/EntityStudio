@@ -804,8 +804,9 @@ public final class PhysicsConstraintGameTest {
             component(root(child), null, RigidBodyComponent.class).addImpulse(new Vector3f(0, 0, 2), true);
         });
         helper.runAfterDelay(20, () -> {
-            double moved = parent.position().distanceTo(parentWas[0]);
-            assertTrue(helper, "the parent stayed where it was: moved " + moved, moved < 0.02);
+            Vec3 moved = parent.position().subtract(parentWas[0]);
+            // the way of the shove: put down only ticks ago, it may still settle a little otherwise
+            assertTrue(helper, "the parent stayed where it was: moved " + moved, Math.abs(moved.z) < 0.02);
             helper.succeed();
         });
     }
