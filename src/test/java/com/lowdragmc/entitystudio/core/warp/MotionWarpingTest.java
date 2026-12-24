@@ -243,9 +243,13 @@ class MotionWarpingTest {
         body.yaw = 180f;
         body.position.set(100d, 0d, 0d);
         WarpTarget following = WarpTarget.following("unread", 7, "", true, OffsetDirection.WORLD, null, 0f);
+        // the target of that name before it held the body still
+        body.targets.addOrUpdate(WarpTarget.at("unread", 8f, 0f, 0f).withPaused(false, true));
+        body.run(0.1f, 0.05f);
+        assertEquals(100f, body.position.x, EPS, "held");
         body.targets.addOrUpdate(following);
         body.run(0.5f, 0.05f);
-        assertEquals(102f, body.position.x, EPS, "as authored, the entity unread");
+        assertEquals(101.6f, body.position.x, EPS, "as authored, the entity unread");
         assertEquals(180f, Math.abs(body.yaw), EPS, "and turned nowhere");
         assertTrue(WarnOnce.said("warp-target-unread:" + montage.name() + ":unread"), "and it said so");
         body.targets.addOrUpdate(following.resolvedFrom(108d, 0d, 0d, 180f, 0d, 0d, 0d));
