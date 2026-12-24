@@ -30,16 +30,20 @@ import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraphTypes;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
+import com.lowdragmc.kilagraph.rendertype.nodes.channel.SplitNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentAlphaBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentBaseColorBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.fragment.FragmentEmissionBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.NormalNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.input.TangentNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.logic.RenderEnvironmentSwitchNode;
+import com.lowdragmc.kilagraph.rendertype.nodes.math.basic.MultiplyNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.SceneColorNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.scene.ScreenPositionNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.texture.SamplerTexture2DNode;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelNormalBlock;
 import com.lowdragmc.kilagraph.rendertype.nodes.vertex.VertexModelPositionBlock;
+import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ContextNodeModel;
@@ -51,6 +55,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -67,6 +72,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class ShaderGraphGameTest {
 
     private static final String BATCH = "shader_graph";
+
+    private static final String ALPHA_CLAMP = "kg_alpha = clamp(kg_alpha, 0.0, 1.0);";
 
     private ShaderGraphGameTest() {}
 
@@ -168,6 +175,77 @@ public final class ShaderGraphGameTest {
     }
 
     /**
+     * What only the side of a Render Environment switch for shader packs reads is the material's to set as well, whether
+     * a pack could draw here or not: which parameters a material has must not depend on the mods installed. And a graph
+     * whose pack side alone reads the object's own space reads it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void bothSidesOfAnEnvironmentSwitchAreTheMaterials(GameTestHelper helper) {
+        ESShaderGraph graph = emptyGraph();
+        VariableDeclarationModelBase vanilla = exposed(graph, "Vanilla", TypeHandles.COLOR, 0xFF336699);
+        VariableDeclarationModelBase pack = exposed(graph, "Pack", TypeHandles.FLOAT, 0.5f);
+        VariableDeclarationModelBase mask = exposed(
+                graph, "PackMask", RenderTypeGraphTypes.SAMPLER2D, RenderTypeGraphTypes.Sampler2DValue.defaultValue());
+        exposed(graph, "Unread", TypeHandles.FLOAT, 1f);
+
+        NodeModel normal = addNode(graph, NormalNode.class);
+        option(normal, "space", "object");
+        NodeModel scaled = addNode(graph, MultiplyNode.class);
+        wire(graph, scaled, "a", out(normal, "out"));
+        wire(graph, scaled, "b", read(graph, pack));
+        NodeModel color = addNode(graph, RenderEnvironmentSwitchNode.class);
+        wire(graph, color, "vanilla", read(graph, vanilla));
+        wire(graph, color, "shaderPack", out(scaled, "out"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentBaseColorBlock.class), "color", out(color, "out"));
+
+        NodeModel sample = addNode(graph, SamplerTexture2DNode.class);
+        wire(graph, sample, "sampler", read(graph, mask));
+        NodeModel channels = addNode(graph, SplitNode.class);
+        wire(graph, channels, "in", out(sample, "color"));
+        NodeModel alpha = addNode(graph, RenderEnvironmentSwitchNode.class);
+        wire(graph, alpha, "shaderPack", out(channels, "a"));
+        wire(graph, addBlock(graph, fragment(graph), FragmentAlphaBlock.class), "alpha", out(alpha, "out"));
+
+        GraphShader shader = GraphShader.compile("es_test:switched", graph);
+        assertTrue(helper, "it compiles", shader.error() == null);
+        ShaderDescription description = shader.description();
+        assertEq(
+                helper,
+                "both sides' parameters, in the blackboard's order",
+                List.of("Vanilla", "Pack", "PackMask"),
+                description.params().stream().map(MaterialParam::name).toList());
+        assertEq(
+                helper,
+                "the pack side's number at the graph's value",
+                0.5f,
+                description.param("Pack").defaultValue().asFloat(),
+                1e-6f);
+        assertEq(
+                helper,
+                "and its texture a texture",
+                MaterialParamType.TEXTURE,
+                description.param("PackMask").type());
+        assertTrue(
+                helper,
+                "our own program reads neither",
+                !shader.compiled().uniformFields().containsKey("Pack")
+                        && !shader.compiled().variableSamplers().containsKey("PackMask"));
+        assertEq(
+                helper,
+                "it reads the object's space where a pack can draw it, and nowhere else",
+                LDLib2.isIrisLoaded(),
+                shader.readsObjectSpace());
+
+        ESShaderGraph plain = emptyGraph();
+        assertTrue(
+                helper,
+                "a graph with neither does not",
+                !GraphShader.compile("es_test:plain", plain).readsObjectSpace());
+        helper.succeed();
+    }
+
+    /**
      * A material's cutoff means on a graph what it means on {@code es:lit}: the generated fragment discards below it,
      * through the {@code AlphaCutoff} uniform every shader of ours is given, just before it writes its colour.
      */
@@ -184,8 +262,14 @@ public final class ShaderGraphGameTest {
         String fragmentSource = compiled.fragmentSource();
         int discard = fragmentSource.indexOf("if (kg_alpha < " + ESShaderCompiler.ALPHA_CUTOFF + ") discard;");
         int output = fragmentSource.lastIndexOf("fragColor = vec4(kg_baseColor, kg_alpha);");
+        int clamp = fragmentSource.indexOf(ALPHA_CLAMP);
         assertTrue(helper, "it discards below the cutoff", discard >= 0);
-        assertTrue(helper, "before it writes the colour", output > discard);
+        assertTrue(helper, "then keeps the alpha in range, before it writes the colour", clamp > discard);
+        assertTrue(helper, "which is last", output > clamp);
+        assertTrue(
+                helper,
+                "a pack is handed an alpha in range too",
+                surfaceOf(graph).fragmentSource().contains(ALPHA_CLAMP));
         assertTrue(
                 helper,
                 "from the uniform it declares",
@@ -467,8 +551,8 @@ public final class ShaderGraphGameTest {
         GraphShader shader = GraphShader.compile("es_test:new", graph);
         assertTrue(helper, "it compiles", shader.error() == null);
         assertTrue(helper, "and reads no scene", !shader.samplesScene());
-        CompiledSurface surface = GraphShader.surfaceOf("es_test:new", graph);
-        assertTrue(helper, "a pack takes it", surface != null);
+        CompiledSurface surface = surfaceOf(graph);
+        assertTrue(helper, "a pack takes it", GraphShader.packsDraw(surface));
         for (String own : List.of("FogStart", "FogColor", "minecraft_mix_light", "ColorModulator")) {
             assertTrue(
                     helper,
@@ -487,6 +571,18 @@ public final class ShaderGraphGameTest {
                 "with the nodes it had",
                 unlit.graphModel.getNodeModels().size(),
                 read.graphModel.getNodeModels().size());
+
+        CompoundTag old = ESShaderGraphResource.INSTANCE.serializeGraph(graph);
+        CompoundTag settings = old.getCompound("settings");
+        assertTrue(helper, "a graph is saved with its shading model", settings.contains("shadingModel"));
+        settings.remove("shadingModel");
+        assertTrue(
+                helper,
+                "one saved before there was any is read back unlit",
+                !ESShaderGraphResource.INSTANCE
+                        .deserializeGraph(old)
+                        .getSettings()
+                        .isLit());
         helper.succeed();
     }
 
@@ -508,20 +604,20 @@ public final class ShaderGraphGameTest {
                 String which = shading + " " + blend;
                 var lequal = RenderTypeGraph.Settings.DepthTest.LEQUAL;
                 graph.setSettings(settings(blend, lequal, true, true).withShadingModel(shading));
-                assertTrue(helper, which + " goes to the pack", GraphShader.surfaceOf("es_test:g", graph) != null);
+                assertTrue(helper, which + " goes to the pack", GraphShader.packsDraw(surfaceOf(graph)));
                 graph.setSettings(settings(blend, lequal, false, true).withShadingModel(shading));
                 assertEq(
                         helper,
                         which + " writing no depth does when the pack has to light it",
                         lit,
-                        GraphShader.surfaceOf("es_test:g", graph) != null);
+                        GraphShader.packsDraw(surfaceOf(graph)));
                 for (var depthTest :
                         List.of(RenderTypeGraph.Settings.DepthTest.NONE, RenderTypeGraph.Settings.DepthTest.EQUAL)) {
                     graph.setSettings(settings(blend, depthTest, true, true).withShadingModel(shading));
                     assertTrue(
                             helper,
                             which + " testing " + depthTest + " stays ours",
-                            GraphShader.surfaceOf("es_test:g", graph) == null);
+                            !GraphShader.packsDraw(surfaceOf(graph)));
                 }
             }
         }
@@ -534,10 +630,7 @@ public final class ShaderGraphGameTest {
                 addBlock(refracting, fragment(refracting), FragmentBaseColorBlock.class),
                 "color",
                 out(scene, "out"));
-        assertTrue(
-                helper,
-                "one reading the scene stays ours",
-                GraphShader.surfaceOf("es_test:refracting", refracting) == null);
+        assertTrue(helper, "one reading the scene stays ours", !GraphShader.packsDraw(surfaceOf(refracting)));
         helper.succeed();
     }
 
@@ -577,6 +670,11 @@ public final class ShaderGraphGameTest {
         assertTrue(helper, "it follows the mesh uv", fragment.contains("kg_tangentFrameFromUv("));
         assertTrue(helper, "in the world, by no matrix of the draw's", !fragment.contains("ModelViewMat"));
         helper.succeed();
+    }
+
+    /** The graph compiled for a shader pack's programs, as {@link GraphShader} does it where Iris is installed. */
+    private static CompiledSurface surfaceOf(ESShaderGraph graph) {
+        return graph.createCompiler().compileSurface();
     }
 
     private static String shaderSource(GameTestHelper helper, String name) {

@@ -234,12 +234,8 @@ public interface IrisBridge {
     }
 
     /**
-     * Iris masks colour and depth writes while a shader it does not manage is applied. If that lock is still held
-     * when we draw, every draw silently writes nothing, so this is checked rather than assumed (Photon hit this).
+     * Iris masks colour and depth writes while a shader it does not manage is applied: with that lock still held,
+     * every draw of ours silently writes nothing.
      */
-    default boolean isDepthColorLocked() {
-        return false;
-    }
-
     default void unlockDepthColorIfLocked() {}
 }

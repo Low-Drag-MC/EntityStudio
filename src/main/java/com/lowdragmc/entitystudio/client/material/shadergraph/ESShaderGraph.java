@@ -133,6 +133,12 @@ public class ESShaderGraph extends RenderTypeGraph {
         return new ESShaderCompiler(this);
     }
 
+    /** Ours are: by their own program, over the frame the pack has lit ({@code LatePass}). */
+    @Override
+    protected boolean drawsSceneReadersUnderShaderPacks() {
+        return true;
+    }
+
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
         var nodes = new ArrayList<Class<? extends Node>>();

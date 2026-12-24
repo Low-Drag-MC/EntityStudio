@@ -27,14 +27,12 @@ import org.lwjgl.opengl.GL30;
  * The passes drawn later in the level than with their entity (design doc 77 §3.4):
  *
  * <ul>
- *   <li>under a shader pack, every pass drawn with a program of ours, and every section the pack's programs cannot
- *       take (skinned with no room in the deformation pool), after the particles: the pack draws the level with its own
- *       programs and lights it after, so ours are drawn over the lit frame, into a target of their own over the pack's
- *       depth, and laid over it ({@link IrisLateTarget}). What no light reaches is one of ours ({@code es:unlit}, a
- *       graph that is not lit), and a graph that reads the scene; what the pack's own programs are to draw is while
- *       the one for it is being built ({@link DrawMaterial#ownUnderPack}). So is the glow of a pass in a pack that
- *       cannot be told of it ({@link DrawMaterial#glowsLate}), and what a pack leaves out of a pass it draws once it
- *       starts on what is see-through ({@link DrawMaterial#waitsUnderPack}): its glow, and the glints over it;
+ *   <li>under a shader pack, every pass our own programs draw ({@link DrawMaterial#ownUnderPack}), and every section the
+ *       pack's cannot take (skinned with no room in the deformation pool), after the particles: the pack lights the
+ *       level once it has drawn it, so ours go over the lit frame, into a target of their own over the pack's depth
+ *       that is laid over it ({@link IrisLateTarget}). With them goes what the pack leaves out of a pass it draws: a
+ *       glow it cannot be told of ({@link DrawMaterial#glowsLate}), and the glow and glints of one it draws with what is
+ *       see-through ({@link DrawMaterial#waitsUnderPack});
  *   <li>without one, every pass that reads what is behind it (a shader graph's Scene Color or Scene Depth), whatever
  *       its blend, drawn into the frame once there is something to read: a section whose first such pass does not
  *       blend once the opaque world is drawn ({@link #flushBeforeTranslucent}), so the translucent terrain, the
@@ -82,7 +80,7 @@ public final class LatePass {
             float depth,
             @Nullable KeptPlace inHands) {
 
-        /** Whether it may be drawn among those {@code other} is, over the pack's: a depth goes before what it is for. */
+        /** Whether it may be drawn along with {@code other}, over the pack's: a depth goes before what it is for. */
         boolean goesWith(QueuedDraw other) {
             return lift.equals(other.lift)
                     && material.order() == other.material.order()
@@ -127,7 +125,6 @@ public final class LatePass {
      */
     public record Lift(int pixels, int units) {
 
-        /** That of one that lies over none of them. */
         public static final Lift NONE = new Lift(0, 0);
 
         /**
@@ -188,7 +185,6 @@ public final class LatePass {
     private static boolean viewportOpen;
 
     private static boolean flushing;
-    /** That of what is being drawn. */
     private static Lift lift = Lift.NONE;
     /** What the flush draws into: the main target, or the pack's late target. */
     private static int framebuffer;
@@ -204,9 +200,12 @@ public final class LatePass {
 
     /**
      * Opens the window at {@code AFTER_SKY}: after anything drawn into a target of its own before the level (a mesh's
-     * thumbnail, a world UI), before the terrain and the entities.
+     * thumbnail, a world UI), before the terrain and the entities. What a frame that broke off left queued goes: it
+     * holds a stretch of the deformation pool that is another body's by now.
      */
     public static void openLevel() {
+        QUEUE.clear();
+        BEFORE_TRANSLUCENT.clear();
         levelOpen = true;
     }
 
@@ -421,7 +420,6 @@ public final class LatePass {
         RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
     }
 
-    /** Puts back the matrices {@link #useMatrices} took the place of, {@code projection} the one there was. */
     private static void doneWithMatrices(Matrix4f projection) {
         RenderSystem.getModelViewStack().popMatrix();
         RenderSystem.applyModelViewMatrix();

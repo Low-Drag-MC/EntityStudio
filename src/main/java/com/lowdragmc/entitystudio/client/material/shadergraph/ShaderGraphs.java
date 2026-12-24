@@ -48,6 +48,11 @@ public final class ShaderGraphs {
      */
     private static final long RECHECK_NANOS = 500_000_000L;
 
+    /** How long nothing asks for a graph before its being deleted is looked for, and how often that is done. */
+    private static final long IDLE_NANOS = 10_000_000_000L;
+
+    private static long swept = System.nanoTime();
+
     /** What each id named when last asked, null for nothing: the material refs drawn, a handful. */
     private static final Map<String, Known> KNOWN = new ConcurrentHashMap<>();
 
@@ -97,12 +102,29 @@ public final class ShaderGraphs {
 
     /** Frees what the graphs replaced or gone since the last frame held. Render thread, before a frame draws. */
     public static void beginFrame() {
+        forgetDeleted();
         for (GraphProgram program = REPLACED.poll(); program != null; program = REPLACED.poll()) {
             // a lookup that ran while another thread took the id away has put its program back
             if (!known(program)) {
                 program.close();
             }
         }
+    }
+
+    /** A graph deleted or renamed is noticed by the next lookup of its id, and nothing may ever look it up again. */
+    private static void forgetDeleted() {
+        long now = System.nanoTime();
+        if (now - swept < IDLE_NANOS) {
+            return;
+        }
+        swept = now;
+        KNOWN.forEach((id, known) -> {
+            if (now - known.checkedAt() >= IDLE_NANOS
+                    && ESAssets.client().getKnown(ESAssetKinds.SHADER_GRAPH, id) == null
+                    && KNOWN.remove(id, known)) {
+                replaced(known, null);
+            }
+        });
     }
 
     private static boolean known(GraphProgram program) {

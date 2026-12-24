@@ -302,11 +302,6 @@ public final class IrisBridgeImpl implements IrisBridge {
     }
 
     @Override
-    public boolean isDepthColorLocked() {
-        return DepthColorStorage.isDepthColorLocked();
-    }
-
-    @Override
     public void unlockDepthColorIfLocked() {
         if (DepthColorStorage.isDepthColorLocked()) {
             DepthColorStorage.unlockDepthColor();

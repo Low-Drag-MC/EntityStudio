@@ -93,8 +93,6 @@ final class IrisSubjectRows {
     }
 
     /**
-     * Writes a subject's row.
-     *
      * @param placed     object to camera-relative
      * @param normal     what turns its normals there
      * @param customData its custom primitive data, 0 past its end, or null for none
@@ -178,7 +176,6 @@ final class IrisSubjectRows {
         commands.clear();
     }
 
-    /** Adds a subject's draw, after those added before it. */
     void addDraw(int indexCount, long indexByteOffset, int baseVertex, int row) {
         commands.put(indexCount)
                 .put(1)
@@ -230,7 +227,6 @@ final class IrisSubjectRows {
 
     // ---- upkeep
 
-    /** Shrinks what is held to what the passes have needed lately. */
     void endFrame() {
         if (tableRoom.endFrame()) {
             freeTable();

@@ -60,11 +60,10 @@ public final class IrisDrawCall {
     private static int glowDraws;
 
     private static int glowDrawsLastFrame;
-    /** Of those, the ones {@link IrisBatch} drew. */
     private static int batchedGlowDraws;
 
     private static int batchedGlowDrawsLastFrame;
-    /** Passes drawn once the pack had started on what is see-through ({@link PackPass#waits}), and of those batched. */
+    /** Passes drawn once the pack had started on what is see-through ({@link PackPass#waits}). */
     private static int waitedDraws;
 
     private static int waitedDrawsLastFrame;
@@ -130,7 +129,6 @@ public final class IrisDrawCall {
         return glowDrawsLastFrame;
     }
 
-    /** How many of {@link #glowDrawsLastFrame()} went out with a batch. */
     public static int batchedGlowDrawsLastFrame() {
         return batchedGlowDrawsLastFrame;
     }
@@ -167,7 +165,6 @@ public final class IrisDrawCall {
         return waitedDrawsLastFrame;
     }
 
-    /** How many of {@link #waitedDrawsLastFrame()} went out with a batch. */
     public static int batchedWaitedDrawsLastFrame() {
         return batchedWaitedDrawsLastFrame;
     }
@@ -283,12 +280,10 @@ public final class IrisDrawCall {
         return true;
     }
 
-    /** Whether any draw is kept for when the pack starts on what is see-through. */
     static boolean anyWaiting() {
         return !WAITING.isEmpty();
     }
 
-    /** Puts what is kept in the order {@link #drawWaiting} draws it in. */
     static void sortWaiting() {
         WAITING.sort(WAITING_ORDER);
     }
@@ -327,7 +322,6 @@ public final class IrisDrawCall {
         WAITING.subList(0, drawn).clear();
     }
 
-    /** Drops what is kept: drawn, or for a pack that never came to it. */
     static void clearWaiting() {
         WAITING.clear();
     }

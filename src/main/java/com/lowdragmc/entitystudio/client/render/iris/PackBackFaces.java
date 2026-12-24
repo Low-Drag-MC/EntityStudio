@@ -68,12 +68,11 @@ final class PackBackFaces {
         return split;
     }
 
-    /** Sets up the front faces after the back ones. */
     void front() {
         turn(false);
     }
 
-    /** Sets up the back faces after the front ones, for the next body drawn in the same pass. */
+    /** The back faces again, for the next body drawn in the same pass. */
     void next() {
         turn(true);
     }

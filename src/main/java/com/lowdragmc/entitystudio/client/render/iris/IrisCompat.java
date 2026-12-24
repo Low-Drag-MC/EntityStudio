@@ -178,10 +178,6 @@ public final class IrisCompat {
         return item == null ? 0 : BRIDGE.itemId(item);
     }
 
-    public static boolean isDepthColorLocked() {
-        return BRIDGE.isDepthColorLocked();
-    }
-
     public static void unlockDepthColorIfLocked() {
         BRIDGE.unlockDepthColorIfLocked();
     }

@@ -11,16 +11,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A shader graph drawn by a shader pack's own programs (design doc 85): a lit one's code goes into the pack's entity
- * program, which lights what the graph says the surface is, shadows it and fogs it as it does everything else, or for
- * one that blends into its water program, where the pack draws its entities solid whatever their alpha. Its emission
- * colour goes in with it, or into the pack's program for glowing eyes over it, so that it glows as the pack's own lamps
- * do; our own program adds it after the pack has lit the frame where the pack can be told of it neither way. That draws
- * an unlit graph whole: what is there to be seen as it is needs nothing of the pack, and few packs have a program that
- * would show it so. Either's code goes into the pack's shadow program.
+ * program, or its water program for one that blends, where the pack draws its entities solid whatever their alpha; an
+ * unlit one is our own program's to draw and only its shadow is the pack's. {@link GraphSurfacePrograms} says which
+ * program draws what; here is what holds with no program built yet, once freed, and with an Iris that lacks what
+ * KilaGraph needs, so that callers ask without knowing of any of it: the answer is null or false, and our own program
+ * draws the pass once the pack has lit the frame.
  *
  * <p>One per compiled graph, whatever materials are on it: their values are uniforms ({@code DrawMaterial.packValues}).
- * A program takes a moment to build and is null until then; a pass is drawn by our own program meanwhile, after the pack
- * has lit the frame, as one the pack cannot take is for good. Render thread.
+ * Render thread.
  */
 public final class GraphSurface {
 
@@ -42,17 +40,14 @@ public final class GraphSurface {
         this.defaults = new KGMaterialValues(surface);
     }
 
-    /** Whether the pack lights it, rather than leaving it to our own program. */
     public boolean lit() {
         return surface.settings().isLit();
     }
 
-    /** Whether it has an emission colour of its own. */
     public boolean emits() {
         return surface.emitsColor();
     }
 
-    /** Whether it moves its vertices, and so does not lie where the mesh does. */
     public boolean displaces() {
         return surface.displacesPosition();
     }
@@ -61,127 +56,89 @@ public final class GraphSurface {
         return defaults;
     }
 
-    /** The uniform the surface reads a material's parameter through, or null when it does not read it. */
+    /** The uniform a material's parameter is read through, or null when it is not read. */
     @Nullable
     public String uniformOf(String parameter) {
         MaterialUniformLayout.Field field = surface.uniformFields().get(parameter);
         return field == null ? null : field.name();
     }
 
-    /** The sampler the surface reads a material's texture parameter through, or null when it does not read it. */
     @Nullable
     public String samplerOf(String parameter) {
         return surface.variableSamplers().get(parameter);
     }
 
-    /** See {@link GraphSurfacePrograms#program}. Null once released. */
     @Nullable
     public PackSurfaceProgram program(boolean blends) {
-        if (!attached()) {
-            return null;
-        }
-        try {
-            return programs.program(blends);
-        } catch (LinkageError e) {
-            return unavailable(e);
-        }
+        return ask(GraphSurfacePrograms::program, blends, null);
     }
 
-    /** See {@link GraphSurfacePrograms#emission}. Null once released. */
     @Nullable
     public PackSurfaceProgram emission(boolean blends) {
-        if (!attached()) {
-            return null;
-        }
-        try {
-            return programs.emission(blends);
-        } catch (LinkageError e) {
-            return unavailable(e);
-        }
+        return ask(GraphSurfacePrograms::emission, blends, null);
     }
 
-    /** See {@link GraphSurfacePrograms#glowsLate}. False once released. */
     public boolean glowsLate(boolean blends) {
-        if (!attached()) {
-            return false;
-        }
-        try {
-            return programs.glowsLate(blends);
-        } catch (LinkageError e) {
-            unavailable(e);
-            return false;
-        }
+        return ask(GraphSurfacePrograms::glowsLate, blends, false);
     }
 
-    /** See {@link GraphSurfacePrograms#waits}. False once released. */
     public boolean waits() {
-        if (!attached()) {
-            return false;
-        }
-        try {
-            return programs.waits();
-        } catch (LinkageError e) {
-            unavailable(e);
-            return false;
-        }
+        return ask((programs, any) -> programs.waits(), true, false);
     }
 
-    /** See {@link GraphSurfacePrograms#waiting}. Null once released. */
     @Nullable
     public PackSurfaceProgram waiting() {
-        if (!attached()) {
-            return null;
-        }
-        try {
-            return programs.waiting();
-        } catch (LinkageError e) {
-            return unavailable(e);
-        }
+        return ask((programs, any) -> programs.waiting(), true, null);
     }
 
-    /** Starts building the programs drawing it in the level takes, ahead of the first draw. */
     public void prepare(boolean blends) {
-        if (!attached()) {
-            return;
-        }
-        try {
-            programs.prepare(blends);
-        } catch (LinkageError e) {
-            unavailable(e);
-        }
+        ask(
+                (programs, blended) -> {
+                    programs.prepare(blended);
+                    return null;
+                },
+                blends,
+                null);
     }
 
-    private boolean attached() {
+    /** Not a {@code Function}: one would capture {@code blends}, and these are asked for every pass drawn. */
+    private interface Question<T> {
+        T of(GraphSurfacePrograms programs, boolean blends);
+    }
+
+    private <T> T ask(Question<T> question, boolean blends, T otherwise) {
         RenderSystem.assertOnRenderThread();
         if (released || unavailable) {
-            return false;
+            return otherwise;
         }
-        if (programs == null) {
-            try {
+        try {
+            if (programs == null) {
                 programs = IrisCompat.surfacePrograms(surface);
-            } catch (LinkageError e) {
-                unavailable(e);
             }
+            return programs == null ? otherwise : question.of(programs, blends);
+        } catch (LinkageError e) {
+            unavailable = true;
+            EntityStudio.LOGGER.warn(
+                    "[Iris compat] this version of Iris does not take shader graphs into a pack's programs; they are "
+                            + "drawn by ours, after the pack",
+                    e);
+            return otherwise;
         }
-        return programs != null;
-    }
-
-    @Nullable
-    private static PackSurfaceProgram unavailable(LinkageError e) {
-        unavailable = true;
-        EntityStudio.LOGGER.warn(
-                "[Iris compat] this version of Iris does not take shader graphs into a pack's programs; they are drawn "
-                        + "by ours, after the pack",
-                e);
-        return null;
     }
 
     /** The resources were read again, and the GLSL the graph's code brings with it may have changed: builds anew. */
     public void reload() {
         RenderSystem.assertOnRenderThread();
-        if (programs != null) {
-            programs.release();
-            programs = null;
+        if (programs == null) {
+            return;
+        }
+        GraphSurfacePrograms old = programs;
+        programs = null;
+        try {
+            old.release();
+        } catch (LinkageError e) {
+            // what did not link built nothing to free
+            unavailable = true;
         }
     }
 

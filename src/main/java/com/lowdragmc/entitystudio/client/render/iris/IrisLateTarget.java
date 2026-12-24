@@ -42,7 +42,7 @@ public final class IrisLateTarget {
     private static boolean attachedDepthStencil;
     /** GL gives a deleted depth texture's name out again: what tells a pack's new depth from its old one. */
     private static int attachedDepthVersion;
-    /** The pipeline the framebuffer was made under; another pack, or the same reloaded, makes it anew. */
+    /** What {@link IrisCompat#pipelineGeneration} was when the framebuffer was made. */
     private static int pipelineGeneration = -1;
 
     private static int fboWidth;
@@ -98,7 +98,8 @@ public final class IrisLateTarget {
     public static int bind(IrisFrameTarget target, int[] size) {
         int generation = IrisCompat.pipelineGeneration();
         if (generation != pipelineGeneration) {
-            release();
+            // the depth attached may be gone, and its name another texture's
+            releaseFramebuffer();
             pipelineGeneration = generation;
         }
         int depth = depthTexture(target);
@@ -299,6 +300,17 @@ public final class IrisLateTarget {
     }
 
     public static void release() {
+        releaseFramebuffer();
+        if (compositeShader != null) {
+            compositeShader.close();
+            compositeShader = null;
+        }
+        compositeAttempted = false;
+        composites = 0;
+        compositesLastFrame = 0;
+    }
+
+    private static void releaseFramebuffer() {
         pendingAfterPack = false;
         if (colorTexture != 0) {
             GlStateManager._deleteTexture(colorTexture);
@@ -314,12 +326,5 @@ public final class IrisLateTarget {
         attachedDepthStencil = false;
         attachedDepthVersion = 0;
         pipelineGeneration = -1;
-        if (compositeShader != null) {
-            compositeShader.close();
-            compositeShader = null;
-        }
-        compositeAttempted = false;
-        composites = 0;
-        compositesLastFrame = 0;
     }
 }

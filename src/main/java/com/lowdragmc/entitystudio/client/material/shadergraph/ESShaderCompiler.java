@@ -3,7 +3,6 @@ package com.lowdragmc.entitystudio.client.material.shadergraph;
 import com.lowdragmc.entitystudio.client.material.CustomDataGlsl;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
-import com.lowdragmc.kilagraph.rendertype.compiler.CompiledShaderGraph;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderExpr;
 import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
@@ -56,13 +55,12 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
     }
 
     /**
-     * Whether what it compiled reads the drawn object's own space (its position, normal or transform), which a static
+     * Whether GLSL it generated reads the drawn object's own space (its position, normal or transform), which a static
      * batch would change: there the object is the tree's root.
      */
-    static boolean readsObjectSpace(CompiledShaderGraph compiled) {
+    static boolean readsObjectSpace(String vertexSource, String fragmentSource) {
         String field = VERTEX_DATA + ".Object";
-        return compiled.vertexSource().contains(field)
-                || compiled.fragmentSource().contains(field);
+        return vertexSource.contains(field) || fragmentSource.contains(field);
     }
 
     /**
@@ -101,18 +99,22 @@ public final class ESShaderCompiler extends ShaderGraphCompiler {
 
     /**
      * A material's cutoff: a pixel below it is discarded, as in every shader of ours, so a material's Blend and Cutoff
-     * mean the same on a graph (doc 77 §3.1).
+     * mean the same on a graph (doc 77 §3.1). A graph may compute any alpha: the screen's own target clamps what is
+     * blended into it, but the float ones drawn into under a shader pack would take it as it is.
      */
     @Override
     protected String fragmentEpilogue() {
         if (isAnyPreview()) {
             return super.fragmentEpilogue();
         }
+        String cutoff;
         if (isSurfaceTarget()) {
             addInclude("es:es_pack_fragment.glsl");
-            return "    if (kg_alpha < es_AlphaCutoff) discard;\n";
+            cutoff = "es_AlphaCutoff";
+        } else {
+            cutoff = useBuiltinUniform(ALPHA_CUTOFF, GlslType.FLOAT);
         }
-        return "    if (kg_alpha < " + useBuiltinUniform(ALPHA_CUTOFF, GlslType.FLOAT) + ") discard;\n";
+        return "    if (kg_alpha < " + cutoff + ") discard;\n    kg_alpha = clamp(kg_alpha, 0.0, 1.0);\n";
     }
 
     /**

@@ -72,8 +72,9 @@ final class GraphProgram implements ShaderProgram.Generated {
         return surface;
     }
 
-    /** The resources were read again: a pack's programs take the GLSL of our includes from them. */
+    /** The resources were read again, and with them the GLSL of our includes: every program is built anew. */
     void reload() {
+        error = null;
         if (surface != null) {
             surface.reload();
         }

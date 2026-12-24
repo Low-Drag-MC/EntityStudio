@@ -16,6 +16,7 @@ import com.lowdragmc.kilagraph.rendertype.compiler.CompiledSurface;
 import com.lowdragmc.kilagraph.rendertype.compiler.GlslType;
 import com.lowdragmc.kilagraph.rendertype.compiler.MaterialUniformLayout;
 import com.lowdragmc.kilagraph.rendertype.compiler.SamplerDefault;
+import com.lowdragmc.kilagraph.rendertype.compiler.ShaderGraphCompiler;
 import com.lowdragmc.kilagraph.rendertype.compiler.StageAffinity;
 import com.lowdragmc.kilagraph.rendertype.compiler.StageError;
 import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceInjector;
@@ -67,7 +68,10 @@ public final class GraphShader {
         this.surface = surface;
         this.error = error;
         this.uniforms = Map.copyOf(uniforms);
-        this.readsObjectSpace = compiled != null && ESShaderCompiler.readsObjectSpace(compiled);
+        this.readsObjectSpace = compiled != null
+                        && ESShaderCompiler.readsObjectSpace(compiled.vertexSource(), compiled.fragmentSource())
+                || surface != null
+                        && ESShaderCompiler.readsObjectSpace(surface.vertexSource(), surface.fragmentSource());
     }
 
     /**
@@ -75,9 +79,10 @@ public final class GraphShader {
      * compiled with errors keeps what it declares; one that could not be compiled at all declares nothing.
      */
     public static GraphShader compile(String id, ESShaderGraph graph) {
+        ShaderGraphCompiler compiler = graph.createCompiler();
         CompiledShaderGraph compiled;
         try {
-            compiled = graph.createCompiler().compile();
+            compiled = compiler.compile();
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn("[studio] shader graph '{}' did not compile", id, e);
             return failed(id, graph.getSettings(), Component.translatable("es.shader_graph.error.compile", message(e)));
@@ -97,10 +102,20 @@ public final class GraphShader {
         // that reads the scene is drawn late over a copy of the frame whatever its blend (LatePass; one that does not
         // blend once the opaque world is drawn), so there is something behind it to read (doc 77 §8.7)
         try {
+            boolean forPacks = error == null && LDLib2.isIrisLoaded() && packsMayDraw(compiled.settings());
+            // with no Iris too where the packs' side may read variables of its own: what a material can set must not
+            // depend on what is installed
+            CompiledSurface surface = forPacks || compiler.dependsOnEnvironment() ? compileSurface(id, graph) : null;
+            List<Reads> reads =
+                    surface == null ? List.of(Reads.of(compiled)) : List.of(Reads.of(compiled), Reads.of(surface));
             Map<String, String> uniforms = new HashMap<>();
-            List<MaterialParam> params = params(graph, compiled, uniforms);
-            CompiledSurface surface = error == null && LDLib2.isIrisLoaded() ? surfaceOf(id, graph) : null;
-            return new GraphShader(describe(id, params, compiled.settings()), compiled, surface, error, uniforms);
+            List<MaterialParam> params = params(graph, reads, uniforms);
+            return new GraphShader(
+                    describe(id, params, compiled.settings()),
+                    compiled,
+                    forPacks && surface != null && packsDraw(surface) ? surface : null,
+                    error,
+                    uniforms);
         } catch (RuntimeException e) {
             // a derived asset that throws is asked for again on every draw, and throws on every one
             EntityStudio.LOGGER.warn("[studio] shader graph '{}' declares nothing a material can set", id, e);
@@ -114,27 +129,27 @@ public final class GraphShader {
     }
 
     /**
-     * The graph as a surface for a shader pack's own programs (design doc 85), an unlit one's for its shadow alone; or
-     * null for one only ours can draw: it reads the scene, which the pack is still drawing then; it tests depth its own
-     * way (seen through walls, or only where it lies on something), which in a pack's buffers would light and fog what
-     * is behind it as if it were the surface; it is not lit and writes no depth, which leaves a shadow map nothing of it
-     * either; or KilaGraph has no way to put it into a pack's program. A lit one that writes no depth is given one
-     * there, the pack having to light it.
+     * Whether a shader pack's own programs draw a graph compiled for them (design doc 85). Not one that tests depth its
+     * own way (seen through walls, or only where it lies on something), which in a pack's buffers would light and fog
+     * what is behind it as if it were the surface; and not one that is unlit, whose shadow alone is the pack's, and
+     * writes no depth, which leaves a shadow map nothing of it. A lit one that writes no depth is given one there, the
+     * pack having to light it.
      */
+    public static boolean packsDraw(CompiledSurface surface) {
+        return packsMayDraw(surface.settings()) && PackSurfaceInjector.unsupportedReason(surface) == null;
+    }
+
+    private static boolean packsMayDraw(RenderTypeGraph.Settings settings) {
+        return switch (settings.depthTest()) {
+            case LEQUAL, LESS -> settings.isLit() || settings.depthWrite();
+            default -> false;
+        };
+    }
+
     @Nullable
-    public static CompiledSurface surfaceOf(String id, ESShaderGraph graph) {
-        RenderTypeGraph.Settings settings = graph.getSettings();
-        RenderTypeGraph.Settings.DepthTest depthTest = settings.depthTest();
-        if (depthTest != RenderTypeGraph.Settings.DepthTest.LEQUAL
-                && depthTest != RenderTypeGraph.Settings.DepthTest.LESS) {
-            return null;
-        }
-        if (!settings.isLit() && !settings.depthWrite()) {
-            return null;
-        }
+    private static CompiledSurface compileSurface(String id, ESShaderGraph graph) {
         try {
-            CompiledSurface surface = graph.createCompiler().compileSurface();
-            return PackSurfaceInjector.unsupportedReason(surface) == null ? surface : null;
+            return graph.createCompiler().compileSurface();
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn(
                     "[studio] shader graph '{}' does not go into a shader pack's programs; it is drawn by ours", id, e);
@@ -148,24 +163,52 @@ public final class GraphShader {
 
     // ---- what it declares
 
+    /** What one build of the graph reads, by the variable's name or, for the defaults, the GLSL's. */
+    private record Reads(
+            Map<String, MaterialUniformLayout.Field> fields,
+            Map<String, float[]> values,
+            Map<String, String> samplers,
+            Map<String, SamplerDefault> textures) {
+
+        static Reads of(CompiledShaderGraph compiled) {
+            return new Reads(
+                    compiled.uniformFields(),
+                    compiled.uniformDefaults(),
+                    compiled.variableSamplers(),
+                    compiled.samplerDefaults());
+        }
+
+        static Reads of(CompiledSurface surface) {
+            return new Reads(
+                    surface.uniformFields(),
+                    surface.uniformDefaults(),
+                    surface.variableSamplers(),
+                    surface.samplerDefaults());
+        }
+
+        boolean reads(ESShaderGraph.ExposedVar variable) {
+            return (variable.type() == GlslType.SAMPLER2D ? samplers : fields).containsKey(variable.name());
+        }
+    }
+
     /**
-     * The blackboard's exposed variables a material may set, in the blackboard's order: those the graph reads, as the
-     * types a material's rows edit. A matrix, gradient or curve has no row; it draws with its value on the graph.
+     * The blackboard's exposed variables a material may set, in the blackboard's order: those a build of the graph reads
+     * (a Render Environment switch leaves some to one build alone), as the types a material's rows edit. A matrix,
+     * gradient or curve has no row; it draws with its value on the graph.
      * Two variables of one name are one parameter: KilaGraph looks either up by that name and finds the same one.
      *
      * <p>One read from the drawn object's custom primitive data is declared whether the graph reads it or not: every
      * such variable is in the texels its programs read ({@link ESShaderGraph#customPrimitiveDataTexels}), and the
      * shader's count of them is worked out from its parameters, so the two agree.
      */
-    private static List<MaterialParam> params(
-            ESShaderGraph graph, CompiledShaderGraph compiled, Map<String, String> uniforms) {
+    private static List<MaterialParam> params(ESShaderGraph graph, List<Reads> builds, Map<String, String> uniforms) {
         List<MaterialParam> params = new ArrayList<>();
         Set<String> named = new HashSet<>();
         for (ESShaderGraph.ExposedVar variable : graph.exposedVariables()) {
             if (named.contains(variable.name())) {
                 continue;
             }
-            MaterialParam param = param(variable, compiled, uniforms);
+            MaterialParam param = param(variable, builds, uniforms);
             if (param != null) {
                 params.add(param);
                 named.add(variable.name());
@@ -176,7 +219,7 @@ public final class GraphShader {
 
     @Nullable
     private static MaterialParam param(
-            ESShaderGraph.ExposedVar variable, CompiledShaderGraph compiled, Map<String, String> uniforms) {
+            ESShaderGraph.ExposedVar variable, List<Reads> builds, Map<String, String> uniforms) {
         String name = variable.name();
         if (variable.usesCustomPrimitiveData()) {
             MaterialParamType type =
@@ -201,13 +244,17 @@ public final class GraphShader {
                     variable.tip(),
                     variable.primitiveDataIndex());
         }
+        Reads reads = builds.stream()
+                .filter(build -> build.reads(variable))
+                .findFirst()
+                .orElse(null);
+        if (reads == null) {
+            return null;
+        }
         if (variable.type() == GlslType.SAMPLER2D) {
-            String sampler = compiled.variableSamplers().get(name);
-            if (sampler == null) {
-                return null; // declared, never read
-            }
+            String sampler = reads.samplers().get(name);
             uniforms.put(name, sampler);
-            SamplerDefault texture = compiled.samplerDefaults().get(sampler);
+            SamplerDefault texture = reads.textures().get(sampler);
             MaterialValue value = MaterialValue.texture(
                     texture == null
                             ? TextureBinding.NONE
@@ -222,10 +269,7 @@ public final class GraphShader {
                     MaterialParam.UnboundTexture.MISSING,
                     variable.tip());
         }
-        MaterialUniformLayout.Field field = compiled.uniformFields().get(name);
-        if (field == null) {
-            return null;
-        }
+        MaterialUniformLayout.Field field = reads.fields().get(name);
         MaterialParamType type =
                 switch (field.type()) {
                     case FLOAT -> MaterialParamType.FLOAT;
@@ -240,7 +284,7 @@ public final class GraphShader {
             return null;
         }
         uniforms.put(name, field.name());
-        float[] given = compiled.uniformDefaults().get(field.name());
+        float[] given = reads.values().get(field.name());
         float[] values = new float[Math.max(1, type.floats())];
         for (int i = 0; given != null && i < Math.min(given.length, values.length); i++) {
             values[i] = given[i];
@@ -291,7 +335,7 @@ public final class GraphShader {
         return compiled;
     }
 
-    /** See {@link #surfaceOf}; null as well with no Iris, whose packs are what draws one. */
+    /** The graph as a shader pack's programs draw it; null when none does ({@link #packsDraw}), or without Iris. */
     @Nullable
     public CompiledSurface surface() {
         return surface;

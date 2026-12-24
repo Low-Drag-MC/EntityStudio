@@ -9,6 +9,7 @@ import com.lowdragmc.kilagraph.rendertype.iris.PackSurfaceKeys.Kind;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariant;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariantSpec;
 import com.lowdragmc.kilagraph.rendertype.iris.PackVariants;
+import java.util.function.Supplier;
 import net.irisshaders.iris.Iris;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -27,35 +28,44 @@ final class BlendedEntityPrograms {
 
     /** See {@code IrisBridge.blendedEntitiesWait}. */
     static boolean waits() {
-        PackProgramKey key = waitingKey();
-        if (key != PackProgramKey.WATER_AS_ENTITY) {
-            return key != null;
-        }
-        PackVariant.Status status = water().status();
-        return status == PackVariant.Status.READY || status == PackVariant.Status.PENDING;
+        return ask(
+                () -> {
+                    PackProgramKey key = PackSurfaceKeys.waiting(Kind.LIT_TRANSLUCENT);
+                    if (key != PackProgramKey.WATER_AS_ENTITY) {
+                        return key != null;
+                    }
+                    PackVariant.Status status = water().status();
+                    return status == PackVariant.Status.READY || status == PackVariant.Status.PENDING;
+                },
+                false);
     }
 
     /** The program for one that {@link #waits}; null while it is being built. */
     @Nullable
     static ShaderInstance waiting() {
-        PackProgramKey key = waitingKey();
-        return key == null ? null : shader(key);
+        return ask(
+                () -> {
+                    PackProgramKey key = PackSurfaceKeys.waiting(Kind.LIT_TRANSLUCENT);
+                    if (key == PackProgramKey.WATER_AS_ENTITY) {
+                        return water().shader();
+                    }
+                    return key != null
+                                    && Iris.getPipelineManager().getPipelineNullable()
+                                            instanceof ShaderRenderingPipeline pipeline
+                            ? pipeline.getShaderMap().getShader(key.setup())
+                            : null;
+                },
+                null);
     }
 
     /** The program for one drawn now in the level, or null where the pack's entity program is it. */
     @Nullable
     static ShaderInstance now() {
-        if (unavailable) {
-            return null;
-        }
-        try {
-            return PackSurfaceKeys.current(Kind.LIT_TRANSLUCENT) == PackProgramKey.WATER_AS_ENTITY
-                    ? water().shader()
-                    : null;
-        } catch (LinkageError e) {
-            unavailable(e);
-            return null;
-        }
+        return ask(
+                () -> PackSurfaceKeys.current(Kind.LIT_TRANSLUCENT) == PackProgramKey.WATER_AS_ENTITY
+                        ? water().shader()
+                        : null,
+                null);
     }
 
     /**
@@ -63,49 +73,27 @@ final class BlendedEntityPrograms {
      * drawn in the place of what blends, or only gives the surface another colour, for the pack to light with the rest.
      */
     static boolean unlitShowsNoGlow(boolean blends) {
-        if (unavailable) {
-            return false;
-        }
-        try {
-            return PackSurface.replacesUnderGlow() ? blends : PackSurface.glow() == PackGlow.UNTOLD;
-        } catch (LinkageError e) {
-            unavailable(e);
-            return false;
-        }
-    }
-
-    @Nullable
-    private static PackProgramKey waitingKey() {
-        if (unavailable) {
-            return null;
-        }
-        try {
-            return PackSurfaceKeys.waiting(Kind.LIT_TRANSLUCENT);
-        } catch (LinkageError e) {
-            unavailable(e);
-            return null;
-        }
-    }
-
-    @Nullable
-    private static ShaderInstance shader(PackProgramKey key) {
-        if (key == PackProgramKey.WATER_AS_ENTITY) {
-            return water().shader();
-        }
-        return Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline pipeline
-                ? pipeline.getShaderMap().getShader(key.setup())
-                : null;
+        return ask(() -> PackSurface.replacesUnderGlow() ? blends : PackSurface.glow() == PackGlow.UNTOLD, false);
     }
 
     private static PackVariant water() {
         return PackVariants.request(PackProgramKey.WATER_AS_ENTITY, PackVariantSpec.TEXTURED_ENTITY);
     }
 
-    private static void unavailable(LinkageError e) {
-        unavailable = true;
-        EntityStudio.LOGGER.warn(
-                "[Iris compat] this version of Iris does not say how a pack blends its entities; what blends is drawn "
-                        + "with its entity program",
-                e);
+    /** @param question a lambda, not a method reference: that would link outside the guard */
+    private static <T> T ask(Supplier<T> question, T otherwise) {
+        if (unavailable) {
+            return otherwise;
+        }
+        try {
+            return question.get();
+        } catch (LinkageError e) {
+            unavailable = true;
+            EntityStudio.LOGGER.warn(
+                    "[Iris compat] this version of Iris does not say how a pack blends its entities; what blends is "
+                            + "drawn with its entity program",
+                    e);
+            return otherwise;
+        }
     }
 }

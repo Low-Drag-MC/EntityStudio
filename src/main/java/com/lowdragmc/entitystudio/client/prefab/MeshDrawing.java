@@ -694,6 +694,10 @@ public final class MeshDrawing {
             int sortedIndices,
             @Nullable float[] customData,
             int light) {
+        boolean shadowPass = IrisCompat.isShadowPass();
+        if (shadowPass && !anyCastsShadow(passes)) {
+            return;
+        }
         SubMesh submesh = mesh.submesh(s);
         MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
         // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
@@ -717,31 +721,21 @@ public final class MeshDrawing {
         // own stream is not shared (doc 35 Q3 is about removing it): every path below takes it, but it never joins
         // an instanced draw or a pack's batch.
         boolean onTheGpu = gpuMesh != null && !cpuOnly;
-        boolean shadowPass = IrisCompat.isShadowPass();
         if (onTheGpu
                 && !shadowPass
                 && (LatePass.takes(passes.get(0))
                         || LatePass.takesOurs() && !IrisDrawCall.takes(skinned, sectionSlot))) {
-            // the whole section late, its overlays with it in order, so each lands on the pass
-            // under it (doc 77 §3.4)
-            StudioProfiler.beginSubmit();
-            if (sectionSlot != null) {
-                DeformScheduler.runQueuedWork();
-            }
-            LatePass.Body body = new LatePass.Body(
-                    passes.get(0),
+            queueLate(
+                    passes,
                     gpuMesh,
                     section,
                     sectionPalette,
                     sectionSlot,
                     pose,
                     light,
-                    MeshDrawCall.defaultOverlay(),
                     sortedIndices,
                     instanced,
                     customData);
-            LatePass.queue(body, passes);
-            StudioProfiler.endSubmit();
             RenderPaths.count(path);
             return;
         }
@@ -784,11 +778,10 @@ public final class MeshDrawing {
             }
         }
         // Before the instanced branch, and that order is the decision: a pack's entity program has no
-        // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
-        // would silently win. A pass of our own left here outside the shadow pass (a screen's, drawn outside the late
-        // pass's window) is drawn our way, the section's other passes with it; in the shadow pass
-        // the pack's shadow program casts it, a silhouette: the pack's shadow vertex stage distorts what ours would
-        // draw undistorted.
+        // gl_InstanceID and no instance texture, so an instanced draw offered first would silently win. A pass of our
+        // own left here (a screen's, drawn outside the late pass's window) is drawn our way, the section's other
+        // passes with it; but in the shadow pass by the pack's shadow program, whose vertex stage distorts what ours
+        // would draw undistorted.
         if (onTheGpu && IrisCompat.isUsingShaderPack() && (shadowPass || !anyOwnUnderPack(passes))) {
             PackDraw draw = new PackDraw(
                     context,
@@ -828,24 +821,17 @@ public final class MeshDrawing {
         passes = all; // the first of them the pack does not draw: ours draw them all
         if (onTheGpu && LatePass.takesOurs()) {
             // what the pack has no program for is drawn by ours after the pack, as a pass of ours is
-            StudioProfiler.beginSubmit();
-            if (sectionSlot != null) {
-                DeformScheduler.runQueuedWork();
-            }
-            LatePass.Body body = new LatePass.Body(
-                    passes.get(0),
+            queueLate(
+                    passes,
                     gpuMesh,
                     section,
                     sectionPalette,
                     sectionSlot,
                     pose,
                     light,
-                    MeshDrawCall.defaultOverlay(),
                     sortedIndices,
                     instanced,
                     customData);
-            LatePass.queue(body, passes);
-            StudioProfiler.endSubmit();
             RenderPaths.count(path);
             return;
         }
@@ -1066,7 +1052,7 @@ public final class MeshDrawing {
 
     /**
      * The first of a section's passes a shader pack draws once it starts on what is see-through, as many as there are
-     * when none is. Not one whose program for it is still being built, which is ours to draw.
+     * when none is: one whose program for that is still being built is ours to draw.
      */
     private static int firstWaiting(List<DrawMaterial> passes) {
         for (int p = 0; p < passes.size(); p++) {
@@ -1077,7 +1063,47 @@ public final class MeshDrawing {
         return passes.size();
     }
 
-    /** Whether any of a section's passes is drawn by our own program under the pack in use. */
+    private static boolean anyCastsShadow(List<DrawMaterial> passes) {
+        for (int p = 0; p < passes.size(); p++) {
+            if (passes.get(p).castsShadow()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** A whole section late, its overlays with it in order, so each lands on the pass under it (doc 77 §3.4). */
+    private static void queueLate(
+            List<DrawMaterial> passes,
+            MeshRenderData gpuMesh,
+            MeshSection section,
+            @Nullable SkinPalette palette,
+            @Nullable DeformPool.Slot slot,
+            PoseStack.Pose pose,
+            int light,
+            int sortedIndices,
+            boolean instanced,
+            @Nullable float[] customData) {
+        StudioProfiler.beginSubmit();
+        if (slot != null) {
+            DeformScheduler.runQueuedWork();
+        }
+        LatePass.Body body = new LatePass.Body(
+                passes.get(0),
+                gpuMesh,
+                section,
+                palette,
+                slot,
+                pose,
+                light,
+                MeshDrawCall.defaultOverlay(),
+                sortedIndices,
+                instanced,
+                customData);
+        LatePass.queue(body, passes);
+        StudioProfiler.endSubmit();
+    }
+
     private static boolean anyOwnUnderPack(List<DrawMaterial> passes) {
         for (int p = 0; p < passes.size(); p++) {
             if (passes.get(p).ownUnderPack()) {
@@ -1088,20 +1114,17 @@ public final class MeshDrawing {
     }
 
     /**
-     * Those of a section's passes not drawn late: those after the first that the late pass takes are queued there, to be
-     * drawn over it — under a pack over what the pack drew, and so pulled towards the camera (doc 77 §3.4) — and the
-     * glows that are ours to draw over the pack's ({@link DrawMaterial#glowsLate}). The list as it was when none of the
-     * passes is.
+     * Queues those of a section's passes that lie over its first and are ours to draw late, and the glows that are ({@link
+     * DrawMaterial#glowsLate}); under a pack they go over what it drew, pulled towards the camera (doc 77 §3.4).
      *
-     * <p>Over what the pack drew, the depth it wrote is not exact for a program of ours, and one of the pack's passes may
-     * go over one of ours: what is late is given the depth of those passes by our programs too ({@link
-     * DrawMaterial#depthFor}), of those under it when it draws only where they did, and of those that cover it. What the
-     * pack blends over one of ours that leaves its depth is drawn over that once more ({@link
-     * DrawMaterial#onDepthUnder}): the pack drew it under it.
+     * <p>The depth the pack wrote is not exact for our programs, so they draw that of its passes too ({@link
+     * DrawMaterial#depthFor}): of those under a late pass that draws only where they did, and of those that cover it.
+     * What the pack blended before a late pass it lies over is drawn over that once more ({@link
+     * DrawMaterial#onDepthUnder}).
      *
-     * @param from the first that {@linkplain DrawMaterial#waitsUnderPack waits}, as many as there are for none: of
-     *             those from there on, what the pack does not draw with it goes there too, every glow its program leaves
-     *             out among them
+     * @param from the first that {@linkplain DrawMaterial#waitsUnderPack waits}, as many as there are for none: from
+     *             there on, all the pack does not draw with it is late, its glow too
+     * @return the passes that are not late; {@code passes} itself when nothing is
      */
     private static List<DrawMaterial> queueLateOverlays(
             List<DrawMaterial> passes,
@@ -1198,7 +1221,7 @@ public final class MeshDrawing {
         return kept;
     }
 
-    /** The glow drawn late of a pass the pack draws, {@code waits} for one from the first that waits on; null for none. */
+    /** @param waits whether the pass is the first that waits or one after it */
     @Nullable
     private static DrawMaterial lateGlow(DrawMaterial pass, boolean waits) {
         return waits && !pass.hidesWaiting() || pass.glowsLate() ? pass.lateGlow() : null;
