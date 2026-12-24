@@ -15,6 +15,13 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.RigidBodyInteraction;
+import com.lowdragmc.minebox3d.mc.LevelPhysics;
+import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
@@ -35,6 +42,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.VanillaGameEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
@@ -709,6 +717,68 @@ public final class WallWalkGameTest {
             carrier.discard();
             helper.succeed();
         });
+    }
+
+    /** Set to push, a body on a wall pushes the crate it walks into, as one on the floor does. */
+    @GameTest(template = "empty", batch = "es_push_on_a_wall", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAWallSetToPushPushesACrate(GameTestHelper helper) {
+        double[] went = walkIntoACrate(helper, RigidBodyInteraction.PUSHES);
+        helper.runAfterDelay(41, () -> {
+            assertTrue(helper, "the crate went ahead of it, got " + went[0], went[0] > 0.5);
+            assertTrue(helper, "and it went on behind the crate, got " + went[1], went[1] > 0.5);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * By default the crate stops it. The crate is nudged a little all the same, by MineBox3D's stand-in for the body in
+     * the physics, which every entity has.
+     */
+    @GameTest(template = "empty", batch = "es_push_on_a_wall", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOnAWallIsStoppedByACrate(GameTestHelper helper) {
+        double[] went = walkIntoACrate(helper, RigidBodyInteraction.WALLS);
+        helper.runAfterDelay(41, () -> {
+            assertTrue(helper, "the crate stayed, but for a nudge, got " + went[0], went[0] < 0.25);
+            assertTrue(helper, "and the body behind it, got " + went[1], went[1] < 0.25);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A body on the wall walks up it, a crate hanging a quarter of a block ahead, for a second.
+     *
+     * @return filled in after 40 ticks: how far the crate went, and the body past where the crate began
+     */
+    private static double[] walkIntoACrate(GameTestHelper helper, RigidBodyInteraction bodies) {
+        StudioEntity entity = pulledAtTheWall(helper);
+        entity.movement().setRigidBodies(bodies);
+        double[] went = new double[2];
+        Body[] crate = new Body[1];
+        Vec3[] from = new Vec3[1];
+        helper.runAfterDelay(15, () -> {
+            assertEq(helper, "on the wall", wallFace(helper), entity.getX(), 1e-3);
+            from[0] = entity.position().add(-0.5, entity.getBbWidth() / 2 + 0.25 + 0.4, 0);
+            crate[0] = LevelPhysics.of(helper.getLevel())
+                    .createBody(new BodyDef()
+                            .type(BodyType.DYNAMIC)
+                            .gravityScale(0f)
+                            .position(from[0].x, from[0].y, from[0].z));
+            crate[0].createShape(new ShapeDef().density(20f), Geometry.Box.of(0.4f, 0.4f, 0.4f));
+        });
+        for (int i = 20; i < 40; i++) {
+            helper.runAfterDelay(i, () -> entity.movement().addInputVector(new Vector3f(0f, 1f, 0f)));
+        }
+        helper.runAfterDelay(40, () -> {
+            went[0] = crate[0].position(new Vector3d()).y - from[0].y;
+            went[1] = entity.getY() + entity.getBbWidth() / 2 - (from[0].y - 0.4);
+            EntityStudio.LOGGER.info(
+                    "[es] a body on a wall set to {}: the crate went {}, the body {}", bodies, went[0], went[1]);
+            crate[0].destroy();
+            entity.discard();
+        });
+        return went;
     }
 
     /**

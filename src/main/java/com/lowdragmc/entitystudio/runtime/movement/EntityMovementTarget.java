@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.mixin.EntityInvoker;
 import com.lowdragmc.entitystudio.mixin.PlayerInvoker;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DObstacles;
+import com.lowdragmc.entitystudio.runtime.movement.base.MineBox3DPushes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
@@ -113,7 +114,8 @@ public final class EntityMovementTarget implements IMovementTarget {
      * portals); the block it lands on turning its fall round along its up ({@link #landOn}); footsteps and their
      * vibrations, measured across its up ({@link #stepSounds}); a long move through water or a web forgiving the fall so
      * far; and the fire checks that close a move. The block under the feet is stepped on once a frame, not here
-     * ({@link #stepOnTheFloor}).
+     * ({@link #stepOnTheFloor}). And the rigid body it walks into is pushed, when its mover is set to push them
+     * ({@link MineBox3DPushes}).
      */
     @Override
     public void sweep(Vector3f delta, Vector3fc up, SweepResult out) {
@@ -157,6 +159,10 @@ public final class EntityMovementTarget implements IMovementTarget {
         out.horizontalCollision = result.horizontalCollision;
         out.verticalCollision = result.verticalCollision;
         out.onGround = result.onGround;
+        if (result.horizontalCollision || result.verticalCollision) {
+            box.offset(result.mx, result.my, result.mz);
+            MineBox3DPushes.push(entity, x0, y0, z0, box, up, asked, out.moved);
+        }
 
         touchWhatItStandsIn(vanilla, up, result, asked, false);
     }
