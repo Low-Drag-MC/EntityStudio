@@ -15,7 +15,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.preload.Preloaded;
 import com.lowdragmc.entitystudio.runtime.preload.Preloader;
 import com.lowdragmc.entitystudio.runtime.preload.Preloads;
+import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.photon.client.fx.FXHelper;
+import com.lowdragmc.photon.client.postfx.PhotonPostFX;
+import com.lowdragmc.photon.client.postfx.runtime.CompiledEffect;
+import com.lowdragmc.photon.client.postfx.runtime.CustomShaderPass;
+import com.lowdragmc.photon.client.postfx.runtime.PostEffectStack;
+import com.lowdragmc.photon.client.postfx.shadergraph.runtime.FullscreenGraphRuntime;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.resources.ResourceLocation;
 
@@ -55,6 +62,11 @@ public final class ClientPreloads {
                 });
         Preloads.object(PlaysPhotonFx.class, (notify, context) -> context.fx(notify.fx()));
         Preloads.object(PhotonFxPlayerComponent.class, (player, context) -> context.fx(player.fx()));
+        Preloads.object(PostEffectTrack.class, (track, context) -> {
+            if (context.clientSide() && !track.effect().isEmpty()) {
+                context.onGameThread(() -> compilePostEffect(track.effect()));
+            }
+        });
 
         Preloads.kind(ESAssetKinds.MESH, (mesh, ref, context) -> {
             if (context.clientSide()) {
@@ -90,5 +102,29 @@ public final class ClientPreloads {
                 }
             }
         });
+    }
+
+    /** The first one asked for has Photon make its whole library of them, then every pass compiles its shader. */
+    private static void compilePostEffect(String name) {
+        IResourcePath path;
+        try {
+            path = PhotonPostFX.parsePath(name);
+        } catch (RuntimeException e) {
+            return; // the track says so as it starts
+        }
+        CompiledEffect effect = path == null ? null : PostEffectStack.resolveEffect(path);
+        if (effect == null) {
+            return;
+        }
+        for (CompiledEffect.CompiledPass pass : effect.passes()) {
+            if (pass.customShader() != null) {
+                CustomShaderPass.getShader(pass.customShader());
+            } else {
+                FullscreenGraphRuntime.Entry graph = FullscreenGraphRuntime.get(pass.graphPath());
+                if (graph != null) {
+                    graph.shader();
+                }
+            }
+        }
     }
 }
