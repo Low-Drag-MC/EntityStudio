@@ -55,6 +55,9 @@ import org.joml.Vector2f;
 @GameTestHolder(EntityStudio.MODID)
 public class PreloadGameTest {
 
+    /** The preload's thread takes its time by the clock, and the test server runs its ticks as fast as it can. */
+    private static final int PATIENCE = 2000;
+
     /** A graph handed to the preload's walk, which preloads it as a script. */
     private static final ESAssetKind<CompoundTag> PRELOADED =
             ESAssetKind.builder("estest_preloaded_script", CompoundTag.class).build();
@@ -89,7 +92,7 @@ public class PreloadGameTest {
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void aScriptPreloadedIsReadForTheThreadThatRunsIt(GameTestHelper helper) {
         CompoundTag saved = namesItsObject();
@@ -105,7 +108,7 @@ public class PreloadGameTest {
         });
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void whatThePreloadThreadReadsForItselfIsNotKept(GameTestHelper helper) {
         OWN_GRAPH.set(namesItsObject());
@@ -145,7 +148,7 @@ public class PreloadGameTest {
     }
 
     /** An ability set's preload goes on to its abilities and to the effects it puts on. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void anAbilitySetPreloadsItsAbilitiesAndEffects(GameTestHelper helper) {
         PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.ABILITY_SET, SET);
@@ -195,7 +198,7 @@ public class PreloadGameTest {
     }
 
     /** What a sequence plays and spawns is loaded with it, on a server only what the server has a part in. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void aSequencePreloadsWhatItPlays(GameTestHelper helper) {
         PreloadHandle handle = ESPreload.server().preload(ESAssetKinds.SEQUENCE, SEQUENCE);
@@ -216,7 +219,7 @@ public class PreloadGameTest {
     }
 
     /** What a blow does as it lands is on none of the window's own fields. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void whatABlowDoesIsPreloaded(GameTestHelper helper) {
         AttackNotify attack = new AttackNotify();
@@ -242,7 +245,7 @@ public class PreloadGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void aSequencesEffectsArePreloaded(GameTestHelper helper) {
         List<String> walked = new ArrayList<>();
@@ -260,7 +263,7 @@ public class PreloadGameTest {
     }
 
     /** An ability in Java has no graph to read. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void anAbilityInJavaPreloadsWhatItSays(GameTestHelper helper) {
         GameplayAbilities.register(WRITTEN, Written::new);
@@ -276,7 +279,7 @@ public class PreloadGameTest {
     private static final GameplayTag WRITTEN_CUE = GameplayTag.of("cue.estest.preload.written");
 
     /** A cue is found by its tag alone, whether an asset or Java answers it; each says its own effects. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void aCuesEffectsArePreloaded(GameTestHelper helper) {
         GameplayCueManager.register(
@@ -342,7 +345,7 @@ public class PreloadGameTest {
     }
 
     /** The Ability System's own rows are preloaded as its sets are, though each is an object rather than a reference. */
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", timeoutTicks = PATIENCE)
     @PrefixGameTestTemplate(false)
     public static void anAbilitySystemsOwnRowsArePreloaded(GameTestHelper helper) {
         AbilitySystemComponent system = new AbilitySystemComponent();
