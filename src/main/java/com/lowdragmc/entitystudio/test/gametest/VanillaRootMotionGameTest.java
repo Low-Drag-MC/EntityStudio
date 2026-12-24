@@ -1321,6 +1321,61 @@ public class VanillaRootMotionGameTest {
     }
 
     /**
+     * A weapon in hand has a blueprint of its own, and says no facing as it is drawn: the one the body's blueprint has
+     * said stays, which would not be said again. Whichever says one last holds the body, and nothing is left behind.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFacingIsLetGoOnlyByTheBlueprintThatSaidIt(GameTestHelper helper) {
+        Clip lunge = rootMotionClip("lunge", 4f);
+        var component = onAPig(
+                helper,
+                new BlockPos(6, 2, 3),
+                montageOf("vanilla_lunge_two", lunge),
+                root -> {
+                    ESObject held = new ESObject("held");
+                    held.addComponent(new AnimationBlueprintComponent());
+                    root.addChild(held);
+                },
+                lunge);
+        Pig pig = (Pig) body;
+        IESEntity entity = IESEntity.of(pig);
+        var weapon = component.owner().findByName("held").getComponent(AnimationBlueprintComponent.class);
+
+        // the copy that moves the body
+        component.publishRootMotionYaw(pig, 90f);
+        weapon.publishRootMotionYaw(pig, 45f);
+        assertEq(helper, "the last word", 45f, entity.esRootMotionYaw(), 1e-3f);
+        component.publishRootMotionYaw(pig, Float.NaN);
+        assertTrue(helper, "⭐ let go by whichever moves it now", Float.isNaN(entity.esRootMotionYaw()));
+
+        pig.equipSaddle(new ItemStack(Items.SADDLE), null);
+        ServerPlayer rider = SceneGameTest.player(helper);
+        try {
+            rider.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.CARROT_ON_A_STICK));
+            assertTrue(helper, "it got on", rider.startRiding(pig, true));
+            // a copy that is told
+            told(rider, component, 90f);
+            told(rider, weapon, Float.NaN);
+            assertEq(helper, "⭐ a weapon that said none lets go of none", 90f, entity.esRootMotionYaw(), 1e-3f);
+            told(rider, weapon, 45f);
+            told(rider, component, Float.NaN);
+            assertEq(helper, "⭐ the weapon's stays", 45f, entity.esRootMotionYaw(), 1e-3f);
+            told(rider, weapon, Float.NaN);
+            assertTrue(helper, "⭐ until it lets go", Float.isNaN(entity.esRootMotionYaw()));
+        } finally {
+            ESRpc.clearPending(false);
+            SceneGameTest.leave(helper, rider);
+        }
+        helper.succeed();
+    }
+
+    private static void told(ServerPlayer rider, AnimationBlueprintComponent blueprint, float yaw) {
+        int call = blueprint.rpcSchema().indexOf("server_root_motion_yaw");
+        ESRpc.receiveOnServer(ESRpc.encode(blueprint, call, new Object[] {yaw}), rider);
+    }
+
+    /**
      * Moves cancelled between the travel and the tick's end, as a hit in the body's own tick cancels them, let the
      * facing go at that end: no travel is left to, and a player's next play would otherwise set off from it.
      */

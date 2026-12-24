@@ -2765,7 +2765,20 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * tells its server, which replicates it to the other watchers; a server-moved body's server replicates it directly.
      */
     public void publishRootMotionYaw(LivingEntity body, float yaw) {
-        holdRootMotionYaw(body, yaw);
+        if (Float.isNaN(rootMotionYaw) && !Float.isNaN(IESEntity.of(body).esRootMotionYaw())) {
+            // one blueprint of a body says it at a time, on every copy: the body's own takes over from a weapon's
+            for (AnimationBlueprintComponent other : blueprintsOn(body)) {
+                if (!Float.isNaN(other.rootMotionYaw)) {
+                    other.sayRootMotionYaw(body, Float.NaN);
+                }
+            }
+        }
+        sayRootMotionYaw(body, yaw);
+    }
+
+    private void sayRootMotionYaw(LivingEntity body, float yaw) {
+        keepRootMotionYaw(yaw);
+        IESEntity.of(body).esSetRootMotionYaw(yaw);
         if (body.level().isClientSide()
                 && Float.floatToRawIntBits(yaw) != Float.floatToRawIntBits(rootMotionYawSent)
                 && (Float.isNaN(yaw) || Float.isNaN(rootMotionYawSent) || Math.abs(yaw - rootMotionYawSent) > 0.01f)) {
@@ -2786,7 +2799,32 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (Float.isInfinite(yaw) || host instanceof LivingEntity living && VanillaLayeredMoves.drives(living)) {
             return;
         }
-        holdRootMotionYaw(host, Float.isNaN(yaw) ? yaw : Mth.wrapDegrees(yaw));
+        takeRootMotionYaw(host, Float.isNaN(yaw) ? yaw : Mth.wrapDegrees(yaw));
+    }
+
+    /**
+     * Holds the body at the facing this blueprint was told. Told of none, it lets go only of its own: a weapon taken in
+     * hand brings a blueprint that says none, and the body's has said its facing already and will not say it again.
+     */
+    private void takeRootMotionYaw(@Nullable Entity host, float yaw) {
+        boolean held = !Float.isNaN(rootMotionYaw);
+        keepRootMotionYaw(yaw);
+        if (host == null || !held && Float.isNaN(yaw)) {
+            return;
+        }
+        float holds = yaw;
+        if (Float.isNaN(yaw)) {
+            for (AnimationBlueprintComponent other : blueprintsOn(host)) {
+                if (!Float.isNaN(other.rootMotionYaw)) {
+                    holds = other.rootMotionYaw;
+                }
+            }
+        }
+        IESEntity.of(host).esSetRootMotionYaw(holds);
+    }
+
+    private static List<AnimationBlueprintComponent> blueprintsOn(Entity body) {
+        return ESEntityRuntime.findAll(body, AnimationBlueprintComponent.class, new ArrayList<>(2));
     }
 
     /**
@@ -2805,13 +2843,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
     }
 
-    /** Holds the facing on this copy and its body; on the server a change goes to the watchers at once. */
-    private void holdRootMotionYaw(@Nullable Entity host, float yaw) {
+    /** On the server a change goes to the watchers at once. */
+    private void keepRootMotionYaw(float yaw) {
         boolean changed = Float.floatToRawIntBits(yaw) != Float.floatToRawIntBits(rootMotionYaw);
         rootMotionYaw = yaw;
-        if (host != null) {
-            IESEntity.of(host).esSetRootMotionYaw(yaw);
-        }
         var level = level();
         if (changed && level != null && !level.isClientSide()) {
             markStateDirty();
@@ -3300,7 +3335,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             if (hostEntity() instanceof LivingEntity body && VanillaLayeredMoves.drives(body)) {
                 publishRootMotionYaw(body, Float.NaN);
             } else {
-                holdRootMotionYaw(hostEntity(), Float.NaN);
+                takeRootMotionYaw(hostEntity(), Float.NaN);
             }
         }
         // the same closing: a disabled component's windows will not be ticked again
