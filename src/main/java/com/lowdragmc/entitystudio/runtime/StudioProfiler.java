@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.runtime;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What EntityStudio costs, on both of its clocks.
@@ -209,6 +211,9 @@ public final class StudioProfiler {
 
     /** Nanoseconds a frame may take before it is recorded; 0 is off, which is the default. */
     private static volatile long spikeThresholdNanos;
+    /** Sees what they are spent on; null while nobody watches. */
+    @Nullable
+    private static volatile FrameSampler sampler;
 
     private static final Spike[] SPIKES = new Spike[16];
     private static int spikeCount;
@@ -225,12 +230,24 @@ public final class StudioProfiler {
     private static long prevDraws;
 
     /**
+     * Something a slow frame was spent on.
+     *
+     * @param what in plain words
+     * @param where the code it went to, and the mod's that asked for it when that is another
+     */
+    public record Cause(String what, String where, double ms, List<StackTraceElement> stack) {
+        @Override
+        public String toString() {
+            return String.format("%.1f ms %s%s", ms, what, where.isEmpty() ? "" : ": " + where);
+        }
+    }
+
+    /**
      * One frame that took too long, and what EntityStudio was doing during it.
      *
      * <p>{@link #wallMs} is the whole frame and {@link #ourMs} is our share of it, and the
      * first question this exists to answer is which of the two the problem is in. A 180 ms frame
-     * with {@code ourMs} at 0.9 is not an EntityStudio problem — it is a garbage collection, a chunk
-     * being built, a shader being compiled.
+     * with {@code ourMs} at 0.9 is not an EntityStudio problem — {@link #causes} says whose, most first.
      */
     public record Spike(
             double wallMs,
@@ -242,7 +259,8 @@ public final class StudioProfiler {
             double prepMs,
             double evalMs,
             int entities,
-            long drawCalls) {
+            long drawCalls,
+            List<Cause> causes) {
         @Override
         public String toString() {
             return String.format(
@@ -262,20 +280,23 @@ public final class StudioProfiler {
      * <p>Off clears what was recorded, as starting does. Reading the frames back does not
      * need it switched off — the report is available while it watches — so keeping them would
      * only leave a stale list that reads as a live one.
+     *
+     * @param log where each is written down with where in the code it was, or null
      */
-    public static void watchSpikes(double thresholdMs) {
-        spikeThresholdNanos = 0;
+    public static void watchSpikes(double thresholdMs, @Nullable Path log) {
+        stop();
         synchronized (SPIKES) {
             spikeCount = 0;
             spikeNext = 0;
         }
         lastFrameAtNanos = 0;
         if (thresholdMs <= 0) {
-            stop();
             return;
         }
         start();
-        spikeThresholdNanos = (long) (thresholdMs * 1_000_000L);
+        long threshold = (long) (thresholdMs * 1_000_000L);
+        sampler = new FrameSampler(threshold, log);
+        spikeThresholdNanos = threshold;
     }
 
     public static boolean watchingSpikes() {
@@ -310,30 +331,40 @@ public final class StudioProfiler {
         long prep = PREP_NANOS.get();
         long eval = EVAL_NANOS.get();
         long draws = drawCalls;
-        if (lastFrameAtNanos != 0) {
-            long wall = now - lastFrameAtNanos;
-            if (wall > spikeThresholdNanos) {
-                double passMs = ms(pass - prevPass);
-                double waitMs = ms(wait - prevWait);
-                double skinMs = ms(skin - prevSkin);
-                double submitMs = ms(submit - prevSubmit);
-                Spike spike = new Spike(
-                        wall / 1_000_000.0,
-                        passMs + waitMs + skinMs + submitMs,
-                        passMs,
-                        waitMs,
-                        skinMs,
-                        submitMs,
-                        ms(prep - prevPrep),
-                        ms(eval - prevEval),
-                        entitiesAnimated,
-                        Math.max(0, draws - prevDraws));
-                synchronized (SPIKES) {
-                    SPIKES[spikeNext] = spike;
-                    spikeNext = (spikeNext + 1) % SPIKES.length;
-                    spikeCount = Math.min(spikeCount + 1, SPIKES.length);
-                }
+        FrameSampler sampling = sampler;
+        if (sampling == null) {
+            return;
+        }
+        boolean first = lastFrameAtNanos == 0;
+        long wall = first ? 0 : now - lastFrameAtNanos;
+        if (first) {
+            sampling.watch(Thread.currentThread(), now);
+        }
+        boolean slow = wall > spikeThresholdNanos;
+        List<Cause> causes = sampling.frameEnds(now, slow);
+        if (slow) {
+            double passMs = ms(pass - prevPass);
+            double waitMs = ms(wait - prevWait);
+            double skinMs = ms(skin - prevSkin);
+            double submitMs = ms(submit - prevSubmit);
+            Spike spike = new Spike(
+                    wall / 1_000_000.0,
+                    passMs + waitMs + skinMs + submitMs,
+                    passMs,
+                    waitMs,
+                    skinMs,
+                    submitMs,
+                    ms(prep - prevPrep),
+                    ms(eval - prevEval),
+                    entitiesAnimated,
+                    Math.max(0, draws - prevDraws),
+                    causes);
+            synchronized (SPIKES) {
+                SPIKES[spikeNext] = spike;
+                spikeNext = (spikeNext + 1) % SPIKES.length;
+                spikeCount = Math.min(spikeCount + 1, SPIKES.length);
             }
+            sampling.write(spike);
         }
         lastFrameAtNanos = now;
         prevPass = pass;
@@ -364,7 +395,13 @@ public final class StudioProfiler {
         TICKS[1].reset();
     }
 
+    /** Watching for slow frames with it; those recorded can still be read. */
     public static void stop() {
+        spikeThresholdNanos = 0;
+        if (sampler != null) {
+            sampler.stop();
+            sampler = null;
+        }
         AnimGraphInstance.setProfileEventGraph(false);
         enabled = false;
     }

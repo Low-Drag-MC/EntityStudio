@@ -216,9 +216,9 @@ public class ClientCommands {
      * frame count, so one 200 ms frame in a window of two hundred moves every number by a millisecond: the hitch a
      * player can see has no reading anywhere. F3 shows that a frame was slow; nothing showed whose it was.
      *
-     * <p>What it answers first is "is it us". Each line carries the whole frame's wall clock and our share of it side
-     * by side, so a 180 ms frame with 0.9 ms of EntityStudio in it ends the investigation on this side: that is a
-     * collection, a chunk, or a shader being compiled.
+     * <p>What it answers first is "is it us": each line carries the whole frame's wall clock and our share of it side
+     * by side. Then whose it is: under it stands what the frame was spent on, and in which code. The whole of it goes
+     * into {@code logs/es_spikes.txt}, with the stacks.
      *
      * <p>Off unless asked, and off is not a cheaper path through the same code: the recording hangs off
      * {@code StudioProfiler.onFrame}, which returns on its {@code enabled} flag before reaching any of it. With no
@@ -228,7 +228,7 @@ public class ClientCommands {
         return createLiteral("spikes")
                 .executes(context -> report(context.getSource()))
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("off").executes(context -> {
-                    StudioProfiler.watchSpikes(0);
+                    StudioProfiler.watchSpikes(0, null);
                     context.getSource().sendSystemMessage(Component.literal("[es] frame spikes: off"));
                     return 1;
                 }))
@@ -236,7 +236,12 @@ public class ClientCommands {
                                 "ms", DoubleArgumentType.doubleArg(1))
                         .executes(context -> {
                             double ms = DoubleArgumentType.getDouble(context, "ms");
-                            StudioProfiler.watchSpikes(ms);
+                            StudioProfiler.watchSpikes(
+                                    ms,
+                                    Minecraft.getInstance()
+                                            .gameDirectory
+                                            .toPath()
+                                            .resolve(SPIKES_LOG));
                             context.getSource()
                                     .sendSystemMessage(
                                             Component.literal("[es] frame spikes: watching for frames over " + ms
@@ -245,6 +250,10 @@ public class ClientCommands {
                             return 1;
                         }));
     }
+
+    private static final String SPIKES_LOG = "logs/es_spikes.txt";
+    /** What each slow frame was mostly spent on. */
+    private static final int CAUSES = 3;
 
     private static int report(CommandSourceStack source) {
         var spikes = StudioProfiler.spikes();
@@ -261,7 +270,11 @@ public class ClientCommands {
         source.sendSystemMessage(Component.literal("[es] " + spikes.size() + " slow frame(s), worst first:"));
         for (var spike : spikes) {
             source.sendSystemMessage(Component.literal("  " + spike));
+            for (var cause : spike.causes().stream().limit(CAUSES).toList()) {
+                source.sendSystemMessage(Component.literal("      " + cause).withStyle(ChatFormatting.GRAY));
+            }
         }
+        source.sendSystemMessage(Component.literal("[es] in full, with where in the code: " + SPIKES_LOG));
         return spikes.size();
     }
 

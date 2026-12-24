@@ -17,7 +17,7 @@ class StudioProfilerSpikeTest {
 
     @AfterEach
     void off() {
-        StudioProfiler.watchSpikes(0);
+        StudioProfiler.watchSpikes(0, null);
     }
 
     /** The default, and the thing a reviewer should be able to check in one line. */
@@ -31,7 +31,7 @@ class StudioProfilerSpikeTest {
 
     @Test
     void aFrameOverTheThresholdIsRecordedWithTheWholeFramesWallClock() throws InterruptedException {
-        StudioProfiler.watchSpikes(5);
+        StudioProfiler.watchSpikes(5, null);
         assertTrue(StudioProfiler.watchingSpikes());
         // the first frame only marks the start — there is no previous boundary to measure from
         StudioProfiler.onFrame(2);
@@ -52,7 +52,7 @@ class StudioProfilerSpikeTest {
 
     @Test
     void aFrameUnderTheThresholdIsNotRecorded() {
-        StudioProfiler.watchSpikes(10_000);
+        StudioProfiler.watchSpikes(10_000, null);
         StudioProfiler.onFrame(1);
         StudioProfiler.onFrame(1);
         assertTrue(StudioProfiler.spikes().isEmpty());
@@ -61,13 +61,13 @@ class StudioProfilerSpikeTest {
     /** Turning it off stops the recording and leaves the profiler off with it. */
     @Test
     void turningItOffStopsBoth() throws InterruptedException {
-        StudioProfiler.watchSpikes(1);
+        StudioProfiler.watchSpikes(1, null);
         StudioProfiler.onFrame(1);
         Thread.sleep(5);
         StudioProfiler.onFrame(1);
         assertFalse(StudioProfiler.spikes().isEmpty());
 
-        StudioProfiler.watchSpikes(0);
+        StudioProfiler.watchSpikes(0, null);
         assertFalse(StudioProfiler.watchingSpikes());
         StudioProfiler.onFrame(1);
         Thread.sleep(5);
