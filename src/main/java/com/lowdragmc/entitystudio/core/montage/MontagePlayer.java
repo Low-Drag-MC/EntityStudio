@@ -167,6 +167,16 @@ public final class MontagePlayer {
         return slotRelevance.isEmpty() || Boolean.TRUE.equals(slotRelevance.get(slot));
     }
 
+    /**
+     * {@link #isSlotRelevant} for one play. A report from before any graph update has had the play in it says the slot
+     * was empty, not that the play is out of sight: taken at its word, the clip notifies of a play's first step were
+     * dropped on every body that was idle. A slot no node has reported, others having been, still has no node. Unreal
+     * asks after the same frame's graph update ({@code ApplyMontageNotifies}).
+     */
+    private boolean isSlotRelevant(String slot, MontageInstance instance) {
+        return isSlotRelevant(slot) || !instance.isSnapshotted() && slotRelevance.containsKey(slot);
+    }
+
     // ---- the API (Montage_* on UAnimInstance) ----
 
     /**
@@ -953,6 +963,7 @@ public final class MontagePlayer {
                 evalStates[evalCount] = new MontageEvalState();
             }
             evalStates[evalCount++].set(instance);
+            instance.noteSnapshotted();
         }
     }
 
@@ -1122,7 +1133,7 @@ public final class MontagePlayer {
         }
         for (int s = 0; s < montage.slotTrackCount(); s++) {
             MontageSlotTrack track = montage.slotTrack(s);
-            if (!isSlotRelevant(track.slot())) {
+            if (!isSlotRelevant(track.slot(), instance)) {
                 continue;
             }
             List<MontageSegment> segments = track.segments();

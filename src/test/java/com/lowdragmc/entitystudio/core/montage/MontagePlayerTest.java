@@ -1010,13 +1010,42 @@ class MontagePlayerTest {
         assertEquals(0.125f, player.notifyQueue().refs().get(0).atTime(), EPS);
 
         MontagePlayer muted = player(library, new Recorder());
-        muted.noteSlotRelevance("DefaultSlot", false);
         muted.play(montage);
-        muted.advance(1.125f);
+        muted.advance(1f);
+        muted.snapshotForEvaluation();
+        muted.noteSlotRelevance("DefaultSlot", false);
+        muted.advance(0.125f);
         assertTrue(muted.notifyQueue().isEmpty());
         muted.noteSlotRelevance("DefaultSlot", true);
         assertTrue(muted.isSlotRelevant("DefaultSlot"));
         assertFalse(muted.isSlotRelevant("Other"));
+    }
+
+    /**
+     * On an idle body the last report about a slot is that it is empty, made before the play was there to be seen. The
+     * play's first step fires its clips' notifies all the same; one in a slot no node reads fires none.
+     */
+    @Test
+    void aPlaysFirstStepFiresItsClipsNotifiesOnAnIdleBody() {
+        Clip swing = clip("swing", 1f, TestNotifies.point(0f, "Whoosh"), TestNotifies.point(0.3f, "Late"));
+        Montage montage = simple(swing, Montage.defaultSections());
+        MontagePlayer player = player(new Library().with(swing), new Recorder());
+        player.snapshotForEvaluation();
+        player.noteSlotRelevance("DefaultSlot", false);
+        player.play(montage);
+        player.advance(0.05f);
+        assertEquals(1, player.notifyQueue().size());
+        player.notifyQueue().reset();
+        player.snapshotForEvaluation();
+        player.noteSlotRelevance("DefaultSlot", false); // seen now, and out of sight
+        player.advance(0.4f);
+        assertTrue(player.notifyQueue().isEmpty());
+
+        MontagePlayer unread = player(new Library().with(swing), new Recorder());
+        unread.noteSlotRelevance("Other", true);
+        unread.play(montage);
+        unread.advance(0.05f);
+        assertTrue(unread.notifyQueue().isEmpty());
     }
 
     /**
@@ -1040,10 +1069,12 @@ class MontagePlayerTest {
         MontagePlayer player = player(new Library().with(first, second), new Recorder());
 
         assertTrue(player.isSlotRelevant("DefaultSlot")); // nobody has reported: relevant
+        player.play(montage);
+        player.advance(1f);
+        player.snapshotForEvaluation();
         player.noteSlotRelevance("DefaultSlot", false);
         assertFalse(player.isSlotRelevant("DefaultSlot"));
-        player.play(montage);
-        player.advance(1.125f); // crosses Early, and drops it
+        player.advance(0.125f); // crosses Early, and drops it
         assertTrue(player.notifyQueue().isEmpty());
         assertTrue(player.isSlotRelevant("DefaultSlot"), "the report is one frame old and is gone");
 

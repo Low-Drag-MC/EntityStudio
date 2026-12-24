@@ -121,6 +121,8 @@ public final class MontageInstance {
     private final int[] nextSections;
     private final int[] prevSections;
     private boolean terminated;
+    /** See {@link #isSnapshotted}. */
+    private boolean snapshotted;
 
     // ---- FMontageSubStepper ----
     private float timeRemaining;
@@ -247,12 +249,22 @@ public final class MontageInstance {
      * with a play it first hears of underway. A record is never written at the very start of a play, so without it a
      * watcher heard no notify of the first tick or two — a swing's sound, the burst a dash sets off with.
      *
-     * <p>Filtered at full weight: this copy's own blend only begins now.
+     * <p>Filtered at full weight: this copy's own blend only begins now. Points marked as branching points are not
+     * fired, as by no correction ({@link #advanceTo}, and Unreal's): they steer the play, and the authority has.
      */
     void crossSince(float from) {
         notifyWeight = 1f;
         takePlaced(); // what sits at this very position is crossed here
         handleEvents(from, position, -1, true);
+    }
+
+    /** Whether a graph update has had this play to look at: until one has, no Slot node's report is about it. */
+    boolean isSnapshotted() {
+        return snapshotted;
+    }
+
+    void noteSnapshotted() {
+        snapshotted = true;
     }
 
     public Montage montage() {

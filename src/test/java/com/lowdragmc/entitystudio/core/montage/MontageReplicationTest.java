@@ -421,12 +421,96 @@ class MontageReplicationTest {
     @Test
     void aNotifyExactlyWhereAPlayIsFirstHeardOfFiresOnce() {
         authority.play(swing, BLOW_REF, 1f, 0f, true);
-        authority.advance(0.3f);
+        authority.advance(0.02f);
         replicateWith(swing, false);
-        assertEquals(List.of("Swing", "Burst", "Hit"), queued(copy));
+        assertEquals(List.of("Swing", "Burst"), queued(copy));
         copy.notifyQueue().reset();
         copy.advance(0.05f);
         assertTrue(queued(copy).isEmpty());
+    }
+
+    /** Come into range of, say: what it passed is over, and is not heard all at once. */
+    @Test
+    void aPlayFirstHeardOfLongUnderwayFiresNothingItHasPassed() {
+        authority.play(swing, BLOW_REF, 1f, 0f, true);
+        authority.advance(0.35f);
+        replicateWith(swing, false);
+        assertEquals(0.35f, copy.instances().get(0).position(), 1e-3f);
+        assertTrue(queued(copy).isEmpty());
+        copy.advance(0.1f);
+        assertTrue(queued(copy).isEmpty());
+        copy.advance(0.1f);
+        assertEquals(List.of("Again"), queued(copy), "and what it comes to from there does");
+    }
+
+    /** A play that ended here ahead of the authority's (its animator made anew) is played again, not heard again. */
+    @Test
+    void aPlayThatEndedHereAheadOfTheAuthoritysFiresNothingAgain() {
+        authority.play(swing, BLOW_REF, 1f, 0f, true);
+        authority.advance(0.05f);
+        replicateWith(swing, false);
+        copy.terminateAll();
+        authority.advance(0.05f);
+        replicateWith(swing, false);
+        assertEquals(1, copy.instances().size());
+        assertEquals(0.1f, copy.instances().get(0).position(), 1e-3f);
+        assertTrue(queued(copy).isEmpty());
+    }
+
+    /** Positions travel in thousandths: 16 thirtieths arrives just below itself, which is in the section before. */
+    @Test
+    void aPlayAtASectionsStartIsPlayedInThatSectionHoweverItsPositionWasRounded() {
+        float start = 16f / 30f;
+        Montage frames = simple(
+                clip,
+                List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", start)),
+                TestNotifies.point(0.2f, "Before"),
+                TestNotifies.point(start, "Start"));
+        authority.play(frames, BLOW_REF, 1f, 0f, true);
+        authority.jumpToSection("B", frames);
+        assertTrue(records().get(0).position() < start, "control: rounded down");
+        replicateWith(frames, false);
+        MontageInstance local = copy.instances().get(0);
+        assertEquals("B", local.currentSection());
+        assertEquals(List.of("Start"), queued(copy));
+        copy.notifyQueue().reset();
+        copy.advance(0.05f);
+        assertTrue(queued(copy).isEmpty());
+    }
+
+    /** The slot's node last said it was empty, which it was: that is no reason to drop the clip's own notifies. */
+    @Test
+    void aClipsOwnNotifiesFireForAPlayFirstHeardOfOnAnIdleBody() {
+        Clip whoosh = clip("whoosh", 1f, TestNotifies.point(0.02f, "Whoosh"), TestNotifies.point(0.07f, "Next"));
+        library.with(whoosh);
+        Montage swung = simple(whoosh, Montage.defaultSections());
+        authority.play(swung, BLOW_REF, 1f, 0f, true);
+        authority.advance(0.05f);
+        copy.noteSlotRelevance("DefaultSlot", false);
+        replicateWith(swung, false);
+        copy.advance(0.05f);
+        assertEquals(List.of("Whoosh", "Next"), queued(copy));
+    }
+
+    /** A play held still is where it holds: one playing backwards has further down to go, and none of the way back. */
+    @Test
+    void aBackwardsPlayPausedAtItsAuthorityOnlyGoesOnToWhereItHolds() {
+        authority.play(montage, REF, -1f, 0.48f, true);
+        replicate();
+        MontageInstance local = copy.instances().get(0);
+        copy.advance(0.2f); // at 0.28, past the notify at 0.3
+        copy.notifyQueue().reset();
+        authority.advance(0.13f); // at 0.35, behind
+        authority.setPaused(true, montage);
+        replicate();
+        assertEquals(0.28f, local.position(), 1e-3f, "not walked back up");
+        assertTrue(queued(copy).isEmpty());
+
+        authority.setPaused(false, montage);
+        authority.advance(0.09f); // at 0.26, ahead, and not yet blending out
+        authority.setPaused(true, montage);
+        replicate();
+        assertEquals(0.26f, local.position(), 1e-3f);
     }
 
     /** From the start of the section the authority is in: the time before it may never have been played. */
