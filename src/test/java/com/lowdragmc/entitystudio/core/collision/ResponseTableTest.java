@@ -95,6 +95,19 @@ class ResponseTableTest {
         assertNull(ResponseTable.of(Map.of()).fallback());
     }
 
+    /** Written out it is in one order, whatever its map's: a prefab saved twice is one file. */
+    @Test
+    void rulesAreInOneOrder() {
+        ResponseTable table = ResponseTable.all(ChannelResponse.IGNORE)
+                .with("estest:c", ChannelResponse.BLOCK)
+                .with("estest:a", ChannelResponse.BLOCK)
+                .with("estest:d", ChannelResponse.OVERLAP)
+                .with("estest:b", ChannelResponse.BLOCK);
+        assertEquals(
+                List.of(ResponseTable.ALL_CHANNELS, "estest:a", "estest:b", "estest:c", "estest:d"),
+                table.rules().stream().map(rule -> rule.channel).toList());
+    }
+
     /** A row written under an old channel name lands on the channel it now means. */
     @Test
     void aRowUnderARedirectedNameIsTheNewChannel() {

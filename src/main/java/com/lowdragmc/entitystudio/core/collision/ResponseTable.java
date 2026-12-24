@@ -118,13 +118,18 @@ public final class ResponseTable {
         return new ResponseTable(Map.copyOf(next), fallback);
     }
 
-    /** The rows this table states, fallback included, as the rules a file stores. */
+    /**
+     * The rows this table states, fallback first and then by channel, as the rules a file stores: a map's own order is
+     * another one each run, and saving a file nobody changed would change it.
+     */
     public List<ChannelRule> rules() {
         List<ChannelRule> out = new ArrayList<>(rows.size() + 1);
         if (fallback != null) {
             out.add(new ChannelRule(ALL_CHANNELS, fallback));
         }
-        rows.forEach((channel, response) -> out.add(new ChannelRule(channel, response)));
+        rows.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .forEach(row -> out.add(new ChannelRule(row.getKey(), row.getValue())));
         return out;
     }
 
