@@ -37,7 +37,17 @@ public final class PlainBodyCopies {
 
     private PlainBodyCopies() {}
 
-    private record Placed(Copy copy, Stage stage) {}
+    private static final class Placed {
+        final Copy copy;
+        final Stage stage;
+        /** The entity's {@code tickCount} as its tags last changed. */
+        int toldAt;
+
+        Placed(Copy copy, Stage stage) {
+            this.copy = copy;
+            this.stage = stage;
+        }
+    }
 
     /** Takes what the server told of a body in {@code level}. One not here is not listened to: seen again, it is told anew. */
     static void receive(PlainBodyPayload.Packet packet, @Nullable Level level) {
@@ -50,7 +60,15 @@ public final class PlainBodyCopies {
             Stage stage = new Stage(body);
             return new Placed(new Copy(stage), stage);
         });
+        if (payload.tags() != null) {
+            placed.toldAt = entity.tickCount;
+        }
         placed.copy.take(payload, level);
+    }
+
+    static int ticksSinceTold(Entity entity) {
+        Placed placed = COPIES.get(entity);
+        return placed == null ? 0 : Math.max(0, entity.tickCount - placed.toldAt);
     }
 
     /** The tags {@code entity} was told to hold, its cues' among them; empty for one nothing was told of. */

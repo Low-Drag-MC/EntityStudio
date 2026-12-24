@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
 import com.lowdragmc.entitystudio.runtime.body.TaggedShape;
+import com.lowdragmc.entitystudio.runtime.combat.HitReaction;
 import com.lowdragmc.entitystudio.runtime.controlrig.RigMapping;
 import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
@@ -271,6 +272,15 @@ public final class ESAccessors {
                 CustomDirectAccessor.builder(AbilityGrantRow.class)
                         .codec(AbilityGrantRow.CODEC)
                         .streamCodec(AbilityGrantRow.STREAM_CODEC)
+                        .copyMark(row -> row == null ? null : row.copy())
+                        .build(),
+                100);
+
+        // a row of a Hit Reaction component's list. Mutable: the Inspector edits it in place
+        AccessorRegistries.registerAccessor(
+                CustomDirectAccessor.builder(HitReaction.class)
+                        .codec(HitReaction.CODEC)
+                        .streamCodec(HitReaction.STREAM_CODEC)
                         .copyMark(row -> row == null ? null : row.copy())
                         .build(),
                 100);

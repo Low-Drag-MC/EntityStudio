@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
@@ -37,8 +38,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@code PlayerBundleBakeTest}): the importer is editor code, and jglTF stays out of the runtime.
  *
  * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton,
- * {@code es_player_<name>} for a mesh, a clip or a blend space, {@value #LAYER_MATERIAL} for the skin's second layer,
- * {@value #CLOAK_CLOTH} and {@value #CLOAK_COLLISION} for the cape's cloth and the body it meets ({@link PlayerCape}).
+ * {@code es_player_<name>} for a mesh, a clip, a blend space or a montage, {@value #LAYER_MATERIAL} for the skin's
+ * second layer, {@value #CLOAK_CLOTH} and {@value #CLOAK_COLLISION} for the cape's cloth and the body it meets ({@link PlayerCape}).
  * The editor lists the same objects in each kind's registered folder, and a picker's spelling
  * ({@code built-in(registered:es_player_idle)}) resolves here too. No colon in a name: a registered asset copied into a
  * project becomes a file of that name.
@@ -86,6 +87,7 @@ public final class PlayerModelAssets implements AssetSource {
     private final Map<String, Mesh> meshes = new LinkedHashMap<>();
     private final Map<String, Material> materials = new LinkedHashMap<>();
     private final Map<String, BlendSpace> blendSpaces = new LinkedHashMap<>();
+    private final Map<String, Montage> montages = new LinkedHashMap<>();
 
     private PlayerModelAssets() {}
 
@@ -103,6 +105,11 @@ public final class PlayerModelAssets implements AssetSource {
     }
 
     public static String blendSpaceRef(String name) {
+        return PREFIX + name;
+    }
+
+    /** @param name one of {@link PlayerMontages#NAMES} */
+    public static String montageRef(String name) {
         return PREFIX + name;
     }
 
@@ -150,6 +157,9 @@ public final class PlayerModelAssets implements AssetSource {
         if (kind == ESAssetKinds.BLEND_SPACE) {
             return kind.cast(blendSpace(name));
         }
+        if (kind == ESAssetKinds.MONTAGE) {
+            return kind.cast(montage(name));
+        }
         if (kind == ESAssetKinds.CLOTH) {
             return id.equals(CLOAK_CLOTH) ? kind.cast(cloakCloth()) : null;
         }
@@ -182,6 +192,11 @@ public final class PlayerModelAssets implements AssetSource {
         if (kind == ESAssetKinds.BLEND_SPACE) {
             return PlayerBlendSpaces.NAMES.stream()
                     .map(PlayerModelAssets::blendSpaceRef)
+                    .toList();
+        }
+        if (kind == ESAssetKinds.MONTAGE) {
+            return PlayerMontages.NAMES.stream()
+                    .map(PlayerModelAssets::montageRef)
                     .toList();
         }
         if (kind == ESAssetKinds.MATERIAL) {
@@ -230,7 +245,7 @@ public final class PlayerModelAssets implements AssetSource {
             if (tag == null) {
                 return null;
             }
-            clip = ClipCodec.read(tag);
+            clip = PlayerMontages.asPlayed(name, ClipCodec.read(tag));
             decodedClips.put(name, clip);
         }
         return clip;
@@ -264,6 +279,18 @@ public final class PlayerModelAssets implements AssetSource {
             }
         }
         return space;
+    }
+
+    @Nullable
+    private synchronized Montage montage(String name) {
+        Montage montage = montages.get(name);
+        if (montage == null) {
+            montage = PlayerMontages.create(name, this::clip);
+            if (montage != null) {
+                montages.put(name, montage);
+            }
+        }
+        return montage;
     }
 
     private Loaded load() {

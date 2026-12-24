@@ -212,6 +212,40 @@ class MontagePlayerTest {
         assertTrue(player.hasInstanceOf(null));
     }
 
+    private static Montage plain(String name, Clip clip) {
+        return montage(
+                name,
+                Montage.DEFAULT_GROUP,
+                List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(),
+                LINEAR_QUARTER,
+                LINEAR_QUARTER,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true);
+    }
+
+    /** One laid over the rest is found by its name alone; what stops or slows every play takes it along. */
+    @Test
+    void aPlaySetAsideIsNoAnswerToAnyMontage() {
+        Clip clip = clip("walk", 2f);
+        Montage over = plain("over", clip);
+        Montage swing = plain("swing", clip);
+        MontagePlayer player = new MontagePlayer(new Library().with(clip));
+        int flinch = player.play(over, 1f, 0f, false);
+        player.setAside(flinch);
+        assertFalse(player.isPlaying(null));
+        assertFalse(player.isActive(null));
+        assertFalse(player.hasInstanceOf(null));
+        assertEquals("", player.currentSection(null));
+        assertTrue(player.isPlaying(over));
+
+        player.play(swing, 1f, 0.5f, false);
+        assertTrue(player.isPlaying(null));
+        assertEquals(0.5f, player.position(null), EPS, "the swing's, not the first one's");
+        player.stop(0f, null);
+        assertFalse(player.isActive(over));
+    }
+
     /**
      * A blend in and a blend out that follow a drawn curve — Unreal's {@code CustomCurve} on the montage's
      * {@code FAlphaBlendArgs}: Custom reads it, and the curve is carried by the blend the instance runs, on the way in

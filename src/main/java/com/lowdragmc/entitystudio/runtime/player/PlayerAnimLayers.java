@@ -127,6 +127,11 @@ public final class PlayerAnimLayers {
     public static final String SLOT_UPPER_BODY = "UpperBody";
     /** The whole body, head included, over everything but the turn to the facing: a roll, a finisher, a stagger. */
     public static final String SLOT_FULL_BODY = "FullBody";
+    /**
+     * Over all of those: an additive montage played here is added to whatever the body is doing, a finisher or lying
+     * on the ground included — the flinch of a hit ({@code HitReactionComponent}).
+     */
+    public static final String SLOT_HIT_REACTION = "HitReaction";
 
     private PlayerAnimLayers() {}
 }

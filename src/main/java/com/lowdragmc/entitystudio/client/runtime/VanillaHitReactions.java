@@ -1,0 +1,240 @@
+package com.lowdragmc.entitystudio.client.runtime;
+
+import com.google.common.collect.MapMaker;
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.combat.BodyTags;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Leashable;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+
+/**
+ * What a body Minecraft draws does when it is hit. It has no animations to play, so all of it is tilted
+ * ({@link BodyTilt}): away from a blow and back, held leaning back while it is staggered, onto its side while it is
+ * knocked down, askew in the air while it is thrown. It reads the damage and the tags every client has, and changes
+ * nothing but what is drawn.
+ *
+ * <p>For anything drawn by a {@code LivingEntityRenderer}, another mod's too. A body one of our prefabs is drawn instead
+ * of has a {@link HitReactionComponent} for this: Minecraft's own drawing is cancelled for it, and a cancelled event
+ * does not get here.
+ *
+ * <p>A body nothing has happened to costs a look at its hurt time and at whether it holds a tag.
+ */
+@EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
+public final class VanillaHitReactions {
+
+    /** The states it shows, the first held over the others: the order of a new {@link HitReactionComponent}'s rows. */
+    private static final List<GameplayTag> STATES = List.of(
+            EsGameplayTags.STATE_CC_AIRBORNE, EsGameplayTags.STATE_CC_KNOCKED_DOWN, EsGameplayTags.STATE_CC_STAGGERED);
+
+    private static final float FLINCH = 14f * Mth.DEG_TO_RAD;
+    /** For a blow from nowhere: a fall, a fire, a poison. */
+    private static final float SHAKE = 7f * Mth.DEG_TO_RAD;
+
+    private static final float STAGGERED = 16f * Mth.DEG_TO_RAD;
+    private static final float THROWN = 50f * Mth.DEG_TO_RAD;
+    private static final float ON_ITS_SIDE = 90f * Mth.DEG_TO_RAD;
+    private static final float ON_ITS_BACK = 180f * Mth.DEG_TO_RAD;
+    /** Times as wide as it is high a body lies on its back rather than its side: a spider, a turtle. */
+    private static final float FLAT = 1.3f;
+
+    /** The height, or width, a body is moved in full by a blow up to: a zombie's. */
+    private static final float FULL_SIZE = 1.95f;
+
+    /** Ticks since a hit it still shows as one: first seen later, a body was hit out of view. */
+    private static final int FRESH_TICKS = 3;
+
+    private static final class Body {
+        final BodyTilt tilt = new BodyTilt();
+        double at;
+        /** {@code hurtTime} as last seen: it only ever goes up for a new hit. */
+        int hurtTime;
+        /** Where the last blow knocked it, for a stagger to hold it: back, until one says otherwise. */
+        float ahead = -1f;
+
+        float right;
+    }
+
+    /** The bodies that are tilted, or were a moment ago. The render thread's. */
+    private static final Map<LivingEntity, Body> BODIES =
+            new MapMaker().weakKeys().makeMap();
+
+    // ---- the one being drawn ----
+
+    @Nullable
+    private static LivingEntity drawn;
+
+    @Nullable
+    private static PoseStack.Pose pose;
+
+    private static final Matrix4f upright = new Matrix4f();
+    private static final Matrix3f uprightNormal = new Matrix3f();
+
+    private static final Quaternionf turn = new Quaternionf();
+    private static float lift;
+
+    private VanillaHitReactions() {}
+
+    /**
+     * Last of all, so that whatever calls the drawing off has. Set on the pose rather than pushed: nothing would pop it
+     * for one called off after this.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRenderPre(RenderLivingEvent.Pre<?, ?> event) {
+        drawn = null;
+        LivingEntity entity = event.getEntity();
+        if (!tilt(entity, event.getPartialTick())) {
+            return;
+        }
+        PoseStack stack = event.getPoseStack();
+        drawn = entity;
+        pose = stack.last();
+        upright.set(pose.pose());
+        uprightNormal.set(pose.normal());
+        apply(stack);
+    }
+
+    /** Its name stays above where it stands, the right way up. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onNameTag(RenderNameTagEvent event) {
+        if (event.getEntity() == drawn) {
+            putBack();
+        }
+    }
+
+    /** For a renderer that draws no name tag. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRenderPost(RenderLivingEvent.Post<?, ?> event) {
+        if (event.getEntity() == drawn) {
+            putBack();
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void afterRenderPost(RenderLivingEvent.Post<?, ?> event) {
+        drawn = null;
+    }
+
+    /** Tilts what {@code entity} wears as it is itself: for a prefab drawn on it, once it is drawn. */
+    static void applyTo(LivingEntity entity, PoseStack stack) {
+        if (entity == drawn) {
+            apply(stack);
+        }
+    }
+
+    private static void apply(PoseStack stack) {
+        stack.translate(0f, lift, 0f);
+        stack.mulPose(turn);
+    }
+
+    private static void putBack() {
+        if (pose != null) {
+            pose.pose().set(upright);
+            pose.normal().set(uprightNormal);
+            pose = null;
+        }
+    }
+
+    /** Works {@link #turn} and {@link #lift} out for {@code entity} now; false for one that stands as it always does. */
+    private static boolean tilt(LivingEntity entity, float partialTick) {
+        boolean hurt = entity.hurtTime > 0 && entity.hurtTime >= entity.hurtDuration - FRESH_TICKS;
+        GameplayTag state = BodyTags.first(entity, STATES, Function.identity());
+        double now = entity.tickCount + (double) partialTick;
+        Body body = BODIES.isEmpty() ? null : BODIES.get(entity);
+        if (body == null) {
+            if (!hurt && state == null) {
+                return false;
+            }
+            body = new Body();
+            // one that came into view as it lies there has been lying for a while
+            body.at = now - (state == null ? 0 : BodyTags.ticksSinceTold(entity));
+            BODIES.put(entity, body);
+        }
+        BodyTilt tilt = body.tilt;
+        boolean dying = entity.isDeadOrDying();
+        if (!dying) {
+            // a dying body has lost its tags, and falls over from where it is
+            rest(entity, body, state);
+        }
+        // drawn again in the frame, for a shadow map or on a screen (at the tick's end there), it is moved on once
+        if (now > body.at) {
+            tilt.step((float) (now - body.at) / 20f);
+            body.at = now;
+        }
+        if (hurt && entity.hurtTime > body.hurtTime) {
+            hit(entity, body);
+        }
+        body.hurtTime = entity.hurtTime;
+        if (tilt.isUpright() && entity.hurtTime == 0) {
+            BODIES.remove(entity);
+            return false;
+        }
+        if (entity.hasPose(Pose.SLEEPING) || isHeldUpright(entity)) {
+            return false;
+        }
+        float share = dying ? 1f - fallen(entity, partialTick) : 1f;
+        float yaw = Mth.rotLerp(partialTick, entity.yBodyRotO, entity.yBodyRot);
+        tilt.turn(yaw, share, turn);
+        lift = tilt.lift(entity.getBbWidth(), entity.getBbHeight(), share);
+        return true;
+    }
+
+    /**
+     * One with a rider on it, who would not go with it, or on a lead, which is drawn inside the tilt and would come away
+     * from the hand that holds it.
+     */
+    private static boolean isHeldUpright(LivingEntity entity) {
+        return entity.isVehicle() || (entity instanceof Leashable leashed && leashed.getLeashHolder() != null);
+    }
+
+    private static void hit(LivingEntity entity, Body body) {
+        float size = Math.min(1f, FULL_SIZE / Math.max(entity.getBbHeight(), entity.getBbWidth()));
+        float angle = EsDamage.angleFrom(entity.getLastDamageSource(), entity) * Mth.DEG_TO_RAD;
+        if (Float.isNaN(angle)) {
+            body.tilt.push(0f, (entity.tickCount & 1) == 0 ? 1f : -1f, SHAKE * size);
+            return;
+        }
+        body.ahead = -Mth.cos(angle);
+        body.right = -Mth.sin(angle);
+        body.tilt.push(body.ahead, body.right, FLINCH * size);
+    }
+
+    private static void rest(LivingEntity entity, Body body, @Nullable GameplayTag state) {
+        float roll = 0f;
+        float lean = 0f;
+        if (EsGameplayTags.STATE_CC_STAGGERED.equals(state) || (state != null && entity.isPassenger())) {
+            // a rider sways where it sits: rolled about its feet, it would lie through what it rides
+            lean = STAGGERED;
+        } else if (EsGameplayTags.STATE_CC_AIRBORNE.equals(state)) {
+            roll = THROWN;
+        } else if (EsGameplayTags.STATE_CC_KNOCKED_DOWN.equals(state)) {
+            roll = entity.getBbWidth() > entity.getBbHeight() * FLAT ? ON_ITS_BACK : ON_ITS_SIDE;
+        }
+        body.tilt.rest(body.ahead * lean, body.right * lean, roll);
+    }
+
+    /** How far over Minecraft has a dying body: {@code LivingEntityRenderer.setupRotations}. */
+    private static float fallen(LivingEntity entity, float partialTick) {
+        return entity.deathTime <= 0
+                ? 0f
+                : Math.min(1f, Mth.sqrt(Math.max(0f, (entity.deathTime + partialTick - 1f) / 20f * 1.6f)));
+    }
+}

@@ -98,6 +98,27 @@ public final class ActiveEffects {
         return Math.max(0f, effect.durationSeconds() - (clock.getAsLong() - effect.startTick()) * TICK_SECONDS);
     }
 
+    /**
+     * Seconds until the last of the awake effects granting {@code tag}, or one under it, runs out: -1 when one of them
+     * never does, and when none grants it.
+     */
+    public float timeRemaining(GameplayTag tag) {
+        float left = -1f;
+        for (ActiveEffect effect : active) {
+            if (effect.isRemoved()
+                    || effect.isInhibited()
+                    || !effect.spec().allGrantedTags().hasTag(tag)) {
+                continue;
+            }
+            float its = timeRemaining(effect);
+            if (its < 0f) {
+                return -1f;
+            }
+            left = Math.max(left, its);
+        }
+        return left;
+    }
+
     /** Where a meta attribute goes instead of into the body — see {@link #applyInto}. */
     public interface MetaSink {
         /** @return as {@link EffectComponent.EffectTarget#damage}: false when it was refused */

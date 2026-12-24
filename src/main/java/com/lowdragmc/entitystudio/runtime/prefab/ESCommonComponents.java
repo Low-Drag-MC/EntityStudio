@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.combat.DamageNumbersComponent;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.combat.LockOnComponent;
 import com.lowdragmc.entitystudio.runtime.combat.WorldBarsComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -331,6 +332,11 @@ public final class ESCommonComponents {
         // draws it. One per object: two would show every number twice
         shipped(ESComponentType.of(DamageNumbersComponent.TYPE, DamageNumbersComponent::new)
                 .category(ESComponentType.RENDERING)
+                .disallowMultiple());
+        // what a body plays when it is hit (doc 87 §35): each client its flinch, the server the montage of the state it
+        // is in. One per object: two would play over each other
+        shipped(ESComponentType.of(HitReactionComponent.TYPE, HitReactionComponent::new)
+                .category(ESComponentType.ANIMATION)
                 .disallowMultiple());
         // Plays a sequence where its body stands, cast with the objects of the scene it is in (doc 69 §31). The
         // server's: a client's copy does nothing, being told of what plays.

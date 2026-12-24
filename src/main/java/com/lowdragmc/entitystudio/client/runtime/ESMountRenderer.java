@@ -154,12 +154,11 @@ public final class ESMountRenderer {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return;
         }
-        drawMounts(
-                studio,
-                event.getPoseStack(),
-                event.getMultiBufferSource(),
-                event.getPackedLight(),
-                event.getPartialTick());
+        PoseStack poseStack = event.getPoseStack();
+        poseStack.pushPose();
+        VanillaHitReactions.applyTo(event.getEntity(), poseStack);
+        drawMounts(studio, poseStack, event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+        poseStack.popPose();
     }
 
     /**

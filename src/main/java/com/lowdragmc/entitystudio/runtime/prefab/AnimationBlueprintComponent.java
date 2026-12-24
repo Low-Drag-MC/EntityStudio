@@ -397,7 +397,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * run at two rates on one client depending on whether the entity was on screen.
      */
     private float montageStep(float deltaSeconds) {
-        return playing ? Math.max(deltaSeconds, 0f) * speed : 0f;
+        return Math.max(deltaSeconds, 0f) * playbackSpeed();
     }
 
     /** Whether a frame advanced the montages since the last tick — see {@link #tickMontages}. */
@@ -1392,6 +1392,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (animator != null) {
             animator.instance().resetToInitial();
         }
+    }
+
+    /** How many seconds of animation, montages included, a second plays here; 0 while it is stopped. */
+    public float playbackSpeed() {
+        return playing ? speed : 0f;
     }
 
     /** The montages playing on this component; play, stop and steer them through it. */

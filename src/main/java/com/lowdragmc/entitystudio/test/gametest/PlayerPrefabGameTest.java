@@ -112,7 +112,6 @@ public final class PlayerPrefabGameTest {
             VanillaPlayerAnimUpdate.UpperAction.CROSSBOW_CHARGE_RIGHT.ordinal();
     private static final int CROSSBOW_HOLD_RIGHT = VanillaPlayerAnimUpdate.UpperAction.CROSSBOW_HOLD_RIGHT.ordinal();
     private static final int THROW_RIGHT = VanillaPlayerAnimUpdate.UpperAction.THROW_RIGHT.ordinal();
-    private static final int HURT = VanillaPlayerAnimUpdate.UpperAction.HURT.ordinal();
 
     private static final int EAT = VanillaPlayerAnimUpdate.ArmAction.EAT.ordinal();
     private static final int DRINK = VanillaPlayerAnimUpdate.ArmAction.DRINK.ordinal();
@@ -1406,16 +1405,14 @@ public final class PlayerPrefabGameTest {
             frames(instance, 6);
             assertEq(helper, "drinking", DRINK, rightAction(instance));
             assertEq(helper, "with the whole arm", 1f, param(instance, VanillaPlayerAnimUpdate.RIGHT_WEIGHT), 1e-6f);
-            player.stopUsingItem();
-            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
-            // what LivingEntity.hurt sets it to on a hit
+            // a hit is the Hit Reaction component's to show, not the blueprint's: it takes no bone from what it does
             player.hurtTime = 10;
             frames(instance, 1);
-            assertEq(helper, "hit, the upper body flinches", HURT, upper(instance));
-            assertTrue(helper, "fading in", upperWeight(instance) > 0f);
-            frames(instance, 30);
-            assertEq(helper, "a moment later it is free", 0f, upperWeight(instance), 1e-6f);
+            assertEq(helper, "hit, it goes on drinking", DRINK, rightAction(instance));
+            assertEq(helper, "with the upper body free", 0f, upperWeight(instance), 1e-6f);
+            player.stopUsingItem();
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         });
         helper.succeed();
     }

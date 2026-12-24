@@ -408,6 +408,17 @@ public final class MontagePlayer {
         }
     }
 
+    /**
+     * Keeps a play out of what a question that names no montage is about, and a jump that names none steers: see
+     * {@link MontageInstance#isAside}. Stopping or slowing with none named means every play, this one too.
+     */
+    public void setAside(int instanceId) {
+        MontageInstance instance = instance(instanceId);
+        if (instance != null) {
+            instance.aside();
+        }
+    }
+
     /** Stop one instance by id — what a rejected prediction does. */
     public boolean stopInstance(int instanceId, float blendOutTime) {
         MontageInstance instance = instance(instanceId);
@@ -676,7 +687,7 @@ public final class MontagePlayer {
     public boolean isPlaying(@Nullable Montage montage, String ref) {
         if (montage == null) {
             for (MontageInstance instance : instances) {
-                if (instance.isActive() && instance.isPlaying()) {
+                if (instance.isActive() && instance.isPlaying() && !instance.isAside()) {
                     return true;
                 }
             }
@@ -695,7 +706,7 @@ public final class MontagePlayer {
     public boolean isActive(@Nullable Montage montage, String ref) {
         if (montage == null) {
             for (MontageInstance instance : instances) {
-                if (instance.isActive()) {
+                if (instance.isActive() && !instance.isAside()) {
                     return true;
                 }
             }
@@ -720,7 +731,12 @@ public final class MontagePlayer {
      */
     public boolean hasInstanceOf(@Nullable Montage montage) {
         if (montage == null) {
-            return !instances.isEmpty();
+            for (MontageInstance instance : instances) {
+                if (!instance.isAside()) {
+                    return true;
+                }
+            }
+            return false;
         }
         for (int i = instances.size() - 1; i >= 0; i--) {
             if (plays(instances.get(i), montage, "")) {
@@ -860,7 +876,7 @@ public final class MontagePlayer {
             return activeInstance(montage, ref);
         }
         for (MontageInstance instance : instances) {
-            if (instance.isActive()) {
+            if (instance.isActive() && !instance.isAside()) {
                 return instance;
             }
         }

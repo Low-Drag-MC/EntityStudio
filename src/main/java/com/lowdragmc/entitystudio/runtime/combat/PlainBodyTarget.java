@@ -320,6 +320,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         return tags.explicitTags();
     }
 
+    /** {@link ActiveEffects#timeRemaining(GameplayTag)} of the effects on it. */
+    float secondsLeft(GameplayTag tag) {
+        return effects.timeRemaining(tag);
+    }
+
     @Override
     public Subscription onTagNewOrRemoved(GameplayTag tag, Runnable changed) {
         GameplayTagCountContainer.Registration registration =

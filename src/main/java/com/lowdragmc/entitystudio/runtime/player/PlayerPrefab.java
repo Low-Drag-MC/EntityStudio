@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.combat.HitReaction;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
@@ -14,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ServerPoseEvaluation;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -116,6 +120,7 @@ public final class PlayerPrefab {
         // which way the body faces and how it turns (doc 89): vanilla's rule as drawn here by default, for a weapon or
         // a skill to switch to facing the walk or the view
         root.addComponent(new PlayerFacingComponent());
+        root.addComponent(hitReactions());
         // wide arms until a wearer's skin says otherwise: with no wearer (the editor's previews, a template being
         // edited) both pairs would be drawn, one inside the other
         for (String name : List.of("arms_slim", "layer_sleeve_r_slim", "layer_sleeve_l_slim")) {
@@ -167,6 +172,24 @@ public final class PlayerPrefab {
         renderer.setDisplayContext(display);
         item.addComponent(renderer);
         return item;
+    }
+
+    /** What this body plays when it is hit: a flinch by the side, and a montage for each state that takes its feet. */
+    private static HitReactionComponent hitReactions() {
+        HitReactionComponent hit = new HitReactionComponent();
+        hit.setFlinch(HitReactionComponent.Side.FRONT, montage(PlayerMontages.FLINCH_FRONT));
+        hit.setFlinch(HitReactionComponent.Side.BACK, montage(PlayerMontages.FLINCH_BACK));
+        hit.setFlinch(HitReactionComponent.Side.LEFT, montage(PlayerMontages.FLINCH_LEFT));
+        hit.setFlinch(HitReactionComponent.Side.RIGHT, montage(PlayerMontages.FLINCH_RIGHT));
+        hit.setReactions(List.of(
+                new HitReaction(EsGameplayTags.STATE_CC_AIRBORNE, montage(PlayerMontages.AIRBORNE), true),
+                new HitReaction(EsGameplayTags.STATE_CC_KNOCKED_DOWN, montage(PlayerMontages.KNOCKED_DOWN), false),
+                new HitReaction(EsGameplayTags.STATE_CC_STAGGERED, montage(PlayerMontages.STAGGERED), false)));
+        return hit;
+    }
+
+    private static AssetRef montage(String name) {
+        return AssetRef.of(PlayerModelAssets.montageRef(name));
     }
 
     private static PlayerSkinComponent skin(Map<String, ESObject> meshes) {

@@ -68,7 +68,8 @@ import org.joml.Vector2f;
  *   <li>The upper body's layer, then the montage slot {@value PlayerAnimLayers#SLOT_UPPER_BODY}, both taken from the
  *       spine up.
  *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
- *   <li>The montage slot {@value PlayerAnimLayers#SLOT_FULL_BODY}.
+ *   <li>The montage slot {@value PlayerAnimLayers#SLOT_FULL_BODY}, then {@value PlayerAnimLayers#SLOT_HIT_REACTION} for
+ *       what is added to it.
  *   <li>The cape's bone moved off a chestplate as vanilla moves its cape (the cape itself is cloth, swung by the
  *       body's motion), and the elytra's wings turned against the chest as vanilla turns them.
  *   <li>The post-process layer.
@@ -187,22 +188,25 @@ public final class PlayerBlueprintAsset {
         NodeModel fullBody = addNode(model, SlotEditorNode.class, new Vector2f(3550f, 0f));
         setOption(fullBody, "slotName", PlayerAnimLayers.SLOT_FULL_BODY);
         wire(model, looking, "pose", fullBody, "source");
+        NodeModel hit = addNode(model, SlotEditorNode.class, new Vector2f(3850f, 0f));
+        setOption(hit, "slotName", PlayerAnimLayers.SLOT_HIT_REACTION);
+        wire(model, fullBody, "pose", hit, "source");
         // the cape is cloth and turns with the body by itself (doc 72 §9): only where it hangs from moves, off a
         // chestplate. These two set their bones against the chest, so they go after a full-body montage, which would
         // otherwise put the cape back on the chestplate and fold the wings
-        NodeModel caped = moved(model, fullBody, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 3850f);
-        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 4150f);
-        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 4450f);
-        NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 4750f, 0f);
+        NodeModel caped = moved(model, hit, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 4150f);
+        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 4450f);
+        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 4750f);
+        NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 5050f, 0f);
         // where an overlay that sets its layers' fade times is faded in and out (doc 92); with none set it passes the
         // pose through. Before the facing, which turns the whole body every frame and must not lag behind
         NodeModel inertialization =
-                addNode(model, InertialBlendEditorNodes.Inertialization.class, new Vector2f(5050f, 0f));
+                addNode(model, InertialBlendEditorNodes.Inertialization.class, new Vector2f(5350f, 0f));
         wire(model, postProcess, "pose", inertialization, "source");
         // last, about the feet: every turn above is in the body's own space and goes round with it
-        NodeModel facing = turn(model, inertialization, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 5350f);
+        NodeModel facing = turn(model, inertialization, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 5650f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(5650f, 0f));
+        output.setPosition(new Vector2f(5950f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
@@ -397,7 +401,6 @@ public final class PlayerBlueprintAsset {
                         case CROSSBOW_HOLD_LEFT -> aim(model, PlayerBlendSpaces.CROSSBOW_LEFT, y);
                         case THROW_RIGHT -> clip(model, "trident_throw_right", false, null, 1f, y);
                         case THROW_LEFT -> clip(model, "trident_throw_left", false, null, 1f, y);
-                        case HURT -> clip(model, "hurt", false, null, 1f, y);
                     });
             blends.add(ACTION_BLEND);
         }

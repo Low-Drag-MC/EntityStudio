@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
 import com.lowdragmc.entitystudio.runtime.asset.StateTreeNodeGraphCodec;
 import com.lowdragmc.entitystudio.runtime.combat.AttackActions;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifies;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotify;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
@@ -95,6 +96,9 @@ public final class BuiltinPreloads {
         // its own rows are objects, which the annotated-field walk does not go into
         Preloads.object(AbilitySystemComponent.class, (system, context) -> system.abilityRefs()
                 .forEach(ability -> context.asset(ESAssetKinds.ABILITY, ability)));
+        Preloads.object(HitReactionComponent.class, (component, context) -> component
+                .reactions()
+                .forEach(reaction -> Preloads.walkObject(reaction, context)));
         Preloads.kind(ESAssetKinds.COMBO_GRAPH, (graph, ref, context) -> graph.moves()
                 .forEach(move -> context.asset(ESAssetKinds.MONTAGE, move.montage())));
         Preloads.kind(ESAssetKinds.EFFECT, (effect, ref, context) -> {

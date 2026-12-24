@@ -227,8 +227,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         BOW_SHOOT_LEFT,
         CROSSBOW_CHARGE_LEFT,
         CROSSBOW_HOLD_LEFT,
-        THROW_LEFT,
-        HURT
+        THROW_LEFT
     }
 
     private static final float TICKS_PER_SECOND = 20f;
@@ -298,7 +297,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float SHOOT_TIME = 0.45f;
     private static final float THROW_TIME = 0.6f;
     private static final float CAST_TIME = 0.9f;
-    private static final float HURT_TIME = 0.35f;
 
     /** Whether the slots below have been looked up; each is -1 for a variable the blueprint lacks. */
     private boolean resolved;
@@ -447,8 +445,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float castTimer;
     private ArmAction castAction = ArmAction.CAST;
     private HumanoidArm castArm = HumanoidArm.RIGHT;
-    private int lastHurtTime;
-    private float hurtTimer;
     private final Vector3f ownVelocity = new Vector3f();
 
     /** Declares the update; from {@link PlayerPrefab#register}, on both sides. */
@@ -522,7 +518,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * Updates run only while a body is drawn: back in view after a while, what was last seen of it (in the air, drawing
-     * a bow, hurt, hovering) is stale and would play a landing, a release or a flight it never made.
+     * a bow, hovering) is stale and would play a landing, a release or a flight it never made.
      */
     private void forgetTheGap(LivingEntity body) {
         wasGrounded = grounded(body);
@@ -535,9 +531,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         shootTimer = 0f;
         throwTimer = 0f;
         castTimer = 0f;
-        hurtTimer = 0f;
         wasSwinging = ItemUseLibrary.isSwinging(body);
-        lastHurtTime = body.hurtTime;
     }
 
     @Nullable
@@ -1113,13 +1107,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         wasSwinging = swinging;
         castTimer = Math.max(0f, castTimer - dt);
 
-        int hurt = body.hurtTime;
-        if (hurt > lastHurtTime && hurt > 0) {
-            hurtTimer = HURT_TIME;
-        }
-        lastHurtTime = hurt;
-        hurtTimer = Math.max(0f, hurtTimer - dt);
-
         // the whole upper body first: when it has something to do, the arms are its
         UpperAction whole = null;
         float charge = 1f;
@@ -1139,8 +1126,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             whole = UpperAction.CROSSBOW_HOLD_RIGHT;
         } else if (ItemUseLibrary.getArmPose(body, HumanoidArm.LEFT) == ItemArmPose.CROSSBOW_HOLD) {
             whole = UpperAction.CROSSBOW_HOLD_LEFT;
-        } else if (hurtTimer > 0f && !swinging && !using) {
-            whole = UpperAction.HURT;
         }
         if (whole != null) {
             upperPose = whole.ordinal();

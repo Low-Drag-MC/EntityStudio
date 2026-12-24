@@ -73,6 +73,9 @@ public final class MontageInstance {
      */
     private RootMotionMix rootMotionMix = RootMotionMix.DEFAULT;
 
+    /** See {@link #isAside()}. */
+    private boolean aside;
+
     private boolean playing;
     /**
      * Ours: held still by {@link #pause}, rather than parked at an end or stopped dead. Unreal's instance knows only
@@ -207,6 +210,18 @@ public final class MontageInstance {
 
     void assetRef(String ref) {
         this.assetRef = ref;
+    }
+
+    /**
+     * Whether a question about "any montage", none named, passes this play over: one of this copy's own, laid over what
+     * the body is doing, such as the flinch of a hit. A script that waits for the body to be free does not wait for it.
+     */
+    public boolean isAside() {
+        return aside;
+    }
+
+    void aside() {
+        aside = true;
     }
 
     /** The key this play was predicted under, or 0 — see the field. */
