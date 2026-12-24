@@ -419,6 +419,30 @@ public class MotionWarpingGameTest {
         helper.succeed();
     }
 
+    /** Whom a finishing move is bent toward is dead by then, and there all the same until removed. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFollowingTargetIsReadOffABodyThatHasDied(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf("warp_lunge_dead", lunge, translationWindow());
+        var component = onAWarpingPig(helper, montage, true, lunge);
+        double x0 = body.getX();
+        var other = pig(helper, new BlockPos(0, 2, 3));
+        other.setPos(x0 - 6, other.getY(), body.getZ());
+        MotionWarpings.of(body)
+                .addOrUpdateWarpTargetFromEntity(
+                        TARGET, other, "", true, OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 0f), 0f);
+        other.setHealth(0f);
+        assertTrue(helper, "the other pig is dead, and not gone", !other.isAlive() && !other.isRemoved());
+
+        play(component, montage, helper);
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(body);
+        }
+        WarpTargetOnTheMove(helper, x0 - 5f);
+        helper.succeed();
+    }
+
     /** The resolved target, as the mover's last sample saw it, sits where the offset put it. */
     private static void WarpTargetOnTheMove(GameTestHelper helper, double expectedX) {
         var resolved = ESEntityRuntime.mover(body).stateEnvWarpTargetsForTest().find(TARGET);

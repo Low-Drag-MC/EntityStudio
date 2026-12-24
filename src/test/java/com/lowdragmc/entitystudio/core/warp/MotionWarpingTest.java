@@ -233,6 +233,26 @@ class MotionWarpingTest {
         assertEquals(4f, body.position.x, EPS, "the animation as authored; the late target changes nothing");
     }
 
+    /** Unread, a following target is at the level's origin, which is not where the entity is. */
+    @Test
+    void aWindowOnAnEntityNotHereYetPlaysAsAuthoredUntilItIs() {
+        Clip clip = WarpFixtures.travel("lunge", 1f, 4f, 0f, 0f);
+        Montage montage =
+                WarpFixtures.montage(new NotifyEvent[] {WarpFixtures.window(1, 0f, 1f, skew("unread"))}, clip);
+        WarpFixtures.Body body = new WarpFixtures.Body(montage, clip);
+        body.yaw = 180f;
+        body.position.set(100d, 0d, 0d);
+        WarpTarget following = WarpTarget.following("unread", 7, "", true, OffsetDirection.WORLD, null, 0f);
+        body.targets.addOrUpdate(following);
+        body.run(0.5f, 0.05f);
+        assertEquals(102f, body.position.x, EPS, "as authored, the entity unread");
+        assertEquals(180f, Math.abs(body.yaw), EPS, "and turned nowhere");
+        assertTrue(WarnOnce.said("warp-target-unread:" + montage.name() + ":unread"), "and it said so");
+        body.targets.addOrUpdate(following.resolvedFrom(108d, 0d, 0d, 180f, 0d, 0d, 0d));
+        body.run(1f, 0.05f);
+        assertEquals(108f, body.position.x, EPS, "bent onto it from when it was");
+    }
+
     /**
      * Unreal drops a modifier whose position was moved by hand while it was active
      * ({@code URootMotionModifier::Update}) and lets the next update start it over: a section jump back into a window

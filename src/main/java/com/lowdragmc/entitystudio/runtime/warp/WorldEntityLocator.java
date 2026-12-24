@@ -29,6 +29,8 @@ import org.joml.Vector3f;
  * watcher is shown), a living entity's {@code yBodyRot} otherwise, and the look yaw for anything
  * else — the same order {@code MovementComponent.applyOrientation} writes them in.
  *
+ * <p>A body that has died is read until it is removed: whoever finishes it off is bent toward it as it falls.
+ *
  * <p>A bone that cannot be answered — no blueprint on the entity, or a server that evaluates no
  * pose — falls back to the entity's own position and says so once, as Unreal's warns and returns
  * the component transform for a socket that does not exist.
@@ -47,7 +49,7 @@ public final class WorldEntityLocator implements EntityLocator {
     @Override
     public boolean locate(int entityId, String bone, double[] out) {
         Entity entity = entityId > 0 ? level.getEntity(entityId) : null;
-        if (entity == null || !entity.isAlive()) {
+        if (entity == null || entity.isRemoved()) {
             return false;
         }
         float yaw = bodyYaw(entity);
@@ -93,7 +95,7 @@ public final class WorldEntityLocator implements EntityLocator {
             return locate(entityId, bone, out);
         }
         Entity entity = entityId > 0 ? level.getEntity(entityId) : null;
-        if (entity == null || !entity.isAlive()) {
+        if (entity == null || entity.isRemoved()) {
             return false;
         }
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);

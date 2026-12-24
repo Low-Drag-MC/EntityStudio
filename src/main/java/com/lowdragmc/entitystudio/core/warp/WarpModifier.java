@@ -205,6 +205,17 @@ public abstract class WarpModifier extends RootMotionModifier {
                     warpTargetName);
             return;
         }
+        if (!target.isResolved()) {
+            // what it follows has not been found on this side: until it is, as authored, not off to the level's origin
+            state.warpingPaused = true;
+            WarnOnce.warn(
+                    "warp-target-unread:" + ctx.window.source() + ":" + warpTargetName,
+                    "a warp window on '{}' follows an entity by the warp target '{}' that is not here; "
+                            + "the animation plays as authored until it is",
+                    ctx.window.source(),
+                    warpTargetName);
+            return;
+        }
         state.warpingPaused = target.warpingPaused();
         state.rootMotionPaused = target.rootMotionPaused();
 
