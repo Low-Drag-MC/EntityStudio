@@ -30,6 +30,20 @@ public final class SkinPalette {
         }
     }
 
+    private SkinPalette(SkinPalette of) {
+        inverseBind = of.inverseBind;
+        palette = new Matrix4f[of.palette.length];
+        for (int i = 0; i < palette.length; i++) {
+            palette[i] = new Matrix4f(of.palette[i]);
+        }
+        version = of.version;
+    }
+
+    /** One of its own with the matrices this holds now. */
+    public SkinPalette copy() {
+        return new SkinPalette(this);
+    }
+
     public int size() {
         return palette.length;
     }

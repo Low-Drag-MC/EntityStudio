@@ -92,6 +92,7 @@ public final class LatePass {
      * A section of a body to be drawn, whatever pass of it is.
      *
      * @param first      the first of its passes drawn here: the rest go with it ({@link #drawsBeforeTranslucent})
+     * @param palette    copied: a mesh's bodies share one, refilled for the next before any of them is drawn here
      * @param instanced  whether it may share an instanced draw: its renderer allows it and its triangles are not sorted
      * @param customData the drawn object's custom primitive data, or null for none; copied when a pass reads it
      */
@@ -106,7 +107,12 @@ public final class LatePass {
             int packedOverlay,
             int sortedIndices,
             boolean instanced,
-            @Nullable float[] customData) {}
+            @Nullable float[] customData) {
+
+        public Body {
+            palette = palette == null ? null : palette.copy();
+        }
+    }
 
     /**
      * How much nearer than a surface, in polygon offset units, what lies over it is drawn when another program drew it:
