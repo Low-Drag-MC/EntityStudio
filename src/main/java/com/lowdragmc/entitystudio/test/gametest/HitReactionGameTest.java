@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
@@ -27,6 +28,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadContext;
 import com.lowdragmc.entitystudio.runtime.preload.Preloaded;
 import com.lowdragmc.entitystudio.runtime.preload.Preloads;
@@ -287,6 +291,118 @@ public final class HitReactionGameTest {
         done(helper, body);
     }
 
+    /** What a weapon fills in is played instead of the body's, and what it leaves empty stays the body's. */
+    @GameTest(template = "empty")
+    public static void aWeaponsCellsArePlayedInPlaceOfTheBodys(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        wield(body, "sword", ESMountFlags.ADDITIVE, sword(body));
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        List<String> seen = ticks(body, 25);
+        assertTrue(helper, "⭐ the weapon's stagger: " + seen, seen.get(1).startsWith(THROWN));
+        assertTrue(
+                helper, "⭐ and never the body's: " + seen, seen.stream().noneMatch(each -> each.startsWith(STAGGERED)));
+
+        ticks(body, 30);
+        put(helper, body, StandardEffects.KNOCKDOWN, 1f);
+        assertTrue(
+                helper,
+                "⭐ its empty row leaves the body's: " + playing(body),
+                ticks(body, 2).getLast().startsWith(DOWN));
+
+        // a state the body has no row for, over one it has
+        put(helper, body, StandardEffects.STUN, 1f);
+        assertTrue(
+                helper,
+                "⭐ a row of the weapon's own comes first: " + playing(body),
+                ticks(body, 2).getLast().startsWith(STAGGERED));
+        ticks(body, 60);
+
+        IESEntity.of(body).removeESMount("sword");
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        assertTrue(
+                helper,
+                "⭐ put away, the body's again: " + playing(body),
+                ticks(body, 2).getLast().startsWith(STAGGERED));
+        done(helper, body);
+    }
+
+    /** The body does not fall again for a weapon put on or away while it is held. */
+    @GameTest(template = "empty")
+    public static void aWeaponPutOnOrAwayMeanwhileStartsNothingAgain(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        HitReactionComponent sword = sword(body);
+        put(helper, body, StandardEffects.STAGGER, 2f);
+        ticks(body, 12);
+        assertEq(helper, "held", STAGGERED + "Held", playing(body));
+        wield(body, "sword", ESMountFlags.ADDITIVE, sword);
+        List<String> seen = ticks(body, 20);
+        assertTrue(helper, "⭐ put on, held still: " + seen, seen.stream().allMatch((STAGGERED + "Held")::equals));
+        seen = ticks(body, 30);
+        assertEq(helper, "over with the stagger", "", seen.getLast());
+
+        put(helper, body, StandardEffects.STAGGER, 2f);
+        String held = ticks(body, 25).getLast();
+        assertTrue(helper, "the weapon's: " + held, held.startsWith(THROWN));
+        IESEntity.of(body).removeESMount("sword");
+        seen = ticks(body, 8);
+        assertTrue(helper, "⭐ put away, held still: " + seen, seen.stream().allMatch(held::equals));
+        done(helper, body);
+    }
+
+    /** Of two, the one put on last; and none of one that gives way to the others. */
+    @GameTest(template = "empty")
+    public static void theLastWeaponPutOnIsPlayed(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        AssetRef down = montageOf(body, EsGameplayTags.STATE_CC_KNOCKED_DOWN);
+        HitReactionComponent falls = new HitReactionComponent();
+        falls.setReactions(List.of(new HitReaction(EsGameplayTags.STATE_CC_STAGGERED, down, false)));
+        wield(body, "sword", ESMountFlags.ADDITIVE, sword(body));
+        wield(body, "axe", ESMountFlags.ADDITIVE, falls);
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        assertTrue(
+                helper,
+                "⭐ the axe, put on after: " + playing(body),
+                ticks(body, 2).getLast().startsWith(DOWN));
+        ticks(body, 60);
+
+        // the same trees, the other way round
+        IESEntity.of(body).addESMount(IESEntity.of(body).esMount("sword"));
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        assertTrue(
+                helper,
+                "⭐ the sword, put on again: " + playing(body),
+                ticks(body, 2).getLast().startsWith(THROWN));
+        ticks(body, 60);
+
+        IESEntity.of(body).removeESMount("sword");
+        IESEntity.of(body)
+                .updateESMount(
+                        new ESMount("axe", IESEntity.of(body).esMount("axe").prefab(), ESMountFlags.FALLBACK));
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        assertTrue(
+                helper,
+                "⭐ one that gives way changes nothing: " + playing(body),
+                ticks(body, 2).getLast().startsWith(STAGGERED));
+        done(helper, body);
+    }
+
+    /** With none on the body, a weapon's is played by the body's blueprint and not by the weapon's own. */
+    @GameTest(template = "empty")
+    public static void aWeaponsAloneIsPlayedOnTheBody(GameTestHelper helper) {
+        LivingEntity body = playerLike(helper);
+        HitReactionComponent sword = sword(body);
+        component(body).setEnabled(false);
+        wield(body, "sword", ESMountFlags.ADDITIVE, sword, new AnimationBlueprintComponent());
+        put(helper, body, StandardEffects.STAGGER, 1f);
+        assertTrue(
+                helper,
+                "⭐ on the body: " + playing(body),
+                ticks(body, 2).getLast().startsWith(THROWN));
+        IESEntity.of(body).removeESMount("sword");
+        assertEq(helper, "⭐ and off with the weapon", "", ticks(body, 2).getLast());
+        done(helper, body);
+    }
+
     @GameTest(template = "empty")
     public static void whatIsSetIsKeptAndPreloaded(GameTestHelper helper) {
         HitReactionComponent from = new HitReactionComponent();
@@ -333,6 +449,46 @@ public final class HitReactionGameTest {
         assertTrue(helper, "and an ability system", AbilitySystems.of(body) != null);
         return body;
     }
+
+    /** Staggered it hangs as if thrown, stunned it reels, and it has nothing for a knock-down. */
+    private static HitReactionComponent sword(LivingEntity body) {
+        HitReactionComponent sword = new HitReactionComponent();
+        sword.setReactions(List.of(
+                new HitReaction(
+                        EsGameplayTags.STATE_CC_STAGGERED, montageOf(body, EsGameplayTags.STATE_CC_AIRBORNE), false),
+                new HitReaction(EsGameplayTags.STATE_CC_KNOCKED_DOWN, AssetRef.EMPTY, false),
+                new HitReaction(
+                        EsGameplayTags.STATE_CC_STUNNED, montageOf(body, EsGameplayTags.STATE_CC_STAGGERED), false)));
+        return sword;
+    }
+
+    private static AssetRef montageOf(LivingEntity body, GameplayTag tag) {
+        return component(body).reactions().stream()
+                .filter(row -> row.tag() == tag)
+                .findFirst()
+                .orElseThrow()
+                .montage();
+    }
+
+    /** Mounts a prefab of its own holding {@code components}, copied as they are now. */
+    private static void wield(LivingEntity body, String id, int flags, ESComponent... components) {
+        ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "wielded_" + WIELDED++);
+        List<ESComponent> parts = List.of(components);
+        Prefabs.register(prefab, () -> {
+            ESObject root = new ESObject(id);
+            for (ESComponent part : parts) {
+                ESComponent copy = part instanceof HitReactionComponent
+                        ? new HitReactionComponent()
+                        : new AnimationBlueprintComponent();
+                copy.deserialize(part.serialize());
+                root.addComponent(copy);
+            }
+            return root;
+        });
+        IESEntity.of(body).addESMount(new ESMount(id, prefab, flags));
+    }
+
+    private static int WIELDED;
 
     private static void done(GameTestHelper helper, LivingEntity body) {
         body.discard();

@@ -948,8 +948,17 @@ public final class ExampleCommands {
                         + "the legs stop walking");
         point(
                 source,
-                "take it off with {c:/es unmount @s " + mount + "}: the stance, the keys and the abilities all go "
-                        + "with it");
+                "a blow from in front, {c:/es looks flinch front}, throws your whole body back; one from behind, "
+                        + "{c:/es looks flinch back}, is still the player's own flinch: its Hit Reaction fills the "
+                        + "one cell and not the other");
+        point(
+                source,
+                "staggered, {c:/es looks stagger 2}, you are sent spinning for as long as it lasts, where the player "
+                        + "alone reels");
+        point(
+                source,
+                "take it off with {c:/es unmount @s " + mount + "}: the stance, the keys, the abilities and the hit "
+                        + "reactions all go with it");
         point(
                 source,
                 "after a restart, run this command again before wearing it: its two abilities are registered from "

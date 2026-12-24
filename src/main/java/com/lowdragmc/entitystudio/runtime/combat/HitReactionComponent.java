@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -44,6 +46,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A body without this component plays nothing of ours when it is hit, and an empty cell plays nothing for that hit:
  * room for an ability of the author's that does.
+ *
+ * <p>Of several on one entity, the body's is the one that works ({@code ESEntityRuntime.find}); the others lend it
+ * their cells. What a weapon worn beside the body fills in is played over the body's own, the last one put on over the
+ * others, and what it leaves empty is the body's still. A row for a tag the body has no row for comes before the
+ * body's rows. One on a mount that gives way lends nothing.
  *
  * @implNote Unreal ships no such component: a project plays its hit montages from an ability triggered by an event or a
  *     tag, as the ability samples do.
@@ -172,6 +179,10 @@ public class HitReactionComponent extends ESComponent {
 
     @Override
     public void onDisable() {
+        stopWorking();
+    }
+
+    private void stopWorking() {
         MontageInstance instance = playing();
         if (instance != null) {
             player.stopInstance(instanceId, -1f);
@@ -189,16 +200,77 @@ public class HitReactionComponent extends ESComponent {
         if (level == null || !(hostEntity() instanceof LivingEntity body)) {
             return;
         }
-        if (level.isClientSide()) {
-            flinch(body);
+        ESEntityRuntime entity = ESEntityRuntime.of(body);
+        if (entity == null || entity.findCached(HitReactionComponent.class) != this) {
+            stopWorking();
+        } else if (level.isClientSide()) {
+            flinch(body, entity);
         } else {
-            react(body);
+            react(body, entity);
         }
+    }
+
+    // ---- the cells of the others on this entity ----
+
+    /** What a hit from {@code side} plays: the last one put on that has something for it, else this one's. */
+    private AssetRef flinch(Side side, ESEntityRuntime entity) {
+        List<HitReactionComponent> all = entity.findAllCached(HitReactionComponent.class);
+        for (int i = all.size() - 1; i >= 0; i--) {
+            AssetRef montage = all.get(i).flinch(side);
+            if (!montage.isEmpty() && lends(all.get(i))) {
+                return montage;
+            }
+        }
+        return flinch(side);
+    }
+
+    /** The row {@code body} is to react by, for the tags it holds; null for none. */
+    @Nullable
+    private HitReaction held(LivingEntity body, ESEntityRuntime entity) {
+        List<HitReactionComponent> all = entity.findAllCached(HitReactionComponent.class);
+        if (all.size() == 1) {
+            return BodyTags.first(body, reactions, HitReaction::tag);
+        }
+        for (int i = all.size() - 1; i >= 0; i--) {
+            HitReactionComponent other = all.get(i);
+            HitReaction row = lends(other)
+                    ? BodyTags.first(body, other.reactions, its -> isOnlyTheirs(its) ? its.tag() : GameplayTag.NONE)
+                    : null;
+            if (row != null) {
+                return row;
+            }
+        }
+        HitReaction own = BodyTags.first(body, reactions, HitReaction::tag);
+        for (int i = all.size() - 1; own != null && i >= 0; i--) {
+            HitReaction row = lends(all.get(i)) ? all.get(i).row(own.tag()) : null;
+            if (row != null && !row.montage().isEmpty()) {
+                return row;
+            }
+        }
+        return own;
+    }
+
+    private boolean isOnlyTheirs(HitReaction theirs) {
+        return !theirs.montage().isEmpty() && row(theirs.tag()) == null;
+    }
+
+    private boolean lends(HitReactionComponent other) {
+        return other != this && other.isActive() && !other.tree().givesWay();
+    }
+
+    @Nullable
+    private HitReaction row(GameplayTag tag) {
+        for (HitReaction row : reactions) {
+            if (row.tag() == tag) {
+                return row;
+            }
+        }
+        return null;
     }
 
     // ---- the flinch ----
 
-    private void flinch(LivingEntity body) {
+    private void flinch(LivingEntity body, ESEntityRuntime entity) {
         DamageSource hit = body.getLastDamageSource();
         // what was there before this started watching is no hit of now
         boolean fresh = watching && hit != null && hit != lastHit;
@@ -207,9 +279,9 @@ public class HitReactionComponent extends ESComponent {
         if (!fresh || body.isDeadOrDying()) {
             return;
         }
-        AssetRef montage = flinch(Side.of(EsDamage.angleFrom(hit, body)));
+        AssetRef montage = flinch(Side.of(EsDamage.angleFrom(hit, body)), entity);
         if (!montage.isEmpty()) {
-            MontagePlays.Played played = play(montage);
+            MontagePlays.Played played = play(montage, entity);
             if (played.played()) {
                 played.player().setAside(played.instanceId());
             }
@@ -218,12 +290,12 @@ public class HitReactionComponent extends ESComponent {
 
     // ---- the reaction ----
 
-    private void react(LivingEntity body) {
+    private void react(LivingEntity body, ESEntityRuntime entity) {
         if (body.isDeadOrDying()) {
             die();
             return;
         }
-        HitReaction held = BodyTags.first(body, reactions, HitReaction::tag);
+        HitReaction held = held(body, entity);
         if (held == null) {
             if (reacting != null) {
                 reacting = null;
@@ -235,10 +307,11 @@ public class HitReactionComponent extends ESComponent {
         if (left < 0f) {
             left = Float.POSITIVE_INFINITY;
         }
-        if (held != reacting || (ending && left > leftBefore + PUT_ON_AGAIN)) {
+        // by the tag: a weapon put on or away while the body is down does not make it fall again
+        if (reacting == null || held.tag() != reacting.tag() || (ending && left > leftBefore + PUT_ON_AGAIN)) {
             reacting = held;
-            start(held);
-        } else if (!ending && !held.endsAfterTag() && left < leftBefore) {
+            start(held, entity);
+        } else if (!ending && !reacting.endsAfterTag() && left < leftBefore) {
             // null for an empty cell, and once something else has taken the body over
             MontageInstance instance = playing();
             if (instance != null && left <= secondsToEnd(instance)) {
@@ -248,13 +321,13 @@ public class HitReactionComponent extends ESComponent {
         leftBefore = left;
     }
 
-    private void start(HitReaction reaction) {
+    private void start(HitReaction reaction, ESEntityRuntime entity) {
         MontagePlayer before = player;
         int instanceBefore = instanceId;
         ending = false;
         player = null;
         if (!reaction.montage().isEmpty()) {
-            MontagePlays.Played played = play(reaction.montage());
+            MontagePlays.Played played = play(reaction.montage(), entity);
             player = played.played() ? played.player() : null;
             instanceId = played.instanceId();
         }
@@ -353,8 +426,14 @@ public class HitReactionComponent extends ESComponent {
         return held >= 0 && held + 1 < montage.sectionCount() ? held + 1 : -1;
     }
 
-    private MontagePlays.Played play(AssetRef montage) {
-        blueprint = MontagePlays.blueprintOf(owner);
+    /**
+     * On the entity's animation blueprint ({@code ESEntityRuntime.find}), not on that of a weapon this came with. On the
+     * tree the entity is drawn as, on the one beside it.
+     */
+    private MontagePlays.Played play(AssetRef montage, ESEntityRuntime entity) {
+        AnimationBlueprintComponent main =
+                tree() == entity.bodyTree() ? null : entity.findCached(AnimationBlueprintComponent.class);
+        blueprint = main != null ? main : MontagePlays.blueprintOf(owner);
         return MontagePlays.play(
                 tree(),
                 null,

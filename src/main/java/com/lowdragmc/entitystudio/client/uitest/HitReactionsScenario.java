@@ -3,14 +3,21 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.dev.LooksCommand;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.combat.BodyPresets;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent.Side;
+import com.lowdragmc.entitystudio.runtime.entity.DefaultMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerMontages;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -28,6 +35,7 @@ import java.util.stream.Stream;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Leashable;
@@ -64,6 +72,8 @@ public class HitReactionsScenario implements UIScenario {
     private static final String HORSE = "es.hit.horse";
     private static final String RIDER = "es.hit.rider";
     private static final List<String> BEHIND_BODIES = List.of(BEHIND, LED, HORSE, RIDER);
+    private static final ResourceLocation WEAPON =
+            ResourceLocation.fromNamespaceAndPath("estest", "hit_reactions_weapon");
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -113,6 +123,8 @@ public class HitReactionsScenario implements UIScenario {
         s.waitMs(500);
 
         flinches(s);
+        wielding(s);
+        givenByKind(s);
         down(s);
         others(s);
         behindTheView(s);
@@ -203,6 +215,77 @@ public class HitReactionsScenario implements UIScenario {
         s.timeoutMs(3_000)
                 .waitUntil("⭐ and is back", ctx -> drawn(ctx, HUSK).top().distance(ctx.<Vector3f>get(BEFORE)) < 0.01f);
         s.waitMs(600);
+    }
+
+    /** A weapon beside the body with one side of its own: that one is played, and of the others the body's. */
+    private static void wielding(ScenarioBuilder s) {
+        s.server("a weapon in its hand", sc -> {
+            Prefabs.register(WEAPON, () -> {
+                HitReactionComponent hit = new HitReactionComponent();
+                hit.setFlinch(Side.FRONT, AssetRef.of(PlayerModelAssets.montageRef(PlayerMontages.FLINCH_LEFT)));
+                ESObject root = new ESObject("Weapon");
+                root.addComponent(hit);
+                return root;
+            });
+            IESEntity.of(body(sc, WORN)).addESMount(new ESMount("weapon", WEAPON, ESMountFlags.ADDITIVE));
+        });
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "on the client too",
+                        ctx -> ESEntityRuntime.of(body(ctx, WORN))
+                                        .findAllCached(HitReactionComponent.class)
+                                        .size()
+                                == 2);
+        s.waitMs(200);
+        flinchesAs(s, Side.FRONT, PlayerMontages.FLINCH_LEFT);
+        flinchesAs(s, Side.BACK, PlayerMontages.FLINCH_BACK);
+        s.server("put away", sc -> IESEntity.of(body(sc, WORN)).removeESMount("weapon"));
+        s.waitMs(300);
+        flinchesAs(s, Side.FRONT, PlayerMontages.FLINCH_FRONT);
+    }
+
+    private static void flinchesAs(ScenarioBuilder s, Side side, String montage) {
+        s.server("a blow from " + side, sc -> LooksCommand.flinch(body(sc, WORN), side));
+        s.timeoutMs(3_000).waitUntil("⭐ " + montage + " and nothing else", ctx -> montages(ctx)
+                .equals(List.of(PlayerModelAssets.montageRef(montage))));
+        s.timeoutMs(3_000).waitUntil("over", ctx -> montages(ctx).isEmpty());
+        s.waitMs(100);
+    }
+
+    /** A body its kind makes stand firm: on a client it wears it, gives way, and is drawn as it was. */
+    private static void givenByKind(ScenarioBuilder s) {
+        s.server("the husk stands firm by its kind", sc -> {
+            LivingEntity husk = body(sc, HUSK);
+            DefaultMounts.settle(
+                    husk, List.of(new DefaultMounts.Entry(DefaultMounts.DEFAULT_ID, BodyPresets.POISE, null)));
+        });
+        s.timeoutMs(3_000).waitUntil("on the client too", ctx -> {
+            ESMount given = IESEntity.of(body(ctx, HUSK)).esMount(DefaultMounts.DEFAULT_ID);
+            return given != null && given.givesWay();
+        });
+        s.waitMs(200);
+        s.server("staggered", sc -> LooksCommand.put(body(sc, HUSK), StandardEffects.STAGGER, 1f));
+        s.waitMs(400);
+        s.check("⭐ it does not lean", ctx -> drawn(ctx, HUSK).isUpright());
+        s.server("its poise worn out", sc -> {
+            for (int i = 0; i < 10; i++) {
+                LooksCommand.put(body(sc, HUSK), StandardEffects.POISE_DAMAGE, 0f);
+            }
+        });
+        s.timeoutMs(3_000).waitUntil("⭐ now it does", ctx -> {
+            float leaning = drawn(ctx, HUSK).top().length();
+            ctx.log("leaning " + leaning);
+            return leaning > 0.3f;
+        });
+        s.waitMs(400);
+        s.screenshot("poise_broken");
+        s.timeoutMs(4_000)
+                .waitUntil("⭐ and stands again", ctx -> drawn(ctx, HUSK).isUpright());
+        s.server("no longer given", sc -> DefaultMounts.settle(body(sc, HUSK), List.of()));
+        s.timeoutMs(3_000).waitUntil("gone from the client too", ctx -> IESEntity.of(body(ctx, HUSK))
+                .esMounts()
+                .isEmpty());
+        s.waitMs(200);
     }
 
     private static void down(ScenarioBuilder s) {

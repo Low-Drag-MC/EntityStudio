@@ -33,6 +33,8 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.combat.HitReaction;
+import com.lowdragmc.entitystudio.runtime.combat.HitReactionComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
@@ -49,8 +51,10 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PreMount;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
@@ -58,7 +62,7 @@ import net.minecraft.resources.ResourceLocation;
 import org.joml.Vector2f;
 
 /**
- * A weapon worn beside the built-in player, changing it without replacing it (doc 76): one prefab, three components
+ * A weapon worn beside the built-in player, changing it without replacing it (doc 76): one prefab, four components
  * and no model.
  *
  * <ul>
@@ -68,7 +72,9 @@ import org.joml.Vector2f;
  *       Event Graph reads what it needs off the player's blueprint with Get Main Variable;
  *   <li>an Ability Grant: two abilities, each answering to an input tag, each playing a montage — one on the
  *       upper-body slot, one on the full-body slot;
- *   <li>an Input Context binding two keys to the two input tags.
+ *   <li>an Input Context binding two keys to the two input tags;
+ *   <li>a Hit Reaction with two of its cells filled: a blow from in front throws the whole body back, and staggered
+ *       it is sent spinning. The cells left empty stay the player's own.
  * </ul>
  *
  * <p>Everything here is the player's own animation, put to other uses: the example is about the joins, not the moves.
@@ -157,10 +163,44 @@ public final class ComposableWeaponExample {
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(keys);
         root.addComponent(controls);
+        root.addComponent(hitReactions(name));
         // simulated in the editor, it is held by the built-in player, as it is worn in the game
         root.setPreMounts(List.of(new PreMount(ESMount.BODY, PlayerPrefab.ID_STRING, ESMountFlags.SKIN)));
         root.setPreMountedAs(MOUNT);
         return new Built(writePrefab(name, root), stance, thrust, spin, keys);
+    }
+
+    /** What the body does otherwise when it is hit with this in hand. */
+    private static HitReactionComponent hitReactions(String name) {
+        // in a group of its own: a flinch in the group of the attacks would end the one it lands in
+        String recoil = writeAsset(
+                MontageResource.INSTANCE,
+                name + "Recoil",
+                montage(
+                        name + "Recoil",
+                        PlayerAnimLayers.SLOT_HIT_REACTION,
+                        PlayerAnimLayers.SLOT_FULL_BODY,
+                        PlayerModelAssets.clipRef("stagger_hold"),
+                        0.25f,
+                        1,
+                        new MontageSection(Montage.DEFAULT_SECTION, 0f)));
+        String turn = PlayerModelAssets.clipRef("riptide");
+        // a section that goes on to itself: held for as long as the body is staggered
+        String spinning = writeAsset(
+                MontageResource.INSTANCE,
+                name + "Spinning",
+                montage(
+                        name + "Spinning",
+                        Montage.DEFAULT_GROUP,
+                        PlayerAnimLayers.SLOT_FULL_BODY,
+                        turn,
+                        SourceClips.durationOf(turn),
+                        SPIN_LAPS,
+                        new MontageSection("Held", 0f, "Held")));
+        HitReactionComponent hit = new HitReactionComponent();
+        hit.setFlinch(HitReactionComponent.Side.FRONT, AssetRef.of(recoil));
+        hit.setReactions(List.of(new HitReaction(EsGameplayTags.STATE_CC_STAGGERED, AssetRef.of(spinning), false)));
+        return hit;
     }
 
     /**
@@ -248,12 +288,23 @@ public final class ComposableWeaponExample {
     }
 
     private static Montage montage(String name, String slot, String clipRef, int laps) {
-        float duration = SourceClips.durationOf(clipRef);
-        return new Montage(
+        return montage(
                 name,
                 Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps)))),
-                List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                slot,
+                clipRef,
+                SourceClips.durationOf(clipRef),
+                laps,
+                new MontageSection(Montage.DEFAULT_SECTION, 0f));
+    }
+
+    private static Montage montage(
+            String name, String group, String slot, String clipRef, float seconds, int laps, MontageSection section) {
+        return new Montage(
+                name,
+                group,
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, 0f, seconds, 1f, laps)))),
+                List.of(section),
                 new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.25f, AlphaBlendOption.CUBIC, ""),
                 -1f,
