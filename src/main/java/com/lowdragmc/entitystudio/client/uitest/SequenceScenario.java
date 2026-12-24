@@ -51,17 +51,23 @@ import java.util.List;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.GraphicsStatus;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.client.ClientHooks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -318,6 +324,20 @@ public class SequenceScenario implements UIScenario {
                             && ctx.mc().player.position().distanceTo(stood) < 1e-3;
                 }));
         s.step("and lets go of it", ctx -> ctx.mc().options.keyUp.setDown(false));
+        // nor do they change what is in their hands
+        s.server("an item in the viewer's hand", sc -> sc.player()
+                .setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK, 2)));
+        s.timeoutMs(5_000)
+                .waitUntil("seen here", ctx -> ctx.mc().player.getMainHandItem().is(Items.STICK));
+        reachForAnother(s);
+        s.group(
+                "their hands hold what they held",
+                g -> g.check("⭐ the same slot, nothing dropped, nothing swapped", ctx -> {
+                    ctx.log("slot " + ctx.mc().player.getInventory().selected + " "
+                            + ctx.mc().player.getMainHandItem() + " / "
+                            + ctx.mc().player.getOffhandItem());
+                    return !changedHands(ctx);
+                }));
         // what carries the body meanwhile (a montage, a push) is this client's to run and the server's to hear of
         s.step("something pushes the viewer's body", ctx -> ctx.mc().player.setDeltaMovement(0.0, 0.0, 0.5));
         s.timeoutMs(5_000).waitUntil("⭐ the server has it where this client moved it", ctx -> {
@@ -393,7 +413,13 @@ public class SequenceScenario implements UIScenario {
                 .waitUntil(
                         "⭐ walks the player once the view is theirs", ctx -> ctx.mc().player.input.forwardImpulse > 0f);
         s.step("and is let go of", ctx -> ctx.mc().options.keyUp.setDown(false));
+        reachForAnother(s);
+        s.group(
+                "and their hands are theirs again",
+                g -> g.check("⭐ the same keys and the wheel change what they hold", SequenceScenario::changedHands));
+        s.step("the slot they had", ctx -> ctx.mc().player.getInventory().selected = ctx.<Integer>get(SLOT_BEFORE));
         s.server("the player put back where they stood, for what comes next", sc -> {
+            sc.player().getInventory().clearContent();
             Vec3 stood = sc.get(STOOD_AT);
             sc.player().teleportTo(stood.x, stood.y, stood.z);
         });
@@ -450,6 +476,31 @@ public class SequenceScenario implements UIScenario {
                 .waitUntil("⭐ a shake a server asks for reaches this client's view", ctx -> !ViewOverlays.last()
                         .isNothing())
                 .waitUntil("and dies away", ctx -> ViewOverlays.last().isNothing());
+    }
+
+    private static final String SLOT_BEFORE = "es.sequence_slot_before";
+
+    /** Every way there is to change what is in one's hands with no screen open, one after another. */
+    private static void reachForAnother(ScenarioBuilder s) {
+        s.step("the viewer swaps hands, drops one, presses another slot's key and turns the wheel", ctx -> {
+            ctx.put(SLOT_BEFORE, ctx.mc().player.getInventory().selected);
+            Options options = ctx.mc().options;
+            KeyMapping.click(options.keySwapOffhand.getKey());
+            KeyMapping.click(options.keyDrop.getKey());
+            KeyMapping.click(options.keyHotbarSlots[(ctx.<Integer>get(SLOT_BEFORE) + 4) % 9].getKey());
+            if (!ClientHooks.onMouseScroll(ctx.mc().mouseHandler, 0.0, -1.0)) {
+                ctx.mc().player.getInventory().swapPaint(-1.0);
+            }
+        });
+        s.ticks(4);
+    }
+
+    /** Whether the viewer has another slot in hand, or not the two sticks they were given. */
+    private static boolean changedHands(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        return player.getInventory().selected != ctx.<Integer>get(SLOT_BEFORE)
+                || player.getMainHandItem().getCount() != 2
+                || !player.getOffhandItem().isEmpty();
     }
 
     private static final String FARTHEST_OFF = "es.sequence_farthest_off";

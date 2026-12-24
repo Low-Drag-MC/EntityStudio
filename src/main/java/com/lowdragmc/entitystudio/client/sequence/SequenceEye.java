@@ -16,7 +16,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.lang.ref.WeakReference;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.player.Input;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
@@ -28,6 +30,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.CalculatePlayerTurnEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RenderBlockScreenEffectEvent;
@@ -246,7 +249,11 @@ public final class SequenceEye {
      * the sequence puts somewhere, which is where the server says.
      */
     public static boolean leftToMove(LocalPlayer body) {
-        return isHeld() && before == body && !Sequences.places(body);
+        return isHeld()
+                && before instanceof LocalPlayer was
+                // come back to life since, it is another body
+                && (was == body || was.isRemoved())
+                && !Sequences.places(body);
     }
 
     /** If {@code by} holds the view, restores what was looked through before, with its camera type. */
@@ -419,10 +426,11 @@ public final class SequenceEye {
         }
     }
 
-    // While a shot holds the view the player neither walks, turns nor strikes: they cannot see where their body is
-    // going, and a cutscene is not to be walked out of. Done here, not through the body's controller, which a player
-    // with no prefab has not got; a body the sequence moves is also held on the server (SequenceHold). An additive
-    // camera move over the player's own camera locks nothing.
+    // While a shot holds the view the player neither walks, turns, strikes nor changes what is in their hands: they
+    // cannot see where their body is going, and a cutscene is not to be walked out of, nor cut short by a weapon put
+    // away. Done here, not through the body's controller, which a player with no prefab has not got; a body the
+    // sequence moves is also held on the server (SequenceHold). An additive camera move over the player's own camera
+    // locks nothing.
 
     @SubscribeEvent
     public static void onMovementInput(MovementInputUpdateEvent event) {
@@ -459,6 +467,31 @@ public final class SequenceEye {
             event.setSwingHand(false);
             event.setCanceled(true);
         }
+    }
+
+    @SubscribeEvent
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        if (playerHeld()) {
+            event.setCanceled(true);
+        }
+    }
+
+    /** The presses are taken before Minecraft looks for them, later in the same tick. */
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Pre event) {
+        if (!playerHeld()) {
+            return;
+        }
+        Options options = Minecraft.getInstance().options;
+        for (KeyMapping slot : options.keyHotbarSlots) {
+            forget(slot);
+        }
+        forget(options.keyDrop);
+        forget(options.keySwapOffhand);
+    }
+
+    private static void forget(KeyMapping key) {
+        while (key.consumeClick()) {}
     }
 
     // The hands, the block outline and what is over the player's eyes (fire, water, the block their head is in) are
